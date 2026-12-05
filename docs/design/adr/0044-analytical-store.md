@@ -10,7 +10,7 @@ metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
 T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
 the inventory metrics; 2026-12-03, V549: the stock as at a key date; V552: receipts, issues and consumption by period;
-2026-12-05, V550: the stock by storage location, batch and stock type)
+2026-12-05, V550: the stock by storage location, batch and stock type; V553: stock turnover and range of coverage)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -2084,6 +2084,90 @@ new API, permission or migration.
   dimension and as at three days over a move into inspection, a batch and
   transit in both companies; figures in "not vacuous"),
   `TestStockPlacesBudget`.
+
+**The stock's turnover and range of coverage (V553, the product owner's
+good-to-have list, 2026-12-02; decided by default).** Six metrics over
+the stock's movements, no new dataset, column, permission or migration;
+the query gains `lookback_days` (contract, additive), the metric type
+`number`, the derived ops `mean`, `rate` and `days`, and a base metric's
+`window` (`AnalyticsDefinition.window`).
+- *The definitions, SAP's.* As SAP's Inventory Controlling has them (SAP
+  Help, LIS Inventory Controlling, "Inventory Turnovers" and "Range of
+  Coverage", read 2026-12-05): the turnover is the total usage over the
+  average stock, the average being half the stock at the period's start
+  and end; the range of coverage the stock over the average total usage
+  per day, the usage divided by the period's days. `stock_turnover` is
+  `period_issue_value` over `average_stock_value`, the mean of
+  `stock_value_opening` and `stock_value_as_at`; `range_of_coverage` is
+  `stock_quantity_as_at` over `period_issue_quantity` per day. A daily
+  average of the stock (SAP's other average) is not built.
+- *The usage is V552's issues, at cost (decided by default).* SAP counts
+  as usage what is taken from the warehouse, planned or not, and names no
+  movement types: the issues of V552, deliveries (601, 602, 643),
+  consumption by cost centers (201, 202) and scrapping (551, 552), each
+  net of its reversals, at the value they left the stock at. Transfers
+  between plants, locations and stock types are no usage: the stock is
+  still held. So the turnover is a value turnover, by material and plant
+  or summed over them within one currency; the coverage is in a unit of
+  measure, so one unit at a time (mixed units refused, as a quantity's).
+  No new valuation rule: every figure is a sum of the movements' own
+  values and quantities.
+- *The look-back period (decided by default).* `lookback_days`, 1 to
+  3660, 365 when absent (a year's turnover, as it is usually compared),
+  ends on `key_date` or, without one, on the company's date today (UTC's
+  over several companies), as `key_date`'s own refusal of a day to come
+  reads it (`Endpoints.day` sets `Query.Today`). A base metric's `window`
+  says how it counts it: `opening`, the movements posted before its first
+  day; `period`, those within it; none, up to its last day. A window is
+  only on a metric over the movements and is broken down by no date or
+  fiscal period (the model refuses it); `lookback_days` on a query of no
+  such metric is 422, as `key_date`'s is. A saved query keeps its look-back
+  days, not its day: run again, it ends today. A simulation of a change to
+  one of them ends its year on UTC's day (`Simulation.Now`).
+- *What has no figure (decided by default).* A turnover with nothing
+  issued is 0, with more given back than issued below 0 (the figures'
+  own); with an average stock of zero or below, none (null): no stock,
+  nothing turned over. A range of coverage with nothing issued, or
+  more given back than issued, is none, never infinite or zero: a stock
+  not used has no rate it lasts at; no stock with issues lasts 0 days, and
+  a stock below zero (issued before its receipt was posted) a negative
+  number of them, shown as it is rather than hidden. The
+  metrics' descriptions say so, and travel in every answer's
+  definitions. Both are numbers to 2 digits (`number`, half away from
+  zero), shown plainly, never added across rows: a dashboard tile over
+  two rows is refused and a pivot has no total, as for a ratio; a forecast
+  of one is refused (`analytics.forecast_ratio`).
+- *Refused, at which level.* The model: a window not opening or period, on
+  a metric not over the movements, broken down or filtered by a date or
+  fiscal period, or on a derived metric; a `mean` of unlike figures or of
+  another type; a `rate` or `days` of unlike figures or not a `number`;
+  `days` at a rate that is no period's; a `number` that is a sum or any
+  other op. The query (422 `analytics.invalid_query`): `lookback_days`
+  outside 1 to 3660 or on a query of no window metric; a breakdown by
+  storage location, batch or stock type (the values are per material and
+  plant, V550) or by a date or fiscal period; the coverage across units;
+  a window metric with no day to end on (only a query run outside
+  erp-server meets it).
+- *Scale.* `TestStockTurnoverBudget`: median 0.56 s, p95 1.01 s against
+  3 s at scale 1 (2026-12-05), its totals worked out by hand (a turnover
+  of 2.02, 361.04 days over 2025).
+- *Saved reports.* A report's query (`ReportQuery`) keeps `lookback_days`,
+  and `key_date` with it, which it lacked since V549 (a saved query with
+  one was refused 400): rerun, the period ends on the key date or on the
+  day it is run.
+- *Walkthrough.* Steps 125 and 166 (`stock_turnover`): the plant's
+  turnover and range of coverage by material, over the year to today,
+  equal what the walkthrough works out in whole numbers from the plant's
+  valuations and its material documents' issue lines, rounded half away
+  from zero to 2 digits.
+- *Evidence.* analytics `TestSourceReadsMovements` (its `turnoverAnswers`:
+  a turnover of 0.28 and 100 days worked out by hand, a turnover of 0, no
+  figure, a year to today, the refusals), `TestWindowFilter`,
+  `TestWindowModel`, `TestNumberNotAdded`, `TestForecastRefusals` (a number);
+  endpoint `TestStockAsAt` (a year to the company's today),
+  `TestSimulationLooksBack`; reports `TestStockDaysKept`; store `TestParity` (every window metric by
+  every dimension over the 30 days to 1 April and over one day, both
+  paths), `TestStockTurnoverBudget`.
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

@@ -86,8 +86,8 @@ func TestMetricFilters(t *testing.T) {
 }
 
 // TestCatalogMarksMovements: list_metrics marks each metric whose query
-// may name a key date (reads_movements), and leaves the key out for any
-// other.
+// may name a key date (reads_movements) and a look-back period
+// (reads_lookback, V553), and leaves the key out for any other.
 func TestCatalogMarksMovements(t *testing.T) {
 	m, _ := DefaultModel()
 	b, err := json.Marshal(m.catalog()["metrics"])
@@ -98,14 +98,15 @@ func TestCatalogMarksMovements(t *testing.T) {
 	if err := json.Unmarshal(b, &metrics); err != nil {
 		t.Fatal(err)
 	}
-	marked := map[string]any{}
+	marked := map[string]string{}
 	for _, met := range metrics {
-		marked[met["name"].(string)] = met["reads_movements"]
+		marked[met["name"].(string)] = fmt.Sprint(met["reads_movements"], " ", met["reads_lookback"])
 	}
-	for name, want := range map[string]any{"stock_value_as_at": true, "stock_quantity_as_at": true, "goods_receipt_value": true, "stock_value": nil, "revenue": nil} {
+	for name, want := range map[string]string{"stock_value_as_at": "true <nil>", "stock_quantity_as_at": "true <nil>", "goods_receipt_value": "true <nil>",
+		"stock_value": "<nil> <nil>", "revenue": "<nil> <nil>", "stock_turnover": "true true", "range_of_coverage": "true true"} {
 		t.Run(name, func(t *testing.T) {
 			if got := marked[name]; got != want {
-				t.Errorf("reads_movements: got %v, want %v", got, want)
+				t.Errorf("reads_movements, reads_lookback: got %v, want %v", got, want)
 			}
 		})
 	}

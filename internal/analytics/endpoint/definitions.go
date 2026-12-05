@@ -211,6 +211,11 @@ func (s Simulation) values(ctx context.Context, m *analytics.Model, p analytics.
 			continue
 		}
 		q := recent(m, name, year)
+		if analytics.ReadsWindow(m, name) {
+			// Of every company the tenant has: its look-back period ends on
+			// UTC's day, as the endpoint's does over several companies.
+			q.Today = clock.Now(s.Now).UTC().Format(time.DateOnly)
+		}
 		datasets, err := s.Endpoints.datasets(ctx, m, q)
 		if err != nil {
 			return nil, err

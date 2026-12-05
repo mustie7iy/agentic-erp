@@ -133,3 +133,29 @@ func TestStockPlacesBudget(t *testing.T) {
 		t.Fatalf("totals: got %s, want 50,020 EA unrestricted at P1S", got)
 	}
 }
+
+// TestStockTurnoverBudget measures POST /v1/analytics-queries for the
+// stock turnover and range of coverage (V553, ADR-0044 As built V553)
+// against the same budget over the same 100,000 material documents: by
+// material over 2025, by material group and plant over a quarter, and the
+// plant's coverage over 30 days.
+func TestStockTurnoverBudget(t *testing.T) {
+	nfr.Measure(t)
+	p := stockVolume(t)
+	in := `"companies": ["2000"]`
+	p.measure(t, "stock turnover and range of coverage over 100,000 material documents", map[string]int{
+		`{"measures": ["stock_turnover", "range_of_coverage"], ` + in + `, "by": ["material"], "key_date": "2025-12-31"}`:                20,
+		`{"measures": ["stock_turnover"], ` + in + `, "by": ["material_group", "plant"], "key_date": "2026-06-30", "lookback_days": 90}`: 4,
+		`{"measures": ["range_of_coverage"], ` + in + `, "by": ["plant"], "key_date": "2025-03-31", "lookback_days": 30}`:                1,
+	})
+	// Over 2025: 26,026 receipts of 2 at 5.00 and 26,168 issues of 1 at
+	// 2.50, nothing before it (the materials' openings are entered on the
+	// run's day): 65,420.00 issued over an average of half of 64,710.00,
+	// 2.0219... times; 25,884 pieces left at 26,168 issued in 365 days,
+	// 361.0387... days.
+	c := apitest.Client{T: t, API: apitest.NewWith(t, func(c *app.Config) { c.Analytics = direct{p.r} }), Tenant: p.Tenant, As: p.Tenant.Human}
+	total, _ := c.Must(200, "POST", "/v1/analytics-queries", `{"measures": ["stock_turnover", "range_of_coverage"], `+in+`, "by": ["plant"], "key_date": "2025-12-31"}`, "")
+	if got := fmt.Sprint(total["rows"]); got != "[[map[value:P1] map[value:2.02] map[value:361.04]]]" {
+		t.Fatalf("totals: got %s, want a turnover of 2.02 and 361.04 days", got)
+	}
+}

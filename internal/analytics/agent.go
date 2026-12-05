@@ -66,6 +66,9 @@ type queryArgs struct {
 	// KeyDate is the day a metric read from the stock's movements counts
 	// up to (ADR-0044 As built V549).
 	KeyDate string `json:"key_date,omitempty" jsonschema:"description=The day (YYYY-MM-DD) the question asks the stock as at, or the receipts, issues or consumption up to; only for a measure that reads the stock's movements (reads_movements in list_metrics); never after today"`
+	// LookbackDays is the look-back period of the turnover and the range
+	// of coverage (ADR-0044 As built V553).
+	LookbackDays int `json:"lookback_days,omitempty" jsonschema:"description=The days the question's turnover or range of coverage looks back over, ending on key_date or today; only for a measure that counts a look-back period (reads_lookback in list_metrics); 365 when the question names none"`
 }
 
 type filterArgs struct {
@@ -93,11 +96,14 @@ func (m *Model) catalog() map[string]any {
 		// ReadsMovements says a query of it may name a key date
 		// (key_date), the day it counts the stock's movements up to.
 		ReadsMovements bool `json:"reads_movements,omitempty"`
+		// ReadsLookback says a query of it may name a look-back period
+		// (lookback_days), which it counts back over from its key date.
+		ReadsLookback bool `json:"reads_lookback,omitempty"`
 	}
 	var metrics []metricInfo
 	for _, met := range m.Metrics {
 		metrics = append(metrics, metricInfo{met.Name, met.Label, met.Description, met.Synonyms, met.Type, m.AllowedDimensions(met.Name),
-			ReadsPlan(m, met.Name), ReadsMovements(m, met.Name)})
+			ReadsPlan(m, met.Name), ReadsMovements(m, met.Name), ReadsWindow(m, met.Name)})
 	}
 	return map[string]any{
 		"metrics": metrics, "dimensions": m.Dimensions, "defaults": m.Defaults,
@@ -138,10 +144,11 @@ func (a *Agent) tools(s *Session, built **Report, createdBy string) []anthropic.
 		"Run a semantic query. Returns query_id, columns, rows (money in major units, each quantity with its unit), data_through and the metric definitions used. "+
 			"A measure that reads a plan (reads_plan in list_metrics: a plan amount or a variance against it) needs plan_category, the code of the plan category the question names; "+
 			"two categories are never added together, so ask one query per category. Without it the query is refused. "+
-			"A measure that reads the stock's movements (reads_movements) takes key_date, the day the question asks the stock as at (or the receipts, issues or consumption up to); without it, the stock now. For receipts, issues or consumption of a period, filter on posting_date or a fiscal period instead.",
+			"A measure that reads the stock's movements (reads_movements) takes key_date, the day the question asks the stock as at (or the receipts, issues or consumption up to); without it, the stock now. For receipts, issues or consumption of a period, filter on posting_date or a fiscal period instead. "+
+			"A measure that counts a look-back period (reads_lookback: turnover, range of coverage) takes lookback_days, the days it looks back over to key_date or today; without it, a year.",
 		exclusive(&mu, func(ctx context.Context, in queryArgs) (anthropic.BetaToolResultBlockParamContentUnion, error) {
 			q := Query{Measures: in.Measures, By: in.By, OrderBy: in.OrderBy, Desc: in.Desc, Limit: in.Limit, PlanCategory: in.PlanCategory,
-				KeyDate: in.KeyDate}
+				KeyDate: in.KeyDate, LookbackDays: in.LookbackDays}
 			for _, f := range in.Where {
 				q.Where = append(q.Where, Filter(f))
 			}

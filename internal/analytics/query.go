@@ -40,6 +40,15 @@ type Query struct {
 	// its end. Empty: every movement posted, the stock now (ADR-0044 As
 	// built V549).
 	KeyDate string `json:"key_date,omitempty"`
+	// LookbackDays is the look-back period, in days up to the key date,
+	// that the turnover and the range of coverage count (WindowFilter);
+	// 0: DefaultLookbackDays (ADR-0044 As built V553).
+	LookbackDays int `json:"lookback_days,omitempty"`
+	// Today is the day erp-server took as today for a query that counts a
+	// look-back period and names no key date: the period ends on it. Not
+	// part of the query: a saved query run again ends its period on the
+	// day it is run.
+	Today string `json:"-"`
 }
 
 // Filter restricts a dimension. Op is one of: in, not_in, <=, >=, between.
@@ -99,6 +108,8 @@ type MetricLineage struct {
 	Source      string              `json:"source,omitempty"`
 	Filter      map[string][]string `json:"filter,omitempty"`
 	Derived     *Derived            `json:"derived,omitempty"`
+	// Window is a base metric's look-back window (ADR-0044 As built V553).
+	Window string `json:"window,omitempty"`
 }
 
 const maxRows = 500
@@ -119,6 +130,9 @@ func QueryID(q Query, p Principal) string {
 // row-level security applied.
 func Execute(m *Model, f *Facts, p Principal, q Query) (*Result, error) {
 	if err := validateQuery(m, q); err != nil {
+		return nil, err
+	}
+	if err := checkEnd(m, q); err != nil {
 		return nil, err
 	}
 	if err := f.withCenters(m, q); err != nil {
@@ -161,6 +175,9 @@ func validateQuery(m *Model, q Query) error {
 		return err
 	}
 	if err := checkKeyDate(m, q); err != nil {
+		return err
+	}
+	if err := checkLookback(m, q); err != nil {
 		return err
 	}
 	for _, d := range q.By {
@@ -225,13 +242,14 @@ type aggregation struct {
 	groups    map[string][]string // key -> dim values
 	base      map[string]map[string]*aggCell
 	exponents map[string]int // currency -> minor-unit digits (Facts.Exponents)
+	lookback  int            // the query's look-back days, which op days divides by
 }
 
 // aggregateMetrics computes every base metric the measures need, once each, per
 // group of the query's dimensions. A sum out of the range of an amount
 // refuses the query (money.ErrOverflow) rather than reporting it wrapped.
 func aggregateMetrics(m *Model, f *Facts, p Principal, q Query) (*aggregation, error) {
-	agg := &aggregation{groups: map[string][]string{}, base: map[string]map[string]*aggCell{}, exponents: f.Exponents}
+	agg := &aggregation{groups: map[string][]string{}, base: map[string]map[string]*aggCell{}, exponents: f.Exponents, lookback: q.lookback()}
 	for _, name := range q.Measures {
 		for _, b := range m.baseMetrics(name) {
 			if agg.base[b] != nil {
@@ -360,7 +378,8 @@ func describeColumns(m *Model, q Query, res *Result) map[string]int {
 		res.Columns = append(res.Columns, Column{Name: name, Label: met.Label, Kind: "measure", Type: met.Type})
 		for _, b := range m.baseMetrics(name) {
 			bm := m.Metric(b)
-			res.Definitions = appendLineage(res.Definitions, MetricLineage{Name: bm.Name, Description: bm.Description, Source: bm.Source, Filter: bm.Filter})
+			res.Definitions = appendLineage(res.Definitions, MetricLineage{Name: bm.Name, Description: bm.Description, Source: bm.Source, Filter: bm.Filter,
+				Window: bm.Window})
 		}
 		if met.Derived != nil {
 			res.Definitions = appendLineage(res.Definitions, MetricLineage{Name: met.Name, Description: met.Description, Derived: met.Derived})
@@ -466,8 +485,11 @@ func (agg *aggregation) value(met *Metric, v *big.Rat, ev *cellEval) (Value, err
 	for u := range ev.units { // at most one, and then no currency: mixed refuses more
 		scale, unit = QuantityScale, u
 	}
-	if met.Type == Ratio {
+	switch met.Type {
+	case Ratio:
 		scale, cur, unit = ratioScale, "", ""
+	case Number:
+		scale, cur, unit = numberScale, "", ""
 	}
 	units, err := money.Round(v, scale)
 	if err != nil {
@@ -525,10 +547,14 @@ func (ev *cellEval) eval(n string) (*big.Rat, bool) {
 
 // derived evaluates both inputs first, so both contribute currencies even
 // when the result is undefined: a ratio or a complement needs both inputs
-// and a non-zero denominator, a difference needs only one side.
+// and a non-zero denominator, a difference or a mean needs only one side,
+// and a rate or days a right side above zero (rated).
 func (ev *cellEval) derived(d *Derived) (*big.Rat, bool) {
 	l, okL := ev.eval(d.Left)
 	r, okR := ev.eval(d.Right)
+	if d.Op == "rate" || d.Op == "days" {
+		return ev.rated(d.Op, l, okL, r, okR)
+	}
 	if d.Op == "divide" || d.Op == "complement" {
 		if !okL || !okR || r.Sign() == 0 {
 			return nil, false
@@ -548,7 +574,32 @@ func (ev *cellEval) derived(d *Derived) (*big.Rat, bool) {
 	if !okR {
 		r = new(big.Rat)
 	}
+	if d.Op == "mean" {
+		sum := new(big.Rat).Add(l, r)
+		return sum.Quo(sum, big.NewRat(2, 1)), true
+	}
 	return new(big.Rat).Sub(l, r), true
+}
+
+// rated is a rate, left over right, or the days left lasts at right's
+// daily rate over the look-back period, left over right per day
+// (ADR-0044 As built V553). Nothing on the left is zero: a stock nothing
+// was issued from turned over zero times, and no stock lasts no day. A
+// right side of nothing, zero or below has none: nothing issued, or more
+// given back than issued, has no rate a stock lasts at, so its coverage
+// is none rather than infinite; no average stock has no turnover.
+func (ev *cellEval) rated(op string, l *big.Rat, okL bool, r *big.Rat, okR bool) (*big.Rat, bool) {
+	if !okR || r.Sign() <= 0 {
+		return nil, false
+	}
+	if !okL {
+		l = new(big.Rat)
+	}
+	q := new(big.Rat).Quo(l, r)
+	if op == "days" {
+		q.Mul(q, big.NewRat(int64(ev.agg.lookback), 1))
+	}
+	return q, true
 }
 
 // complement is one less the quotient as a ratio shows it, rounded to

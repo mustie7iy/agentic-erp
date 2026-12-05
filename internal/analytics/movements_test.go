@@ -129,6 +129,7 @@ func TestSourceReadsMovements(t *testing.T) {
 	asAtAnswers(t, m, f)
 	flowAnswers(t, m, f)
 	placeAnswers(t, m, f)
+	turnoverAnswers(t, m, f)
 }
 
 // asAtAnswers: the stock as at the end of a key date adds up what was

@@ -47,10 +47,11 @@ func (m *Model) meaning(name string, memo map[string]string) string {
 		Aggregate   string              `json:"aggregate,omitempty"`
 		Sign        int64               `json:"sign,omitempty"`
 		Filter      map[string][]string `json:"filter,omitempty"`
+		Window      string              `json:"window,omitempty"`
 		Op          string              `json:"op,omitempty"`
 		Left, Right string              `json:",omitempty"`
 	}
-	d := def{Type: met.Type, Source: met.Source, Aggregate: met.Aggregate, Sign: met.Sign, Filter: met.Filter}
+	d := def{Type: met.Type, Source: met.Source, Aggregate: met.Aggregate, Sign: met.Sign, Filter: met.Filter, Window: met.Window}
 	if met.Derived != nil {
 		d.Op, d.Left, d.Right = met.Derived.Op, m.meaning(met.Derived.Left, memo), m.meaning(met.Derived.Right, memo)
 	}

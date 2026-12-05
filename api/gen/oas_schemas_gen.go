@@ -4150,8 +4150,9 @@ func (s *AllocationRunResultHeaders) SetResponse(val AllocationRunResult) {
 func (*AllocationRunResultHeaders) runAllocationCycleRes() {}
 
 // A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at
-// its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits);
-// null when it cannot be computed, as a ratio over zero.
+// its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits, a
+// number to 2); null when it cannot be computed, as a ratio over zero or a range of coverage of
+// nothing issued (its definition says when).
 // Ref: #/components/schemas/AnalyticsCell
 type AnalyticsCell struct {
 	// The value.
@@ -4201,9 +4202,10 @@ type AnalyticsColumn struct {
 	Label string `json:"label"`
 	// `dimension` or `measure`.
 	Kind string `json:"kind"`
-	// A measure's type: `money`, `count`, `ratio` or `quantity` (a quantity in a unit of measure, as the
-	// stock of materials). Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// A measure's type: `money`, `count`, `ratio`, `quantity` (a quantity in a unit of measure, as the
+	// stock of materials) or `number` (a plain figure to 2 digits, neither an amount nor a share, as a
+	// stock's turnover or its range of coverage in days; not added across rows). Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
 	Type OptString `json:"type"`
 	// A money measure's currency, when every row's is the same.
 	Currency OptString `json:"currency"`
@@ -4284,6 +4286,11 @@ type AnalyticsDefinition struct {
 	// The base metric's fixed filter, by dimension.
 	Filter  OptAnalyticsDefinitionFilter `json:"filter"`
 	Derived OptAnalyticsDerived          `json:"derived"`
+	// A base metric's look-back window (ADR-0044 As built V553): `opening`, the stock's movements posted
+	// before the query's look-back period (the stock at its start), or `period`, those posted within it;
+	// absent on a metric counting up to the key date. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Window OptString `json:"window"`
 }
 
 // GetName returns the value of Name.
@@ -4311,6 +4318,11 @@ func (s *AnalyticsDefinition) GetDerived() OptAnalyticsDerived {
 	return s.Derived
 }
 
+// GetWindow returns the value of Window.
+func (s *AnalyticsDefinition) GetWindow() OptString {
+	return s.Window
+}
+
 // SetName sets the value of Name.
 func (s *AnalyticsDefinition) SetName(val string) {
 	s.Name = val
@@ -4336,6 +4348,11 @@ func (s *AnalyticsDefinition) SetDerived(val OptAnalyticsDerived) {
 	s.Derived = val
 }
 
+// SetWindow sets the value of Window.
+func (s *AnalyticsDefinition) SetWindow(val OptString) {
+	s.Window = val
+}
+
 // The base metric's fixed filter, by dimension.
 type AnalyticsDefinitionFilter map[string][]string
 
@@ -4351,9 +4368,13 @@ func (s *AnalyticsDefinitionFilter) init() AnalyticsDefinitionFilter {
 // A derived metric's operation on two others.
 // Ref: #/components/schemas/AnalyticsDerived
 type AnalyticsDerived struct {
-	// `subtract`, `divide`, or `complement`: one less the left divided by the right, the quotient first
+	// `subtract`, `divide`, `complement`: one less the left divided by the right, the quotient first
 	// rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where
-	// the right is zero. Open enumeration: clients must accept and preserve values not listed here; values
+	// the right is zero; `mean`: half the sum of the left and the right, either absent counted as zero;
+	// `rate`: the left divided by the right, an absent left counted as zero, none where the right is
+	// absent, zero or below; `days`: the days the left lasts at the right's average daily rate over the
+	// query's look-back period (the left divided by the right, times `lookback_days`), likewise (ADR-0044
+	// As built V553). Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Op string `json:"op"`
 	// The left metric.
@@ -5198,13 +5219,21 @@ type AnalyticsQuery struct {
 	// with the leading ledger, so such a query names no `ledger`.
 	PlanCategory OptString `json:"plan_category"`
 	// The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`,
-	// and the receipts, issues and consumption of V552) count up to and including (ADR-0044 As built
-	// V549): the stock as at the end of that day, from the material documents and revaluations posted on
-	// or before it, and what was received, issued and consumed up to it. Absent: every one posted, the
-	// stock now. A query naming none of those metrics names no key date, and a day after the company's
-	// date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`):
-	// the stock of a day to come is not known.
+	// and the receipts, issues and consumption of V552, the stock by storage location, batch and stock
+	// type and in transit of V550) count up to and including (ADR-0044 As built V549): the stock as at the
+	// end of that day, from the material documents and revaluations posted on or before it, and what was
+	// received, issued and consumed up to it; and the last day of the look-back period of `stock_turnover`
+	// and `range_of_coverage` (V553). Absent: every one posted, the stock now (a look-back period then
+	// ends on the company's date today). A query naming none of those metrics names no key date, and a day
+	// after the company's date today (UTC's for a query over several companies) is refused (422
+	// `analytics.invalid_query`): the stock of a day to come is not known.
 	KeyDate OptDate `json:"key_date"`
+	// The look-back period, in days ending on `key_date` (without one, on the company's date today, UTC's
+	// for a query over several companies), that `stock_turnover` and `range_of_coverage` and the metrics
+	// they are derived from count (ADR-0044 As built V553): the issues within it, the stock at its start
+	// and end. Absent: 365. A query naming none of those metrics names no look-back period (422
+	// `analytics.invalid_query`).
+	LookbackDays OptInt `json:"lookback_days"`
 	// The answer must reflect the data as of this time or later: a store found current earlier is not
 	// used, and the database answers.
 	AsOf OptDateTime `json:"as_of"`
@@ -5260,6 +5289,11 @@ func (s *AnalyticsQuery) GetPlanCategory() OptString {
 // GetKeyDate returns the value of KeyDate.
 func (s *AnalyticsQuery) GetKeyDate() OptDate {
 	return s.KeyDate
+}
+
+// GetLookbackDays returns the value of LookbackDays.
+func (s *AnalyticsQuery) GetLookbackDays() OptInt {
+	return s.LookbackDays
 }
 
 // GetAsOf returns the value of AsOf.
@@ -5320,6 +5354,11 @@ func (s *AnalyticsQuery) SetPlanCategory(val OptString) {
 // SetKeyDate sets the value of KeyDate.
 func (s *AnalyticsQuery) SetKeyDate(val OptDate) {
 	s.KeyDate = val
+}
+
+// SetLookbackDays sets the value of LookbackDays.
+func (s *AnalyticsQuery) SetLookbackDays(val OptInt) {
+	s.LookbackDays = val
 }
 
 // SetAsOf sets the value of AsOf.
@@ -116558,6 +116597,12 @@ type ReportQuery struct {
 	// The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery`
 	// takes it (ADR-0044 As built T56i3).
 	PlanCategory OptString `json:"plan_category"`
+	// The day the metrics read from the stock's movements count up to, as `runAnalyticsQuery` takes it
+	// (ADR-0044 As built V549): kept, so the report is rerun as at that day.
+	KeyDate OptDate `json:"key_date"`
+	// The look-back period of the turnover and the range of coverage, as `runAnalyticsQuery` takes it
+	// (ADR-0044 As built V553): kept, its days ending on `key_date` or on the day the report is run.
+	LookbackDays OptInt `json:"lookback_days"`
 }
 
 // GetMeasures returns the value of Measures.
@@ -116600,6 +116645,16 @@ func (s *ReportQuery) GetPlanCategory() OptString {
 	return s.PlanCategory
 }
 
+// GetKeyDate returns the value of KeyDate.
+func (s *ReportQuery) GetKeyDate() OptDate {
+	return s.KeyDate
+}
+
+// GetLookbackDays returns the value of LookbackDays.
+func (s *ReportQuery) GetLookbackDays() OptInt {
+	return s.LookbackDays
+}
+
 // SetMeasures sets the value of Measures.
 func (s *ReportQuery) SetMeasures(val []string) {
 	s.Measures = val
@@ -116638,6 +116693,16 @@ func (s *ReportQuery) SetLedger(val OptUUID) {
 // SetPlanCategory sets the value of PlanCategory.
 func (s *ReportQuery) SetPlanCategory(val OptString) {
 	s.PlanCategory = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *ReportQuery) SetKeyDate(val OptDate) {
+	s.KeyDate = val
+}
+
+// SetLookbackDays sets the value of LookbackDays.
+func (s *ReportQuery) SetLookbackDays(val OptInt) {
+	s.LookbackDays = val
 }
 
 // A saved report run on current data: its specification as answered and every query's result, each

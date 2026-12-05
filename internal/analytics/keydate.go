@@ -21,21 +21,24 @@ var movementDatasets = []string{movementValues, movementQuantities}
 // KeyDateFilter is the key date q names as a filter of a metric read from
 // the stock's movements, on their posting date; ok is false for any other
 // metric and for a query of no key date.
+// A query that counts a look-back period and names no key date counts up
+// to the day erp-server took as today (Query.Today), so its stock at the
+// period's end and what was issued in it are of the same day.
 func KeyDateFilter(met *Metric, q Query) (Filter, bool) {
-	if q.KeyDate == "" || !slices.Contains(movementDatasets, met.Source) {
+	if q.end() == "" || !slices.Contains(movementDatasets, met.Source) {
 		return Filter{}, false
 	}
-	return Filter{Dim: "posting_date", Op: "<=", Values: []string{q.KeyDate}}, true
+	return Filter{Dim: "posting_date", Op: "<=", Values: []string{q.end()}}, true
 }
 
 // MetricFilters are the filters q sets on base metric met besides its
-// where: the plan category of a metric read from the plans (PlanFilter)
-// and the key date of one read from the stock's movements
-// (KeyDateFilter). Both paths apply them, so a figure's plan and its
-// documents select the same facts.
+// where: the plan category of a metric read from the plans (PlanFilter),
+// the key date of one read from the stock's movements (KeyDateFilter) and
+// the look-back period of one with a window (WindowFilter). Both paths
+// apply them, so a figure's plan and its documents select the same facts.
 func MetricFilters(met *Metric, q Query) []Filter {
 	var out []Filter
-	for _, filter := range []func(*Metric, Query) (Filter, bool){PlanFilter, KeyDateFilter} {
+	for _, filter := range []func(*Metric, Query) (Filter, bool){PlanFilter, KeyDateFilter, WindowFilter} {
 		if f, ok := filter(met, q); ok {
 			out = append(out, f)
 		}

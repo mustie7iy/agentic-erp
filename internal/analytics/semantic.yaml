@@ -601,3 +601,65 @@ metrics:
     sign: -1
     filter: {movement_kind: [consumption]}
     dimensions: [company, unit, fiscal_year, fiscal_quarter, fiscal_month, posting_date, plant, material, material_description, material_group, movement_type, movement_kind]
+
+  # Stock turnover and range of coverage (ADR-0044 As built V553), over the
+  # query's look-back period: lookback_days, 365 by default, ending on its
+  # key date or today. As SAP's Inventory Controlling has them, the
+  # turnover is the usage over the average of the stock at the period's
+  # start and end, the range of coverage the stock over the average usage
+  # per day; the usage is the goods issues of V552 at cost.
+  - name: stock_value_opening
+    label: Stock value at the period's start
+    description: "Value of the valuated stock of materials at the start of the query's look-back period (lookback_days, 365 by default, ending on key_date or today): what the material documents and revaluations posted before its first day added to the valuations, by plant, in each plant's company's local currency. With stock_value_as_at, the stock at its end, it gives average_stock_value."
+    synonyms: [opening stock value, beginning inventory value, stock value at the start of the period]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: 1
+    window: opening
+    dimensions: [company, currency, plant, material, material_description, material_group]
+
+  - name: average_stock_value
+    label: Average stock value
+    description: "The average of the stock's value at the start and at the end of the query's look-back period, half the sum of stock_value_opening and stock_value_as_at, by plant, in each plant's company's local currency: the denominator of stock_turnover."
+    synonyms: [average inventory value, average stock]
+    type: money
+    derived: {op: mean, left: stock_value_opening, right: stock_value_as_at}
+
+  - name: period_issue_value
+    label: Issues in the look-back period
+    description: "Value at cost of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals; transfers between plants, stock types and locations are none. In each plant's company's local currency: the numerator of stock_turnover."
+    synonyms: [usage value, issues in the period, consumption value of the period]
+    type: money
+    source: stock_movement_values
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [sales_issue, consumption, scrapping]}
+    window: period
+    dimensions: [company, currency, plant, material, material_description, material_group]
+
+  - name: stock_turnover
+    label: Stock turnover
+    description: "How many times the stock turned over in the query's look-back period: the goods issued from it at cost (period_issue_value) over its average value (average_stock_value), per material and plant or summed over them in one currency; 0 when nothing was issued, below 0 where more was given back than issued, none (null) where the average stock is zero or below. A plain number to 2 digits, not added across rows."
+    synonyms: [stock turnover rate, inventory turnover, inventory turns, stock turns]
+    type: number
+    derived: {op: rate, left: period_issue_value, right: average_stock_value}
+
+  - name: period_issue_quantity
+    label: Issue quantity in the look-back period
+    description: "Quantity of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals. In each material's base unit; two units are never added together: the daily rate of range_of_coverage."
+    synonyms: [usage quantity, issue quantity of the period]
+    type: quantity
+    source: stock_movement_quantities
+    aggregate: sum
+    sign: -1
+    filter: {movement_kind: [sales_issue, consumption, scrapping]}
+    window: period
+    dimensions: [company, unit, plant, material, material_description, material_group]
+
+  - name: range_of_coverage
+    label: Range of coverage in days
+    description: "How many days the stock at the end of the query's look-back period (stock_quantity_as_at) lasts at the average daily issue of the period (period_issue_quantity over lookback_days), per material and plant, in one unit. None (null) where nothing was issued in the period, or less than nothing net of reversals: a stock not used has no rate it lasts at, so no range, never an infinite or a zero one. No stock with issues lasts 0 days, a stock below zero (issued before its receipt was posted) a negative number of them. A plain number of days to 2 digits, not added across rows."
+    synonyms: [days of supply, days of stock, days on hand, stock coverage, range of coverage]
+    type: number
+    derived: {op: days, left: stock_quantity_as_at, right: period_issue_quantity}

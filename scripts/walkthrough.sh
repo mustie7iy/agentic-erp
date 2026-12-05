@@ -15162,7 +15162,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15388,6 +15388,7 @@ stock_analytics() {
   stock_as_at "$plant" "$want"
   stock_flows "$plant_id" "$plant"
   stock_places "$plant_id" "$plant"
+  stock_turnover "$plant_id" "$plant"
   as rita
   say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
   say "give her no row, refused as the lists themselves would be."
@@ -15499,6 +15500,62 @@ stock_places() {
   api 200 '"\(.rows | length) rows", (.rows[] | "  \(.[0].value) \(.[1].value) \(.[1].unit)")' runAnalyticsQuery -body "$q"
   expect "$plant's stock in transit, its orders' open transit" \
     "$(field "$plain"' [.rows[] | select(.[1].value | test("^-?0[.]0+$") | not) | "\(.[0].value) \(.[1].value | plain)"] | sort | join("; ")')" "$want"
+}
+
+# stock_turnover PLANT_ID PLANT (V553; ADR-0044 As built V553): Ines asks
+# for the plant's stock turnover and range of coverage over the year to
+# today (lookback_days left at 365), stock_turnover and range_of_coverage
+# by material, and finds them what the walkthrough works out itself, in
+# whole numbers: every goods movement of the story is posted today, so the
+# stock at the year's start is none and its average half the valuation's
+# value; the turnover is the year's issues at cost (the plant's lines of
+# 601, 602, 643, 201, 202, 551 and 552, reversals netted) over it, the
+# range of coverage the valuation's quantity over the issued quantity per
+# day of the 365; each rounded half away from zero to 2 digits, none where
+# the average is not above zero or nothing was issued.
+stock_turnover() {
+  local plant_id=$1 plant=$2 q got want=() material value qty issued used turnover coverage
+  local -A stock=() issues=()
+  say "Ines asks for $plant's stock turnover and range of coverage over the year to today (stock_turnover, range_of_coverage;"
+  say "V553): the year's issues at cost over the average stock, and the days the stock lasts at the year's daily issue:"
+  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
+  while read -r material value qty; do stock[$material]="$value $qty"; done < <(field "$MICRO"' .items[]
+    | "\(.material_number) \(.value.amount | sub("[.]"; "") | tonumber) \(.quantity.value | micro)"')
+  QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
+  expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
+  while read -r material value qty; do issues[$material]="$value $qty"; done < <(field "$MICRO"' [.items[] | .movement_type as $t
+    | select(["601","602","643","201","202","551","552"] | index($t)) | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
+    | {m: .material_number, v: (.amount.amount | sub("[.]"; "") | tonumber), q: (.quantity.value | micro)}]
+    | group_by(.m)[] | "\(.[0].m) \(-(map(.v) | add)) \(-(map(.q) | add))"')
+  q="{\"measures\": [\"stock_turnover\", \"range_of_coverage\"], \"by\": [\"material\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(.value // "-") | join("  ")))' runAnalyticsQuery -body "$q"
+  got=$(field '[.rows[] | map(.value // "-") | join(" ")] | join("; ")')
+  # Every material the answer has and every one issued: an issue the
+  # answer left out is a row missing from it.
+  for material in $( (field '.rows[][0].value'; printf '%s\n' "${!issues[@]}") | LC_ALL=C sort -u); do
+    read -r value qty <<<"${stock[$material]:-0 0}"
+    read -r issued used <<<"${issues[$material]:-0 0}"
+    turnover=- coverage=-
+    (( value > 0 )) && turnover=$(hundredths $(( 200 * issued )) "$value")
+    (( used > 0 )) && coverage=$(hundredths $(( 36500 * qty )) "$used")
+    want+=("$material $turnover $coverage")
+  done
+  expect "$plant's turnover and range of coverage by material, the walkthrough's own" "$got" "$(IFS=';'; printf '%s' "${want[*]}" | sed 's/;/; /g')"
+  case "$got" in *[0-9]" "[0-9]*) ;; *) fail "no material of $plant with a range of coverage: step 125's issues are not there" ;; esac
+}
+
+# MICRO is jq's micro, a decimal quantity in millionths, exactly.
+MICRO='def micro: (if startswith("-") then -1 else 1 end) as $s | ltrimstr("-") | split(".")
+  | ((.[0] | tonumber) * 1000000 + (((.[1] // "") + "000000")[0:6] | tonumber)) * $s;'
+
+# hundredths N D is N / D (D above zero) rounded half away from zero to a
+# whole number, written as hundredths: 2 digits after the point.
+hundredths() {
+  local n=$1 d=$2 h sign=
+  if (( n < 0 )); then h=$(( (-2 * n + d) / (2 * d) )); (( h > 0 )) && sign=-; else h=$(( (2 * n + d) / (2 * d) )); fi
+  printf '%s%d.%02d' "$sign" $(( h / 100 )) $(( h % 100 ))
 }
 
 # held ROWS keeps of "MATERIAL QUANTITY UNIT VALUE CURRENCY; ..." the

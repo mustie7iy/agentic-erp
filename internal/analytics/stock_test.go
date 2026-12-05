@@ -187,8 +187,8 @@ metrics:
 		"money of quantities":        {`{name: m, label: M, description: M., type: money, source: stock_quantities, aggregate: sum}`, `m of type "money" is a sum over stock_quantities`},
 		"a quantity of money":        {`{name: m, label: M, description: M., type: quantity, source: stock_values, aggregate: sum}`, `m of type "quantity" is a sum over stock_values`},
 		"a quantity counted":         {`{name: m, label: M, description: M., type: quantity, source: stock_quantities, aggregate: count_distinct}`, "count_distinct over stock_quantities"},
-		"a quotient as a quantity":   {`{name: m, label: M, description: M., type: quantity, derived: {op: divide, left: qty, right: qty2}}`, "m is a quantity: want the difference of two quantities"},
-		"a quantity less money":      {`{name: m, label: M, description: M., type: quantity, derived: {op: subtract, left: qty, right: val}}`, "m is a quantity: want the difference of two quantities"},
+		"a quotient as a quantity":   {`{name: m, label: M, description: M., type: quantity, derived: {op: divide, left: qty, right: qty2}}`, "m is a quantity: want the difference or the mean of two quantities"},
+		"a quantity less money":      {`{name: m, label: M, description: M., type: quantity, derived: {op: subtract, left: qty, right: val}}`, "m is a quantity: want the difference or the mean of two quantities"},
 		"money less a quantity":      {`{name: m, label: M, description: M., type: money, derived: {op: subtract, left: val, right: qty}}`, `m of type "money" derives from a quantity`},
 	} {
 		t.Run(name, func(t *testing.T) {

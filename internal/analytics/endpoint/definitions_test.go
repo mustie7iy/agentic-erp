@@ -125,6 +125,49 @@ func fresh(t *testing.T, ctx context.Context) {
 		p.TenantID, extract.ManifestKey(p.TenantID, 1, "0123456789abcdef"))
 }
 
+// recorder is a store that answers nothing and keeps the plans it was
+// asked.
+type recorder struct{ plans *[]wire.Plan }
+
+func (r recorder) Query(_ context.Context, req wire.Request) (*wire.Result, error) {
+	*r.plans = append(*r.plans, req.Plan)
+	return &wire.Result{ManifestKey: req.ManifestKey, AsOf: time.Now()}, nil
+}
+
+// TestSimulationLooksBack: a change of the issues a turnover counts is
+// simulated over the year to the simulation's day, UTC's, as a query of
+// every company without a key date is (V553).
+func TestSimulationLooksBack(t *testing.T) {
+	issues := section(t, func(a *config.Analytics) {
+		metric(a, "period_issue_value").Filter = map[string][]string{"movement_kind": {"sales_issue"}}
+	})
+	perms := append(slices.Clone(allPermissions), "materials.material.read", "inventory.stock.read", "inventory.valuation.read")
+	inRequestWith(t, perms, 0, func(ctx context.Context) {
+		fresh(t, ctx)
+		var plans []wire.Plan
+		sim := Simulation{Endpoints: &Endpoints{Companies: codes{}, Reader: recorder{&plans}},
+			Now: func() time.Time { return time.Date(2026, 5, 1, 23, 0, 0, 0, time.FixedZone("UTC-2", -2*3600)) }}
+		got, err := sim.Simulate(ctx, nil, issues, 0)
+		if err != nil || !got.Passed {
+			t.Fatalf("got %+v, %v; want a pass", got, err)
+		}
+		var windows []string
+		for _, p := range plans {
+			for _, f := range p.Where {
+				if f.Column == "posting_date" {
+					windows = append(windows, p.Dataset+" "+f.Op+" "+strings.Join(f.Values, " "))
+				}
+			}
+		}
+		slices.Sort(windows)
+		windows = slices.Compact(windows)
+		want := []string{"stock_movement_values <= 2025-05-02", "stock_movement_values <= 2026-05-02", "stock_movement_values between 2025-05-03 2026-05-02"}
+		if !slices.Equal(windows, want) {
+			t.Errorf("look-back periods asked: got %q, want %q", windows, want)
+		}
+	})
+}
+
 // TestSimulation: a change of no metric's meaning passes alone; models
 // that do not read, a principal outside a request, a permission the
 // metrics' data needs and a query the semantic layer refuses fail it; a

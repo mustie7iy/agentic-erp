@@ -10677,14 +10677,21 @@ func (s *AnalyticsDefinition) encodeFields(e *jx.Encoder) {
 			s.Derived.Encode(e)
 		}
 	}
+	{
+		if s.Window.Set {
+			e.FieldStart("window")
+			s.Window.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfAnalyticsDefinition = [5]string{
+var jsonFieldsNameOfAnalyticsDefinition = [6]string{
 	0: "name",
 	1: "description",
 	2: "source",
 	3: "filter",
 	4: "derived",
+	5: "window",
 }
 
 // Decode decodes AnalyticsDefinition from json.
@@ -10749,6 +10756,16 @@ func (s *AnalyticsDefinition) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"derived\"")
+			}
+		case "window":
+			if err := func() error {
+				s.Window.Reset()
+				if err := s.Window.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"window\"")
 			}
 		default:
 			return d.Skip()
@@ -12823,6 +12840,12 @@ func (s *AnalyticsQuery) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.LookbackDays.Set {
+			e.FieldStart("lookback_days")
+			s.LookbackDays.Encode(e)
+		}
+	}
+	{
 		if s.AsOf.Set {
 			e.FieldStart("as_of")
 			s.AsOf.Encode(e, json.EncodeDateTime)
@@ -12846,7 +12869,7 @@ func (s *AnalyticsQuery) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAnalyticsQuery = [12]string{
+var jsonFieldsNameOfAnalyticsQuery = [13]string{
 	0:  "measures",
 	1:  "by",
 	2:  "where",
@@ -12856,9 +12879,10 @@ var jsonFieldsNameOfAnalyticsQuery = [12]string{
 	6:  "ledger",
 	7:  "plan_category",
 	8:  "key_date",
-	9:  "as_of",
-	10: "companies",
-	11: "config_version",
+	9:  "lookback_days",
+	10: "as_of",
+	11: "companies",
+	12: "config_version",
 }
 
 // Decode decodes AnalyticsQuery from json.
@@ -12985,6 +13009,16 @@ func (s *AnalyticsQuery) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"key_date\"")
+			}
+		case "lookback_days":
+			if err := func() error {
+				s.LookbackDays.Reset()
+				if err := s.LookbackDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lookback_days\"")
 			}
 		case "as_of":
 			if err := func() error {
@@ -286128,9 +286162,21 @@ func (s *ReportQuery) encodeFields(e *jx.Encoder) {
 			s.PlanCategory.Encode(e)
 		}
 	}
+	{
+		if s.KeyDate.Set {
+			e.FieldStart("key_date")
+			s.KeyDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.LookbackDays.Set {
+			e.FieldStart("lookback_days")
+			s.LookbackDays.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfReportQuery = [8]string{
+var jsonFieldsNameOfReportQuery = [10]string{
 	0: "measures",
 	1: "by",
 	2: "where",
@@ -286139,6 +286185,8 @@ var jsonFieldsNameOfReportQuery = [8]string{
 	5: "limit",
 	6: "ledger",
 	7: "plan_category",
+	8: "key_date",
+	9: "lookback_days",
 }
 
 // Decode decodes ReportQuery from json.
@@ -286146,7 +286194,7 @@ func (s *ReportQuery) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ReportQuery to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -286256,6 +286304,26 @@ func (s *ReportQuery) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"plan_category\"")
 			}
+		case "key_date":
+			if err := func() error {
+				s.KeyDate.Reset()
+				if err := s.KeyDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"key_date\"")
+			}
+		case "lookback_days":
+			if err := func() error {
+				s.LookbackDays.Reset()
+				if err := s.LookbackDays.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lookback_days\"")
+			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
 		}
@@ -286265,8 +286333,9 @@ func (s *ReportQuery) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00000001,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

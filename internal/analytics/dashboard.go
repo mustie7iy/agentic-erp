@@ -216,8 +216,8 @@ func (r *Result) sum(measure string, where map[string]string) (Value, int, error
 			vals = append(vals, v)
 		}
 	}
-	if len(vals) > 1 && r.Columns[mi].Type == Ratio {
-		return Value{}, len(vals), fmt.Errorf("ratio %s matches %d rows; narrow where to one row", measure, len(vals))
+	if typ := r.Columns[mi].Type; len(vals) > 1 && !additive(typ) {
+		return Value{}, len(vals), fmt.Errorf("%s %s matches %d rows, which do not add up; narrow where to one row", typ, measure, len(vals))
 	}
 	// Exact, in the amounts' own digits: a BHD total keeps its third
 	// decimal, and amounts in two currencies are refused, not added.

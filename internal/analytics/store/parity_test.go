@@ -463,13 +463,25 @@ func queries(m *analytics.Model, parallel uuid.UUID) map[string]analytics.Query 
 			out[met.Name+" as at March"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-03-15"}
 			out[met.Name+" as at 2999"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2999-12-31"}
 		}
+		// The turnover's and the coverage's look-back periods (V553): the
+		// 30 days to 1 April, which open after the issue of 2 March and
+		// close on its reversal; the day of the issue alone.
+		if analytics.ReadsWindow(m, met.Name) {
+			out[met.Name+" over 30 days to 1 April"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-04-01", LookbackDays: 30}
+			out[met.Name+" over 2 March"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-03-02", LookbackDays: 1}
+		}
 	}
-	// A plan metric's questions are of plan category PLAN, but FC's.
 	for name, q := range out {
+		// A plan metric's questions are of plan category PLAN, but FC's.
 		if q.PlanCategory == "" && analytics.ReadsPlan(m, q.Measures[0]) {
 			q.PlanCategory = "PLAN"
-			out[name] = q
 		}
+		// A look-back period without a key date ends today, as erp-server
+		// sets it (V553).
+		if q.KeyDate == "" && analytics.QueryReadsWindow(m, q) {
+			q.Today = time.Now().UTC().Format(time.DateOnly)
+		}
+		out[name] = q
 	}
 	return out
 }
@@ -535,10 +547,16 @@ func TestParity(t *testing.T) {
 				want = 1
 			case met.Name == "stock_in_transit_quantity": // a bracket and a bolt
 				by, want = []string{"company", "unit"}, 2
-			case met.Type == analytics.Quantity:
+			case met.Type == analytics.Quantity || met.Name == "range_of_coverage":
 				by, want = []string{"company", "unit"}, 3
 			}
-			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{met.Name}, By: by, PlanCategory: "PLAN"})
+			q := analytics.Query{Measures: []string{met.Name}, By: by, PlanCategory: "PLAN"}
+			if analytics.ReadsWindow(m, met.Name) {
+				// The 30 days to 1 April: the stock at their start after the
+				// issue of 2 March, its reversal within them (V553).
+				q.KeyDate, q.LookbackDays = "2026-04-01", 30
+			}
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, q)
 			if err != nil || len(res.Rows) != want {
 				t.Errorf("%s by company: got %v, %v; want a row for each of %d companies", met.Name, res, err, want)
 			}

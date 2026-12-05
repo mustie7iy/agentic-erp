@@ -82048,7 +82048,12 @@ components:
         key_date:
           type: string
           format: date
-          description: "The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`, and the receipts, issues and consumption of V552) count up to and including (ADR-0044 As built V549): the stock as at the end of that day, from the material documents and revaluations posted on or before it, and what was received, issued and consumed up to it. Absent: every one posted, the stock now. A query naming none of those metrics names no key date, and a day after the company's date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`): the stock of a day to come is not known."
+          description: "The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`, and the receipts, issues and consumption of V552, the stock by storage location, batch and stock type and in transit of V550) count up to and including (ADR-0044 As built V549): the stock as at the end of that day, from the material documents and revaluations posted on or before it, and what was received, issued and consumed up to it; and the last day of the look-back period of `stock_turnover` and `range_of_coverage` (V553). Absent: every one posted, the stock now (a look-back period then ends on the company's date today). A query naming none of those metrics names no key date, and a day after the company's date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`): the stock of a day to come is not known."
+        lookback_days:
+          type: integer
+          minimum: 1
+          maximum: 3660
+          description: "The look-back period, in days ending on `key_date` (without one, on the company's date today, UTC's for a query over several companies), that `stock_turnover` and `range_of_coverage` and the metrics they are derived from count (ADR-0044 As built V553): the issues within it, the stock at its start and end. Absent: 365. A query naming none of those metrics names no look-back period (422 `analytics.invalid_query`)."
         as_of:
           type: string
           format: date-time
@@ -82367,12 +82372,13 @@ components:
             - measure
         type:
           type: string
-          description: "A measure's type: `money`, `count`, `ratio` or `quantity` (a quantity in a unit of measure, as the stock of materials). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "A measure's type: `money`, `count`, `ratio`, `quantity` (a quantity in a unit of measure, as the stock of materials) or `number` (a plain figure to 2 digits, neither an amount nor a share, as a stock's turnover or its range of coverage in days; not added across rows). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - money
             - count
             - ratio
             - quantity
+            - number
         currency:
           type: string
           description: A money measure's currency, when every row's is the same.
@@ -82381,7 +82387,7 @@ components:
           description: "A quantity measure's unit of measure (`ref.unit_of_measure`, as `EA` or `KG`), when every row's is the same."
     AnalyticsCell:
       type: object
-      description: "A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits); null when it cannot be computed, as a ratio over zero."
+      description: "A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits, a number to 2); null when it cannot be computed, as a ratio over zero or a range of coverage of nothing issued (its definition says when)."
       required:
         - value
       properties:
@@ -82525,6 +82531,12 @@ components:
               type: string
         derived:
           $ref: "#/components/schemas/AnalyticsDerived"
+        window:
+          type: string
+          description: "A base metric's look-back window (ADR-0044 As built V553): `opening`, the stock's movements posted before the query's look-back period (the stock at its start), or `period`, those posted within it; absent on a metric counting up to the key date. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - opening
+            - period
     ReportQuery:
       type: object
       description: "A semantic query of a saved report, as `runAnalyticsQuery` takes it without its scope: it is run with the company access of whoever runs the report, on current data, under the active metric definitions."
@@ -82551,6 +82563,8 @@ components:
         limit: {type: integer, minimum: 1, maximum: 500, description: "At most this many rows; the result is cut at 500 in any case."}
         ledger: {type: string, format: uuid, description: "The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044)."}
         plan_category: {type: string, pattern: "^[0-9A-Z_]{1,10}$", maxLength: 10, description: "The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery` takes it (ADR-0044 As built T56i3)."}
+        key_date: {type: string, format: date, description: "The day the metrics read from the stock's movements count up to, as `runAnalyticsQuery` takes it (ADR-0044 As built V549): kept, so the report is rerun as at that day."}
+        lookback_days: {type: integer, minimum: 1, maximum: 3660, description: "The look-back period of the turnover and the range of coverage, as `runAnalyticsQuery` takes it (ADR-0044 As built V553): kept, its days ending on `key_date` or on the day the report is run."}
       additionalProperties: false
     ReportTile:
       type: object
@@ -82881,11 +82895,14 @@ components:
       properties:
         op:
           type: string
-          description: "`subtract`, `divide`, or `complement`: one less the left divided by the right, the quotient first rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where the right is zero. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`subtract`, `divide`, `complement`: one less the left divided by the right, the quotient first rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where the right is zero; `mean`: half the sum of the left and the right, either absent counted as zero; `rate`: the left divided by the right, an absent left counted as zero, none where the right is absent, zero or below; `days`: the days the left lasts at the right's average daily rate over the query's look-back period (the left divided by the right, times `lookback_days`), likewise (ADR-0044 As built V553). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - subtract
             - divide
             - complement
+            - mean
+            - rate
+            - days
         left:
           type: string
           description: The left metric.
