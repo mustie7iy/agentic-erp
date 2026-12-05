@@ -41326,8 +41326,10 @@ type CreditExposure struct {
 	// The customer's open items in the company (`GET /v1/open-items?legal_entity_id=&partner_id=`), which
 	// `open_items` adds up.
 	OpenItemCount int32 `json:"open_item_count"`
-	// What the customer's open items add up to, as they were booked, credit items netted; negative when
-	// its credits exceed what it owes.
+	// What the customer's open items add up to, as they were booked, credit items netted, a received
+	// advance (a customer down payment, special G/L `A`) at the gross amount received: its item, booked
+	// net of the output tax its receipt charged, and the tax not yet taken back by a clearing (ADR-0063 As
+	// built A011); negative when its credits exceed what it owes.
 	OpenItems Money `json:"open_items"`
 	// The customer's confirmed sales orders in the company with a part not yet billed
 	// (`GET /v1/sales-orders?legal_entity_id=&customer_id=&status=confirmed`), those blocked for credit

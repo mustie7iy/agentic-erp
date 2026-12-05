@@ -96,6 +96,23 @@ func (d DownPayment) openItem() ledger.ItemRef {
 	return ledger.ItemRef{FiscalYear: *d.EntryYear, EntryID: *d.EntryID, LineNo: 2}
 }
 
+// receivedBy is the entry that received the down payment and clearedBy
+// the entries of its clearings in force (LineNo unused): what of its tax
+// is left to take back (ledger.TaxItems.DownPaymentTaxLeft).
+func (d DownPayment) receivedBy() ledger.ItemRef {
+	return ledger.ItemRef{FiscalYear: *d.EntryYear, EntryID: *d.EntryID}
+}
+
+func (d DownPayment) clearedBy() []ledger.ItemRef {
+	var cleared []ledger.ItemRef
+	for _, c := range d.Clearings {
+		if c.Status == ClearingActive {
+			cleared = append(cleared, ledger.ItemRef{FiscalYear: c.EntryYear, EntryID: c.EntryID})
+		}
+	}
+	return cleared
+}
+
 // ClearDownPayment clears the received down payment, whole or in part,
 // against a posted invoice of its company, customer and currency.
 func (e *Endpoints) ClearDownPayment(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, in DownPaymentClearingInput) (DownPayment, error) {
@@ -220,16 +237,10 @@ func (e *Endpoints) postClearing(ctx context.Context, d DownPayment, v Invoice, 
 		return DownPaymentClearing{}, problem.Invalid("receivables.clearing_before_invoice", "posting_date",
 			"Invoice "+v.DocumentNumber+" posted on "+v.PostingDate.Format(time.DateOnly)+"; its down payments clear on that day or later.")
 	}
-	var cleared []ledger.ItemRef
-	for _, c := range d.Clearings {
-		if c.Status == ClearingActive {
-			cleared = append(cleared, ledger.ItemRef{FiscalYear: c.EntryYear, EntryID: c.EntryID})
-		}
-	}
 	c := DownPaymentClearing{ID: uuid.Must(uuid.NewV7()), InvoiceID: v.ID, Amount: part.amount, TaxAmount: part.tax, PostingDate: date}
 	text := "Down payment " + d.DocumentNumber + " cleared against " + v.DocumentNumber
 	out, err := e.Postings.ClearCustomerDownPayment(ctx, ledger.CustomerDownPaymentClearing{LegalEntityID: d.LegalEntityID, CustomerID: d.CustomerID,
-		DownPayment: d.openItem(), Received: ledger.ItemRef{FiscalYear: *d.EntryYear, EntryID: *d.EntryID}, Cleared: cleared,
+		DownPayment: d.openItem(), Received: d.receivedBy(), Cleared: d.clearedBy(),
 		Invoice: ledger.ItemRef{FiscalYear: *v.EntryYear, EntryID: *v.EntryID, LineNo: 1}, Amount: part.amount, Tax: part.tax, Currency: d.Currency,
 		DocumentType: DownPaymentClearingDocumentType, PostingDate: date, Reference: d.Reference, HeaderText: &text, SourceContext: "receivables",
 		SourceDocumentID: c.ID})

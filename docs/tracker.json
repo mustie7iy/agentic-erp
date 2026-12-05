@@ -1164,6 +1164,13 @@
        },
        {
         "s": "D",
+        "t": "A credit manager reads a customer's credit exposure with a received advance counted at the gross amount received, base and the output tax its receipt charged, until a clearing moves it, tax included, to the customer's ordinary credit; every reader of the exposure (the read, the order's credit check, the credit agent) from one computation",
+        "r": "A011 · ADR-0063 As built A011, ADR-0066 §3 · credit.Endpoints.owed (internal/credit/exposure.go), credit.Advances · receivables.Endpoints.AdvanceTax (internal/receivables/downpayment_exposure.go) · ledger.TaxItems.DownPaymentTaxLeft · GET /v1/credit-exposure (open_items' description) · TestDownPaymentExposureAtGross, TestDownPaymentInExposureAndDunning, TestAdvanceTaxFailures, TestClearCustomerDownPayment · walkthrough step 156",
+        "src": "po:2026-12-05 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
         "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
         "src": "split:T75b · adr:ADR-0063",

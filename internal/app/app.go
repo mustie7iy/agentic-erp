@@ -575,7 +575,7 @@ func salesAndCredit(cfg Config) (*sales.Endpoints, *credit.Endpoints) {
 		Settings: configuration.Settings{}, Rates: ledger.Rates{LegalEntities: tenancy.Directory{}}, People: LedgerPeople{},
 		Uploads: uploads(cfg), OrderExtractor: cfg.OrderExtractor, Finder: partner.Payees{Keys: cfg.FieldKeys}, Materials: materials.Materials{}, Stock: Inventory(cfg),
 		LeadTimes: mrp.Plans{}, Intercompany: salesIntercompany{}, Returns: salesReturns{Inventory(cfg)}, Now: cfg.Now}
-	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Customers: partner.Customers{},
+	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Advances: Receivables(cfg), Customers: partner.Customers{},
 		Partners: partner.Payees{}, Orders: s, Settings: configuration.Settings{}, Requests: opener(), Now: cfg.Now}
 	s.Credit = salesCredit{credit: c}
 	return s, c
@@ -661,9 +661,10 @@ func Records(cfg Config) *records.Endpoints {
 }
 
 // Credit is the credit management context as the API wires it (ADR-0066
-// §1): a leaf that reads the ledger's customer open items, the partner
-// context's customers and names, the sales context's open orders and
-// tenancy through its ports (salesAndCredit).
+// §1): a leaf that reads the ledger's customer open items, the tax
+// receivables' received advances hold (ADR-0063 As built A011), the
+// partner context's customers and names, the sales context's open orders
+// and tenancy through its ports (salesAndCredit).
 func Credit(cfg Config) *credit.Endpoints {
 	_, c := salesAndCredit(cfg)
 	return c
