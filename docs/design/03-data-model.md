@@ -2186,6 +2186,20 @@ T82h), the RFQ moves from `awarded` to `order_cancelled`, only once that
 order is cancelled (`rfq_lifecycle`), keeping `purchase_order_id` and its
 award reason (`rfq_awarded_to_one_document` and `rfq_award_reason_check`
 widened to it), and stays so.
+An award is withdrawn (migration 000561, T82j, ADR-0069 As built):
+`rfq_award_withdrawal` keeps each withdrawn award, insert-only
+(`rfq_award_withdrawal_kept`): the RFQ, the quotation that had won,
+exactly one of the contract and the order it created
+(`rfq_award_withdrawal_one_document`), each withdrawn once, the award's
+reason and the withdrawal's (`rfq_award_withdrawal_reason_check`: not
+blank, at most 500 characters), `withdrawn_at` and `withdrawn_by`. Trigger
+`rfq_award_withdrawal_of_award` takes one only naming the RFQ's award as
+it stands, once its document is cancelled. A quotation's outcome is then
+undone, back to `recorded` (`supplier_quotation_outcome`, which now also
+holds the published check `supplier_quotation_outcome_of_published`
+held), and the RFQ moves from `awarded` back to `published`, without its
+document and award reason, only after both (`rfq_lifecycle`,
+`rfq_award_withdrawn`).
 
 A contract has a kind (migration 000301, T83a, ADR-0070 §1): `contract`,
 the default, or `scheduling_agreement`, given when it is created and kept
@@ -7645,6 +7659,29 @@ erDiagram
   the line and `movement_serial_counted` on each serial number added to
   one, deferred constraint triggers, as the serial numbers are written
   after their lines; one added to a committed line is refused too).
+- S2g3 (migration 000559): `inventory.serial.in_transit`: the unit is in
+  transit by a stock transport order's goods issue, and then in no stock
+  (`serial_transit_in_no_stock`), written out of transit
+  (`serial_from_movements`); `inventory.serial.transit_document_id`: the
+  goods issue (351, 643) it is in transit by, set exactly while in transit
+  (`serial_transit_document`; no foreign key, written only by
+  `movement_serial_moves`). `inventory.movement_serial.via_transit`: a
+  line at a location moves the unit between stock and transit, only a
+  643, 101 or 102; `inventory.movement_serial.transit_document_id`: the
+  goods issue whose transit a line takes the unit out of, or a 102 via
+  transit puts it back into (the one the 101 it reverses named for that
+  unit), named there and nowhere else (`movement_serial_of_movement`,
+  which no longer refuses a line in transit). `movement_serial_moves`: a
+  line in transit puts the unit in
+  transit by its own document (a receipt, refused in stock,
+  `serial_in_stock_once`, or in transit, `serial_held_in_transit`, 409
+  `inventory.serial_in_transit`) or takes it out (refused unless in
+  transit by the goods issue named, `serial_from_transit`, 409
+  `inventory.serial_not_in_transit`); via transit a receipt takes it out
+  of transit likewise into stock and an issue puts it in transit (a 643
+  by itself, a 102 by the goods issue named); any other receipt of a unit
+  in transit is refused. `movement_serials` counts a
+  line in transit's serial numbers as any line's.
 - S2c2 (migration 000475): `inventory.cycle_count_indicator` (SAP T159C,
   from memory): a plant's cycle counting indicator, its company and plant,
   its `code` one to four capitals or digits
@@ -7797,6 +7834,9 @@ erDiagram
     date closed_short_date "once closed short (S2b6)"
     date cancelled_date "once cancelled (S2b7)"
     text cancellation_reason "once cancelled (S2b7)"
+    text shortfall_reason_code "closed short for a reason (S2b8)"
+    text shortfall_reason "that reason's description then (S2b8)"
+    text shortfall_note "closed short with a note (S2b8)"
     integer version }
   outbound_delivery_item { uuid outbound_delivery_id PK
     integer item_no PK
@@ -8050,6 +8090,18 @@ erDiagram
   of the order goes back by negated `sales.delivery_assignment` rows, as
   closing short gives it back. The down refuses while a delivery is
   cancelled.
+- S2b8 (migration 000560; ADR-0083 As built S2b8): a delivery closed
+  short for a reason. `shipping.outbound_delivery.shortfall_reason_code`,
+  a code of the configuration's `shipping.shortfall_reasons` (1 to 10
+  capitals, digits or underscores), with `shortfall_reason`, its
+  description then (1 to 80 characters), both or neither, and
+  `shortfall_note`, not white space and at most 2000 characters, any of
+  them only on a delivery `closed_short`
+  (`outbound_delivery_shortfall_reason`); the application sets them with
+  the status, once, after which they change no more
+  (`outbound_delivery_issued_fixed`). The note is kept as a
+  cancellation's reason is: not an entry of the personal data inventory.
+  The down refuses while a delivery has a reason or a note.
 - S1e3 (migration 000517; ADR-0082 As built S1e3): delivery tolerances.
   `procurement.purchase_order_item.under_delivery_pct`, a percentage from
   0 to 100 (`purchase_order_item_under_delivery_pct_check`), 0 for the

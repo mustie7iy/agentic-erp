@@ -814,6 +814,7 @@ var operationRolesOidc = map[string][]string{
 	WithdrawChangeRequestOperation:                       []string{},
 	WithdrawControlSignOffOperation:                      []string{},
 	WithdrawOutgoingEInvoiceTaxDataOperation:             []string{},
+	WithdrawRfqAwardOperation:                            []string{},
 	WithdrawSalesOrderItemRejectionOperation:             []string{},
 	WithdrawTaxReturnOperation:                           []string{},
 }

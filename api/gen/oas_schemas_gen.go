@@ -14480,10 +14480,11 @@ func (s *AwardRfqOKHeaders) SetResponse(val Rfq) {
 	s.Response = val
 }
 
-func (*AwardRfqOKHeaders) awardRfqRes()   {}
-func (*AwardRfqOKHeaders) cancelRfqRes()  {}
-func (*AwardRfqOKHeaders) closeRfqRes()   {}
-func (*AwardRfqOKHeaders) publishRfqRes() {}
+func (*AwardRfqOKHeaders) awardRfqRes()         {}
+func (*AwardRfqOKHeaders) cancelRfqRes()        {}
+func (*AwardRfqOKHeaders) closeRfqRes()         {}
+func (*AwardRfqOKHeaders) publishRfqRes()       {}
+func (*AwardRfqOKHeaders) withdrawRfqAwardRes() {}
 
 type AwardRfqPreconditionFailed Problem
 
@@ -28550,6 +28551,10 @@ type CloseOutboundDeliveryShortPreconditionRequired Problem
 
 func (*CloseOutboundDeliveryShortPreconditionRequired) closeOutboundDeliveryShortRes() {}
 
+type CloseOutboundDeliveryShortUnprocessableEntity Problem
+
+func (*CloseOutboundDeliveryShortUnprocessableEntity) closeOutboundDeliveryShortRes() {}
+
 type ClosePurchaseOrderBadRequest Problem
 
 func (*ClosePurchaseOrderBadRequest) closePurchaseOrderRes() {}
@@ -31197,6 +31202,7 @@ func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
 func (*ConflictHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*ConflictHeaders) withdrawRfqAwardRes()                            {}
 func (*ConflictHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*ConflictHeaders) withdrawTaxReturnRes()                           {}
 
@@ -70344,6 +70350,13 @@ type IntercompanyGoodsIssueItemsItem struct {
 	// The batch of a batch-managed material it issues from, by its number
 	// (`GET /v1/batch-stock?material_id=`; ADR-0082 As built S2f4); absent for another material.
 	BatchNumber OptString `json:"batch_number"`
+	// The serial number of each unit of a serial-managed material it issues (ADR-0082 As built S2g3), one
+	// for each unit of the base unit (422 `inventory.serial_required`), each once (422
+	// `inventory.serial_repeated`) and in stock at the storage location (409
+	// `inventory.serial_not_in_stock`; `GET /v1/serial-numbers?material_id=`); they are then in transit
+	// until the receiving company's goods receipt names them; absent for another material (422
+	// `inventory.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetPoItemNo returns the value of PoItemNo.
@@ -70361,6 +70374,11 @@ func (s *IntercompanyGoodsIssueItemsItem) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *IntercompanyGoodsIssueItemsItem) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
 // SetPoItemNo sets the value of PoItemNo.
 func (s *IntercompanyGoodsIssueItemsItem) SetPoItemNo(val int32) {
 	s.PoItemNo = val
@@ -70374,6 +70392,11 @@ func (s *IntercompanyGoodsIssueItemsItem) SetStorageLocationID(val uuid.UUID) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *IntercompanyGoodsIssueItemsItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *IntercompanyGoodsIssueItemsItem) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // Merged schema.
@@ -97664,6 +97687,52 @@ func (o OptOutboundDeliveryShipment) Or(d OutboundDeliveryShipment) OutboundDeli
 	return d
 }
 
+// NewOptOutboundDeliveryShortClosureInput returns new OptOutboundDeliveryShortClosureInput with value set to v.
+func NewOptOutboundDeliveryShortClosureInput(v OutboundDeliveryShortClosureInput) OptOutboundDeliveryShortClosureInput {
+	return OptOutboundDeliveryShortClosureInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOutboundDeliveryShortClosureInput is optional OutboundDeliveryShortClosureInput.
+type OptOutboundDeliveryShortClosureInput struct {
+	Value OutboundDeliveryShortClosureInput
+	Set   bool
+}
+
+// IsSet returns true if OptOutboundDeliveryShortClosureInput was set.
+func (o OptOutboundDeliveryShortClosureInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOutboundDeliveryShortClosureInput) Reset() {
+	var v OutboundDeliveryShortClosureInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOutboundDeliveryShortClosureInput) SetTo(v OutboundDeliveryShortClosureInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOutboundDeliveryShortClosureInput) Get() (v OutboundDeliveryShortClosureInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOutboundDeliveryShortClosureInput) Or(d OutboundDeliveryShortClosureInput) OutboundDeliveryShortClosureInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptOutboundDeliveryTradeCompliance returns new OptOutboundDeliveryTradeCompliance with value set to v.
 func NewOptOutboundDeliveryTradeCompliance(v OutboundDeliveryTradeCompliance) OptOutboundDeliveryTradeCompliance {
 	return OptOutboundDeliveryTradeCompliance{
@@ -99724,6 +99793,15 @@ type OutboundDelivery struct {
 	CancelledDate OptDate `json:"cancelled_date"`
 	// Why it was cancelled, as the person who cancelled it gave it (S2b7); absent with `cancelled_date`.
 	CancellationReason OptString `json:"cancellation_reason"`
+	// The reason it was closed short for (S2b8, `closeOutboundDeliveryShort`), a code of the
+	// configuration's `shipping.shortfall_reasons`; absent while it is not closed short, and for one
+	// closed short without a reason, as a tenant that configures none closes it.
+	ShortfallReasonCode OptString `json:"shortfall_reason_code"`
+	// That reason's description as the configuration gave it when the delivery was closed short (S2b8);
+	// absent with `shortfall_reason_code`.
+	ShortfallReason OptString `json:"shortfall_reason"`
+	// The note the person who closed it short added (S2b8); absent when none was given.
+	ShortfallNote OptString `json:"shortfall_note"`
 	// Its partial goods issues (S2b5, `postOutboundDeliveryPartialGoodsIssue`), by number, reversed ones
 	// included; absent while it has none. `material_document_id`, `goods_issue_date`, `cost_of_goods_sold`
 	// and the items' `cost` are its goods issue's, which issues the rest and closes it.
@@ -99890,6 +99968,21 @@ func (s *OutboundDelivery) GetCancelledDate() OptDate {
 // GetCancellationReason returns the value of CancellationReason.
 func (s *OutboundDelivery) GetCancellationReason() OptString {
 	return s.CancellationReason
+}
+
+// GetShortfallReasonCode returns the value of ShortfallReasonCode.
+func (s *OutboundDelivery) GetShortfallReasonCode() OptString {
+	return s.ShortfallReasonCode
+}
+
+// GetShortfallReason returns the value of ShortfallReason.
+func (s *OutboundDelivery) GetShortfallReason() OptString {
+	return s.ShortfallReason
+}
+
+// GetShortfallNote returns the value of ShortfallNote.
+func (s *OutboundDelivery) GetShortfallNote() OptString {
+	return s.ShortfallNote
 }
 
 // GetPartialGoodsIssues returns the value of PartialGoodsIssues.
@@ -100080,6 +100173,21 @@ func (s *OutboundDelivery) SetCancelledDate(val OptDate) {
 // SetCancellationReason sets the value of CancellationReason.
 func (s *OutboundDelivery) SetCancellationReason(val OptString) {
 	s.CancellationReason = val
+}
+
+// SetShortfallReasonCode sets the value of ShortfallReasonCode.
+func (s *OutboundDelivery) SetShortfallReasonCode(val OptString) {
+	s.ShortfallReasonCode = val
+}
+
+// SetShortfallReason sets the value of ShortfallReason.
+func (s *OutboundDelivery) SetShortfallReason(val OptString) {
+	s.ShortfallReason = val
+}
+
+// SetShortfallNote sets the value of ShortfallNote.
+func (s *OutboundDelivery) SetShortfallNote(val OptString) {
+	s.ShortfallNote = val
 }
 
 // SetPartialGoodsIssues sets the value of PartialGoodsIssues.
@@ -101125,6 +101233,40 @@ func (s *OutboundDeliveryShipment) SetFreightCost(val Money) {
 // SetRecordedAt sets the value of RecordedAt.
 func (s *OutboundDeliveryShipment) SetRecordedAt(val time.Time) {
 	s.RecordedAt = val
+}
+
+// Why an outbound delivery is closed short (S2b8): a reason of the tenant's shortfall reasons and an
+// optional note.
+// Ref: #/components/schemas/OutboundDeliveryShortClosureInput
+type OutboundDeliveryShortClosureInput struct {
+	// Why: the code of one of the active configuration's shortfall reasons (`shipping.shortfall_reasons`,
+	// `GET /v1/config-versions`), not retired; required once the tenant configures any (422
+	// `shipping.shortfall_reason_required`, `shipping.unknown_shortfall_reason`,
+	// `shipping.shortfall_reason_retired`).
+	ReasonCode OptString `json:"reason_code"`
+	// More about the shortfall, as the person closing it short gives it; not white space alone (422
+	// `request.validation_failed`).
+	Note OptString `json:"note"`
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *OutboundDeliveryShortClosureInput) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetNote returns the value of Note.
+func (s *OutboundDeliveryShortClosureInput) GetNote() OptString {
+	return s.Note
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *OutboundDeliveryShortClosureInput) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetNote sets the value of Note.
+func (s *OutboundDeliveryShortClosureInput) SetNote(val OptString) {
+	s.Note = val
 }
 
 // An outbound delivery's trade compliance (S2s; ADR-0082 As built S2s): its screening by the trade
@@ -114766,6 +114908,14 @@ type PurchaseOrderItem struct {
 	ValuationPrice OptMoney `json:"valuation_price"`
 	// Quantity the valuation price refers to; set with `valuation_price`.
 	ValuationPriceUnit OptInt32 `json:"valuation_price_unit"`
+	// Derived (ADR-0082 As built S2g3): of an issued intercompany stock transport order's item of a
+	// serial-managed material, the serial numbers its goods issue (643, `issue_document_id`) put in
+	// transit that no goods receipt has taken in yet, sorted by number: the units the receiving company's
+	// next goods receipt names (`postGoodsReceipt`; 422 `procurement.serial_not_issued` for another). The
+	// receiving company reads them here, as it may not read the supplying company's goods issue or serial
+	// numbers. Absent on any other item and once every unit is received; on an order's read only, not on
+	// an order change's items.
+	SerialNumbersInTransit []string `json:"serial_numbers_in_transit"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -114893,6 +115043,11 @@ func (s *PurchaseOrderItem) GetValuationPriceUnit() OptInt32 {
 	return s.ValuationPriceUnit
 }
 
+// GetSerialNumbersInTransit returns the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) GetSerialNumbersInTransit() []string {
+	return s.SerialNumbersInTransit
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PurchaseOrderItem) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -115016,6 +115171,11 @@ func (s *PurchaseOrderItem) SetValuationPrice(val OptMoney) {
 // SetValuationPriceUnit sets the value of ValuationPriceUnit.
 func (s *PurchaseOrderItem) SetValuationPriceUnit(val OptInt32) {
 	s.ValuationPriceUnit = val
+}
+
+// SetSerialNumbersInTransit sets the value of SerialNumbersInTransit.
+func (s *PurchaseOrderItem) SetSerialNumbersInTransit(val []string) {
+	s.SerialNumbersInTransit = val
 }
 
 // One page of purchase orders.
@@ -125440,6 +125600,10 @@ type Rfq struct {
 	RequisitionID OptUUID `json:"requisition_id"`
 	// That requisition's document number; absent with it.
 	RequisitionDocumentNumber OptString `json:"requisition_document_number"`
+	// The RFQ's earlier awards, withdrawn (`rfqs/{id}:withdrawAward`, T82j), in the order they were
+	// withdrawn; empty when none was. The current award, if any, is the RFQ's own `contract_id` or
+	// `purchase_order_id`.
+	WithdrawnAwards []RfqWithdrawnAward `json:"withdrawn_awards"`
 	// The items asked for, by item number.
 	Items []RfqItem `json:"items"`
 	// The suppliers invited, in the order they were named.
@@ -125549,6 +125713,11 @@ func (s *Rfq) GetRequisitionID() OptUUID {
 // GetRequisitionDocumentNumber returns the value of RequisitionDocumentNumber.
 func (s *Rfq) GetRequisitionDocumentNumber() OptString {
 	return s.RequisitionDocumentNumber
+}
+
+// GetWithdrawnAwards returns the value of WithdrawnAwards.
+func (s *Rfq) GetWithdrawnAwards() []RfqWithdrawnAward {
+	return s.WithdrawnAwards
 }
 
 // GetItems returns the value of Items.
@@ -125666,6 +125835,11 @@ func (s *Rfq) SetRequisitionDocumentNumber(val OptString) {
 	s.RequisitionDocumentNumber = val
 }
 
+// SetWithdrawnAwards sets the value of WithdrawnAwards.
+func (s *Rfq) SetWithdrawnAwards(val []RfqWithdrawnAward) {
+	s.WithdrawnAwards = val
+}
+
 // SetItems sets the value of Items.
 func (s *Rfq) SetItems(val []RfqItem) {
 	s.Items = val
@@ -125745,6 +125919,23 @@ func (s *RfqAward) SetValidTo(val OptDate) {
 
 // SetReason sets the value of Reason.
 func (s *RfqAward) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// Withdraw an RFQ's award (`withdrawRfqAward`): why.
+// Ref: #/components/schemas/RfqAwardWithdrawal
+type RfqAwardWithdrawal struct {
+	// Why the award is withdrawn; kept with the award in the RFQ's `withdrawn_awards`.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *RfqAwardWithdrawal) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *RfqAwardWithdrawal) SetReason(val string) {
 	s.Reason = val
 }
 
@@ -127055,6 +127246,184 @@ func (s *RfqSupplier) SetSupplierNumber(val string) {
 // SetSupplierName sets the value of SupplierName.
 func (s *RfqSupplier) SetSupplierName(val string) {
 	s.SupplierName = val
+}
+
+// An RFQ's award as it stood when it was withdrawn (T82j): the quotation that had won and its
+// supplier, the document the award created, cancelled with the withdrawal, the reason recorded with
+// the award, and why, when and by whom it was withdrawn.
+// Ref: #/components/schemas/RfqWithdrawnAward
+type RfqWithdrawnAward struct {
+	// The withdrawal's id.
+	ID uuid.UUID `json:"id"`
+	// The quotation that had won, at `/v1/rfqs/{id}/quotations`; `recorded` again since.
+	SupplierQuotationID uuid.UUID `json:"supplier_quotation_id"`
+	// The quotation's supplier, one of the RFQ's `suppliers`.
+	SupplierID uuid.UUID `json:"supplier_id"`
+	// The supplier's business partner number.
+	SupplierNumber string `json:"supplier_number"`
+	// The supplier's name.
+	SupplierName string `json:"supplier_name"`
+	// What the award had created. Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
+	AwardTo string `json:"award_to"`
+	// The contract the award had created, cancelled with the withdrawal, at `/v1/contracts/{contract_id}`;
+	// absent for an award to a purchase order.
+	ContractID OptUUID `json:"contract_id"`
+	// That contract's document number; absent with it.
+	ContractDocumentNumber OptString `json:"contract_document_number"`
+	// The purchase order the award had created, cancelled with the withdrawal, at
+	// `/v1/purchase-orders/{purchase_order_id}`; absent for an award to a contract.
+	PurchaseOrderID OptUUID `json:"purchase_order_id"`
+	// That order's document number; absent with it.
+	PurchaseOrderDocumentNumber OptString `json:"purchase_order_document_number"`
+	// The reason recorded with the award; absent when none was given.
+	AwardReason OptString `json:"award_reason"`
+	// Why the award was withdrawn.
+	Reason string `json:"reason"`
+	// When the award was withdrawn.
+	WithdrawnAt time.Time `json:"withdrawn_at"`
+	// The user who withdrew it.
+	WithdrawnBy uuid.UUID `json:"withdrawn_by"`
+}
+
+// GetID returns the value of ID.
+func (s *RfqWithdrawnAward) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetSupplierQuotationID returns the value of SupplierQuotationID.
+func (s *RfqWithdrawnAward) GetSupplierQuotationID() uuid.UUID {
+	return s.SupplierQuotationID
+}
+
+// GetSupplierID returns the value of SupplierID.
+func (s *RfqWithdrawnAward) GetSupplierID() uuid.UUID {
+	return s.SupplierID
+}
+
+// GetSupplierNumber returns the value of SupplierNumber.
+func (s *RfqWithdrawnAward) GetSupplierNumber() string {
+	return s.SupplierNumber
+}
+
+// GetSupplierName returns the value of SupplierName.
+func (s *RfqWithdrawnAward) GetSupplierName() string {
+	return s.SupplierName
+}
+
+// GetAwardTo returns the value of AwardTo.
+func (s *RfqWithdrawnAward) GetAwardTo() string {
+	return s.AwardTo
+}
+
+// GetContractID returns the value of ContractID.
+func (s *RfqWithdrawnAward) GetContractID() OptUUID {
+	return s.ContractID
+}
+
+// GetContractDocumentNumber returns the value of ContractDocumentNumber.
+func (s *RfqWithdrawnAward) GetContractDocumentNumber() OptString {
+	return s.ContractDocumentNumber
+}
+
+// GetPurchaseOrderID returns the value of PurchaseOrderID.
+func (s *RfqWithdrawnAward) GetPurchaseOrderID() OptUUID {
+	return s.PurchaseOrderID
+}
+
+// GetPurchaseOrderDocumentNumber returns the value of PurchaseOrderDocumentNumber.
+func (s *RfqWithdrawnAward) GetPurchaseOrderDocumentNumber() OptString {
+	return s.PurchaseOrderDocumentNumber
+}
+
+// GetAwardReason returns the value of AwardReason.
+func (s *RfqWithdrawnAward) GetAwardReason() OptString {
+	return s.AwardReason
+}
+
+// GetReason returns the value of Reason.
+func (s *RfqWithdrawnAward) GetReason() string {
+	return s.Reason
+}
+
+// GetWithdrawnAt returns the value of WithdrawnAt.
+func (s *RfqWithdrawnAward) GetWithdrawnAt() time.Time {
+	return s.WithdrawnAt
+}
+
+// GetWithdrawnBy returns the value of WithdrawnBy.
+func (s *RfqWithdrawnAward) GetWithdrawnBy() uuid.UUID {
+	return s.WithdrawnBy
+}
+
+// SetID sets the value of ID.
+func (s *RfqWithdrawnAward) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetSupplierQuotationID sets the value of SupplierQuotationID.
+func (s *RfqWithdrawnAward) SetSupplierQuotationID(val uuid.UUID) {
+	s.SupplierQuotationID = val
+}
+
+// SetSupplierID sets the value of SupplierID.
+func (s *RfqWithdrawnAward) SetSupplierID(val uuid.UUID) {
+	s.SupplierID = val
+}
+
+// SetSupplierNumber sets the value of SupplierNumber.
+func (s *RfqWithdrawnAward) SetSupplierNumber(val string) {
+	s.SupplierNumber = val
+}
+
+// SetSupplierName sets the value of SupplierName.
+func (s *RfqWithdrawnAward) SetSupplierName(val string) {
+	s.SupplierName = val
+}
+
+// SetAwardTo sets the value of AwardTo.
+func (s *RfqWithdrawnAward) SetAwardTo(val string) {
+	s.AwardTo = val
+}
+
+// SetContractID sets the value of ContractID.
+func (s *RfqWithdrawnAward) SetContractID(val OptUUID) {
+	s.ContractID = val
+}
+
+// SetContractDocumentNumber sets the value of ContractDocumentNumber.
+func (s *RfqWithdrawnAward) SetContractDocumentNumber(val OptString) {
+	s.ContractDocumentNumber = val
+}
+
+// SetPurchaseOrderID sets the value of PurchaseOrderID.
+func (s *RfqWithdrawnAward) SetPurchaseOrderID(val OptUUID) {
+	s.PurchaseOrderID = val
+}
+
+// SetPurchaseOrderDocumentNumber sets the value of PurchaseOrderDocumentNumber.
+func (s *RfqWithdrawnAward) SetPurchaseOrderDocumentNumber(val OptString) {
+	s.PurchaseOrderDocumentNumber = val
+}
+
+// SetAwardReason sets the value of AwardReason.
+func (s *RfqWithdrawnAward) SetAwardReason(val OptString) {
+	s.AwardReason = val
+}
+
+// SetReason sets the value of Reason.
+func (s *RfqWithdrawnAward) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetWithdrawnAt sets the value of WithdrawnAt.
+func (s *RfqWithdrawnAward) SetWithdrawnAt(val time.Time) {
+	s.WithdrawnAt = val
+}
+
+// SetWithdrawnBy sets the value of WithdrawnBy.
+func (s *RfqWithdrawnAward) SetWithdrawnBy(val uuid.UUID) {
+	s.WithdrawnBy = val
 }
 
 // Merged schema.
@@ -133235,8 +133604,8 @@ type SendOutgoingEInvoiceUnprocessableEntity Problem
 func (*SendOutgoingEInvoiceUnprocessableEntity) sendOutgoingEInvoiceRes() {}
 
 // A serial number of a serial-managed material (SAP's serial number master, from memory): where the
-// unit is in stock now, at most at one storage location, or that it is in none (issued, scrapped).
-// Only goods movements change it.
+// unit is in stock now, at most at one storage location, that it is in transit between plants or
+// companies (S2g3), or that it is in none (issued, scrapped). Only goods movements change it.
 // Ref: #/components/schemas/SerialNumber
 type SerialNumber struct {
 	// The serial number's id.
@@ -133251,6 +133620,11 @@ type SerialNumber struct {
 	Number string `json:"number"`
 	// Whether the unit is in stock now, at the plant and storage location given.
 	InStock bool `json:"in_stock"`
+	// Whether the unit is in transit (ADR-0082 As built S2g3): issued by a stock transport order's goods
+	// issue (351) or an intercompany one's (643) and not yet received by its goods receipt, so in no stock
+	// (`in_stock` false) and moved by no other goods movement; the history's last goods issue names the
+	// order (`reference` on the material document).
+	InTransit bool `json:"in_transit"`
 	// The plant it is in stock at; absent when it is in no stock.
 	PlantID OptUUID `json:"plant_id"`
 	// The plant's code; absent with it.
@@ -133304,6 +133678,11 @@ func (s *SerialNumber) GetNumber() string {
 // GetInStock returns the value of InStock.
 func (s *SerialNumber) GetInStock() bool {
 	return s.InStock
+}
+
+// GetInTransit returns the value of InTransit.
+func (s *SerialNumber) GetInTransit() bool {
+	return s.InTransit
 }
 
 // GetPlantID returns the value of PlantID.
@@ -133391,6 +133770,11 @@ func (s *SerialNumber) SetInStock(val bool) {
 	s.InStock = val
 }
 
+// SetInTransit sets the value of InTransit.
+func (s *SerialNumber) SetInTransit(val bool) {
+	s.InTransit = val
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *SerialNumber) SetPlantID(val OptUUID) {
 	s.PlantID = val
@@ -133475,7 +133859,8 @@ func (s *SerialNumberHeaders) SetResponse(val SerialNumber) {
 func (*SerialNumberHeaders) getSerialNumberRes() {}
 
 // A goods movement of a serial number: the material document line that received the unit at a storage
-// location or issued it from one.
+// location or issued it from one, or, a line in transit (S2g3), put it in transit to one or took it
+// out of transit there; and who posted it.
 // Ref: #/components/schemas/SerialNumberMovement
 type SerialNumberMovement struct {
 	// The material document (`GET /v1/material-documents/{id}`).
@@ -133504,6 +133889,15 @@ type SerialNumberMovement struct {
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
 	// The storage location's code.
 	StorageLocationCode string `json:"storage_location_code"`
+	// Whether the line is in transit to its plant and storage location (ADR-0082 As built S2g3):
+	// `received`, a stock transport order's goods issue (351) put the unit in transit; `issued`, its goods
+	// receipt (101) took it out of transit. An intercompany goods issue (643) `issued` the unit at its
+	// location into transit, and the receiving company's goods receipt (101) `received` it from there.
+	InTransit bool `json:"in_transit"`
+	// Who posted the material document.
+	PostedBy uuid.UUID `json:"posted_by"`
+	// Their name, as the identity context gives it now.
+	PostedByName string `json:"posted_by_name"`
 }
 
 // GetMaterialDocumentID returns the value of MaterialDocumentID.
@@ -133566,6 +133960,21 @@ func (s *SerialNumberMovement) GetStorageLocationCode() string {
 	return s.StorageLocationCode
 }
 
+// GetInTransit returns the value of InTransit.
+func (s *SerialNumberMovement) GetInTransit() bool {
+	return s.InTransit
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *SerialNumberMovement) GetPostedBy() uuid.UUID {
+	return s.PostedBy
+}
+
+// GetPostedByName returns the value of PostedByName.
+func (s *SerialNumberMovement) GetPostedByName() string {
+	return s.PostedByName
+}
+
 // SetMaterialDocumentID sets the value of MaterialDocumentID.
 func (s *SerialNumberMovement) SetMaterialDocumentID(val uuid.UUID) {
 	s.MaterialDocumentID = val
@@ -133624,6 +134033,21 @@ func (s *SerialNumberMovement) SetStorageLocationID(val uuid.UUID) {
 // SetStorageLocationCode sets the value of StorageLocationCode.
 func (s *SerialNumberMovement) SetStorageLocationCode(val string) {
 	s.StorageLocationCode = val
+}
+
+// SetInTransit sets the value of InTransit.
+func (s *SerialNumberMovement) SetInTransit(val bool) {
+	s.InTransit = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *SerialNumberMovement) SetPostedBy(val uuid.UUID) {
+	s.PostedBy = val
+}
+
+// SetPostedByName sets the value of PostedByName.
+func (s *SerialNumberMovement) SetPostedByName(val string) {
+	s.PostedByName = val
 }
 
 // One page of serial numbers.
@@ -136579,12 +137003,13 @@ func (s *StockPage) SetNextPageToken(val OptString) {
 
 func (*StockPage) listStockRes() {}
 
-// The batches a stock transport order's goods issue or goods receipt moves (ADR-0082 As built S2f4):
-// for each item of a batch-managed material, its batch by number, each item once; an order without
+// The batches and serial numbers a stock transport order's goods issue or goods receipt moves
+// (ADR-0082 As built S2f4, S2g3): for each item of a batch-managed material its batch by number, for
+// each of a serial-managed material the serial number of each unit, each item once; an order without
 // such an item needs no body.
 // Ref: #/components/schemas/StockTransportGoodsMovement
 type StockTransportGoodsMovement struct {
-	// The order's items of batch-managed materials, each once.
+	// The order's items of batch-managed or serial-managed materials, each once.
 	Items []StockTransportGoodsMovementItemsItem `json:"items"`
 }
 
@@ -136603,7 +137028,16 @@ type StockTransportGoodsMovementItemsItem struct {
 	ItemNo int32 `json:"item_no"`
 	// The batch it moves, by its number (`GET /v1/batch-stock?material_id=`): at the goods issue one at
 	// the supplying storage location, at the goods receipt the one its goods issue put in transit.
-	BatchNumber string `json:"batch_number"`
+	// Required for a batch-managed material (422 `inventory.batch_required`), absent for another (422
+	// `inventory.batch_not_allowed`).
+	BatchNumber OptString `json:"batch_number"`
+	// The serial number of each unit it moves, of a serial-managed material (ADR-0082 As built S2g3;
+	// `GET /v1/serial-numbers?material_id=`): one for each unit of the base unit (422
+	// `inventory.serial_required`), each once (422 `inventory.serial_repeated`); at the goods issue each
+	// in stock at the supplying storage location (409 `inventory.serial_not_in_stock`,
+	// `inventory.serial_in_transit`), at the goods receipt each one its goods issue put in transit (422
+	// `procurement.serial_not_issued`). Absent for another material (422 `inventory.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -136612,8 +137046,13 @@ func (s *StockTransportGoodsMovementItemsItem) GetItemNo() int32 {
 }
 
 // GetBatchNumber returns the value of BatchNumber.
-func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() string {
+func (s *StockTransportGoodsMovementItemsItem) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *StockTransportGoodsMovementItemsItem) GetSerialNumbers() []string {
+	return s.SerialNumbers
 }
 
 // SetItemNo sets the value of ItemNo.
@@ -136622,8 +137061,13 @@ func (s *StockTransportGoodsMovementItemsItem) SetItemNo(val int32) {
 }
 
 // SetBatchNumber sets the value of BatchNumber.
-func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val string) {
+func (s *StockTransportGoodsMovementItemsItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *StockTransportGoodsMovementItemsItem) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
 }
 
 // A stock transport order within a company (SAP's purchasing document type UB, from memory): materials
@@ -142970,6 +143414,7 @@ func (*TooManyRequestsHeaders) verifyAuditChainRes()                            
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
 func (*TooManyRequestsHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*TooManyRequestsHeaders) withdrawRfqAwardRes()                            {}
 func (*TooManyRequestsHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*TooManyRequestsHeaders) withdrawTaxReturnRes()                           {}
 
@@ -144038,6 +144483,7 @@ func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
 func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
+func (*UnauthorizedHeaders) withdrawRfqAwardRes()                            {}
 func (*UnauthorizedHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
 
@@ -148499,6 +148945,30 @@ func (*WithdrawOutgoingEInvoiceTaxDataPreconditionRequired) withdrawOutgoingEInv
 type WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity Problem
 
 func (*WithdrawOutgoingEInvoiceTaxDataUnprocessableEntity) withdrawOutgoingEInvoiceTaxDataRes() {}
+
+type WithdrawRfqAwardBadRequest Problem
+
+func (*WithdrawRfqAwardBadRequest) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardForbidden Problem
+
+func (*WithdrawRfqAwardForbidden) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardNotFound Problem
+
+func (*WithdrawRfqAwardNotFound) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardPreconditionFailed Problem
+
+func (*WithdrawRfqAwardPreconditionFailed) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardPreconditionRequired Problem
+
+func (*WithdrawRfqAwardPreconditionRequired) withdrawRfqAwardRes() {}
+
+type WithdrawRfqAwardUnprocessableEntity Problem
+
+func (*WithdrawRfqAwardUnprocessableEntity) withdrawRfqAwardRes() {}
 
 type WithdrawSalesOrderItemRejectionBadRequest Problem
 

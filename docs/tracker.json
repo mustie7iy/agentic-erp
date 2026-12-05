@@ -5281,9 +5281,16 @@
        },
        {
         "s": "T",
-        "t": "later: award variants: an award of a requisition's RFQ to a contract, splitting an award between suppliers or by item, approval of an award above an amount, notifying the suppliers not awarded, withdrawing an award (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week2.md §T82d, Later",
+        "t": "later: award variants: an award of a requisition's RFQ to a contract, splitting an award between suppliers or by item, approval of an award above an amount, notifying the suppliers not awarded (the suppliers of a withdrawn award among them), withdrawing an award whose contract was released (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week2.md §T82d, Later · ADR-0069 As built T82j",
         "src": "po:2026-11-10 · design:01 §1.2",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The buyer withdraws an RFQ's award with a reason while what it created can be cancelled: its draft contract or its purchase order (nothing received, invoiced or in transit) is cancelled with it by its own cancellation, the RFQ is published again with its quotations recorded, awardable to the same or another supplier, a requisition it came from is in sourcing again, and the award withdrawn is kept in the RFQ's history; a released contract, a closed order or one received or invoiced against refuses it naming the document; people only (POST /v1/rfqs/{id}:withdrawAward)",
+        "r": "T82j · docs/design/adr/0069-sourcing-rfq-to-award.md As built T82j · migration 000561_rfq_award_withdrawal · internal/procurement/rfq_award_withdraw.go, rfq.go, rfq_api.go, contracts.go (moveContract), purchase_orders.go (cancelLoaded) · RfqAwardWithdrawn · procurement.award_not_withdrawable · TestWithdrawAwardToContract, TestWithdrawAwardToOrder, TestWithdrawAwardRefusals, TestWithdrawAwardAndCancelOrderRace, TestWithdrawAwardChangedMeanwhile, TestWithdrawAwardDatabaseFailures · db/rfq_award_withdraw_test.go · walkthrough step_rfq_award",
+        "src": "split:T82d · po:2026-11-10",
         "c": []
        },
        {
@@ -5545,7 +5552,7 @@
        },
        {
         "s": "T",
-        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource",
+        "t": "fix: resources that name who made them by principal id alone (created_by), such as a sales order's changes (GET /v1/sales-orders/{id}/changes), so a consumer reads GET /v1/principals/{id} once per row for the person's name: give the name beside the id, as a quotation's revision (created_by_name, batch 110S) and an order item's rejection withdrawal (rejection_withdrawn_by_name) do, after a sweep of the contract for every such resource (an RFQ's withdrawn awards' withdrawn_by, T82j, among them)",
         "r": "api/openapi.yaml SalesOrderChange.created_by and every resource with created_by alone · REVIEW.md API-consumer classes (an identifier without the name its consumer needs)",
         "src": "review:batch110",
         "c": []
@@ -6454,8 +6461,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2g3 A stock transport order carries serial numbers: its goods issue, within a company (351) and between companies (643), names the serial number of each unit of a serial-managed material, each in stock at the supplying location; the units are then in transit by that goods issue, in no stock, and no movement but its receipt moves them; the goods receipt names units the issue put in transit (an intercompany one partially, naming which, read by the receiving company on the order's items) and takes them into the receiving location; the intercompany receipt's reversal (102) puts them back in transit; a serial number's history shows the transfer with who posted it",
+      "r": "S2g3 · docs/design/plan-supply-chain.md §S2g, S2g3 · ADR-0082 As built S2g3 · db/migrations/000559 · inventory.serial.in_transit and transit_document_id, inventory.movement_serial.via_transit and transit_document_id · serial_numbers on the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt and on postIntercompanyGoodsIssue's items · in_transit on GET /v1/serial-numbers, in_transit, posted_by and posted_by_name on its history, serial_numbers_in_transit on a purchase order's items · procurement.serial_not_issued, inventory.serial_in_transit, inventory.serial_not_in_transit · TestTransitSerialRules, TestStockTransportSerials, TestIntercompanySerials, TestSerialsOfAnotherTransit · walkthrough step_serial_numbers (step 151, serial_transport)",
+      "src": "po:2026-11-17 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: serial number variants: serial numbers in stock transport orders (an intercompany one's 643 goods issue included, which still refuses a serial-managed material), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: serial number variants: counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []
@@ -6574,8 +6588,8 @@
      },
      {
       "s": "T",
-      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, closing short with a reason for the shortfall, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7)",
-      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later",
+      "t": "later: goods issue variants: picking by wave or bin, a warehouse system's partial goods issue and its closing a delivery short or cancelling it, a delivery nothing was issued of deleted, a delivery cancelled with its order, a configured list of cancellation reasons (after the plan's slices; product owner 2026-11-17; the goods issue reversal split off as S2b3, the partial goods issue as S2b5, closing a delivery short as S2b6, cancelling a delivery nothing stands issued of as S2b7, closing short with a reason for the shortfall as S2b8)",
+      "r": "docs/design/plan-supply-chain.md §S2b, Later; §S2b5; §S2b6, Later; §S2b7, Later; §S2b8, Later",
       "src": "baseline",
       "c": []
      },
@@ -6590,6 +6604,13 @@
       "s": "D",
       "t": "A warehouse clerk cancels an outbound delivery of which nothing stands issued (no goods issue, every partial goods issue reversed), with a reason: it is kept, cancelled on the company's date with the reason, nothing posted and no stock moved, and what it held is open on the sales order again as closing short gives it back, its confirmation and schedule lines unchanged; refused when something stands issued, when goods-issued, reversed, closed short or cancelled; cancelled, it changes no more but for its shipment, and the open deliveries' list leaves it out",
       "r": "S2b7 · docs/design/plan-supply-chain.md §S2b7 · ADR-0083 As built S2b7 · db/migrations/000547, 000548 · shipping.outbound_delivery.cancelled_date, cancellation_reason, status cancelled · outbound_delivery_cancelled, outbound_delivery_cancellation_reason_check, outbound_delivery_cancelled_unissued · cancelOutboundDelivery · OutboundDelivery.cancelled_date, cancellation_reason · OutboundDeliveryChanged.cancelled_date, cancellation_reason · shipping.cancelled, shipping.partly_issued · sales.Endpoints.CancelDelivery, sales.DeliveryCancellation · demandagent never list · TestCancel, TestCancelAfterPartialGoodsIssues, TestCancelRefusals, TestCancelRacesGoodsIssue, TestCancelDatabaseFailures, TestDeliveryCancellationRules, TestDeliveryCancellationDownRefused · walkthrough step_goods_issue (goods_issue_cancel, step 143)",
+      "src": "po:2026-11-17 · adr:ADR-0083",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A warehouse clerk closes an outbound delivery short for a reason of the tenant's configured shortfall reasons (code, description, active), with an optional note: the delivery keeps the reason, its description then and the note, its read and list show them and the list filters by the reason; the audit records name them, the order's naming why its rest came back, and the event carries the code alone; refused without a reason once any is configured, and for an unknown or retired one; a tenant that configures none closes short as before",
+      "r": "S2b8 · docs/design/plan-supply-chain.md §S2b8 · ADR-0083 As built S2b8 · db/migrations/000560 · shipping.outbound_delivery.shortfall_reason_code, shortfall_reason, shortfall_note · outbound_delivery_shortfall_reason · config shipping.shortfall_reasons (config.Shipping, ShippingTransitions) · closeOutboundDeliveryShort's body OutboundDeliveryShortClosureInput · OutboundDelivery.shortfall_reason_code, shortfall_reason, shortfall_note · listOutboundDeliveries shortfall_reason_code · OutboundDeliveryChanged.shortfall_reason_code · shipping.shortfall_reason_required, shipping.unknown_shortfall_reason, shipping.shortfall_reason_retired · sales.ShortClosure.ShortfallReasonCode, ShortfallReason · TestCloseShortWithAReason, TestCloseShortWithReasonAlone, TestCloseShortWithoutReasons, TestCloseShortWithAReasonDatabaseFailures, TestShortfallReasonsValid, TestShortfallReasonTransitions, TestShortfallReasonTier, TestDeliveryShortfallReasonRules, TestDeliveryShortfallReasonDownRefused · walkthrough step_goods_issue (goods_issue_short, shortfall_reasons, step 143)",
       "src": "po:2026-11-17 · adr:ADR-0083",
       "c": []
      },

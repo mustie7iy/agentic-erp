@@ -174,7 +174,7 @@ func TestStockTransportBatchDatabaseFailures(t *testing.T) {
 	e.order = e.transport(t, e.transportItem(e.sealant, "1", "EA", nil))
 	issued := uuid.MustParse(e.move(t, "postGoodsIssue", 200, named(1, "L1"))["id"].(string))
 	batch := gen.NewOptStockTransportGoodsMovement(gen.StockTransportGoodsMovement{Items: []gen.StockTransportGoodsMovementItemsItem{{ItemNo: 1,
-		BatchNumber: "L1"}}})
+		BatchNumber: gen.NewOptString("L1")}}})
 	calls := map[string]func(ctx context.Context) error{
 		"goods issue": func(ctx context.Context) error {
 			_, err := h.PostStockTransportGoodsIssue(ctx, batch, gen.PostStockTransportGoodsIssueParams{ID: open, IfMatch: `"1"`})

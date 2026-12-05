@@ -105,15 +105,14 @@ type movementType struct {
 	// reversal since S1e2, a delivery's goods issue and its reversal since
 	// S2f2 and S2g2, a customer's return since S2b4, a stock transport
 	// order's goods issue and receipt and an intercompany one's 643
-	// since S2f4; the other movement types carry neither yet, and refuse
-	// such a material. A transfer between stock types and a stock
-	// transport order's movements carry batches but not serial numbers yet
-	// (carriesSerials; S1c3, S2f4).
+	// since S2f4 and S2g3; the other movement types carry neither yet, and
+	// refuse such a material. A transfer between stock types carries
+	// batches but not serial numbers yet (carriesSerials, S1c3).
 	tracked bool
-	// batchLater: the check of a stock transport order's items at its
-	// creation (TransportQuantities), which names no batch: its goods
-	// issue names it (S2f4).
-	batchLater bool
+	// trackedLater: the check of a stock transport order's items at its
+	// creation (TransportQuantities), which names no batch and no serial
+	// number: its goods issue names them (S2f4, S2g3).
+	trackedLater bool
 	// expiry: an issue to a customer or to consumption (a delivery's goods
 	// issue, an issue to a cost center) or to another plant or company by
 	// an order (a stock transport order's goods issue, an intercompany
@@ -312,6 +311,17 @@ type Line struct {
 	// location of its plant, the receiving one of a stock transport order
 	// (S2h), rather than the stock at that location.
 	InTransit bool `json:"in_transit"`
+	// ViaTransit says the line, at its storage location, moves its serial
+	// numbers between stock and transit (S2g3): an intercompany order's
+	// goods issue (643) issues them into transit, its goods receipt (101)
+	// receives them from transit, and that receipt's reversal (102), its
+	// lines negated, issues them back into transit.
+	ViaTransit bool `json:"via_transit"`
+	// TransitDocumentID is the goods issue (351, 643) whose transit the
+	// line's serial numbers leave (a line in transit issuing them, a
+	// receipt via transit) or, on that receipt's reversal, reenter (S2g3);
+	// nil on any other line. Only that goods issue's units are taken.
+	TransitDocumentID *uuid.UUID `json:"transit_document_id"`
 	// ReasonCode is the reason its item named (S1c2), a reversal's line
 	// its original's; nil when none.
 	ReasonCode *string `json:"reason_code"`
