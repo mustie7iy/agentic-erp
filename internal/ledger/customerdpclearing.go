@@ -198,7 +198,9 @@ func checkCustomerClearing(in CustomerDownPaymentClearing, items []item) error {
 // advance at the gross amount received with it (ADR-0063 As built A011),
 // from the computation a clearing takes the tax back by (taxLeft). The
 // entries are the caller's to name: their tax items never change, so the
-// answer depends on nothing else.
+// answer depends on nothing else. Company access is the caller's to
+// check, as it holds the down payment that names the entries; the
+// tenant's is the transaction's (row-level security).
 func (TaxItems) DownPaymentTaxLeft(ctx context.Context, received ItemRef, cleared []ItemRef) (money.Minor, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {

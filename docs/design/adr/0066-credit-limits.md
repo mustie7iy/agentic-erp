@@ -639,3 +639,22 @@ order.
   when an order changes, automatic release when a payment brings the
   customer within the limit, and approval of a release above an amount,
   a security posture and money question for the product owner.
+
+### A011 An advance at the gross amount received (po:2026-12-05)
+
+The product owner decided on 2026-12-05 that a received customer advance
+counts in the exposure at the gross amount received (ADR-0063 As built
+A011, where the rule and its tests are). In credit: `measure` takes what
+the customer owes from `owed`, which adds to each open special G/L item
+the output tax its advance still holds. Credit declares the port
+`credit.Advances` (`AdvanceTax`: the tax left in the company's currency
+as booked, keyed by the special item each advance has open), answered by
+`receivables.Endpoints.AdvanceTax`, which the composition root wires
+(`app.salesAndCredit`), as `credit.OpenOrders` is answered by sales.
+Credit imports nothing of receivables and stays a leaf; no dependency
+direction changed and `internal/layout`'s table is unchanged. The tax is
+read after the open items and counted only beside the item it is keyed
+by among them, so a change committed between the two reads counts the
+advance as booked, never its tax alone nor twice. Every reader of the
+exposure, the read, the check at confirmation and on a raising change,
+and the credit agent through the read, gets it from that one place.

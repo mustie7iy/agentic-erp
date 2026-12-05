@@ -6,8 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -137,19 +141,19 @@ func TestAdvanceTaxFailures(t *testing.T) {
 		t.Error("outside a unit of work: got nil error, want an error")
 	}
 	dp := e.received(t, e.requested(t, e.advance("10500.00", "S5", "AE-DU")), e.receipt(t, 1050000, "2026-03-20").ID)
-	e.clear(t, dp, e.invoiced(t, "2026-03-24", e.item("20000.00", "S5", "AE-DU")), `, "amount": {"amount": "4200.00", "currency": "AED"}`)
-	var got string
-	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
-		tax, err := h.AdvanceTax(ctx, e.le, e.customer)
-		for ref, left := range tax {
-			got += fmt.Sprintf("line %d: %d", ref.LineNo, left)
-		}
+	cleared := e.clear(t, dp, e.invoiced(t, "2026-03-24", e.item("20000.00", "S5", "AE-DU")), `, "amount": {"amount": "4200.00", "currency": "AED"}`)
+	residual := clearing(cleared, 0)
+	open := ledger.ItemRef{LineNo: 2}
+	open.FiscalYear, open.EntryID = int16(residual["journal_entry_year"].(float64)), uuid.MustParse(residual["journal_entry_id"].(string))
+	var tax map[ledger.ItemRef]money.Minor
+	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) (err error) {
+		tax, err = h.AdvanceTax(ctx, e.le, e.customer)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if want := "line 2: 30000"; got != want {
-		t.Errorf("the tax left, by the special item open: got %s, want %s", got, want)
+	if got, want := fmt.Sprint(tax), fmt.Sprint(map[ledger.ItemRef]money.Minor{open: 30000}); got != want {
+		t.Errorf("the tax left, by the special item the clearing left open: got %s, want %s", got, want)
 	}
 	apitest.EveryFailure(t, e.Tenant, e.Tenant.Human, "the advances' tax", func(ctx context.Context) error {
 		_, err := h.AdvanceTax(ctx, e.le, e.customer)
