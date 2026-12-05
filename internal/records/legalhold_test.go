@@ -281,7 +281,9 @@ func TestLegalHoldBeforeTheDeleter(t *testing.T) {
 
 // TestLegalHoldBeforeTheArchiver: a hold placed while an archiving run is
 // queued holds the run's row, so the archiver's round passes it by
-// (FOR UPDATE SKIP LOCKED) and, once the hold commits, fails it.
+// (FOR UPDATE SKIP LOCKED), leaving it queued, and, once the hold commits,
+// fails it. The round's count is not asserted: it settles other tenants'
+// runs that earlier tests of the package leave queued.
 func TestLegalHoldBeforeTheArchiver(t *testing.T) {
 	e := setupArchive(t, false, manage)
 	run, _ := e.as().Must(201, "POST", "/v1/archiving-runs", body(e.DE, "journal_entry", 2026), "")
@@ -291,8 +293,11 @@ func TestLegalHoldBeforeTheArchiver(t *testing.T) {
 		if _, err := e.archiver().Endpoints.PlaceHold(ctx, records.HoldInput{Scope: records.HoldFiscalYear, LegalEntityID: &e.DE, FiscalYear: &year, Reason: "Audit"}); err != nil {
 			return err
 		}
-		if n, err := e.archiver().RunOnce(ctx); err != nil || n != 0 {
-			return fmt.Errorf("a round while the hold is placed: got %d runs, %w; want none", n, err)
+		if _, err := e.archiver().RunOnce(ctx); err != nil {
+			return fmt.Errorf("a round while the hold is placed: %w", err)
+		}
+		if got := e.run(t, run["id"].(string))["status"]; got != "queued" {
+			return fmt.Errorf("the run after a round while the hold is placed: got %v, want queued", got)
 		}
 		return nil
 	})
