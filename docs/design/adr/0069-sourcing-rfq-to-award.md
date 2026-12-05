@@ -752,3 +752,135 @@ price of the material and the info record's price beside each quotation.
   respectively; the reference suppliers are named by number and name as
   the comparison's own suppliers are; an RFQ item named by its key alone
   (no material) has no references (orders carry no key to match on).
+
+### T82j An award withdrawn (migration 000549_rfq_award_withdrawal)
+
+One item of the "later: award variants" leaf (`plan-breadth-week2.md`
+§T82d, Later), taken in the depth phase (batch 111 S). §7's "an RFQ is
+awarded once" now reads: awarded once at a time; an award withdrawn
+leaves the RFQ to be awarded again. SAP's reference, from memory and not
+checked against a source in the lane: an RFQ's quotation is not
+"withdrawn" there; the buyer cancels or deletes the follow-on contract or
+order (deletion indicator) and chooses another quotation.
+
+- **API.** `POST /v1/rfqs/{id}:withdrawAward` (`withdrawRfqAward`,
+  `procurement.rfq.award`, `x-agent: false`, If-Match, Idempotency-Key)
+  with a required `reason` (`RfqAwardWithdrawal`, 1 to 500 characters,
+  white space alone 422 `request.validation_failed`). An RFQ not
+  `awarded` is 409 `procurement.invalid_status` (published, cancelled,
+  closed, and `order_cancelled`: once its award's order was cancelled the
+  T82h default stands, the RFQ is not reopened). An RFQ shows
+  `withdrawn_awards` (always present, empty when none): each withdrawn
+  award with its quotation, supplier by id, number and name, `award_to`,
+  its contract or order by id and number, the award's reason, and the
+  withdrawal's reason, time and user. Additive: a new operation, a new
+  response property and a new open enumeration value of `RfqChanged`'s
+  `change`.
+- **What is cancelled, and what refuses.** The award's document is
+  cancelled in the withdrawal's transaction by its own cancellation, not
+  a second one: a draft contract by `moveContract` with `cancelContract`
+  (what `contracts/{id}:cancel` runs: its status, audit record and
+  `ContractCancelled`), a purchase order by `cancelLoaded` (what
+  `purchase-orders/{id}:cancel` runs: an approval request withdrawn, a
+  released contract order's consumption given back, its audit record and
+  `PurchaseOrderCancelled`). So a draft, waiting or released order with
+  nothing received, invoiced or in transit is cancelled; one with goods
+  received, invoices or goods in transit is refused by that
+  cancellation's own problems (409 `procurement.order_received`,
+  `procurement.order_invoiced`, `procurement.order_in_transit`), whose
+  detail now names the order's number; a closed order, and a contract no
+  longer a draft (active, terminated, expired), are refused naming the
+  document and its status (409 `procurement.award_not_withdrawable`): no
+  cancellation of an active contract exists, and terminating one is a
+  separate decision of the buyer that leaves the award standing. A draft
+  contract the buyer already cancelled through `contracts/{id}:cancel`,
+  which leaves its RFQ `awarded`, is left as it is and the award withdrawn
+  (review round 1; `TestWithdrawAwardOfACancelledContract`): nothing hangs
+  on it, and refusing would leave the RFQ with no way out.
+  Withdrawing an award to an order also needs `procurement.order.create`,
+  as cancelling the order does (403 `identity.permission_missing`); the
+  award's draft contract is cancelled under `procurement.rfq.award` alone,
+  without `procurement.contract.manage`, as the award created it without
+  that permission.
+- **Behaviour.** `withdrawAward` (`rfq_award_withdraw.go`): the RFQ is
+  read, then its award's document under its row lock, then the RFQ under
+  its own (`lockAwardDocument`), the order a buyer's cancellation of the
+  award's order takes them in (the order, then the RFQ in `unsourced`),
+  so the two run one after the other
+  (`TestWithdrawAwardAndCancelOrderRace`); the RFQ must be awarded at the
+  version the caller read and still at the version read first, else 412
+  (`TestWithdrawAwardChangedMeanwhile`). Then the document is cancelled,
+  the withdrawal recorded (`rfq_award_withdrawal`), every quotation set
+  back to `recorded`, the RFQ moved to `published` without
+  `contract_id`, `purchase_order_id` and `award_reason` (guarded by
+  `awarded`), and, for an RFQ from a requisition, the requisition moved
+  `ordered` → `in_sourcing` under its row lock (`resourced`, by
+  `setStatus`, audited `procurement.requisition.in_sourcing` without a
+  requisition event, as when the RFQ was created from it, T82e). The RFQ
+  is then compared and awarded as any published RFQ, to the same or
+  another quotation; the award's rules (a reason for a quotation not
+  ranked first, validity on the company's date today) apply again.
+  Nothing is posted: an award commits no budget and posts nothing, and
+  the cancellations post nothing beyond what they do on their own.
+- **Schema.** `procurement.rfq_award_withdrawal` (insert-only:
+  `platform.forbid_mutation`, no UPDATE or DELETE granted; RLS): the RFQ,
+  the quotation (a foreign key through `supplier_quotation_in_rfq`),
+  exactly one of a contract and an order
+  (`rfq_award_withdrawal_one_document`), each withdrawn once
+  (`rfq_award_withdrawal_contract_once`, `_order_once`), the award's
+  reason, the reason (`rfq_award_withdrawal_reason_check`: not blank, at
+  most 500), `withdrawn_at`, `withdrawn_by`; index
+  `rfq_award_withdrawal_by_rfq`. Trigger `rfq_award_withdrawal_of_award`:
+  a withdrawal names the RFQ's award as it stands (RFQ `awarded` to this
+  document with this reason, the quotation its awarded one; the RFQ read
+  FOR SHARE) and only once that document is cancelled.
+  `check_supplier_quotation_outcome` now holds the update rules
+  `check_rfq_is_published` held through the dropped trigger
+  `supplier_quotation_outcome_of_published`, and one more: an outcome is
+  undone (`awarded`/`not_awarded` → `recorded`) only while its RFQ is
+  awarded to a document whose withdrawal is recorded. `check_rfq`: an
+  awarded RFQ may become `published` again, and only once that
+  withdrawal is recorded and every quotation of it is `recorded` again
+  (`rfq_award_withdrawn`); `rfq_awarded_to_one_document` and
+  `rfq_award_reason_check` then require it without its document and
+  reason. The revert refuses while a withdrawal exists. Schema tests in
+  `db/rfq_award_withdraw_test.go`; `TestRFQAwarded`'s "the award taken
+  back" now meets `rfq_award_withdrawn`.
+- **Events and audit.** `RfqAwardWithdrawn` (the RFQ, its status, the
+  quotation, the supplier by id and number, the contract or order by id
+  and number, the requisition, the reason) beside `RfqChanged`
+  (`award_withdrawn`, status `published`); neither is offered to
+  webhooks, as the award's are not. `RfqPublished` is published only for
+  the publication itself (`recorded` now tests the change, not the
+  status), so a withdrawal does not announce a second publication. Audit
+  `procurement.rfq.withdraw_award` (the quotation, supplier, document,
+  the award's reason and the reason) beside the document's own
+  cancellation record.
+- **Agents.** Human-only, as the award: `withdrawRfqAward` joins the
+  never lists of the bid comparison, demand and replenishment agents.
+- **Code.** `internal/procurement/rfq_award_withdraw.go`; `rfqSelect`'s
+  withdrawn awards and `named` in `rfq.go`; the handler and
+  `withdrawnToAPI` in `rfq_api.go`; `changeContract` split at
+  `moveContract` (`contracts.go`) and `cancelOrder` at `cancelLoaded`
+  (`purchase_orders.go`), whose `undo` is `unsourced` for a buyer's
+  cancellation and nil for a withdrawal.
+- **Walkthrough.** `step_rfq_award` (step 66) extended: Ben awards the
+  RFQ to Tyrell's dearer quotation with a reason, withdraws the award with
+  his: the draft contract is cancelled, the RFQ published again with its
+  quotations recorded and the award in its history; a second withdrawal
+  is refused; he awards it to `DP_SUPPLIER`'s as before and, once its
+  contract is released, a withdrawal is refused naming the contract. The
+  refusals after a receipt and after a closed order are in tests
+  (`TestWithdrawAwardRefusals`): step 66's award is to a contract.
+- **Defaults** (43-49, for the digest): the withdrawal is by
+  `procurement.rfq.award`, people only, with a required reason, without
+  approval or a message to the suppliers; a released contract refuses the
+  withdrawal whether or not it has call-offs (no cancellation of an
+  active contract exists); an order is cancelled with the withdrawal
+  whenever its own cancellation allows it (released included); an RFQ
+  whose award's order was cancelled on its own (`order_cancelled`) is
+  not reopened by a withdrawal; the requisition goes back to
+  `in_sourcing` without a requisition event; the RFQ is published again
+  without a second `RfqPublished`; the cancelled contract no longer shows
+  `rfq_id` (the link is kept once, on the RFQ, which now holds it in
+  `withdrawn_awards`).

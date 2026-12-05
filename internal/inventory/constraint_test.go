@@ -19,6 +19,9 @@ func TestConstraints(t *testing.T) {
 		"count_item_one_open": "inventory.count_open", "count_posting_block": "inventory.posting_blocked", "batch_stock_not_negative": "inventory.insufficient_stock",
 		"transit_batch_stock_not_negative": "inventory.insufficient_stock",
 		"serial_in_stock_once":             "inventory.serial_in_stock", "serial_issued_from_stock": "inventory.serial_not_in_stock",
+		// takeSerials refuses a unit in transit, or one not in transit by the
+		// goods issue a receipt names, first (S2g3).
+		"serial_held_in_transit": "inventory.serial_in_transit", "serial_from_transit": "inventory.serial_not_in_transit",
 		// takeStock and takeBatches refuse a stock type's shortage first (S1c3).
 		"stock_quality_inspection_not_negative": "inventory.insufficient_stock", "stock_blocked_not_negative": "inventory.insufficient_stock",
 		"batch_stock_quality_inspection_not_negative": "inventory.insufficient_stock", "batch_stock_blocked_not_negative": "inventory.insufficient_stock"} {

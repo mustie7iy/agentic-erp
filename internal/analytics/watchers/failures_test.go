@@ -91,6 +91,8 @@ func TestDatabaseFailures(t *testing.T) {
 	id := uuid.MustParse(apitest.String(t, w, "id"))
 	other := watch(t, e.Client, `{"name": "Other", "metric": "revenue", "grain": "month", "condition": {"kind": "above", "value": "1", "currency": "EUR"}}`)
 	alert := uuid.MustParse(apitest.String(t, evaluate(t, e.Client, other)["alert"].(map[string]any), "id"))
+	held, _ := e.Must(200, "POST", "/v1/metric-watchers/"+apitest.String(t, other, "id")+":pause", "", etag(other))
+	paused := uuid.MustParse(apitest.String(t, held, "id"))
 	calls := map[string]func(ctx context.Context) error{
 		"create": func(ctx context.Context) error {
 			_, err := h.CreateMetricWatcher(ctx, &gen.MetricWatcherCreate{Name: "x", Metric: "revenue", Grain: "year",
@@ -111,6 +113,22 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"evaluate": func(ctx context.Context) error {
 			_, err := h.EvaluateMetricWatcher(ctx, gen.EvaluateMetricWatcherParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
+		"evaluate held": func(ctx context.Context) error {
+			_, err := h.EvaluateMetricWatcher(ctx, gen.EvaluateMetricWatcherParams{ID: paused, IfMatch: `"2"`})
+			return err
+		},
+		"pause": func(ctx context.Context) error {
+			_, err := h.PauseMetricWatcher(ctx, gen.PauseMetricWatcherParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
+		"snooze": func(ctx context.Context) error {
+			_, err := h.SnoozeMetricWatcher(ctx, &gen.MetricWatcherSnooze{Until: today.Add(time.Hour)}, gen.SnoozeMetricWatcherParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
+		"resume": func(ctx context.Context) error {
+			_, err := h.ResumeMetricWatcher(ctx, gen.ResumeMetricWatcherParams{ID: paused, IfMatch: `"2"`})
 			return err
 		},
 		"list alerts": func(ctx context.Context) error {
@@ -244,6 +262,9 @@ func TestWithoutAuditBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	bare := reqctx.WithPrincipal(reqctx.WithTx(ctx, tx), reqctx.Principal{ID: e.Tenant.Human.ID, Kind: e.Tenant.Human.Kind, TenantID: e.Tenant.ID})
+	if _, err := endpoints(t, nil).Pause(bare, uuid.MustParse(apitest.String(t, w, "id")), func(int32) error { return nil }); !errors.Is(err, audit.ErrNoBuffer) {
+		t.Errorf("pause without an audit buffer: got %v, want %v", err, audit.ErrNoBuffer)
+	}
 	if _, err := watchers.Remove(bare, uuid.MustParse(apitest.String(t, w, "id")), func(int32) error { return nil }); !errors.Is(err, audit.ErrNoBuffer) {
 		t.Errorf("remove without an audit buffer: got %v, want %v", err, audit.ErrNoBuffer)
 	}

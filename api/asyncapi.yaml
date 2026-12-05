@@ -273,6 +273,7 @@ channels:
       SupplierQuotationRecorded: {$ref: '#/components/messages/SupplierQuotationRecorded'}
       RfqAwarded: {$ref: '#/components/messages/RfqAwarded'}
       RfqAwardedToOrder: {$ref: '#/components/messages/RfqAwardedToOrder'}
+      RfqAwardWithdrawn: {$ref: '#/components/messages/RfqAwardWithdrawn'}
       RequisitionReopened: {$ref: '#/components/messages/RequisitionReopened'}
       ScheduleLineChanged: {$ref: '#/components/messages/ScheduleLineChanged'}
       ScheduleLineCalledOff: {$ref: '#/components/messages/ScheduleLineCalledOff'}
@@ -700,6 +701,7 @@ operations:
       - $ref: '#/channels/procurement/messages/SupplierQuotationRecorded'
       - $ref: '#/channels/procurement/messages/RfqAwarded'
       - $ref: '#/channels/procurement/messages/RfqAwardedToOrder'
+      - $ref: '#/channels/procurement/messages/RfqAwardWithdrawn'
       - $ref: '#/channels/procurement/messages/RequisitionReopened'
       - $ref: '#/channels/procurement/messages/ScheduleLineChanged'
       - $ref: '#/channels/procurement/messages/ScheduleLineCalledOff'
@@ -3195,13 +3197,15 @@ components:
     RfqChanged:
       name: RfqChanged
       title: Request for quotation changed
-      summary: "A request for quotation was created, published, awarded, cancelled or closed, or its award's order cancelled."
+      summary: "A request for quotation was created, published, awarded, cancelled or closed, its award's order cancelled or its award withdrawn."
       description: |
         Emitted by `rfqs` (POST, `created`), its `:publish` (`published`),
         its `:award` (`awarded`), its `:cancel` (`cancelled`) and its
         `:close` (`closed`, without an award; T82g), and by
         `purchase-orders/{id}:cancel` of the order an award created
-        (`order_cancelled`, T82h), ADR-0069 §5: the RFQ as it stands after
+        (`order_cancelled`, T82h), and by its `:withdrawAward`
+        (`award_withdrawn`, T82j: the RFQ `published` again), ADR-0069 §5:
+        the RFQ as it stands after
         the change, with the reason given to cancel or close it and the
         order an award created. Subject is the RFQ id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -3279,6 +3283,31 @@ components:
         - name: example
           headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000704", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.rfq_awarded.v1", "subject": "0192a000-0000-7000-8000-000000000701", "time": "2026-12-07T11:00:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
           payload: {"rfq_id": "0192a000-0000-7000-8000-000000000701", "document_number": "RQ100000", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "2000", "supplier_quotation_id": "0192a000-0000-7000-8000-000000000711", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP90000001", "supplier_reference": "Q-2026-0457", "contract_id": "0192a000-0000-7000-8000-000000000721", "contract_document_number": "4600100000", "valid_from": "2027-01-01", "valid_to": "2027-12-31", "total": {"amount": "20666.67", "currency": "EUR"}}
+    RfqAwardWithdrawn:
+      name: RfqAwardWithdrawn
+      title: Request for quotation's award withdrawn
+      summary: "A request for quotation's award was withdrawn, the document it created cancelled, and the RFQ published again."
+      description: |
+        Emitted by `rfqs/{id}:withdrawAward` (T82j, ADR-0069 As built): the
+        quotation that had won and its supplier, the contract or purchase
+        order the award had created, cancelled in the same transaction
+        (ContractCancelled or PurchaseOrderCancelled tells it), the
+        requisition the RFQ was created from, if any, which is in sourcing
+        again, and the reason. The RFQ is `published` again and its
+        quotations recorded again, awardable anew. The supplier is named by
+        id and number, never by name (a partner may be a person; product
+        owner, 2026-11-05). Subject is the RFQ id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.procurement.rfq_award_withdrawn.v1}
+      payload: {$ref: '#/components/schemas/RfqAwardWithdrawnV1'}
+      examples:
+        - name: example
+          headers: {"specversion": "1.0", "id": "0192a000-0000-7000-8000-e00000000706", "source": "/erp/eu-1/procurement", "type": "com.example.erp.procurement.rfq_award_withdrawn.v1", "subject": "0192a000-0000-7000-8000-000000000701", "time": "2026-12-08T09:30:00Z", "datacontenttype": "application/json", "tenantid": "0192a000-0000-7000-8000-000000000001", "actorid": "0192a000-0000-7000-8000-000000000101"}
+          payload: {"rfq_id": "0192a000-0000-7000-8000-000000000701", "document_number": "RQ100000", "legal_entity_id": "0192a000-0000-7000-8000-000000000201", "legal_entity_code": "2000", "status": "published", "supplier_quotation_id": "0192a000-0000-7000-8000-000000000711", "supplier_id": "0192a000-0000-7000-8000-000000000301", "supplier_number": "BP90000001", "contract_id": "0192a000-0000-7000-8000-000000000721", "contract_document_number": "4600100000", "reason": "The supplier cannot deliver by the need date after all."}
     RfqAwardedToOrder:
       name: RfqAwardedToOrder
       title: Request for quotation awarded to a purchase order
@@ -4800,12 +4829,14 @@ components:
       name: QuotationChanged
       x-webhook: true
       title: Quotation changed
-      summary: A quotation was created, accepted or rejected.
+      summary: A quotation was created, revised, accepted or rejected.
       description: |
         Emitted at each change of a quotation's status (ADR-0067 §6, T78a):
         when it is created (`open`, status_before null) and when the
         customer's answer is recorded (`accepted` or `rejected`,
-        status_before `open`). It carries the quotation's net value, not
+        status_before `open`); and from T78a2 at each revision of an open
+        quotation (`changeQuotation`: `open`, status_before `open`, with
+        its new `revision`, net value and validity). It carries the quotation's net value, not
         its items, and names the customer by id and number, never by name.
         `GET /v1/quotations/{id}` returns the quotation at `version` or
         later. Subject is the quotation id.
@@ -4823,6 +4854,9 @@ components:
         - name: accepted
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001002, source: /erp/eu-1/sales, type: com.example.erp.sales.quotation_changed.v1, subject: 0192a000-0000-7000-8000-000000001011, time: '2026-11-19T09:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {quotation_id: 0192a000-0000-7000-8000-000000001011, document_number: QT100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, quotation_date: '2026-11-18', valid_until: '2026-12-18', net_amount: {amount: '1500.00', currency: CAD}, status: accepted, status_before: open, version: 2}
+        - name: revised
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001003, source: /erp/eu-1/sales, type: com.example.erp.sales.quotation_changed.v1, subject: 0192a000-0000-7000-8000-000000001012, time: '2026-11-19T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {quotation_id: 0192a000-0000-7000-8000-000000001012, document_number: QT100002, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, quotation_date: '2026-11-18', valid_until: '2026-12-25', net_amount: {amount: '1875.00', currency: CAD}, status: open, status_before: open, version: 2, revision: 2}
     SalesOrderChanged:
       name: SalesOrderChanged
       x-webhook: true
@@ -5128,10 +5162,15 @@ components:
         Emitted when a risk is recorded with its first rating (`created`),
         when its title, category, owner or controls change (`changed`),
         when it is rated again (`rated`) and when it is closed (`closed`;
-        ADR-0078 §12, T98c). `rating` is the rating recorded, with
-        `created` and `rated`, null for every other change. It carries
-        the risk's likelihood, impact and score after the change and the
-        ids of the controls that mitigate it now; never a closing's
+        ADR-0078 §12, §15, T98c, T98f). `rating` is the rating recorded,
+        with `created` and `rated`, null for every other change; its
+        `kind` says whether it rated the risk before its controls
+        (`inherent`; a risk is created with an inherent rating) or after
+        them (`residual`). It carries the risk's inherent likelihood,
+        impact and score (`likelihood`, `impact`, `score`, which kept
+        their names) and its residual ones (null until it is rated
+        residually) after the change, and the ids of the controls that
+        mitigate it now; never a closing's
         reason. The event names the owner and the rater by id, never by
         name. It is not offered as a webhook event. `GET /v1/risks/{id}`
         returns the risk at `version` or later. Subject is the risk id.
@@ -5145,7 +5184,7 @@ components:
       examples:
         - name: rated
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000fb1, source: /erp/eu-1/grc, type: com.example.erp.grc.risk_changed.v1, subject: 0192a000-0000-7000-8000-000000000fb0, time: '2026-11-26T09:12:40Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {risk_id: 0192a000-0000-7000-8000-000000000fb0, title: Duplicate payments to suppliers, category: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, likelihood: 1, impact: 4, score: 4, control_ids: [0192a000-0000-7000-8000-000000000fa0], status: open, change: rated, rating: {rating_id: 0192a000-0000-7000-8000-000000000fb2, likelihood: 1, impact: 4, score: 4, rated_by: 0192a000-0000-7000-8000-000000000101}, version: 2}
+          payload: {risk_id: 0192a000-0000-7000-8000-000000000fb0, title: Duplicate payments to suppliers, category: Payments, owner_id: 0192a000-0000-7000-8000-000000000101, likelihood: 1, impact: 4, score: 4, residual_likelihood: null, residual_impact: null, residual_score: null, control_ids: [0192a000-0000-7000-8000-000000000fa0], status: open, change: rated, rating: {rating_id: 0192a000-0000-7000-8000-000000000fb2, kind: inherent, likelihood: 1, impact: 4, score: 4, rated_by: 0192a000-0000-7000-8000-000000000101}, version: 2}
     ArchivingRunCompleted:
       name: ArchivingRunCompleted
       title: Archiving run completed
@@ -6681,6 +6720,7 @@ components:
         status: {type: string, description: "The quotation's status after the change. Open enum: open, accepted, rejected."}
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was created.'}
         version: {type: integer, description: "The quotation's version after the change."}
+        revision: {type: integer, description: "The quotation's revision after the change: 1 as made, then the number of its latest revision (`changeQuotation`, T78a2); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
     SalesOrderChangedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, quotation_id, order_date, payment_term_code, net_amount, status, status_before, version]
@@ -6925,9 +6965,12 @@ components:
         title: {type: string, description: What the risk is.}
         category: {type: string, description: "The risk's category, in the tenant's own words."}
         owner_id: {$ref: '#/components/schemas/Uuid', description: 'The person who owns the risk: `identity.principal.id`.'}
-        likelihood: {type: integer, description: The likelihood of the latest rating, from 1 to 5.}
-        impact: {type: integer, description: The impact of the latest rating, from 1 to 5.}
-        score: {type: integer, description: The likelihood times the impact.}
+        likelihood: {type: integer, description: 'The inherent likelihood (before the controls): the latest inherent rating''s, from 1 to 5.'}
+        impact: {type: integer, description: 'The inherent impact: the latest inherent rating''s, from 1 to 5.'}
+        score: {type: integer, description: The inherent likelihood times the inherent impact.}
+        residual_likelihood: {type: [integer, 'null'], description: 'The residual likelihood (after the controls): the latest residual rating''s, from 1 to 5, never above `likelihood`; null until the risk is rated residually. Added in T98f: always present since, absent from earlier events.'}
+        residual_impact: {type: [integer, 'null'], description: 'The residual impact: the latest residual rating''s, from 1 to 5, never above `impact`; null until the risk is rated residually.'}
+        residual_score: {type: [integer, 'null'], description: The residual likelihood times the residual impact; null until the risk is rated residually.}
         control_ids:
           type: array
           items: {$ref: '#/components/schemas/Uuid'}
@@ -6941,6 +6984,7 @@ components:
               required: [rating_id, likelihood, impact, score, rated_by]
               properties:
                 rating_id: {$ref: '#/components/schemas/Uuid', description: '`grc.risk_rating.id`.'}
+                kind: {type: string, description: 'inherent (before the controls) or residual (after them). Open enumeration. Added in T98f: always present since; an earlier event''s rating, without it, is inherent.'}
                 likelihood: {type: integer, description: The likelihood rated.}
                 impact: {type: integer, description: The impact rated.}
                 score: {type: integer, description: The likelihood times the impact.}
@@ -7313,6 +7357,9 @@ components:
             - type: 'null'
         cancellation_reason:
           description: "Why it was cancelled, as the person who cancelled it gave it (S2b7); null with `cancelled_date`. Not required (ADR-0041)."
+          type: [string, 'null']
+        shortfall_reason_code:
+          description: "The code of the reason it was closed short for (S2b8; ADR-0083 As built S2b8), one of the configuration's `shipping.shortfall_reasons`; null while it is not closed short or was closed short without a reason. Its description, which the configuration can change, and the note, free text, stay on the delivery's read (`getOutboundDelivery`). Not required (ADR-0041)."
           type: [string, 'null']
         goods_issue_reversal:
           description: "Once its goods issue is reversed (S2b3; ADR-0083 As built S2b3): the company's `date` it was reversed on and the reversal's material document (602) by `material_document_id` and `material_document_number`; null before. Not required (ADR-0041)."
@@ -9000,7 +9047,7 @@ components:
         supplier_number: {type: string, description: "The supplier's business partner number."}
         item_key: {type: string, description: "The item's key, the supplier's once among the company's active items."}
         unit: {type: string, description: Unit of measure code the item is ordered in.}
-        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`.'}
+        unit_price: {$ref: '#/components/schemas/Money', description: 'The price per `price_unit`, valid on `price_date` (T84e: the one of `prices` that covers that day; the only price before T84e).'}
         price_unit: {type: integer, description: Quantity the unit price refers to.}
         contract_id: {$ref: '#/components/schemas/NullableUuid', description: 'The contract whose item prices an order of the item; null when it names none.'}
         contract_item_no: {type: [integer, 'null'], description: 'The item of that contract; null when it names none.'}
@@ -9008,6 +9055,17 @@ components:
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was loaded.'}
         version: {type: integer, description: "The item's version after the change."}
         material_id: {$ref: '#/components/schemas/NullableUuid', description: "The material the item is of (S1f2), whose number is `item_key`; null for an item known by its key alone. Added within v1 (S1f2); consumers ignore it if absent."}
+        price_date: {$ref: '#/components/schemas/Date', description: "The company's day of the change, which `unit_price` is valid on. Added within v1 (T84e); consumers ignore it if absent."}
+        prices:
+          type: array
+          description: "The item's prices over time (T84e), in the order they are valid in: each from `valid_from` (null for the price the item was loaded with, valid since it was loaded) to `valid_to`, its last day (null for the last, open-ended), per `price_unit`. A change that adds a price is published with `status_before` its unchanged status. Added within v1 (T84e); consumers ignore it if absent."
+          items:
+            type: object
+            required: [valid_from, valid_to, unit_price]
+            properties:
+              valid_from: {$ref: '#/components/schemas/NullableDate'}
+              valid_to: {$ref: '#/components/schemas/NullableDate'}
+              unit_price: {$ref: '#/components/schemas/Money'}
     ContractCancelledV1:
       type: object
       required: ["contract_id", "document_number", "legal_entity_id", "supplier_id", "previous_status", "status"]
@@ -9380,7 +9438,7 @@ components:
         currency: {"type": "string", "description": "The ISO 4217 currency quotations are given in."}
         due_date: {"$ref": "#/components/schemas/Date", "description": "The date quotations are due."}
         status: {"type": "string", "description": "The status after the change. Open enum: draft, published, awarded, cancelled, closed, order_cancelled."}
-        change: {"type": "string", "description": "Open enum: created, published, awarded, cancelled, closed, order_cancelled."}
+        change: {"type": "string", "description": "Open enum: created, published, awarded, cancelled, closed, order_cancelled, award_withdrawn."}
         item_count: {"type": "integer", "description": "The items asked for."}
         supplier_count: {"type": "integer", "description": "The suppliers invited."}
         requisition_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.requisition.id`: the requisition the RFQ was created from (T82e), which is `in_sourcing` from then on; absent for an RFQ created with its own items. Added within v1."}
@@ -9444,6 +9502,25 @@ components:
         valid_to: {"$ref": "#/components/schemas/Date", "description": "The last day the contract is valid."}
         total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the contract's target value, in the RFQ's currency."}
         reason: {"type": "string", "description": "The reason recorded with the award (T82f): required when the quotation was not ranked first; absent when none was given. Added within v1."}
+    RfqAwardWithdrawnV1:
+      type: object
+      required: ["rfq_id", "document_number", "legal_entity_id", "legal_entity_code", "status", "supplier_quotation_id", "supplier_id", "supplier_number", "reason"]
+      properties:
+        rfq_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.rfq.id`."}
+        document_number: {"type": "string", "description": "The RFQ's document number."}
+        legal_entity_id: {"$ref": "#/components/schemas/Uuid"}
+        legal_entity_code: {"type": "string", "description": "The company code of `legal_entity_id`, as LegalEntityCreated gives it."}
+        status: {"type": "string", "description": "The RFQ's status after the withdrawal, `published`. Open enum."}
+        supplier_quotation_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.supplier_quotation.id`: the quotation that had won, recorded again."}
+        supplier_id: {"$ref": "#/components/schemas/Uuid", "description": "`partner.business_partner.id`: the supplier that had been awarded."}
+        supplier_number: {"type": "string", "description": "The business partner's number."}
+        contract_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.contract.id`: the draft contract the award had created, cancelled with the withdrawal; absent for an award to a purchase order."}
+        contract_document_number: {"type": "string", "description": "That contract's document number; absent with it."}
+        purchase_order_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.purchase_order.id`: the purchase order the award had created, cancelled with the withdrawal; absent for an award to a contract."}
+        purchase_order_document_number: {"type": "string", "description": "That order's document number; absent with it."}
+        requisition_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.requisition.id`: the requisition the RFQ was created from, `in_sourcing` again; absent for an RFQ with its own items."}
+        requisition_document_number: {"type": "string", "description": "That requisition's document number; absent with it."}
+        reason: {"type": "string", "description": "Why the award was withdrawn."}
     RfqAwardedToOrderV1:
       type: object
       required: ["rfq_id", "document_number", "legal_entity_id", "legal_entity_code", "supplier_quotation_id", "supplier_id", "supplier_number", "supplier_reference", "purchase_order_id", "purchase_order_document_number", "order_date", "total"]

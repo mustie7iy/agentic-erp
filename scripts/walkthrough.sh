@@ -715,8 +715,10 @@ latest_pack() {
 
 # The permissions of everyone's day-to-day work: all but administering
 # access and the organisation, activating configuration, the AI policy,
-# releasing payments and deciding approvals, which the approver roles hold.
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release '
+# releasing payments and deciding approvals, which the approver roles hold,
+# and the few duties later steps give to roles of their own (signing a
+# control off is a control owner's, step 76).
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -7754,6 +7756,9 @@ run_reversed_and_fixed() {
 # finds it among the receipts not yet applied and applies it to the
 # invoice, in full and exactly: one entry clears the receipt and the
 # invoice, the customer has no open item left and nothing waits on 1015.
+# Northwind's account statement for the month (T75p) then shows nothing
+# brought forward, the invoice and the payment's line, both cleared by the
+# payment's entry, and nothing owed at the month's end.
 step_incoming_payment() {
   heading "Step 54 — Incoming payments: a statement credit matched as incoming waits on the bank's incoming account; applied in full to the customer's invoice, one entry clears both"
   local customer=$CUSTOMER invoice=$CUSTOMER_INVOICE item st receipt payment clearing body number reference
@@ -7820,6 +7825,15 @@ step_incoming_payment() {
   say "Northwind has no open item left, and nothing waits on the incoming account:"
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   expect "the customer's open items" "$(field '.items | length')" 0
+  say "Ruth reads Northwind's account statement for the month (T75p): nothing brought forward from before the"
+  say "month, the invoice and the payment that cleared it, each naming the payment's entry as its clearing, and"
+  say "nothing owed at its end. The opening balance and the lines add up to the closing balance, in CAD:"
+  api 200 '"statement of \(.customer_number) \(.customer_name), \(.company_code), \(.from) to \(.to)", (.balances[] | "  \(.currency): opening \(.opening.amount), debits \(.debits.amount), credits \(.credits.amount), closing \(.closing.amount), \(.line_count) lines"), (.items[] | "  \(.posting_date) \(.document_type) \(.journal_entry_number): \(.amount.amount) \(.amount.currency), cleared \(.cleared_on // "-") by \(.clearing_journal_entry_number // "-")")' \
+    getCustomerAccountStatement -p "legal_entity_id=$LE" -p "customer_id=$customer" -p "from=${TODAY:0:8}01" -p "to=$TODAY"
+  expect "the statement's balances" "$(field '[.balances[] | "\(.currency) \(.opening.amount) \(.debits.amount) \(.credits.amount) \(.closing.amount) \(.line_count)"] | join(", ")')" \
+    "CAD 0.00 1595.05 -1595.05 0.00 2"
+  expect "the statement's lines" "$(field '[.items[] | "\(.kind) \(.journal_entry_id) \(.amount.amount) \(.open) \(.clearing_journal_entry_id)"] | join(", ")')" \
+    "item $CUSTOMER_INVOICE_ENTRY 1595.05 false $clearing, item $clearing -1595.05 false $clearing"
   QUIET=1 api 200 '' listUnappliedReceipts -p "legal_entity_id=$LE"
   expect "the receipts not yet applied" "$(field '.items | length')" 0
   say "Applying the same receipt again changes nothing: it is no longer open."
@@ -8420,11 +8434,14 @@ rfq_agent() {
 # (RFQ) to the quotation its comparison ranks first, the cheaper one of
 # step 3's DP_SUPPLIER. The award creates a draft contract with that
 # supplier at the quoted prices, valid for a year from the company's date
-# today, which Ben releases as any contract.
+# today, which Ben releases as any contract. Before that (T82j) he awards
+# it to Tyrell's dearer quotation with a reason and withdraws that award:
+# its draft contract is cancelled and the RFQ published again; once the
+# second award's contract is released, the award is no longer withdrawn.
 step_rfq_award() {
-  heading "Step 66 — Award: the RFQ is awarded to the cheaper quotation; the draft contract carries its prices and supplier and is released"
+  heading "Step 66 — Award: the RFQ is awarded to Tyrell's dearer quotation and the award withdrawn, its draft contract cancelled; then to the cheaper quotation, whose draft contract carries its prices and supplier and is released, after which its award is not withdrawn"
   as ben
-  local today until winner body contract tag
+  local today until winner dearer body contract withdrawn tag
   today=$(company_day)
   until=$(date_add "$today" 364)
   say "Ben decides for the quotation the comparison ranks first, $DP_NAME's. An award goes to one quotation as a"
@@ -8432,6 +8449,7 @@ step_rfq_award() {
   say "agent; the RFQ is awarded once, at the version Ben read:"
   QUIET=1 api 200 '' getRfqComparison -p "id=$RFQ"
   winner=$(field '.suppliers[] | select(.rank == 1) | .supplier_quotation_id')
+  dearer=$(field '.suppliers[] | select(.rank == 2) | .supplier_quotation_id')
   expect "the quotation ranked first is $DP_NAME's" "$(field '.suppliers[] | select(.rank == 1) | .supplier_id')" "$DP_SUPPLIER"
   expect "the quotation the bid comparison agent recommended and Ben accepted (step 60)" "$winner" "$WINNER"
   QUIET=1 api 200 '' getRfq -p "id=$RFQ"
@@ -8439,10 +8457,32 @@ step_rfq_award() {
   body="{\"quotation_id\": \"$winner\", \"valid_from\": \"$today\", \"valid_to\": \"$until\"}"
   say "The contract's validity must be a period:"
   refused 422 procurement.invalid_validity awardRfq -p "id=$RFQ" -if-match "$tag" -body "${body/$until/$(date_add "$today" -1)}"
+  say "Ben first awards it to Tyrell's dearer quotation, which promises delivery within the week; an award to a quotation"
+  say "not ranked first records why (T82f):"
+  api 200 '"RFQ \(.document_number): \(.status) to draft contract \(.contract_document_number), because: \(.award_reason)"' \
+    awardRfq -p "id=$RFQ" -if-match "$tag" -body "{\"quotation_id\": \"$dearer\", \"valid_from\": \"$today\", \"valid_to\": \"$until\", \"reason\": \"Tyrell delivers within the week\"}"
+  withdrawn=$(field .contract_id) tag=$ETAG
+  expect "the RFQ awarded to Tyrell" "$(field '"\(.status) \(.version)"')" "awarded 3"
+  say "Tyrell then says it cannot deliver within the week after all. Ben withdraws the award with his reason (T82j), by the"
+  say "permission that awards, never an agent's: the draft contract it created is cancelled with it by the contract's own"
+  say "cancellation, and the RFQ is published again, its quotations recorded, to be awarded anew. The award withdrawn"
+  say "stays in the RFQ's history:"
+  api 200 '"RFQ \(.document_number): \(.status), version \(.version)", (.withdrawn_awards[] | "  withdrawn: \(.supplier_number) \(.supplier_name) to \(.award_to) \(.contract_document_number) (\(.award_reason)), because: \(.reason)")' \
+    withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Tyrell cannot deliver within the week after all"}'
+  tag=$ETAG
+  expect "the RFQ published again, without the award" "$(field '"\(.status) \(.version) \(.contract_id)"')" "published 4 null"
+  expect "the award withdrawn, in its history" "$(field '[.withdrawn_awards[] | "\(.supplier_id) \(.contract_id)"] | join(", ")')" "$SUPPLIER $withdrawn"
+  api 200 '"contract \(.document_number): \(.status)"' getContract -p "id=$withdrawn"
+  expect "the withdrawn award's contract" "$(field .status)" cancelled
+  QUIET=1 api 200 '' listSupplierQuotations -p "id=$RFQ"
+  expect "the quotations recorded again" "$(field '[.items[].status] | unique | join(",")')" recorded
+  say "A second withdrawal finds no award:"
+  refused 409 procurement.invalid_status withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Again"}'
+  say "Ben awards the RFQ to $DP_NAME's quotation, ranked first:"
   api 200 '"RFQ \(.document_number): \(.status), version \(.version), awarded to draft contract \(.contract_document_number)"' \
     awardRfq -p "id=$RFQ" -if-match "$tag" -body "$body"
   contract=$(field .contract_id) tag=$ETAG
-  expect "the awarded RFQ" "$(field '"\(.status) \(.version) \(.contract_document_number | startswith("CT"))"')" "awarded 3 true"
+  expect "the awarded RFQ" "$(field '"\(.status) \(.version) \(.contract_document_number | startswith("CT")) \(.withdrawn_awards | length)"')" "awarded 5 true 1"
   say "A second award finds the RFQ awarded, and no further quotation is recorded for it:"
   refused 409 procurement.invalid_status awardRfq -p "id=$RFQ" -if-match "$tag" -body "$body"
   say "The quotations show the outcome: $DP_NAME's is awarded, Tyrell's is not:"
@@ -8460,6 +8500,10 @@ step_rfq_award() {
   say "Ben releases the contract as any other; orders can now be placed against it:"
   api 200 '"contract \(.document_number): \(.status)"' releaseContract -p "id=$contract" -if-match "$ETAG"
   expect "the released contract" "$(field '"\(.status) \(.rfq_id)"')" "active $RFQ"
+  say "Released, the contract is no longer cancelled with a withdrawal, so the award stands:"
+  refused 409 procurement.award_not_withdrawable withdrawRfqAward -p "id=$RFQ" -if-match "$tag" -body '{"reason": "Too late"}'
+  QUIET=1 api 200 '' getRfq -p "id=$RFQ"
+  expect "the RFQ still awarded" "$(field '"\(.status) \(.version)"')" "awarded 5"
   passed
 }
 
@@ -8470,11 +8514,14 @@ step_rfq_award() {
 # raises a requisition from the chair with a quantity: its description,
 # unit, price and supplier are the catalog's, and it is submitted and
 # approved as any other. Read back, its item is sent again as it was
-# read, at the catalog's price; another price is refused (T84d).
+# read, at the catalog's price; another price is refused (T84d). Priya
+# adds the chair's price from tomorrow (T84e): today's price stays, the
+# item shows both periods, a second price from the same day is refused,
+# and Ben's requisition of today takes today's price.
 step_catalog() {
-  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a requisition from a catalog item takes its price and supplier"
+  heading "Step 61 — Catalog items: two items of a supplier loaded into the company's catalog and found by a search on a word of their description; a retired item is no longer found; a later price added from tomorrow; a requisition from a catalog item takes its price of the day and supplier"
   as priya
-  local chair desk arm req request expense read tag
+  local chair desk arm req request expense read tag today tomorrow
   say "Priya loads Tyrell's items into Maple's catalog, one at a time: an item key, a description, a unit and one"
   say "price each (ADR-0071). The supplier must be one Maple can order from, as a purchase order's must be."
   api 201 '"catalog item \(.item_key) of \(.supplier_number) \(.supplier_name): \(.description), \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit), \(.status)"' createCatalogItem \
@@ -8495,6 +8542,21 @@ step_catalog() {
   api 200 '"catalog item \(.item_key): \(.status), version \(.version)"' retireCatalogItem -p "id=$arm" -if-match "$ETAG"
   expect "the arm's status" "$(field .status)" retired
   refused 409 procurement.invalid_status retireCatalogItem -p "id=$arm" -if-match "$ETAG"
+  today=$(company_day)
+  tomorrow=$(date_add "$today" 1)
+  say "Tyrell raises the chair's price from tomorrow, $tomorrow. Priya adds the new price with its first day, at the"
+  say "version she read (T84e). Today's price, the one a requisition raised today takes, stays as it was; the item"
+  say "shows its prices over time, the price it was loaded with ending today:"
+  QUIET=1 api 200 '' getCatalogItem -p "id=$chair"
+  api 201 '"catalog item \(.item_key): \(.unit_price.amount) \(.unit_price.currency) on \(.price_date), version \(.version)", (.prices[] | "  from \(.valid_from // "its loading") to \(.valid_to // "further notice"): \(.unit_price.amount) \(.unit_price.currency)")' \
+    addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"480.00\", \"currency\": \"CAD\"}}"
+  expect "the chair's price today" "$(field '"\(.unit_price.amount) \(.unit_price.currency)"')" "450.00 CAD"
+  expect_today "the day it is valid on, Maple's today" "$(field .price_date)" "$today"
+  expect "the chair's prices" "$(field '[.prices[] | "\(.valid_from // "-")..\(.valid_to // "-") \(.unit_price.amount)"] | join(", ")')" \
+    "-..$today 450.00, $tomorrow..- 480.00"
+  say "A second price from the same day is refused: a new price follows the last one, and prices never overlap."
+  refused 409 procurement.catalog_price_overlap addCatalogItemPrice -p "id=$chair" -if-match "$ETAG" \
+    -body "{\"valid_from\": \"$tomorrow\", \"unit_price\": {\"amount\": \"470.00\", \"currency\": \"CAD\"}}"
   as ben
   say "Ben needs furniture for a new colleague. He searches Maple's catalog for a word, whatever its case; the"
   say "search reads item keys and descriptions and returns active items, each with its supplier's number and name:"
@@ -8510,7 +8572,8 @@ step_catalog() {
   accounts
   expense=$(account 6000)
   say "Ben asks for two of the chairs. He names the catalog item, a quantity and the account to charge; the"
-  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b):"
+  say "description, the unit, the price and the supplier are the catalog's (ADR-0071 §6, T84b), the price the one"
+  say "valid on the requisition's date, today's 450.00 and not tomorrow's 480.00 (T84e):"
   api 201 '"requisition \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) of \(.item_key) \(.description) at \(.unit_price.amount) \(.unit_price.currency)")' createRequisition \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"items\": [{\"catalog_item_id\": \"$chair\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"account_id\": \"$expense\"}]}"
   req=$(field .id)
@@ -8555,11 +8618,14 @@ step_catalog() {
 # representative, makes a quotation to the customer of step_customer,
 # valid for thirty days, and reads it back with each item's value and its
 # net value; an input tax code and an unknown unit are refused naming the
-# item's own field; she records that Northwind accepted it, once. Nothing
-# is posted. QUOTATION is the accepted quotation for later steps.
+# item's own field; she records that Northwind accepted it, once. T78a2
+# (ADR-0067, As built T78a2): she revises a second, open quotation, an
+# item's quantity and its validity, kept as revision 2 with its values
+# before and after; the accepted quotation is not revised. Nothing is
+# posted. QUOTATION is the accepted quotation for later steps.
 step_quotation() {
-  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; nothing posted"
-  local customer=$CUSTOMER sales until before item1 item2 quotation number open
+  heading "Step 62 — Quotations: a quotation to a customer created with its items priced net of tax, read back with its net value; the customer's acceptance recorded once; an open quotation revised, revision 2 kept with before and after; nothing posted"
+  local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
   person sally "Sally Sales" finance_staff
@@ -8607,6 +8673,29 @@ step_quotation() {
   refused 409 sales.invalid_status declineQuotation -p "id=$quotation" -if-match "$ETAG"
   QUIET=1 api 200 '' listQuotations -p "customer_id=$customer" -p status=accepted
   expect "the customer's accepted quotations" "$(field '[.items[].document_number] | join(" ")')" "$number"
+  say "Northwind asks for a second price, for 40 brackets more, and before answering asks for 60 and a week more"
+  say "to decide. Sally revises the open quotation at the version she read (T78a2): the item is priced again on the"
+  say "quotation's own date, and the revision is kept as revision 2 with what it changed, before and after."
+  api 201 '"quotation \(.document_number): \(.status), revision \(.revision), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    createQuotation -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${item1/\"120\"/\"40\"}]}"
+  second=$(field .id)
+  later=$(jq -rn --arg d "$until" '$d | strptime("%Y-%m-%d") | mktime + 7 * 86400 | strftime("%Y-%m-%d")')
+  api 200 '"quotation \(.document_number): \(.status), revision \(.revision), version \(.version), valid until \(.valid_until), net \(.net_amount.amount) \(.net_amount.currency)"' \
+    changeQuotation -p "id=$second" -if-match "$ETAG" \
+    -body "{\"reason\": \"Northwind asks for 60 brackets and a week more.\", \"valid_until\": \"$later\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"60\", \"unit\": \"EA\"}}]}"
+  expect "the revised quotation" "$(field '"\(.status) \(.revision) \(.version) \(.valid_until) \(.net_amount.amount)"')" "open 2 2 $later 750.00"
+  api 200 '.items[] | "  revision \(.revision) by \(.created_by_name), \(.reason): net \(.net_amount_before.amount) to \(.net_amount_after.amount), valid until \(.valid_until_before) to \(.valid_until_after)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) to \(.quantity_after.value) \(.quantity_after.unit), \(.net_amount_before.amount) to \(.net_amount_after.amount)")' \
+    listQuotationRevisions -p "id=$second"
+  expect "revision 2, before and after" \
+    "$(field '.items[] | "\(.revision) \(.valid_until_before) \(.valid_until_after); " + (.items[] | "\(.item_no) \(.change) \(.quantity_before.value) \(.quantity_after.value) \(.net_amount_before.amount) \(.net_amount_after.amount)")')" \
+    "2 $until $later; 1 changed 40 60 500.00 750.00"
+  expect "the revision names who made it" "$(field '.items[0] | .created_by_name != null and .created_by_name != ""')" "true"
+  say "The quotation Northwind accepted is not revised any more:"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  refused 409 sales.invalid_status changeQuotation -p "id=$quotation" -if-match "$ETAG" \
+    -body "{\"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"150\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' getQuotation -p "id=$quotation"
+  expect "the accepted quotation, as it was" "$(field '"\(.status) \(.revision) \(.version) \(.net_amount.amount)"')" "accepted 1 2 1737.53"
   QUOTATION=$quotation
   say "A quotation posts nothing: Northwind's open items are as they were."
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
@@ -9364,15 +9453,18 @@ step_scheduling_agreement() {
 # refused. She tests it on step 6's payment run, records the test as
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
-# never changed. Tara, its owner, signs the control off for its current
-# month (T98d, ADR-0078 §14); Olive's sign-off is refused, as is a second
-# one of the month; Tara withdraws hers with a reason and signs the month
-# off again, with exceptions, and the library shows the control signed
-# off with its latest sign-off. CONTROL is the control, for
-# step_control_matrix.
+# never changed. Signing off takes grc.control.sign_off (T98e, product
+# owner 2026-12-01), which finance_staff does not hold: Tara, PAY-01's
+# owner, is refused with the library's write alone; Ada creates the
+# control owner's role and gives it to Tara and Tom. Tom, who is not the
+# owner, is refused; Tara signs the control off for its current month
+# (T98d, ADR-0078 §14); a second sign-off of the month is refused; Tara
+# withdraws hers with a reason and signs the month off again, with
+# exceptions, and the library shows the control signed off with its
+# latest sign-off. CONTROL is the control, for step_control_matrix.
 step_controls() {
-  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month, and the library read with its last test and sign-off"
-  local owner tag test later note period first stag second
+  heading "Step 76 — Controls: a control on payment release recorded in the control library, tested as passed with a note of the evidence, signed off by its owner for the month under the sign-off's own permission, and the library read with its last test and sign-off"
+  local owner tag test later note period first stag second role tom
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
   person olive "Olive Compliance Officer" finance_staff
@@ -9422,7 +9514,22 @@ step_controls() {
   api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
   period=$(field .current_period)
   expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
-  say "Only the owner signs a control off. Olive, who is not the owner, is refused:"
+  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which finance_staff"
+  say "does not hold: the library's write does not sign. Tara, the owner, holds the write through finance_staff and is refused:"
+  as tara
+  refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
+    -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
+  as ada
+  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
+  role=$(field .id)
+  grant "$role" grc.control.sign_off
+  tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
+  [ -n "$tom" ] || fail "step 1's Tom is not there"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$owner\", \"role_id\": \"$role\"}"
+  as tom
+  say "The permission is not enough: only the control's owner signs it off. Tom, who is not PAY-01's owner, is refused:"
   refused 403 grc.not_control_owner createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Not mine to sign.\"}"
   as tara
@@ -9576,9 +9683,13 @@ step_control_matrix() {
 # kept with who rated and when, and the risk's score is the latest
 # rating's. A second risk, scored higher, lists first; it is closed with
 # a reason, and the register of open risks shows the first with its
-# score.
+# score. T98f (ADR-0078 §15): the ratings so far are inherent, before the
+# controls; Tara rates each risk after its controls too (residual), a
+# residual rating above the inherent one is refused, and the register
+# ordered by residual score lists the first risk first, the second's
+# residual being lower though its inherent score is higher.
 step_risks() {
-  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, and listed by its score"
+  heading "Step 89 — The risk register: a risk of duplicate payments recorded with the control that mitigates it, rated 2 by 4, rated again 1 by 4, rated after its control, and listed by its inherent and residual scores"
   local owner risk other tag
   [ -n "${CONTROL:-}" ] || fail "step 76's control is not there"
   owner=$(awk -F'\t' '$2 == "Tara Treasury Manager" { print $1 }' "$WORK/names")
@@ -9612,13 +9723,32 @@ step_risks() {
   say "She records a second risk, a supplier's bank details changed by a fraudster, rated higher, 3 by 5. The register"
   say "lists the risks by score, the highest first:"
   QUIET=1 api 201 '' createRisk -body "{\"title\": \"Supplier bank details changed by fraud\", \"category\": \"Payments\", \"owner_id\": \"$owner\", \"likelihood\": 3, \"impact\": 5}"
-  other=$(field .id) tag=$ETAG
+  other=$(field .id)
   api 200 '.items[] | "  \(.score) \(.title) (\(.category)), owned by \(.owner_name), \(.status)"' listRisks
   expect "the register by score" "$(field '[.items[] | "\(.id) \(.score)"] | join(", ")')" "$other 15, $risk 4"
+  say "Each rating so far is inherent: the risk before its controls. Tara rates each risk after them too, its residual"
+  say "rating, on the same scale. With PAY-01 in place, a duplicate payment would still be found before it is paid:"
+  say "likelihood 1, impact 3. The bank details change is covered by the vendor master's approval: likelihood 1, impact 2."
+  api 201 '"residual rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), \(.kind)"' \
+    createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 1, "impact": 3}'
+  expect "the residual rating" "$(field '"\(.kind) \(.score) \(.rated_by)"')" "residual 3 $owner"
+  QUIET=1 api 201 '' createRiskRating -p "id=$other" -body '{"kind": "residual", "likelihood": 1, "impact": 2}'
+  say "Controls lower a risk and never raise it: a residual rating above the inherent one is refused."
+  refused 422 grc.residual_above_inherent createRiskRating -p "id=$risk" -body '{"kind": "residual", "likelihood": 2, "impact": 3}'
+  api 200 '"risk \(.title): inherent \(.likelihood) by \(.impact), score \(.score); residual \(.residual_likelihood) by \(.residual_impact), score \(.residual_score), version \(.version)"' \
+    getRisk -p "id=$risk"
+  expect "the risk with both ratings" "$(field '"\(.score) \(.residual_score) \(.residual_rated_by_name) \(.version)"')" "4 3 Tara Treasury Manager 3"
+  say "Ordered by residual score, the risk of duplicate payments comes first: what is left after the controls."
+  api 200 '.items[] | "  residual \(.residual_score), inherent \(.score): \(.title)"' listRisks -p "order_by=residual_score desc"
+  expect "the register by residual score" "$(field '[.items[] | "\(.id) \(.residual_score) \(.score)"] | join(", ")')" "$risk 3 4, $other 2 15"
+  QUIET=1 api 200 '' listRisks -p residual_score_min=3
+  expect "the risks of a residual score of 3 or more" "$(field '[.items[].id] | join(" ")')" "$risk"
+  QUIET=1 api 200 '' getRisk -p "id=$other"
+  tag=$ETAG
   say "The bank details change is covered by the vendor master's approval, so she closes that risk with the reason:"
   api 200 '"risk \(.title): \(.status), \(.close_reason)"' closeRisk -p "id=$other" -if-match "$tag" \
     -body '{"reason": "Bank details changes need the vendor master approver; no fraud in four quarters."}'
-  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 2"
+  expect "the closed risk" "$(field '"\(.status) \(.closed_by_name) \(.version)"')" "closed Tara Treasury Manager 3"
   refused 409 grc.risk_closed createRiskRating -p "id=$other" -body '{"likelihood": 1, "impact": 1}'
   say "The open risks of the register, with their scores:"
   api 200 '.items[] | "  \(.score) \(.title), mitigated by \([.controls[].code] | join(", "))"' listRisks -p status=open -p category=Payments
@@ -9626,7 +9756,7 @@ step_risks() {
   QUIET=1 api 200 '' listRisks -p "control_id=$CONTROL"
   expect "the risks the control mitigates" "$(field '[.items[].id] | join(" ")')" "$risk"
   QUIET=1 api 200 '' listAuditEvents -p object_type=grc.risk -p "object_id=$risk"
-  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate"
+  expect "the risk's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "grc.risk.create grc.risk.rate grc.risk.rate"
   passed
 }
 
@@ -10652,9 +10782,10 @@ step_margin() {
 # at 105 percent: a planning version. The copy is one plan batch of FC
 # naming its origin; each amount is scaled and rounded half away from
 # zero; PLAN is unchanged; a second copy into FC is refused unless it says
-# to replace; the cost center plan against actual report reads FC.
+# to replace; the cost center plan against actual report reads FC; a
+# revised budget, REV, is compared with PLAN line by line (T93b).
 step_plan_version() {
-  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast"
+  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line"
   local plan fc tag admin sales account month batch
   local lines='[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.amount.currency)"] | sort | join("; ")'
   month=$((10#${TODAY:5:2}))
@@ -10705,7 +10836,40 @@ step_plan_version() {
   center_actuals_analytics "$admin"
   center_node_analytics
   center_plan_analytics "$fc" "$admin" "$sales" "$month"
+  plan_comparison "$plan" "$admin" "$sales" "$account" "$month"
   passed
+}
+
+# plan_comparison PLAN ADMIN SALES ACCOUNT MONTH is T93b (ADR-0050 §8, As
+# built T93b): Carla revises the budget as a version of its own, REV:
+# CC-1100's line changed, a line added for CC-1100 in another month and
+# CC-1300's line left out. The comparison of PLAN with REV shows the three
+# lines with their differences and the side without a line, and the
+# totals; the same category twice is refused.
+plan_comparison() {
+  local plan=$1 admin=$2 sales=$3 account=$4 month=$5 rev other
+  other=$((month == 1 ? 2 : month - 1))
+  say "Carla revises the budget as a version of its own, REV: CC-1100's office expenses raised to 1100.00 CAD, 200.00 CAD"
+  say "added for CC-1100 in period $other, and CC-1300's line left out:"
+  api 201 '"plan category \(.code) \(.name)"' createPlanCategory -body "{\"code\": \"REV\", \"name\": \"Revised budget $YEAR\"}"
+  rev=$(field .id)
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written"' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$rev\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"revised-$YEAR\", \"lines\": [
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $month, \"amount\": {\"amount\": \"1100.00\", \"currency\": \"CAD\"}},
+      {\"cost_center_id\": \"$admin\", \"account_id\": \"$account\", \"fiscal_period\": $other, \"amount\": {\"amount\": \"200.00\", \"currency\": \"CAD\"}}]}"
+  say "She compares the two versions line by line (T93b): a row per cost center, account and period of either, each version's"
+  say "amount, the difference (REV less PLAN) and the version without a line where only one has it:"
+  api 200 '(.items[] | "  \(.cost_center_code) \(.account_number) period \(.fiscal_period): PLAN \(.amount.amount), REV \(.compare_amount.amount), difference \(.difference.amount) \(.difference.currency)\(if .missing_in then ", no line in \(.missing_in)" else "" end)"),
+      "  totals: PLAN \(.totals.amount.amount), REV \(.totals.compare_amount.amount), difference \(.totals.difference.amount) \(.totals.difference.currency)"' \
+    listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$rev" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the lines compared" "$(field '[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.compare_amount.amount) \(.difference.amount) \(.missing_in // "-")"] | sort | join("; ")')" \
+    "$(printf '%s\n' "$admin $month 1000.00 1100.00 100.00 -" "$admin $other 0.00 200.00 200.00 plan_category" \
+      "$sales $month 333.33 0.00 -333.33 compare_plan_category" | sort | paste -sd';' - | sed 's/;/; /g')"
+  expect "the totals" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount) \(.totals.accounts | length)"')" \
+    "1333.33 1300.00 -33.33 1"
+  say "PLAN compared with itself is refused:"
+  refused 422 controlling.plan_comparison_same_version listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$plan" \
+    -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
 }
 
 # center_actuals_analytics CENTER is T56i1 (ADR-0044 As built T56i1): the
@@ -12136,9 +12300,13 @@ step_metric_forecast() {
 # from the month before judges nothing without spend that month; Carla,
 # the controller, lists the open alerts of her companies and acknowledges
 # Ben's, once; Rita, who reads no supplier invoice, sees no alert on spend.
+# T96c: before the first evaluation Ben pauses the watcher, which is judged
+# and raises nothing, and resumes it, so the evaluation raises the alert;
+# a snooze in the past is refused, one until tomorrow is listed as
+# snoozed, and resuming ends it.
 step_metric_watch() {
-  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
-  local q year month cur figure cents value watcher alert
+  heading "Step 94 — Metric watchers: spend watched above a value, evaluated as its creator; a paused watcher raises nothing, resumed it does; a snooze in the past refused; the alert names the figure and the value, once per month; a deviation needs earlier months; the controller lists and acknowledges the alert"
+  local q year month cur figure cents value watcher alert tag until version
   as ben
   say "Ben asks the semantic layer for Maple's spend by currency and fiscal month, as step 71 read it by supplier:"
   q="{\"measures\": [\"spend\"], \"by\": [\"currency\", \"fiscal_year\", \"fiscal_month\"], \"companies\": [\"$CC\"]}"
@@ -12157,6 +12325,21 @@ step_metric_watch() {
     -body "{\"name\": \"Spend above $value\", \"metric\": \"spend\", \"company\": \"$CC\", \"grain\": \"month\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"$cur\"}}"
   watcher=$(field .id)
   expect "the watcher" "$(field '"\(.status) \(.version)"')" "active 1"
+  say "He pauses it first (T96c): a paused watcher is judged as before and raises nothing, and nothing is raised for"
+  say "it later either: once it is resumed, the next evaluation judges the latest month then."
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' pauseMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "paused" "$(field '"\(.status) \(.version)"')" "paused 2"
+  api 200 '"period \(.fiscal_year)/\(.fiscal_period), held \(.held), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)")' \
+    evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "judged and held" "$(field '"\(.held) \(.raised) \(.alert == null) \([.series[] | select(.holds)] | length)"')" "true false true 1"
+  api 200 '"watcher \(.name): \(.status), version \(.version)"' resumeMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "resumed" "$(field '"\(.status) \(.version)"')" "active 3"
+  tag=$ETAG
+  say "A snooze ends at an instant after now; one in the past is refused, and the watcher stays as it was:"
+  refused 422 analytics.invalid_watcher snoozeMetricWatcher -p "id=$watcher" -if-match "$tag" -body '{"until": "2020-01-01T00:00:00Z"}'
+  expect "the field refused" "$(field '.errors[0].field')" "until"
+  QUIET=1 api 200 '' getMetricWatcher -p "id=$watcher"
+  expect "the watcher after the refusal" "$(field '"\(.status) \(.version) \(.snoozed_until // "none")"')" "active 3 none"
   say "He evaluates it: the query runs as Ben, the latest month with data is judged, and the condition holds:"
   api 200 '"period \(.fiscal_year)/\(.fiscal_period), raised \(.raised)", (.series[] | "  \(.company) \(.currency): \(.figure) against \(.compared_with // "-"), holds \(.holds)"),
     "  alert \(.alert.watcher_name): \(.alert.findings | map("\(.company) \(.figure) \(.currency) above \(.compared_with)") | join("; "))"' \
@@ -12168,6 +12351,14 @@ step_metric_watch() {
   say "Evaluated again in the same month, it raises no second alert and answers the one raised:"
   api 200 '"raised \(.raised): alert \(.alert.id)"' evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
   expect "the same alert" "$(field '"\(.raised) \(.alert.id)"')" "false $alert"
+  until=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+1d +%Y-%m-%dT%H:%M:%SZ)
+  say "He snoozes it until this time tomorrow, $until: it is listed as snoozed, and resuming ends the snooze early:"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until)"' snoozeMetricWatcher -p "id=$watcher" -if-match "$ETAG" -body "{\"until\": \"$until\"}"
+  QUIET=1 api 200 '' listMetricWatchers -p snoozed=true
+  version=$(field "[.items[] | select(.id == \"$watcher\") | .version] | join(\" \")")
+  expect "listed as snoozed" "$version" "4"
+  api 200 '"watcher \(.name): \(.status), snoozed until \(.snoozed_until // "none")"' resumeMetricWatcher -p "id=$watcher" -if-match "\"$version\""
+  expect "resumed, the snooze ended" "$(field '"\(.status) \(.snoozed_until // "none") \(.version)"')" "active none 5"
   as olive
   say "Olive, who holds the same permissions, does not see Ben's watcher: it is his alone."
   refused 404 request.not_found getMetricWatcher -p "id=$watcher"
@@ -12197,6 +12388,9 @@ step_metric_watch() {
   expect "the watcher's alerts" "$(field '[.items[] | "\(.id) \(.status)"] | join(", ")')" "$alert acknowledged"
   QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_alert -p "object_id=$alert"
   expect "the alert's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "analytics.metric_alert.acknowledge analytics.metric_alert.raise"
+  QUIET=1 api 200 '' listAuditEvents -p object_type=analytics.metric_watcher -p "object_id=$watcher"
+  expect "the watcher's audit trail" "$(field '[.items[].action] | sort | join(" ")')" \
+    "analytics.metric_watcher.create analytics.metric_watcher.pause analytics.metric_watcher.resume analytics.metric_watcher.resume analytics.metric_watcher.snooze"
   as ada
   say "Ada lets Rita read alerts; Rita reads no supplier invoice, so she sees no alert on spend (ADR-0077 §5):"
   grant "$(role cash_reporting)" analytics.alert.read
@@ -13375,8 +13569,8 @@ step_risk_agent() {
      turns: [
       {tool: "listControlTests", input: {id: $control}},
       {tool: "listRecommendations", input: {object_type: "control"}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 1, impact 4\nAs rated."})}},
-      {tool: "createRecommendation", input: {body: ($on + {content: "Rate: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 1, impact 4\nAs rated."})}},
+      {tool: "createRecommendation", input: {body: ($on + {content: "Rate inherent: likelihood 2, impact 4\nPAY-01, the one control that mitigates the risk, failed its last test (control test \($test)): the rule that is to enforce it is not in force, so a duplicate payment is more likely than rated. The impact is as rated."})}},
       {tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "tenant", object_id: $tenant, kind: "new_risk",
         content: "New risk: Payment runs released by whoever manages the organisation\nCategory: Payments\nThe control monitoring agent found that the rule keeping whoever manages the organisation from releasing payment runs is not in force (recommendation \($exception)), and no risk of the register covers it."}}},
       {final: "Recommended rating the risk of duplicate payments again and a new risk; the risk owner decides."}]}' >"$WORK/model-script.json"
@@ -13392,7 +13586,7 @@ step_risk_agent() {
   printf '%s\n' "$got" | sed 's/^/     /'
   session=$(printf '%s\n' "$got" | sed -nE '1s/^Session ([0-9a-f-]{36}): .*/\1/p')
   expect "what the agent made" "$(printf '%s\n' "$got" | sed -nE '1s/^Session [0-9a-f-]{36}: //p')" "recommendations made 2, refused 1."
-  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate: likelihood 2, impact 4\$/\\1/p")
+  rec=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): rate_again on risk $risk \\(Duplicate payments to suppliers\\): Rate inherent: likelihood 2, impact 4\$/\\1/p")
   [ -n "$rec" ] || fail "erp agent risk printed no rate_again on the risk of duplicate payments"
   newrisk=$(printf '%s\n' "$got" | sed -nE "s/^  recommendation ([0-9a-f-]{36}): new_risk on tenant $tenant \\(the tenant\\): New risk: Payment runs released by whoever manages the organisation\$/\\1/p")
   [ -n "$newrisk" ] || fail "erp agent risk printed no new_risk on the tenant"
@@ -13413,7 +13607,7 @@ step_risk_agent() {
   api 200 '"  recommendation \(.outcome) by a person"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
     -body '{"outcome": "accepted", "comment": "Until the rule is in force, duplicates are more likely."}'
   QUIET=1 api 200 '' getRisk -p "id=$risk"
-  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 2"
+  expect "the risk after the acceptance, as it was" "$(field '"\(.likelihood) \(.impact) \(.version)"')" "1 4 3"
   api 201 '"  rating of the risk: likelihood \(.likelihood), impact \(.impact), score \(.score), by \(.rated_by_name)"' \
     createRiskRating -p "id=$risk" -body '{"likelihood": 2, "impact": 4}'
   expect "her rating" "$(field '"\(.likelihood) \(.impact) \(.score)"')" "2 4 8"
@@ -13993,9 +14187,10 @@ step_promise_to_pay() {
 # Carla splits the worklist at that key date between Ruth and Alex, each
 # reading their own with collector=me, and removes Alex's again
 # (collectors_and_worklist): the first step whose worklist holds two
-# customers.
+# customers. Then (T76k) Ada configures the tenant's contact outcomes and
+# Ruth records a call with one of them (contact_outcomes).
 step_collection_contacts() {
-  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own"
+  heading "Step 119 — Contacts with customers: a call recorded with whom, the outcome, a note and a resubmission date; the customer off the worklist until that date and back on it then; a later contact without one brings it back; customers assigned to collectors, each reading their own; contact outcomes from configuration"
   local customer=$LAKESHORE key=$LAKESHORE_PUMP_KEY resubmit row called later
   [ -n "$key" ] || fail "step 118's key date is not there"
   resubmit=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 135 * 86400 | strftime("%Y-%m-%d")')
@@ -14032,7 +14227,52 @@ step_collection_contacts() {
     listCustomerContacts -p "customer_id=$customer"
   expect "Lakeshore's contacts, the latest first" "$(field '[.items[].outcome] | join(" ")')" "left_message reached"
   collectors_and_worklist "$key"
+  contact_outcomes "$customer" "$key"
   passed
+}
+
+# contact_outcomes CUSTOMER KEY is T76k, part of step 119: Ada configures
+# the tenant's contact outcomes (T76g's three, renamed, and callback;
+# tier 2, Priya approves); Ruth records a call with callback, which the
+# contact and the worklist at KEY show by name, while Lakeshore's earlier
+# contacts keep the names they were recorded with; an outcome the tenant
+# does not have is refused.
+contact_outcomes() {
+  local customer=$1 key=$2 base cr row
+  as ada
+  say "Maple's collectors want to record that a customer asked to be called back (T76k). Ada proposes the tenant's"
+  say "contact outcomes; they post nothing, so the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Contact outcomes\", rationale: \"What a collector's contact with a customer came to (T76k)\", base_version: $base,
+    proposed: (.items[0].document | .collections.contact_outcomes = [{code: \"reached\", name: \"Spoke to the customer\"},
+      {code: \"not_reached\", name: \"Nobody answered\"}, {code: \"left_message\", name: \"Message left\"},
+      {code: \"callback\", name: \"Call back requested\"}])}" "$WORK/last.json" >"$WORK/contact_outcomes.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @contact_outcomes.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Contact outcomes, as collections asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as ruth
+  say "Lakeshore's clerk asks Ruth to call back after the payment run; she records the call with callback:"
+  api 201 '"contact with \(.customer_number) at \(.contacted_at): \(.outcome) (\(.outcome_name))"' createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"callback\"}"
+  expect "the contact's outcome" "$(field '"\(.outcome) \(.outcome_name)"')" "callback Call back requested"
+  say "The worklist shows Lakeshore's last contact by name; its earlier contacts keep the names they were recorded with:"
+  QUIET=1 api 200 '' getCollectionWorklist -p "legal_entity_id=$LE" -p "key_date=$key" -p page_size=100
+  row=$(field ".items[] | select(.customer_id == \"$customer\")")
+  [ -n "$row" ] || fail "Lakeshore is not on the worklist at $key"
+  expect "Lakeshore's last contact" "$(jq -r '"\(.last_contact_outcome) \(.last_contact_outcome_name)"' <<<"$row")" "callback Call back requested"
+  api 200 '.items[] | "  \(.contacted_at) \(.outcome): \(.outcome_name)"' listCustomerContacts -p "customer_id=$customer"
+  expect "Lakeshore's contacts by name, the latest first" "$(field '[.items[].outcome_name] | join(", ")')" \
+    "Call back requested, Message left, Reached"
+  say "An outcome the tenant does not have is refused:"
+  refused 422 collections.unknown_outcome createCustomerContact \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"contacted_at\": \"$(jq -rn 'now - 5 | todate')\", \"outcome\": \"emailed\"}"
 }
 
 # step_sales_order_change is T78d (ADR-0067, As built T78d): Ruth sets
@@ -14579,9 +14819,11 @@ step_revenue_follows_order() {
 # the anchors' rest for one of them: the item keeps the 80 at 40.00, the
 # order is complete at 1360.00 and takes no more anchors; the contract
 # follows; Ruth's billing document bills what was delivered, and nothing
-# is left to bill.
+# is left to bill. T78g (ADR-0067, As built T78g): Sally withdraws the
+# rejection; the anchors' 120 at 60.00 are back, the order is open again,
+# and a second withdrawal is refused.
 step_sales_order_items() {
-  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered"
+  heading "Step 121 — Sales order items added and removed, the payment term changed: one change adds an item, removes one with nothing delivered and changes the term; the removed item kept, out of the order's value, and not delivered; the revenue contract following; an item delivered in part has its rest rejected with a reason, the order complete and nothing left to bill beyond what was delivered; the rejection withdrawn, the item's quantity and value back, a second withdrawal refused"
   local order=$REVENUE_FOLLOWED_ORDER contract=$REVENUE_FOLLOWED_CONTRACT sales item day i
   [ -n "$order" ] || fail "step 120's order is not there"
   as sally
@@ -14688,6 +14930,36 @@ rejected_rest() {
     createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the billing document" "$(field '"\(.net_amount.amount) " + ([.items[] | "\(.quantity.value)=\(.net_amount.amount)"] | join(" "))')" "1360.00 120=1320.00 80=40.00"
   refused 422 sales.nothing_to_bill createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  rejection_withdrawn "$order"
+}
+
+# rejection_withdrawn ORDER is T78g, part of step 121: Northwind wants the
+# last 40 anchors after all; Sally withdraws the rejection of their rest
+# with a reason: the item has its 120 at 60.00 again, from the change that
+# rejected the rest, the order 1380.00 and no longer complete; the
+# rejection stays on the item, marked withdrawn; the change is kept as
+# the rejection withdrawn; a second withdrawal is refused.
+rejection_withdrawn() {
+  local order=$1
+  as sally
+  say "Northwind wants the last 40 anchors after all. Sally withdraws the rejection with a reason (SAP's VA02, the reason"
+  say "for rejection cleared, from memory): the item has its 120 at 60.00 again, the figures the rejecting change kept as"
+  say "before, and the order is open again at 1380.00; the rejection stays on the item, marked withdrawn:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  api 200 '"sales order \(.document_number): change \(.changes), net \(.net_amount.amount), complete \(.complete)", (.items[] | select(.item_no == 3) | "  item \(.item_no) \(.description): \(.quantity.value) \(.quantity.unit) = \(.net_amount.amount); \(.rejected_quantity.value) rejected in change \(.rejected_in_change), withdrawn in change \(.rejection_withdrawn_in_change) by \(.rejection_withdrawn_by_name): \(.rejection_withdrawal_reason)")' \
+    withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" -body '{"item_no": 3, "reason": "Northwind takes the last 40 anchors after all"}'
+  expect "the order with the anchors' rejection withdrawn" \
+    "$(field '"\(.changes) \(.net_amount.amount) \(.complete) " + ([.items[] | select(.item_no == 3) | "\(.quantity.value) \(.net_amount.amount) \(.rejected_quantity.value)/\(.rejected_in_change)/\(.rejection_withdrawn_in_change)"] | join(" "))')" \
+    "5 1380.00 false 120 60.00 40/4/5"
+  say "The change is kept as the rejection withdrawn, with the anchors' quantity and value before and after:"
+  api 200 '.items[-1] | "  change \(.change_no): \(.reason)", (.items[] | "    item \(.item_no) \(.change): \(.quantity_before.value) > \(.quantity_after.value), \(.net_amount_before.amount) > \(.net_amount_after.amount)")' \
+    listSalesOrderChanges -p "id=$order"
+  expect "the change's item" "$(field '[.items[-1].items[] | "\(.item_no) \(.change) \(.quantity_before.value)>\(.quantity_after.value) \(.net_amount_before.amount)>\(.net_amount_after.amount)"] | join(", ")')" \
+    "3 rejection_withdrawn 80>120 40.00>60.00"
+  say "A rejection is withdrawn once:"
+  QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+  refused 422 sales.order_item_rejection_withdrawn withdrawSalesOrderItemRejection -p "id=$order" -if-match "$ETAG" \
+    -body '{"item_no": 3, "reason": "Northwind takes them again"}'
 }
 
 # material_request MATERIAL is the approval request of the material's
@@ -17217,11 +17489,14 @@ goods_issue_partial() {
 # S2b6): Sally sells Northwind 5 brackets; Wade delivers and picks all 5,
 # and the truck takes 3, a partial goods issue. The 2 left are damaged and
 # will not ship: closing the delivery short is refused while they are
-# picked and not issued; picked down to the 3 issued, it is closed short
-# on the company's date. Nothing is posted and no stock moves; the order
-# has the 3 delivered and the 2 open again, and the closed delivery takes
-# no goods issue. Northwind will not wait for the 2: Sally reduces the
-# order to the 3 delivered, so nothing stays promised, and bills the 3.
+# picked and not issued; Ada configures the shortfall reasons
+# (shortfall_reasons, S2b8); picked down to the 3 issued, it is refused
+# for a reason not configured and closed short for DAMAGED with a note on
+# the company's date, and the list finds it by the reason. Nothing is
+# posted and no stock moves; the order has the 3 delivered and the 2 open
+# again, and the closed delivery takes no goods issue. Northwind will not
+# wait for the 2: Sally reduces the order to the 3 delivered, so nothing
+# stays promised, and bills the 3.
 # The 3's cost counts in the bracket's cost of sales (goods_issue_margin).
 goods_issue_short() {
   local order delivery tag sales issued stock
@@ -17252,13 +17527,21 @@ goods_issue_short() {
   refused 409 shipping.picked_not_issued closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag"
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
   stock=$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')
-  say "Wade picks it down to the 3 issued and closes it short (SAP VL02N, the delivery quantity reduced to what was"
-  say "picked, from memory): no goods issue of its own, nothing posted:"
+  shortfall_reasons
+  as wade
+  say "Wade picks it down to the 3 issued. A shortfall reason the configuration does not have is refused:"
   QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$tag" -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
-  api 200 '"outbound delivery \(.number): \(.status) on \(.closed_short_date), \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
-    closeOutboundDeliveryShort -p "id=$delivery" -if-match "$ETAG"
-  expect "the delivery" "$(field '"\(.status) \(.closed_short_date) \(.items[0].open_quantity.value) \(.material_document_id)"')" "closed_short $(company_day) 0 null"
   tag=$ETAG
+  refused 422 shipping.unknown_shortfall_reason closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag" -body '{"reason_code": "LATE"}'
+  say "He closes it short for DAMAGED, with a note (SAP VL02N, the delivery quantity reduced to what was picked, from"
+  say "memory): no goods issue of its own, nothing posted:"
+  api 200 '"outbound delivery \(.number): \(.status) on \(.closed_short_date) for \(.shortfall_reason_code) (\(.shortfall_reason)): \(.shortfall_note); \(.items[0].open_quantity.value) \(.items[0].open_quantity.unit) open, goods issue \(.material_document_number // "none")"' \
+    closeOutboundDeliveryShort -p "id=$delivery" -if-match "$tag" -body '{"reason_code": "DAMAGED", "note": "Two brackets cracked on the pallet"}'
+  expect "the delivery" "$(field '"\(.status) \(.closed_short_date) \(.items[0].open_quantity.value) \(.material_document_id) \(.shortfall_reason_code)"')" \
+    "closed_short $(company_day) 0 null DAMAGED"
+  tag=$ETAG
+  QUIET=1 api 200 '' listOutboundDeliveries -p "shortfall_reason_code=DAMAGED"
+  expect "the deliveries closed short as damaged" "$(field "[.items[] | select(.id == \"$delivery\")] | length")" 1
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL"
   expect "the bracket's stock" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "$stock"
   say "A delivery closed short takes no goods issue:"
@@ -17277,6 +17560,31 @@ goods_issue_short() {
   api 201 '"billing document \(.document_number): \([.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", "))"' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
   expect "the items billed" "$(field '[.items[] | "\(.quantity.value) \(.quantity.unit)"] | join(", ")')" "3 EA"
   ISSUED_COST=$(jq -rn --arg a "$ISSUED_COST" --arg i "$issued" '(($a | tonumber) * 100 + ($i | tonumber) * 100) | round / 100')
+}
+
+# shortfall_reasons is S2b8's part of goods_issue_short (ADR-0083 As
+# built S2b8): Ada proposes two reasons for closing a delivery short; they
+# post nothing, so the change is tier 2, which Priya approves. From then
+# on a delivery is closed short for one of them.
+shortfall_reasons() {
+  local base cr
+  as ada
+  say "Maple records why a delivery is closed short (S2b8). Ada proposes two shortfall reasons; they post nothing, so"
+  say "the change is tier 2:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Shortfall reasons\", rationale: \"Why a delivery is closed short (S2b8)\", base_version: $base,
+    proposed: (.items[0].document | .shipping.shortfall_reasons = [{code: \"DAMAGED\", description: \"Damaged in the warehouse\"},
+      {code: \"NOSTOCK\", description: \"Not in stock at the plant\"}])}" "$WORK/last.json" >"$WORK/shortfall_reasons.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @shortfall_reasons.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Shortfall reasons, as the warehouse asked"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
 }
 
 # goods_issue_cancel is S2b7's part of step_goods_issue (ADR-0083 As
@@ -18753,21 +19061,28 @@ quantity_kept() {
 # serial numbers do not match its quantity. Maintenance takes one gauge
 # (201): it leaves stock, the other stays; issuing the issued one again is
 # refused. The issued gauge's history names its receipt and its issue.
+# The gauge is kept in step 147's Montreal store too, and PG-1001 goes
+# there by a stock transport order (serial_transport, S2g3).
 step_serial_numbers() {
-  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history"
+  heading "Step 151 — Serial numbers: a pressure gauge with a serial number profile, two gauges received each by its serial number, one issued to maintenance; a serial number in stock received again refused, an issued one issued again refused; each gauge where it is, with its history; a stock transport order's goods issue naming the gauge's serial number, the gauge in transit and in no store, a receipt naming another serial number refused and the one naming it taking the gauge into Montreal, its history showing the transfer and who posted it"
   local gauge cc issued
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
+  [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
   as mira
-  say "Mira creates the pressure gauge, a trading good with a serial number profile, kept in Toronto's main store; Priya approves it:"
+  say "Mira creates the pressure gauge, a trading good with a serial number profile, kept in Toronto's main store and the"
+  say "Montreal store; Priya approves it:"
   api 201 '"material \(.number) \(.description): serial-managed \(.serial_managed)"' createMaterial -body "{\"legal_entity_id\": \"$LE\",
       \"description\": \"Pressure gauge 0-16 bar\", \"base_unit\": \"EA\", \"material_type\": \"trading_good\", \"material_group\": \"GAUGES\",
-      \"serial_managed\": true, \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]}]}"
+      \"serial_managed\": true, \"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": [\"$MAIN_STORE\"]},
+      {\"plant_id\": \"$MONTREAL\", \"storage_location_ids\": [\"$MONTREAL_STORE\"]}]}"
   gauge=$(field .id)
   approve priya "$(material_request "$gauge")" "Gauges for the test bench."
   as ines
-  say "Ines values it in Toronto at a moving price of 85.00 CAD:"
-  QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$gauge\", \"plant_id\": \"$PLANT\", \"valuation_class\": \"3100\",
-      \"price_control\": \"moving_average\", \"price\": {\"amount\": \"85.00\", \"currency\": \"CAD\"}}"
+  say "Ines values it in Toronto and Montreal at a moving price of 85.00 CAD:"
+  for plant in "$PLANT" "$MONTREAL"; do
+    QUIET=1 api 201 '' createMaterialValuation -body "{\"material_id\": \"$gauge\", \"plant_id\": \"$plant\", \"valuation_class\": \"3100\",
+        \"price_control\": \"moving_average\", \"price\": {\"amount\": \"85.00\", \"currency\": \"CAD\"}}"
+  done
   as wade
   say "Two gauges arrive without an order (501), worth 170.00 CAD; the item names both serial numbers:"
   api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.quantity.value) \(.quantity.unit), serial numbers \(.serial_numbers | join(", "))")' \
@@ -18798,7 +19113,59 @@ step_serial_numbers() {
   say "PG-1002's history:"
   api 200 '.history[] | "  \(.posting_date) \(.material_document_number) (\(.movement_type)): \(.direction) at \(.storage_location_code)"' getSerialNumber -p "id=$issued"
   expect "PG-1002's history" "$(field '[.history[] | "\(.movement_type):\(.direction)"] | join(" ")')" "501:received 201:issued"
+  serial_transport "$gauge"
   passed
+}
+
+# serial_transport is S2g3 (ADR-0082 As built S2g3), part of step 151:
+# Pablo orders the gauge in the main store from Toronto to step 147's
+# Montreal store. Wade's goods issue (351) names its serial number (one
+# naming PG-1002, issued to maintenance, is refused): PG-1001 leaves the
+# main store and is in transit, in no store, and a receipt of it in
+# Toronto is refused while it is. His goods receipt naming PG-1002 is
+# refused, as the issue issued PG-1001; naming PG-1001 it takes the gauge
+# into the Montreal store. PG-1001's history shows its receipt, the
+# issue, the transit and the receipt, each posted by Wade.
+serial_transport() {
+  local gauge=$1 order tag pg1001
+  as pablo
+  say "Pablo orders the gauge from Toronto's main store to the Montreal store; the order names no serial number:"
+  api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' \
+    createStockTransportOrder -body "{\"supplying_plant_id\": \"$PLANT\", \"receiving_plant_id\": \"$MONTREAL\", \"items\": [{\"material_id\": \"$gauge\",
+      \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"supplying_storage_location_id\": \"$MAIN_STORE\", \"receiving_storage_location_id\": \"$MONTREAL_STORE\"}]}"
+  order=$(field .id)
+  tag=$ETAG
+  as wade
+  say "Wade's goods issue names the gauge's serial number; PG-1002, issued to maintenance, is refused:"
+  refused 409 inventory.serial_not_in_stock postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1002"]}]}'
+  api 200 '"order \(.number): \(.status), goods issue \(.issue_document_number)"' postStockTransportGoodsIssue -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1001"]}]}'
+  tag=$ETAG
+  api 200 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.plant_code)/\(.storage_location_code) \(.quantity.value) \(.quantity.unit), serial numbers \(.serial_numbers | join(", "))\(if .in_transit then " in transit" else "" end)")' \
+    getMaterialDocument -p "id=$(field .issue_document_id)"
+  expect "the issue's serial numbers" "$(field '[.lines[] | "\(.serial_numbers | join(",")):\(.quantity.value):\(.in_transit)"] | join(" ")')" "PG-1001:-1:false PG-1001:1:true"
+  say "PG-1001 is in transit, in no store:"
+  api 200 '.items[] | "  \(.number): in transit \(.in_transit), in stock \(.in_stock)"' listSerialNumbers -p "material_id=$gauge" -p in_transit=true
+  expect "the gauges in transit" "$(field '[.items[] | "\(.number):\(.in_stock)"] | join(" ")')" "PG-1001:false"
+  say "While it is, a receipt of PG-1001 into the main store is refused:"
+  refused 409 inventory.serial_in_transit createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$gauge\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"serial_numbers\": [\"PG-1001\"]}]}"
+  say "The gauge arrives; a goods receipt naming PG-1002 is refused, as the issue issued PG-1001:"
+  refused 422 procurement.serial_not_issued postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1002"]}]}'
+  api 200 '"order \(.number): \(.status), goods receipt \(.receipt_document_number)"' postStockTransportGoodsReceipt -p "id=$order" -if-match "$tag" \
+    -body '{"items": [{"item_no": 1, "serial_numbers": ["PG-1001"]}]}'
+  expect "the received order" "$(field .status)" received
+  QUIET=1 api 200 '' listSerialNumbers -p "material_id=$gauge" -p number=PG-1001
+  expect "PG-1001's place" "$(field '.items[0] | "\(.plant_code)/\(.storage_location_code) \(.in_stock) \(.in_transit)"')" "P200/SL03 true false"
+  pg1001=$(field '.items[0].id')
+  say "PG-1001's history: received in Toronto, issued, in transit to Montreal, out of transit and received there:"
+  api 200 '.history[] | "  \(.posting_date) \(.material_document_number) (\(.movement_type)): \(.direction) at \(.storage_location_code)\(if .in_transit then " in transit" else "" end), by \(.posted_by_name)"' \
+    getSerialNumber -p "id=$pg1001"
+  expect "PG-1001's history" "$(field '[.history[] | "\(.movement_type):\(.direction):\(.in_transit)"] | join(" ")')" \
+    "501:received:false 351:issued:false 351:received:true 101:issued:true 101:received:false"
+  expect "who posted PG-1001's movements" "$(field '[.history[] | .posted_by_name] | unique | length')" 1
 }
 
 # step_mrp is S2k (ADR-0084, plan-supply-chain.md §S2k): Mira creates the

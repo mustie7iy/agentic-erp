@@ -123,6 +123,20 @@ func encodeAcceptVarianceCommentRequest(
 	return nil
 }
 
+func encodeAddCatalogItemPriceRequest(
+	req *CatalogItemPriceCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeAddHierarchyNodeRequest(
 	req *HierarchyNodeAdd,
 	r *http.Request,
@@ -548,6 +562,20 @@ func encodeChangeMaterialPriceRequest(
 	return nil
 }
 
+func encodeChangeQuotationRequest(
+	req *QuotationChangeRequest,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeChangeSalesOrderRequest(
 	req *SalesOrderChangeRequest,
 	r *http.Request,
@@ -584,6 +612,26 @@ func encodeCloseDisputeCaseRequest(
 	e := new(jx.Encoder)
 	{
 		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeCloseOutboundDeliveryShortRequest(
+	req OptOutboundDeliveryShortClosureInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	if !req.Set {
+		// Keep request with empty body if value is not set.
+		return nil
+	}
+	e := new(jx.Encoder)
+	{
+		if req.Set {
+			req.Encode(e)
+		}
 	}
 	encoded := e.Bytes()
 	ht.SetBody(r, bytes.NewReader(encoded), contentType)
@@ -3707,6 +3755,20 @@ func encodeSignOffYearCloseRequest(
 	return nil
 }
 
+func encodeSnoozeMetricWatcherRequest(
+	req *MetricWatcherSnooze,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeStartAgentSessionRequest(
 	req *AgentSessionStart,
 	r *http.Request,
@@ -4424,6 +4486,34 @@ func encodeWithdrawChangeRequestRequest(
 
 func encodeWithdrawControlSignOffRequest(
 	req *ControlSignOffWithdrawal,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeWithdrawRfqAwardRequest(
+	req *RfqAwardWithdrawal,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeWithdrawSalesOrderItemRejectionRequest(
+	req *SalesOrderRejectionWithdrawal,
 	r *http.Request,
 ) error {
 	const contentType = "application/json"

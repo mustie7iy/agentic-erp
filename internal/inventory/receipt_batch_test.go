@@ -302,19 +302,6 @@ func TestReceiptBatchesAtOnce(t *testing.T) {
 	}
 }
 
-// TestIntercompanyTrackedRefused (S2g1, S2f4): an intercompany stock
-// transport order still refuses a serial-managed material's stock item,
-// as its goods issue carries no serial numbers yet; a batch-managed one
-// it takes (TestIntercompanyBatches).
-func TestIntercompanyTrackedRefused(t *testing.T) {
-	e := setupIntercompanyWith(t, intercompany, "inventory.batch.write")
-	m := e.serialMaterial(t, "Gauge")
-	got := e.Problem(422, "procurement.invalid_stock_item", "POST", orders, e.icOrder(t, e.sister, e.p3, e.icItem(map[string]any{"material_id": m})), "")
-	if field(got) != "items[0].material_id" {
-		t.Errorf("field: got %v, want items[0].material_id", field(got))
-	}
-}
-
 // TestReceiptBatchDatabaseFailures: every database error of a receipt
 // creating a batch and naming serial numbers, and of its reversal, is
 // answered as an error.

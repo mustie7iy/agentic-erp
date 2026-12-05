@@ -247,6 +247,11 @@ func failureCalls(e env, h *procurement.Endpoints, f failureFixture) map[string]
 			_, err := h.ListCatalogItems(ctx, gen.ListCatalogItemsParams{LegalEntityID: e.DE, Text: gen.NewOptString("p")})
 			return err
 		},
+		"add catalog item price": func(ctx context.Context) error {
+			_, err := h.AddCatalogItemPrice(ctx, &gen.CatalogItemPriceCreate{ValidFrom: d("2099-01-01"), UnitPrice: gen.Money{Amount: "5.00", Currency: "EUR"}},
+				gen.AddCatalogItemPriceParams{ID: u(f.catalogItem), IfMatch: "*"})
+			return err
+		},
 		"retire catalog item": func(ctx context.Context) error {
 			_, err := h.RetireCatalogItem(ctx, gen.RetireCatalogItemParams{ID: u(f.catalogItem), IfMatch: "*"})
 			return err
@@ -518,7 +523,7 @@ func TestEdges(t *testing.T) {
 	// Constraint translations.
 	for name, code := range map[string]string{"purchase_order_one_per_requisition": "procurement.requisition_ordered",
 		"contract_item_material_key": "procurement.duplicate_material_key",
-		"catalog_item_active_key":    "procurement.catalog_item_exists", "catalog_item_uom_code_fkey": "procurement.unknown_unit", "requisition_item_uom_code_fkey": "procurement.unknown_unit",
+		"catalog_item_active_key":    "procurement.catalog_item_exists", "catalog_item_uom_code_fkey": "procurement.unknown_unit", "catalog_item_price_overlap": "procurement.catalog_price_overlap", "requisition_item_uom_code_fkey": "procurement.unknown_unit",
 		"goods_movement_item_tenant_id_purchase_order_id_po_item_no_fkey": "procurement.unknown_order_item",
 		"requisition_item_account_assignment":                             "procurement.invalid_account_assignment",
 		"purchase_order_item_account_assignment":                          "procurement.invalid_account_assignment"} {

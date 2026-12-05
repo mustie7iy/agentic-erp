@@ -267,8 +267,10 @@ func TestNever(t *testing.T) {
 			}
 		})
 	}
-	if ops["awardRfq"].AgentAllowed {
-		t.Error("awardRfq: open to agents, want x-agent: false")
+	for _, id := range []string{"awardRfq", "withdrawRfqAward"} {
+		if ops[id].AgentAllowed {
+			t.Errorf("%s: open to agents, want x-agent: false", id)
+		}
 	}
 }
 

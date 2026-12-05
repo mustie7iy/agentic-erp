@@ -852,12 +852,15 @@ func TestPromiseToPayFixedForTheOwner(t *testing.T) {
 
 // customerContact records a contact of tenant $1, id $2.
 const customerContact = `INSERT INTO collections.customer_contact (tenant_id, id, legal_entity_id, customer_id, customer_number, contacted_at,
-	contact_name, outcome, note, resubmission_date, created_by, updated_by)
-	VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), 'BP1', now(), 'Dana', 'reached', 'Pays Friday', '2027-01-31', $1, $1)`
+	contact_name, outcome, outcome_name, note, resubmission_date, created_by, updated_by)
+	VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), 'BP1', now(), 'Dana', 'reached', NULL, 'Pays Friday', '2027-01-31', $1, $1)`
 
-// TestCustomerContactRules (T76g, migration 000366): a contact names its
-// customer by number; its outcome is reached, not_reached or
-// left_message; its contact name and note are more than white space, at
+// TestCustomerContactRules (T76g, migration 000366; T76k, migrations
+// 000557 and 000558): a contact names its customer by number; its outcome
+// is a code of lower case letters, digits and underscores up to 40, with
+// a name of 1 to 60 characters that is more than white space, which only
+// reached, not_reached and left_message go without; its contact name and
+// note are more than white space, at
 // most 200 and 2,000 characters, or absent; its resubmission date is up
 // to 2100-12-31 or absent; version from 1; the application changes and
 // deletes none.
@@ -874,13 +877,21 @@ func TestCustomerContactRules(t *testing.T) {
 	}{
 		{"a contact", "", "", "", ""},
 		{"no customer number", "'BP1'", "''", "", "customer_contact_customer_number_check"},
-		{"an unknown outcome", "'reached'", "'emailed'", "", "customer_contact_outcome_check"},
+		{"another outcome without a name", "'reached', NULL", "'emailed', NULL", "", "customer_contact_outcome_named"},
+		{"another outcome with its name", "'reached', NULL", "'emailed', 'Emailed'", "", ""},
+		{"a fixed outcome with a name", "'reached', NULL", "'reached', 'Spoke to the clerk'", "", ""},
+		{"an outcome in capitals", "'reached', NULL", "'EMAILED', 'Emailed'", "", "customer_contact_outcome_check"},
+		{"an outcome of 41 characters", "'reached', NULL", "repeat('e', 41), 'Emailed'", "", "customer_contact_outcome_check"},
+		{"an outcome of 40 characters", "'reached', NULL", "repeat('e', 40), 'Emailed'", "", ""},
+		{"an outcome name of white space", "'reached', NULL", "'emailed', ' '", "", "customer_contact_outcome_name_check"},
+		{"an outcome name of 61 characters", "'reached', NULL", "'emailed', repeat('n', 61)", "", "customer_contact_outcome_name_check"},
+		{"an outcome name of 60 characters", "'reached', NULL", "'emailed', repeat('n', 60)", "", ""},
 		{"not reached", "'reached'", "'not_reached'", "", ""},
 		{"a message left", "'reached'", "'left_message'", "", ""},
 		{"a contact name of white space", "'Dana'", "' '", "", "customer_contact_contact_name_check"},
 		{"a contact name of 201 characters", "'Dana'", "repeat('x', 201)", "", "customer_contact_contact_name_check"},
 		{"a contact name of 200 characters", "'Dana'", "repeat('x', 200)", "", ""},
-		{"no contact name, note or resubmission", "'Dana', 'reached', 'Pays Friday', '2027-01-31'", "NULL, 'reached', NULL, NULL", "", ""},
+		{"no contact name, note or resubmission", "'Dana', 'reached', NULL, 'Pays Friday', '2027-01-31'", "NULL, 'reached', NULL, NULL, NULL", "", ""},
 		{"a note of white space", "'Pays Friday'", "' '", "", "customer_contact_note_check"},
 		{"a note of 2001 characters", "'Pays Friday'", "repeat('x', 2001)", "", "customer_contact_note_check"},
 		{"a resubmission after 2100", "'2027-01-31'", "'2101-01-01'", "", "customer_contact_resubmission_date_check"},
@@ -942,6 +953,26 @@ func TestCustomerContactFixedForTheOwner(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCustomerContactOutcomesRevert (T76k, migration 000557's down): the
+// revert is refused, before it changes anything, while a contact names
+// its outcome: the previous version would drop the name.
+func TestCustomerContactOutcomesRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000557_contact_outcomes").Down
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant := id()
+	if err := all(tx, step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String()),
+		step(strings.Replace(customerContact, "'reached', NULL", "'callback', 'Call back requested'", 1), tenant, id())); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, down), "reverting would drop their names")
 }
 
 // collectorAssignment assigns a customer of tenant $1 to collector $3, id $2.
