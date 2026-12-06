@@ -3038,28 +3038,28 @@
         "s": "D",
         "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000532); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
         "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000532 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-09 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-09 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 20 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners, reversals), each with its page",
         "r": "ADR-0061 As built T65g · T65i",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File fields the ERP does not hold, written empty (Appendix 5's default): PermitNo, the cargo clearance import permit of a purchase (p. 29); Country, the destination of exported goods of a supply (p. 30); TaxablePersonNameAr, the company's name in Arabic, and the tax agency's and tax agent's names and numbers (p. 28)",
         "r": "ADR-0061 As built T65g (default 9) · T65j",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File listings of taxed postings without a tax document: journal entries carrying tax codes (manual entries, imports through customs, billing journals from SAP) and expense reports, today in the general ledger table only",
         "r": "ADR-0061 As built T65g (default 15) · T65k",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
         "c": []
        },
        {
@@ -3604,8 +3604,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A lease accountant corrects a lease contract entered wrong: a draft's terms, its payments written again as a new revision; an active contract's lessor and cost center with a reason; a figure of an active contract refused naming the field (PATCH /v1/lease-contracts/{id})",
+        "r": "V092 · db/migrations/000572 · leases.contract.payments_revision, leases.payment.revision · PATCH /v1/lease-contracts/{id} · LeaseContractChanged corrected_fields, cost_center_id · TestCorrectDraft, TestCorrectActive, TestLeaseCorrectionRules · walkthrough step_lease · ADR-0073 §10, As built V092",
+        "src": "po:2026-12-02 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease contract variants: changing a contract, modifications and reassessments, extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: lease contract variants: correcting a figure of an active contract (V092 corrects a draft and an active contract's lessor and cost center), modifications and reassessments, extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

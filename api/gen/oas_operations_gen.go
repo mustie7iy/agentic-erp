@@ -743,6 +743,7 @@ const (
 	UpdateEntryTemplateOperation                         OperationName = "UpdateEntryTemplate"
 	UpdateInternalOrderBudgetOperation                   OperationName = "UpdateInternalOrderBudget"
 	UpdateInternalOrderSettlementRuleOperation           OperationName = "UpdateInternalOrderSettlementRule"
+	UpdateLeaseContractOperation                         OperationName = "UpdateLeaseContract"
 	UpdateLegalEntityOperation                           OperationName = "UpdateLegalEntity"
 	UpdateMaterialOperation                              OperationName = "UpdateMaterial"
 	UpdateMaterialPlanOperation                          OperationName = "UpdateMaterialPlan"

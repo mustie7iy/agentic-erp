@@ -11914,6 +11914,36 @@ type Invoker interface {
 	//
 	// PATCH /v1/internal-orders/{id}/settlement-rule
 	UpdateInternalOrderSettlementRule(ctx context.Context, request *InternalOrderSettlementRuleUpdate, params UpdateInternalOrderSettlementRuleParams) (UpdateInternalOrderSettlementRuleRes, error)
+	// UpdateLeaseContract invokes updateLeaseContract operation.
+	//
+	// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+	// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+	// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+	// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+	// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+	// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+	// frequency and timing, the discount rate and the cost center, which must be in force on the
+	// commencement date after the correction. When a field the payments follow from changes (commencement
+	// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+	// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+	// contract (its activation and runs posted from its figures) takes only the fields that change no
+	// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+	// center of the company in force on the company's date today), which the next lease runs post the
+	// expenses on; what was posted stays as it was. `reason` is then required (422
+	// `leases.reason_required`), and a reason of white space alone is refused (422
+	// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+	// payment, frequency, timing or discount rate) on an active contract is refused (409
+	// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+	// after posting is not settled by the design and waits for the product owner; a change of the lease's
+	// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+	// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+	// contract's `version` moves; the correction is audited with each field before and after and the
+	// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+	// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+	// Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/lease-contracts/{id}
+	UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error)
 	// UpdateLegalEntity invokes updateLegalEntity operation.
 	//
 	// Changes master data of a legal entity. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -145153,6 +145183,189 @@ func (c *Client) sendUpdateInternalOrderSettlementRule(ctx context.Context, requ
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateInternalOrderSettlementRuleResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateLeaseContract invokes updateLeaseContract operation.
+//
+// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+// frequency and timing, the discount rate and the cost center, which must be in force on the
+// commencement date after the correction. When a field the payments follow from changes (commencement
+// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+// contract (its activation and runs posted from its figures) takes only the fields that change no
+// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+// center of the company in force on the company's date today), which the next lease runs post the
+// expenses on; what was posted stays as it was. `reason` is then required (422
+// `leases.reason_required`), and a reason of white space alone is refused (422
+// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+// payment, frequency, timing or discount rate) on an active contract is refused (409
+// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+// after posting is not settled by the design and waits for the product owner; a change of the lease's
+// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+// contract's `version` moves; the correction is audited with each field before and after and the
+// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/lease-contracts/{id}
+func (c *Client) UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error) {
+	res, err := c.sendUpdateLeaseContract(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (res UpdateLeaseContractRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateLeaseContract"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateLeaseContractOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateLeaseContractRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateLeaseContractOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateLeaseContractResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

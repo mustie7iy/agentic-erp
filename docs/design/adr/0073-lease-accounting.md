@@ -257,6 +257,49 @@ two expenses and an asset (contra) that reconcile nothing; a company
 without them, or without the lease liability, runs no lease accounting
 (422 `leases.no_lease_accounts`).
 
+### 10. A contract entered wrong is corrected (V092)
+
+The product owner approved correcting a lease contract after entry
+(2026-12-02, V092, "good"). A correction is of an **entry error**: the
+contract was entered otherwise than agreed. It is not a lease
+modification, which IFRS 16 Appendix A defines as "A change in the scope
+of a lease, or the consideration for a lease, that was not part of the
+original terms and conditions of the lease" (Commission Regulation (EU)
+2017/1986, Annex, read 2026-12-05); modifications and reassessments
+stay with V093 and V105.
+
+- `PATCH /v1/lease-contracts/{id}` (merge patch, `If-Match`, idempotent,
+  human-only, `leases.contract.write`), under the contract's row lock.
+  A field sent with the value the contract has changes nothing; a request
+  that changes nothing answers the contract unchanged.
+- A **draft** has posted nothing, so each of its terms is corrected,
+  checked as its entry checks it. When the payments follow from a changed
+  field (commencement date, term, payment, frequency, timing), they are
+  written again from the corrected terms as the contract's next
+  **revision** (`payments_revision`); the earlier revision is kept,
+  superseded and no longer read, since no row of the context is deleted.
+  The reason is optional.
+- An **active** contract's activation and runs posted from its figures.
+  It takes only the fields no figure follows from: the lessor (the
+  lessor's invoices are posted by a person, §2) and the cost center the
+  runs post the expenses on, in force on the company's date today; what
+  was posted stays. The reason is required (422
+  `leases.reason_required`).
+- A figure of an active contract (commencement date, term, payment,
+  frequency, timing, rate) is **not corrected**: 409
+  `leases.terms_fixed_once_active` names the field. Correcting an entry
+  error once posted is IAS 8's correction of an error (IAS 8.5, 41, 42:
+  material prior period errors are corrected retrospectively), and how
+  the system would do it (reversing the activation and runs in open
+  periods and posting again, a catch-up in the first open period for
+  closed ones, or re-entering the contract) is a money rule that neither
+  the plan nor this ADR settles: it waits for the product owner.
+- The company is never corrected: the contract's number is its
+  company's; a contract entered in the wrong company is entered again.
+- Audited with each field's value before and the reason; published as
+  LeaseContractChanged with the names of the fields corrected and the
+  cost center (both added within v1, not required), never the reason.
+
 ## Consequences
 
 - A lease is a document of its own beside the ledger, as a revenue
@@ -420,3 +463,34 @@ without them, or without the lease liability, runs no lease accounting
   and depreciation to 6730 against 1669 on CC-1100, read back and listed;
   a second run of the period refused. The pilot's settings add the three
   accounts.
+
+### V092 (2026-12-05)
+
+- Migration 000572: `leases.contract.payments_revision` (1 or more,
+  `contract_payments_revision_check`) and `leases.payment.revision`,
+  the payments' key and their one-a-day rule taken per revision
+  (`payment_pkey`, `payment_date_once`); payments written for a draft's
+  current revision alone (`lease_payment_of_current_draft`, a trigger,
+  which the owner meets too); an active contract changes its lessor and
+  cost center alone (`lease_contract_fixed_once_active` rewritten to
+  compare the row without them); column grants for the terms. Expand
+  only. The down refuses while a revision above 1 exists.
+- `PATCH /v1/lease-contracts/{id}` (`updateLeaseContract`) as §10 says;
+  every read of a contract, its payments and its stored schedule reads
+  the current revision. The activation's answer shares its generated
+  response type with the correction's (ogen merges equal shapes); the
+  wire is unchanged.
+- Decided by default: an active contract's new cost center must be in
+  force on the company's date today (the runs to come post on it; the
+  ledger checks each posting's day again), a draft's on the commencement
+  date as at entry; a field sent with its current value is no change
+  (a client may send back what it read); a rate is compared as a number
+  ("6" and "6.0" are one).
+- Not built, for the product owner: the correction of a figure of an
+  active contract (above); a description or reference on the contract,
+  which it does not have.
+- Walkthrough step 96 extended: the draft entered with the offer's
+  5,500.00 and corrected to 5,000.00 with a reason (its 36 payments
+  written again), the active contract's cost center corrected to CC-1300
+  after the run, and a correction of its payment refused naming
+  `payment_amount`.

@@ -47,8 +47,8 @@ func (c Contract) Schedule(ctx context.Context, tx pgx.Tx) (Schedule, error) {
 	rows, _ := tx.Query(ctx, `SELECT l.line_no, l.period_start, l.period_end, p.due_date, l.opening_liability, l.payment, l.interest,
 			l.closing_liability, l.depreciation, l.right_of_use_closing
 		FROM leases.schedule_line l
-		JOIN leases.payment p ON p.tenant_id = l.tenant_id AND p.contract_id = l.contract_id AND p.payment_no = l.line_no
-		WHERE l.contract_id = $1 ORDER BY l.line_no`, c.ID)
+		JOIN leases.payment p ON p.tenant_id = l.tenant_id AND p.contract_id = l.contract_id AND p.revision = $2 AND p.payment_no = l.line_no
+		WHERE l.contract_id = $1 ORDER BY l.line_no`, c.ID, c.PaymentsRevision)
 	lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Line, error) {
 		var l Line
 		return l, r.Scan(&l.No, &l.Start, &l.End, &l.PaymentDate, &l.Opening, &l.Payment, &l.Interest, &l.Closing, &l.Depreciation,
@@ -62,12 +62,12 @@ func (c Contract) Schedule(ctx context.Context, tx pgx.Tx) (Schedule, error) {
 	return s, nil
 }
 
-// lockDraft reads a draft contract of a company the caller may act in
-// under its row lock, FOR NO KEY UPDATE: its schedule's lines reference
-// it, and their foreign key's FOR KEY SHARE does not wait for this lock
-// (ADR-0008). Another company's is not found; another version is 412 and
-// an active one 409 leases.invalid_status.
-func lockDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Contract, error) {
+// lockContract reads a contract of a company the caller may act in under
+// its row lock, FOR NO KEY UPDATE: its schedule's lines and payments
+// reference it, and their foreign keys' FOR KEY SHARE does not wait for
+// this lock (ADR-0008). Another company's is not found; another version
+// is 412.
+func lockContract(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Contract, error) {
 	access, err := authz.Companies(ctx)
 	if err != nil {
 		return Contract{}, fmt.Errorf("leases: company access for contract %s: %w", id, err)
@@ -82,7 +82,14 @@ func lockDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32)
 	if !access.Allows(c.LegalEntityID) {
 		return Contract{}, problem.NotFoundOf("lease contract")
 	}
-	if err := ifMatch(c.Version); err != nil {
+	return c, ifMatch(c.Version)
+}
+
+// lockDraft is lockContract of a draft: an active contract is 409
+// leases.invalid_status.
+func lockDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID, ifMatch func(int32) error) (Contract, error) {
+	c, err := lockContract(ctx, tx, id, ifMatch)
+	if err != nil {
 		return Contract{}, err
 	}
 	if c.Status != Draft {
@@ -161,7 +168,7 @@ func (e *Endpoints) Activate(ctx context.Context, id uuid.UUID, ifMatch func(int
 		return Contract{}, fmt.Errorf("leases: lessor of contract %s: %w", id, err)
 	}
 	before := Draft
-	return after, record(ctx, "leases.contract.activate", after, le, names[after.LessorID].Number, &before)
+	return after, record(ctx, "leases.contract.activate", after, le, names[after.LessorID].Number, &before, change{})
 }
 
 // keep stores the schedule's lines and marks the contract active with the

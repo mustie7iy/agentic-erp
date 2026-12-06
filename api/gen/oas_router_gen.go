@@ -987,7 +987,8 @@ var (
 		"POST": "Authorization,Content-Type,Idempotency-Key",
 	}
 	rn35AllowedHeaders = map[string]string{
-		"GET": "Authorization",
+		"GET":   "Authorization",
+		"PATCH": "Authorization,Content-Type,Idempotency-Key,If-Match",
 	}
 	rn550AllowedHeaders = map[string]string{
 		"GET": "Authorization",
@@ -12393,12 +12394,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										s.handleGetLeaseContractRequest([1]string{
 											args[0],
 										}, elemIsEscaped, w, r)
+									case "PATCH":
+										s.handleUpdateLeaseContractRequest([1]string{
+											args[0],
+										}, elemIsEscaped, w, r)
 									default:
 										s.notAllowed(w, r, notAllowedParams{
-											allowedMethods: "GET",
+											allowedMethods: "GET,PATCH",
 											allowedHeaders: rn35AllowedHeaders,
 											acceptPost:     "",
-											acceptPatch:    "",
+											acceptPatch:    "application/merge-patch+json",
 										})
 									}
 
@@ -33760,6 +33765,15 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										r.name = GetLeaseContractOperation
 										r.summary = "Get a lease contract with its payments"
 										r.operationID = "getLeaseContract"
+										r.operationGroup = ""
+										r.pathPattern = "/v1/lease-contracts/{id}"
+										r.args = args
+										r.count = 1
+										return r, true
+									case "PATCH":
+										r.name = UpdateLeaseContractOperation
+										r.summary = "Correct a lease contract entered wrong"
+										r.operationID = "updateLeaseContract"
 										r.operationGroup = ""
 										r.pathPattern = "/v1/lease-contracts/{id}"
 										r.args = args

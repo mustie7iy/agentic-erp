@@ -7147,6 +7147,11 @@ components:
         journal_entry_year: {type: [integer, 'null'], description: "The entry's fiscal year; null while the contract is a draft."}
         journal_entry_number: {type: [string, 'null'], description: "The entry's document number; null while the contract is a draft."}
         version: {type: integer, description: "The contract's version after the change."}
+        cost_center_id: {$ref: '#/components/schemas/Uuid', description: "The cost center the lease's expenses are posted on (`ledger.cost_center.id`), which a correction may change (V092). Not required (ADR-0041)."}
+        corrected_fields:
+          type: array
+          items: {type: string}
+          description: "The request fields a correction changed (`updateLeaseContract`, V092), by name, such as `cost_center_id`; empty for a creation or an activation. The reason is never published. Not required (ADR-0041)."
     MaterialChangedV1:
       type: object
       required: [material_id, number, legal_entity_id, legal_entity_code, description, base_unit, material_type, material_group, status, status_before, plants, alternative_units, change, version]

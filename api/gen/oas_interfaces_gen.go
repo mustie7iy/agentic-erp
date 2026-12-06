@@ -2949,6 +2949,10 @@ type UpdateInternalOrderSettlementRuleRes interface {
 	updateInternalOrderSettlementRuleRes()
 }
 
+type UpdateLeaseContractRes interface {
+	updateLeaseContractRes()
+}
+
 type UpdateLegalEntityRes interface {
 	updateLegalEntityRes()
 }

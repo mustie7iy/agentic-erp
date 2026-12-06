@@ -27164,6 +27164,81 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateLeaseContract
+      tags:
+        - leases
+      summary: Correct a lease contract entered wrong
+      description: "Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out stays as it is, and a field sent with the value the contract has changes nothing. The company is not corrected: a contract entered in the wrong company is entered again in the right one. **A `draft`** (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its frequency and timing, the discount rate and the cost center, which must be in force on the commencement date after the correction. When a field the payments follow from changes (commencement date, term, payment, frequency, timing), the payments are written again from the corrected terms; the earlier ones are kept, superseded, and no longer read. `reason` is optional. **An `active` contract** (its activation and runs posted from its figures) takes only the fields that change no figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost center of the company in force on the company's date today), which the next lease runs post the expenses on; what was posted stays as it was. `reason` is then required (422 `leases.reason_required`), and a reason of white space alone is refused (422 `request.validation_failed`). A correction of a field that bears a figure (commencement date, term, payment, frequency, timing or discount rate) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected after posting is not settled by the design and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction is audited with each field before and after and the reason, and published as LeaseContractChanged with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it. Human-only (`x-agent: false`)."
+      x-permission: leases.contract.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - leases.amount_too_large
+        - leases.cost_center_invalid
+        - leases.foreign_currency
+        - leases.frequency_not_dividing_term
+        - leases.invalid_discount_rate
+        - leases.lessor_not_usable
+        - leases.payment_not_positive
+        - leases.reason_required
+        - leases.terms_fixed_once_active
+        - leases.unknown_frequency
+        - leases.unknown_timing
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The fields to correct.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/LeaseContractUpdate"
+            examples:
+              rate:
+                summary: A draft's discount rate, entered as 6 instead of 5.5
+                value:
+                  annual_discount_rate_percent: "5.5"
+              costCenter:
+                summary: An active contract's cost center, entered wrong
+                value:
+                  cost_center_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d32"
+                  reason: "Entered on the finance office's cost center; the space is the sales team's."
+      responses:
+        "200":
+          description: "The lease contract, corrected, with its payments."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseContract"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/lease-contracts/{id}/schedule":
     get:
       operationId: getLeaseSchedule
@@ -73990,6 +74065,28 @@ components:
           description: "When in its interval a payment is due: on the first day (`advance`) or the last (`arrears`). Open enumeration: values may be added within /v1."
         annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string such as \"6\" or \"4.25\": above zero, at most 100, up to six decimals. The rate implicit in the lease or the lessee's incremental borrowing rate, a person's judgement.", example: "6"}
         cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are to be posted on: an active cost center of the company in force on the commencement date."}
+    LeaseContractUpdate:
+      type: object
+      description: "The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is. An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`."
+      additionalProperties: false
+      properties:
+        lessor_id: {type: string, format: uuid, description: "The lessor: a business partner that is a supplier set up and not blocked for posting in the company."}
+        commencement_date: {type: string, format: date, description: "The commencement date; a draft's only."}
+        term_months: {type: integer, format: int32, minimum: 1, maximum: 600, description: "The lease term in whole months; a draft's only."}
+        payment_amount: {$ref: "#/components/schemas/Money", description: "Each payment, more than zero, in the company's local currency; a draft's only."}
+        payment_frequency:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [monthly, quarterly, yearly]
+          description: "How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be added within /v1."
+        payment_timing:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [advance, arrears]
+          description: "When in its interval a payment is due. A draft's only. Open enumeration: values may be added within /v1."
+        annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals. A draft's only.", example: "5.5"}
+        cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are posted on: for a draft one in force on the commencement date, for an active contract one in force on the company's date today, which the next runs post on."}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the contract is corrected; required for an active contract. Kept on the audit record, never published in an event."}
     LeasePayment:
       type: object
       description: "A payment of a lease contract's schedule (ADR-0073 §4)."
@@ -73999,7 +74096,7 @@ components:
         due_date: {type: string, format: date, description: "The day it is due: its interval's first day for a payment in advance, its last for one in arrears.", readOnly: true}
         amount: {$ref: "#/components/schemas/Money", description: "The payment, in the contract's currency."}
     LeaseContract:
-      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated."
+      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated or corrected (`updateLeaseContract`)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object

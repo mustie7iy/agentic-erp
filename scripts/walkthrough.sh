@@ -12685,9 +12685,13 @@ month_first() {
 # commencement date, the right-of-use asset (1660) against the lease
 # liability (2650), and stores the schedule; a second activation is
 # refused (T88b). The lease run of the commencement period posts the
-# first line's interest and depreciation (T88c, lease_run).
+# first line's interest and depreciation (T88c, lease_run). The draft was
+# entered with the offer's payment and is corrected before activation;
+# the active contract's cost center is corrected after the run, and a
+# correction of its payment is refused (V092, lease_draft_corrected and
+# lease_active_corrected).
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -12701,15 +12705,18 @@ step_lease() {
   start=$(month_first "$TODAY" 0)
   say "Maple leases a floor of office space from Tyrell for three years from $start, at 5,000.00 CAD a month,"
   say "paid at the start of each month. Lena decides that the contract is a lease, its term and its discount rate,"
-  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2):"
+  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). She types the payment"
+  say "from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
   body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$supplier\", \"commencement_date\": \"$start\", \"term_months\": 36,
-    \"payment_amount\": {\"amount\": \"5000.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
+    \"payment_amount\": {\"amount\": \"5500.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
     \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\"}"
   api 201 '"lease contract \(.document_number) of \(.company_code) \(.company_name) with \(.lessor_number) \(.lessor_name): \(.status), from \(.commencement_date) to \(.end_date), \(.term_months) months, \(.payment_amount.amount) \(.payment_amount.currency) \(.payment_frequency) in \(.payment_timing), \(.annual_discount_rate_percent) percent, cost center \(.cost_center_code); \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
     createLeaseContract -body "$body"
   contract=$(field .id)
   number=$(field .document_number)
-  expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 1 $supplier CC-1100"
+  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount)"')" "draft 1 198000.00"
+  lease_draft_corrected "$contract"
+  expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 2 $supplier CC-1100"
   expect "the term's last day" "$(field .end_date)" "$(date_add "$(month_first "$TODAY" 36)" -1)"
   expect "the payments and their total" "$(field '"\(.payment_count) \(.payments | length) \(.total_payments.amount) \(.total_payments.currency)"')" "36 36 180000.00 CAD"
   say "Its payments are due on the first of each month, the first on the commencement date:"
@@ -12717,7 +12724,7 @@ step_lease() {
     getLeaseContract -p "id=$contract"
   expect "the first, second and last payment" "$(field '[.payments[0, 1, 35] | "\(.payment_no) \(.due_date) \(.amount.amount)"] | join(", ")')" \
     "1 $start 5000.00, 2 $(month_first "$TODAY" 1) 5000.00, 36 $(month_first "$TODAY" 35) 5000.00"
-  expect "the contract read back" "$(field '"\(.document_number) \(.status) \(.version)"')" "$number draft 1"
+  expect "the contract read back" "$(field '"\(.document_number) \(.status) \(.version)"')" "$number draft 2"
   say "Leases in a foreign currency are not supported yet, and quarterly payments do not divide a term of 10"
   say "months; both are refused naming their fields:"
   refused 422 leases.foreign_currency createLeaseContract -body "${body/\"CAD\"/\"USD\"}"
@@ -12753,7 +12760,7 @@ step_lease() {
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   api 200 '"lease contract \(.document_number): \(.status), version \(.version), lease liability \(.lease_liability.amount), right-of-use asset \(.right_of_use_asset.amount) \(.right_of_use_asset.currency), journal entry \(.journal_entry_number)"' \
     activateLeaseContract -p "id=$contract" -if-match "$ETAG"
-  expect "the active contract" "$(field '"\(.status) \(.version) \(.lease_liability.amount) \(.right_of_use_asset.amount)"')" "active 2 $liability $rou"
+  expect "the active contract" "$(field '"\(.status) \(.version) \(.lease_liability.amount) \(.right_of_use_asset.amount)"')" "active 3 $liability $rou"
   entry=$(field .journal_entry_id)
   accounts
   api 200 '"journal entry \(.document_number) of \(.posting_date), \(.source_context):", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
@@ -12771,10 +12778,55 @@ step_lease() {
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   refused 409 leases.invalid_status activateLeaseContract -p "id=$contract" -if-match "$ETAG"
   QUIET=1 api 200 '' listAuditEvents -p object_type=leases.contract -p "object_id=$contract"
-  expect "the contract's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "leases.contract.activate leases.contract.create"
+  expect "the contract's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "leases.contract.activate leases.contract.correct leases.contract.create"
   lease_run "$contract" "$number" "$year" "$period"
+  lease_active_corrected "$contract"
   LEASE_CONTRACT=$contract
   passed
+}
+
+# lease_draft_corrected CONTRACT is V092's first part of step_lease
+# (ADR-0073 §10): the draft was entered with the payment of Tyrell's
+# offer; Lena corrects it to the signed contract's 5,000.00 CAD with a
+# reason. A draft has posted nothing, so its payments are written again
+# from the corrected terms and the version moves; the event names the
+# field corrected. The corrected contract is left in last.json.
+lease_draft_corrected() {
+  local contract=$1
+  say "Before activating it Lena corrects the draft (ADR-0073 §10): a draft has posted nothing, so any of its terms is"
+  say "corrected, checked as at entry, and its payments are written again from the corrected terms:"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  api 200 '"lease contract \(.document_number): \(.status), version \(.version), \(.payment_amount.amount) \(.payment_amount.currency) a month, \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
+    updateLeaseContract -p "id=$contract" -if-match "$ETAG" \
+    -body '{"payment_amount": {"amount": "5000.00", "currency": "CAD"}, "reason": "Entered from the offer; the signed contract says 5,000.00 a month."}'
+  expect "the corrected payment, its payments and the version" "$(field '"\(.version) \(.payment_amount.amount) \(.payment_count) \(.total_payments.amount)"')" \
+    "2 5000.00 36 180000.00"
+}
+
+# lease_active_corrected CONTRACT is V092's second part of step_lease
+# (ADR-0073 §10): the active contract's expenses belong to the sales
+# office's cost center; Lena corrects it with a reason, which changes no
+# posted figure, and the next runs post on CC-1300. A correction of the
+# payment is refused naming the field: the activation and the run posted
+# from it, and how such an entry error is corrected after posting waits
+# for the product owner. The version is read again after the refusal.
+lease_active_corrected() {
+  local contract=$1
+  say "The floor turns out to be the sales office's. Lena corrects the active contract's cost center with a reason;"
+  say "what was posted stays, and the next lease runs post on CC-1300:"
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1300
+  local sales
+  sales=$(field '.items[0].id')
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  api 200 '"lease contract \(.document_number): \(.status), version \(.version), cost center \(.cost_center_code)"' \
+    updateLeaseContract -p "id=$contract" -if-match "$ETAG" -body "{\"cost_center_id\": \"$sales\", \"reason\": \"The floor is the sales office's.\"}"
+  expect "the corrected cost center" "$(field '"\(.status) \(.version) \(.cost_center_code)"')" "active 4 CC-1300"
+  say "Its payment bears the figures activation and the run posted, so an active contract's payment is not corrected:"
+  refused 409 leases.terms_fixed_once_active updateLeaseContract -p "id=$contract" -if-match "$ETAG" \
+    -body '{"payment_amount": {"amount": "4500.00", "currency": "CAD"}, "reason": "Rent discount"}'
+  expect "the field refused" "$(field '.errors[0].field')" payment_amount
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract after the refusal" "$(field '"\(.version) \(.payment_amount.amount) \(.cost_center_code)"')" "4 5000.00 CC-1300"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease

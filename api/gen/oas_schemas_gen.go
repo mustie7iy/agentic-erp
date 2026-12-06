@@ -1662,45 +1662,6 @@ type ActivateLeaseContractNotFound Problem
 
 func (*ActivateLeaseContractNotFound) activateLeaseContractRes() {}
 
-// ActivateLeaseContractOKHeaders wraps LeaseContract with response headers.
-type ActivateLeaseContractOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           LeaseContract
-}
-
-// GetETag returns the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *ActivateLeaseContractOKHeaders) GetResponse() LeaseContract {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *ActivateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
-	s.Response = val
-}
-
-func (*ActivateLeaseContractOKHeaders) activateLeaseContractRes() {}
-
 type ActivateLeaseContractPreconditionFailed Problem
 
 func (*ActivateLeaseContractPreconditionFailed) activateLeaseContractRes() {}
@@ -31177,6 +31138,7 @@ func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) updateDisputeCaseRes()                           {}
 func (*ConflictHeaders) updateEntryTemplateRes()                         {}
 func (*ConflictHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*ConflictHeaders) updateLeaseContractRes()                         {}
 func (*ConflictHeaders) updateLegalEntityRes()                           {}
 func (*ConflictHeaders) updateMaterialPlanRes()                          {}
 func (*ConflictHeaders) updateMaterialRes()                              {}
@@ -75552,6 +75514,125 @@ func (s *LeaseContractPage) SetNextPageToken(val OptString) {
 }
 
 func (*LeaseContractPage) listLeaseContractsRes() {}
+
+// The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is.
+// An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`.
+// Ref: #/components/schemas/LeaseContractUpdate
+type LeaseContractUpdate struct {
+	// The lessor: a business partner that is a supplier set up and not blocked for posting in the company.
+	LessorID OptUUID `json:"lessor_id"`
+	// The commencement date; a draft's only.
+	CommencementDate OptDate `json:"commencement_date"`
+	// The lease term in whole months; a draft's only.
+	TermMonths OptInt32 `json:"term_months"`
+	// Each payment, more than zero, in the company's local currency; a draft's only.
+	PaymentAmount OptMoney `json:"payment_amount"`
+	// How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be
+	// added within /v1.
+	PaymentFrequency OptString `json:"payment_frequency"`
+	// When in its interval a payment is due. A draft's only. Open enumeration: values may be added within
+	// /v1.
+	PaymentTiming OptString `json:"payment_timing"`
+	// The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals.
+	// A draft's only.
+	AnnualDiscountRatePercent OptString `json:"annual_discount_rate_percent"`
+	// The cost center the lease's expenses are posted on: for a draft one in force on the commencement
+	// date, for an active contract one in force on the company's date today, which the next runs post on.
+	CostCenterID OptUUID `json:"cost_center_id"`
+	// Why the contract is corrected; required for an active contract. Kept on the audit record, never
+	// published in an event.
+	Reason OptString `json:"reason"`
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseContractUpdate) GetLessorID() OptUUID {
+	return s.LessorID
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseContractUpdate) GetCommencementDate() OptDate {
+	return s.CommencementDate
+}
+
+// GetTermMonths returns the value of TermMonths.
+func (s *LeaseContractUpdate) GetTermMonths() OptInt32 {
+	return s.TermMonths
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseContractUpdate) GetPaymentAmount() OptMoney {
+	return s.PaymentAmount
+}
+
+// GetPaymentFrequency returns the value of PaymentFrequency.
+func (s *LeaseContractUpdate) GetPaymentFrequency() OptString {
+	return s.PaymentFrequency
+}
+
+// GetPaymentTiming returns the value of PaymentTiming.
+func (s *LeaseContractUpdate) GetPaymentTiming() OptString {
+	return s.PaymentTiming
+}
+
+// GetAnnualDiscountRatePercent returns the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) GetAnnualDiscountRatePercent() OptString {
+	return s.AnnualDiscountRatePercent
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseContractUpdate) GetCostCenterID() OptUUID {
+	return s.CostCenterID
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseContractUpdate) GetReason() OptString {
+	return s.Reason
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseContractUpdate) SetLessorID(val OptUUID) {
+	s.LessorID = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseContractUpdate) SetCommencementDate(val OptDate) {
+	s.CommencementDate = val
+}
+
+// SetTermMonths sets the value of TermMonths.
+func (s *LeaseContractUpdate) SetTermMonths(val OptInt32) {
+	s.TermMonths = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseContractUpdate) SetPaymentAmount(val OptMoney) {
+	s.PaymentAmount = val
+}
+
+// SetPaymentFrequency sets the value of PaymentFrequency.
+func (s *LeaseContractUpdate) SetPaymentFrequency(val OptString) {
+	s.PaymentFrequency = val
+}
+
+// SetPaymentTiming sets the value of PaymentTiming.
+func (s *LeaseContractUpdate) SetPaymentTiming(val OptString) {
+	s.PaymentTiming = val
+}
+
+// SetAnnualDiscountRatePercent sets the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) SetAnnualDiscountRatePercent(val OptString) {
+	s.AnnualDiscountRatePercent = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
+	s.CostCenterID = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseContractUpdate) SetReason(val OptString) {
+	s.Reason = val
+}
 
 // A payment of a lease contract's schedule (ADR-0073 §4).
 // Ref: #/components/schemas/LeasePayment
@@ -143389,6 +143470,7 @@ func (*TooManyRequestsHeaders) updateDisputeCaseRes()                           
 func (*TooManyRequestsHeaders) updateEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) updateInternalOrderBudgetRes()                   {}
 func (*TooManyRequestsHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*TooManyRequestsHeaders) updateLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) updateLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) updateMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) updateMaterialRes()                              {}
@@ -144458,6 +144540,7 @@ func (*UnauthorizedHeaders) updateDisputeCaseRes()                           {}
 func (*UnauthorizedHeaders) updateEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) updateInternalOrderBudgetRes()                   {}
 func (*UnauthorizedHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*UnauthorizedHeaders) updateLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) updateLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) updateMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) updateMaterialRes()                              {}
@@ -145547,6 +145630,70 @@ func (*UpdateInternalOrderSettlementRulePreconditionRequired) updateInternalOrde
 type UpdateInternalOrderSettlementRuleUnprocessableEntity Problem
 
 func (*UpdateInternalOrderSettlementRuleUnprocessableEntity) updateInternalOrderSettlementRuleRes() {}
+
+type UpdateLeaseContractBadRequest Problem
+
+func (*UpdateLeaseContractBadRequest) updateLeaseContractRes() {}
+
+type UpdateLeaseContractForbidden Problem
+
+func (*UpdateLeaseContractForbidden) updateLeaseContractRes() {}
+
+type UpdateLeaseContractNotFound Problem
+
+func (*UpdateLeaseContractNotFound) updateLeaseContractRes() {}
+
+// UpdateLeaseContractOKHeaders wraps LeaseContract with response headers.
+type UpdateLeaseContractOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           LeaseContract
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateLeaseContractOKHeaders) GetResponse() LeaseContract {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
+	s.Response = val
+}
+
+func (*UpdateLeaseContractOKHeaders) activateLeaseContractRes() {}
+func (*UpdateLeaseContractOKHeaders) updateLeaseContractRes()   {}
+
+type UpdateLeaseContractPreconditionFailed Problem
+
+func (*UpdateLeaseContractPreconditionFailed) updateLeaseContractRes() {}
+
+type UpdateLeaseContractPreconditionRequired Problem
+
+func (*UpdateLeaseContractPreconditionRequired) updateLeaseContractRes() {}
+
+type UpdateLeaseContractUnprocessableEntity Problem
+
+func (*UpdateLeaseContractUnprocessableEntity) updateLeaseContractRes() {}
 
 type UpdateLegalEntityBadRequest Problem
 

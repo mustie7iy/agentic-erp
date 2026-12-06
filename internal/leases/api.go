@@ -3,6 +3,7 @@ package leases
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -137,7 +138,28 @@ func (e *Endpoints) ActivateLeaseContract(ctx context.Context, params gen.Activa
 	if err != nil {
 		return nil, err
 	}
-	return &gen.ActivateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+	return &gen.UpdateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+}
+
+// UpdateLeaseContract implements PATCH /v1/lease-contracts/{id}: a
+// contract entered wrong corrected (ADR-0073 §10).
+func (e *Endpoints) UpdateLeaseContract(ctx context.Context, req *gen.LeaseContractUpdate, params gen.UpdateLeaseContractParams) (gen.UpdateLeaseContractRes, error) {
+	corr := Correction{LessorID: apitypes.Ptr[uuid.UUID](req.LessorID), CostCenterID: apitypes.Ptr[uuid.UUID](req.CostCenterID),
+		Commencement: apitypes.Ptr[time.Time](req.CommencementDate), TermMonths: apitypes.Ptr[int32](req.TermMonths),
+		Frequency: apitypes.Ptr[string](req.PaymentFrequency), Timing: apitypes.Ptr[string](req.PaymentTiming),
+		Rate: apitypes.Ptr[string](req.AnnualDiscountRatePercent), Reason: apitypes.Ptr[string](req.Reason)}
+	if m, ok := req.PaymentAmount.Get(); ok {
+		corr.Payment = &Amount{Value: m.Amount, Currency: m.Currency}
+	}
+	c, err := e.Correct(ctx, params.ID, etag.IfMatch(params.IfMatch), corr)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.answer(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UpdateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
 }
 
 // GetLeaseSchedule implements GET /v1/lease-contracts/{id}/schedule: a

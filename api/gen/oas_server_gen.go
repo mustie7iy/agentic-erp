@@ -11893,6 +11893,36 @@ type Handler interface {
 	//
 	// PATCH /v1/internal-orders/{id}/settlement-rule
 	UpdateInternalOrderSettlementRule(ctx context.Context, req *InternalOrderSettlementRuleUpdate, params UpdateInternalOrderSettlementRuleParams) (UpdateInternalOrderSettlementRuleRes, error)
+	// UpdateLeaseContract implements updateLeaseContract operation.
+	//
+	// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+	// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+	// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+	// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+	// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+	// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+	// frequency and timing, the discount rate and the cost center, which must be in force on the
+	// commencement date after the correction. When a field the payments follow from changes (commencement
+	// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+	// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+	// contract (its activation and runs posted from its figures) takes only the fields that change no
+	// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+	// center of the company in force on the company's date today), which the next lease runs post the
+	// expenses on; what was posted stays as it was. `reason` is then required (422
+	// `leases.reason_required`), and a reason of white space alone is refused (422
+	// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+	// payment, frequency, timing or discount rate) on an active contract is refused (409
+	// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+	// after posting is not settled by the design and waits for the product owner; a change of the lease's
+	// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+	// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+	// contract's `version` moves; the correction is audited with each field before and after and the
+	// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+	// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+	// Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/lease-contracts/{id}
+	UpdateLeaseContract(ctx context.Context, req *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error)
 	// UpdateLegalEntity implements updateLegalEntity operation.
 	//
 	// Changes master data of a legal entity. JSON Merge Patch (RFC 7396): absent fields are unchanged,

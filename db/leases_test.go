@@ -30,8 +30,9 @@ func TestLeasePermissions(t *testing.T) {
 // TestLeaseContractRules (T88a, migration 000326; ADR-0073 §3-§4): a
 // contract has a number once per company, a term of 1 to 600 months that
 // its frequency divides, a known frequency and timing, a payment above
-// zero, a discount rate above zero and at most 100, and is a draft; it is
-// neither changed nor deleted. Its payments are numbered 1 to 600, one a
+// zero, a discount rate above zero and at most 100, and is a draft; its
+// number and company are not changed (its terms are, V092) and it is not
+// deleted. Its payments are numbered 1 to 600, one a
 // day, above zero, of a contract that exists, and are insert-only.
 func TestLeaseContractRules(t *testing.T) {
 	need(t)
@@ -84,6 +85,12 @@ func TestLeaseContractRules(t *testing.T) {
 		}, "contract_version_check"},
 		{"its terms changed", func(s scene) []stmt {
 			return []stmt{create(s), step(`UPDATE leases.contract SET term_months = 24, version = version + 1 WHERE id = $1`, s.contract)}
+		}, ""},
+		{"its number changed", func(s scene) []stmt {
+			return []stmt{create(s), step(`UPDATE leases.contract SET document_number = 'LC2', version = version + 1 WHERE id = $1`, s.contract)}
+		}, "permission denied"},
+		{"its company changed", func(s scene) []stmt {
+			return []stmt{create(s), step(`UPDATE leases.contract SET legal_entity_id = gen_random_uuid(), version = version + 1 WHERE id = $1`, s.contract)}
 		}, "permission denied"},
 		{"a contract deleted", func(s scene) []stmt { return []stmt{create(s), step(`DELETE FROM leases.contract`)} }, "permission denied"},
 		{"its payments", func(s scene) []stmt {
@@ -464,4 +471,123 @@ func TestLeaseRunRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 	failsWith(t, exec(tx, down), "reverting would post their lines again")
+}
+
+// TestLeaseCorrectionRules (V092, migration 000572; ADR-0073 §10): a
+// contract reads a revision of its payments, from 1; payments are written
+// for a draft's current revision alone, each revision numbered and dated
+// once, and a superseded revision is kept. An active contract changes its
+// lessor and cost center alone.
+func TestLeaseCorrectionRules(t *testing.T) {
+	need(t)
+	const contract = `INSERT INTO leases.contract (tenant_id, id, document_number, legal_entity_id, lessor_id, commencement_date, term_months,
+			payment_amount, currency, payment_frequency, payment_timing, annual_rate, cost_center_id, status, created_by, updated_by)
+		VALUES ($1, $2, 'LC1', $1, $1, '2026-01-01', 12, 100, 'EUR', 'monthly', 'advance', 5, $1, 'draft', $1, $1)`
+	type scene struct{ tenant, contract uuid.UUID }
+	create := func(s scene) stmt { return step(contract, s.tenant, s.contract) }
+	pay := func(s scene, revision, no int, due string) stmt {
+		return step(`INSERT INTO leases.payment (tenant_id, contract_id, revision, payment_no, due_date, amount) VALUES ($1, $2, $3, $4, $5, 100)`,
+			s.tenant, s.contract, revision, no, due)
+	}
+	revise := func(s scene) stmt {
+		return step(`UPDATE leases.contract SET payments_revision = payments_revision + 1, version = version + 1 WHERE id = $1`, s.contract)
+	}
+	set := func(s scene, column, value string) stmt {
+		return step(`UPDATE leases.contract SET `+column+` = `+value+`, version = version + 1 WHERE id = $1`, s.contract)
+	}
+	cases := []struct {
+		name string
+		run  func(s scene) []stmt
+		want string // empty: allowed
+	}{
+		{"the first revision's payments", func(s scene) []stmt { return []stmt{create(s), pay(s, 1, 1, "2026-01-01")} }, ""},
+		{"a revision the contract does not read", func(s scene) []stmt { return []stmt{create(s), pay(s, 2, 1, "2026-01-01")} },
+			"lease_payment_of_current_draft"},
+		{"the payments written again", func(s scene) []stmt {
+			return []stmt{create(s), pay(s, 1, 1, "2026-01-01"), revise(s), pay(s, 2, 1, "2026-01-01")}
+		}, ""},
+		{"a superseded revision's payment", func(s scene) []stmt {
+			return []stmt{create(s), pay(s, 1, 1, "2026-01-01"), revise(s), pay(s, 1, 2, "2026-02-01")}
+		}, "lease_payment_of_current_draft"},
+		{"a payment numbered twice in a revision", func(s scene) []stmt {
+			return []stmt{create(s), pay(s, 1, 1, "2026-01-01"), pay(s, 1, 1, "2026-02-01")}
+		}, "payment_pkey"},
+		{"two payments on a day in a revision", func(s scene) []stmt {
+			return []stmt{create(s), pay(s, 1, 1, "2026-01-01"), pay(s, 1, 2, "2026-01-01")}
+		}, "payment_date_once"},
+		{"a revision 0", func(s scene) []stmt { return []stmt{create(s), set(s, "payments_revision", "0")} }, "contract_payments_revision_check"},
+		{"a payment of revision 0", func(s scene) []stmt { return []stmt{create(s), pay(s, 0, 1, "2026-01-01")} }, "lease_payment_of_current_draft"},
+		{"a payment of an active contract", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), pay(s, 1, 1, "2026-01-01")}
+		}, "lease_payment_of_current_draft"},
+		{"an active contract's cost center and lessor", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "cost_center_id", "gen_random_uuid()"), set(s, "lessor_id", "gen_random_uuid()")}
+		}, ""},
+		{"an active contract's payment", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "payment_amount", "200")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's revision", func(s scene) []stmt { return []stmt{create(s), activate(s.contract, 900, 1000), revise(s)} },
+			"lease_contract_fixed_once_active"},
+		{"a payment deleted", func(s scene) []stmt {
+			return []stmt{create(s), pay(s, 1, 1, "2026-01-01"), step(`DELETE FROM leases.payment`)}
+		}, "permission denied"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := scene{tenant: id(), contract: id()}
+			err := asApp(t, s.tenant, func(tx pgx.Tx) error { return all(tx, c.run(s)...) })
+			if c.want != "" {
+				failsWith(t, err, c.want)
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want no error", err)
+			}
+		})
+	}
+}
+
+// TestLeasePaymentsForTheOwner (V092, migration 000572): the owner of the
+// table, whom no grant holds back, writes no payment of an active
+// contract either.
+func TestLeasePaymentsForTheOwner(t *testing.T) {
+	need(t)
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant, contract := id(), id()
+	if err := all(tx, step(`INSERT INTO leases.contract (tenant_id, id, document_number, legal_entity_id, lessor_id, commencement_date, term_months,
+			payment_amount, currency, payment_frequency, payment_timing, annual_rate, cost_center_id, status, created_by, updated_by)
+		VALUES ($1, $2, 'LC1', $1, $1, '2026-01-01', 12, 100, 'EUR', 'monthly', 'advance', 5, $1, 'draft', $1, $1)`, tenant, contract),
+		activate(contract, 900, 1000)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, `INSERT INTO leases.payment (tenant_id, contract_id, payment_no, due_date, amount) VALUES ($1, $2, 1, '2026-01-01', 100)`,
+		tenant, contract), "lease_payment_of_current_draft")
+}
+
+// TestLeaseCorrectionRevert (V092, migration 000572's down): the revert is
+// refused while a draft's payments were written again, whose superseded
+// revision the previous version would read with the current one.
+func TestLeaseCorrectionRevert(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000572_lease_contract_correction").Down
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	tenant, contract := id(), id()
+	if err := all(tx, step(`INSERT INTO leases.contract (tenant_id, id, document_number, legal_entity_id, lessor_id, commencement_date, term_months,
+			payment_amount, currency, payment_frequency, payment_timing, annual_rate, cost_center_id, status, payments_revision, created_by, updated_by)
+		VALUES ($1, $2, 'LC1', $1, $1, '2026-01-01', 12, 100, 'EUR', 'monthly', 'advance', 5, $1, 'draft', 2, $1, $1)`, tenant, contract),
+		step(`INSERT INTO leases.payment (tenant_id, contract_id, revision, payment_no, due_date, amount) VALUES ($1, $2, 2, 1, '2026-01-01', 100)`,
+			tenant, contract)); err != nil {
+		t.Fatal(err)
+	}
+	failsWith(t, exec(tx, down), "reverting would read the superseded ones too")
 }

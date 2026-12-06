@@ -4189,6 +4189,20 @@ func encodeUpdateInternalOrderSettlementRuleRequest(
 	return nil
 }
 
+func encodeUpdateLeaseContractRequest(
+	req *LeaseContractUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeUpdateLegalEntityRequest(
 	req *LegalEntityUpdate,
 	r *http.Request,

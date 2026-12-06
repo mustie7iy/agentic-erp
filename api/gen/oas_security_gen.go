@@ -789,6 +789,7 @@ var operationRolesOidc = map[string][]string{
 	UpdateEntryTemplateOperation:                         []string{},
 	UpdateInternalOrderBudgetOperation:                   []string{},
 	UpdateInternalOrderSettlementRuleOperation:           []string{},
+	UpdateLeaseContractOperation:                         []string{},
 	UpdateLegalEntityOperation:                           []string{},
 	UpdateMaterialOperation:                              []string{},
 	UpdateMaterialPlanOperation:                          []string{},
