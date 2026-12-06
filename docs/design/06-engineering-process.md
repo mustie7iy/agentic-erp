@@ -339,8 +339,8 @@ larger or self-hosted ones:
   two. That is `internal/integration`, 934 s on PR #182 and 1206 and
   1207 s, over the limit with no test failed, on slow runners on PR #184
   (run 47691434030 and its re-run), planned at 1300 s: its five
-  database-failure tests apart and its other tests in one part, six
-  `go test`s of at most 443 s planned; no limit was raised. The coverage shards
+  database-failure tests apart and its other tests in two parts, seven
+  `go test`s of at most 302 s planned; no limit was raised. The coverage shards
   hand their profiles (reduced to one line per block) to the gate through
   the run's own cache entries, named by the run, since the workflows pin
   the cache action and no artifact action; the gate names the profiles

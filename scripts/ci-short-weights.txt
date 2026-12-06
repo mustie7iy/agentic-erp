@@ -15,19 +15,21 @@
 # PR #184's short job stopped it at the limit twice (1206 and 1207 s, run
 # 47691434030 and its re-run, no test failed), so it is planned at 1300 s,
 # a slow runner's time with margin (coordinator 2026-12-06). Its five
-# database-failure tests run apart: they are two thirds of the package
-# (1661 of its 2530 s under -race, scripts/ci-shard-weights.txt), and dealt
-# by name with the others they would gather in one part, which moves with
-# every test added. Their lines are that share of 1300 s, as the job's log
-# does not time single tests; the package's other tests (443 s) are one
-# part. The other lines are not split; they show how near the limit each
-# package is.
-1300 internal/integration
-253 internal/integration TestCustomerItemDatabaseFailures
-229 internal/integration TestCustomerDatabaseFailures
-173 internal/integration TestMigratedStockDatabaseFailures
-106 internal/integration TestDatabaseFailures
-96 internal/integration TestGRIRDatabaseFailures
+# database-failure tests run apart: dealt by name with the others they
+# would gather in one part, which moves with every test added. The job's
+# log does not time single tests, so the lines are each piece's share of
+# one local run of the plan's go tests (shortsplit, 10-core laptop, 527 s
+# in all: the other tests 244, TestCustomerItemDatabaseFailures 78,
+# TestCustomerDatabaseFailures 65, TestMigratedStockDatabaseFailures 61,
+# TestGRIRDatabaseFailures 41, TestDatabaseFailures 38) times 1300,
+# rounded up: the other tests' 603 s are two parts. The other lines are
+# not split; they show how near the limit each package is.
+1303 internal/integration
+192 internal/integration TestCustomerItemDatabaseFailures
+162 internal/integration TestCustomerDatabaseFailures
+151 internal/integration TestMigratedStockDatabaseFailures
+102 internal/integration TestGRIRDatabaseFailures
+93 internal/integration TestDatabaseFailures
 555 internal/ledger
 463 internal/inventory
 396 internal/payments
