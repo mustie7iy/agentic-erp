@@ -3108,6 +3108,90 @@ func (s *AiUsagePrincipal) SetCost(val Money) {
 	s.Cost = val
 }
 
+// A receiver's actual value of a period on an allocation cycle's basis accounts, which its share of a
+// run was taken from: a cost account's debit, a revenue account's credit, counted positive.
+// Ref: #/components/schemas/AllocationBaseValue
+type AllocationBaseValue struct {
+	// The segment whose receiver this is: 1 for the cycle's own, 2 and on for its `segments` (T60t).
+	Segment int32 `json:"segment"`
+	// The receiver (`GET /v1/cost-centers/{id}`).
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The receiver's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The receiver's actual value, in the legal entity's local currency; zero when it has no postings on
+	// the accounts in the period.
+	Value Money `json:"value"`
+}
+
+// GetSegment returns the value of Segment.
+func (s *AllocationBaseValue) GetSegment() int32 {
+	return s.Segment
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *AllocationBaseValue) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *AllocationBaseValue) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetValue returns the value of Value.
+func (s *AllocationBaseValue) GetValue() Money {
+	return s.Value
+}
+
+// SetSegment sets the value of Segment.
+func (s *AllocationBaseValue) SetSegment(val int32) {
+	s.Segment = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *AllocationBaseValue) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *AllocationBaseValue) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetValue sets the value of Value.
+func (s *AllocationBaseValue) SetValue(val Money) {
+	s.Value = val
+}
+
+// An account whose actual values are the shares of an allocation cycle's receivers.
+// Ref: #/components/schemas/AllocationBasisAccount
+type AllocationBasisAccount struct {
+	// The account (`GET /v1/accounts/{id}`).
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *AllocationBasisAccount) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *AllocationBasisAccount) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *AllocationBasisAccount) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *AllocationBasisAccount) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/AllocationCycle
 type AllocationCycle struct {
@@ -3142,9 +3226,14 @@ type AllocationCycle struct {
 	// What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100;
 	// `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period
 	// run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone,
-	// each receiver's `amount` (T60k). Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1. Immutable.
+	// each receiver's `amount` (T60k); `actual_values`, each receiver's actual value of the period run on
+	// `basis_accounts` over the receivers' total (T60s). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1. Immutable.
 	ShareBasis string `json:"share_basis"`
+	// The accounts whose actual values of the period run are the receivers' shares, in the order given:
+	// all primary cost accounts or all revenue accounts; present exactly with `share_basis`
+	// `actual_values`. Immutable.
+	BasisAccounts []AllocationBasisAccount `json:"basis_accounts"`
 	// The statistical key figure the shares come from (`GET /v1/statistical-key-figures/{id}`); present
 	// exactly with `share_basis` `statistical_key_figure`. Immutable.
 	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
@@ -3157,6 +3246,12 @@ type AllocationCycle struct {
 	// The receivers, in the order given when the cycle was created; with `share_basis` `fixed_percentages`
 	// their percentages add up to 100.
 	Receivers []AllocationReceiver `json:"receivers"`
+	// The first segment's senders, in their order: `sender_cost_center_id` first, then the further senders
+	// the cycle names (T60t).
+	Senders []AllocationSender `json:"senders"`
+	// The segments after the first, run after it in their order, each with its own senders, receivers and
+	// share basis (T60t); absent on a cycle of one segment. Immutable.
+	Segments []AllocationSegment `json:"segments"`
 }
 
 // GetID returns the value of ID.
@@ -3224,6 +3319,11 @@ func (s *AllocationCycle) GetShareBasis() string {
 	return s.ShareBasis
 }
 
+// GetBasisAccounts returns the value of BasisAccounts.
+func (s *AllocationCycle) GetBasisAccounts() []AllocationBasisAccount {
+	return s.BasisAccounts
+}
+
 // GetStatisticalKeyFigureID returns the value of StatisticalKeyFigureID.
 func (s *AllocationCycle) GetStatisticalKeyFigureID() OptUUID {
 	return s.StatisticalKeyFigureID
@@ -3247,6 +3347,16 @@ func (s *AllocationCycle) GetSenderCostCenterCode() string {
 // GetReceivers returns the value of Receivers.
 func (s *AllocationCycle) GetReceivers() []AllocationReceiver {
 	return s.Receivers
+}
+
+// GetSenders returns the value of Senders.
+func (s *AllocationCycle) GetSenders() []AllocationSender {
+	return s.Senders
+}
+
+// GetSegments returns the value of Segments.
+func (s *AllocationCycle) GetSegments() []AllocationSegment {
+	return s.Segments
 }
 
 // SetID sets the value of ID.
@@ -3314,6 +3424,11 @@ func (s *AllocationCycle) SetShareBasis(val string) {
 	s.ShareBasis = val
 }
 
+// SetBasisAccounts sets the value of BasisAccounts.
+func (s *AllocationCycle) SetBasisAccounts(val []AllocationBasisAccount) {
+	s.BasisAccounts = val
+}
+
 // SetStatisticalKeyFigureID sets the value of StatisticalKeyFigureID.
 func (s *AllocationCycle) SetStatisticalKeyFigureID(val OptUUID) {
 	s.StatisticalKeyFigureID = val
@@ -3339,6 +3454,16 @@ func (s *AllocationCycle) SetReceivers(val []AllocationReceiver) {
 	s.Receivers = val
 }
 
+// SetSenders sets the value of Senders.
+func (s *AllocationCycle) SetSenders(val []AllocationSender) {
+	s.Senders = val
+}
+
+// SetSegments sets the value of Segments.
+func (s *AllocationCycle) SetSegments(val []AllocationSegment) {
+	s.Segments = val
+}
+
 // The allocation cycle create request.
 // Ref: #/components/schemas/AllocationCycleCreate
 type AllocationCycleCreate struct {
@@ -3357,16 +3482,29 @@ type AllocationCycleCreate struct {
 	// What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`;
 	// `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run,
 	// the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's
-	// `amount`, charged as it is every period. Open enumeration; a basis not listed is refused (422).
+	// `amount`, charged as it is every period; or `actual_values`, each receiver's actual value of the
+	// period run on `basis_account_ids`, the receivers naming no percentage. Open enumeration; a basis not
+	// listed is refused (422).
 	ShareBasis OptString `json:"share_basis"`
 	// Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of
 	// the legal entity.
 	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
+	// Required with `share_basis` `actual_values`, refused otherwise: the accounts of the legal entity
+	// whose actual values of the period run are the receivers' shares, each once, all primary cost
+	// accounts or all revenue accounts.
+	BasisAccountIds []uuid.UUID `json:"basis_account_ids"`
 	// An active cost center of the legal entity whose costs the cycle's runs charge to the receivers.
 	SenderCostCenterID uuid.UUID `json:"sender_cost_center_id"`
 	// The receivers: active cost centers of the legal entity other than the sender, each once, with
 	// percentages adding up to 100 when the shares are fixed percentages.
-	Receivers []AllocationCycleCreateReceiversItem `json:"receivers"`
+	Receivers []AllocationReceiverCreate `json:"receivers"`
+	// Further senders of the first segment besides `sender_cost_center_id` (T60t): active cost centers of
+	// the legal entity, each sending in one segment of the cycle once; refused on a segment by fixed
+	// amounts.
+	AdditionalSenderCostCenterIds []uuid.UUID `json:"additional_sender_cost_center_ids"`
+	// Further segments, run after the first in their order (T60t), each with its own senders, receivers
+	// and share basis.
+	Segments []AllocationSegmentCreate `json:"segments"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -3404,14 +3542,29 @@ func (s *AllocationCycleCreate) GetStatisticalKeyFigureID() OptUUID {
 	return s.StatisticalKeyFigureID
 }
 
+// GetBasisAccountIds returns the value of BasisAccountIds.
+func (s *AllocationCycleCreate) GetBasisAccountIds() []uuid.UUID {
+	return s.BasisAccountIds
+}
+
 // GetSenderCostCenterID returns the value of SenderCostCenterID.
 func (s *AllocationCycleCreate) GetSenderCostCenterID() uuid.UUID {
 	return s.SenderCostCenterID
 }
 
 // GetReceivers returns the value of Receivers.
-func (s *AllocationCycleCreate) GetReceivers() []AllocationCycleCreateReceiversItem {
+func (s *AllocationCycleCreate) GetReceivers() []AllocationReceiverCreate {
 	return s.Receivers
+}
+
+// GetAdditionalSenderCostCenterIds returns the value of AdditionalSenderCostCenterIds.
+func (s *AllocationCycleCreate) GetAdditionalSenderCostCenterIds() []uuid.UUID {
+	return s.AdditionalSenderCostCenterIds
+}
+
+// GetSegments returns the value of Segments.
+func (s *AllocationCycleCreate) GetSegments() []AllocationSegmentCreate {
+	return s.Segments
 }
 
 // SetLegalEntityID sets the value of LegalEntityID.
@@ -3449,55 +3602,29 @@ func (s *AllocationCycleCreate) SetStatisticalKeyFigureID(val OptUUID) {
 	s.StatisticalKeyFigureID = val
 }
 
+// SetBasisAccountIds sets the value of BasisAccountIds.
+func (s *AllocationCycleCreate) SetBasisAccountIds(val []uuid.UUID) {
+	s.BasisAccountIds = val
+}
+
 // SetSenderCostCenterID sets the value of SenderCostCenterID.
 func (s *AllocationCycleCreate) SetSenderCostCenterID(val uuid.UUID) {
 	s.SenderCostCenterID = val
 }
 
 // SetReceivers sets the value of Receivers.
-func (s *AllocationCycleCreate) SetReceivers(val []AllocationCycleCreateReceiversItem) {
+func (s *AllocationCycleCreate) SetReceivers(val []AllocationReceiverCreate) {
 	s.Receivers = val
 }
 
-type AllocationCycleCreateReceiversItem struct {
-	// The receiving cost center.
-	CostCenterID uuid.UUID `json:"cost_center_id"`
-	// The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with
-	// `share_basis` `fixed_percentages`, refused otherwise.
-	Percentage OptString `json:"percentage"`
-	// What a run charges the receiver, in the legal entity's local currency, above zero. Required with
-	// `share_basis` `fixed_amounts`, refused otherwise.
-	Amount OptMoney `json:"amount"`
+// SetAdditionalSenderCostCenterIds sets the value of AdditionalSenderCostCenterIds.
+func (s *AllocationCycleCreate) SetAdditionalSenderCostCenterIds(val []uuid.UUID) {
+	s.AdditionalSenderCostCenterIds = val
 }
 
-// GetCostCenterID returns the value of CostCenterID.
-func (s *AllocationCycleCreateReceiversItem) GetCostCenterID() uuid.UUID {
-	return s.CostCenterID
-}
-
-// GetPercentage returns the value of Percentage.
-func (s *AllocationCycleCreateReceiversItem) GetPercentage() OptString {
-	return s.Percentage
-}
-
-// GetAmount returns the value of Amount.
-func (s *AllocationCycleCreateReceiversItem) GetAmount() OptMoney {
-	return s.Amount
-}
-
-// SetCostCenterID sets the value of CostCenterID.
-func (s *AllocationCycleCreateReceiversItem) SetCostCenterID(val uuid.UUID) {
-	s.CostCenterID = val
-}
-
-// SetPercentage sets the value of Percentage.
-func (s *AllocationCycleCreateReceiversItem) SetPercentage(val OptString) {
-	s.Percentage = val
-}
-
-// SetAmount sets the value of Amount.
-func (s *AllocationCycleCreateReceiversItem) SetAmount(val OptMoney) {
-	s.Amount = val
+// SetSegments sets the value of Segments.
+func (s *AllocationCycleCreate) SetSegments(val []AllocationSegmentCreate) {
+	s.Segments = val
 }
 
 // AllocationCycleHeaders wraps AllocationCycle with response headers.
@@ -3679,6 +3806,49 @@ func (s *AllocationReceiver) SetAmount(val OptMoney) {
 	s.Amount = val
 }
 
+// A receiver of a new allocation cycle's segment.
+// Ref: #/components/schemas/AllocationReceiverCreate
+type AllocationReceiverCreate struct {
+	// The receiving cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with
+	// `share_basis` `fixed_percentages`, refused otherwise.
+	Percentage OptString `json:"percentage"`
+	// What a run charges the receiver, in the legal entity's local currency, above zero. Required with
+	// `share_basis` `fixed_amounts`, refused otherwise.
+	Amount OptMoney `json:"amount"`
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *AllocationReceiverCreate) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetPercentage returns the value of Percentage.
+func (s *AllocationReceiverCreate) GetPercentage() OptString {
+	return s.Percentage
+}
+
+// GetAmount returns the value of Amount.
+func (s *AllocationReceiverCreate) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *AllocationReceiverCreate) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetPercentage sets the value of Percentage.
+func (s *AllocationReceiverCreate) SetPercentage(val OptString) {
+	s.Percentage = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *AllocationReceiverCreate) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
 // A run of an allocation cycle for a fiscal period (ADR-0064 §5): the journal entry that charged the
 // sender's costs of the period to the cycle's receivers. Never changed.
 // Ref: #/components/schemas/AllocationRun
@@ -3702,16 +3872,21 @@ type AllocationRun struct {
 	FiscalPeriod int32 `json:"fiscal_period"`
 	// The entry's posting date: the period's last day.
 	PostingDate time.Time `json:"posting_date"`
-	// The cycle's sender (`GET /v1/cost-centers/{id}`).
+	// The cycle's own sender (`GET /v1/cost-centers/{id}`): of a cycle of several senders or segments
+	// (T60t) the first segment's first, while the run charged every sender of every segment (the cycle's
+	// `senders`).
 	SenderCostCenterID uuid.UUID `json:"sender_cost_center_id"`
 	// The sender's code.
 	SenderCostCenterCode string `json:"sender_cost_center_code"`
 	// What the run charged the receivers, in the legal entity's local currency: the total of the sender's
 	// primary costs of the period, or by fixed amounts the receivers' amounts. A distribution moves it off
-	// the sender's accounts; an assessment credits it to the sender on the assessment account.
+	// the sender's accounts; an assessment credits it to the sender on the assessment account. Of a cycle
+	// of several senders or segments, the sum of what each sender charged: a later sender's part includes
+	// what earlier segments of a distribution gave it, so a cost sent on is counted again; the entry's
+	// lines show each sender's part.
 	Amount Money `json:"amount"`
-	// How many of the sender's accounts the run charged the costs of; 0 for a cycle by fixed amounts,
-	// which reads no costs.
+	// How many of the sender's accounts the run charged the costs of, of several senders the sum over
+	// them; 0 for a cycle by fixed amounts, which reads no costs.
 	AccountCount int32 `json:"account_count"`
 	// The run's journal entry in the leading ledger (`GET /v1/journal-entries/{id}`), whose lines show the
 	// sender's credit and each receiver's share: per account for a distribution, on the assessment account
@@ -4039,6 +4214,10 @@ type AllocationRunResult struct {
 	Posted bool `json:"posted"`
 	// The run posted. Absent when `posted` is false.
 	Run OptAllocationRun `json:"run"`
+	// When the run posted and a segment's shares are actual values: each of its receivers' actual value of
+	// the period on the segment's `basis_accounts`, by segment and in the segment's order, which its share
+	// was taken from (T60s). Absent otherwise.
+	BaseValues []AllocationBaseValue `json:"base_values"`
 }
 
 // GetAllocationCycleID returns the value of AllocationCycleID.
@@ -4081,6 +4260,11 @@ func (s *AllocationRunResult) GetRun() OptAllocationRun {
 	return s.Run
 }
 
+// GetBaseValues returns the value of BaseValues.
+func (s *AllocationRunResult) GetBaseValues() []AllocationBaseValue {
+	return s.BaseValues
+}
+
 // SetAllocationCycleID sets the value of AllocationCycleID.
 func (s *AllocationRunResult) SetAllocationCycleID(val uuid.UUID) {
 	s.AllocationCycleID = val
@@ -4121,6 +4305,11 @@ func (s *AllocationRunResult) SetRun(val OptAllocationRun) {
 	s.Run = val
 }
 
+// SetBaseValues sets the value of BaseValues.
+func (s *AllocationRunResult) SetBaseValues(val []AllocationBaseValue) {
+	s.BaseValues = val
+}
+
 // AllocationRunResultHeaders wraps AllocationRunResult with response headers.
 type AllocationRunResultHeaders struct {
 	IdempotentReplayed OptBool
@@ -4148,6 +4337,199 @@ func (s *AllocationRunResultHeaders) SetResponse(val AllocationRunResult) {
 }
 
 func (*AllocationRunResultHeaders) runAllocationCycleRes() {}
+
+// A segment of an allocation cycle after the first (T60t): its senders, whose costs a run charges to
+// its receivers by its share basis.
+// Ref: #/components/schemas/AllocationSegment
+type AllocationSegment struct {
+	// The segment's place in the cycle, 2 for the first after the cycle's own; a run takes the segments in
+	// this order.
+	Segment int32 `json:"segment"`
+	// What the segment's receivers' shares are, as the cycle's `share_basis`. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	ShareBasis string `json:"share_basis"`
+	// The statistical key figure the segment's shares come from; present exactly with `share_basis`
+	// `statistical_key_figure`.
+	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
+	// The key figure's code; present with `statistical_key_figure_id`.
+	StatisticalKeyFigureCode OptString `json:"statistical_key_figure_code"`
+	// The accounts whose actual values are the segment's shares; present exactly with `share_basis`
+	// `actual_values`.
+	BasisAccounts []AllocationBasisAccount `json:"basis_accounts"`
+	// The segment's senders, in their order.
+	Senders []AllocationSender `json:"senders"`
+	// The segment's receivers, in their order, each with its percentage or amount as the basis has it.
+	Receivers []AllocationReceiver `json:"receivers"`
+}
+
+// GetSegment returns the value of Segment.
+func (s *AllocationSegment) GetSegment() int32 {
+	return s.Segment
+}
+
+// GetShareBasis returns the value of ShareBasis.
+func (s *AllocationSegment) GetShareBasis() string {
+	return s.ShareBasis
+}
+
+// GetStatisticalKeyFigureID returns the value of StatisticalKeyFigureID.
+func (s *AllocationSegment) GetStatisticalKeyFigureID() OptUUID {
+	return s.StatisticalKeyFigureID
+}
+
+// GetStatisticalKeyFigureCode returns the value of StatisticalKeyFigureCode.
+func (s *AllocationSegment) GetStatisticalKeyFigureCode() OptString {
+	return s.StatisticalKeyFigureCode
+}
+
+// GetBasisAccounts returns the value of BasisAccounts.
+func (s *AllocationSegment) GetBasisAccounts() []AllocationBasisAccount {
+	return s.BasisAccounts
+}
+
+// GetSenders returns the value of Senders.
+func (s *AllocationSegment) GetSenders() []AllocationSender {
+	return s.Senders
+}
+
+// GetReceivers returns the value of Receivers.
+func (s *AllocationSegment) GetReceivers() []AllocationReceiver {
+	return s.Receivers
+}
+
+// SetSegment sets the value of Segment.
+func (s *AllocationSegment) SetSegment(val int32) {
+	s.Segment = val
+}
+
+// SetShareBasis sets the value of ShareBasis.
+func (s *AllocationSegment) SetShareBasis(val string) {
+	s.ShareBasis = val
+}
+
+// SetStatisticalKeyFigureID sets the value of StatisticalKeyFigureID.
+func (s *AllocationSegment) SetStatisticalKeyFigureID(val OptUUID) {
+	s.StatisticalKeyFigureID = val
+}
+
+// SetStatisticalKeyFigureCode sets the value of StatisticalKeyFigureCode.
+func (s *AllocationSegment) SetStatisticalKeyFigureCode(val OptString) {
+	s.StatisticalKeyFigureCode = val
+}
+
+// SetBasisAccounts sets the value of BasisAccounts.
+func (s *AllocationSegment) SetBasisAccounts(val []AllocationBasisAccount) {
+	s.BasisAccounts = val
+}
+
+// SetSenders sets the value of Senders.
+func (s *AllocationSegment) SetSenders(val []AllocationSender) {
+	s.Senders = val
+}
+
+// SetReceivers sets the value of Receivers.
+func (s *AllocationSegment) SetReceivers(val []AllocationReceiver) {
+	s.Receivers = val
+}
+
+// A further segment of a new allocation cycle (T60t): its senders, its receivers and what their shares
+// are, checked as the cycle's own.
+// Ref: #/components/schemas/AllocationSegmentCreate
+type AllocationSegmentCreate struct {
+	// The segment's senders: active cost centers of the legal entity, each sending in one segment of the
+	// cycle; one alone by fixed amounts.
+	SenderCostCenterIds []uuid.UUID `json:"sender_cost_center_ids"`
+	// What the segment's receivers' shares are, as the cycle's `share_basis` (`fixed_percentages`, the
+	// default). Open enumeration; a basis not listed is refused (422).
+	ShareBasis OptString `json:"share_basis"`
+	// Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of
+	// the legal entity.
+	StatisticalKeyFigureID OptUUID `json:"statistical_key_figure_id"`
+	// Required with `share_basis` `actual_values`, refused otherwise: as the cycle's `basis_account_ids`.
+	BasisAccountIds []uuid.UUID `json:"basis_account_ids"`
+	// The segment's receivers: active cost centers of the legal entity other than its senders, each once
+	// in the segment.
+	Receivers []AllocationReceiverCreate `json:"receivers"`
+}
+
+// GetSenderCostCenterIds returns the value of SenderCostCenterIds.
+func (s *AllocationSegmentCreate) GetSenderCostCenterIds() []uuid.UUID {
+	return s.SenderCostCenterIds
+}
+
+// GetShareBasis returns the value of ShareBasis.
+func (s *AllocationSegmentCreate) GetShareBasis() OptString {
+	return s.ShareBasis
+}
+
+// GetStatisticalKeyFigureID returns the value of StatisticalKeyFigureID.
+func (s *AllocationSegmentCreate) GetStatisticalKeyFigureID() OptUUID {
+	return s.StatisticalKeyFigureID
+}
+
+// GetBasisAccountIds returns the value of BasisAccountIds.
+func (s *AllocationSegmentCreate) GetBasisAccountIds() []uuid.UUID {
+	return s.BasisAccountIds
+}
+
+// GetReceivers returns the value of Receivers.
+func (s *AllocationSegmentCreate) GetReceivers() []AllocationReceiverCreate {
+	return s.Receivers
+}
+
+// SetSenderCostCenterIds sets the value of SenderCostCenterIds.
+func (s *AllocationSegmentCreate) SetSenderCostCenterIds(val []uuid.UUID) {
+	s.SenderCostCenterIds = val
+}
+
+// SetShareBasis sets the value of ShareBasis.
+func (s *AllocationSegmentCreate) SetShareBasis(val OptString) {
+	s.ShareBasis = val
+}
+
+// SetStatisticalKeyFigureID sets the value of StatisticalKeyFigureID.
+func (s *AllocationSegmentCreate) SetStatisticalKeyFigureID(val OptUUID) {
+	s.StatisticalKeyFigureID = val
+}
+
+// SetBasisAccountIds sets the value of BasisAccountIds.
+func (s *AllocationSegmentCreate) SetBasisAccountIds(val []uuid.UUID) {
+	s.BasisAccountIds = val
+}
+
+// SetReceivers sets the value of Receivers.
+func (s *AllocationSegmentCreate) SetReceivers(val []AllocationReceiverCreate) {
+	s.Receivers = val
+}
+
+// A sender of an allocation cycle's segment.
+// Ref: #/components/schemas/AllocationSender
+type AllocationSender struct {
+	// The sending cost center (`GET /v1/cost-centers/{id}`).
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The sending cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *AllocationSender) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *AllocationSender) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *AllocationSender) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *AllocationSender) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
 
 // A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at
 // its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits);
@@ -20228,6 +20610,69 @@ type CancelContractUnprocessableEntity Problem
 
 func (*CancelContractUnprocessableEntity) cancelContractRes() {}
 
+type CancelCustomerDownPaymentBadRequest Problem
+
+func (*CancelCustomerDownPaymentBadRequest) cancelCustomerDownPaymentRes() {}
+
+type CancelCustomerDownPaymentForbidden Problem
+
+func (*CancelCustomerDownPaymentForbidden) cancelCustomerDownPaymentRes() {}
+
+type CancelCustomerDownPaymentNotFound Problem
+
+func (*CancelCustomerDownPaymentNotFound) cancelCustomerDownPaymentRes() {}
+
+// CancelCustomerDownPaymentOKHeaders wraps CustomerDownPayment with response headers.
+type CancelCustomerDownPaymentOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CustomerDownPayment
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCustomerDownPaymentOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCustomerDownPaymentOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCustomerDownPaymentOKHeaders) GetResponse() CustomerDownPayment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCustomerDownPaymentOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCustomerDownPaymentOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCustomerDownPaymentOKHeaders) SetResponse(val CustomerDownPayment) {
+	s.Response = val
+}
+
+func (*CancelCustomerDownPaymentOKHeaders) cancelCustomerDownPaymentRes()          {}
+func (*CancelCustomerDownPaymentOKHeaders) clearCustomerDownPaymentRes()           {}
+func (*CancelCustomerDownPaymentOKHeaders) receiveCustomerDownPaymentRes()         {}
+func (*CancelCustomerDownPaymentOKHeaders) reverseCustomerDownPaymentClearingRes() {}
+func (*CancelCustomerDownPaymentOKHeaders) reverseCustomerDownPaymentRes()         {}
+
+type CancelCustomerDownPaymentPreconditionFailed Problem
+
+func (*CancelCustomerDownPaymentPreconditionFailed) cancelCustomerDownPaymentRes() {}
+
+type CancelCustomerDownPaymentPreconditionRequired Problem
+
+func (*CancelCustomerDownPaymentPreconditionRequired) cancelCustomerDownPaymentRes() {}
+
 type CancelDownPaymentRequestBadRequest Problem
 
 func (*CancelDownPaymentRequestBadRequest) cancelDownPaymentRequestRes() {}
@@ -26167,6 +26612,30 @@ type CheckYearCloseTaskUnprocessableEntity Problem
 
 func (*CheckYearCloseTaskUnprocessableEntity) checkYearCloseTaskRes() {}
 
+type ClearCustomerDownPaymentBadRequest Problem
+
+func (*ClearCustomerDownPaymentBadRequest) clearCustomerDownPaymentRes() {}
+
+type ClearCustomerDownPaymentForbidden Problem
+
+func (*ClearCustomerDownPaymentForbidden) clearCustomerDownPaymentRes() {}
+
+type ClearCustomerDownPaymentNotFound Problem
+
+func (*ClearCustomerDownPaymentNotFound) clearCustomerDownPaymentRes() {}
+
+type ClearCustomerDownPaymentPreconditionFailed Problem
+
+func (*ClearCustomerDownPaymentPreconditionFailed) clearCustomerDownPaymentRes() {}
+
+type ClearCustomerDownPaymentPreconditionRequired Problem
+
+func (*ClearCustomerDownPaymentPreconditionRequired) clearCustomerDownPaymentRes() {}
+
+type ClearCustomerDownPaymentUnprocessableEntity Problem
+
+func (*ClearCustomerDownPaymentUnprocessableEntity) clearCustomerDownPaymentRes() {}
+
 type ClearSupplierInvoiceDownPaymentsBadRequest Problem
 
 func (*ClearSupplierInvoiceDownPaymentsBadRequest) clearSupplierInvoiceDownPaymentsRes() {}
@@ -30300,6 +30769,7 @@ func (*ConflictHeaders) cancelApprovalRequestRes()                       {}
 func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
+func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelDownPaymentRequestRes()                    {}
 func (*ConflictHeaders) cancelDunningRunRes()                            {}
 func (*ConflictHeaders) cancelMemoRecordRes()                            {}
@@ -30321,6 +30791,7 @@ func (*ConflictHeaders) changeQuotationRes()                             {}
 func (*ConflictHeaders) changeSalesOrderRes()                            {}
 func (*ConflictHeaders) checkCloseTaskRes()                              {}
 func (*ConflictHeaders) checkYearCloseTaskRes()                          {}
+func (*ConflictHeaders) clearCustomerDownPaymentRes()                    {}
 func (*ConflictHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*ConflictHeaders) closeDisputeCaseRes()                            {}
 func (*ConflictHeaders) closeFiscalPeriodRes()                           {}
@@ -30367,6 +30838,7 @@ func (*ConflictHeaders) createCostCenterRes()                            {}
 func (*ConflictHeaders) createCreditLimitRes()                           {}
 func (*ConflictHeaders) createCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) createCustomerContactRes()                       {}
+func (*ConflictHeaders) createCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) createCustomerInvoiceRes()                       {}
 func (*ConflictHeaders) createCustomerSalesDataRes()                     {}
 func (*ConflictHeaders) createCycleCountAbcApplicationRes()              {}
@@ -30594,6 +31066,7 @@ func (*ConflictHeaders) proposePaymentRunRes()                           {}
 func (*ConflictHeaders) proposeVarianceCommentRes()                      {}
 func (*ConflictHeaders) publishRfqRes()                                  {}
 func (*ConflictHeaders) realiseMemoRecordRes()                           {}
+func (*ConflictHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*ConflictHeaders) reconcileMigrationRunRes()                       {}
 func (*ConflictHeaders) recordAgentToolCallRes()                         {}
 func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
@@ -30645,6 +31118,8 @@ func (*ConflictHeaders) reverseAllocationRunRes()                        {}
 func (*ConflictHeaders) reverseAssetAcquisitionRes()                     {}
 func (*ConflictHeaders) reverseAssetRetirementRes()                      {}
 func (*ConflictHeaders) reverseAssetTransferRes()                        {}
+func (*ConflictHeaders) reverseCustomerDownPaymentClearingRes()          {}
+func (*ConflictHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*ConflictHeaders) reverseCustomerInvoiceRes()                      {}
 func (*ConflictHeaders) reverseGoodsReceiptRes()                         {}
 func (*ConflictHeaders) reverseInternalOrderSettlementRes()              {}
@@ -38988,6 +39463,18 @@ type CreateCustomerContactUnprocessableEntity Problem
 
 func (*CreateCustomerContactUnprocessableEntity) createCustomerContactRes() {}
 
+type CreateCustomerDownPaymentBadRequest Problem
+
+func (*CreateCustomerDownPaymentBadRequest) createCustomerDownPaymentRes() {}
+
+type CreateCustomerDownPaymentForbidden Problem
+
+func (*CreateCustomerDownPaymentForbidden) createCustomerDownPaymentRes() {}
+
+type CreateCustomerDownPaymentUnprocessableEntity Problem
+
+func (*CreateCustomerDownPaymentUnprocessableEntity) createCustomerDownPaymentRes() {}
+
 type CreateCustomerInvoiceBadRequest Problem
 
 func (*CreateCustomerInvoiceBadRequest) createCustomerInvoiceRes() {}
@@ -40949,7 +41436,8 @@ type CreditLimit struct {
 	// That invoice's gross amount (`gross_amount`), the limit.
 	InvoiceGross Money `json:"invoice_gross"`
 	// The gross amounts of the posted credit memos and subsequent credits naming that invoice; a reversed
-	// one is not counted.
+	// one is not counted. For a customer invoice, the customer down payments cleared against it in force
+	// count too (V005).
 	Credited Money `json:"credited"`
 	// The gross amount (`gross_amount`) of the credit refused.
 	Attempted Money `json:"attempted"`
@@ -43938,6 +44426,808 @@ func (s *CustomerCreditLimitUpdate) SetValidTo(val OptNilDate) {
 // SetNextReviewOn sets the value of NextReviewOn.
 func (s *CustomerCreditLimitUpdate) SetNextReviewOn(val OptNilDate) {
 	s.NextReviewOn = val
+}
+
+// Merged schema.
+// Ref: #/components/schemas/CustomerDownPayment
+type CustomerDownPayment struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The document number, from the company's `customer_down_payment` number range of the due date's
+	// fiscal year.
+	DocumentNumber string `json:"document_number"`
+	// `requested`: nothing posted yet; `received`: a receipt was applied as it (`:receive`), its special
+	// G/L item open; `cleared`: final invoices cleared it whole (`:clear`; a part cleared leaves it
+	// `received`); `cancelled`: the request was cancelled (`:cancel`); `reversed`: its receipt was undone
+	// (`:reverse`). Open enumeration: clients accept values they do not know.
+	Status string `json:"status"`
+	// The company the customer pays.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// What the customer pays, tax included.
+	Amount Money `json:"amount"`
+	// The output tax code the amount includes; absent for none.
+	TaxCode OptString `json:"tax_code"`
+	// The subdivision the tax is levied in; absent where the code levies none.
+	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The output tax the amount includes, amount × rate / (100 + rate) rounded half away from zero; 0
+	// without a tax code.
+	TaxAmount Money `json:"tax_amount"`
+	// When the customer is to pay.
+	DueDate time.Time `json:"due_date"`
+	// The reference given.
+	Reference OptString `json:"reference"`
+	// Why the request was cancelled; with status `cancelled`.
+	CancelReason OptString `json:"cancel_reason"`
+	// The receipt applied as the down payment; from status `received` on.
+	ReceiptJournalEntryID OptUUID `json:"receipt_journal_entry_id"`
+	// The receipt entry's document number.
+	ReceiptJournalEntryNumber OptString `json:"receipt_journal_entry_number"`
+	// The entry that received the down payment (`GET /v1/journal-entries/{id}`): its line 2 is the special
+	// G/L item.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// That entry's posting date.
+	PostingDate OptDate `json:"posting_date"`
+	// The reversal of that entry; with status `reversed`.
+	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
+	// The reversal's document number.
+	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+	// Why the receipt was undone; with status `reversed`.
+	ReversalReason OptString `json:"reversal_reason"`
+	// What of the amount no clearing in force took, tax included.
+	LeftAmount OptMoney `json:"left_amount"`
+	// What of the tax no clearing in force took back.
+	LeftTaxAmount OptMoney `json:"left_tax_amount"`
+	// Its clearings against final invoices, in force or reset, oldest first; the latest in force is
+	// reversed first.
+	Clearings []CustomerDownPaymentClearing `json:"clearings"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomerDownPayment) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CustomerDownPayment) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CustomerDownPayment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CustomerDownPayment) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CustomerDownPayment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CustomerDownPayment) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *CustomerDownPayment) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomerDownPayment) GetStatus() string {
+	return s.Status
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerDownPayment) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CustomerDownPayment) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CustomerDownPayment) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerDownPayment) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CustomerDownPayment) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CustomerDownPayment) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerDownPayment) GetAmount() Money {
+	return s.Amount
+}
+
+// GetTaxCode returns the value of TaxCode.
+func (s *CustomerDownPayment) GetTaxCode() OptString {
+	return s.TaxCode
+}
+
+// GetTaxJurisdiction returns the value of TaxJurisdiction.
+func (s *CustomerDownPayment) GetTaxJurisdiction() OptString {
+	return s.TaxJurisdiction
+}
+
+// GetTaxAmount returns the value of TaxAmount.
+func (s *CustomerDownPayment) GetTaxAmount() Money {
+	return s.TaxAmount
+}
+
+// GetDueDate returns the value of DueDate.
+func (s *CustomerDownPayment) GetDueDate() time.Time {
+	return s.DueDate
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerDownPayment) GetReference() OptString {
+	return s.Reference
+}
+
+// GetCancelReason returns the value of CancelReason.
+func (s *CustomerDownPayment) GetCancelReason() OptString {
+	return s.CancelReason
+}
+
+// GetReceiptJournalEntryID returns the value of ReceiptJournalEntryID.
+func (s *CustomerDownPayment) GetReceiptJournalEntryID() OptUUID {
+	return s.ReceiptJournalEntryID
+}
+
+// GetReceiptJournalEntryNumber returns the value of ReceiptJournalEntryNumber.
+func (s *CustomerDownPayment) GetReceiptJournalEntryNumber() OptString {
+	return s.ReceiptJournalEntryNumber
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerDownPayment) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *CustomerDownPayment) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerDownPayment) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerDownPayment) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *CustomerDownPayment) GetReversalJournalEntryID() OptUUID {
+	return s.ReversalJournalEntryID
+}
+
+// GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
+func (s *CustomerDownPayment) GetReversalJournalEntryNumber() OptString {
+	return s.ReversalJournalEntryNumber
+}
+
+// GetReversalReason returns the value of ReversalReason.
+func (s *CustomerDownPayment) GetReversalReason() OptString {
+	return s.ReversalReason
+}
+
+// GetLeftAmount returns the value of LeftAmount.
+func (s *CustomerDownPayment) GetLeftAmount() OptMoney {
+	return s.LeftAmount
+}
+
+// GetLeftTaxAmount returns the value of LeftTaxAmount.
+func (s *CustomerDownPayment) GetLeftTaxAmount() OptMoney {
+	return s.LeftTaxAmount
+}
+
+// GetClearings returns the value of Clearings.
+func (s *CustomerDownPayment) GetClearings() []CustomerDownPaymentClearing {
+	return s.Clearings
+}
+
+// SetID sets the value of ID.
+func (s *CustomerDownPayment) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CustomerDownPayment) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CustomerDownPayment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CustomerDownPayment) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CustomerDownPayment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CustomerDownPayment) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *CustomerDownPayment) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomerDownPayment) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerDownPayment) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CustomerDownPayment) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CustomerDownPayment) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerDownPayment) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CustomerDownPayment) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CustomerDownPayment) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerDownPayment) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetTaxCode sets the value of TaxCode.
+func (s *CustomerDownPayment) SetTaxCode(val OptString) {
+	s.TaxCode = val
+}
+
+// SetTaxJurisdiction sets the value of TaxJurisdiction.
+func (s *CustomerDownPayment) SetTaxJurisdiction(val OptString) {
+	s.TaxJurisdiction = val
+}
+
+// SetTaxAmount sets the value of TaxAmount.
+func (s *CustomerDownPayment) SetTaxAmount(val Money) {
+	s.TaxAmount = val
+}
+
+// SetDueDate sets the value of DueDate.
+func (s *CustomerDownPayment) SetDueDate(val time.Time) {
+	s.DueDate = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerDownPayment) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetCancelReason sets the value of CancelReason.
+func (s *CustomerDownPayment) SetCancelReason(val OptString) {
+	s.CancelReason = val
+}
+
+// SetReceiptJournalEntryID sets the value of ReceiptJournalEntryID.
+func (s *CustomerDownPayment) SetReceiptJournalEntryID(val OptUUID) {
+	s.ReceiptJournalEntryID = val
+}
+
+// SetReceiptJournalEntryNumber sets the value of ReceiptJournalEntryNumber.
+func (s *CustomerDownPayment) SetReceiptJournalEntryNumber(val OptString) {
+	s.ReceiptJournalEntryNumber = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerDownPayment) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *CustomerDownPayment) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerDownPayment) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerDownPayment) SetPostingDate(val OptDate) {
+	s.PostingDate = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *CustomerDownPayment) SetReversalJournalEntryID(val OptUUID) {
+	s.ReversalJournalEntryID = val
+}
+
+// SetReversalJournalEntryNumber sets the value of ReversalJournalEntryNumber.
+func (s *CustomerDownPayment) SetReversalJournalEntryNumber(val OptString) {
+	s.ReversalJournalEntryNumber = val
+}
+
+// SetReversalReason sets the value of ReversalReason.
+func (s *CustomerDownPayment) SetReversalReason(val OptString) {
+	s.ReversalReason = val
+}
+
+// SetLeftAmount sets the value of LeftAmount.
+func (s *CustomerDownPayment) SetLeftAmount(val OptMoney) {
+	s.LeftAmount = val
+}
+
+// SetLeftTaxAmount sets the value of LeftTaxAmount.
+func (s *CustomerDownPayment) SetLeftTaxAmount(val OptMoney) {
+	s.LeftTaxAmount = val
+}
+
+// SetClearings sets the value of Clearings.
+func (s *CustomerDownPayment) SetClearings(val []CustomerDownPaymentClearing) {
+	s.Clearings = val
+}
+
+// A clearing of a received down payment against the final invoice (`clearCustomerDownPayment`).
+// Ref: #/components/schemas/CustomerDownPaymentClear
+type CustomerDownPaymentClear struct {
+	// The posted invoice of the down payment's customer and company, in its currency.
+	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
+	// What is cleared, tax included, in the down payment's currency; what is left of the down payment, or
+	// what the invoice can still take if less, when left out.
+	Amount OptMoney `json:"amount"`
+	// The posting date of the clearing's entry; the company's today when left out.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *CustomerDownPaymentClear) GetCustomerInvoiceID() uuid.UUID {
+	return s.CustomerInvoiceID
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerDownPaymentClear) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerDownPaymentClear) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *CustomerDownPaymentClear) SetCustomerInvoiceID(val uuid.UUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerDownPaymentClear) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerDownPaymentClear) SetPostingDate(val OptDate) {
+	s.PostingDate = val
+}
+
+// A clearing of a down payment against an invoice (`clearCustomerDownPayment`).
+// Ref: #/components/schemas/CustomerDownPaymentClearing
+type CustomerDownPaymentClearing struct {
+	// The clearing.
+	ID uuid.UUID `json:"id"`
+	// The invoice cleared against.
+	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
+	// The invoice's document number.
+	CustomerInvoiceNumber string `json:"customer_invoice_number"`
+	// What was cleared, tax included.
+	Amount Money `json:"amount"`
+	// The output tax taken back with it.
+	TaxAmount Money `json:"tax_amount"`
+	// The clearing's `AB` entry.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// That entry's posting date.
+	PostingDate time.Time `json:"posting_date"`
+	// `active`: in force; `reset`: reversed (`:reverseClearing`). Open enumeration: clients accept values
+	// they do not know.
+	Status string `json:"status"`
+	// The reversal of the clearing's entry; with status `reset`.
+	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
+	// The reversal's document number.
+	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+}
+
+// GetID returns the value of ID.
+func (s *CustomerDownPaymentClearing) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *CustomerDownPaymentClearing) GetCustomerInvoiceID() uuid.UUID {
+	return s.CustomerInvoiceID
+}
+
+// GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
+func (s *CustomerDownPaymentClearing) GetCustomerInvoiceNumber() string {
+	return s.CustomerInvoiceNumber
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerDownPaymentClearing) GetAmount() Money {
+	return s.Amount
+}
+
+// GetTaxAmount returns the value of TaxAmount.
+func (s *CustomerDownPaymentClearing) GetTaxAmount() Money {
+	return s.TaxAmount
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CustomerDownPaymentClearing) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *CustomerDownPaymentClearing) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CustomerDownPaymentClearing) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerDownPaymentClearing) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetStatus returns the value of Status.
+func (s *CustomerDownPaymentClearing) GetStatus() string {
+	return s.Status
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *CustomerDownPaymentClearing) GetReversalJournalEntryID() OptUUID {
+	return s.ReversalJournalEntryID
+}
+
+// GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
+func (s *CustomerDownPaymentClearing) GetReversalJournalEntryNumber() OptString {
+	return s.ReversalJournalEntryNumber
+}
+
+// SetID sets the value of ID.
+func (s *CustomerDownPaymentClearing) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *CustomerDownPaymentClearing) SetCustomerInvoiceID(val uuid.UUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
+func (s *CustomerDownPaymentClearing) SetCustomerInvoiceNumber(val string) {
+	s.CustomerInvoiceNumber = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerDownPaymentClearing) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetTaxAmount sets the value of TaxAmount.
+func (s *CustomerDownPaymentClearing) SetTaxAmount(val Money) {
+	s.TaxAmount = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CustomerDownPaymentClearing) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *CustomerDownPaymentClearing) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CustomerDownPaymentClearing) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerDownPaymentClearing) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CustomerDownPaymentClearing) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *CustomerDownPaymentClearing) SetReversalJournalEntryID(val OptUUID) {
+	s.ReversalJournalEntryID = val
+}
+
+// SetReversalJournalEntryNumber sets the value of ReversalJournalEntryNumber.
+func (s *CustomerDownPaymentClearing) SetReversalJournalEntryNumber(val OptString) {
+	s.ReversalJournalEntryNumber = val
+}
+
+// A down payment requested from a customer (`createCustomerDownPayment`).
+// Ref: #/components/schemas/CustomerDownPaymentCreate
+type CustomerDownPaymentCreate struct {
+	// The company the customer pays.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// What the customer is to pay, tax included.
+	Amount Money `json:"amount"`
+	// The output tax code the amount includes; required or refused by the company's rule for down payments
+	// (`companies[].tax_settings.down_payments`).
+	TaxCode OptString `json:"tax_code"`
+	// The subdivision the tax is levied in (the emirate, `AE-DU`), where the code's component levies the
+	// line's subdivision; otherwise left out.
+	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// When the customer is to pay; its fiscal year numbers the down payment.
+	DueDate time.Time `json:"due_date"`
+	// A reference, such as the sales order or contract the advance is for.
+	Reference OptString `json:"reference"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CustomerDownPaymentCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CustomerDownPaymentCreate) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetAmount returns the value of Amount.
+func (s *CustomerDownPaymentCreate) GetAmount() Money {
+	return s.Amount
+}
+
+// GetTaxCode returns the value of TaxCode.
+func (s *CustomerDownPaymentCreate) GetTaxCode() OptString {
+	return s.TaxCode
+}
+
+// GetTaxJurisdiction returns the value of TaxJurisdiction.
+func (s *CustomerDownPaymentCreate) GetTaxJurisdiction() OptString {
+	return s.TaxJurisdiction
+}
+
+// GetDueDate returns the value of DueDate.
+func (s *CustomerDownPaymentCreate) GetDueDate() time.Time {
+	return s.DueDate
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerDownPaymentCreate) GetReference() OptString {
+	return s.Reference
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CustomerDownPaymentCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CustomerDownPaymentCreate) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *CustomerDownPaymentCreate) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetTaxCode sets the value of TaxCode.
+func (s *CustomerDownPaymentCreate) SetTaxCode(val OptString) {
+	s.TaxCode = val
+}
+
+// SetTaxJurisdiction sets the value of TaxJurisdiction.
+func (s *CustomerDownPaymentCreate) SetTaxJurisdiction(val OptString) {
+	s.TaxJurisdiction = val
+}
+
+// SetDueDate sets the value of DueDate.
+func (s *CustomerDownPaymentCreate) SetDueDate(val time.Time) {
+	s.DueDate = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerDownPaymentCreate) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// CustomerDownPaymentHeaders wraps CustomerDownPayment with response headers.
+type CustomerDownPaymentHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CustomerDownPayment
+}
+
+// GetETag returns the value of ETag.
+func (s *CustomerDownPaymentHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CustomerDownPaymentHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CustomerDownPaymentHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CustomerDownPaymentHeaders) GetResponse() CustomerDownPayment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CustomerDownPaymentHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CustomerDownPaymentHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CustomerDownPaymentHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CustomerDownPaymentHeaders) SetResponse(val CustomerDownPayment) {
+	s.Response = val
+}
+
+func (*CustomerDownPaymentHeaders) createCustomerDownPaymentRes() {}
+
+// One page of customer down payments.
+// Ref: #/components/schemas/CustomerDownPaymentPage
+type CustomerDownPaymentPage struct {
+	// The down payments on this page.
+	Items []CustomerDownPayment `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CustomerDownPaymentPage) GetItems() []CustomerDownPayment {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CustomerDownPaymentPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CustomerDownPaymentPage) SetItems(val []CustomerDownPayment) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CustomerDownPaymentPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CustomerDownPaymentPage) listCustomerDownPaymentsRes() {}
+
+// The receipt a requested down payment is received with (`receiveCustomerDownPayment`).
+// Ref: #/components/schemas/CustomerDownPaymentReceive
+type CustomerDownPaymentReceive struct {
+	// The receipt: the journal entry a bank statement line posted, waiting on an incoming payments
+	// clearing account (`listUnappliedReceipts`).
+	ReceiptJournalEntryID uuid.UUID `json:"receipt_journal_entry_id"`
+	// The posting date of the entry that receives it; the company's today when left out.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetReceiptJournalEntryID returns the value of ReceiptJournalEntryID.
+func (s *CustomerDownPaymentReceive) GetReceiptJournalEntryID() uuid.UUID {
+	return s.ReceiptJournalEntryID
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CustomerDownPaymentReceive) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetReceiptJournalEntryID sets the value of ReceiptJournalEntryID.
+func (s *CustomerDownPaymentReceive) SetReceiptJournalEntryID(val uuid.UUID) {
+	s.ReceiptJournalEntryID = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CustomerDownPaymentReceive) SetPostingDate(val OptDate) {
+	s.PostingDate = val
 }
 
 // Merged schema.
@@ -52945,9 +54235,10 @@ type EInvoice struct {
 	// The document's number as it states it (IBT-001). Omitted until processed, and for a document that
 	// could not be read.
 	DocumentNumber OptString `json:"document_number"`
-	// Invoice (a tax invoice, 380) or credit_note (a tax credit note, 381). Omitted with
-	// `document_number`. Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// Invoice (a tax invoice, 380, or a commercial invoice, 480) or credit_note (a tax credit note, 381,
+	// or a commercial credit note, 81; ADR-0061 As built V022). Omitted with `document_number`. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	DocumentKind OptString `json:"document_kind"`
 	// Its issue date (IBT-002). Omitted with `document_number`.
 	IssueDate OptDate `json:"issue_date"`
@@ -59509,6 +60800,46 @@ func (s *GetCustomerContactOKHeaders) SetResponse(val CustomerContact) {
 }
 
 func (*GetCustomerContactOKHeaders) getCustomerContactRes() {}
+
+type GetCustomerDownPaymentBadRequest Problem
+
+func (*GetCustomerDownPaymentBadRequest) getCustomerDownPaymentRes() {}
+
+type GetCustomerDownPaymentForbidden Problem
+
+func (*GetCustomerDownPaymentForbidden) getCustomerDownPaymentRes() {}
+
+type GetCustomerDownPaymentNotFound Problem
+
+func (*GetCustomerDownPaymentNotFound) getCustomerDownPaymentRes() {}
+
+// GetCustomerDownPaymentOKHeaders wraps CustomerDownPayment with response headers.
+type GetCustomerDownPaymentOKHeaders struct {
+	ETag     OptString
+	Response CustomerDownPayment
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCustomerDownPaymentOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCustomerDownPaymentOKHeaders) GetResponse() CustomerDownPayment {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCustomerDownPaymentOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCustomerDownPaymentOKHeaders) SetResponse(val CustomerDownPayment) {
+	s.Response = val
+}
+
+func (*GetCustomerDownPaymentOKHeaders) getCustomerDownPaymentRes() {}
 
 type GetCustomerInvoiceBadRequest Problem
 
@@ -78754,6 +80085,14 @@ func (*ListCustomerContactsBadRequest) listCustomerContactsRes() {}
 type ListCustomerContactsForbidden Problem
 
 func (*ListCustomerContactsForbidden) listCustomerContactsRes() {}
+
+type ListCustomerDownPaymentsBadRequest Problem
+
+func (*ListCustomerDownPaymentsBadRequest) listCustomerDownPaymentsRes() {}
+
+type ListCustomerDownPaymentsForbidden Problem
+
+func (*ListCustomerDownPaymentsForbidden) listCustomerDownPaymentsRes() {}
 
 type ListCustomerInvoicesBadRequest Problem
 
@@ -100048,8 +101387,14 @@ type OutgoingEInvoice struct {
 	// credit memo). Open enumeration: clients must accept and preserve values not listed here; values may
 	// be added within /v1.
 	Kind string `json:"kind"`
-	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note.
+	// Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a
+	// commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out
+	// of scope (PINT AE Billing 1.0.4, BIS §1.5.1, IBR-151-AE; ADR-0061 As built V022).
 	TypeCode string `json:"type_code"`
+	// Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order: free zone, deemed supply,
+	// margin scheme, summary invoice, continuous supply, disclosed agent billing, e-commerce, exports. The
+	// ERP sets only the last, for a buyer whose address is outside the UAE (ADR-0061 As built V022).
+	TransactionType string `json:"transaction_type"`
 	// Its issue date (IBT-002), the customer document's date.
 	IssueDate time.Time `json:"issue_date"`
 	// Its currency (IBT-005).
@@ -100148,6 +101493,11 @@ func (s *OutgoingEInvoice) GetKind() string {
 // GetTypeCode returns the value of TypeCode.
 func (s *OutgoingEInvoice) GetTypeCode() string {
 	return s.TypeCode
+}
+
+// GetTransactionType returns the value of TransactionType.
+func (s *OutgoingEInvoice) GetTransactionType() string {
+	return s.TransactionType
 }
 
 // GetIssueDate returns the value of IssueDate.
@@ -100293,6 +101643,11 @@ func (s *OutgoingEInvoice) SetKind(val string) {
 // SetTypeCode sets the value of TypeCode.
 func (s *OutgoingEInvoice) SetTypeCode(val string) {
 	s.TypeCode = val
+}
+
+// SetTransactionType sets the value of TransactionType.
+func (s *OutgoingEInvoice) SetTransactionType(val string) {
+	s.TransactionType = val
 }
 
 // SetIssueDate sets the value of IssueDate.
@@ -115445,6 +116800,30 @@ func (s *ReceivablesAgingTotals) SetBuckets(val []ReceivablesAgingBucket) {
 	s.Buckets = val
 }
 
+type ReceiveCustomerDownPaymentBadRequest Problem
+
+func (*ReceiveCustomerDownPaymentBadRequest) receiveCustomerDownPaymentRes() {}
+
+type ReceiveCustomerDownPaymentForbidden Problem
+
+func (*ReceiveCustomerDownPaymentForbidden) receiveCustomerDownPaymentRes() {}
+
+type ReceiveCustomerDownPaymentNotFound Problem
+
+func (*ReceiveCustomerDownPaymentNotFound) receiveCustomerDownPaymentRes() {}
+
+type ReceiveCustomerDownPaymentPreconditionFailed Problem
+
+func (*ReceiveCustomerDownPaymentPreconditionFailed) receiveCustomerDownPaymentRes() {}
+
+type ReceiveCustomerDownPaymentPreconditionRequired Problem
+
+func (*ReceiveCustomerDownPaymentPreconditionRequired) receiveCustomerDownPaymentRes() {}
+
+type ReceiveCustomerDownPaymentUnprocessableEntity Problem
+
+func (*ReceiveCustomerDownPaymentUnprocessableEntity) receiveCustomerDownPaymentRes() {}
+
 // An agent's recommendation on a business object, and what a person decided.
 // Ref: #/components/schemas/Recommendation
 type Recommendation struct {
@@ -123780,6 +125159,57 @@ func (*ReverseAssetTransferPreconditionRequired) reverseAssetTransferRes() {}
 type ReverseAssetTransferUnprocessableEntity Problem
 
 func (*ReverseAssetTransferUnprocessableEntity) reverseAssetTransferRes() {}
+
+type ReverseCustomerDownPaymentBadRequest Problem
+
+func (*ReverseCustomerDownPaymentBadRequest) reverseCustomerDownPaymentRes() {}
+
+type ReverseCustomerDownPaymentClearingBadRequest Problem
+
+func (*ReverseCustomerDownPaymentClearingBadRequest) reverseCustomerDownPaymentClearingRes() {}
+
+type ReverseCustomerDownPaymentClearingForbidden Problem
+
+func (*ReverseCustomerDownPaymentClearingForbidden) reverseCustomerDownPaymentClearingRes() {}
+
+type ReverseCustomerDownPaymentClearingNotFound Problem
+
+func (*ReverseCustomerDownPaymentClearingNotFound) reverseCustomerDownPaymentClearingRes() {}
+
+type ReverseCustomerDownPaymentClearingPreconditionFailed Problem
+
+func (*ReverseCustomerDownPaymentClearingPreconditionFailed) reverseCustomerDownPaymentClearingRes() {
+}
+
+type ReverseCustomerDownPaymentClearingPreconditionRequired Problem
+
+func (*ReverseCustomerDownPaymentClearingPreconditionRequired) reverseCustomerDownPaymentClearingRes() {
+}
+
+type ReverseCustomerDownPaymentClearingUnprocessableEntity Problem
+
+func (*ReverseCustomerDownPaymentClearingUnprocessableEntity) reverseCustomerDownPaymentClearingRes() {
+}
+
+type ReverseCustomerDownPaymentForbidden Problem
+
+func (*ReverseCustomerDownPaymentForbidden) reverseCustomerDownPaymentRes() {}
+
+type ReverseCustomerDownPaymentNotFound Problem
+
+func (*ReverseCustomerDownPaymentNotFound) reverseCustomerDownPaymentRes() {}
+
+type ReverseCustomerDownPaymentPreconditionFailed Problem
+
+func (*ReverseCustomerDownPaymentPreconditionFailed) reverseCustomerDownPaymentRes() {}
+
+type ReverseCustomerDownPaymentPreconditionRequired Problem
+
+func (*ReverseCustomerDownPaymentPreconditionRequired) reverseCustomerDownPaymentRes() {}
+
+type ReverseCustomerDownPaymentUnprocessableEntity Problem
+
+func (*ReverseCustomerDownPaymentUnprocessableEntity) reverseCustomerDownPaymentRes() {}
 
 type ReverseCustomerInvoiceBadRequest Problem
 
@@ -132701,6 +134131,7 @@ func (*ServiceUnavailableHeaders) callOffScheduleLineRes()                   {}
 func (*ServiceUnavailableHeaders) cancelApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
+func (*ServiceUnavailableHeaders) cancelCustomerDownPaymentRes()             {}
 func (*ServiceUnavailableHeaders) cancelDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) cancelMemoRecordRes()                      {}
 func (*ServiceUnavailableHeaders) cancelOperationRes()                       {}
@@ -132715,6 +134146,7 @@ func (*ServiceUnavailableHeaders) captureSalesOrderRes()                     {}
 func (*ServiceUnavailableHeaders) captureSupplierInvoiceRes()                {}
 func (*ServiceUnavailableHeaders) checkCloseTaskRes()                        {}
 func (*ServiceUnavailableHeaders) checkYearCloseTaskRes()                    {}
+func (*ServiceUnavailableHeaders) clearCustomerDownPaymentRes()              {}
 func (*ServiceUnavailableHeaders) clearSupplierInvoiceDownPaymentsRes()      {}
 func (*ServiceUnavailableHeaders) closeFiscalPeriodRes()                     {}
 func (*ServiceUnavailableHeaders) closeInternalOrderRes()                    {}
@@ -132739,6 +134171,7 @@ func (*ServiceUnavailableHeaders) createConnectorRes()                       {}
 func (*ServiceUnavailableHeaders) createConsolidationRunRes()                {}
 func (*ServiceUnavailableHeaders) createContractRes()                        {}
 func (*ServiceUnavailableHeaders) createCostCenterRes()                      {}
+func (*ServiceUnavailableHeaders) createCustomerDownPaymentRes()             {}
 func (*ServiceUnavailableHeaders) createDownPaymentRequestRes()              {}
 func (*ServiceUnavailableHeaders) createEntryTemplateRes()                   {}
 func (*ServiceUnavailableHeaders) createExchangeRateRes()                    {}
@@ -132845,6 +134278,7 @@ func (*ServiceUnavailableHeaders) proposePaymentRunRes()                     {}
 func (*ServiceUnavailableHeaders) proposeVarianceCommentRes()                {}
 func (*ServiceUnavailableHeaders) publishRfqRes()                            {}
 func (*ServiceUnavailableHeaders) realiseMemoRecordRes()                     {}
+func (*ServiceUnavailableHeaders) receiveCustomerDownPaymentRes()            {}
 func (*ServiceUnavailableHeaders) reconcileMigrationRunRes()                 {}
 func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
@@ -132879,6 +134313,8 @@ func (*ServiceUnavailableHeaders) reverseAllocationRunRes()                  {}
 func (*ServiceUnavailableHeaders) reverseAssetAcquisitionRes()               {}
 func (*ServiceUnavailableHeaders) reverseAssetRetirementRes()                {}
 func (*ServiceUnavailableHeaders) reverseAssetTransferRes()                  {}
+func (*ServiceUnavailableHeaders) reverseCustomerDownPaymentClearingRes()    {}
+func (*ServiceUnavailableHeaders) reverseCustomerDownPaymentRes()            {}
 func (*ServiceUnavailableHeaders) reverseGoodsReceiptRes()                   {}
 func (*ServiceUnavailableHeaders) reverseInternalOrderSettlementRes()        {}
 func (*ServiceUnavailableHeaders) reverseJournalEntryRes()                   {}
@@ -141247,6 +142683,7 @@ func (*TooManyRequestsHeaders) cancelApprovalRequestRes()                       
 func (*TooManyRequestsHeaders) cancelAssetRes()                                 {}
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
+func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelDownPaymentRequestRes()                    {}
 func (*TooManyRequestsHeaders) cancelDunningRunRes()                            {}
 func (*TooManyRequestsHeaders) cancelMemoRecordRes()                            {}
@@ -141268,6 +142705,7 @@ func (*TooManyRequestsHeaders) changeQuotationRes()                             
 func (*TooManyRequestsHeaders) changeSalesOrderRes()                            {}
 func (*TooManyRequestsHeaders) checkCloseTaskRes()                              {}
 func (*TooManyRequestsHeaders) checkYearCloseTaskRes()                          {}
+func (*TooManyRequestsHeaders) clearCustomerDownPaymentRes()                    {}
 func (*TooManyRequestsHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*TooManyRequestsHeaders) closeDisputeCaseRes()                            {}
 func (*TooManyRequestsHeaders) closeFiscalPeriodRes()                           {}
@@ -141314,6 +142752,7 @@ func (*TooManyRequestsHeaders) createCostCenterRes()                            
 func (*TooManyRequestsHeaders) createCreditLimitRes()                           {}
 func (*TooManyRequestsHeaders) createCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) createCustomerContactRes()                       {}
+func (*TooManyRequestsHeaders) createCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) createCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) createCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) createCycleCountAbcApplicationRes()              {}
@@ -141476,6 +142915,7 @@ func (*TooManyRequestsHeaders) getCreditMemoRequestRes()                        
 func (*TooManyRequestsHeaders) getCurrentPrincipalRes()                         {}
 func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 {}
 func (*TooManyRequestsHeaders) getCustomerContactRes()                          {}
+func (*TooManyRequestsHeaders) getCustomerDownPaymentRes()                      {}
 func (*TooManyRequestsHeaders) getCustomerInvoiceRes()                          {}
 func (*TooManyRequestsHeaders) getCustomerSalesDataRes()                        {}
 func (*TooManyRequestsHeaders) getCycleCountAbcAnalysisRes()                    {}
@@ -141659,6 +143099,7 @@ func (*TooManyRequestsHeaders) listCreditLimitChangesRes()                      
 func (*TooManyRequestsHeaders) listCreditLimitsRes()                            {}
 func (*TooManyRequestsHeaders) listCreditMemoRequestsRes()                      {}
 func (*TooManyRequestsHeaders) listCustomerContactsRes()                        {}
+func (*TooManyRequestsHeaders) listCustomerDownPaymentsRes()                    {}
 func (*TooManyRequestsHeaders) listCustomerInvoicesRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerSalesDataRes()                       {}
 func (*TooManyRequestsHeaders) listCycleCountAbcApplicationsRes()               {}
@@ -141836,6 +143277,7 @@ func (*TooManyRequestsHeaders) proposePaymentRunRes()                           
 func (*TooManyRequestsHeaders) proposeVarianceCommentRes()                      {}
 func (*TooManyRequestsHeaders) publishRfqRes()                                  {}
 func (*TooManyRequestsHeaders) realiseMemoRecordRes()                           {}
+func (*TooManyRequestsHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*TooManyRequestsHeaders) reconcileMigrationRunRes()                       {}
 func (*TooManyRequestsHeaders) recordAgentToolCallRes()                         {}
 func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               {}
@@ -141887,6 +143329,8 @@ func (*TooManyRequestsHeaders) reverseAllocationRunRes()                        
 func (*TooManyRequestsHeaders) reverseAssetAcquisitionRes()                     {}
 func (*TooManyRequestsHeaders) reverseAssetRetirementRes()                      {}
 func (*TooManyRequestsHeaders) reverseAssetTransferRes()                        {}
+func (*TooManyRequestsHeaders) reverseCustomerDownPaymentClearingRes()          {}
+func (*TooManyRequestsHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*TooManyRequestsHeaders) reverseCustomerInvoiceRes()                      {}
 func (*TooManyRequestsHeaders) reverseGoodsReceiptRes()                         {}
 func (*TooManyRequestsHeaders) reverseInternalOrderSettlementRes()              {}
@@ -142308,6 +143752,7 @@ func (*UnauthorizedHeaders) cancelApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
+func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelDownPaymentRequestRes()                    {}
 func (*UnauthorizedHeaders) cancelDunningRunRes()                            {}
 func (*UnauthorizedHeaders) cancelMemoRecordRes()                            {}
@@ -142329,6 +143774,7 @@ func (*UnauthorizedHeaders) changeQuotationRes()                             {}
 func (*UnauthorizedHeaders) changeSalesOrderRes()                            {}
 func (*UnauthorizedHeaders) checkCloseTaskRes()                              {}
 func (*UnauthorizedHeaders) checkYearCloseTaskRes()                          {}
+func (*UnauthorizedHeaders) clearCustomerDownPaymentRes()                    {}
 func (*UnauthorizedHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*UnauthorizedHeaders) closeDisputeCaseRes()                            {}
 func (*UnauthorizedHeaders) closeFiscalPeriodRes()                           {}
@@ -142375,6 +143821,7 @@ func (*UnauthorizedHeaders) createCostCenterRes()                            {}
 func (*UnauthorizedHeaders) createCreditLimitRes()                           {}
 func (*UnauthorizedHeaders) createCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) createCustomerContactRes()                       {}
+func (*UnauthorizedHeaders) createCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) createCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) createCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) createCycleCountAbcApplicationRes()              {}
@@ -142537,6 +143984,7 @@ func (*UnauthorizedHeaders) getCreditMemoRequestRes()                        {}
 func (*UnauthorizedHeaders) getCurrentPrincipalRes()                         {}
 func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
 func (*UnauthorizedHeaders) getCustomerContactRes()                          {}
+func (*UnauthorizedHeaders) getCustomerDownPaymentRes()                      {}
 func (*UnauthorizedHeaders) getCustomerInvoiceRes()                          {}
 func (*UnauthorizedHeaders) getCustomerSalesDataRes()                        {}
 func (*UnauthorizedHeaders) getCycleCountAbcAnalysisRes()                    {}
@@ -142720,6 +144168,7 @@ func (*UnauthorizedHeaders) listCreditLimitChangesRes()                      {}
 func (*UnauthorizedHeaders) listCreditLimitsRes()                            {}
 func (*UnauthorizedHeaders) listCreditMemoRequestsRes()                      {}
 func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
+func (*UnauthorizedHeaders) listCustomerDownPaymentsRes()                    {}
 func (*UnauthorizedHeaders) listCustomerInvoicesRes()                        {}
 func (*UnauthorizedHeaders) listCustomerSalesDataRes()                       {}
 func (*UnauthorizedHeaders) listCycleCountAbcApplicationsRes()               {}
@@ -142897,6 +144346,7 @@ func (*UnauthorizedHeaders) proposePaymentRunRes()                           {}
 func (*UnauthorizedHeaders) proposeVarianceCommentRes()                      {}
 func (*UnauthorizedHeaders) publishRfqRes()                                  {}
 func (*UnauthorizedHeaders) realiseMemoRecordRes()                           {}
+func (*UnauthorizedHeaders) receiveCustomerDownPaymentRes()                  {}
 func (*UnauthorizedHeaders) reconcileMigrationRunRes()                       {}
 func (*UnauthorizedHeaders) recordAgentToolCallRes()                         {}
 func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
@@ -142948,6 +144398,8 @@ func (*UnauthorizedHeaders) reverseAllocationRunRes()                        {}
 func (*UnauthorizedHeaders) reverseAssetAcquisitionRes()                     {}
 func (*UnauthorizedHeaders) reverseAssetRetirementRes()                      {}
 func (*UnauthorizedHeaders) reverseAssetTransferRes()                        {}
+func (*UnauthorizedHeaders) reverseCustomerDownPaymentClearingRes()          {}
+func (*UnauthorizedHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*UnauthorizedHeaders) reverseCustomerInvoiceRes()                      {}
 func (*UnauthorizedHeaders) reverseGoodsReceiptRes()                         {}
 func (*UnauthorizedHeaders) reverseInternalOrderSettlementRes()              {}

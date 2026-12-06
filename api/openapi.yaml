@@ -9406,7 +9406,7 @@ paths:
         - name: sender_cost_center_id
           in: query
           required: false
-          description: Only the cycles whose sender is this cost center.
+          description: "Only the cycles one of whose senders, in any segment, is this cost center."
           schema:
             type: string
             format: uuid
@@ -9434,7 +9434,7 @@ paths:
       tags:
         - controlling
       summary: Create an allocation cycle
-      description: "Defines an allocation cycle of a legal entity (ADR-0064 §5): one sender cost center and receiver cost centers with fixed percentages, which a run (`:run`) charges the sender's costs of a period to. The kind is `distribution`, whose run moves the sender's primary costs to the receivers on their original accounts, or `assessment`, whose run charges them to the receivers in one amount on the cycle's assessment account and leaves them on the sender's accounts. An assessment cycle names its assessment account, `assessment_account_id`: an active account of the legal entity whose cost element is `secondary` (ADR-0064 §4), which only allocations post to; a distribution names none. The code is unique in the legal entity (409 `controlling.allocation_cycle_exists`). Refused (422 `controlling.allocation_cycle_invalid`, whose field errors name each field and why): a kind that is neither (`kind`, `unsupported`); an assessment without its account (`assessment_account_id`, `required`), with one that is no account of the legal entity (`unknown`), not a secondary cost element (`not_secondary`) or not active (`not_active`), and a distribution with one (`not_allowed`); a sender or receiver that is not an active cost center of the legal entity (`sender_cost_center_id` or `receivers[i].cost_center_id`: `unknown`, `not_in_company`, `not_active`); a receiver that is the sender (`is_sender`) or named twice (`duplicate`); a percentage that is not above 0 and at most 100 with up to two decimals (`receivers[i].percentage`, `invalid`); percentages that do not add up to 100 (`receivers`, `not_100`). The receivers' shares are fixed percentages (`share_basis` `fixed_percentages`, the default) or a statistical key figure's values in the period run (`statistical_key_figure`, ADR-0064 As built T60j); refused besides: a basis that is neither (`share_basis`, `unsupported`); a key figure missing with `statistical_key_figure` (`statistical_key_figure_id`, `required`), one that is no key figure of the legal entity (`unknown`), or one named with fixed percentages (`not_allowed`); a receiver without its percentage on fixed percentages (`receivers[i].percentage`, `required`) or with one on a key figure (`not_allowed`). An assessment may charge its receivers fixed amounts (`share_basis` `fixed_amounts`, T60k): each receiver names its `amount` in the legal entity's local currency, above zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A cycle is not changed in this version. Created directly by permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may not create one."
+      description: "Defines an allocation cycle of a legal entity (ADR-0064 §5): one sender cost center and receiver cost centers with fixed percentages, which a run (`:run`) charges the sender's costs of a period to. The kind is `distribution`, whose run moves the sender's primary costs to the receivers on their original accounts, or `assessment`, whose run charges them to the receivers in one amount on the cycle's assessment account and leaves them on the sender's accounts. An assessment cycle names its assessment account, `assessment_account_id`: an active account of the legal entity whose cost element is `secondary` (ADR-0064 §4), which only allocations post to; a distribution names none. The code is unique in the legal entity (409 `controlling.allocation_cycle_exists`). Refused (422 `controlling.allocation_cycle_invalid`, whose field errors name each field and why): a kind that is neither (`kind`, `unsupported`); an assessment without its account (`assessment_account_id`, `required`), with one that is no account of the legal entity (`unknown`), not a secondary cost element (`not_secondary`) or not active (`not_active`), and a distribution with one (`not_allowed`); a sender or receiver that is not an active cost center of the legal entity (`sender_cost_center_id` or `receivers[i].cost_center_id`: `unknown`, `not_in_company`, `not_active`); a receiver that is the sender (`is_sender`) or named twice (`duplicate`); a percentage that is not above 0 and at most 100 with up to two decimals (`receivers[i].percentage`, `invalid`); percentages that do not add up to 100 (`receivers`, `not_100`). The receivers' shares are fixed percentages (`share_basis` `fixed_percentages`, the default) or a statistical key figure's values in the period run (`statistical_key_figure`, ADR-0064 As built T60j); refused besides: a basis that is neither (`share_basis`, `unsupported`); a key figure missing with `statistical_key_figure` (`statistical_key_figure_id`, `required`), one that is no key figure of the legal entity (`unknown`), or one named with fixed percentages (`not_allowed`); a receiver without its percentage on fixed percentages (`receivers[i].percentage`, `required`) or with one on a key figure (`not_allowed`). An assessment may charge its receivers fixed amounts (`share_basis` `fixed_amounts`, T60k): each receiver names its `amount` in the legal entity's local currency, above zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis` `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names, `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or all revenue accounts), the receivers naming no percentage and no amount; refused besides: the accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`, `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`). Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up to 19 further segments, run after the first in their order, each with its own senders (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts), checked as the first's are and named by their path (`segments[i].receivers[j].percentage`, `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's. Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`, `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of its own segment (`is_sender`); a segment by fixed amounts with more than one sender (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an earlier segment may receive in a later one, and a receiver of an earlier segment send in a later one. A legal entity the caller cannot act in is answered as missing (422 `request.reference_not_found`). A cycle is not changed in this version. Created directly by permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may not create one."
       x-permission: controlling.allocation.write
       x-agent: false
       x-problem-codes:
@@ -9517,7 +9517,7 @@ paths:
       tags:
         - controlling
       summary: Run an allocation cycle for a period
-      description: "Runs an allocation cycle for a regular fiscal period (ADR-0064 §5), synchronously. A run reads the sender's primary costs of the period, per account, from the leading ledger (what the cost center report shows on primary cost accounts) and posts one journal entry in the legal entity's local currency through the ledger (source context `controlling`, document type `SA`, dated the period's last day). A distribution's entry has, per account, the sender credited with its cost and each receiver debited with its share on the same account, so the entry balances per account and every account's balance is unchanged; an account's cost is split by the receivers' percentages and rounded so that the shares add up to it to the minor unit (largest remainder). An assessment's entry is on the cycle's assessment account alone: the sender credited with the total of its primary costs and each receiver debited with its share of that total, split and rounded the same way, so the entry balances on the account; the sender's primary costs stay on their accounts, and the cost center report shows the sender relieved, and the receivers charged, on the assessment account. With `share_basis` `statistical_key_figure` the shares are the receivers' values of the cycle's key figure in the period run (the sum of their postings, `GET /v1/statistical-key-figures/{id}/values`) over their total, split and rounded the same way; a receiver without a value takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`, naming it) and receivers whose values add up to nothing refuse it (409 `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs: its entry credits the sender with the receivers' amounts' total and debits each receiver with its amount on the assessment account, whatever the sender's costs, even when it has none (`account_count` 0). A sender without costs in the period, or for an assessment with costs that add up to nothing, posts nothing: `posted` is false and no run is kept, so the cycle may be run for the period later. One run in force per cycle and period: a second is refused (409 `controlling.allocation_run_exists`, naming the run's entry) until that run is reversed (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of the sender is held under a row lock while one of them runs, so two runs of a cycle for one period never both post, and two cycles of one sender run at once follow one another: the second moves what the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that sender is run for the period again while that run is in force (409 `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's primary costs are still on their accounts, and another run would charge them a second time. Refused besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422 `controlling.period_not_regular`); a sender or receiver that is not valid on the period's last day (409 `controlling.allocation_center_not_valid`, naming it); and what the ledger refuses of any entry, among them a period that is not open (409 `ledger.period_not_open`) and a center locked for actual costs (422 `ledger.cost_center_invalid`). A cost posted to the sender in the period after its run stays on the sender. The run is kept (`GET /v1/allocation-runs/{id}`), audited and published as AllocationRunPosted. A cycle of a legal entity the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.allocation.run` the caller needs `ledger.entry.read` (`x-also-permissions`; 403 `identity.permission_missing` otherwise). Agents may not run a cycle."
+      description: "Runs an allocation cycle for a regular fiscal period (ADR-0064 §5), synchronously. A run reads the sender's primary costs of the period, per account, from the leading ledger (what the cost center report shows on primary cost accounts) and posts one journal entry in the legal entity's local currency through the ledger (source context `controlling`, document type `SA`, dated the period's last day). A distribution's entry has, per account, the sender credited with its cost and each receiver debited with its share on the same account, so the entry balances per account and every account's balance is unchanged; an account's cost is split by the receivers' percentages and rounded so that the shares add up to it to the minor unit (largest remainder). An assessment's entry is on the cycle's assessment account alone: the sender credited with the total of its primary costs and each receiver debited with its share of that total, split and rounded the same way, so the entry balances on the account; the sender's primary costs stay on their accounts, and the cost center report shows the sender relieved, and the receivers charged, on the assessment account. With `share_basis` `statistical_key_figure` the shares are the receivers' values of the cycle's key figure in the period run (the sum of their postings, `GET /v1/statistical-key-figures/{id}/values`) over their total, split and rounded the same way; a receiver without a value takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`, naming it) and receivers whose values add up to nothing refuse it (409 `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers' actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive), over their total, split and rounded the same way; read before anything is posted, they are the values before the run's own entry; a receiver without postings on the accounts takes nothing, a receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`, naming it) and values that add up to nothing refuse it (409 `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs: its entry credits the sender with the receivers' amounts' total and debits each receiver with its amount on the assessment account, whatever the sender's costs, even when it has none (`account_count` 0). A sender without costs in the period, or for an assessment with costs that add up to nothing, posts nothing: `posted` is false and no run is kept, so the cycle may be run for the period later. One run in force per cycle and period: a second is refused (409 `controlling.allocation_run_exists`, naming the run's entry) until that run is reversed (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of the sender is held under a row lock while one of them runs, so two runs of a cycle for one period never both post, and two cycles of one sender run at once follow one another: the second moves what the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their order, each sender's costs split by its segment's receivers and share basis, all in the one entry, which balances per account (a distribution) or on the assessment account (an assessment); a sender of a later segment sends its primary costs as the earlier segments left them, the shares a distribution gave it included (an assessment's charges are on the secondary account and are not sent on); a segment's actual values or key figure values are read before anything is posted; every cycle naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the run's `amount` is what all its senders charged and `account_count` the number of sender accounts charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle of that sender is run for the period again while that run is in force (409 `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's primary costs are still on their accounts, and another run would charge them a second time. Refused besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular posting period of it (422 `controlling.period_not_regular`); a sender or receiver that is not valid on the period's last day (409 `controlling.allocation_center_not_valid`, naming it); and what the ledger refuses of any entry, among them a period that is not open (409 `ledger.period_not_open`) and a center locked for actual costs (422 `ledger.cost_center_invalid`). A cost posted to the sender in the period after its run stays on the sender. The run is kept (`GET /v1/allocation-runs/{id}`), audited and published as AllocationRunPosted. A cycle of a legal entity the caller cannot act in is answered as missing (404). The amounts are ledger amounts, so besides `controlling.allocation.run` the caller needs `ledger.entry.read` (`x-also-permissions`; 403 `identity.permission_missing` otherwise). Agents may not run a cycle."
       x-permission: controlling.allocation.run
       x-also-permissions:
         - ledger.entry.read
@@ -9526,6 +9526,8 @@ paths:
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - controlling.allocation_actual_base_negative
+        - controlling.allocation_actual_base_zero
         - controlling.allocation_center_not_valid
         - controlling.allocation_key_figure_missing
         - controlling.allocation_key_figure_negative
@@ -19415,7 +19417,7 @@ paths:
       tags:
         - receivables
       summary: Post a customer invoice
-      description: "Posts a draft customer invoice to the ledger, once (ADR-0063 §5, T75b): it debits the customer's reconciliation account in the company (the customer's company data) with the customer, the invoice's gross amount, and credits each item's account with its net amount, tax code and centers, and output tax, one line per tax code and component on the component's account. The entry has the document type `DR`, the invoice's number as its reference and `source_context` `receivables`; the invoice date is its document date and its tax date. Its debit line is the customer's open item (`GET /v1/open-items`), kept with its payment terms: the term entered with the invoice, else the customer's in the company, counted from the invoice date, so its net due date is the invoice date plus the term's net days. The posting date is the request's, else the one entered with the invoice, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The invoice becomes `posted` and names its `journal_entry_id`, `journal_entry_year`, `journal_entry_number`, `posting_date`, `payment_term_code` and `net_due_date`; an audit record and CustomerInvoicePosted are written with it. A customer that is not active, no longer holds the customer role, has no data in the company or is blocked for posting there is refused (422 `receivables.customer_not_usable`). The tax is calculated again on the invoice date: when the codes no longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since a draft is not changed. An invoice that is not a draft is refused (409 `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7, T75d) posts the same way with the signs turned: it credits the customer's reconciliation account with its gross amount and debits each item's account and output tax, at its own date's rates; the entry has the document type `DG`, and its credit line is the customer's open credit item, which clears against the invoice (`createClearing`) or nets when a payment is applied (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the posted credit memos naming that invoice, with its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its gross amount, the amount already credited and the amount refused. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the customer's open item, with the term entered with it, else the customer's in the company, counted from its own date. Human-only (`x-agent: false`)."
+      description: "Posts a draft customer invoice to the ledger, once (ADR-0063 §5, T75b): it debits the customer's reconciliation account in the company (the customer's company data) with the customer, the invoice's gross amount, and credits each item's account with its net amount, tax code and centers, and output tax, one line per tax code and component on the component's account. The entry has the document type `DR`, the invoice's number as its reference and `source_context` `receivables`; the invoice date is its document date and its tax date. Its debit line is the customer's open item (`GET /v1/open-items`), kept with its payment terms: the term entered with the invoice, else the customer's in the company, counted from the invoice date, so its net due date is the invoice date plus the term's net days. The posting date is the request's, else the one entered with the invoice, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The invoice becomes `posted` and names its `journal_entry_id`, `journal_entry_year`, `journal_entry_number`, `posting_date`, `payment_term_code` and `net_due_date`; an audit record and CustomerInvoicePosted are written with it. A customer that is not active, no longer holds the customer role, has no data in the company or is blocked for posting there is refused (422 `receivables.customer_not_usable`). The tax is calculated again on the invoice date: when the codes no longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since a draft is not changed. An invoice that is not a draft is refused (409 `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7, T75d) posts the same way with the signs turned: it credits the customer's reconciliation account with its gross amount and debits each item's account and output tax, at its own date's rates; the entry has the document type `DG`, and its credit line is the customer's open credit item, which clears against the invoice (`createClearing`) or nets when a payment is applied (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the posted credit memos naming that invoice and of the customer down payments cleared against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its gross amount, the amount already credited (the clearings included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the customer's open item, with the term entered with it, else the customer's in the company, counted from its own date. Human-only (`x-agent: false`)."
       x-permission: receivables.invoice.post
       x-agent: false
       x-problem-codes:
@@ -23947,6 +23949,572 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/customer-down-payments:
+    get:
+      operationId: listCustomerDownPayments
+      tags:
+        - receivables
+      summary: List customer down payments
+      description: "The down payments requested of and received from customers in the companies the caller may act in (V005; ADR-0063 As built V005), each as `getCustomerDownPayment` gives it. Filtered by company, customer and status. Sortable by: `due_date`."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only this customer's down payments (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only down payments in this status.
+          schema:
+            type: string
+            x-extensible-enum: [requested, received, cleared, cancelled, reversed]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of customer down payments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPaymentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createCustomerDownPayment
+      tags:
+        - receivables
+      summary: Request a down payment from a customer
+      description: "Requests a down payment from a customer (V005; SAP F-37, from memory): an advance the customer is to pay before the final invoice, a receivables document that posts nothing (status `requested`) until a receipt is applied as it (`receiveCustomerDownPayment`). The customer is one that may be posted in the company (422 `receivables.customer_not_usable`). The amount, tax included, is more than zero in its currency's digits. Its tax follows the company's rule for down payments, which its country pack brings (`companies[].tax_settings.down_payments`): where the country taxes an advance when it is received (`tax_at_receipt` true: the UAE, Decree-Law Art. 25(7) and Executive Regulation Art. 19), an output tax code is required (422 `receivables.down_payment_tax_required`); where it taxes it with the final invoice, none is named (422 `receivables.down_payment_tax_not_charged`); without a rule the code is optional. The code is an output tax code of the company on the due date with one fully recoverable component (422 `receivables.unknown_tax_code`, `receivables.tax_code_components`), with the emirate its component levies (`tax_jurisdiction`, as an invoice item's); the tax the amount includes is amount × rate / (100 + rate), rounded half away from zero, shown as `tax_amount`. The number is from the company's `customer_down_payment` number range of the due date's fiscal year. Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.down_payment.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.no_fiscal_period
+        - receivables.amount_not_positive
+        - receivables.customer_not_usable
+        - receivables.down_payment_tax_not_charged
+        - receivables.down_payment_tax_required
+        - receivables.invalid_reference
+        - receivables.tax_code_components
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_tax_code
+        - request.invalid_amount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The down payment requested.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerDownPaymentCreate"
+      responses:
+        "201":
+          description: "Created; the down payment requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-down-payments/{id}":
+    get:
+      operationId: getCustomerDownPayment
+      tags:
+        - receivables
+      summary: Get a customer down payment
+      description: "Returns one customer down payment. One of a company the caller may not act in is not found."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The customer down payment.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/customer-down-payments/{id}:receive":
+    post:
+      operationId: receiveCustomerDownPayment
+      tags:
+        - receivables
+      summary: Receive a customer down payment
+      description: "Applies a receipt as the requested down payment (V005; SAP F-29, from memory; ADR-0037 As built V005). The receipt is the journal entry a bank statement line matched as incoming posted, waiting on an incoming payments clearing account of the company's house banks (`listUnappliedReceipts`; 422 `receivables.receipt_not_open`, 409 `receivables.receipt_already_applied`), in the down payment's currency (422 `receivables.currency_mismatch`) and of its amount: one receipt pays one down payment whole (422 `receivables.receipt_amount_mismatch`). One entry, document type `DZ`, `source_context` `receivables`, offsets the receipt and clears it, and credits the customer's special G/L item A on the company's `customer_down_payment` account (an alternative customer reconciliation account, a liability; 422 `ledger.no_customer_down_payment_account` without it) net of tax, with the tax code and emirate, and the output tax the amount includes on the code's account: tax charged when the advance is received, which the tax return reports in the entry's period (the UAE's VAT 201 in Box 1 by emirate). Every line is at the receipt's booked rate, so the entry has no exchange difference, and it posts in every ledger the receipt posted in. The down payment is never an ordinary payment on account: it is shown among the customer's open items as a special G/L item and in the aging, but incoming payments and manual clearings refuse it (409 `ledger.special_gl_item`), dunning and the liquidity forecast leave it out. The posting date is the request's, else the company's today, in an open period (409 `ledger.period_not_open`) and on or after the receipt's (422 `ledger.clearing_before_item`). Requires status `requested` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged and the ledger's events. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.clearing_before_item
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_reversed
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_down_payment
+        - ledger.item_already_cleared
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.legal_entity_not_active
+        - ledger.mixed_items
+        - ledger.no_customer_down_payment_account
+        - ledger.no_fiscal_period
+        - ledger.not_a_receipt
+        - ledger.not_an_open_item
+        - ledger.not_open_item_managed
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.tax_code_components
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - receivables.currency_mismatch
+        - receivables.invalid_status
+        - receivables.receipt_already_applied
+        - receivables.receipt_amount_mismatch
+        - receivables.receipt_not_open
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The receipt the down payment is received with.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerDownPaymentReceive"
+      responses:
+        "200":
+          description: The down payment received.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-down-payments/{id}:clear":
+    post:
+      operationId: clearCustomerDownPayment
+      tags:
+        - receivables
+      summary: Clear a customer down payment against the final invoice
+      description: "Clears the received down payment, whole or in part, against a posted invoice of its company and customer in its currency (422 `receivables.not_the_customers_invoice`) (V005; SAP F-39, from memory; ADR-0037 As built V005). One entry, document type `AB`, `source_context` `receivables`, debits the open special G/L item A at its booked amounts and clears it, credits what stays open of it as a new special item (its line 2), debits back the output tax the cleared part bore, on the down payment's tax code and emirate, and credits the customer's ordinary account with the part cleared, tax included, under the invoice's payment terms: an open item that nets against the invoice when the customer pays the rest. The tax taken back is the tax left in proportion to what is left, rounded half away from zero, and all the tax left when the clearing takes the rest, so the parts add up to the down payment's tax; the invoice charges the whole supply's tax, so the tax return reports it once. Every amount is at the down payment's booked rate: the entry has no exchange difference, and it posts in every ledger the down payment posted in. `amount`, tax included, defaults to what is left of the down payment or what the invoice can still take, whichever is less (422 `receivables.clearing_exceeds_down_payment`, `receivables.clearing_exceeds_invoice`). The posting date is the request's, else the company's today, on or after the invoice's (422 `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment becomes `cleared` when nothing of it is left. Requires status `received` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.clearing_before_item
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_reversed
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_down_payment
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.mixed_items
+        - ledger.no_fiscal_period
+        - ledger.not_a_down_payment
+        - ledger.not_an_open_item
+        - ledger.not_the_customers_item
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_item
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - receivables.amount_not_positive
+        - receivables.clearing_before_invoice
+        - receivables.clearing_exceeds_down_payment
+        - receivables.clearing_exceeds_invoice
+        - receivables.currency_mismatch
+        - receivables.invalid_status
+        - receivables.not_the_customers_invoice
+        - request.invalid_amount
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The invoice to clear against, and how much.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerDownPaymentClear"
+      responses:
+        "200":
+          description: The down payment with the clearing.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-down-payments/{id}:reverseClearing":
+    post:
+      operationId: reverseCustomerDownPaymentClearing
+      tags:
+        - receivables
+      summary: Reverse the latest clearing of a customer down payment
+      description: "Reverses the down payment's latest clearing in force (409 `receivables.no_clearing` without one) (V005; ADR-0037 As built V005): the clearing's entry is reversed on its own posting date, its tax with it, and the special item it cleared is open again; the down payment is `received`. Refused while what the clearing posted was cleared since, such as its credit by the customer's payment (409 `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.clearing_already_reset
+        - ledger.clearing_lines_cleared
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.no_fiscal_period
+        - ledger.no_price_difference_account
+        - ledger.not_a_clearing_entry
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - receivables.invalid_status
+        - receivables.no_clearing
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The down payment with the clearing.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-down-payments/{id}:cancel":
+    post:
+      operationId: cancelCustomerDownPayment
+      tags:
+        - receivables
+      summary: Cancel a customer down payment request
+      description: "Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested` (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.down_payment.request
+      x-agent: false
+      x-problem-codes:
+        - receivables.invalid_status
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the request is cancelled.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The down payment cancelled.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-down-payments/{id}:reverse":
+    post:
+      operationId: reverseCustomerDownPayment
+      tags:
+        - receivables
+      summary: Reverse a customer down payment received
+      description: "Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the clearing of its receipt is reset, so the receipt waits on the house bank's incoming payments clearing account again (`listUnappliedReceipts`), and its entry is reversed in every ledger dated the entry's own posting date, its output tax with it, so that period must still be open (409 `ledger.period_not_open`). Nothing the entry posted may have been cleared since (409 `ledger.clearing_lines_cleared`). Requires status `received` (409 `receivables.invalid_status`) and no clearing against an invoice in force (409 `receivables.down_payment_cleared`: reverse them first, `:reverseClearing`); `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged and the ledger's ClearingReset. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.already_reversed
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cannot_reverse_reversal
+        - ledger.clearing_already_reset
+        - ledger.clearing_lines_cleared
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.entry_cleared
+        - ledger.entry_is_copy
+        - ledger.entry_owned_elsewhere
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.legal_entity_not_active
+        - ledger.no_fiscal_period
+        - ledger.no_price_difference_account
+        - ledger.not_a_clearing_entry
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unknown_unit
+        - receivables.down_payment_cleared
+        - receivables.invalid_status
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the receipt is undone.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The down payment reversed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDownPayment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/unapplied-receipts:
     get:
       operationId: listUnappliedReceipts
@@ -33936,7 +34504,7 @@ paths:
       tags:
         - einvoicing
       summary: Render a posted customer invoice or credit memo as a PINT AE e-invoice
-      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date), the VAT per category and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 all unset (none of the special cases is rendered). Mandatory terms the ERP does not render yet keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and amount in AED on a document not in AED (BTAE-08, BTAE-10), and the exemption reason of an E, O or AE line (IBT-120, IBT-121). Before anything is kept the document is checked against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only (`x-agent: false`)."
+      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an export (the other special cases are not rendered). A document of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09) and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it invalid too (ADR-0061 As built V029). Before anything is kept the document is checked against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only (`x-agent: false`)."
       x-permission: einvoicing.outgoing.render
       x-agent: false
       x-problem-codes:
@@ -46876,7 +47444,7 @@ components:
           description: That invoice's gross amount (`gross_amount`), the limit.
         credited:
           $ref: "#/components/schemas/Money"
-          description: "The gross amounts of the posted credit memos and subsequent credits naming that invoice; a reversed one is not counted."
+          description: "The gross amounts of the posted credit memos and subsequent credits naming that invoice; a reversed one is not counted. For a customer invoice, the customer down payments cleared against it in force count too (V005)."
         attempted:
           $ref: "#/components/schemas/Money"
           description: The gross amount (`gross_amount`) of the credit refused.
@@ -55784,12 +56352,21 @@ components:
               readOnly: true
             share_basis:
               type: string
-              description: "What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100; `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone, each receiver's `amount` (T60k). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. Immutable."
+              description: "What the receivers' shares are: `fixed_percentages`, each receiver's `percentage`, adding up to 100; `statistical_key_figure`, each receiver's value of the cycle's statistical key figure in the period run, over the receivers' total (ADR-0064 As built T60j); `fixed_amounts`, an assessment's alone, each receiver's `amount` (T60k); `actual_values`, each receiver's actual value of the period run on `basis_accounts` over the receivers' total (T60s). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1. Immutable."
               x-extensible-enum:
                 - fixed_percentages
                 - statistical_key_figure
                 - fixed_amounts
+                - actual_values
               readOnly: true
+            basis_accounts:
+              type: array
+              minItems: 1
+              maxItems: 20
+              description: "The accounts whose actual values of the period run are the receivers' shares, in the order given: all primary cost accounts or all revenue accounts; present exactly with `share_basis` `actual_values`. Immutable."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationBasisAccount"
             statistical_key_figure_id:
               type: string
               format: uuid
@@ -55816,6 +56393,21 @@ components:
               readOnly: true
               items:
                 $ref: "#/components/schemas/AllocationReceiver"
+            senders:
+              type: array
+              minItems: 1
+              maxItems: 100
+              description: "The first segment's senders, in their order: `sender_cost_center_id` first, then the further senders the cycle names (T60t)."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationSender"
+            segments:
+              type: array
+              maxItems: 19
+              description: "The segments after the first, run after it in their order, each with its own senders, receivers and share basis (T60t); absent on a cycle of one segment. Immutable."
+              readOnly: true
+              items:
+                $ref: "#/components/schemas/AllocationSegment"
       examples:
         - id: "0192a000-0000-7000-8000-000000000d01"
           version: 1
@@ -55837,6 +56429,112 @@ components:
             - cost_center_id: "0192a000-0000-7000-8000-000000000202"
               cost_center_code: CC-2100
               percentage: "40.00"
+    AllocationSender:
+      type: object
+      description: A sender of an allocation cycle's segment.
+      required:
+        - cost_center_id
+        - cost_center_code
+      properties:
+        cost_center_id:
+          type: string
+          format: uuid
+          description: "The sending cost center (`GET /v1/cost-centers/{id}`)."
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: The sending cost center's code.
+          readOnly: true
+      examples:
+        - cost_center_id: "0192a000-0000-7000-8000-000000000203"
+          cost_center_code: CC-1200
+    AllocationSegment:
+      type: object
+      description: "A segment of an allocation cycle after the first (T60t): its senders, whose costs a run charges to its receivers by its share basis."
+      required:
+        - segment
+        - share_basis
+        - senders
+        - receivers
+      properties:
+        segment:
+          type: integer
+          format: int32
+          minimum: 2
+          maximum: 20
+          description: "The segment's place in the cycle, 2 for the first after the cycle's own; a run takes the segments in this order."
+          readOnly: true
+        share_basis:
+          type: string
+          description: "What the segment's receivers' shares are, as the cycle's `share_basis`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - fixed_percentages
+            - statistical_key_figure
+            - fixed_amounts
+            - actual_values
+          readOnly: true
+        statistical_key_figure_id:
+          type: string
+          format: uuid
+          description: "The statistical key figure the segment's shares come from; present exactly with `share_basis` `statistical_key_figure`."
+          readOnly: true
+        statistical_key_figure_code:
+          type: string
+          description: "The key figure's code; present with `statistical_key_figure_id`."
+          readOnly: true
+        basis_accounts:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "The accounts whose actual values are the segment's shares; present exactly with `share_basis` `actual_values`."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationBasisAccount"
+        senders:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: The segment's senders, in their order.
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationSender"
+        receivers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's receivers, in their order, each with its percentage or amount as the basis has it."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationReceiver"
+      examples:
+        - segment: 2
+          share_basis: fixed_percentages
+          senders:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000201"
+              cost_center_code: CC-1100
+          receivers:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000202"
+              cost_center_code: CC-1300
+              percentage: "100.00"
+    AllocationBasisAccount:
+      type: object
+      description: An account whose actual values are the shares of an allocation cycle's receivers.
+      required:
+        - account_id
+        - account_number
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          description: "The account (`GET /v1/accounts/{id}`)."
+          readOnly: true
+        account_number:
+          type: string
+          description: The account's number.
+          readOnly: true
+      examples:
+        - account_id: "0192a000-0000-7000-8000-000000000301"
+          account_number: "510000"
     AllocationReceiver:
       type: object
       description: A receiver of an allocation cycle with its share.
@@ -55901,15 +56599,24 @@ components:
           description: "Required with kind `assessment`, refused with `distribution`: an active account of the legal entity whose cost element is `secondary`, on which the cycle's runs credit the sender and debit the receivers."
         share_basis:
           type: string
-          description: "What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`; `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run, the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's `amount`, charged as it is every period. Open enumeration; a basis not listed is refused (422)."
+          description: "What the receivers' shares are: `fixed_percentages` (the default), each receiver's `percentage`; `statistical_key_figure`, each receiver's value of `statistical_key_figure_id` in the period run, the receivers naming no percentage; or, on an assessment alone, `fixed_amounts`, each receiver's `amount`, charged as it is every period; or `actual_values`, each receiver's actual value of the period run on `basis_account_ids`, the receivers naming no percentage. Open enumeration; a basis not listed is refused (422)."
           x-extensible-enum:
             - fixed_percentages
             - statistical_key_figure
             - fixed_amounts
+            - actual_values
         statistical_key_figure_id:
           type: string
           format: uuid
           description: "Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of the legal entity."
+        basis_account_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "Required with `share_basis` `actual_values`, refused otherwise: the accounts of the legal entity whose actual values of the period run are the receivers' shares, each once, all primary cost accounts or all revenue accounts."
+          items:
+            type: string
+            format: uuid
         sender_cost_center_id:
           type: string
           format: uuid
@@ -55920,22 +56627,22 @@ components:
           maxItems: 100
           description: "The receivers: active cost centers of the legal entity other than the sender, each once, with percentages adding up to 100 when the shares are fixed percentages."
           items:
-            type: object
-            required:
-              - cost_center_id
-            properties:
-              cost_center_id:
-                type: string
-                format: uuid
-                description: The receiving cost center.
-              percentage:
-                type: string
-                pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
-                description: "The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with `share_basis` `fixed_percentages`, refused otherwise."
-              amount:
-                $ref: "#/components/schemas/Money"
-                description: "What a run charges the receiver, in the legal entity's local currency, above zero. Required with `share_basis` `fixed_amounts`, refused otherwise."
-            additionalProperties: false
+            $ref: "#/components/schemas/AllocationReceiverCreate"
+        additional_sender_cost_center_ids:
+          type: array
+          minItems: 1
+          maxItems: 99
+          description: "Further senders of the first segment besides `sender_cost_center_id` (T60t): active cost centers of the legal entity, each sending in one segment of the cycle once; refused on a segment by fixed amounts."
+          items:
+            type: string
+            format: uuid
+        segments:
+          type: array
+          minItems: 1
+          maxItems: 19
+          description: "Further segments, run after the first in their order (T60t), each with its own senders, receivers and share basis."
+          items:
+            $ref: "#/components/schemas/AllocationSegmentCreate"
       additionalProperties: false
       examples:
         - legal_entity_id: "0192a000-0000-7000-8000-000000000011"
@@ -55948,6 +56655,76 @@ components:
               percentage: "60"
             - cost_center_id: "0192a000-0000-7000-8000-000000000202"
               percentage: "40"
+    AllocationReceiverCreate:
+      type: object
+      description: A receiver of a new allocation cycle's segment.
+      required:
+        - cost_center_id
+      properties:
+        cost_center_id:
+          type: string
+          format: uuid
+          description: The receiving cost center.
+        percentage:
+          type: string
+          pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
+          description: "The receiver's share in percent: above 0 and at most 100, with up to two decimals. Required with `share_basis` `fixed_percentages`, refused otherwise."
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "What a run charges the receiver, in the legal entity's local currency, above zero. Required with `share_basis` `fixed_amounts`, refused otherwise."
+      additionalProperties: false
+      examples:
+        - cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          percentage: "60"
+    AllocationSegmentCreate:
+      type: object
+      description: "A further segment of a new allocation cycle (T60t): its senders, its receivers and what their shares are, checked as the cycle's own."
+      required:
+        - sender_cost_center_ids
+        - receivers
+      properties:
+        sender_cost_center_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's senders: active cost centers of the legal entity, each sending in one segment of the cycle; one alone by fixed amounts."
+          items:
+            type: string
+            format: uuid
+        share_basis:
+          type: string
+          description: "What the segment's receivers' shares are, as the cycle's `share_basis` (`fixed_percentages`, the default). Open enumeration; a basis not listed is refused (422)."
+          x-extensible-enum:
+            - fixed_percentages
+            - statistical_key_figure
+            - fixed_amounts
+            - actual_values
+        statistical_key_figure_id:
+          type: string
+          format: uuid
+          description: "Required with `share_basis` `statistical_key_figure`, refused otherwise: a statistical key figure of the legal entity."
+        basis_account_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: "Required with `share_basis` `actual_values`, refused otherwise: as the cycle's `basis_account_ids`."
+          items:
+            type: string
+            format: uuid
+        receivers:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "The segment's receivers: active cost centers of the legal entity other than its senders, each once in the segment."
+          items:
+            $ref: "#/components/schemas/AllocationReceiverCreate"
+      additionalProperties: false
+      examples:
+        - sender_cost_center_ids:
+            - "0192a000-0000-7000-8000-000000000201"
+          receivers:
+            - cost_center_id: "0192a000-0000-7000-8000-000000000202"
+              percentage: "100"
     AllocationCyclePage:
       type: object
       description: One page of allocation cycles.
@@ -56065,7 +56842,7 @@ components:
         sender_cost_center_id:
           type: string
           format: uuid
-          description: "The cycle's sender (`GET /v1/cost-centers/{id}`)."
+          description: "The cycle's own sender (`GET /v1/cost-centers/{id}`): of a cycle of several senders or segments (T60t) the first segment's first, while the run charged every sender of every segment (the cycle's `senders`)."
           readOnly: true
         sender_cost_center_code:
           type: string
@@ -56073,13 +56850,13 @@ components:
           readOnly: true
         amount:
           $ref: "#/components/schemas/Money"
-          description: "What the run charged the receivers, in the legal entity's local currency: the total of the sender's primary costs of the period, or by fixed amounts the receivers' amounts. A distribution moves it off the sender's accounts; an assessment credits it to the sender on the assessment account."
+          description: "What the run charged the receivers, in the legal entity's local currency: the total of the sender's primary costs of the period, or by fixed amounts the receivers' amounts. A distribution moves it off the sender's accounts; an assessment credits it to the sender on the assessment account. Of a cycle of several senders or segments, the sum of what each sender charged: a later sender's part includes what earlier segments of a distribution gave it, so a cost sent on is counted again; the entry's lines show each sender's part."
           readOnly: true
         account_count:
           type: integer
           format: int32
           minimum: 0
-          description: "How many of the sender's accounts the run charged the costs of; 0 for a cycle by fixed amounts, which reads no costs."
+          description: "How many of the sender's accounts the run charged the costs of, of several senders the sum over them; 0 for a cycle by fixed amounts, which reads no costs."
           readOnly: true
         journal_entry_id:
           type: string
@@ -56139,6 +56916,42 @@ components:
           journal_entry_number: "100000043"
           created_at: "2026-11-30T17:00:00Z"
           created_by: "0192a000-0000-7000-8000-000000000101"
+    AllocationBaseValue:
+      type: object
+      description: "A receiver's actual value of a period on an allocation cycle's basis accounts, which its share of a run was taken from: a cost account's debit, a revenue account's credit, counted positive."
+      required:
+        - segment
+        - cost_center_id
+        - cost_center_code
+        - value
+      properties:
+        segment:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 20
+          description: "The segment whose receiver this is: 1 for the cycle's own, 2 and on for its `segments` (T60t)."
+          readOnly: true
+        cost_center_id:
+          type: string
+          format: uuid
+          description: "The receiver (`GET /v1/cost-centers/{id}`)."
+          readOnly: true
+        cost_center_code:
+          type: string
+          description: The receiver's code.
+          readOnly: true
+        value:
+          $ref: "#/components/schemas/Money"
+          description: "The receiver's actual value, in the legal entity's local currency; zero when it has no postings on the accounts in the period."
+          readOnly: true
+      examples:
+        - segment: 1
+          cost_center_id: "0192a000-0000-7000-8000-000000000201"
+          cost_center_code: CC-1100
+          value:
+            amount: "3000.00"
+            currency: EUR
     AllocationRunResult:
       type: object
       description: "What running an allocation cycle for a period did (ADR-0064 §5): the run it posted, or that the sender had no costs in the period."
@@ -56191,6 +57004,13 @@ components:
           $ref: "#/components/schemas/AllocationRun"
           description: "The run posted. Absent when `posted` is false."
           readOnly: true
+        base_values:
+          type: array
+          maxItems: 2000
+          description: "When the run posted and a segment's shares are actual values: each of its receivers' actual value of the period on the segment's `basis_accounts`, by segment and in the segment's order, which its share was taken from (T60s). Absent otherwise."
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AllocationBaseValue"
       examples:
         - allocation_cycle_id: "0192a000-0000-7000-8000-000000000d01"
           allocation_cycle_code: SHARED-IT
@@ -71003,6 +71823,153 @@ components:
         journal_entry_number: {type: string, description: "The reversal's document number.", readOnly: true}
         created_at: {type: string, format: date-time, description: "When it was undone.", readOnly: true}
         created_by: {type: string, format: uuid, description: "Who undid it (`GET /v1/principal-names`).", readOnly: true}
+    CustomerDownPaymentCreate:
+      type: object
+      description: "A down payment requested from a customer (`createCustomerDownPayment`)."
+      required: [legal_entity_id, customer_id, amount, due_date]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company the customer pays."}
+        customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`)."}
+        amount: {$ref: "#/components/schemas/Money", description: "What the customer is to pay, tax included."}
+        tax_code: {type: string, minLength: 1, description: "The output tax code the amount includes; required or refused by the company's rule for down payments (`companies[].tax_settings.down_payments`)."}
+        tax_jurisdiction: {type: string, minLength: 1, description: "The subdivision the tax is levied in (the emirate, `AE-DU`), where the code's component levies the line's subdivision; otherwise left out."}
+        due_date: {type: string, format: date, description: "When the customer is to pay; its fiscal year numbers the down payment."}
+        reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the sales order or contract the advance is for."}
+      additionalProperties: false
+      examples:
+        - legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          amount: {amount: "10500.00", currency: AED}
+          tax_code: S5
+          tax_jurisdiction: AE-DU
+          due_date: "2026-12-10"
+          reference: SO-4711
+    CustomerDownPaymentReceive:
+      type: object
+      description: "The receipt a requested down payment is received with (`receiveCustomerDownPayment`)."
+      required: [receipt_journal_entry_id]
+      properties:
+        receipt_journal_entry_id: {type: string, format: uuid, description: "The receipt: the journal entry a bank statement line posted, waiting on an incoming payments clearing account (`listUnappliedReceipts`)."}
+        posting_date: {type: string, format: date, description: "The posting date of the entry that receives it; the company's today when left out."}
+      additionalProperties: false
+      examples:
+        - receipt_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d77"
+          posting_date: "2026-12-08"
+    CustomerDownPaymentClear:
+      type: object
+      description: "A clearing of a received down payment against the final invoice (`clearCustomerDownPayment`)."
+      required: [customer_invoice_id]
+      properties:
+        customer_invoice_id: {type: string, format: uuid, description: "The posted invoice of the down payment's customer and company, in its currency."}
+        amount: {$ref: "#/components/schemas/Money", description: "What is cleared, tax included, in the down payment's currency; what is left of the down payment, or what the invoice can still take if less, when left out."}
+        posting_date: {type: string, format: date, description: "The posting date of the clearing's entry; the company's today when left out."}
+      additionalProperties: false
+      examples:
+        - customer_invoice_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d91"
+          amount: {amount: "4200.00", currency: AED}
+          posting_date: "2026-12-20"
+    CustomerDownPaymentClearing:
+      type: object
+      description: "A clearing of a down payment against an invoice (`clearCustomerDownPayment`)."
+      required: [id, customer_invoice_id, customer_invoice_number, amount, tax_amount, journal_entry_id, journal_entry_year, journal_entry_number, posting_date, status]
+      properties:
+        id: {type: string, format: uuid, description: "The clearing."}
+        customer_invoice_id: {type: string, format: uuid, description: "The invoice cleared against."}
+        customer_invoice_number: {type: string, description: "The invoice's document number."}
+        amount: {$ref: "#/components/schemas/Money", description: "What was cleared, tax included."}
+        tax_amount: {$ref: "#/components/schemas/Money", description: "The output tax taken back with it."}
+        journal_entry_id: {type: string, format: uuid, description: "The clearing's `AB` entry."}
+        journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year."}
+        journal_entry_number: {type: string, description: "That entry's document number."}
+        posting_date: {type: string, format: date, description: "That entry's posting date."}
+        status:
+          type: string
+          x-extensible-enum: [active, reset]
+          description: "`active`: in force; `reset`: reversed (`:reverseClearing`). Open enumeration: clients accept values they do not know."
+        reversal_journal_entry_id: {type: string, format: uuid, description: "The reversal of the clearing's entry; with status `reset`."}
+        reversal_journal_entry_number: {type: string, description: "The reversal's document number."}
+    CustomerDownPayment:
+      description: "A down payment requested of or received from a customer (V005; ADR-0063 As built V005): an advance before the final invoice. Received, it is the customer's special G/L item A on the company's `customer_down_payment` account, net of the output tax charged with it."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [document_number, status, legal_entity_id, company_code, company_name, customer_id, customer_number, customer_name, amount, tax_amount, due_date]
+          properties:
+            document_number: {type: string, description: "The document number, from the company's `customer_down_payment` number range of the due date's fiscal year.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [requested, received, cleared, cancelled, reversed]
+              description: "`requested`: nothing posted yet; `received`: a receipt was applied as it (`:receive`), its special G/L item open; `cleared`: final invoices cleared it whole (`:clear`; a part cleared leaves it `received`); `cancelled`: the request was cancelled (`:cancel`); `reversed`: its receipt was undone (`:reverse`). Open enumeration: clients accept values they do not know."
+              readOnly: true
+            legal_entity_id: {type: string, format: uuid, description: "The company the customer pays.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            amount: {$ref: "#/components/schemas/Money", description: "What the customer pays, tax included."}
+            tax_code: {type: string, description: "The output tax code the amount includes; absent for none.", readOnly: true}
+            tax_jurisdiction: {type: string, description: "The subdivision the tax is levied in; absent where the code levies none.", readOnly: true}
+            tax_amount: {$ref: "#/components/schemas/Money", description: "The output tax the amount includes, amount × rate / (100 + rate) rounded half away from zero; 0 without a tax code."}
+            due_date: {type: string, format: date, description: "When the customer is to pay.", readOnly: true}
+            reference: {type: string, description: "The reference given.", readOnly: true}
+            cancel_reason: {type: string, description: "Why the request was cancelled; with status `cancelled`.", readOnly: true}
+            receipt_journal_entry_id: {type: string, format: uuid, description: "The receipt applied as the down payment; from status `received` on.", readOnly: true}
+            receipt_journal_entry_number: {type: string, description: "The receipt entry's document number.", readOnly: true}
+            journal_entry_id: {type: string, format: uuid, description: "The entry that received the down payment (`GET /v1/journal-entries/{id}`): its line 2 is the special G/L item.", readOnly: true}
+            journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+            journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+            posting_date: {type: string, format: date, description: "That entry's posting date.", readOnly: true}
+            reversal_journal_entry_id: {type: string, format: uuid, description: "The reversal of that entry; with status `reversed`.", readOnly: true}
+            reversal_journal_entry_number: {type: string, description: "The reversal's document number.", readOnly: true}
+            reversal_reason: {type: string, description: "Why the receipt was undone; with status `reversed`.", readOnly: true}
+            left_amount: {$ref: "#/components/schemas/Money", description: "What of the amount no clearing in force took, tax included."}
+            left_tax_amount: {$ref: "#/components/schemas/Money", description: "What of the tax no clearing in force took back."}
+            clearings:
+              type: array
+              items: {$ref: "#/components/schemas/CustomerDownPaymentClearing"}
+              description: "Its clearings against final invoices, in force or reset, oldest first; the latest in force is reversed first."
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d90"
+          version: 2
+          created_at: "2026-12-03T09:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-08T10:00:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          document_number: AD000001
+          status: received
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "5000"
+          company_name: Gulf Trading LLC
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Oasis Office Supplies
+          amount: {amount: "10500.00", currency: AED}
+          tax_code: S5
+          tax_jurisdiction: AE-DU
+          tax_amount: {amount: "500.00", currency: AED}
+          due_date: "2026-12-10"
+          reference: SO-4711
+          receipt_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d77"
+          receipt_journal_entry_number: BK000012
+          journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d78"
+          journal_entry_year: 2026
+          journal_entry_number: DZ000004
+          posting_date: "2026-12-08"
+          left_amount: {amount: "10500.00", currency: AED}
+          left_tax_amount: {amount: "500.00", currency: AED}
+          clearings: []
+    CustomerDownPaymentPage:
+      type: object
+      description: One page of customer down payments.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/CustomerDownPayment"}
+          description: The down payments on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     IncomingPaymentPage:
       type: object
       description: One page of incoming payments applied.
@@ -76731,7 +77698,7 @@ components:
         document_kind:
           type: string
           x-extensible-enum: [invoice, credit_note]
-          description: "invoice (a tax invoice, 380) or credit_note (a tax credit note, 381). Omitted with `document_number`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "invoice (a tax invoice, 380, or a commercial invoice, 480) or credit_note (a tax credit note, 381, or a commercial credit note, 81; ADR-0061 As built V022). Omitted with `document_number`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
         issue_date: {type: string, format: date, description: "Its issue date (IBT-002). Omitted with `document_number`."}
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "Its currency (IBT-005). Omitted with `document_number`."}
         gross_amount: {$ref: "#/components/schemas/Money"}
@@ -76811,8 +77778,8 @@ components:
       type: object
       description: "A posted customer document rendered as a PINT AE e-invoice (ADR-0061 §9, As built E2): once per customer document, valid with its XML kept or invalid with the problems of its last render."
       required: [id, customer_invoice_id, customer_invoice_number, source_document_id, source_document_number, legal_entity_id, company_code, company_name,
-        customer_id, customer_number, customer_name, kind, type_code, issue_date, currency, net_amount, tax_amount, gross_amount, reference_invoice_number,
-        specification, status, problems, sha256, size, rendered_at, transmission, version, etag]
+        customer_id, customer_number, customer_name, kind, type_code, transaction_type, issue_date, currency, net_amount, tax_amount, gross_amount,
+        reference_invoice_number, specification, status, problems, sha256, size, rendered_at, transmission, version, etag]
       properties:
         id: {type: string, format: uuid}
         customer_invoice_id: {type: string, format: uuid, description: "The customer invoice or credit memo it renders."}
@@ -76829,7 +77796,8 @@ components:
           type: string
           x-extensible-enum: [invoice, credit_note]
           description: "invoice (a tax invoice, from a customer invoice) or credit_note (a tax credit note, from a customer credit memo). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-        type_code: {type: string, description: "Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note."}
+        type_code: {type: string, description: "Its PINT AE type code (IBT-003): 380 for a tax invoice, 381 for a tax credit note; 480 for a commercial invoice and 81 for a commercial credit note, a document whose lines are all exempt or out of scope (PINT AE Billing 1.0.4, BIS §1.5.1, IBR-151-AE; ADR-0061 As built V022)."}
+        transaction_type: {type: string, pattern: "^[01]{8}$", description: "Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order: free zone, deemed supply, margin scheme, summary invoice, continuous supply, disclosed agent billing, e-commerce, exports. The ERP sets only the last, for a buyer whose address is outside the UAE (ADR-0061 As built V022)."}
         issue_date: {type: string, format: date, description: "Its issue date (IBT-002), the customer document's date."}
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "Its currency (IBT-005)."}
         net_amount: {$ref: "#/components/schemas/Money"}

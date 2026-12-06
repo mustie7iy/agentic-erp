@@ -87,6 +87,16 @@ func newDiscountEnv(t *testing.T, co fixture.Company, extend func(*config.Compan
 // registration with the FTA filing the pack's VAT 201.
 func uaeEnv(t *testing.T, extend func(*config.Company)) discountEnv {
 	t.Helper()
+	return uaeEnvWith(t, func(c *config.Company, _ *config.Config) {
+		if extend != nil {
+			extend(c)
+		}
+	})
+}
+
+// uaeEnvWith is uaeEnv whose extend changes the document too.
+func uaeEnvWith(t *testing.T, extend func(*config.Company, *config.Config)) discountEnv {
+	t.Helper()
 	lib, err := countrypack.LoadAll(packs.FS)
 	if err != nil {
 		t.Fatalf("LoadAll(packs.FS): %v", err)
@@ -110,9 +120,7 @@ func uaeEnv(t *testing.T, extend func(*config.Company)) discountEnv {
 		c.TaxRegistrations = []config.TaxRegistration{{Code: "VAT", Authority: "FTA", Number: "100000000000003", ReturnType: "VAT201",
 			Frequency: config.TaxQuarterly, FirstPeriodStart: "2026-01-01"}}
 		doc.Packs = append(doc.Packs, config.PackAdoption{Company: uaeCompany.Code, Country: "AE", Version: version, AppliedOn: "2026-01-01"})
-		if extend != nil {
-			extend(c)
-		}
+		extend(c, doc)
 	})
 }
 

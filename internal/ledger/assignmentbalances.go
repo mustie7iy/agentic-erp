@@ -366,15 +366,26 @@ func (AssignmentBalances) OrderBalance(ctx context.Context, le, order uuid.UUID)
 // is valid on the day the rule is set). A center change can end the
 // period later; the read takes no lock, and a posting to the center is
 // checked on its own date.
-func (AssignmentBalances) CostCenterValidOn(ctx context.Context, id uuid.UUID, day time.Time) (bool, error) {
+func (b AssignmentBalances) CostCenterValidOn(ctx context.Context, id uuid.UUID, day time.Time) (bool, error) {
+	valid, err := b.CostCentersValidOn(ctx, []uuid.UUID{id}, day)
+	return valid[id], err
+}
+
+// CostCentersValidOn are the cost centers among ids that have a period
+// in force on the day, as CostCenterValidOn says of one, in one read (an
+// allocation run checks every sender and receiver of up to 20 segments:
+// batch 112F, T60t). An id not in the result is not valid that day.
+func (AssignmentBalances) CostCentersValidOn(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]bool, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	var valid bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ledger.cost_center_period WHERE cost_center_id = $1 AND retired_by_change_id IS NULL
-		AND daterange(valid_from, valid_to) @> $2::date)`, id, day).Scan(&valid)
-	return valid, errs.Wrapf(err, "ledger: validity of cost center %s on %s", id, day.Format(time.DateOnly))
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT cost_center_id FROM ledger.cost_center_period WHERE cost_center_id = ANY($1) AND retired_by_change_id IS NULL
+		AND daterange(valid_from, valid_to) @> $2::date`, ids, day)
+	valid := map[uuid.UUID]bool{}
+	var id uuid.UUID
+	_, err = pgx.ForEachRow(rows, []any{&id}, func() error { valid[id] = true; return nil })
+	return valid, errs.Wrapf(err, "ledger: validity of %d cost centers on %s", len(ids), day.Format(time.DateOnly))
 }
 
 // CostAccount is an account as an allocation reads it: its number,
@@ -385,25 +396,29 @@ type CostAccount struct {
 	PrimaryCost bool
 	Secondary   bool
 	Active      bool
+	// Revenue is a revenue element's: a cycle's receivers may share by
+	// their revenue on it (T60s).
+	Revenue bool
 }
 
 // CostAccounts reads the accounts with the ids that are set up in the
 // legal entity, keyed by id (ADR-0064 §5, T60f, T60g): a run charges the
 // sender's costs on primary cost accounts alone, in account number
-// order, and an assessment cycle names a secondary cost element of its
-// company. An id that is no account of the legal entity has no entry.
+// order, an assessment cycle names a secondary cost element of its
+// company, and a cycle by actual values primary cost or revenue accounts
+// (T60s). An id that is no account of the legal entity has no entry.
 func (AssignmentBalances) CostAccounts(ctx context.Context, legalEntity uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]CostAccount, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT a.id, a.number, a.cost_element = $3, a.cost_element = $4, a.status = 'active'
+	rows, _ := tx.Query(ctx, `SELECT a.id, a.number, a.cost_element = $3, a.cost_element = $4, a.status = 'active', a.cost_element = $5
 		FROM ledger.gl_account a JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $2
-		WHERE a.id = ANY($1)`, ids, legalEntity, config.CostElementPrimaryCost, config.CostElementSecondary)
+		WHERE a.id = ANY($1)`, ids, legalEntity, config.CostElementPrimaryCost, config.CostElementSecondary, config.CostElementRevenue)
 	out := map[uuid.UUID]CostAccount{}
 	var id uuid.UUID
 	var a CostAccount
-	_, err = pgx.ForEachRow(rows, []any{&id, &a.Number, &a.PrimaryCost, &a.Secondary, &a.Active}, func() error { out[id] = a; return nil })
+	_, err = pgx.ForEachRow(rows, []any{&id, &a.Number, &a.PrimaryCost, &a.Secondary, &a.Active, &a.Revenue}, func() error { out[id] = a; return nil })
 	return out, errs.Wrapf(err, "ledger: accounts of an allocation in %s", legalEntity)
 }
 

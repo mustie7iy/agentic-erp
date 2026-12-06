@@ -447,6 +447,7 @@ channels:
       CustomerInvoiceChanged: {$ref: '#/components/messages/CustomerInvoiceChanged'}
       CustomerInvoicePosted: {$ref: '#/components/messages/CustomerInvoicePosted'}
       CustomerInvoiceReversed: {$ref: '#/components/messages/CustomerInvoiceReversed'}
+      CustomerDownPaymentChanged: {$ref: '#/components/messages/CustomerDownPaymentChanged'}
       IncomingPaymentApplied: {$ref: '#/components/messages/IncomingPaymentApplied'}
       IncomingPaymentOnAccountApplied: {$ref: '#/components/messages/IncomingPaymentOnAccountApplied'}
       IncomingPaymentReset: {$ref: '#/components/messages/IncomingPaymentReset'}
@@ -851,6 +852,7 @@ operations:
       - $ref: '#/channels/receivables/messages/CustomerInvoiceChanged'
       - $ref: '#/channels/receivables/messages/CustomerInvoicePosted'
       - $ref: '#/channels/receivables/messages/CustomerInvoiceReversed'
+      - $ref: '#/channels/receivables/messages/CustomerDownPaymentChanged'
       - $ref: '#/channels/receivables/messages/IncomingPaymentApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentOnAccountApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentReset'
@@ -4031,8 +4033,12 @@ components:
         AllocationCycleChanged (.v1) when that one is published: a cycle's
         sender, its receivers, what their shares are (`share_basis`) and,
         by fixed percentages, each receiver's percentage; by a statistical
-        key figure, the key figure; for an assessment cycle the account
-        its runs post on. Subject is the allocation cycle id.
+        key figure, the key figure; by actual values, the accounts whose
+        values share the costs (T60s); for an assessment cycle the account
+        its runs post on; for a cycle of several senders or segments
+        (T60t), its first segment's senders and its later segments, each
+        with its senders, receivers and share basis (such a cycle has no
+        .v1). Subject is the allocation cycle id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -4499,7 +4505,7 @@ components:
       examples:
         - name: valid
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f01, source: /erp/eu-1/einvoicing, type: com.example.erp.einvoicing.outgoing_einvoice_rendered.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-19T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
+          payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_id: 0192a000-0000-7000-8000-000000000f01, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000301, customer_number: '100045', kind: invoice, type_code: '380', transaction_type: '00000000', status: valid, status_before: null, problem_rules: [], sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, version: 1}
     OutgoingEInvoiceTransmissionChanged:
       name: OutgoingEInvoiceTransmissionChanged
       x-webhook: true
@@ -4750,6 +4756,32 @@ components:
         - name: changed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f06, source: /erp/eu-1/credit, type: com.example.erp.credit.credit_limit_changed.v1, subject: 0192a000-0000-7000-8000-000000000f41, time: '2026-11-12T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
           payload: {credit_limit_id: 0192a000-0000-7000-8000-000000000f41, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, limit: {amount: '7500.00', currency: CAD}, limit_before: {amount: '5000.00', currency: CAD}, valid_from: null, valid_to: '2027-12-31', next_review_on: '2027-10-01', credit_limit_change_id: null, version: 3}
+    CustomerDownPaymentChanged:
+      name: CustomerDownPaymentChanged
+      x-webhook: true
+      title: Customer down payment changed
+      summary: A down payment was requested of a customer, received, cancelled, reversed, or cleared against the final invoice.
+      description: |
+        Emitted with every change to a customer down payment (V005; ADR-0063
+        As built V005): requested (`change` request), received as the
+        customer's special G/L item with its output tax (receive), cancelled
+        (cancel), its receipt undone (reverse), cleared in whole or in part
+        against the final invoice (clear) or a clearing reversed
+        (reverse_clearing), with that clearing and what is left. It names
+        the company by id and code and the customer by id and number,
+        never by name. `GET /v1/customer-down-payments/{id}` returns the
+        document as it is now. Subject is the down payment id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.customer_down_payment_changed.v1}
+      payload: {$ref: '#/components/schemas/CustomerDownPaymentChangedV1'}
+      examples:
+        - name: received
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f61, source: /erp/eu-1/receivables, type: com.example.erp.receivables.customer_down_payment_changed.v1, subject: 0192a000-0000-7000-8000-000000000f61, time: '2026-12-08T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {customer_down_payment_id: 0192a000-0000-7000-8000-000000000f61, document_number: AD000001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, change: receive, previous_status: requested, status: received, amount: {amount: '10500.00', currency: AED}, tax_code: S5, tax_jurisdiction: AE-DU, tax_amount: {amount: '500.00', currency: AED}, due_date: '2026-12-10', journal_entry_id: 0192a000-0000-7000-8000-000000000f62, journal_entry_year: 2026, reversal_journal_entry_id: null, left_amount: {amount: '10500.00', currency: AED}, left_tax_amount: {amount: '500.00', currency: AED}, clearing: null}
     IncomingPaymentApplied:
       name: IncomingPaymentApplied
       x-webhook: true
@@ -6407,7 +6439,8 @@ components:
         customer_id: {$ref: '#/components/schemas/Uuid', description: The customer it is issued to.}
         customer_number: {type: string, description: "The customer's number."}
         kind: {type: string, description: "Open enum: invoice, credit_note."}
-        type_code: {type: string, description: "Its PINT AE type code: 380 or 381."}
+        type_code: {type: string, description: "Its PINT AE type code: 380 or 381 for a tax invoice or credit note, 480 or 81 for a commercial one, of exempt and out-of-scope lines only (ADR-0061 As built V022). Other codes may be added: consumers accept and preserve values not listed."}
+        transaction_type: {type: string, pattern: "^[01]{8}$", description: "Its transaction type flags (BTAE-02), eight 0 or 1 in PINT AE's order, the last the exports flag, as `getOutgoingEInvoice` gives them (ADR-0061 As built V022). Added within v1, so not required (ADR-0041); every event carries it."}
         status: {type: string, description: "Its status after the render. Open enum: valid, invalid."}
         status_before: {type: [string, 'null'], description: "Its status before; null when first rendered."}
         problem_rules:
@@ -6625,6 +6658,43 @@ components:
         next_review_on: {type: [string, 'null'], format: date, description: "The day the limit's next review is planned for after the change; null: none."}
         credit_limit_change_id: {oneOf: [{$ref: '#/components/schemas/Uuid'}, {type: 'null'}], description: 'The credit limit change whose approval applied it (`credit.credit_limit_change.id`, T77d); null for a change that applied at once. Always present from T77d on; absent in events published before.'}
         version: {type: integer, description: "The limit's version after the change."}
+    CustomerDownPaymentChangedV1:
+      type: object
+      required: [customer_down_payment_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, change, status, amount, tax_amount, left_amount, left_tax_amount, due_date, clearing]
+      properties:
+        customer_down_payment_id: {$ref: '#/components/schemas/Uuid', description: '`receivables.down_payment.id`.'}
+        document_number: {type: string, description: "The document number."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company the customer pays.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        change: {type: string, description: "What changed: `request`, `receive`, `cancel`, `reverse`, `clear` (a clearing against the final invoice) or `reverse_clearing`; consumers accept values they do not know."}
+        previous_status: {type: [string, 'null'], description: "The status before the change; null for a request."}
+        status: {type: string, description: "The status after the change: `requested`, `received`, `cleared`, `cancelled` or `reversed`; consumers accept values they do not know."}
+        amount: {$ref: '#/components/schemas/Money', description: "What the customer pays, tax included."}
+        tax_code: {type: [string, 'null'], description: 'The output tax code the amount includes.'}
+        tax_jurisdiction: {type: [string, 'null'], description: 'The subdivision the tax is levied in.'}
+        tax_amount: {$ref: '#/components/schemas/Money', description: "The output tax the amount includes."}
+        due_date: {$ref: '#/components/schemas/Date', description: When the customer is to pay.}
+        journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: '`ledger.journal_entry.id` of the entry that received the down payment.'}
+        journal_entry_year: {type: [integer, 'null'], description: "That entry's fiscal year."}
+        reversal_journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: '`ledger.journal_entry.id` of its reversal.'}
+        left_amount: {$ref: '#/components/schemas/Money', description: "What of the amount no clearing in force took, tax included."}
+        left_tax_amount: {$ref: '#/components/schemas/Money', description: "What of the tax no clearing in force took back."}
+        clearing:
+          type: [object, 'null']
+          description: "With `change` `clear`, the clearing made; with `reverse_clearing`, the clearing reversed; null otherwise."
+          required: [id, customer_invoice_id, customer_invoice_number, amount, tax_amount, journal_entry_id, journal_entry_year, status, reversal_journal_entry_id]
+          properties:
+            id: {$ref: '#/components/schemas/Uuid', description: 'The clearing.'}
+            customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The invoice cleared against: `receivables.customer_invoice.id`.'}
+            customer_invoice_number: {type: string, description: "The invoice's document number."}
+            amount: {$ref: '#/components/schemas/Money', description: "What was cleared, tax included."}
+            tax_amount: {$ref: '#/components/schemas/Money', description: "The output tax taken back with it."}
+            journal_entry_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.journal_entry.id` of the clearing''s AB entry.'}
+            journal_entry_year: {type: integer, description: "That entry's fiscal year."}
+            status: {type: string, description: "`active` or `reset`; consumers accept values they do not know."}
+            reversal_journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: '`ledger.journal_entry.id` of the reversal of its entry, with `reset`.'}
     IncomingPaymentAppliedV1:
       type: object
       required: [incoming_payment_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, posting_date, amount, receipt_journal_entry_id, journal_entry_id, journal_entry_year, journal_entry_number, item_count]
@@ -8132,10 +8202,10 @@ components:
         fiscal_year: {type: integer, description: The fiscal year of the period run.}
         fiscal_period: {type: integer, description: 'The period run, and the entry''s.'}
         posting_date: {type: string, format: date, description: 'The entry''s posting date: the period''s last day.'}
-        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
+        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The cycle''s own sender, `ledger.cost_center.id`: of a cycle of several senders or segments (T60t) the first segment''s first, while the run charged every sender of every segment.'}
         sender_cost_center_code: {type: string}
-        amount: {$ref: '#/components/schemas/Money', description: 'What the run charged the receivers, in the legal entity''s local currency: the total of the sender''s primary costs of the period.'}
-        account_count: {type: integer, description: 'How many of the sender''s accounts the run charged the costs of; 0 by fixed amounts, which read no costs.'}
+        amount: {$ref: '#/components/schemas/Money', description: 'What the run charged the receivers, in the legal entity''s local currency: the total of the sender''s primary costs of the period. Of a cycle of several senders or segments (T60t) the sum of what each sender charged, a later sender''s including what earlier segments of a distribution gave it, so a cost sent on is counted again; the entry''s lines show each sender''s part.'}
+        account_count: {type: integer, description: 'How many of the sender''s accounts the run charged the costs of, of several senders the sum over them; 0 by fixed amounts, which read no costs.'}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The run''s entry in the leading ledger, `ledger.journal_entry.id`.'}
         journal_entry_number: {type: string, description: The entry's document number.}
     AllocationCycleChangedV2:
@@ -8147,9 +8217,18 @@ components:
         code: {type: string, description: The cycle's code, unique in its legal entity.}
         name: {type: string}
         kind: {type: string, description: 'Open enum: distribution, assessment.'}
-        share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts. What the receivers'' shares are.'}
+        share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts, actual_values. What the receivers'' shares are.'}
         statistical_key_figure_id: {$ref: '#/components/schemas/Uuid', description: 'The statistical key figure the shares come from, `controlling.statistical_key_figure.id`; present exactly with share_basis statistical_key_figure.'}
         statistical_key_figure_code: {type: string, description: 'The key figure''s code; present with `statistical_key_figure_id`.'}
+        basis_accounts:
+          type: array
+          description: 'The accounts whose actual values of the period run are the receivers'' shares (T60s); present exactly with share_basis actual_values.'
+          items:
+            type: object
+            required: [account_id, account_number]
+            properties:
+              account_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.gl_account.id`.'}
+              account_number: {type: string}
         sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
         sender_cost_center_code: {type: string}
         assessment_account_id: {$ref: '#/components/schemas/Uuid', description: 'The account an assessment''s runs post on, `ledger.gl_account.id`; present exactly on a cycle of kind assessment.'}
@@ -8165,7 +8244,51 @@ components:
               cost_center_code: {type: string}
               percentage: {type: string, description: 'The receiver''s share in percent, with two decimals; present exactly by fixed percentages.'}
               amount: {$ref: '#/components/schemas/Money', description: 'What a run charges the receiver, in the legal entity''s local currency; present exactly by fixed amounts.'}
+        senders:
+          type: array
+          description: 'The first segment''s senders, the sender first (T60t); present exactly on a cycle of several senders or segments.'
+          items: {$ref: '#/components/schemas/AllocationSenderV2'}
+        segments:
+          type: array
+          description: 'The segments after the first, in the order a run takes them (T60t); present exactly on a cycle of several senders or segments.'
+          items:
+            type: object
+            required: [segment, share_basis, senders, receivers]
+            properties:
+              segment: {type: integer, description: 'The segment''s place in the cycle, 2 on.'}
+              share_basis: {type: string, description: 'Open enum: fixed_percentages, statistical_key_figure, fixed_amounts, actual_values. What the segment''s receivers'' shares are.'}
+              statistical_key_figure_id: {$ref: '#/components/schemas/Uuid', description: 'Present exactly with share_basis statistical_key_figure.'}
+              statistical_key_figure_code: {type: string}
+              basis_accounts:
+                type: array
+                description: Present exactly with share_basis actual_values.
+                items:
+                  type: object
+                  required: [account_id, account_number]
+                  properties:
+                    account_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.gl_account.id`.'}
+                    account_number: {type: string}
+              senders:
+                type: array
+                items: {$ref: '#/components/schemas/AllocationSenderV2'}
+              receivers:
+                type: array
+                description: The segment's receivers, in its order, each with its percentage or amount as its basis has it.
+                items:
+                  type: object
+                  required: [cost_center_id, cost_center_code]
+                  properties:
+                    cost_center_id: {$ref: '#/components/schemas/Uuid', description: '`ledger.cost_center.id`.'}
+                    cost_center_code: {type: string}
+                    percentage: {type: string}
+                    amount: {$ref: '#/components/schemas/Money'}
         change: {type: string, description: 'Open enum: created.'}
+    AllocationSenderV2:
+      type: object
+      required: [cost_center_id, cost_center_code]
+      properties:
+        cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'A sender, `ledger.cost_center.id`.'}
+        cost_center_code: {type: string}
     AllocationRunReversedV1:
       type: object
       required: [allocation_run_id, allocation_cycle_id, legal_entity_id, code, name, kind, fiscal_year, fiscal_period, posting_date, sender_cost_center_id, sender_cost_center_code, amount, journal_entry_id, reversal_journal_entry_id, reversal_journal_entry_number]
@@ -8179,9 +8302,9 @@ components:
         fiscal_year: {type: integer, description: The fiscal year of the period run.}
         fiscal_period: {type: integer, description: 'The period run, and the reversal''s.'}
         posting_date: {type: string, format: date, description: 'The run''s posting date, and the reversal''s.'}
-        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The sender, `ledger.cost_center.id`.'}
+        sender_cost_center_id: {$ref: '#/components/schemas/Uuid', description: 'The cycle''s own sender, `ledger.cost_center.id`: of a cycle of several senders or segments (T60t) the first segment''s first, while the run charged every sender of every segment.'}
         sender_cost_center_code: {type: string}
-        amount: {$ref: '#/components/schemas/Money', description: 'What the run had charged the receivers and the reversal gives back, in the legal entity''s local currency.'}
+        amount: {$ref: '#/components/schemas/Money', description: 'What the run had charged the receivers and the reversal gives back, in the legal entity''s local currency; of several senders the sum of what each charged (as AllocationRunPosted).'}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The run''s entry, `ledger.journal_entry.id`.'}
         reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The reversal''s entry in the leading ledger, `ledger.journal_entry.id`.'}
         reversal_journal_entry_number: {type: string, description: The reversal entry's document number.}

@@ -865,8 +865,8 @@ func lineAccounts(ctx context.Context, tx pgx.Tx, le uuid.UUID, lines []Line) (m
 		ids[i] = l.AccountID
 	}
 	rows, _ := tx.Query(ctx, `SELECT a.id, a.reconciliation_kind, a.status, a.cost_element, ca.account_id IS NOT NULL, coalesce(ca.is_posting_blocked, false),
-			EXISTS (SELECT FROM ledger.account_determination d WHERE d.tenant_id = a.tenant_id AND d.legal_entity_id = $2 AND d.key = 'down_payment'
-				AND d.account_id = a.id)
+			EXISTS (SELECT FROM ledger.account_determination d WHERE d.tenant_id = a.tenant_id AND d.legal_entity_id = $2
+				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id)
 		FROM ledger.gl_account a LEFT JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $2
 		WHERE a.id = ANY($1)`, ids, le)
 	accounts := map[uuid.UUID]account{}

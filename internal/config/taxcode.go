@@ -27,10 +27,18 @@ type TaxCode struct {
 	Kind string `yaml:"kind,omitempty" json:"kind,omitempty"`
 	// Category is the UN/CEFACT 5305 tax category an e-invoice carries
 	// (S, Z, E, AE, O, ...; T65), none when empty.
-	Category    string         `yaml:"category,omitempty" json:"category,omitempty"`
-	RatePercent string         `yaml:"rate_percent,omitempty" json:"rate_percent,omitempty"`
-	Account     string         `yaml:"account,omitempty" json:"account,omitempty"`
-	Components  []TaxComponent `yaml:"components,omitempty" json:"components,omitempty"`
+	Category string `yaml:"category,omitempty" json:"category,omitempty"`
+	// ExemptionReason is the exemption reason code an e-invoice's exempt
+	// line carries (IBT-186; PINT AE's AE-Exempt list, DL8.46.1-4 for the
+	// clauses of Art. 46 of Federal Decree-Law No. 8 of 2017; ADR-0061 As
+	// built V029): an output code of category E names the one exemption it
+	// is for, as SAP's eDocument settings map a tax code to its exemption
+	// reason. Empty: none, which keeps the code's lines off a valid
+	// e-invoice.
+	ExemptionReason string         `yaml:"exemption_reason,omitempty" json:"exemption_reason,omitempty"`
+	RatePercent     string         `yaml:"rate_percent,omitempty" json:"rate_percent,omitempty"`
+	Account         string         `yaml:"account,omitempty" json:"account,omitempty"`
+	Components      []TaxComponent `yaml:"components,omitempty" json:"components,omitempty"`
 }
 
 // TaxComponent is one tax a code levies (SAP's condition type): GST and BC
@@ -101,6 +109,7 @@ const (
 var (
 	taxCodeRe      = regexp.MustCompile(`^[A-Z0-9]{1,4}$`)
 	componentRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,19}$`)
+	exemptionRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,19}$`)
 	jurisdictionRe = regexp.MustCompile(`^[A-Z]{2}(-[A-Z0-9]{1,3})?$`)
 	taxKinds       = []string{TaxStandard, TaxZero, TaxExempt, TaxOutOfScope, TaxReverseCharge, TaxImport, TaxAdjustment}
 	// The UN/CEFACT 5305 categories EN 16931 and PINT use.
@@ -212,6 +221,9 @@ func (v *validator) taxCode(tp string, t TaxCode, account func(string) string) {
 	}
 	if t.Category != "" && !slices.Contains(taxCategories, t.Category) {
 		v.err(tp+".category", "a UN/CEFACT 5305 tax category: %s", strings.Join(taxCategories, ", "))
+	}
+	if t.ExemptionReason != "" && (t.Category != "E" || t.DirectionOrInput() != TaxOutput || !exemptionRe.MatchString(t.ExemptionReason)) {
+		v.err(tp+".exemption_reason", "an output code of category E names its exemption reason code: 1-20 letters, digits, points or hyphens")
 	}
 	if len(t.Components) == 0 {
 		v.singleRate(tp, t, account)

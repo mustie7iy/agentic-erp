@@ -3,6 +3,7 @@ package config
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -24,6 +25,26 @@ type TaxSettings struct {
 	// its input tax to be recovered, by the document's total in the
 	// company's currency: warnings on the invoice, not refusals (§6).
 	DocumentaryRequirements []DocumentaryRequirement `yaml:"documentary_requirements,omitempty" json:"documentary_requirements,omitempty"`
+	// DownPayments is whether a customer's down payment bears its output
+	// tax when it is received (ADR-0063 As built V005), as the country's
+	// law says; nil: the person receiving it decides, by naming an output
+	// tax code or not.
+	DownPayments *DownPaymentTax `yaml:"down_payments,omitempty" json:"down_payments,omitempty"`
+}
+
+// DownPaymentTax is the country's rule for the output tax of a down
+// payment received from a customer (ADR-0063 As built V005).
+type DownPaymentTax struct {
+	// TaxAtReceipt: a down payment received is consideration paid, which
+	// bears its output tax when it is received (UAE Decree-Law Art. 25(7)
+	// and Executive Regulation Art. 19), so every down payment names an
+	// output tax code (a zero-rated or exempt supply names its own);
+	// false: none bears tax until the final invoice, and none names one.
+	TaxAtReceipt bool `yaml:"tax_at_receipt" json:"tax_at_receipt"`
+	// Source is the law the rule rests on.
+	Source string `yaml:"source" json:"source"`
+	// PendingSignOff marks a rule the tax specialist has not confirmed yet.
+	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
 }
 
 // DocumentaryRequirement is one tier of documentary requirements: a
@@ -71,7 +92,7 @@ func (s TaxSettings) RateTypeOrAverage() string {
 
 // IsZero reports whether the settings are all defaults.
 func (s TaxSettings) IsZero() bool {
-	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0
+	return s.RateType == "" && s.Rounding == "" && len(s.DocumentaryRequirements) == 0 && s.DownPayments == nil
 }
 
 // Threshold is the tier's amount and whether a total equal to it is in the
@@ -94,6 +115,9 @@ func CheckTaxSettings(path string, s TaxSettings, decimals int) []Finding {
 }
 
 func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
+	if s.DownPayments != nil && strings.TrimSpace(s.DownPayments.Source) == "" {
+		v.err(path+".down_payments.source", "the law the down payments' tax rests on is required")
+	}
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)
 	}

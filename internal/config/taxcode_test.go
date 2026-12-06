@@ -51,10 +51,17 @@ func TestTaxCodesValid(t *testing.T) {
 		TaxCode{Code: "S5L", Description: "UAE standard, in the emirates listed", Direction: TaxOutput, Components: []TaxComponent{
 			{Key: "vat", Jurisdiction: "AE", JurisdictionOnLine: true, Subdivisions: []string{"AE-AZ", "AE-DU"}, AccountKey: KeyOutput, Account: "211000",
 				Rates: []TaxRate{{RatePercent: "5", ValidFrom: "2026-01-01"}}}}},
-		TaxCode{Code: "Z0", Description: "Zero-rated", Kind: TaxZero, Category: "Z", RatePercent: "0", Account: "140000"})
+		TaxCode{Code: "Z0", Description: "Zero-rated", Kind: TaxZero, Category: "Z", RatePercent: "0", Account: "140000"},
+		exemptCode())
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("valid codes: got %v, want no errors", fs)
 	}
+}
+
+// exemptCode is an exempt output code naming its exemption reason (IBT-186).
+func exemptCode() TaxCode {
+	return TaxCode{Code: "E1", Description: "Exempt, bare land", Direction: TaxOutput, Kind: TaxExempt, Category: "E", ExemptionReason: "DL8.46.3",
+		Components: []TaxComponent{{Key: "vat", AccountKey: KeyOutput, Account: "211000", Rates: []TaxRate{{RatePercent: "0", ValidFrom: "2026-01-01"}}}}}
 }
 
 func TestTaxCodeFindings(t *testing.T) {
@@ -117,6 +124,9 @@ func TestTaxCodeFindings(t *testing.T) {
 		{"a country as a subdivision", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE"} }), s5 + ".components[vat].subdivisions"},
 		{"a malformed subdivision", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE-dubai"} }), s5 + ".components[vat].subdivisions"},
 		{"a subdivision twice", onLine(func(c *TaxComponent) { c.Subdivisions = []string{"AE-DU", "AE-DU"} }), s5 + ".components[vat].subdivisions"},
+		{"exemption reason on an input code", withCode(exemptCode(), func(t *TaxCode) { t.Direction = TaxInput }), "companies[1000].tax_codes[E1].exemption_reason"},
+		{"exemption reason on a code not exempt", withCode(exemptCode(), func(t *TaxCode) { t.Category = "O" }), "companies[1000].tax_codes[E1].exemption_reason"},
+		{"exemption reason malformed", withCode(exemptCode(), func(t *TaxCode) { t.ExemptionReason = "Art. 46 (3)" }), "companies[1000].tax_codes[E1].exemption_reason"},
 		{"reverse charge without a pair", rc(func(t *TaxCode) {
 			t.Components[0].AccountKey, t.Components[1].AccountKey = KeyInput, KeyInput
 		}), "companies[1000].tax_codes[RC].components"},
@@ -186,6 +196,28 @@ func TestTaxCodeParts(t *testing.T) {
 		if got := c.component.Recoverable(); got != c.want {
 			t.Errorf("recoverable of %s: got %s, want %s", c.component.Key, got, c.want)
 		}
+	}
+}
+
+// TestExemptionReasonTier (batch 112F's integration, V029 × the diff
+// tiers): an exempt code's exemption reason added, changed or removed is
+// posting-relevant, as its category is: both decide what the statutory
+// e-invoice of every later document says (IBT-186), so a change needs the
+// approval a posting setting does, unlike a description.
+func TestExemptionReasonTier(t *testing.T) {
+	for name, reasons := range map[string][2]string{"added": {"", "DL8.46.3"}, "changed": {"DL8.46.3", "DL8.46.4"}, "removed": {"DL8.46.3", ""}} {
+		t.Run(name, func(t *testing.T) {
+			base, changed := fixture(t), fixture(t)
+			withCode(exemptCode(), func(c *TaxCode) { c.ExemptionReason = reasons[0] })(base)
+			withCode(exemptCode(), func(c *TaxCode) { c.ExemptionReason = reasons[1] })(changed)
+			changes, err := Diff(base, changed)
+			if err != nil {
+				t.Fatalf("diff: %v", err)
+			}
+			if len(changes) != 1 || changes[0].Path != "companies[1000].tax_codes[E1].exemption_reason" || changes[0].Tier != TierPostingRelated {
+				t.Errorf("changes: got %v, want companies[1000].tax_codes[E1].exemption_reason posting-related", changes)
+			}
+		})
 	}
 }
 

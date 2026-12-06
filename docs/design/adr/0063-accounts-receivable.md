@@ -1747,6 +1747,81 @@ residuals' write-offs and the dispute write-offs post to as well. Built:
   are on 6800, which UAE pack 2026.10 brought in step 41, and 6850 keeps
   the payment differences.
 
+### As built V005: customer down payments (po:2026-12-02)
+
+`receivables` requests, receives, clears and reverses a customer's down
+payment (ADR-0037 As built V005 for the postings and the tax rules):
+
+- **Request** (`createCustomerDownPayment`, `:cancel`; permission
+  `receivables.down_payment.request`, like the supplier side's): the
+  company, customer, gross amount, the output tax code and emirate the
+  company's rule asks for (`config.TaxSettings.DownPayments`, from the
+  country pack: required when taxed at receipt, 422
+  `receivables.down_payment_tax_required`; refused when not, 422
+  `receivables.down_payment_tax_not_charged`; the person's choice without
+  a rule), the due date and a reference. Numbered from the company's
+  `customer_down_payment` range (AD).
+- **Receipt** (`:receive`, `receivables.payment.apply`): a receipt open on
+  a house bank's incoming account (`listUnappliedReceipts`), in the down
+  payment's currency and of its amount (one receipt pays one down payment
+  whole, decided by default).
+- **Clearing** (`:clear`, `receivables.payment.apply`; migration 000564)
+  against a posted invoice of its company, customer and currency, whole or
+  in part; the amount defaults to what is left of the down payment or of
+  what the invoice can still take, whichever is less; not before the
+  invoice's posting date (422 `receivables.clearing_before_invoice`, so a
+  return never shows the tax taken back before the invoice charges it).
+  The credit carries the invoice's terms and nets against it when the
+  customer pays.
+- **Reversals**: `:reverseClearing` resets the latest clearing in force;
+  `:reverse` undoes the receipt, final, while no clearing is in force.
+- Each change is audited and publishes `CustomerDownPaymentChanged`
+  (`change`: request, receive, cancel, reverse, clear, reverse_clearing).
+- Open items show the advance as a special G/L item A; the clearing's
+  credit is an ordinary item.
+- Tests: `TestUAEDownPayment`, `TestUAEDownPaymentClearing` (the VAT 201
+  reports the supply's 1,000.00 once), `TestDownPaymentRequests`,
+  `TestDownPaymentTaxRule`, `TestDownPaymentClearingRefusals`, the
+  database failure tests; ledger's `TestReceiveDownPayment`,
+  `TestClearCustomerDownPayment` (partial, last exact, USD at the booked
+  rate); db's `TestCustomerDownPayments`, `TestCustomerDownPaymentClearings`.
+  Walkthrough step 156.
+- **Gaps recorded** (not built): the e-invoice of the final invoice
+  renders no prepaid amount (PINT AE IBT-113); no tax invoice is issued
+  for the advance.
+- **Credit memo limit**: the clearings in force against an invoice count
+  with its posted credit memos (`invoiceTaken`), both ways: a memo is
+  refused (422 `receivables.credit_exceeds_invoice`, `credited` including
+  the clearings) when they would exceed the gross, and so is a clearing
+  (422 `receivables.clearing_exceeds_invoice`); `:reverseClearing` frees
+  the amount. Each gives back tax the invoice charged.
+- **Credit exposure and aging, decided by default**: both read the
+  customer's open items with special items (`ledger.OpenItems.Receivable`),
+  so an advance received lowers the customer's credit exposure and shows
+  as a credit in the aging until it is cleared: money the company holds
+  against the customer's orders (SAP lets a special G/L indicator count
+  towards the credit limit; here every advance does). Dunning proposes
+  only debit items, so it never duns an advance; it does not net the
+  clearing's credit against the invoice either, as it does not net a
+  credit memo (pre-existing, `internal/collections/propose.go`).
+- **Batch 112F's integration checks**: `TestDownPaymentInExposureAndDunning`
+  (the exposure counts the advance as the special item is booked, net of
+  the VAT the receipt charged, 10,000.00 of 10,500.00 received, until a
+  clearing makes it the ordinary credit of the part cleared with its tax;
+  a dunning run duns the invoice and not the advance) and
+  `TestDownPaymentOfZeroRatedAndExemptSupplies` (an advance on Z0 or E0
+  charges no VAT and its clearing takes back its base alone, so the VAT
+  201 counts the supply once, and the invoice's tax, which its e-invoice
+  renders, is unchanged by the clearing). The account must be a
+  liability, which carries no cost element (`TestCustomerDownPaymentAccount`,
+  "a cost base"), so no allocation charges or shares by it. With the
+  customer account statement (T75p, merged from batch 107F):
+  `TestDownPaymentOnTheAccountStatement` (the advance a line with special
+  indicator `A`, open until the clearing; the clearing's `AB` entry closes
+  it with its own special line and leaves the ordinary credit open; the
+  closing balance is the exposure's at each step, -10,000.00 then
+  10,500.00, and the statement adds up).
+
 ### T75p The customer account statement (migration 000554)
 An item of "later: customer open item variants" (plan-breadth-week1.md
 §T75b, Later; the depth phase, lane brief of 2 December 2026): an AR

@@ -1157,6 +1157,13 @@
        },
        {
         "s": "D",
+        "t": "An AR accountant requests a customer's down payment, receives it from a bank receipt as the customer's special G/L item A with its output tax (the UAE: VAT when received), and clears it against the final invoice whole or in part, the tax taken back so the return reports it once; each step reversed",
+        "r": "V005 · db/migrations/000562-000564 · POST /v1/customer-down-payments, GET /v1/customer-down-payments, GET /v1/customer-down-payments/{id}, :receive, :cancel, :reverse, :clear, :reverseClearing · CustomerDownPaymentChanged · ledger.Postings.ReceiveDownPayment, ClearCustomerDownPayment · UAE pack 2026.11 (unsigned, packs/ae/TAX-PENDING-V005.md) · walkthrough step 156 · ADR-0037, ADR-0063 and ADR-0048 As built V005",
+        "src": "po:2026-12-02 · adr:ADR-0037",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
         "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
         "src": "split:T75b · adr:ADR-0063",
@@ -1164,7 +1171,7 @@
        },
        {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -3111,8 +3118,22 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "V029 UAE e-invoice lines that are exempt, out of scope or reverse-charged: exempt (E) and out-of-scope (O) lines and their subtotals without a rate, an exempt line with its exemption reason code (IBT-186, DL8.46.1-4 of the AE-Exempt list, IBR-167-AE) from its tax code's configured exemption_reason, every subtotal but S at zero VAT, one subtotal per category; refused before sending with their own rules: an exempt line without its reason (einvoicing.pint_ae.exemption_reason), a 380/381 of E and O lines only (einvoicing.pint_ae.type_categories, IBR-151-AE), a reverse-charge line, whose BTAE-09 and IBT-157 the ERP does not hold (einvoicing.pint_ae.reverse_charge; the UAE pack has no output reverse-charge code); received E and O lines read without a rate; zero-rated unchanged; walkthrough step_einvoice_send (einvoice_categories)",
+          "r": "config.TaxCode.ExemptionReason · einvoicing.ExemptionReasons · einvoicing.Check (exemption_reason, type_categories, vat_breakdown) · einvoicing.unrendered (reverse_charge) · app.exemptionReasons · TestCategories · TestRenderExemptAndOutOfScope · walkthrough step_einvoice_send · ADR-0061 As built V029 · OpenPeppol PINT AE Billing 1.0.4 · Federal Decree-Law No. 8 of 2017 Art. 46, 48, 65",
+          "src": "po:2026-12-02 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "V022 UAE e-invoices for exports and out-of-scope supplies: a customer document to a buyer whose address is outside the UAE is an export: BTAE-02's exports flag (00000001), the buyer's electronic address 0235:9900000099 (a buyer not on Peppol, BIS §1.5.3, IBR-149-AE), no buyer TRN (IBR-135-AE), its address line 1, city and subdivision (IBR-144-AE), and the goods delivered to the buyer's address (IBG-13, IBR-152-AE; einvoicing.pint_ae.delivery); one of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE, IBR-122-AE, IBR-157-AE), which stays invalid naming the buyer's legal registration the ERP does not hold (IBT-047, IBR-136-AE); the e-invoice records its transaction type (migrations 000570, 000571); received 480 and 81 and the deliver-to address read; walkthrough step_einvoice_send (einvoice_export)",
+          "r": "einvoicing.buildDocument (addressed) · einvoicing.Check (type_code, transaction_type, buyer, delivery, type_categories) · einvoicing.unrendered (IBT-047) · OutgoingEInvoice.transaction_type · einvoicing.outgoing_einvoice.transaction_type · TestExport · TestCommercial · TestRenderExport · TestRenderCommercial · walkthrough step_einvoice_send · ADR-0061 As built V022 · OpenPeppol PINT AE Billing 1.0.4 · Federal Decree-Law No. 8 of 2017 Art. 45, 65",
+          "src": "po:2026-12-02 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
-          "t": "Later: self-billing (389, 261), out-of-scope and export types (480, 81), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: E/O/AE lines (IBT-120/121) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2; non-AED documents' BTAE-08/10 built in batch 88)",
+          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022)",
           "r": "coordinator plan einvoicing-evatra Later",
           "src": "po:2026-11-19",
           "c": []
@@ -4230,9 +4251,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller runs a cycle whose receivers' shares are their actual costs or revenue of the period on accounts the cycle names; a receiver's negative value or values adding up to nothing refuse the run",
+        "r": "T60s · docs/design/plan-depth-3.md §T60s · migrations 000565-000566 · internal/controlling/allocation.go, allocationrun.go · ledger.CostAccount.Revenue · AllocationRunResult.base_values · ADR-0064 As built T60s · scripts/walkthrough.sh step_distribution (actual_value_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller runs a cycle with several senders and segments in one entry, each segment with its own senders, receivers and share basis, a sender of an earlier segment receiving in a later one",
+        "r": "T60t · docs/design/plan-depth-3.md §T60t · migrations 000567-000569 · internal/controlling/allocationsegment.go, allocation.go, allocationrun.go · AllocationCycleCreate.segments, additional_sender_cost_center_ids · ADR-0064 As built T60t · scripts/walkthrough.sh step_distribution (segment_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: allocation cycle variants: shares from actual or plan values, fixed portions, fixed key figure values carried forward, several senders and segments, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later",
+        "t": "later: allocation cycle variants: shares from plan values, fixed portions, fixed key figure values carried forward, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later, §T60s, §T60t",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }

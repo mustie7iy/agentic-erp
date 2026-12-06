@@ -354,6 +354,24 @@ func checkGRIRUnposted(ctx context.Context, tx pgx.Tx, p string, le uuid.UUID, c
 	return nil
 }
 
+// checkFixedKeys reports a change of an activated account determination
+// key that is fixed once activated: the GR/IR account (its open positions
+// are lines on it, and orders released since are valued through it, T33)
+// and the down payment accounts, supplier and customer (their down
+// payments are lines on them, and their reversals and clearings post to
+// them; ADR-0037): another account, or none, would strand them.
+func checkFixedKeys(p string, was, now config.AccountDetermination, out *findings) {
+	for _, k := range []struct{ key, label, was, now string }{
+		{"gr_ir", "GR/IR", was.GRIR, now.GRIR},
+		{"down_payment", "down payment", was.DownPayment, now.DownPayment},
+		{"customer_down_payment", "customer down payment", was.CustomerDownPayment, now.CustomerDownPayment},
+	} {
+		if k.was != "" && k.now != k.was {
+			out.add(p+".account_determination."+k.key, "the %s account cannot change once activated", k.label)
+		}
+	}
+}
+
 // checkActivated reports changes the ledger cannot make to what is
 // activated: removing a company, changing an account's type or
 // reconciliation kind, or changing the GR/IR account.
@@ -365,17 +383,7 @@ func checkActivated(base, proposed *config.Config, out *findings) {
 			out.add(p, "a company cannot be removed once activated")
 			continue
 		}
-		// The open GR/IR positions are lines on the activated account, and
-		// orders released since are valued through it (T33): another
-		// account, or none, would strand them.
-		if was := old.AccountDetermination.GRIR; was != "" && co.AccountDetermination.GRIR != was {
-			out.add(p+".account_determination.gr_ir", "the GR/IR account cannot change once activated")
-		}
-		// Down payments are lines on the activated account, and their
-		// reversals and clearings post to it (ADR-0037).
-		if was := old.AccountDetermination.DownPayment; was != "" && co.AccountDetermination.DownPayment != was {
-			out.add(p+".account_determination.down_payment", "the down payment account cannot change once activated")
-		}
+		checkFixedKeys(p, old.AccountDetermination, co.AccountDetermination, out)
 		// The account may be changed for the next carry-forward, not removed
 		// (ADR-0060 §4); its removal record refuses it as well
 		// (account_determination_removal_kept).
@@ -450,11 +458,12 @@ func determination(co config.Company) (keys, numbers []string) {
 	keys = []string{"ap_reconciliation", "input_tax", "bank", "fx_gain", "fx_loss", "gr_ir", "price_difference",
 		"cash_discount", "down_payment", "retained_earnings", "contract_asset", "contract_liability", "right_of_use_asset", "lease_liability",
 		"lease_interest", "right_of_use_depreciation", "right_of_use_accumulated_depreciation", "payment_difference_expense",
-		"payment_difference_revenue", "cash_discount_granted", "supplier_rebate"}
+		"payment_difference_revenue", "cash_discount_granted", "supplier_rebate", "customer_down_payment"}
 	numbers = []string{ad.APReconciliation, ad.InputTax,
 		ad.Bank, ad.FXGain, ad.FXLoss, ad.GRIR, ad.PriceDifference, ad.CashDiscount, ad.DownPayment, co.YearEnd.RetainedEarningsAccount,
 		ad.ContractAsset, ad.ContractLiability, ad.RightOfUseAsset, ad.LeaseLiability, ad.LeaseInterest, ad.RightOfUseDepreciation,
-		ad.RightOfUseAccumulatedDepreciation, ad.PaymentDifferenceExpense, ad.PaymentDifferenceRevenue, ad.CashDiscountGranted, ad.SupplierRebate}
+		ad.RightOfUseAccumulatedDepreciation, ad.PaymentDifferenceExpense, ad.PaymentDifferenceRevenue, ad.CashDiscountGranted, ad.SupplierRebate,
+		ad.CustomerDownPayment}
 	for _, inv := range ad.Inventory {
 		for _, a := range inv.Accounts() {
 			keys, numbers = append(keys, config.InventoryKey(a[0], inv.ValuationClass)), append(numbers, a[1])
@@ -904,7 +913,7 @@ func (Accounts) IsReconciliationAccount(ctx context.Context, legalEntity, accoun
 		JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $1
 		WHERE a.id = $2 AND a.reconciliation_kind = $3 AND a.status = 'active'
 			AND NOT EXISTS (SELECT FROM ledger.account_determination d WHERE d.tenant_id = a.tenant_id AND d.legal_entity_id = $1
-				AND d.key = 'down_payment' AND d.account_id = a.id))`, legalEntity, account, kind).Scan(&ok)
+				AND d.key IN ('down_payment', 'customer_down_payment') AND d.account_id = a.id))`, legalEntity, account, kind).Scan(&ok)
 	if err != nil {
 		return ok, fmt.Errorf("ledger: is account %s a %s reconciliation account in %s: %w", account, kind, legalEntity, err)
 	}

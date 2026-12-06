@@ -252,7 +252,7 @@ func TestKeyFigureCycles(t *testing.T) {
 			body string
 			want []string
 		}{
-			"a basis that is none":                {body("actual_values", "", hundred), []string{"share_basis unsupported"}},
+			"a basis that is none":                {body("iterative", "", hundred), []string{"share_basis unsupported"}},
 			"a key figure basis without a figure": {body("statistical_key_figure", "", ""), []string{"statistical_key_figure_id required"}},
 			"a key figure that is none":           {body("statistical_key_figure", uuid.NewString(), ""), []string{"statistical_key_figure_id unknown"}},
 			"another company's key figure":        {body("statistical_key_figure", other["id"].(string), ""), []string{"statistical_key_figure_id unknown"}},
@@ -419,7 +419,7 @@ func TestKeyFigureDatabaseFailures(t *testing.T) {
 		"create a cycle by key figure": func(ctx context.Context) error {
 			_, err := h.CreateAllocationCycle(ctx, &gen.AllocationCycleCreate{LegalEntityID: p.DE, Code: "MADE", Name: "M", Kind: "distribution",
 				ShareBasis: gen.NewOptString(controlling.SharesKeyFigure), StatisticalKeyFigureID: gen.NewOptUUID(figure), SenderCostCenterID: p.c.Admin,
-				Receivers: []gen.AllocationCycleCreateReceiversItem{{CostCenterID: p.c.Sales}}}, gen.CreateAllocationCycleParams{})
+				Receivers: []gen.AllocationReceiverCreate{{CostCenterID: p.c.Sales}}}, gen.CreateAllocationCycleParams{})
 			return err
 		},
 		"run a cycle by key figure": func(ctx context.Context) error {
