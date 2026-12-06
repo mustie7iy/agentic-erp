@@ -31,9 +31,8 @@
 #                                        plan, or of MODE's (short)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
 #                                        compiled test binary lists (go test
-#                                        FLAG... -list); run race does it,
-#                                        and run short with -short, which
-#                                        reads the short plan's parts
+#                                        FLAG... -list); run race and run
+#                                        short do it
 #   ci-shards.sh run race|coverage N     runs shard N (coverage: writes
 #                                        COVERAGE_DIR/shard-N.profile)
 #   ci-shards.sh run short               the suite in short mode without
@@ -500,13 +499,12 @@ check)
   exit "$rc"
   ;;
 tests)
+  case "${5:-race}" in race | short) ;; *) echo "ci-shards: tests DIR PART PARTS [race|short]" >&2; exit 2 ;; esac
   active="$(weights_of "${5:-race}")"
   tests "${2:?DIR}" "${3:?PART}" "${4:?PARTS}"
   ;;
 verify)
   shift
-  # The parts of the plan whose go test flags these are.
-  case " $* " in *" -short "*) active="$short_weights" ;; esac
   verify_tests "$@"
   ;;
 gate) coverage_gate ;;
