@@ -652,5 +652,6 @@ limits for the run's load and reconciliation; integration reads them
 through an adapter in `internal/app`, since no context imports credit
 (§1). A limit stays in the company's currency (§2): SAP's limit of an
 area in another currency, of an area spanning several company codes, or
-checked against another customer's is reported, not loaded. Open for the
-product owner: the approval bypass for migrated limits (security posture).
+checked against another customer's is reported, not loaded. The approval
+bypass for migrated limits alone was kept by the product owner on 6
+December 2026 (security posture).

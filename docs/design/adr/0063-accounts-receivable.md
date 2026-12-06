@@ -2199,11 +2199,11 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   published), as `partner.Migration` applies a migrated partner's create
   change (product owner 2026-11-02): the run is the governed act, and a
   pending limit counts as none (product owner 2026-11-19), so the
-  customers SAP checks would go unchecked until each was approved. **For
-  the product owner (security posture):** this bypasses the second
-  person's approval of a limit for migrated limits only, as it is
-  bypassed for migrated partners; the alternative is pending limits and a
-  controller approving each after cutover.
+  customers SAP checks would go unchecked until each was approved. This
+  bypasses the second person's approval of a limit for migrated limits
+  only, as it is bypassed for migrated partners; **the product owner
+  decided on 6 December 2026 to keep it** (rather than pending limits a
+  controller approves after cutover).
 - **Dunning block** (`collections.Migration.TakeOver`, `PlaceBlock`'s checks
   and audit record): a customer blocked in each of its dunning areas of a
   company code (KNB5-MANSP set on every KNB5 row of the company code) is
