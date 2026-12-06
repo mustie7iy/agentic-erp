@@ -31,8 +31,9 @@
 #                                        plan, or of MODE's (short)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
 #                                        compiled test binary lists (go test
-#                                        FLAG... -list); run race and run
-#                                        short do it
+#                                        FLAG... -list), the race plan's
+#                                        parts; run race and run short do
+#                                        it for their own plan's
 #   ci-shards.sh run race|coverage N     runs shard N (coverage: writes
 #                                        COVERAGE_DIR/shard-N.profile)
 #   ci-shards.sh run short               the suite in short mode without
