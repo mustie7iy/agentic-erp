@@ -410,7 +410,7 @@ func customerTaxes(r sap.KNA1) []partner.TaxInput {
 	if vat := strings.TrimSpace(r.STCEG); vat != "" {
 		scheme := r.LAND1 + "_VAT"
 		if r.LAND1 == "AE" {
-			scheme = "AE_TRN"
+			scheme = partner.UAETaxRegistration
 		}
 		out = append(out, partner.TaxInput{Scheme: scheme, Value: vat})
 	}

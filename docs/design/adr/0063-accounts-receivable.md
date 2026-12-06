@@ -2059,7 +2059,12 @@ shows all of it. docs/migration.md §Customers has the mapping.
 - **Not taken over, reported**: dunning blocks (the platform's need an
   end date), payment methods, central and sales-area blocks, currency,
   Incoterms, sales-area payment terms, partner functions, contact persons,
-  e-mail addresses, further bank accounts; credit limits (not in V235).
+  e-mail addresses, further bank accounts; credit limits (not in V235);
+  the legal registration (A002, `partner.legal_registration`), which KNA1
+  holds in no standard field: a UAE commercial invoice or credit note
+  (480, 81) to such a customer is refused naming it
+  (`einvoicing.pint_ae.buyer_legal_registration`) until it is recorded by
+  a partner change (batch 113F's integration).
 - **Personal data**: a natural person (KNA1-STKZN) is a partner of kind
   person, under the existing treatment of partners' personal data (ADR-0079);
   contact persons are not loaded. No new posture.
