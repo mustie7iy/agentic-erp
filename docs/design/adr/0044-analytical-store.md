@@ -2001,7 +2001,7 @@ permission or migration.
   negative issue, as its own kind keeps it apart.
 - *Not built* (beyond V552): consumption by cost center or order (the
   account assignment is not in the datasets), a split of receipts by
-  supplier, stock turnover and range of coverage.
+  supplier; stock turnover and range of coverage are V553's, below.
 - *Scale.* The store answers the three by month, material and movement
   type over 100,000 documents within the report budget
   (`TestGoodsMovementsBudget`: median 0.10 to 0.12 s, p95 0.14 to 0.36 s
@@ -2066,6 +2066,17 @@ new API, permission or migration.
   (`storage_location_code_once`), a batch's number within its material
   (`batch_number_once`): the dimensions' descriptions say what a breakdown
   without the plant or material adds together.
+- *Manifests written before the columns (batch 113 S's integration,
+  decided by the rule of T56i1 and T56i2).* The movement datasets are
+  snapshots that every run writes again whole, so a manifest holds files
+  of the contract's columns from a release's first run on. Until then a
+  manifest without the datasets, or one whose files lack a column V552 or
+  V550 added, refuses the plan (the reader's view binds the contract's
+  columns by name and does not bind over such a file), and the store
+  answers from the database: a missing column is never read as empty,
+  which would put every line at no storage location (reader
+  `TestStockMovementsBeforeTheirColumns`). No extract is run again: the
+  next run writes them.
 - *Scale.* `TestStockPlacesBudget`: median 0.06 s, p95 0.12 s against 3 s
   at scale 1 (2026-12-05).
 - *Walkthrough.* Steps 125 and 166 (`stock_places`): the plant's stock by
@@ -2168,6 +2179,17 @@ the query gains `lookback_days` (contract, additive), the metric type
   `TestSimulationLooksBack`; reports `TestStockDaysKept`; store `TestParity` (every window metric by
   every dimension over the 30 days to 1 April and over one day, both
   paths), `TestStockTurnoverBudget`.
+- *Across the batch (batch 113 S's integration, V549, V550 and V553 with
+  the supply chain built beside them).* The batch and serial stock a run
+  takes over from SAP (S2f5, S2g4) is in the stock by storage location,
+  batch and stock type as its initial entry posted it, none as at the day
+  before, and a count of a batch and of serial units (S2c5, S2c6) lowers it
+  where it counted (integration `TestTakenOverStockInStockViews`); units a
+  stock transport order's goods issue names are the receiving plant's
+  stock in transit at no location until its goods receipt (S2g3; inventory
+  `TestSerialsInTransitInStockViews`); a delivery closed short (S2b6) is
+  usage of what it issued, its closing posting nothing (shipping
+  `TestTurnoverOfADeliveryClosedShort`).
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

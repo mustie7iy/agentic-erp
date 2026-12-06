@@ -16050,12 +16050,13 @@ stock_analytics() {
 # (every one is posted on the run's day, TODAY) there is none; a day to
 # come is refused. A material valued in the plant and never moved there
 # holds nothing and has no movement, so no row as at any day: the rows of
-# nothing (0 in its unit, worth 0) are left out of both sides.
+# nothing (0 in its unit, worth 0) are left out of both sides, so a plant
+# whose valuations all hold nothing has no row as at any day either
+# (stock_flows and stock_places fail on a plant without movements).
 stock_as_at() {
   local plant=$1 want day before got plain
   plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
   want=$(held "$2")
-  [ -n "$want" ] || fail "no material holds stock in $plant: step 125's movements are not there"
   day=$(company_day) before=$(date_add "$TODAY" -1)
   say "As at the end of today, $day, the stock is what the material documents and the revaluations posted up to it"
   say "moved and added (stock_quantity_as_at, stock_value_as_at; key_date, V549): the valuations' figures again:"
@@ -16079,8 +16080,8 @@ stock_as_at() {
 # customers' returns (653); issues, shown positive, the deliveries (601,
 # 602, 643), consumption (201, 202) and scrapping (551, 552); each with its
 # reversal netted; transfers and count differences neither. Both sides are
-# compared in minor units, the point taken out: the API gives every amount
-# with its currency's digits, so no sum is made in floating point.
+# compared in millionths of the currency (MICRO's micro), whatever digits
+# an amount is written with, so no sum is made in floating point.
 stock_flows() {
   local plant_id=$1 plant=$2 day month q got want
   day=$(company_day) month=${day:0:7}
@@ -16088,17 +16089,17 @@ stock_flows() {
   say "consumption_value; V552), each reversal netted in the month it is posted in:"
   QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
   expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
-  want=$(field '[.items[] | select(.posting_date | startswith("'"$month"'")) | .movement_type as $t | (any(.lines[]; .in_transit)) as $transit
+  want=$(field "$MICRO"' [.items[] | select(.posting_date | startswith("'"$month"'")) | .movement_type as $t | (any(.lines[]; .in_transit)) as $transit
     | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
-    | {t: $t, transit: $transit, minor: (.amount.amount | sub("[.]"; "") | tonumber)}]
+    | {t: $t, transit: $transit, minor: (.amount.amount | micro)}]
     | def minor(types): map(select(.t as $t | types | index($t)) | select((.t == "101" and .transit) | not) | .minor) | add // 0;
       "\(minor(["101","102","122","123","501","502","561","562","653"])) \(-minor(["601","602","643","201","202","551","552"])) \(-minor(["201","202"]))"')
   q="{\"measures\": [\"goods_receipt_value\", \"goods_issue_value\", \"consumption_value\"], \"companies\": [\"$CC\"],
       \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"posting_date\", \"op\": \"between\", \"values\": [\"$month-01\", \"$day\"]}]}"
   api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value) \(.currency)" end) | join("  ")))' \
     runAnalyticsQuery -body "$q"
-  got=$(field '[.rows[0][] | (.value // "0") | sub("[.]"; "") | tonumber] | map(tostring) | join(" ")')
-  expect "$plant's receipts, issues and consumption of $month in minor units, the material documents' own" "$got" "$want"
+  got=$(field "$MICRO"' [.rows[0][] | (.value // "0") | micro] | map(tostring) | join(" ")')
+  expect "$plant's receipts, issues and consumption of $month in millionths, the material documents' own" "$got" "$want"
   [ "$want" != "0 0 0" ] || fail "no receipt, issue or consumption in $plant this month: step 125's documents are not there"
 }
 
@@ -16167,17 +16168,19 @@ stock_turnover() {
   QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$plant_id" -p page_size=200
   expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
   while read -r material value qty; do stock[$material]="$value $qty"; done < <(field "$MICRO"' .items[]
-    | "\(.material_number) \(.value.amount | sub("[.]"; "") | tonumber) \(.quantity.value | micro)"')
+    | "\(.material_number) \(.value.amount | micro) \(.quantity.value | micro)"')
   QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
   expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
   while read -r material value qty; do issues[$material]="$value $qty"; done < <(field "$MICRO"' [.items[] | .movement_type as $t
     | select(["601","602","643","201","202","551","552"] | index($t)) | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
-    | {m: .material_number, v: (.amount.amount | sub("[.]"; "") | tonumber), q: (.quantity.value | micro)}]
+    | {m: .material_number, v: (.amount.amount | micro), q: (.quantity.value | micro)}]
     | group_by(.m)[] | "\(.[0].m) \(-(map(.v) | add)) \(-(map(.q) | add))"')
   q="{\"measures\": [\"stock_turnover\", \"range_of_coverage\"], \"by\": [\"material\"], \"companies\": [\"$CC\"],
       \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
   api 200 '"answered from \(.source)", (.rows[] | "  " + (map(.value // "-") | join("  ")))' runAnalyticsQuery -body "$q"
-  got=$(field '[.rows[] | map(.value // "-") | join(" ")] | join("; ")')
+  # Both sides sorted bytewise, as jq's sort and LC_ALL=C sort do: the
+  # answer orders all-digit material numbers numerically.
+  got=$(field '[.rows[] | map(.value // "-") | join(" ")] | sort | join("; ")')
   # Every material the answer has and every one issued: an issue the
   # answer left out is a row missing from it.
   for material in $( (field '.rows[][0].value'; printf '%s\n' "${!issues[@]}") | LC_ALL=C sort -u); do
@@ -16188,11 +16191,13 @@ stock_turnover() {
     (( used > 0 )) && coverage=$(hundredths $(( 36500 * qty )) "$used")
     want+=("$material $turnover $coverage")
   done
-  expect "$plant's turnover and range of coverage by material, the walkthrough's own" "$got" "$(IFS=';'; printf '%s' "${want[*]}" | sed 's/;/; /g')"
+  expect "$plant's turnover and range of coverage by material, the walkthrough's own" "$got" \
+    "$(printf '%s\n' "${want[@]}" | LC_ALL=C sort | paste -sd ';' - | sed 's/;/; /g')"
   case "$got" in *[0-9]" "[0-9]*) ;; *) fail "no material of $plant with a range of coverage: step 125's issues are not there" ;; esac
 }
 
-# MICRO is jq's micro, a decimal quantity in millionths, exactly.
+# MICRO is jq's micro, a decimal quantity or amount in millionths,
+# exactly, whatever digits it is written with (up to six).
 MICRO='def micro: (if startswith("-") then -1 else 1 end) as $s | ltrimstr("-") | split(".")
   | ((.[0] | tonumber) * 1000000 + (((.[1] // "") + "000000")[0:6] | tonumber)) * $s;'
 

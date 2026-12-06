@@ -118,3 +118,50 @@ func TestScanQuantities(t *testing.T) {
 		t.Errorf("a sum too large: got %v, want it refused naming EA", err)
 	}
 }
+
+// v549Movement is a stock_movement_quantities row of V549's columns,
+// before V552 added the movement's type and kind and V550 where it holds
+// its quantity.
+type v549Movement struct {
+	TenantID            uuid.UUID   `parquet:"tenant_id,uuid"`
+	DocumentID          uuid.UUID   `parquet:"document_id,uuid"`
+	LineNo              int32       `parquet:"line_no"`
+	Company             string      `parquet:"company"`
+	Plant               string      `parquet:"plant"`
+	Material            string      `parquet:"material"`
+	MaterialDescription string      `parquet:"material_description"`
+	MaterialGroup       string      `parquet:"material_group"`
+	PostingDate         int32       `parquet:"posting_date,date"`
+	QuantityMinor       money.Minor `parquet:"quantity_minor"`
+	Unit                string      `parquet:"unit"`
+	Exponent            int32       `parquet:"exponent"`
+}
+
+// TestStockMovementsBeforeTheirColumns (batch 113 S, V549 x V550 x V552):
+// the stock's movements are a snapshot every run writes again whole, so
+// a manifest's files hold the contract's columns from the first run of a
+// release on. Before it, a manifest without the dataset, or one whose
+// files lack a column the contract has, refuses the plan, which the store
+// then answers from the database, as for the journal's and the centers'
+// columns (ADR-0044 As built T56i1, T56i2): the reader never reads a
+// missing column as empty, which would put every line at no storage
+// location.
+func TestStockMovementsBeforeTheirColumns(t *testing.T) {
+	e := setup(t)
+	scope := Scope{AllCompanies: true, Datasets: []string{"stock_movement_quantities"}}
+	byPlace := Plan{Dataset: "stock_movement_quantities", Aggregate: "sum", By: []string{"storage_location"}}
+	t.Run("a manifest written before the dataset", func(t *testing.T) {
+		_, err := e.r.Query(context.Background(), Request{TenantID: e.a, ManifestKey: e.keys[e.a], Scope: scope, Plan: byPlace})
+		refusedErr(t, err)
+	})
+	t.Run("files of V549's columns", func(t *testing.T) {
+		rows := encode(t, []v549Movement{{TenantID: e.a, DocumentID: uuid.New(), LineNo: 1, Company: "1000", Plant: "P1", Material: "MA1",
+			MaterialDescription: "MA1", MaterialGroup: "BRACKETS", PostingDate: day("2026-03-04"), QuantityMinor: 5_000_000, Unit: "EA", Exponent: 6}})
+		m := e.manifs[e.a]
+		m.Datasets["stock_movement_quantities"] = dataset(e.put(part(e.a, "stock_movement_quantities", "2026-03", rows), rows))
+		_, err := e.r.Query(context.Background(), Request{TenantID: e.a, ManifestKey: e.publish(e.a, m), Scope: scope, Plan: byPlace})
+		if err == nil || !strings.Contains(err.Error(), `"movement_type"`) {
+			t.Errorf("query: got %v, want the view not bound for the missing movement_type, so the store answers from the database", err)
+		}
+	})
+}
