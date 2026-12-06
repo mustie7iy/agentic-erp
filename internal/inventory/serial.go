@@ -262,16 +262,10 @@ func serialRefused(s string, l Line, w whereabouts, here *place, issue, fromTran
 // an issue names that was never written is not in the answer: it is in no
 // stock.
 func lockSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uuid.UUID, received, keys []serialKey) (map[serialKey]*whereabouts, error) {
-	ids, ms, numbers := make([]uuid.UUID, len(received)), make([]uuid.UUID, len(received)), make([]string, len(received))
-	for i, k := range received {
-		ids[i], ms[i], numbers[i] = uuid.Must(uuid.NewV7()), k.material, k.number
+	if err := newSerials(ctx, tx, p, func(serialKey) uuid.UUID { return company }, received); err != nil {
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO inventory.serial (tenant_id, id, legal_entity_id, material_id, number, created_by)
-		SELECT $1, x.id, $2, x.m, x.n, $3 FROM unnest($4::uuid[], $5::uuid[], $6::text[]) WITH ORDINALITY AS x (id, m, n, o)
-		ORDER BY x.o ON CONFLICT (tenant_id, material_id, number) DO NOTHING`, p.TenantID, company, p.ID, ids, ms, numbers); err != nil {
-		return nil, fmt.Errorf("inventory: write %d serial numbers: %w", len(received), err)
-	}
-	ms, numbers = make([]uuid.UUID, len(keys)), make([]string, len(keys))
+	ms, numbers := make([]uuid.UUID, len(keys)), make([]string, len(keys))
 	for i, k := range keys {
 		ms[i], numbers[i] = k.material, k.number
 	}
@@ -294,6 +288,23 @@ func lockSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, company uui
 		return nil, fmt.Errorf("inventory: lock %d serial numbers: %w", len(keys), err)
 	}
 	return out, nil
+}
+
+// newSerials writes the received serial numbers not written yet, out of
+// stock, in their order (serialKeys sorts them), each of the company
+// companyOf names.
+func newSerials(ctx context.Context, tx pgx.Tx, p reqctx.Principal, companyOf func(serialKey) uuid.UUID, received []serialKey) error {
+	ids, les, ms := make([]uuid.UUID, len(received)), make([]uuid.UUID, len(received)), make([]uuid.UUID, len(received))
+	numbers := make([]string, len(received))
+	for i, k := range received {
+		ids[i], les[i], ms[i], numbers[i] = uuid.Must(uuid.NewV7()), companyOf(k), k.material, k.number
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory.serial (tenant_id, id, legal_entity_id, material_id, number, created_by)
+		SELECT $1, x.id, x.le, x.m, x.n, $2 FROM unnest($3::uuid[], $4::uuid[], $5::uuid[], $6::text[]) WITH ORDINALITY AS x (id, le, m, n, o)
+		ORDER BY x.o ON CONFLICT (tenant_id, material_id, number) DO NOTHING`, p.TenantID, p.ID, ids, les, ms, numbers); err != nil {
+		return fmt.Errorf("inventory: write %d serial numbers: %w", len(received), err)
+	}
+	return nil
 }
 
 // writeSerials writes the serial numbers each line moves, in line order,

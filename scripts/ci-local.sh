@@ -221,9 +221,12 @@ if [ "$form" = full ]; then
 else
   # The light form's one run of the suite (see the top): GitHub's race jobs
   # hold the race detector and the order, so these hold this platform, the
-  # walkthrough and the browser suite.
+  # walkthrough and the browser suite. The walkthrough has the full form's
+  # 60 minutes: its story of 170 steps took 25 to 37 minutes on a busy
+  # machine by 2026-12-06, when batch 112 S's gate stopped at 30 without a
+  # hang; the limit only names a hung run.
   step suite go test -short -count=1 -timeout 60m ./...
-  step walkthrough go test -count=1 -timeout 30m -run '^TestWalkthrough' ./cmd/erp
+  step walkthrough go test -count=1 -timeout 60m -run '^TestWalkthrough' ./cmd/erp
   step browser go test -count=1 -timeout 30m ./internal/web/e2e
 fi
 step budgets ./scripts/budgets.sh

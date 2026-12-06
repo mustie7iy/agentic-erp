@@ -29,7 +29,8 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 		m := r.materials[it.MaterialID]
 		item := gen.PhysicalInventoryItem{ItemNo: int32(it.ItemNo), MaterialID: it.MaterialID, MaterialNumber: m.Number, MaterialDescription: m.Description,
 			BookQuantity: gen.Quantity{Value: it.Book, Unit: m.BaseUnit}, CountedAt: apitypes.OptDateTime(it.CountedAt), CountedBy: apitypes.OptUUID(it.CountedBy),
-			CountedByName: apitypes.OptString(it.CountedByName)}
+			CountedByName: apitypes.OptString(it.CountedByName), BatchID: apitypes.OptUUID(it.BatchID), BatchNumber: apitypes.OptString(it.BatchNumber),
+			Added: it.Added}
 		if it.Counted != nil {
 			item.CountedQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Counted, Unit: m.BaseUnit})
 			item.EntryQuantity = gen.NewOptQuantity(gen.Quantity{Value: *it.Entry, Unit: *it.EntryUnit})
@@ -45,13 +46,30 @@ func countAPI(d CountDocument, r refs) gen.PhysicalInventoryDocument {
 		item.MaterialDocumentID, item.MaterialDocumentNumber = apitypes.OptUUID(it.MaterialDocumentID), apitypes.OptString(it.MaterialDocumentNumber)
 		item.CountNo, item.EarlierCounts = int32(it.CountNo()), earlierAPI(it, m.BaseUnit, r)
 		item.RecountDocumentID, item.RecountDocumentNumber = apitypes.OptUUID(it.RecountDocumentID), apitypes.OptString(it.RecountDocumentNumber)
-		item.RecountDocumentStatus = apitypes.OptString(it.RecountDocumentStatus)
+		item.RecountDocumentStatus, item.SerialNumbers = apitypes.OptString(it.RecountDocumentStatus), serialsAPI(it.Serials)
 		out.Items[i] = item
 	}
 	out.WorkflowRequestID = apitypes.OptUUID(d.WorkflowRequestID)
 	out.RecountOfID, out.RecountOfNumber = apitypes.OptUUID(d.RecountOf), apitypes.OptString(d.RecountOfNumber)
 	if d.DifferenceValue != nil {
 		out.DifferenceValue = gen.NewOptMoney(apitypes.Money(*d.DifferenceValue, d.Currency, d.Exponent))
+	}
+	return out
+}
+
+// serialsAPI is an item's units as the API gives them (S2c6); nil, left
+// out, for an item without any.
+func serialsAPI(serials []CountSerial) []gen.PhysicalInventorySerialNumber {
+	if serials == nil {
+		return nil
+	}
+	out := make([]gen.PhysicalInventorySerialNumber, len(serials))
+	for i, s := range serials {
+		out[i] = gen.PhysicalInventorySerialNumber{SerialNumberID: s.SerialID, SerialNumber: s.Number, Book: s.Book,
+			MaterialDocumentID: apitypes.OptUUID(s.MaterialDocumentID), MaterialDocumentNumber: apitypes.OptString(s.MaterialDocumentNumber)}
+		if s.Found != nil {
+			out[i].Found = gen.NewOptBool(*s.Found)
+		}
 	}
 	return out
 }
@@ -170,7 +188,8 @@ func (e *Endpoints) EnterPhysicalInventoryCount(ctx context.Context, req *gen.Ph
 	params gen.EnterPhysicalInventoryCountParams) (gen.EnterPhysicalInventoryCountRes, error) {
 	entries := make([]CountEntry, len(req.Items))
 	for i, it := range req.Items {
-		entries[i] = CountEntry{ItemNo: int(it.ItemNo), Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode)}
+		entries[i] = CountEntry{ItemNo: int(it.ItemNo.Value), MaterialID: apitypes.Ptr[uuid.UUID](it.MaterialID), BatchNumber: apitypes.Ptr[string](it.BatchNumber),
+			Quantity: it.Quantity.Value, Unit: it.Quantity.Unit, ReasonCode: apitypes.Ptr[string](it.ReasonCode), SerialNumbers: it.SerialNumbers}
 	}
 	d, err := e.EnterCount(ctx, params.ID, versionOf(params.IfMatch), entries)
 	out, tag, err := e.oneCount(ctx, d, err)

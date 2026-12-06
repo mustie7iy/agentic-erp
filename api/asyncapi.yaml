@@ -7515,6 +7515,12 @@ components:
               item_no: {type: integer, description: "The item's number in the document."}
               material_id: {$ref: '#/components/schemas/Uuid', description: '`materials.material.id`.'}
               material_number: {type: string, description: "The material's number."}
+              batch_id: {$ref: '#/components/schemas/Uuid', description: "The batch the item counts, of a material managed in batches (`inventory.batch.id`; ADR-0082 As built S2c5); absent for another material's item. Not among the required fields (ADR-0041)."}
+              batch_number: {type: string, description: "That batch's number; absent with it."}
+              serial_numbers:
+                type: array
+                items: {type: string}
+                description: "Of a serial-managed material's item (S2c6), the serial numbers of the units the count set aside found, sorted; absent on another item."
               count_no: {type: integer, description: "The number of the count set aside among the item's counts, from 1."}
               counted_quantity: {$ref: '#/components/schemas/Quantity', description: "What it counted, in the material's base unit."}
               counted_at: {type: string, format: date-time, description: 'When it was entered.'}
@@ -8895,6 +8901,10 @@ components:
         suppliers: {type: integer, minimum: 1, description: 'Suppliers created from SAP vendors (LFA1, LFB1).'}
         suppliers_extended: {type: integer, minimum: 1, description: Suppliers an earlier run created that this run extended to more company codes (LFB1).}
         suppliers_blocked: {type: integer, minimum: 1, description: Suppliers blocked for posting because SAP blocks the vendor (LFA1-SPERR).}
+        customers: {type: integer, minimum: 1, description: "Customers created from SAP's customer master (KNA1, KNB1, KNVV; V235)."}
+        customers_extended: {type: integer, minimum: 1, description: "Customers an earlier run created that this run set up in more company codes or gave sales data in more companies (V235)."}
+        customers_of_suppliers: {type: integer, minimum: 1, description: "Customers that are vendors too in SAP (KNA1-LIFNR), set up on the supplier the vendor became: one partner with both roles (V235)."}
+        customers_blocked: {type: integer, minimum: 1, description: "Customers this run set up that it blocked for posting, in the company codes SAP blocks them in (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007)."}
         purchase_orders: {type: integer, minimum: 1, description: 'Purchase orders (EKKO, EKPO).'}
         goods_receipts: {type: integer, minimum: 1, description: Goods receipts (MSEG).}
         supplier_invoices: {type: integer, minimum: 1, description: 'Parked supplier documents (RBKP, RSEG), each as its kind.'}
@@ -8917,6 +8927,8 @@ components:
         materials_extended: {type: integer, minimum: 1, description: 'Materials an earlier run created that this run extended to more plants or storage locations (S2o).'}
         material_valuations: {type: integer, minimum: 1, description: 'Materials valued at a plant as SAP values them (MBEW), each once (S2p).'}
         initial_entries: {type: integer, minimum: 1, description: 'Initial entries of stock (561) posting SAP''s unrestricted stock at its value (MARD, MBEW; S2p).'}
+        batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
+        serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:

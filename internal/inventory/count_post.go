@@ -113,10 +113,13 @@ func (e *Endpoints) countPosting(ctx context.Context, d CountDocument) (countPos
 }
 
 // postingOf makes a document's lines from what it names (r): each item's
-// difference, counted less book, in the material's base unit, with the
-// reason its count names (S2d3) or its posting named (S2d4); an item
-// without one moves nothing, and nor does an item handed to a recount
-// document (S2d5), whose difference that document posts.
+// difference, counted less book, in the material's base unit, of its
+// batch (S2c5), with the reason its count names (S2d3) or its posting
+// named (S2d4); an item without one moves nothing, and nor does an item
+// handed to a recount document (S2d5), whose difference that document
+// posts. A serial-managed material's item moves its units instead
+// (serialLines, S2c6): those not found out, those found besides the book
+// in, so it may have a line of each type.
 func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (countPost, error) {
 	c, err := e.companyOf(ctx, d.LegalEntityID)
 	if err != nil {
@@ -127,20 +130,31 @@ func (e *Endpoints) postingOf(ctx context.Context, d CountDocument, r refs) (cou
 		if it.handed() {
 			continue
 		}
-		diff := new(big.Rat).Sub(money.ParseRat(*it.Counted), money.ParseRat(it.Book))
-		l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
-			Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
-			ReasonCode: it.ReasonCode}
-		switch diff.Sign() {
-		case 1:
-			l.LineNo = int16(len(in.gains) + 1) // at most 100 items (the contract's)
-			in.gains = append(in.gains, l)
-		case -1:
-			l.LineNo = int16(len(in.losses) + 1)
-			in.losses = append(in.losses, l)
+		for _, l := range itemLines(d, it, r) {
+			switch money.ParseRat(l.Quantity).Sign() {
+			case 1:
+				l.LineNo = int16(len(in.gains) + 1) // at most 100 items (the contract's)
+				in.gains = append(in.gains, l)
+			case -1:
+				l.LineNo = int16(len(in.losses) + 1)
+				in.losses = append(in.losses, l)
+			}
 		}
 	}
 	return in, nil
+}
+
+// itemLines are an item's lines: its difference, of no quantity when it
+// has none, or its units' (serialLines).
+func itemLines(d CountDocument, it CountItem, r refs) []Line {
+	diff := it.difference()
+	l := Line{ItemNo: it.ItemNo, MaterialID: it.MaterialID, PlantID: d.PlantID, StorageLocationID: d.StorageLocationID,
+		Quantity: money.PlainQuantity(diff), EntryQuantity: money.PlainQuantity(new(big.Rat).Abs(diff)), EntryUnit: r.materials[it.MaterialID].BaseUnit,
+		ReasonCode: it.ReasonCode, BatchID: it.BatchID}
+	if r.materials[it.MaterialID].SerialManaged {
+		return serialLines(l, it, r.reasons)
+	}
+	return []Line{l}
 }
 
 // differences is the value of a document's differences, gains and losses
@@ -267,8 +281,7 @@ func (e *Endpoints) postCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 			return CountDocument{}, err
 		}
 	}
-	posted := map[int16]Line{}
-	docs := map[int16]uuid.UUID{}
+	var posted []postedLine
 	for _, m := range []struct {
 		code  string
 		lines []Line
@@ -285,20 +298,34 @@ func (e *Endpoints) postCount(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 			return CountDocument{}, err
 		}
 		for _, l := range md.Lines {
-			posted[l.ItemNo], docs[l.ItemNo] = l, md.ID
+			posted = append(posted, postedLine{Line: l, doc: md.ID})
 		}
 	}
-	if err := writePosted(ctx, tx, in.doc, posted, docs); err != nil {
+	if err := writePosted(ctx, tx, in.doc, posted); err != nil {
+		return CountDocument{}, err
+	}
+	if err := writeMovedSerials(ctx, tx, in.doc, posted); err != nil {
 		return CountDocument{}, err
 	}
 	return closeCount(ctx, tx, p, in.doc, CountPosted, "post", in.r, in.c.le.LocalCurrency)
 }
 
-// writePosted writes each item's difference, value and material document;
-// an item without a difference posted zero. An item handed to a recount
-// document (S2d5) keeps none: that document posts its difference
+// postedLine is a line a count's material document posted, with that
+// document.
+type postedLine struct {
+	Line
+	doc uuid.UUID
+}
+
+// writePosted writes each item's difference, counted less book, the value
+// its lines moved and the material document of the line moving its
+// difference's way; an item without a difference posted zero and names
+// none, though a serial-managed material's item whose units differ from
+// its book moved some (S2c6; its units name their documents,
+// writeMovedSerials). An item handed to a recount document (S2d5) keeps
+// none: that document posts its difference
 // (count_item_recount_document_check).
-func writePosted(ctx context.Context, tx pgx.Tx, d CountDocument, posted map[int16]Line, docs map[int16]uuid.UUID) error {
+func writePosted(ctx context.Context, tx pgx.Tx, d CountDocument, posted []postedLine) error {
 	var nos []int16
 	var diffs, mds []string
 	var amounts []money.Minor
@@ -306,11 +333,20 @@ func writePosted(ctx context.Context, tx pgx.Tx, d CountDocument, posted map[int
 		if it.handed() {
 			continue
 		}
-		diff, amount, md := "0", money.Minor(0), ""
-		if l, ok := posted[it.ItemNo]; ok {
-			diff, amount, md = l.Quantity, l.Amount, docs[it.ItemNo].String()
+		diff := it.difference()
+		amount, md := money.Minor(0), ""
+		for _, l := range posted {
+			if l.ItemNo != it.ItemNo {
+				continue
+			}
+			// An item's lines are at most one gain, positive, and one loss,
+			// negative, each within an amount's range, so their sum is too.
+			amount += l.Amount
+			if money.ParseRat(l.Quantity).Sign() == diff.Sign() {
+				md = l.doc.String()
+			}
 		}
-		nos, diffs, amounts, mds = append(nos, it.ItemNo), append(diffs, diff), append(amounts, amount), append(mds, md)
+		nos, diffs, amounts, mds = append(nos, it.ItemNo), append(diffs, money.PlainQuantity(diff)), append(amounts, amount), append(mds, md)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE inventory.count_item i SET difference = x.d::numeric, amount = x.a, material_document_id = nullif(x.m, '')::uuid
 		FROM unnest($2::smallint[], $3::text[], $4::bigint[], $5::text[]) AS x (n, d, a, m) WHERE i.count_document_id = $1 AND i.item_no = x.n`,

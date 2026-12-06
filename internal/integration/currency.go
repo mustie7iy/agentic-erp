@@ -99,14 +99,14 @@ func (t target) zero(amount, currency string) bool {
 	return err == nil && m == 0
 }
 
-// openDocuments are the documents holding an open supplier item: a line
-// on a supplier reconciliation account SAP has not cleared, with an
-// amount in either currency.
+// openDocuments are the documents holding an open supplier or customer
+// item: a line on a supplier or customer reconciliation account SAP has
+// not cleared, with an amount in either currency (V007).
 func openDocuments(e *sap.Extract, t target) map[string]bool {
 	out := map[string]bool{}
 	for _, l := range e.ACDOCA {
 		key := documentKey(l)
-		if l.AUGBL == "" && t.supplierLine(l) && (!t.zero(l.HSL, t.localCurrency(key)) || !t.zero(l.WSL, l.RWCUR)) {
+		if l.AUGBL == "" && t.partnerLine(l) && (!t.zero(l.HSL, t.localCurrency(key)) || !t.zero(l.WSL, l.RWCUR)) {
 			out[key] = true
 		}
 	}
@@ -139,7 +139,7 @@ func grirForeignDocuments(e *sap.Extract, t target) map[string]bool {
 	for _, l := range e.ACDOCA {
 		key := documentKey(l)
 		groups.add(key)
-		if l.AUGBL != "" && t.supplierLine(l) {
+		if l.AUGBL != "" && t.partnerLine(l) {
 			cleared[key] = true
 		}
 		if c := currencies[l.EBELN]; !t.isGRIR(l) || c == "" || c == t.localCurrency(key) {
@@ -188,7 +188,8 @@ func (g documentGroups) union(a, b string) { g[g.find(a)] = g.find(b) }
 
 // clearingComponents groups the extract's documents into those SAP
 // cleared together, directly or through other documents: a clearing is
-// the supplier lines of a company with one clearing document (AUGBL), as
+// the supplier and customer lines of a company with one clearing
+// document (AUGBL; customers' since V007), as
 // the load clears them (clearings), an earlier fiscal year's document
 // whose item SAP cleared in the run's year among them (carriedClearings).
 // A document no clearing names is a component of its own. Each
@@ -199,7 +200,7 @@ func clearingComponents(e *sap.Extract, t target) [][]string {
 	for _, l := range slices.Concat(e.ACDOCA, carriedClearings(e, t)) {
 		key := documentKey(l)
 		groups.add(key)
-		if l.AUGBL == "" || !t.supplierLine(l) {
+		if l.AUGBL == "" || !t.partnerLine(l) {
 			continue
 		}
 		clearing := l.RBUKRS + "/" + l.AUGBL
@@ -382,9 +383,18 @@ func (rc *reconciler) foreignItems(ctx context.Context, s companyScope) error {
 	if err != nil {
 		return err
 	}
+	return rc.foreignByParty(ctx, s, rc.vendorParty(), "Open items", terms, open)
+}
+
+// foreignByParty compares the open items of the party in each foreign
+// document currency, SAP's amounts by currency and key and the
+// platform's by partner and currency, as the checks label + " in
+// <currency>" (foreignCurrency).
+func (rc *reconciler) foreignByParty(ctx context.Context, s companyScope, p party, label string, terms map[string]map[string][]money.Minor,
+	open map[uuid.UUID]map[string]money.Minor) error {
 	platform := map[string]map[string][]money.Minor{}
 	for id, sums := range open {
-		key, err := rc.vendorKey(ctx, s, id)
+		key, err := p.key(ctx, s, id)
 		if err != nil {
 			return err
 		}
@@ -396,15 +406,15 @@ func (rc *reconciler) foreignItems(ctx context.Context, s companyScope) error {
 		}
 	}
 	for _, currency := range sortedKeys(unionKeys(terms, platform)) {
-		rc.foreignCurrency(s, currency, terms[currency], platform[currency])
+		rc.foreignCurrency(s, p, label, currency, terms[currency], platform[currency])
 	}
 	return nil
 }
 
-// foreignCurrency is foreignItems for one currency.
-func (rc *reconciler) foreignCurrency(s companyScope, currency string, sapTerms, platformTerms map[string][]money.Minor) {
+// foreignCurrency is foreignByParty for one currency.
+func (rc *reconciler) foreignCurrency(s companyScope, p party, label, currency string, sapTerms, platformTerms map[string][]money.Minor) {
 	format := func(v money.Minor) string { return rc.format(v, currency) }
-	what := "open items in " + currency
+	what := strings.ToLower(label) + " in " + currency
 	sapSide := rc.totals("ACDOCA", s.cc, sapTerms, func(v string) string { return "the " + what + " of " + v })
 	platformSide := rc.totals("platform", s.cc, platformTerms, func(v string) string { return "the platform's " + what + " of " + v })
 	d := diffs(s.cc, sapSide, platformSide, format)
@@ -414,8 +424,8 @@ func (rc *reconciler) foreignCurrency(s companyScope, currency string, sapTerms,
 	rc.rec.Diffs = append(rc.rec.Diffs, d...)
 	sapTotal := rc.total("ACDOCA", s.cc, "the "+what+" of company "+s.cc, slices.Collect(maps.Values(sapSide)))
 	platformTotal := rc.total("platform", s.cc, "the platform's "+what+" of company "+s.cc, slices.Collect(maps.Values(platformSide)))
-	rc.add(s.cc, "Open items in "+currency+" total", format(sapTotal), format(platformTotal), sapTotal == platformTotal)
-	rc.add(s.cc, "Open items in "+currency+": vendors with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
+	rc.add(s.cc, label+" in "+currency+" total", format(sapTotal), format(platformTotal), sapTotal == platformTotal)
+	rc.add(s.cc, label+" in "+currency+": "+p.plural+" with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
 }
 
 // documentAmount is a line's amount in the currency its document posts
@@ -584,7 +594,7 @@ func (q *qualityCheck) foreignDocument(key, cur string, lines []sap.ACDOCA) {
 // currency, or a GR/IR line of an order in one (grirForeignLine), and
 // returns its document amount. A line may have a company code amount
 // without a document amount (an exchange difference SAP posts in local
-// currency alone), but a vendor line may not, being an item in its
+// currency alone), but a vendor or customer line may not, being an item in its
 // document currency, nor a GR/IR line of such an order, part of a
 // position taken over in that currency; and no line may have a document
 // amount without a company code amount, or the two of opposite signs.
@@ -600,8 +610,9 @@ func (q *qualityCheck) foreignLine(l sap.ACDOCA, cur, local string) money.Minor 
 	case err != nil: // reported by journalLine
 	case hsl == 0 && wsl != 0:
 		q.add(SevError, "ACDOCA", key, "line has %s %s in its document currency (WSL) and no amount in company currency (HSL)", l.WSL, cur)
-	case wsl == 0 && hsl != 0 && q.t.supplierLine(l):
-		q.add(SevError, "ACDOCA", key, "vendor line has no amount in its document currency %s (WSL), so it would be an item without one", cur)
+	case wsl == 0 && hsl != 0 && q.t.partnerLine(l):
+		q.add(SevError, "ACDOCA", key, "%s line has no amount in its document currency %s (WSL), so it would be an item without one",
+			lineOwner(q.account[l.RBUKRS+"/"+l.RACCT].MITKZ), cur)
 	case wsl == 0 && hsl != 0 && q.grirForeignOrder(l):
 		q.add(SevError, "ACDOCA", key, "GR/IR line of order item %s/%s has no amount in its order's currency %s (WSL): the position is taken over "+
 			"in %s, where the line would have no value", l.EBELN, l.EBELP, cur, cur)

@@ -74,6 +74,14 @@ type PostingLine struct {
 	// and without GR/IR items, whose lines the ledger numbers
 	// (keepLineMethods). nil: the entry's, if it fixes one.
 	PaymentMethod *string
+	// Terms are the payment terms this line's customer open item was
+	// posted with, where the entry's items do not share them: a
+	// migration's opening entry holds the open items of many customers,
+	// each with the terms SAP gave it (V007; ADR-0063 As built V007).
+	// Only on an ordinary line of a customer reconciliation account, in an
+	// entry without Posting.Terms, whose lines the ledger numbers
+	// (keepLineTerms). nil: the entry's, if it has any.
+	Terms *ItemTerms
 	// LC is the line's local amount when it is not the posting date's
 	// conversion: a tax line's, converted at the rate of the tax date
 	// (ADR-0049 §8). Its group amount is the local one converted at the
@@ -525,7 +533,7 @@ func (p Postings) Post(ctx context.Context, in Posting) (Entry, error) {
 // keepItemData keeps the payment terms, the fixed payment method and the
 // withholding taxes of a posted entry's supplier open item.
 func keepItemData(ctx context.Context, tx pgx.Tx, entry Entry, in Posting) error {
-	if err := keepTerms(ctx, tx, entry, in.Terms); err != nil {
+	if err := keepAllTerms(ctx, tx, entry, in); err != nil {
 		return err
 	}
 	if err := keepPaymentMethods(ctx, tx, entry, in); err != nil {

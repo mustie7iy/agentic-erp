@@ -1484,7 +1484,8 @@ references are `integration.external_ref`'s.
 - **Not built** (Later, plan §S2p): split valuation, valuation at company
   code level, SAP's other stock types (quality inspection, blocked,
   returns, in transfer), special stocks (consignment, sales order and
-  project stock), batches and serial numbers, the stock over OData, and
+  project stock), the stock over OData (batches: S2f5; serial numbers:
+  S2g4), and
   topping a taken-over stock up to SAP's in a later run.
 
 ### S2c (2026-11-19)
@@ -2613,6 +2614,103 @@ memory, for the SAP specialist):
   their batches (with the reversals themselves, S2h/S2i Later), serial
   numbers in stock transport orders, batch determination (FEFO).
 
+### S2f5: batch stock taken over from SAP (2026-12-03)
+
+One item of the tracker's "later: batch variants" (the SAP stock
+take-over; product owner's approved list, V398, po:2026-12-02). No
+migration; additive contract change only where the stock take-over has
+its counterpart (no new operation). Decided by default, for the product
+owner's review:
+
+- **Found first**: the stock take-over (S2p) loaded a material's
+  unrestricted stock at its storage locations (MARD LABST) as one 561
+  without a batch, so `inventory.TakeOver` refused a batch-managed
+  material (422 `inventory.batch_required`), and the material master's
+  migration (S2o) never set `batch_managed`: a material SAP manages in
+  batches loaded as an ordinary one. A 561 carries batches already
+  (`tracked`, S2f); a purchase order's goods receipt names its batch by
+  number and creates a new one with its dates (S2f1, `receiptBatches`).
+- **The material**: batch-managed when SAP's batch management
+  requirement is set at client level (MARA XCHPF) or at one of the
+  material's plants of the scope (MARC XCHPF); the platform's flag is
+  the material's (S2f), so plants that differ hold the material back
+  unless MARA's is set. A type that keeps no stock is held back too.
+- **The batches**: one item of the initial entry per batch and storage
+  location (MCHB CLABS), naming the batch by number; `TakeOver` finds
+  or creates it as a goods receipt does (`receiptBatches`), with SAP's
+  date of manufacture (HSDAT) and expiry date (VFDAT; empty or 00000000
+  none): from MCHA at the plant (SAP's standard batch level, plant),
+  else from MCH1 (batch level material or client). At a moving price
+  each batch at each location is worth its share of SALK3 by quantity
+  (`money.Allocate` over the items, so the shares add up to SAP's
+  value); at a standard price the quantity at the price, as S2p. **No new
+  money rule**: the platform values a material per plant, never a batch
+  (split valuation by batch, MBEW BWTAR, stays refused, an error, as
+  S2p refuses every split valuation).
+- **Held back, a warning, the rest loading** (the brief's rule for a
+  count that does not match: that material refused with its reason, the
+  others loaded; a material held back is S2o's way of refusing one
+  material): the batches at a storage location not adding up to its
+  unrestricted stock (MARD LABST), batch stock of a batch with no
+  master, a batch number that is not the platform's (1 to 10 capitals,
+  digits, - or _), no date of manufacture (the platform's batch has
+  one), an expiry before it or no date, a restricted batch (ZUSTD: the
+  platform holds no batch status, so its stock would become
+  unrestricted), the same batch with other dates at another plant, batch
+  stock of a material SAP does not manage in batches, a stock quantity
+  that is no plain quantity. A batch master or batch stock row listed
+  twice, and batch stock of a material without plant data at its plant,
+  refuse the run (errors), as MARD's rows do. The material's stock is
+  then the S2p warning "not taken over". The batches' other stock types
+  (CINSM, CEINM, CSPEM, CUMLM, CRETM) are not extracted, as MARD's are
+  not: a batch's stock in them leaves the location's LBKUM short of its
+  LABST, which S2p refuses.
+- **Re-run**: the valuation is kept as `MBEW/<BWKEY>/<MATNR>`, so a later
+  run takes nothing over again and creates no batch. The batches are
+  created before the take-over (S2g4, Locks); a refused take-over refuses
+  the load, which rolls back, so none stays.
+- **Reconciliation** per company code: `Batch stock` and `Batch stock:
+  batches with differences` (each batch's stock at a storage location by
+  `batch <BWKEY>/<MATNR>/<LGORT>/<CHARG>`: quantity, date of
+  manufacture, expiry date), beside S2p's controls; a material's text in
+  `Materials` says "in batches". `inventory.TakenOver` reads each
+  valuation's batches at its storage locations (`HeldStock.Batches`).
+- **Contract**: report counts `batch_stocks` (OpenAPI
+  `MigrationLoadedCounts`, AsyncAPI's run summary), extract counts
+  `mch1`, `mcha`, `mchb`. Locks: see S2g4 (the batches are created
+  before the run takes the company's range, by material and number, as
+  `createBatches` writes a goods receipt's).
+- **SAP facts and their sources** (third-party where SAP's own help has
+  no table reference; the SAP specialist confirms on the pilot's
+  release): MARA-XCHPF and MARC-XCHPF, the batch management requirement
+  indicator (leanx.eu, tables MARA and MARC, third-party); setting
+  MARA's sets the plant's (SAP KBA 2784550, "S/4HANA: Batch Management
+  Indicator (Plant) set by default", preview); batch levels plant,
+  material and client, plant SAP's standard (SAP Help R/3 4.6C, "Specify
+  Batch Level and Activate Status Management"; TCUCH-KZDCH per leanx.eu,
+  third-party); MCH1 "Batches (if Batch Management Cross-Plant)" and MCHA
+  (plant level) with HSDAT date of manufacture, VFDAT shelf life
+  expiration or best-before date, ZUSTD batch in restricted-use stock
+  (leanx.eu, tables MCH1 and MCHA, third-party; their keys inferred from
+  field order); MCHB "Batch Stocks" with CLABS valuated unrestricted-use
+  stock beside CINSM, CEINM, CSPEM, CUMLM and CRETM (leanx.eu, table
+  MCHB, third-party); a restricted batch's stock is restricted-use stock,
+  moved only by a status change (SAP Help R/3 4.70, "Batch Status
+  Management"); SAP's own stock migration posts movement type 561 by
+  default (SAP KBA 3688181, preview) and carries batches (KBA 3752726,
+  preview); 561 is the initial entry of stock balances (SAP Help ERP 6.0,
+  "Initial Entry of Stock Balances", read through a search engine's
+  extract). **From memory**: that the batches at a storage location add
+  up to MARD's stock of the same type; that VFDAT 00000000 is "none".
+- **Mock and walkthrough**: company 3000's threadlocker (HAWA, PC,
+  XCHPF), batches L25091 (40 at 3200/0001, 120 at 3200/0003) and L25110
+  (80 at 3200/0003), 240 pieces worth 1,080.00 at a moving 4.50; step 3,
+  `migrated_batches` and the delta run (`delta_migration`).
+- **Not built**: batch stock over OData, the batches' other stock types,
+  a restricted batch status, batch classification and characteristics,
+  vendor batch numbers (LICHA), and a batch's dates changed by a later
+  run.
+
 ### S2g3: serial numbers in stock transport orders (2026-12-02)
 
 One item of the tracker's "later: serial number variants" (plan-supply-chain
@@ -2718,13 +2816,17 @@ in transit, from memory, for the SAP specialist):
   `TestIntercompanySerials` (with a receiving-company clerk),
   `TestSerialsOfAnotherTransit`, `TestTransportSerialDatabaseFailures`
   (inventory). Walkthrough step 151 (`step_serial_numbers`,
-  `serial_transport`): the gauge PG-1001 goes from Toronto's main store
-  to Montreal, a goods issue naming PG-1002 refused, in transit and a
-  receipt of it in Toronto refused, a goods receipt naming PG-1002
-  refused, received in Montreal; its history with who posted each.
+  `serial_transport`): the gauge PG-1002 goes from Toronto's main store
+  to Montreal, a goods issue naming PG-1001 refused, in transit and a
+  receipt of it in Toronto refused, a goods receipt naming PG-1001
+  refused, received in Montreal; its history with who posted each. At
+  batch 112 S's integration the step's count (`serial_count`, S2c6)
+  runs first and writes PG-1001 off, so the transfer moves PG-1002, the
+  one the count brought back, and its history holds the count's 701.
 - **Later**: the reversals of either side of either order (with the
-  reversals themselves), serial numbers in counts, the SAP stock
-  take-over, a WMS-reported receipt or issue, serial number profiles.
+  reversals themselves), a WMS-reported receipt or issue, serial number
+  profiles (serial numbers in counts are S2c6, the SAP stock take-over
+  S2g4; a unit in transit counted is refused as elsewhere, S2c6).
 
 ### S2g (2026-11-21)
 
@@ -2808,10 +2910,106 @@ in transit, from memory, for the SAP specialist):
 - Walkthrough step 151, `step_serial_numbers`.
 - **Not built** (Later, plan §S2g): serial numbers in the purchase
   order's goods receipt, the delivery's goods issue, stock transport
-  orders, counts and the SAP take-over; profiles per plant and other
+  orders, counts and the SAP take-over (built: S2g4); profiles per plant and other
   serial number usages (optional, automatic); equipment master data and
   serial numbers in maintenance and service (phase 6); a serial number's
   history as at a date.
+
+### S2g4: serial numbers taken over from SAP (2026-12-03)
+
+One item of the tracker's "later: serial number variants" (the SAP
+stock take-over; product owner's approved list, V413, po:2026-12-02).
+S2g3 is taken by another branch, hence S2g4. No migration; additive
+contract change only (no new operation). Decided by default, for the
+product owner's review:
+
+- **Found first**: S2p's take-over posted a location's stock as one item
+  without serial numbers, so `inventory.TakeOver` refused a
+  serial-managed material (`inventory.serial_required`), and S2o never
+  set `serial_managed`. A 561 is `tracked` (S2g) and writes the units as
+  a 501 does (`serialsOf`, `takeSerials`, `writeSerials`), the unit's
+  history being its `inventory.movement_serial` rows.
+- **The material**: serial-managed when it has a serial number profile
+  at its plants of the scope (MARC SERNP not empty). The platform's flag
+  is the material's, so a profile at some plants only holds it back, as
+  does a profile on a type that keeps no stock, and units in stock of a
+  material without a profile.
+- **The units**: each unit in stock is equipment of the material (EQUI
+  SERNR) with a stock segment saying where it is (EQBS B_WERK, B_LAGER,
+  and B_CHARGE for a material in batches too). One item per storage
+  location (or, managed in batches too, per batch there, S2f5) names the
+  serial numbers of the units there in number order; `TakeOver` passes
+  them to the 561 (`TakeOverItem.SerialNumbers`), which writes each unit
+  and puts it in stock at the location, its history starting with the
+  take-over (the serial numbers written first, out of stock, Locks).
+  Valued as S2p and S2f5: no new money rule.
+- **Held back, a warning, the rest loading** (the brief's mismatch rule):
+  the count of units at a storage location not equal to its unrestricted
+  stock (MARD LABST), or of a batch there not equal to the batch's
+  (MCHB CLABS); a unit of a batch that holds no stock there; a batch
+  named for a material not in batches; a serial number that is not the
+  platform's (1 to 18 capitals, digits, - or _). The material's stock is
+  then S2p's warning "not taken over". Units in special stock (EQBS
+  SOBKZ not empty: consignment and the like) are not the plant's own and
+  are left out, a warning, as S2p leaves special stocks out. Equipment,
+  a serial number or a stock segment listed twice, a stock segment of
+  equipment EQUI lacks, and a unit at a plant where its material has no
+  plant data refuse the run (errors), as MARD's rows do.
+- **Re-run**: the valuation's reference `MBEW/<BWKEY>/<MATNR>` makes a
+  later run take nothing over again and write no unit.
+- **Reconciliation** per company code: `Serial numbers` and `Serial
+  numbers: serial numbers with differences` (each unit by `serial number
+  <BWKEY>/<MATNR>/<SERNR>`, with the storage location it is at), beside
+  S2p's and S2f5's controls; a material's text in `Materials` says "with
+  serial numbers". `inventory.TakenOver` reads the units in stock at
+  each location (`HeldStock.Serials`, from `inventory.serial`).
+- **Contract**: report count `serial_numbers` (OpenAPI
+  `MigrationLoadedCounts`, AsyncAPI's run summary), extract counts
+  `equi`, `eqbs`.
+- **Locks** (found in review, two rounds): a goods receipt inserts all
+  its new batches in one statement by material and number, then all its
+  serial numbers in one statement by material and number (under its
+  stock rows), then takes the company's material_document range; the run
+  takes the range first (`LockNumbers`, S2p). Inserting the batches and
+  serial numbers inside each `TakeOver`, or one take-over after another,
+  would let a receipt naming two new numbers the run names too hold one
+  and wait for the other while the run does the opposite: a deadlock.
+  So the run prepares the take-overs that name batches or serial numbers
+  before it takes the ranges, all in one call (`inventory.PrepareTakeOver`,
+  from `prepareTracked` in `lockStock`; a material may be kept at plants
+  of several companies, so the run's batches and serial numbers are not
+  split by company): it
+  checks the items as `TakeOver` does, creates every batch in one
+  statement (`receiptBatches`) and then writes every serial number, out
+  of stock, in one statement (`newSerials`), both by material and number,
+  as a receipt does; `TakeOver` then finds them and locks the serial
+  numbers as a 501 does, each serial number of the company of its
+  take-over's plant. A refused preparation (key `MBEW batches and serial
+  numbers`) or take-over is an
+  error refusal, so the run's load rolls back and nothing it prepared
+  stays.
+- **SAP facts and their sources**: EQUI (equipment master data: EQUNR,
+  MATNR, SERNR) and EQBS (serial number stock segment: B_WERK, B_LAGER,
+  B_CHARGE, SOBKZ) per leanx.eu's table reference (third-party); MARC
+  SERNP, the serial number profile at the plant (leanx.eu, table MARC,
+  third-party; SAP Help R/3 4.6C, "Serial Number Profile": the profile is
+  assigned per material and plant); stock information kept per serial
+  number (plant, storage location, batch, stock type, special stock) and
+  the stock check (SAP Help R/3 4.6C, "Serial Numbers in Inventory
+  Management"). Which profile procedure (MMSL, goods receipt and issue)
+  makes serial numbers required, and whether T377 or T377P holds it,
+  differ between sources; the take-over does not read it. **From
+  memory or community sources only**: that every unit in unrestricted
+  stock has an EQBS row (it depends on the profile's stock check), and
+  that SOBKZ empty means the plant's own stock.
+- **Mock and walkthrough**: company 3000's digital multimeter (HAWA, EA,
+  profile 0001), units MM1001 to MM1003 at 3100/0002 worth 360.00 at a
+  moving 120.00, and its laser distance meter, five in stock with four
+  serial numbers, held back; step 3, `migrated_serials`, the held-back
+  counts in `migrated_materials` and `migrated_stock`, and the delta run.
+- **Not built**: serial numbers over OData, units in other stock types
+  or special stocks, serial number profiles per plant, equipment data
+  beyond the serial number, and a unit moved by a later run.
 
 ### S2f1 and S2g1: batches and serial numbers in the purchase order's goods receipt (2026-11-24)
 
@@ -3745,6 +3943,151 @@ count date, from memory, for the specialist):
 **Later:** working days and a factory calendar for the planned day, float
 time and counts per period, the count planning agent reading the
 calendar; the tracker's "later: count variants".
+
+### S2c5 Physical count of batch-managed materials (2026-12-03)
+
+A count document counts a batch-managed material by batch, an item of
+the tracker's "later: batch variants" leaf taken by the product owner's
+must-have list (V397, 2026-12-02: the pilot uses batches). Decided by
+default from SAP's physical inventory of batches (a document item per
+batch, MI01/MI04; a batch found added at count entry, MI04/MI09's new
+item; differences posted per batch, MI07; all from memory, for the
+specialist; no primary source was read for this slice):
+
+- **An item per batch.** Creating a document for a batch-managed material
+  takes one item per batch with unrestricted stock above zero at the
+  storage location (`inventory.batch_stock.quantity`), in batch-number
+  order, each frozen at that batch's quantity, as a material's item is at
+  its stock's; the stock rows are locked as before, and the batch rows
+  are read under those locks (no movement of the material at the location
+  passes them). A batch-managed material with no batch in stock there is
+  refused (422 `inventory.no_batch_stock`, naming the material's entry)
+  rather than given an empty item: a count of what the book does not
+  hold is a batch found. A document holds at most 100 items (422
+  `inventory.too_many_items`), the bound a material's batches could pass.
+- **A batch found** is entered on `:enterCount` beside the items, by
+  `material_id` and `batch_number` instead of `item_no` (422
+  `inventory.item_required` for both or neither): of a material the
+  document counts and has not handed to a recount document (422
+  `inventory.material_not_counted`), batch-managed (422
+  `inventory.batch_not_allowed`), one of the material's batches (422
+  `inventory.batch_invalid`; a count creates no batch, it is created with
+  `POST /v1/batches` first), not an item already (422
+  `inventory.batch_counted`) and named once (`inventory.duplicate_item`).
+  It becomes an item numbered after the last, of book zero, `added`
+  true, counted in the same entry; the entry's audit names it. Its gain
+  posts as a 701 into that batch.
+- **Posting** is by item as before: each item's 701 or 702 carries its
+  batch, so the batch's stock moves with the material's. A batch has no
+  value of its own (valuation is the material's at the plant, S2f1):
+  each difference is valued at the material's price there, so no new
+  money rule.
+- **One open count per batch** in the database (`count_item_one_open`
+  now on the batch as well, `count_item_material_once` per batch, NULLS
+  NOT DISTINCT so a material without batches keeps its rule); the batch
+  and `added` are not updatable (no column grant). The application still
+  refuses a second open document for a material at the location (409
+  `inventory.count_open`), as the posting block is the material's.
+- **Recount documents** (S2d5) take all of a batch-managed material's
+  items together (422 `inventory.batches_together`, naming an item
+  left): with the block the material's, one document at a time holds it.
+  The recount document's items keep their batches and whether the count
+  added them; `count_recount_paired` pairs items by batch too and lets a
+  batch the recount document adds pair with none. The recount event's
+  items name their batch (`batch_id`, `batch_number`, optional).
+- **Left as they were:** cycle counting by indicator refuses a
+  batch-managed material (422 `inventory.batch_not_supported`, "cycle
+  counting by batch is not built yet"), and the ABC analysis leaves it
+  out, as cycle counting plans are not this slice's; the count planning
+  agent proposes it, as the document now counts it. A material both
+  batch- and serial-managed is refused (S2c6 counts serial numbers, but
+  no serial number names its batch).
+- **Migration 000572**: `count_item.batch_id` (to `inventory.batch`,
+  of the item's material) and `added`; its down refuses while a count
+  item names a batch.
+
+**Later:** cycle counting and the ABC analysis of batch-managed
+materials, a count of a batch with no stock at the location by item
+rather than as found, batch stock as at a past date; the tracker's
+"later: batch variants" and "later: count variants".
+
+### S2c6 Physical count of serial-numbered materials (2026-12-03)
+
+A count document counts a serial-managed material by serial number, an
+item of the tracker's "later: serial number variants" leaf taken by the
+product owner's must-have list (V412, 2026-12-02: the pilot uses serial
+numbers). Decided by default from SAP's physical inventory of serialized
+material (the serial numbers of the units counted entered with the count,
+MI04; the units the book lists against those found; differences posted
+per unit, MI07; all from memory, for the specialist; no primary source
+was read for this slice):
+
+- **The book's units.** A serial-managed material's item lists the units
+  in stock at the storage location as the document is created, by serial
+  number (`inventory.count_serial`, `book`); its book quantity is still
+  the unrestricted stock, their number (serial-managed stock is only
+  unrestricted, S1c4). The units are read under the stock rows' locks.
+- **The count** names the serial number of each unit found
+  (`serial_numbers` on the entry): one per whole unit counted (422
+  `inventory.serial_required`, `inventory.serial_quantity`), each once
+  (422 `inventory.serial_repeated`), one of the material's (422
+  `inventory.serial_unknown`, new: a count creates no serial number, a
+  receipt does), in stock at the document's location or in none (409
+  `inventory.serial_elsewhere`, new: a unit the book has at another
+  location is counted there; moving it is a transfer once both counts are
+  posted, as SAP's count does not move stock between locations; a unit
+  in transit by a stock transport order's goods issue, S2g3, is refused
+  the same way, as it is on its way to the receiving plant, whose goods
+  receipt alone takes it in: decided by default at batch 112 S's
+  integration, `TestCountBySerialInTransit`); none for another material
+  (`inventory.serial_not_allowed`). A unit of the book
+  not named is not found; one named that the book does not hold is listed
+  as found besides it (typically one issued and brought back without a
+  document).
+- **Posting** takes each unit of the book not found out of stock (702)
+  and puts each found besides the book into it (701), each line naming
+  its units, so an item whose units differ from its book posts both even
+  though its quantity matches. The item keeps its difference (counted
+  less book), the sum of its lines' values and the material document of
+  the line moving its difference's way (none when it is zero); each unit
+  moved names its own document. Values are the material's price at the
+  plant, as before. The tolerance counts both lines' values, gains and
+  losses alike, as it does across items.
+- **Reasons** (S2d3) are checked against the movement types the item
+  posts, both for an exchange: a reason is required where either type
+  requires one (so an exchange of units at Maple, whose 702 requires a
+  reason, names one though the quantity matches), it must be a reason of
+  a type the item posts and of each that requires one, and each line
+  carries it where it is a reason of the line's type. A count matching
+  the book unit by unit names none. The database's rule that a count
+  equal to its book names no reason (`count_item_reason_check`, 000518)
+  is widened for an item whose units moved, checked at commit by
+  `count_item_reason_exchange`. The item still has one reason: where both
+  types required one and no reason is in both lists, the exchange cannot
+  be entered; a second reason per item is Later.
+- **Recounts.** Sending an item for a recount (S2d2) clears what its
+  count found (the book's units not counted yet, a unit found besides
+  them no longer found); its earlier count keeps its quantity but not its
+  units, and the recount event names the units it had found. A recount
+  document (S2d5) lists the book's units again.
+- **Not changed:** cycle counting by indicator refuses a serial-managed
+  material (422 `inventory.serial_not_supported`) and the ABC analysis
+  leaves it out; the count planning agent proposes it. A material managed
+  both in batches and by serial number is refused by counts.
+- **Migration 000573**: `inventory.count_serial` (the item's material,
+  once per document, `found` and the document the only changes, nothing
+  deleted) and the widened reason rule; its down refuses while a row
+  exists.
+- **Integration note:** this slice knows a unit as in stock at a
+  storage location or in none. Should serial numbers in stock transport
+  orders (built beside it) leave a unit in transit in none, a count would
+  take it as found and its 701 put it into stock; `countedSerials` is
+  where such a unit is refused.
+
+**Later:** cycle counting and the ABC analysis of serial-managed
+materials, a material managed both ways, the units of earlier counts, a
+unit found that was never received; the tracker's "later: serial number
+variants" and "later: count variants".
 
 ### S2m (2026-11-22)
 

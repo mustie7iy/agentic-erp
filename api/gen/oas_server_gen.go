@@ -2203,7 +2203,8 @@ type Handler interface {
 	// `inventory.indicator_invalid`); the material one a count document takes: the tenant's (422
 	// `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`), kept in stock (422
 	// `inventory.material_not_stocked`), extended to the plant (422 `inventory.plant_not_extended`),
-	// neither batch-managed (422 `inventory.batch_not_supported`) nor serial-managed (422
+	// neither batch-managed (422 `inventory.batch_not_supported`: a count document counts its batches,
+	// S2c5, but cycle counting by batch is not built) nor serial-managed (422
 	// `inventory.serial_not_supported`), which counts do not take yet. A material has one active indicator
 	// at a plant (409 `inventory.cycle_count_material_exists`; `updateCycleCountMaterial` changes it), and
 	// may be given one again once it is taken off (`removeCycleCountMaterial`). Audited. A retry with the
@@ -3160,10 +3161,16 @@ type Handler interface {
 	// posts it). The document is dated the company's date today in its time zone and numbered from its
 	// `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
 	// `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key`
-	// answers the document created. Human-only (`x-agent: false`). A batch-managed material is refused
-	// (422 `inventory.batch_not_supported`): a count by batch is not built yet (S2f); a serial-managed
-	// material too (422 `inventory.serial_not_supported`): a count by serial number is not built yet
-	// (S2g).
+	// answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by
+	// batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches
+	// with unrestricted stock at the storage location, in batch number order, its book quantity the
+	// batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
+	// `inventory.no_batch_stock`), and so is a document of more than 100 items (422
+	// `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
+	// serial numbers of a count item, from memory): its item lists the units in stock at the storage
+	// location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one
+	// managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as
+	// no serial number names its batch.
 	//
 	// POST /v1/physical-inventory-documents
 	CreatePhysicalInventoryDocument(ctx context.Context, req *PhysicalInventoryDocumentCreate, params CreatePhysicalInventoryDocumentParams) (CreatePhysicalInventoryDocumentRes, error)
@@ -3189,10 +3196,13 @@ type Handler interface {
 	// recounted and posted as any count document, by the same rules (approval above the company's
 	// tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
 	// document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
-	// (409 `inventory.count_invalid_status`). One of a company the caller may not act in is not found
-	// (404). Audited on both documents, each naming the other, and published as
-	// PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the
-	// first's version moves by one. Human-only (`x-agent: false`).
+	// (409 `inventory.count_invalid_status`). The items of a batch-managed material's batches (S2c5) are
+	// handed over together, the batches the count added among them, as the posting block is the material's
+	// at the storage location (422 `inventory.batches_together`, naming an item left); the recount
+	// document's items keep their batches. One of a company the caller may not act in is not found (404).
+	// Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested
+	// naming the recount document. The `ETag` is the new document's; the first's version moves by one.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/physical-inventory-documents/{id}:createRecountDocument
 	CreatePhysicalInventoryRecountDocument(ctx context.Context, req *PhysicalInventoryRecount, params CreatePhysicalInventoryRecountDocumentParams) (CreatePhysicalInventoryRecountDocumentRes, error)
@@ -4064,8 +4074,13 @@ type Handler interface {
 	// (409 `inventory.item_under_recount`, S2d5). An item is counted once (409 `inventory.item_counted`)
 	// until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an
 	// earlier count; its recount is entered here as its first count was. A material blocked since is still
-	// counted. Items may be entered in several calls; once every item is counted the document is
-	// `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409
+	// counted. A batch of a batch-managed material found at the storage location that the document has no
+	// item of (S2c5; SAP MI04's new item for a batch, from memory) is entered by its material and number
+	// instead of an item (`material_id`, `batch_number`): the count adds it as an item of book quantity
+	// zero (`added`), numbered after the last, when the batch is one of the material's (422
+	// `inventory.batch_invalid`: a count creates no batch), and counts it as any item. Items may be
+	// entered in several calls; once every item is counted the document is `counted`, its differences
+	// ready to post (S2d). A document no longer `counting` takes no count (409
 	// `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404).
 	// Audited. Human-only (`x-agent: false`).
 	//
@@ -8086,12 +8101,13 @@ type Handler interface {
 	//
 	// Uncleared lines on supplier and customer reconciliation accounts. An item posted with payment terms
 	// (T36b) is due on their `net_due_date`, and earns a discount until each tier's `until`; an item
-	// without terms (posted before T36, manually, migrated) has no due date in this list, a supplier's and
-	// a customer's alike: the list shows the items as they were posted. The AR aging, a dunning run and
-	// the collection worklist take a customer item without terms as due on its document date
-	// (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every item
-	// the filters select, not only the page's, summed per local currency by how many days past its net due
-	// date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
+	// without terms (posted before T36, manually, migrated without them) has no due date in this list; a
+	// customer item migrated from SAP has the terms SAP gave it, due on SAP's net due date (V007), a
+	// supplier's and a customer's alike: the list shows the items as they were posted. The AR aging, a
+	// dunning run and the collection worklist take a customer item without terms as due on its document
+	// date (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every
+	// item the filters select, not only the page's, summed per local currency by how many days past its
+	// net due date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
 	//
 	// GET /v1/open-items
 	ListOpenItems(ctx context.Context, params ListOpenItemsParams) (ListOpenItemsRes, error)

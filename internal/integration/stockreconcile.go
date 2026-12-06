@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -130,6 +131,8 @@ func (rc *reconciler) stockControls(ctx context.Context, s companyScope) error {
 		return nil
 	}
 	rc.compareKeyed(s.cc, "Stock", "valuations", "stock ", sapSide, platform)
+	rc.batchStock(s)
+	rc.serialNumbers(s)
 	sapTotal := rc.total("MBEW", s.cc, "the stock values of company "+s.cc, sapValues)
 	platformTotal := rc.total("MBEW", s.cc, "the platform's stock values of company "+s.cc, platformValues)
 	rc.add(s.cc, "Stock value total", s.format(sapTotal), s.format(platformTotal), sapTotal == platformTotal)
@@ -156,6 +159,82 @@ func (rc *reconciler) stockAccounts(ctx context.Context, s companyScope, sapAcco
 	return nil
 }
 
+// batchStock compares the company's batch stock (S2f5) where either side
+// has any: each batch's stock at a storage location of a valuation's
+// plant, by <BWKEY>/<MATNR>/<LGORT>/<CHARG>, with the batch's dates.
+func (rc *reconciler) batchStock(s companyScope) {
+	sapSide, platform := map[string]string{}, map[string]string{}
+	rc.eachLot(s.cc, func(v sapStock, lgort string, l sapLot) {
+		if b, ok := v.batches[l.batch]; ok {
+			sapSide[v.key()+"/"+lgort+"/"+l.batch] = batchText(l.quantity, b.made, b.expires)
+		}
+	})
+	rc.eachHeld(s.le, func(key string, h inventory.HeldStock, code func(uuid.UUID) string) {
+		for id, bs := range h.Batches {
+			for _, b := range bs {
+				platform[key+"/"+code(id)+"/"+b.Number] = batchText(b.Quantity, b.ManufactureDate, b.ExpiryDate)
+			}
+		}
+	})
+	rc.compareKeyed(s.cc, "Batch stock", "batches", "batch ", sapSide, platform)
+}
+
+// serialNumbers compares the company's serial numbers in stock (S2g4)
+// where either side has any: each unit of a valuation's material by
+// <BWKEY>/<MATNR>/<SERNR>, with the storage location it is at.
+func (rc *reconciler) serialNumbers(s companyScope) {
+	sapSide, platform := map[string]string{}, map[string]string{}
+	rc.eachLot(s.cc, func(v sapStock, lgort string, l sapLot) {
+		for _, n := range l.serials {
+			sapSide[v.key()+"/"+n] = "at " + lgort
+		}
+	})
+	rc.eachHeld(s.le, func(key string, h inventory.HeldStock, code func(uuid.UUID) string) {
+		for id, ns := range h.Serials {
+			for _, n := range ns {
+				platform[key+"/"+n] = "at " + code(id)
+			}
+		}
+	})
+	rc.compareKeyed(s.cc, "Serial numbers", "serial numbers", "serial number ", sapSide, platform)
+}
+
+// eachLot calls each with every lot of SAP's stocks of the company code
+// (its batches' and units' stock at a storage location).
+func (rc *reconciler) eachLot(cc string, each func(v sapStock, lgort string, l sapLot)) {
+	for _, v := range rc.stock.stocks {
+		if v.company != cc {
+			continue
+		}
+		for _, at := range v.locations {
+			for _, l := range at.lots {
+				each(v, at.lgort, l)
+			}
+		}
+	}
+}
+
+// eachHeld calls each with every valuation runs took over in the legal
+// entity, by SAP key, and the code of a storage location by its id
+// (materialStates.code).
+func (rc *reconciler) eachHeld(le uuid.UUID, each func(key string, h inventory.HeldStock, code func(uuid.UUID) string)) {
+	for key, h := range rc.stock.held {
+		if h.Valuation.LegalEntityID == le {
+			each(key, h, rc.materials.code)
+		}
+	}
+}
+
+// batchText is a batch's stock at a storage location as a difference
+// shows it: its quantity and the batch's dates.
+func batchText(quantity string, made time.Time, expires *time.Time) string {
+	until := "none"
+	if expires != nil {
+		until = expires.Format(time.DateOnly)
+	}
+	return fmt.Sprintf("%s, made %s, expires %s", quantity, made.Format(time.DateOnly), until)
+}
+
 // sapStockText is a valuation as a difference shows it: its class, price
 // control, stock, value and stock at each storage location.
 func sapStockText(v sapStock, format func(money.Minor) string) string {
@@ -174,11 +253,7 @@ func heldStockText(h inventory.HeldStock, ms *materialStates, format func(money.
 		if money.ParseRat(q).Sign() == 0 {
 			continue
 		}
-		code := id.String()
-		if u, ok := ms.units[id]; ok {
-			code = u.Code
-		}
-		at = append(at, code+" "+q)
+		at = append(at, ms.code(id)+" "+q)
 	}
 	slices.Sort(at)
 	return stockText(h.Valuation.ValuationClass, h.Valuation.PriceControl, money.PlainQuantity(money.ParseRat(h.Valuation.Quantity)),
@@ -187,4 +262,14 @@ func heldStockText(h inventory.HeldStock, ms *materialStates, format func(money.
 
 func stockText(class, control, quantity, value string, at []string) string {
 	return fmt.Sprintf("class %s, %s, stock %s worth %s (%s)", class, control, quantity, value, strings.Join(at, ", "))
+}
+
+// code is an org unit's code by its id, or the id itself for one no run
+// loaded.
+func (ms *materialStates) code(id uuid.UUID) string {
+	code := id.String()
+	if u, ok := ms.units[id]; ok {
+		code = u.Code
+	}
+	return code
 }

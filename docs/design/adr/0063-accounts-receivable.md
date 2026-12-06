@@ -2015,3 +2015,212 @@ source: the specialist list). It is computed on read and stored nowhere.
   `ReceivableOn` and `ReceivableItems` read, the same 970 bytes as before
   it; the tax audit file reads `ledger.Archive`, which the step does not
   touch.
+
+### As built V235: customers taken over from SAP (po:2026-12-02)
+
+Acceptance criteria, stated before the code: a migration run over the
+pilot company takes its customers over from SAP's customer master (KNA1,
+KNB1, KNVV by TVKO) with every field the product's customer has today
+(general data, tax numbers, address, collections bank account, group
+company; company data: reconciliation account, payment terms, posting
+block; sales data: price group); a customer that is a vendor too
+(KNA1-LIFNR) joins the supplier as one partner with both roles; a value
+the product cannot hold is reported per record; a customer the product
+cannot hold is held back with its reason while the rest load; a re-run
+changes nothing and creates no duplicate; the reconciliation compares
+count and key fields per company and is read through `getMigrationRun`;
+the mock extract has the pilot company's customers; walkthrough step 3
+shows all of it. docs/migration.md §Customers has the mapping.
+
+- **No new operation, no migration** (decided by default, as the
+  supplier takeover): the counts are additive fields of the run's report
+  (`MigrationExtractCounts`, `MigrationLoadedCounts`); the partner gains
+  the customer role and company data through `partner.Migration`
+  (`AddCustomerCompanies`, a partner change applied at once, as the
+  supplier's create); sales data through sales' own set-up
+  (`sales.SalesDataMigration`), which refuses a customer blocked for
+  posting, so such a customer gets none and the run says so.
+- **One partner with two roles** (follows what exists: T74a's partner
+  holds both roles): the supplier keeps its general data; the
+  customer's differing values are warnings. Decided by default: one
+  supplier takes one customer's data (a second customer naming the
+  vendor is held back); a customer an earlier run loaded as a partner of
+  its own stays so when its vendor arrives later (no merge of partners),
+  and one an earlier run joined to a supplier stays joined to it even
+  when SAP's KNA1-LIFNR has changed since;
+  a customer of a supplier SAP or an earlier run blocks gets no sales
+  data, which sales refuses for a partner that is not active: the run
+  reads the status of the suppliers earlier runs loaded
+  (`partner.Suppliers.Statuses`), so plan, load and reconciliation agree.
+- **Held back, not refused** (as the material master, S2o): validation
+  failures of one customer are warnings and the rest load; malformed
+  extracts (duplicates, orphan rows) refuse the run as for vendors; a
+  platform refusal at load fails the run, as a supplier's does.
+- **Not taken over, reported**: dunning blocks (the platform's need an
+  end date), payment methods, central and sales-area blocks, currency,
+  Incoterms, sales-area payment terms, partner functions, contact persons,
+  e-mail addresses, further bank accounts; credit limits (not in V235).
+- **Personal data**: a natural person (KNA1-STKZN) is a partner of kind
+  person, under the existing treatment of partners' personal data (ADR-0079);
+  contact persons are not loaded. No new posture.
+- **Sources** (SAP's ABAP dictionary, read through the table
+  documentation at leanx.eu, to verify on the pilot's system): KNA1
+  (KUNNR, NAME1/NAME2, LAND1, STCD1
+  "Tax Number 1", STCEG "VAT Registration Number", SPERR "Central
+  posting block", LOEVM "Central Deletion Flag", ADRNR, LIFNR "Account
+  Number of Vendor or Creditor", STKZN "Natural Person", SPRAS, VBUND
+  "Company ID of trading partner", AUFSD/LIFSD/FAKSD central order,
+  delivery and billing blocks); KNB1 (AKONT, ZTERM, ZWELS, SPERR, LOEVM); KNVV (VKORG/VTWEG/SPART, KONDA "Price group (customer)", ZTERM, WAERS,
+  INCO1/INCO2, LOEVM, blocks); TVKO "Organizational Unit: Sales
+  Organizations" (BUKRS "Company code of the sales organization"); KNB5
+  "Customer master (dunning data)" (MABER, MANSP "Dunning block"); KNVK
+  "Customer Master Contact Partner"; KNBK "Customer Master (Bank
+  Details)" (BANKS, BANKL, BANKN, BKVID); KNVP "Customer Master Partner
+  Functions" (PARVW, PARZA, KUNN2, LIFNR, PERNR, PARNR); ADR6 (ADDRNUMBER). From memory, flagged: on
+  S/4HANA the business partner leads and customer-vendor integration
+  keeps KNA1/KNB1/KNVV filled, so the tables hold there too; NAME2
+  continues the name; a UAE customer's TRN sits in STCEG.
+- Tests: `TestMigratedCustomers`, `TestMigratedCustomerDifferences`,
+  `TestCustomerQualityGate`, `TestMigratedCustomerWarnings`,
+  `TestCustomerDatabaseFailures`, partner's
+  `TestMigrationAddCustomerCompanies`. Walkthrough step 3
+  (`migrated_customers`).
+
+
+### As built V007: customers' open items taken over from SAP (po:2026-12-02)
+
+Acceptance criteria, stated before the code: a migration run over the
+pilot company takes the customers' invoices, credit memos and payments
+open at cutover over as customer open items on the customers V235 took
+over (`KNA1/<KUNNR>`; a customer that joined a supplier on the shared
+partner), each with SAP's reference (XBLNR), SAP's posting date as its
+posting and document date (as a vendor document's: the extract's ACDOCA
+carries no BLDAT; open point),
+and its amounts in document and company currency, so the receivables
+account equals SAP's balance, with no tax posted again; a payment SAP did
+not clear stays open beside its invoice; items of customers held back or
+left out, special G/L items and what the product cannot hold are refused
+or reported per record; a customer blocked for posting gets its items;
+a re-run changes nothing; the reconciliation compares the open
+receivables, their number and those in a foreign currency per company,
+currency and customer, read through `getMigrationRun`; the mock extract
+holds open customer items; the loaded items are customer items as any
+other (aging, dunning, statement, incoming payment); walkthrough step 3
+shows it. docs/migration.md §Customers' open items has the mapping.
+
+- **As the vendors' items** (follows the supplier takeover exactly, the
+  brief's rule): no separate open-item table is read and no takeover
+  clearing account is invented. The vendors' open items arrive through
+  the Universal Journal (ACDOCA) — each document an entry in `documents`
+  mode, each open item a line of the opening entry in `balances` mode,
+  SAP's clearings (AUGBL) recorded — and so do the customers': a line on
+  a customer reconciliation account (SKB1-MITKZ D) carries its customer
+  (ACDOCA-KUNNR) and posts on the customer's partner. Every rule that
+  reads a vendor line (open documents, clearings and their components,
+  clearings across years, foreign-currency items, trading partner
+  derivation, the noted-item finding) reads a customer line alike.
+- **No new money or tax rule.** The tax lines of SAP's document post as
+  G/L lines (as a vendor invoice's do); amounts are SAP's in both
+  currencies; partial payments are SAP's open items as SAP holds them
+  (an invoice and the payment against it, both open), as the supplier
+  side does.
+- **Due dates from SAP's terms** (the brief's "a due date from its
+  baseline date and terms"; second step): an open customer item posts
+  with terms of its own (`ledger.PostingLine.Terms`, kept by
+  `keepLineTerms` as `keepLineMethods` keeps a line's payment method —
+  a write path the ledger lacked, `internal/ledger/lineterms.go`): SAP's
+  terms key (ZTERM), its baseline date (ZFBDT) and the net period that
+  makes SAP's net due date, the last of ZBD3T, ZBD2T and ZBD1T (that
+  order is from memory, not checked against a source: to check on the
+  pilot's SAP system, which item of ZBD1T to ZBD3T its terms fill for a
+  net-only key and for a key with two discount periods); a credit
+  naming no invoice (REBZG blank) is due on its baseline date (SAP KBA
+  3683110). No cash discount is kept with a migrated item and a line's
+  terms refuse one: the discount SAP's terms grant (ZBD1P, ZBD2P) is
+  reported, as the item's dunning level and date (MANST, MADAT), which
+  belong to the platform's dunning runs (`collections.dunned_item`). An
+  item SAP gives no baseline date, or a period over 365 days, is due on
+  its document date ("Items without payment terms"), reported. The
+  supplier side keeps no SAP terms (a migrated vendor item is due by its
+  supplier's current terms), so the asymmetry is recorded for the product
+  owner to overrule; the existing readers (`NetDueDate`) are unchanged.
+- **Acceptance criteria of the second step**, stated before the code: an
+  open customer item is due by SAP's baseline date and net period (a
+  credit memo naming no invoice on its baseline date), shown in
+  `listOpenItems`' `payment_terms` and aged by it; a cash discount and a
+  dunning level are reported per record; terms that do not parse refuse
+  the run; walkthrough step 3 shows Fundy Retail's due dates and the two
+  reports.
+- **Refused, not held back** (the brief asked for holding them back; the
+  coordinator decided on 3 Dec 2026 to keep the refusal, logged for the
+  product owner): the items of customers V235 holds back or leaves out
+  refuse the run in one quality finding (keyed by the company codes) that
+  names every such customer with its company and number of lines, cleared
+  ones counted, and the run loads nothing. Holding the items back alone
+  would leave the receivables reconciliation account different from SAP's
+  balance without a person deciding; the supplier side has no such case
+  (a vendor's items always load on it) and no suspense rule to hold the
+  amount, so none is invented here. The person running the cutover reads
+  each named customer's own findings, corrects the customer in SAP or the
+  configuration they name (payment terms, a price group), or clears or
+  unflags a customer flagged for deletion in SAP, and runs again
+  (docs/migration.md §Customers' open items).
+- **Special G/L items refused per record**, as the supplier side refuses
+  any indicator but down payments (A): a customer's down payments
+  received, bills of exchange and guarantees are not migrated (customer
+  advances are another item's), and a customer line without an indicator
+  on a T074 special account or an account no KNB1-AKONT names is refused
+  as it may be one.
+- **Posting blocks after the load** (as a supplier is blocked after it,
+  the load's last step): the ledger refuses a posting on a customer
+  blocked for posting, so a customer SAP blocks is set up unblocked, its
+  items post, and the block is set through `partner.Migration`'s
+  `AddCustomerCompanies` once the journal is loaded, counted in the
+  report's and the event's `loaded` as `customers_blocked` (integration of
+  batch 112 S, additive, as `suppliers_blocked`).
+- **Reported, not held**: the payment method an open customer item fixes
+  (ZLSCH).
+- **Reconciliation**: `Open receivables`, `Open receivable items` and
+  `Open receivables in <currency>`, each with `customers with
+  differences`, shown where either side has any; the ledger's
+  `Reports.OpenReceivables` and `OpenForeignReceivables` read them as
+  `OpenPayables` and `OpenForeignItems` read the supplier items (one query
+  for both kinds), each without the customers' special G/L items: a run
+  takes none over, and a down payment received on the platform (V005) is
+  not SAP's. Found at batch 112 S's integration with 112 F: the foreign
+  currency read counted them, so an advance in USD made the `Open
+  receivables in USD` check differ (`TestMigratedCustomerAdvance`; the
+  supplier side keeps its down payments, which a run loads). Customer lines' balances by trading partner are under
+  their customer's trading partner (KNA1-VBUND, or its supplier's).
+- **No new operation, no migration**: the contract change is the Diff
+  key's description.
+- **Sources.** SAP's help (help.sap.com, Simplification in S/4HANA
+  Finance): BSID, BSAD, BSIK and BSAK "have been replaced by views", so the
+  open items are read from the journal, as the vendors' already are; SAP's
+  DataSource 0FI_ACDOCA_10 ("The data records are read from table
+  ACDOCA") carries KUNNR, UMSKZ, AUGBL, AUGDT and KOART. Field texts from
+  the ABAP dictionary as leanx.eu shows it (secondary): BSID "Accounting:
+  Secondary Index for Customers", KUNNR "Customer Number", UMSKZ "Special
+  G/L Indicator", XBLNR "Reference Document Number", AUGBL "Document
+  Number of the Clearing Document", ZLSCH "Payment Method", ZFBDT
+  "Baseline Date for Due Date Calculation", ZTERM "Terms of Payment Key",
+  ZBD1T/ZBD2T "Cash discount days 1/2", ZBD3T "Net Payment Terms Period",
+  ZBD1P/ZBD2P "Cash Discount Percentage 1/2", MANST "Dunning level",
+  MADAT "Last dunned on", REBZG "Number of the Invoice the Transaction
+  Belongs to". SAP KBA 3683110 (primary): "A credit memo without an
+  invoice reference is always due on the baseline date", one with an
+  invoice reference (BSEG-REBZG) "has exactly the same payment terms as
+  the invoice", "V" marking a credit memo due as an invoice. Function
+  module NET_DUE_DATE_GET takes ZFBDT, ZBD1T, ZBD2T, ZBD3T, SHKZG, REBZG
+  and KOART (sapdatasheet.org, secondary). From memory, flagged: KUNNR on
+  ACDOCA is filled on the customer line of every customer document; the
+  net period is the last of ZBD3T, ZBD2T, ZBD1T given; ZFBDT to MADAT
+  come from BSEG through the extract's converter (0FI_ACDOCA_10 lists
+  none of them); the special G/L letters (A down payment, W bill of
+  exchange, G guarantee); to confirm on the pilot's release.
+- Tests: `TestMigratedCustomerItems`, `TestMigratedCustomerItemsInBalances`,
+  `TestCustomerItemQualityGate`, `TestCustomerItemDatabaseFailures`,
+  `TestMigratedCustomerWarnings` (a group company's customer),
+  `TestCustomerTerms`, ledger's `TestOpenReceivables`,
+  `TestLineTermsKeptOnCustomerItems`. Walkthrough step 3
+  (`migrated_customer_items`).

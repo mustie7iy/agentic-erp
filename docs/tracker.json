@@ -1157,6 +1157,13 @@
        },
        {
         "s": "D",
+        "t": "V007: the person running the cutover takes the customers' invoices, credit memos and payments open at cutover over from SAP in a migration run, each a customer open item on the customer V235 took over with SAP's reference, SAP's posting date as posting and document date (as a vendor document's, no BLDAT in the extract), its amounts in document and company currency and its due date from SAP's baseline date and terms (a cash discount and a dunning level reported), a payment SAP did not clear open beside its invoice, no tax posted again, items of customers held back or left out and special G/L items refused naming the line, a customer blocked for posting blocked after its items load, a re-run changing nothing, and a reconciliation per company, currency and customer read through getMigrationRun",
+        "r": "V007 · ADR-0063 As built V007 · docs/migration.md §Customers' open items · no migration, no new operation: the Diff key's description · ACDOCA-KUNNR · reconciliation checks Open receivables, Open receivable items, Open receivables in <currency>, each with customers with differences · ledger.Reports.OpenReceivables, OpenForeignReceivables (without special G/L items: TestMigratedCustomerAdvance) · ledger.PostingLine.Terms (keepLineTerms) · ACDOCA ZFBDT, ZTERM, ZBD1T-ZBD3T, ZBD1P, ZBD2P, REBZG, MANST, MADAT · mock extract: company 3000's customer documents of June · TestMigratedCustomerItems, TestMigratedCustomerItemsInBalances, TestCustomerItemQualityGate, TestCustomerItemDatabaseFailures, TestCustomerTerms, TestOpenReceivables, TestLineTermsKeptOnCustomerItems · walkthrough step_migrate (step 3, migrated_customer_items, customer_special_item_refused, the delta run's customer payments)",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "An AR accountant requests a customer's down payment, receives it from a bank receipt as the customer's special G/L item A with its output tax (the UAE: VAT when received), and clears it against the final invoice whole or in part, the tax taken back so the return reports it once; each step reversed",
         "r": "V005 · db/migrations/000562-000564 · POST /v1/customer-down-payments, GET /v1/customer-down-payments, GET /v1/customer-down-payments/{id}, :receive, :cancel, :reverse, :clear, :reverseClearing · CustomerDownPaymentChanged · ledger.Postings.ReceiveDownPayment, ClearCustomerDownPayment · UAE pack 2026.11 (unsigned, packs/ae/TAX-PENDING-V005.md) · walkthrough step 156 · ADR-0037, ADR-0063 and ADR-0048 As built V005",
         "src": "po:2026-12-02 · adr:ADR-0037",
@@ -1178,7 +1185,7 @@
        },
        {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -5516,8 +5523,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V235: the person running the cutover takes the pilot company's customers over from SAP's customer master (KNA1, KNB1, KNVV by TVKO) in a migration run: each customer active at once with its company data and sales data, a customer that is a vendor too joined to that supplier as one partner with both roles, a customer the platform cannot hold held back with its reason while the rest load, every value not held reported against its record, a re-run changing nothing, and a reconciliation per company by SAP customer number read through getMigrationRun",
+        "r": "V235 · ADR-0063 As built V235 · docs/migration.md §Customers · no migration, no new operation: MigrationExtractCounts kna1, knb1, knb5, knvv, knvp, knvk, knbk, tvko, adr6 and MigrationLoadedCounts customers, customers_extended, customers_of_suppliers · reconciliation checks Customers, Customers: customers with differences · partner.Migration.AddCustomerCompanies, partner.Suppliers.CollectionAccounts, sales.SalesDataMigration · sapconfig: SKB1-MITKZ D a customer reconciliation account · mock extract: company 3000's six customers · TestMigratedCustomers, TestMigratedCustomerDifferences, TestCustomerQualityGate, TestMigratedCustomerWarnings, TestCustomerDatabaseFailures, TestMigrationAddCustomerCompanies · walkthrough step_migrate (step 3, migrated_customers)",
+        "src": "po:2026-12-02 · design:03 §3.6",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data, taking customers over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []
@@ -6475,8 +6489,22 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2f5 A batch-managed material's stock is taken over from SAP by batch: a material SAP manages in batches (MARA or MARC XCHPF) loads batch-managed, its stock's initial entry (561) names each batch at each storage location (MCHB), created with SAP's date of manufacture and expiry date (MCHA, MCH1), each worth its share of SAP's value at a moving price; a material whose batches the platform cannot hold (not adding up to the storage location's stock, no master, no date of manufacture, restricted) is held back with its reason and the rest loads; the reconciliation compares each batch's stock, and a second run takes nothing over again",
+      "r": "S2f5 · docs/design/plan-supply-chain.md §S2f5 · ADR-0082 As built S2f5 · docs/migration.md \"Stock and values\" · sap.MCH1, MCHA, MCHB, MARA/MARC XCHPF · inventory.TakeOverItem.Batch, HeldStock.Batches · checks Batch stock, Batch stock: batches with differences · counts batch_stocks, extract mch1, mcha, mchb · TestBatchStockPlan, TestBatchesHeldBack, TestMigratedBatchStock, TestBatchStockDifferences, TestTakeOverBatches · walkthrough step_migrate (step 3, migrated_batches)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "S2c5 A batch-managed material is counted by batch: the count document has an item per batch with unrestricted stock at the storage location, frozen at its quantity (none in stock refused, at most 100 items); a batch found on the shelf is entered by material and batch number and added as an item of book zero, an unknown batch refused (a count creates none); the differences post per batch (701/702 naming it), valued at the material's price at the plant; one open count per batch; a recount document takes a material's batches together and keeps them",
+      "r": "S2c5 · V397 · docs/design/plan-supply-chain.md §S2c5 · ADR-0082 As built S2c5 · db/migrations/000572 · inventory.count_item.batch_id, .added · PhysicalInventoryItem batch_id, batch_number, added · PhysicalInventoryCountInput material_id, batch_number · internal/inventory count_batch.go · TestCountByBatch, TestCountByBatchRefused, TestBatchRecountDocument, TestCountByBatchFailures, TestCountBatchRules, TestCountBatchPairedAsOwner, TestCountBatchDownRefused · walkthrough step_batches (batch_count, step 149)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6497,6 +6525,20 @@
      },
      {
       "s": "D",
+      "t": "S2g4 A serial-managed material's stock is taken over from SAP unit by unit: a material with a serial number profile at its plants (MARC SERNP) loads serial-managed, and its stock's initial entry (561) names each unit in stock at its storage location (EQUI, EQBS), and of its batch there for a material in batches too, the unit's history starting with the take-over; a material whose units do not count its stock there, or whose serial numbers the platform cannot hold, is held back with its reason and the rest loads; units in special stock are left out, a warning; the reconciliation compares each unit and where it is, and a second run takes nothing over again",
+      "r": "S2g4 · docs/design/plan-supply-chain.md §S2g4 · ADR-0082 As built S2g4 · docs/migration.md \"Stock and values\" · sap.EQUI, EQBS, MARC SERNP · inventory.TakeOverItem.SerialNumbers, PrepareTakeOver, HeldStock.Serials · checks Serial numbers, Serial numbers: serial numbers with differences · counts serial_numbers, extract equi, eqbs · TestSerialStockPlan, TestSerialsInBatches, TestSerialsHeldBack, TestMigratedSerialNumbers, TestSerialNumberDifferences, TestTakeOverSerials, TestPrepareTakeOver, TestTrackedTakeOverRefused, TestPrepareTrackedFailure · walkthrough step_migrate (step 3, migrated_serials)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "S2c6 A serial-managed material is counted by serial number: its count item lists the units in stock at the storage location as its book; the count names each unit found (an unknown serial number, one in stock at another location or in transit, and one repeated refused); posting takes the units not found out of stock (702) and puts those found besides the book into it (701), each line naming its units, even when the quantity matches; the item's reason is checked against both movement types it posts (the reason rule of 000518 widened for units exchanged); a recount counts the units again and a recount document lists the book's units",
+      "r": "S2c6 · V412 · docs/design/plan-supply-chain.md §S2c6 · ADR-0082 As built S2c6 · db/migrations/000573 · inventory.count_serial · PhysicalInventoryItem serial_numbers (PhysicalInventorySerialNumber) · PhysicalInventoryCountInput serial_numbers · PhysicalInventoryRecountRequestedV1 items[].serial_numbers · internal/inventory count_serial.go · TestCountBySerial, TestCountBySerialInTransit, TestSerialRecount, TestCountBySerialRefused, TestCountBySerialFailures, TestSerialExchangeReasons, TestSerialGainReason, TestSerialMovedBeforePosting, TestCountSerialRules, TestCountSerialDownRefused · walkthrough step_serial_numbers (serial_count, step 151)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "S2g3 A stock transport order carries serial numbers: its goods issue, within a company (351) and between companies (643), names the serial number of each unit of a serial-managed material, each in stock at the supplying location; the units are then in transit by that goods issue, in no stock, and no movement but its receipt moves them; the goods receipt names units the issue put in transit (an intercompany one partially, naming which, read by the receiving company on the order's items) and takes them into the receiving location; the intercompany receipt's reversal (102) puts them back in transit; a serial number's history shows the transfer with who posted it",
       "r": "S2g3 · docs/design/plan-supply-chain.md §S2g, S2g3 · ADR-0082 As built S2g3 · db/migrations/000559 · inventory.serial.in_transit and transit_document_id, inventory.movement_serial.via_transit and transit_document_id · serial_numbers on the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt and on postIntercompanyGoodsIssue's items · in_transit on GET /v1/serial-numbers, in_transit, posted_by and posted_by_name on its history, serial_numbers_in_transit on a purchase order's items · procurement.serial_not_issued, inventory.serial_in_transit, inventory.serial_not_in_transit · TestTransitSerialRules, TestStockTransportSerials, TestIntercompanySerials, TestSerialsOfAnotherTransit · walkthrough step_serial_numbers (step 151, serial_transport)",
       "src": "po:2026-11-17 · adr:ADR-0082",
@@ -6504,7 +6546,7 @@
      },
      {
       "s": "T",
-      "t": "later: serial number variants: counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3)",
+      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []

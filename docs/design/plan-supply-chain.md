@@ -1729,6 +1729,51 @@ count on each day, by the rule of the counts due.
   per period), the count planning agent reading the calendar (its
   variants leaf, "scheduling counts on a calendar").
 
+### S2c5 Physical count of batch-managed materials (count variants)
+
+**Capability.** An inventory controller counts a batch-managed material
+by batch: the count document has an item per batch in stock at the
+storage location, a batch found on the shelf is added at count entry,
+and the differences post per batch.
+
+- **Adds** (lane lotcount, 2026-12-03; V397 of the product owner's
+  must-have list, 2026-12-02; an item of the tracker's "later: batch
+  variants"; decided by default, ADR-0082 As built S2c5): migration
+  000572 (`count_item.batch_id`, `added`); `batch_id`, `batch_number` and
+  `added` on a count item; `material_id` and `batch_number` on a count
+  entry for a batch found; problems `inventory.no_batch_stock`,
+  `inventory.too_many_items`, `inventory.item_required`,
+  `inventory.material_not_counted`, `inventory.batch_counted`,
+  `inventory.batches_together`. No new operation.
+- **Walkthrough:** extends `step_batches` (batch_count). **Acceptance:**
+  the spares store's sealant is counted by lot, a lot found is added as
+  an item of book zero, an unknown lot is refused, and the differences
+  post per lot, the stock by lot then the count.
+- **Later:** cycle counting and the ABC analysis of batch-managed
+  materials; batch stock as at a past date.
+
+### S2c6 Physical count of serial-numbered materials (count variants)
+
+**Capability.** An inventory controller counts a serial-managed material
+by serial number: the count document lists the units in stock at the
+storage location, the count names the units found, and posting moves the
+units not found out and those found besides the book in.
+
+- **Adds** (lane lotcount, 2026-12-03; V412 of the product owner's
+  must-have list, 2026-12-02; an item of the tracker's "later: serial
+  number variants"; decided by default, ADR-0082 As built S2c6):
+  migration 000573 (`inventory.count_serial`); `serial_numbers` on a
+  count item (PhysicalInventorySerialNumber) and on a count entry, and on
+  the recount event's items; problems `inventory.serial_unknown`,
+  `inventory.serial_elsewhere`. No new operation.
+- **Walkthrough:** extends `step_serial_numbers` (serial_count).
+  **Acceptance:** the main store's gauges are counted by serial number,
+  an unknown one refused; the missing gauge is posted out (702) and the
+  one brought back in (701) though the quantity matches, after approval
+  above the tolerance; each serial number's place and history follow.
+- **Later:** cycle counting and the ABC analysis of serial-managed
+  materials; a material managed both in batches and by serial number.
+
 **Later for Physical inventory and cycle counting:** cycle counting
 indicators on the plant data (first slice S2c2), sampling inventory, counts on handling units
 or bins (EWM), freeze of the book quantity at a past date.
@@ -1847,6 +1892,19 @@ storage location's.
   split in a stock transport order's item, counts, the SAP take-over,
   WMS-reported movements, batch determination (FEFO), 309 and the others
   listed above), the reversals of either side (S2h, S2i Later).
+- **S2f5 Batch stock taken over from SAP** (lane lotsap, 2026-12-03; the
+  product owner's approved list, V398, po:2026-12-02; ADR-0082 As built
+  S2f5). **Adds:** MARA/MARC XCHPF, MCH1, MCHA and MCHB in the file
+  extract; a material SAP manages in batches loads batch-managed and its
+  stock's initial entry (561) names each batch per storage location,
+  creating it with SAP's dates; the controls `Batch stock` and `Batch
+  stock: batches with differences`; report count `batch_stocks`.
+  **Acceptance:** the batches at each storage location equal SAP's
+  (quantity and dates) and add up to the location's stock and the
+  valuation's; a material whose batches the platform cannot hold is held
+  back with its reason and the rest loads; a second run takes nothing
+  over again. **Later:** batch stock over OData, the batches' other
+  stock types and status, classification, vendor batch numbers.
 
 ### S2g Serial numbers
 
@@ -1898,6 +1956,19 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   or goods issue naming serial numbers, serial numbers named at
   picking, profiles per plant, other usages, maintenance and service,
   serialization at delivery only).
+- **S2g4 Serial numbers taken over from SAP** (lane lotsap, 2026-12-03;
+  the product owner's approved list, V413, po:2026-12-02; ADR-0082 As
+  built S2g4). **Adds:** MARC SERNP, EQUI and EQBS in the file extract; a
+  material with a serial number profile loads serial-managed and its
+  stock's initial entry (561) names each unit in stock at its storage
+  location (and batch), the unit's history starting there; the controls
+  `Serial numbers` and `Serial numbers: serial numbers with
+  differences`; report count `serial_numbers`. **Acceptance:** the units
+  at each storage location equal SAP's and count its stock; a material
+  whose units do not count its stock is held back with its reason and
+  the rest loads; a second run takes nothing over again. **Later:**
+  serial numbers over OData, units in other stock types or special
+  stocks, equipment data beyond the serial number.
 - **S2g3 Serial numbers in stock transport orders** (lane serialsto,
   2026-12-02; split from the serial number variants, decided by default,
   ADR-0082 As built S2g3). **Adds:** a stock transport order and an
@@ -1917,7 +1988,7 @@ and its history. **Acceptance:** a serial number is in stock at most once.
   in no stock, and a receipt of one elsewhere is refused; a receipt
   naming another unit moves nothing; the intercompany receipt's reversal
   puts its units back in transit. **Later:** the serial number variants
-  left (counts, the SAP take-over, a WMS-reported receipt or issue,
+  left (a WMS-reported receipt or issue,
   profiles per plant and other usages, maintenance and service,
   serialization at delivery only), the reversals of either side (S2h,
   S2i Later).

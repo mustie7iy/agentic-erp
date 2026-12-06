@@ -50,8 +50,10 @@ workflow() { # workflow N... writes a ci.yml restoring the shards N...
 workflow 1 2 3 4
 
 # The trees here have no walkthrough: ONCE is empty unless a test sets it.
+# SPLIT and CAP are fixed here, at the values these trees were made for, so
+# that tuning the real plan's (ci-shards.sh) does not change these cases.
 shards() {
-  env CI_SHARDS_ONCE= CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/packages" CI_SHARDS_WEIGHTS="$work/weights" "$root/scripts/ci-shards.sh" "$@"
+  env CI_SHARDS_ONCE= CI_SHARDS_SPLIT=1200 CI_SHARDS_CAP=2400 CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/packages" CI_SHARDS_WEIGHTS="$work/weights" "$root/scripts/ci-shards.sh" "$@"
 }
 # is NAME GOT WANT
 is() {
@@ -138,7 +140,7 @@ printf 'package walk\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}
 printf '%s\n' api internal/walk >"$work/walk-packages"
 printf '%s\n' "# seconds package [test]" "100 internal/walk" "500 internal/walk TestStory" "50 internal/walk TestA" "300 api" >"$work/walk-weights"
 walk() {
-  env CI_SHARDS_ONCE="${ONCE-}" CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/walk-packages" CI_SHARDS_WEIGHTS="$work/walk-weights" CI_SHARDS_CAP=900 "$root/scripts/ci-shards.sh" "$@"
+  env CI_SHARDS_ONCE="${ONCE-}" CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/walk-packages" CI_SHARDS_WEIGHTS="$work/walk-weights" CI_SHARDS_SPLIT=1200 CI_SHARDS_CAP=900 "$root/scripts/ci-shards.sh" "$@"
 }
 walkplan="$(walk plan race)"
 # TestStory 3 x 500 > 1200: three runs of 750 (half as much again); TestA
@@ -209,7 +211,7 @@ mkdir -p "$tree/cmd/erp"
 printf 'package main\n\nfunc TestWalkthrough(t *testing.T) {}\nfunc TestOther(t *testing.T) {}\n' >"$tree/cmd/erp/a_test.go"
 echo cmd/erp >"$work/erp-packages"
 printf '%s\n' "1600 cmd/erp TestWalkthrough" "1980 cmd/erp" >"$work/erp-weights"
-is "by default the walkthrough runs once" "$(env -u CI_SHARDS_ONCE CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/erp-packages" CI_SHARDS_WEIGHTS="$work/erp-weights" "$root/scripts/ci-shards.sh" plan race | awk '{print $3 ":" $4}' | sort | paste -sd' ' -)" \
+is "by default the walkthrough runs once" "$(env -u CI_SHARDS_ONCE CI_SHARDS_SPLIT=1200 CI_SHARDS_CAP=2400 CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/erp-packages" CI_SHARDS_WEIGHTS="$work/erp-weights" "$root/scripts/ci-shards.sh" plan race | awk '{print $3 ":" $4}' | sort | paste -sd' ' -)" \
   "1/1:1710 TestWalkthrough#once:2400"
 printf 'package walk\n\nfunc TestA(t *testing.T) {}\nfunc TestStory(t *testing.T) {}\n' >"$tree/internal/walk/a_test.go"
 refuses "a package with no test left for its part fails the check" "part 1 of 1 of internal/walk has no test" walk check

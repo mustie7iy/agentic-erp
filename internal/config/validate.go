@@ -523,6 +523,11 @@ var (
 	bankTransactionCode = regexp.MustCompile(`^[A-Za-z0-9]{1,35}$`)
 )
 
+// ValidPaymentTermKey reports whether key is a payment terms key as the
+// configuration and the API hold them: one to ten capital letters,
+// digits, underscores or slashes (an item's terms carry it, V007).
+func ValidPaymentTermKey(key string) bool { return termRe.MatchString(key) }
+
 // ValidTransactionCode reports whether code is a bank transaction code as
 // statements carry them (ADR-0047): ISO 20022 domain, family and
 // sub-family joined by dashes (PMNT-CCRD-CHRG), a SWIFT MT940 transaction
