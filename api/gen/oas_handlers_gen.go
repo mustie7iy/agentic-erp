@@ -14609,7 +14609,10 @@ func (s *Server) handleConfirmOutboundDeliveryProofOfDeliveryRequest(args [1]str
 // `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 // unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (s *Server) handleConfirmReturnReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -27620,7 +27623,10 @@ func (s *Server) handleCreateMaterialRequest(args [0]string, argsEscaped bool, w
 // account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 // refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 // published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-// posted. Human-only (`x-agent: false`).
+// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+// is in force on the posting date and refuses goods movements is refused, naming the material, the
+// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+// and a count's differences are posted whatever the status.
 //
 // POST /v1/material-documents
 func (s *Server) handleCreateMaterialDocumentRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -127010,7 +127016,10 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 // `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into.
+// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -127245,7 +127254,10 @@ func (s *Server) handlePostGoodsReceiptRequest(args [0]string, argsEscaped bool,
 // at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 // supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (s *Server) handlePostIntercompanyGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -127739,7 +127751,11 @@ func (s *Server) handlePostJournalEntryRequest(args [0]string, argsEscaped bool,
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 // issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+// material whose status at a plant the movement moves it at is in force on the posting date and
+// refuses goods movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (s *Server) handlePostOutboundDeliveryGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -127976,7 +127992,10 @@ func (s *Server) handlePostOutboundDeliveryGoodsIssueRequest(args [1]string, arg
 // SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 // delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 // warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-// the goods issue's permission.
+// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (s *Server) handlePostOutboundDeliveryPartialGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -128879,7 +128898,10 @@ func (s *Server) handlePostRevaluationRunRequest(args [0]string, argsEscaped boo
 // (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 // this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 // and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-// as it left it. Human-only (`x-agent: false`).
+// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+// reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -129113,7 +129135,10 @@ func (s *Server) handlePostStockTransportGoodsIssueRequest(args [1]string, argsE
 // transit and are in stock at the receiving storage location, each serial number's history showing the
 // issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-// the order as it left it. Human-only (`x-agent: false`).
+// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

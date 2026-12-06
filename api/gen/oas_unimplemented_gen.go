@@ -1452,7 +1452,10 @@ func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.C
 // `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 // unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (UnimplementedHandler) ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (r ConfirmReturnReceiptRes, _ error) {
@@ -3231,7 +3234,10 @@ func (UnimplementedHandler) CreateMaterial(ctx context.Context, req *MaterialCre
 // account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 // refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 // published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-// posted. Human-only (`x-agent: false`).
+// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+// is in force on the posting date and refuses goods movements is refused, naming the material, the
+// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+// and a count's differences are posted whatever the status.
 //
 // POST /v1/material-documents
 func (UnimplementedHandler) CreateMaterialDocument(ctx context.Context, req *MaterialDocumentCreate, params CreateMaterialDocumentParams) (r CreateMaterialDocumentRes, _ error) {
@@ -11078,7 +11084,10 @@ func (UnimplementedHandler) PostExpenseReport(ctx context.Context, req OptExpens
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 // `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into.
+// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsReceiptCreate, params PostGoodsReceiptParams) (r PostGoodsReceiptRes, _ error) {
@@ -11120,7 +11129,10 @@ func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsRece
 // at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 // supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (UnimplementedHandler) PostIntercompanyGoodsIssue(ctx context.Context, req *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (r PostIntercompanyGoodsIssueRes, _ error) {
@@ -11220,7 +11232,11 @@ func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *JournalEn
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 // issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+// material whose status at a plant the movement moves it at is in force on the posting date and
+// refuses goods movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, req OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (r PostOutboundDeliveryGoodsIssueRes, _ error) {
@@ -11256,7 +11272,10 @@ func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, 
 // SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 // delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 // warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-// the goods issue's permission.
+// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (r PostOutboundDeliveryPartialGoodsIssueRes, _ error) {
@@ -11378,7 +11397,10 @@ func (UnimplementedHandler) PostRevaluationRun(ctx context.Context, req *Revalua
 // (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 // this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 // and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-// as it left it. Human-only (`x-agent: false`).
+// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+// reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, req OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (r PostStockTransportGoodsIssueRes, _ error) {
@@ -11411,7 +11433,10 @@ func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, re
 // transit and are in stock at the receiving storage location, each serial number's history showing the
 // issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-// the order as it left it. Human-only (`x-agent: false`).
+// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (UnimplementedHandler) PostStockTransportGoodsReceipt(ctx context.Context, req OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (r PostStockTransportGoodsReceiptRes, _ error) {

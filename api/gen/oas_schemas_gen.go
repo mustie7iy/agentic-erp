@@ -85434,8 +85434,10 @@ func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
 // per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the
 // plant company's day; at once when absent), refusing what `blocks` names of the material at the
 // plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant
-// (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the
-// material.
+// (`sales`), the plant's planning run planning it (`planning`), a goods movement of it there posted on
+// that day or later, whichever document posts it, but for a reversal and a count's differences
+// (`goods_movements`, As built V330). Documents made before keep the material, though a status
+// refusing goods movements refuses their receipts and issues too.
 // Ref: #/components/schemas/MaterialPlantStatus
 type MaterialPlantStatus struct {
 	// The status's code.
@@ -85444,8 +85446,8 @@ type MaterialPlantStatus struct {
 	Description string `json:"description"`
 	// The day it is in force from; absent: at once.
 	ValidFrom OptDate `json:"valid_from"`
-	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty
-	// when it refuses nothing. Open enumeration: values may be added within /v1.
+	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`,
+	// `goods_movements`; empty when it refuses nothing. Open enumeration: values may be added within /v1.
 	Blocks []string `json:"blocks"`
 }
 

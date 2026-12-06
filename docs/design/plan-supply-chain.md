@@ -348,6 +348,40 @@ was ordered before still arrives and is delivered.
 - **As built** (2026-11-29): ADR-0082 As built S1a5, walkthrough steps
   122 and 123.
 
+#### V330 A material's plant status blocks goods movements
+
+An item of the leaf "later: material master variants", approved by the
+product owner on 2026-12-02 (V330, lane matstatus, 2026-12-05).
+
+**Capability.** A configuration manager gives a plant status the
+function `goods_movements`; from the status's valid-from day, no goods
+movement of a material with it at the plant is posted, whichever
+document posts it, while a reversal and a count's differences still are,
+so stock can always be corrected.
+
+- **Reuses:** S1a5's plant statuses and their governed change,
+  `materials.Blocking`, inventory's one writer of material documents
+  (`write`, `lock`).
+- **Adds:** `materials.plant_statuses[].goods_movements`
+  (`config.FunctionGoodsMovements`); `goods_movements` in
+  `MaterialPlantStatus.blocks`; inventory's `movable`; problem code
+  `inventory.material_blocked_at_plant`; ADR-0082 As built V330.
+- **Decided by default (ADR-0082 As built V330):** refuse only; judged
+  on the posting's day; every plant a line moves the material at (a
+  transfer's receiving plant too); reversals and count differences
+  exempt; an SAP migration's initial entry judged as any; no migration.
+- **Walkthrough:** `step_material` configures NM; step 125
+  (`material_movement_status`): NM from tomorrow, an issue posted today,
+  NM brought forward, the next issue refused, the earlier issue reversed,
+  the status lifted.
+- **Acceptance:** with NM in force at a plant every movement of the
+  material there is refused naming material, plant and status, through
+  every entry point; before its day, at another plant or under a status
+  refusing purchasing alone it is posted; a reversal and a count's
+  differences are posted under it.
+- **As built** (2026-12-05): ADR-0082 As built V330, walkthrough steps
+  122 and 125.
+
 **Later for Material master:** changing a material's default language,
 documents and outputs taking the material's description in their
 partner's language, the duplicate check across languages, a later SAP
@@ -363,8 +397,8 @@ of material types and groups (S1a4): a tenant's own material types with
 their attributes (T134), SAP's own types mapped onto the platform's by
 the load, T023T's texts loaded into the configuration, a group retired
 for new materials, a hierarchy of groups, the type's and group's names on
-a material's read; of a material's status at a plant (S1a5): its block
-of goods movements, warnings beside refusals, a status across plants
+a material's read; of a material's status at a plant (S1a5): warnings
+beside refusals, a status across plants
 (MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs
 and catalog items judged by it, the planning run naming a material it
 left out with the reason, the SAP load taking MMSTA and MMSTD;

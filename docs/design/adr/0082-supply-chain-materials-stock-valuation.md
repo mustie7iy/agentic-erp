@@ -4693,12 +4693,92 @@ itself; nothing per plant refused a document. Migration 000519.
   approves, and step 130
   orders the bracket as before.
 
-**Later for a material's status at a plant:** its block of goods
-movements (after batch 102S's stock types); warnings beside refusals; a
-status across plants (MARA-MSTAE) and per distribution chain
+**Later for a material's status at a plant:** warnings beside refusals;
+a status across plants (MARA-MSTAE) and per distribution chain
 (MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
 planning run naming a material it left out with the reason; the SAP load
-taking MMSTA and MMSTD.
+taking MMSTA and MMSTD. Its block of goods movements: As built V330.
+
+### V330 A material's plant status blocks goods movements (2026-12-05)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 (V330, plan-supply-chain.md §V330, lane matstatus). Found
+before building: S1a5's statuses refused purchasing, sales and planning
+but no goods movement; every goods movement, of whatever document, is
+written by inventory's `write` or, for a purchase order's goods receipt,
+its return and their reversals, `writeOrder` through `lock`.
+
+- **The function (decided by default).** `materials.plant_statuses[]`
+  gains `goods_movements` (`refuse` or absent), beside `purchasing`,
+  `sales` and `planning`, tier 2 as they are; `MaterialPlantStatus.blocks`
+  names `goods_movements` (an open enumeration, additive). SAP's
+  counterpart is T141's inventory management message (field DBEST,
+  "Message if material is used in Inventory Management"; error M7092
+  "Material has status … in plant …", from the data dictionary reference
+  sapdatasheet.org/abap/tabl/t141.html and help.sap.com's material status
+  page, help.sap.com/saphelp_me60/helpdata/en/34/15c453f57eb44ce10000000a174cb4/content.htm:
+  a plant status blocks the plant material for inventory management and
+  for purchasing alike). Refuse only, as S1a5 decided: no movement has a
+  warnings channel.
+- **One decision for every entry point.** `movable`
+  (`internal/inventory/plantstatus.go`), asked first by `write` and by
+  `lock`, judges every line of a posting: its material's status at the
+  line's plant, in force on the posting's day (`materials.Blocking`,
+  which reads the configuration only when the material has a status
+  there), refusing with 422 `inventory.material_blocked_at_plant` naming
+  the material's number, the status's code and description and the
+  plant's code. The entry points it covers: a person's movement
+  (`createMaterialDocument`: 501, 561, 201, 551, 311, 301 and the
+  transfers between stock types), a purchase order's goods receipt (101,
+  `postGoodsReceipt`, also a warehouse system's reported receipt, which
+  posts through it) and return to the supplier (122), an outbound
+  delivery's goods issue and partial goods issue (601), a stock transport
+  order's goods issue (351) and receipt, an intercompany one's 643, a
+  customer's return into stock (653) and an SAP migration's initial
+  entry (`TakeOver`, 561).
+- **Every plant a line moves at (decided by default).** A transfer's
+  receiving line is judged at its plant too, and a stock transport
+  order's issue at the receiving plant's transit line: stock is not sent
+  towards a plant where it may not arrive. Stock already in transit when
+  a status at the receiving plant takes effect waits there until the
+  status is lifted (a 351 has no reversal; SAP's M7092 refuses the
+  receipt alike, from memory), unlike a material blocked as a whole
+  since the issue, which is still received (S2h).
+- **The posting's day (decided by default).** The status is in force from
+  its valid-from day, the plant company's day; a movement is judged on
+  its own posting date (the company's day today, or a goods receipt's
+  posting date), so a receipt dated before the day is posted.
+- **Allowed under the status (decided by default, common practice: stock
+  must stay correctable).** A reversal (`reversalOf`: 102, 123, 202, 302,
+  312, 502, 552, 562, 602 and the stock types' pairs reversing each
+  other) takes back what was posted before; a count's differences (701,
+  702) record what is there. Stock already at the plant stays valued and
+  visible; nothing is revalued.
+- **The SAP migration's initial entry is judged (decided by default).**
+  MMSTA is not loaded (S1a5, Later), so a migrated material has no status
+  at its take-over unless someone gave it one; one that has a status
+  refusing movements is refused as a person's 561 is.
+- **Documents made before.** Unlike purchasing and sales, which judge a
+  new item only, a status refusing goods movements refuses the receipts
+  and issues of documents made before it (that is its purpose: nothing
+  moves); a status that refuses purchasing alone still lets an order made
+  before be received, as before.
+- **Locks.** The status is read unlocked, as S1a5's checks read it: a
+  movement that commits beside the status's approval is one made just
+  before it. `movable` runs before the valuations and stock are locked,
+  so a refused posting waits for no lock.
+- **Agents.** No agent posts a goods movement: the count planning agent
+  proposes counts (whose differences stay allowed) and the replenishment
+  agent recommends orders (its check of purchasing is unchanged; a
+  status refusing goods movements but not purchasing lets the order be
+  made and refuses its receipt). Their never lists are unchanged, and no
+  operation is added.
+- **Walkthrough:** step 122 configures NM (refusing goods movements); step
+  125 (`material_movement_status`) gives the bracket NM at Toronto from
+  tomorrow, approved by Priya; Wade's issue today is posted; NM brought
+  forward to today and approved, his next issue is refused naming the
+  bracket, P100 and NM, and the morning's issue is reversed under it;
+  the status is lifted and approved.
 
 ### S2l2 A planned delivery time on the plant data (2026-11-30)
 
