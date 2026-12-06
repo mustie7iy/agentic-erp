@@ -1,0 +1,43 @@
+# United Arab Emirates (ADR-0048). 2026.11 is 2026.10 plus customer down
+# payments (V005; ADR-0037 and ADR-0063 As built V005): account 2400
+# Down payments received from customers, a liability that is a customer
+# reconciliation account, as customer_down_payment (SAP T074, special G/L
+# A); the number range customer_down_payment (AD); and the tax rule
+# tax_settings.down_payments: an advance bears its VAT when it is
+# received (Decree-Law Art. 25(7), Art. 26(1)(c); Executive Regulation
+# Art. 19). The rule is tax content the tax specialist has not signed
+# off, so this version carries no sign_off and production does not apply
+# it until it is (ADR-0048 §5): every other file is 2026.10's byte for
+# byte but accounts.yaml, numbering.yaml and tax.yaml's down_payments.
+#
+# The sources below are 2026.10's, and the primary texts of the rule
+# (fetched 2026-12-03, V005).
+country: AE
+version: "2026.11"
+name: United Arab Emirates
+valid_from: 2026-01-01
+sources:
+  - title: "UAE Ministry of Finance (WAM): the VAT law amendments in force from 2026-01-01 (Federal Decree-Law No. 16 of 2025: no self-invoice for the reverse charge), as ADR-0049 cites it from its proposal of 2026-10-20; not fetched again in T62f"
+    url: https://www.wam.ae/en/article/bn10b09-ministry-finance-implement-vat-law-amendments
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority: Designated Zones VAT Guide (supplies of goods within or between designated zones outside the UAE for VAT), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://u.ae/-/media/Documents-2023/Designated-Zones-VAT-Guide.ashx
+    retrieved: 2026-10-20
+  - title: "Federal Tax Authority, public clarification on the reverse charge for electronic devices (WAM), as ADR-0049 cites it; not fetched again in T62f"
+    url: https://wam.ae/en/details/1395303213742
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions (boxes 1a-14: the returns.yaml of 2026.2; reverse charge: boxes 3 and 10; goods imported: box 6), the FTA's VAT return user guide (v. 2021, before EmaraTax) as summarised by Zoho: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://www.zoho.com/ae/books/vat/guides/vat-return.html
+    retrieved: 2026-10-20
+  - title: "VAT 201 box descriptions, as summarised by ClearTax: secondary, as ADR-0049 cites it; not fetched again in T62f or T61k"
+    url: https://cleartax.com/ae/vat-return-uae
+    retrieved: 2026-10-20
+  - title: "Federal Decree-Law No. 8 of 2017 on Value Added Tax, as amended: Art. 25 (date of supply; clause 7, the earlier of the receipt of payment and the issue of the tax invoice) and Art. 26(1)(c) (payment received before the supply); Art. 34(1) (value: the consideration less the tax); Art. 65 and 67 (tax invoice); the Ministry of Finance's consolidation through Decree-Law No. 16 of 2025, an unofficial translation (the Arabic text is authoritative)"
+    url: https://mof.gov.ae/wp-content/uploads/2025/12/Federal-Decree-Law-No.-8-of-2017-and-amendments-en-3.12.25.pdf
+    retrieved: 2026-12-03
+  - title: "Cabinet Decision No. 52 of 2017 on the Executive Regulation of the VAT Decree-Law, as amended: Art. 19 (tax due on receipt of payment to the extent of the payment), Art. 59(13) and Art. 61 (rounding to the nearest fils); the FTA's consolidation through Cabinet Decision No. 149 of 2026"
+    url: https://tax.gov.ae/datafolder/Files/Legislation/2026/Law-No-8-of-2017-and-its-amendments--09-2026.pdf
+    retrieved: 2026-12-03
+  - title: "Federal Tax Authority, VAT Returns User Guide (August 2021): Box 1 (standard rated supplies by emirate) includes deposits received as part payment"
+    url: https://tax.gov.ae/DataFolder/Files/Pdf/VAT%20Returns%20User%20GuideEnglishV40%2015%2008%202021%20SEP2021.pdf
+    retrieved: 2026-12-03

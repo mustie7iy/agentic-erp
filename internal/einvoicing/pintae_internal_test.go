@@ -94,6 +94,78 @@ func TestRoundTrip(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
+// mixed is an AED invoice of a standard-rated, a zero-rated, two exempt
+// (bare land and local passenger transport) and an out-of-scope item.
+func mixed() Sale {
+	s := sale()
+	s.Currency, s.LocalCodes, s.Net, s.Gross = "AED", nil, 360000, 370000
+	s.Lines = append(s.Lines, SaleLine{No: 3, Description: "Plot 7", Net: 30000, TaxCode: "E0", Category: "E", Percent: "0.000000", Exemption: "DL8.46.3"},
+		SaleLine{No: 4, Description: "Staff bus", Net: 20000, TaxCode: "E1", Category: "E", Percent: "0.000000", Exemption: "DL8.46.4"},
+		SaleLine{No: 5, Description: "Free zone transfer", Net: 10000, TaxCode: "OS", Category: "O", Percent: "0.000000"})
+	return s
+}
+
+// TestCategories (V029): exempt and out-of-scope lines state no rate, an
+// exempt one its exemption reason code; one subtotal per category, the
+// exempt and out-of-scope ones without a rate; the document renders,
+// parses back and passes the rules.
+func TestCategories(t *testing.T) {
+	d, found := buildDocument(mixed(), seller(), buyer(), nil)
+	if len(found) > 0 {
+		t.Fatalf("findings: got %v, want none", found)
+	}
+	if f := Check(d); len(f) > 0 {
+		t.Fatalf("Check: got %v, want none", f)
+	}
+	var subtotals []string
+	for _, st := range d.Subtotals {
+		subtotals = append(subtotals, fmt.Sprintf("%s/%s/%d/%d", st.Category, st.Percent, st.Taxable, st.Tax))
+	}
+	if got, want := strings.Join(subtotals, " "), "S/5/200000/10000 Z/0/100000/0 E//50000/0 O//10000/0"; got != want {
+		t.Errorf("subtotals: got %s, want %s", got, want)
+	}
+	if got := words(d.Lines[2].ExemptionCode, d.Lines[3].ExemptionCode, d.Lines[4].ExemptionCode == "", d.Lines[4].Percent == ""); got != "DL8.46.3 DL8.46.4 true true" {
+		t.Errorf("the exempt and out-of-scope lines: got %s, want DL8.46.3 DL8.46.4 true true", got)
+	}
+	content := RenderPINTAE(d)
+	for _, want := range []string{
+		`<cac:ClassifiedTaxCategory><cbc:ID>E</cbc:ID><cbc:TaxExemptionReasonCode>DL8.46.3</cbc:TaxExemptionReasonCode><cac:TaxScheme>`,
+		`<cac:ClassifiedTaxCategory><cbc:ID>O</cbc:ID><cac:TaxScheme>`,
+		`<cbc:TaxAmount currencyID="AED">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>E</cbc:ID><cac:TaxScheme>`,
+		`<cac:TaxCategory><cbc:ID>O</cbc:ID><cac:TaxScheme>`,
+	} {
+		if !strings.Contains(string(content), want) {
+			t.Errorf("the XML lacks %s", want)
+		}
+	}
+	back, err := ParsePINTAE(content, currency.SeededExponent)
+	if err != nil {
+		t.Fatalf("ParsePINTAE: %v", err)
+	}
+	if f := Check(back); len(f) > 0 {
+		t.Errorf("Check of the parsed document: got %v, want none", f)
+	}
+	if got := RenderPINTAE(back); string(got) != string(content) {
+		t.Errorf("rendered again after parsing: got\n%s\nwant\n%s", got, content)
+	}
+	if _, r := Received(content, currency.SeededExponent); r != nil {
+		t.Errorf("received: got %v, want it read", r)
+	}
+	if !fits("AE", "5") || fits("AE", "-5") {
+		t.Error("a reverse-charge line's rate: got it refused or a negative one taken, want 5 taken (ALIGNED-IBRP-AE-05-AE)")
+	}
+}
+
+// exported makes valid's document an export (V022): its buyer in Oman,
+// named by the predefined address and no TRN, the goods delivered there.
+func exported(d *Document) {
+	d.TransactionType = exportFlags
+	d.Buyer.EndpointScheme, d.Buyer.Endpoint, d.Buyer.TRN = EndpointScheme, exportEndpoint, ""
+	d.Buyer.Address = Address{Line1: "Way 3109", City: "Muscat", Subentity: "MA", Country: "OM"}
+	delivery := d.Buyer.Address
+	d.Delivery = &delivery
+}
+
 // TestRules: each mandatory field missing or malformed is named by its
 // rule and business term.
 func TestRules(t *testing.T) {
@@ -133,6 +205,31 @@ func TestRules(t *testing.T) {
 		{"a subtotal not its lines'", "IBG-23", func(d *Document) { d.Subtotals[0].Taxable++ }},
 		{"a category without subtotal", "IBG-23", func(d *Document) { d.Subtotals = d.Subtotals[:1] }},
 		{"subtotals not the VAT", "IBG-23", func(d *Document) { d.Subtotals[0].Tax++ }},
+		{"a zero-rated subtotal with VAT", "IBG-23", func(d *Document) { d.Subtotals[0].Tax--; d.Subtotals[1].Tax++ }},
+		{"an exempt line at a rate", "IBG-25", func(d *Document) { d.Lines[1].Category = "E"; d.Lines[1].ExemptionCode = "DL8.46.1" }},
+		{"an out-of-scope line at a rate", "IBG-25", func(d *Document) { d.Lines[1].Category, d.Lines[1].Percent = "O", "-1" }},
+		{"an exempt line without its reason", "IBT-186", func(d *Document) { d.Lines[1].Category, d.Lines[1].Percent = "E", "" }},
+		{"an exempt line of another reason", "IBT-186", func(d *Document) {
+			d.Lines[1].Category, d.Lines[1].Percent, d.Lines[1].ExemptionCode = "E", "", "VATEX-EU-79-C"
+		}},
+		{"a standard line with an exemption reason", "IBT-186", func(d *Document) { d.Lines[0].ExemptionCode = "DL8.46.1" }},
+		{"a tax invoice of out-of-scope lines only", "IBT-151", func(d *Document) {
+			for i := range d.Lines {
+				d.Lines[i].Category, d.Lines[i].Percent = "O", ""
+			}
+		}},
+		{"a line's rate not a number", "IBG-25", func(d *Document) { d.Lines[0].Percent = "five" }},
+		{"a commercial credit note's type code on an invoice", "IBT-003", func(d *Document) { d.TypeCode = TypeCommercialCreditNote }},
+		{"a commercial invoice with a standard-rated line", "IBT-151", func(d *Document) { d.TypeCode = TypeCommercialInvoice }},
+		{"a commercial invoice that is a summary invoice", "BTAE-02", func(d *Document) {
+			d.TypeCode, d.TransactionType = TypeCommercialInvoice, "00010000"
+		}},
+		{"an export's buyer in the UAE", "IBG-07", func(d *Document) { exported(d); d.Buyer.Address.Country = "AE" }},
+		{"an export's buyer without its subdivision", "IBG-07", func(d *Document) { exported(d); d.Buyer.Address.Subentity = "" }},
+		{"an export's buyer without its electronic address", "IBG-07", func(d *Document) { exported(d); d.Buyer.Endpoint = "" }},
+		{"an export without its deliver-to address", "IBG-13", func(d *Document) { exported(d); d.Delivery = nil }},
+		{"an export delivered abroad without a city", "IBG-13", func(d *Document) { exported(d); d.Delivery.City = "" }},
+		{"an export delivered abroad without its subdivision", "IBG-13", func(d *Document) { exported(d); d.Delivery.Subentity = "" }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -173,10 +270,11 @@ func TestBuildFindings(t *testing.T) {
 	}
 	exempt := sale()
 	exempt.Currency = "AED"
-	exempt.Lines = append(exempt.Lines, SaleLine{No: 3, Description: "Bare land", Net: 1, TaxCode: "E0", Category: "E", Percent: "0"})
+	exempt.Lines = append(exempt.Lines, SaleLine{No: 3, Description: "Bare land", Net: 1, TaxCode: "E0", Category: "E", Percent: "0"},
+		SaleLine{No: 4, Description: "Gold", Net: 1, TaxCode: "RC", Category: "AE", Percent: "5"})
 	ex, found := buildDocument(exempt, seller(), buyer(), nil)
-	if got := words(len(found), found[0].Term, strings.HasPrefix(found[0].Message, "line 3:")); got != "1 IBT-120 true" {
-		t.Errorf("an exempt line: got %s, want 1 IBT-120 true", got)
+	if got := words(len(found), found[0].Rule, found[0].Term, strings.HasPrefix(found[0].Message, "line 4:")); got != "1 einvoicing.pint_ae.reverse_charge BTAE-09 true" {
+		t.Errorf("an exempt and a reverse-charge line: got %s, want 1 einvoicing.pint_ae.reverse_charge BTAE-09 true", got)
 	}
 	if l := ex.Lines[2]; l.AccountingTax != nil || l.AccountingAmount == nil || *l.AccountingAmount != 1 {
 		t.Errorf("an exempt line in AED: got BTAE-08 %v BTAE-10 %v, want no VAT in AED (IBR-163-AE) and its amount", l.AccountingTax, l.AccountingAmount)
@@ -283,7 +381,7 @@ func TestWriteFindsItValid(t *testing.T) {
 	defer func() { _ = tx.Rollback(ctx) }() // the test's transaction is never committed; rolling it back cannot lose anything
 	d := valid(t)
 	o := OutgoingEInvoice{ID: uuid.Must(uuid.NewV7()), LegalEntityID: uuid.New(), CustomerInvoiceID: uuid.New(), CustomerInvoiceNumber: "CI1",
-		CustomerID: uuid.New(), Kind: d.Kind, TypeCode: d.TypeCode, IssueDate: d.IssueDate, Currency: "AED", Exponent: 2,
+		CustomerID: uuid.New(), Kind: d.Kind, TypeCode: d.TypeCode, TransactionType: d.TransactionType, IssueDate: d.IssueDate, Currency: "AED", Exponent: 2,
 		Specification: PINTAECustomization, Status: StatusValid, SHA256: make([]byte, 32), Size: ptr(int64(10)), ContentRef: ptr("k")}
 	p := reqctx.Principal{ID: actor, TenantID: tenant}
 	if _, err := tx.Exec(ctx, `INSERT INTO einvoicing.outgoing_einvoice (tenant_id, id, legal_entity_id, customer_invoice_id, customer_invoice_number,

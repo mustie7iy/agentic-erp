@@ -1,9 +1,166 @@
 # Vulnerabilities the image scan accepts (scripts/image-scan.sh, ADR-0032).
 # Each entry names the vulnerability and the package, says why it is
 # accepted and until when; an expired entry is removed, not extended
-# without a new reason. grype does not read the expiry: review does.
+# without a new reason. grype does not read the expiry: review does, and
+# the tracker leaf that pins the fixed images names the same date.
 #
-# None today: the libcares2, glibc (libc6, libc-bin) and MIT Kerberos
-# entries ended on 2026-11-29 with the PgBouncer pin
-# 1.26.1-202611251233-trixie (ADR-0032 As built).
-ignore: []
+# The libcares2, glibc (libc6, libc-bin) and MIT Kerberos entries ended on
+# 2026-11-29 with the PgBouncer pin 1.26.1-202611251233-trixie (ADR-0032
+# As built).
+ignore:
+  # OpenSSL 3.5.9-1~deb13u1: libssl3t64 in erp-analytics's runtime base
+  # (distroless cc-debian13:nonroot, index sha256:29ee7076...,
+  # deploy/images/erp-analytics.Dockerfile) and libssl3t64, openssl and
+  # openssl-provider-legacy in the pinned PgBouncer image
+  # (ghcr.io/cloudnative-pg/pgbouncer 1.26.1-202611251233-trixie, arm64
+  # sha256:a27b752f..., deploy/images/upstream.txt). Debian 13 fixes
+  # CVE-2026-124709, CVE-2026-107494, CVE-2026-95692, CVE-2026-107496,
+  # CVE-2026-121482, CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and
+  # CVE-2026-107493 (High) in 3.5.10-1~deb13u1, but no fixed upstream build
+  # is published: on 2026-12-05 the cc-debian13:nonroot tag names
+  # sha256:29ee7076... and PgBouncer's newest trixie build is the pinned
+  # one, both with 3.5.9. erp-analytics's binary does not load libssl
+  # (ADR-0044: it needs libc, libm, libgcc_s and libstdc++); PgBouncer
+  # loads it for TLS, so for PgBouncer this is a posture decision, not a
+  # "nothing loads it" exception. Accepted by the product owner
+  # (2026-12-05), on the terms of the libcares2, glibc and Kerberos
+  # entries: nothing is deployed (AWS deferred) and the release runs this
+  # scan again before it copies or signs any image. Until 2026-12-12, or
+  # sooner once both images are re-pinned to builds with 3.5.10: re-pin and
+  # remove. The Medium and Unknown findings of the same update are below
+  # the scan's threshold and need no entry.
+  - vulnerability: CVE-2026-124709
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-124709
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-124709
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107494
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107494
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107494
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95692
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95692
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95692
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107496
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107496
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107496
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-121482
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-121482
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-121482
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-84786
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-84786
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-84786
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95691
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95691
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-95691
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-88823
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-88823
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-88823
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107493
+    package:
+      name: libssl3t64
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107493
+    package:
+      name: openssl
+      type: deb
+      version: 3.5.9-1~deb13u1
+  - vulnerability: CVE-2026-107493
+    package:
+      name: openssl-provider-legacy
+      type: deb
+      version: 3.5.9-1~deb13u1

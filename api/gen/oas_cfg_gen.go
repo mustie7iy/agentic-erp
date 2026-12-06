@@ -50,6 +50,7 @@ var regexMap = map[string]ogenregex.Regexp{
 	"^[0-9]{4}\\.[1-9][0-9]*$":                                            ogenregex.MustCompile("^[0-9]{4}\\.[1-9][0-9]*$"),
 	"^[0-9]{5}$":                                                          ogenregex.MustCompile("^[0-9]{5}$"),
 	"^[0-9a-f]{64}$":                                                      ogenregex.MustCompile("^[0-9a-f]{64}$"),
+	"^[01]{8}$":                                                           ogenregex.MustCompile("^[01]{8}$"),
 	"^[A-Z0-9-]{0,10}$":                                                   ogenregex.MustCompile("^[A-Z0-9-]{0,10}$"),
 	"^[A-Z0-9-]{1,20}$":                                                   ogenregex.MustCompile("^[A-Z0-9-]{1,20}$"),
 	"^[A-Z0-9]$":                                                          ogenregex.MustCompile("^[A-Z0-9]$"),

@@ -48,7 +48,9 @@ func TestOutgoingEInvoicePermissions(t *testing.T) {
 
 // TestOutgoingEInvoiceRules: what the database refuses of an outgoing
 // e-invoice, as the application role: one per customer document; a tax
-// invoice 380 and a tax credit note 381; a credit note's reason whole and
+// invoice 380 or commercial invoice 480 and a tax credit note 381 or
+// commercial credit note 81 (V022, migrations 000570 and 000571); eight
+// transaction type flags of 0 or 1; a credit note's reason whole and
 // an invoice's none; a valid one with its XML and no problem, an invalid
 // one with problems and no XML; an invalid one rendered again, a valid
 // one final; the customer document it names fixed; never deleted.
@@ -73,6 +75,29 @@ func TestOutgoingEInvoiceRules(t *testing.T) {
 		{"a tax credit note with its reason", func(tx pgx.Tx, s outgoingScene) error {
 			return exec(tx, outgoingRow, s.tenant, s.doc, s.invoice, "credit_note", "381", "valid", "[]", sum, "CR-01", "Returned", s.actor)
 		}, ""},
+		{"a commercial invoice", func(tx pgx.Tx, s outgoingScene) error {
+			return exec(tx, outgoingRow, s.tenant, s.doc, s.invoice, "invoice", "480", "valid", "[]", sum, nil, nil, s.actor)
+		}, ""},
+		{"a commercial credit note with its reason", func(tx pgx.Tx, s outgoingScene) error {
+			return exec(tx, outgoingRow, s.tenant, s.doc, s.invoice, "credit_note", "81", "valid", "[]", sum, "CR-01", "Returned", s.actor)
+		}, ""},
+		{"an invoice of type 81", func(tx pgx.Tx, s outgoingScene) error {
+			return exec(tx, outgoingRow, s.tenant, s.doc, s.invoice, "invoice", "81", "valid", "[]", sum, nil, nil, s.actor)
+		}, "outgoing_einvoice_type"},
+		{"a credit note of type 480", func(tx pgx.Tx, s outgoingScene) error {
+			return exec(tx, outgoingRow, s.tenant, s.doc, s.invoice, "credit_note", "480", "valid", "[]", sum, "CR-01", "Returned", s.actor)
+		}, "outgoing_einvoice_type"},
+		{"an export's flags", func(tx pgx.Tx, s outgoingScene) error {
+			return all(tx, s.invalid(), update(`transaction_type = '00000001'`))
+		}, ""},
+		{"seven flags", func(tx pgx.Tx, s outgoingScene) error {
+			return all(tx, s.invalid(), update(`transaction_type = '0000000'`))
+		},
+			"outgoing_einvoice_transaction_type_check"},
+		{"a flag of 2", func(tx pgx.Tx, s outgoingScene) error {
+			return all(tx, s.invalid(), update(`transaction_type = '00000002'`))
+		},
+			"outgoing_einvoice_transaction_type_check"},
 		{"a customer document rendered twice", func(tx pgx.Tx, s outgoingScene) error {
 			return all(tx, s.valid(), step(outgoingRow, s.tenant, id(), s.invoice, "invoice", "380", "valid", "[]", sum, nil, nil, s.actor))
 		}, "outgoing_einvoice_once"},
@@ -232,4 +257,26 @@ func TestOutgoingEInvoicesDownRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	failsWith(t, exec(tx, down), "outgoing e-invoices exist")
+}
+
+// TestOutgoingEInvoiceExportDownRefused (V022, migration 000570): the down
+// refuses, rather than drops, a commercial e-invoice (480, 81) or one with
+// transaction type flags, which the previous version cannot hold (06
+// §6.4), reading every tenant's rows.
+func TestOutgoingEInvoiceExportDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000570_outgoing_einvoice_export").Down
+	for name, row := range map[string]func(s outgoingScene) []stmt{
+		"a commercial invoice": func(s outgoingScene) []stmt {
+			return []stmt{step(outgoingRow, s.tenant, s.doc, s.invoice, "invoice", "480", "invalid", `[{"rule": "r"}]`, nil, nil, nil, s.actor)}
+		},
+		"an export": func(s outgoingScene) []stmt {
+			return []stmt{s.invalid(), step(`UPDATE einvoicing.outgoing_einvoice SET transaction_type = '00000001', version = version + 1 WHERE id = $1`, s.doc)}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := outgoingScene{tenant: id(), actor: id(), doc: id(), invoice: id()}
+			downRefused(t, down, s.tenant, row(s), "outgoing e-invoices of type 480 or 81, or with transaction type flags, exist")
+		})
+	}
 }

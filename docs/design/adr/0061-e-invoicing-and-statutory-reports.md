@@ -2370,3 +2370,151 @@ file in XML or Excel and its filing options (section 5, pp. 11-13;
 Appendix 7, pp. 41-43; Appendix 8, pp. 44-60), the product file and VAT
 rounding statement of Appendix 1 (pp. 15-16), and the software's
 certification (section 3, pp. 4-9).
+
+### V029: exempt, out-of-scope and reverse-charge lines (po:2026-12-02)
+
+The product owner confirmed on 2 Dec 2026 that the UAE company sells
+exempt, out-of-scope or reverse-charge items and asked for the terms to
+be researched in the primary sources rather than wait for the
+specialist (E2's question). **Sources**, read 3 Dec 2026: OpenPeppol,
+PINT AE Billing version 1.0.4 (PDK 1.4.4, released 29 Jul 2026),
+docs.peppol.eu/poac/ae/pint-ae/: the BIS page (§1.5.1, §1.5.3, §2.2,
+§3.2.1, §4.3.1), the syntax binding, the code lists AE VAT category
+codes, AE-Exempt, AE-GoodsType and UNCL1001 (subset), and the AE
+specific rules (Schematron "PINT-jurisdiction-aligned-rules", each rule
+read on its own page with its flag and test); Federal Decree-Law No. 8
+of 2017 on VAT and its amendments, the Ministry of Finance's
+consolidated English text of 3 Dec 2025 (unofficial translation): Art.
+44, 45, 46, 48 and 65. Rules built, each fatal in the AE rules:
+
+- **Exempt (E) lines** state no rate (ALIGNED-IBRP-E-05) and their
+  subtotal none (IBR-121-AE); the subtotal's VAT is zero
+  (ALIGNED-IBRP-E-09) and all exempt lines share one subtotal
+  (ALIGNED-IBRP-E-01); no line VAT in AED (IBR-163-AE, as batch 88
+  built). Each names its **exemption reason code** (IBT-186,
+  `cac:Item/cac:ClassifiedTaxCategory/cbc:TaxExemptionReasonCode`,
+  IBR-167-AE) from the AE-Exempt list: DL8.46.1 to DL8.46.4, Art. 46
+  clauses 1-4 of the Decree-Law (financial services, residential
+  buildings, bare land, local passenger transport). A line without one,
+  or with a code not on the list, keeps the document invalid
+  (`einvoicing.pint_ae.exemption_reason`, IBT-186); no other line names
+  one.
+- **Out-of-scope (O) lines** state no rate (ALIGNED-IBRP-O-05) nor does
+  their subtotal (ALIGNED-IBRP-O-11-AE), whose VAT is zero
+  (ALIGNED-IBRP-O-09); one subtotal (ALIGNED-IBRP-O-01). No exemption
+  reason: no AE rule asks one of O (the shared PINT rules only bound
+  IBT-120's occurrences, IBR-SR-32).
+- **Zero-rated (Z) lines** worked before and are unchanged: rate 0
+  (ALIGNED-IBRP-Z-05, IBR-120-AE), VAT 0 (ALIGNED-IBRP-Z-09), line VAT in
+  AED 0 (IBR-165-AE).
+- **Mixed documents** have one subtotal per category and rate (as E2
+  built), and a subtotal of any category but S stating VAT is refused
+  (`einvoicing.pint_ae.vat_breakdown`). A tax invoice or credit note
+  (380, 381) of exempt and out-of-scope lines only is refused
+  (`einvoicing.pint_ae.type_categories`, IBR-151-AE): such a document is
+  no tax invoice, Art. 65(1) asking one for a taxable supply (V022 types
+  it 480 or 81).
+- **Reverse charge (AE).** The UAE pack has **no output reverse-charge
+  code** (its RC5 and DR5 are input codes, the recipient's self-assessed
+  tax; `receivables.unknown_tax_code` refuses an input code on a customer
+  invoice), so a customer document never carries an AE line from the
+  pack, and no tax code is added here (no new tax determination). A line
+  of a tenant's own output code of category AE keeps the document
+  invalid (`einvoicing.pint_ae.reverse_charge`, BTAE-09): PINT AE asks of
+  it the type of goods or services subject to the reverse charge
+  (BTAE-09, `cac:CommodityClassification/cbc:NatureCode`, IBR-166-AE,
+  from AE-GoodsType: DL8.48.3.1-3 and DL8.48.8.1-2, Art. 48 clauses 3
+  and 8) and the item's standard identifier of scheme 0160 (IBT-157,
+  IBR-174-AE), neither of which a customer document's item holds, and
+  the buyer's TRN (IBR-103-AE). Its rate check follows
+  ALIGNED-IBRP-AE-05-AE (the line states the rate) and its subtotal's
+  VAT is zero (ALIGNED-IBRP-AE-09-AE).
+- **Received documents** read an E or O line or subtotal without a rate
+  rather than refuse it as a missing field (`rated`), and read IBT-186.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **Where the exemption reason comes from: the tax code.** A tax code of
+   the configuration (`companies[].tax_codes[].exemption_reason`, an
+   output code of category E only, 1-20 letters, digits, points or
+   hyphens; tier 3 as every tax code setting) names its one exemption, as
+   SAP's eDocument settings map a tax code to its exemption reason; the
+   pack's E0 covers all four exemptions and names none, so a tenant sets
+   it, or adds an exempt code per exemption it makes. The configuration
+   is read when the document is rendered (as the company's postal
+   address is), so a corrected reason makes an invalid e-invoice valid
+   when rendered again.
+2. **The line's exemption reason text (IBT-185) and the subtotal's
+   (IBT-120, IBT-121)** are not rendered: no AE rule asks them, and the
+   BIS example's subtotal text is optional.
+3. **A received exempt or out-of-scope line, stating no rate, gets no
+   proposed tax code** at capture (payables' proposal reads the printed
+   rate): an order item's code that does not fit it is held as
+   `payables.tax_mismatch` for the clerk, as before; proposing a code by
+   category alone is left to a later change of capture.
+
+**For the specialist** (stated from the sources above, not verified by a
+tax adviser): whether the pack should carry one exempt code per Art. 46
+clause; whether the UAE company makes domestic reverse-charge supplies
+(Art. 48(3), (8)) and so needs an output reverse-charge code, the goods
+type and item identifiers on its items.
+
+### V022: exports and out-of-scope supplies (po:2026-12-02)
+
+Asked with V029 on 2 Dec 2026; the same sources (PINT AE Billing 1.0.4:
+BIS §1.5.1-§1.5.3, UNCL1001 subset, the AE rules; the Decree-Law, Art.
+45(1) and 65(1)). Rules built:
+
+- **Exports.** A customer document whose buyer's address is outside the
+  UAE is an export: BTAE-02 (`cbc:ProfileExecutionID`) sets its eighth
+  flag, exports (`00000001`, the syntax binding); the buyer's electronic address
+  is BIS §1.5.3's predefined `0235:9900000099` of a buyer not on Peppol
+  (IBR-149-AE lets an address beginning with 9 pass); the buyer names no
+  TRN (IBR-135-AE exempts an export's buyer; a foreign VAT number is no
+  UAE TRN, so none is rendered); its address states line 1, city and
+  subdivision (IBR-144-AE), any subdivision, the emirate codes being for
+  the UAE only (IBR-128-AE). The goods' deliver-to address (IBG-13/IBG-15,
+  `cac:Delivery/cac:DeliveryLocation/cac:Address`) is rendered, line 1,
+  city, subdivision and country being mandatory when it is abroad
+  (IBR-152-AE, IBR-057; `einvoicing.pint_ae.delivery`). The zero rate of
+  an export (Art. 45(1)) is the pack's Z0, unchanged; no delivery terms
+  are rendered, so IBR-196-AE's Incoterms do not apply.
+- **Commercial invoices and credit notes.** A document of exempt and
+  out-of-scope lines only is no tax invoice (IBR-151-AE, Art. 65(1)) but
+  a commercial invoice 480 or credit note 81 (UNCL1001 subset; BIS
+  §1.5.1), its kind still `invoice` or `credit_note`; a 480 or 81 has
+  exempt, out-of-scope or zero-rated lines only (IBR-122-AE) and is no
+  deemed supply, margin scheme or summary invoice (IBR-157-AE). It names
+  the buyer's legal registration identifier (IBT-047, IBR-136-AE) with its
+  type (BTAE-16: TL, EID, PAS or CD, IBR-180-AE) and, for a trade licence,
+  its authority (BTAE-11, IBR-101-AE), none of which a business partner
+  holds: such a document is kept invalid
+  (`einvoicing.pint_ae.not_rendered`, IBT-047) and its send refused.
+- The e-invoice records its type code (480, 81 allowed by
+  `outgoing_einvoice_type`) and its transaction type
+  (`transaction_type`, migrations 000570 and 000571), which the API
+  returns, and which OutgoingEInvoiceRendered and its audit record carry
+  (added within v1, not required; batch 112F's integration). A correcting credit note is one of kind `credit_note`, 381 or
+  81.
+- **Received documents**: 480 and 81 are read as an invoice and a credit
+  note, and the deliver-to address is read. A received document still
+  names its buyer's TRN and its seller's (IBR-134-AE leaves the seller's
+  optional on a 480): the ERP finds the buyer company and the supplier by
+  them.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **An export is a buyer abroad.** The buyer's legal address's country
+   decides, as the ERP holds no ship-to address of a customer (its
+   addresses are legal, remit-to, order-from and ship-from); the
+   deliver-to address is the buyer's. A UAE buyer whose goods leave the
+   country, and a foreign buyer of services consumed in the UAE, are not
+   told apart.
+2. **Every export names 9900000099**, the ERP holding no buyer's Peppol
+   address; a foreign buyer on Peppol is not addressed by its own.
+3. **A received 480 without the seller's TRN is refused** as a missing
+   IBT-031, as a 380 is: the supplier is matched by its TRN.
+
+**For the product owner**: sending a 480 or 81 needs the buyer's legal
+registration identifier and its type (and a trade licence's authority)
+on the business partner: new master data, not built.

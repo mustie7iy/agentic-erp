@@ -429,6 +429,29 @@ exceptions.
   entrypoint and the user 998 and group 996 the chart runs it as
   (`deploy/helm/erp-cell/templates/pgbouncer.yaml`); to read from the
   image's configuration before a cell runs it.
+- **Sixth exception (2026-12-05, imagefix).** CVE-2026-124709,
+  CVE-2026-107494, CVE-2026-95692, CVE-2026-107496, CVE-2026-121482,
+  CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and CVE-2026-107493
+  (High) in OpenSSL 3.5.9-1~deb13u1, fixed in Debian 13's
+  3.5.10-1~deb13u1, are accepted by the product owner until 2026-12-12 on
+  the terms of the third to fifth: libssl3t64 of erp-analytics's runtime
+  base, and libssl3t64, openssl and openssl-provider-legacy of the
+  PgBouncer pin (27 `.grype.yaml` entries, each one advisory in one
+  package at 3.5.9-1~deb13u1). main's full run of 2026-12-05 failed on
+  them. No fixed upstream build is published: on 2026-12-05 the
+  cc-debian13:nonroot tag names index `sha256:29ee7076...` and the
+  newest PgBouncer trixie build (and the moving 1.26.1 and 1.26.1-trixie
+  tags) is the pinned `sha256:a27b752f...`, both with 3.5.9.
+  erp-analytics does not load libssl (ADR-0044); PgBouncer does, for
+  TLS, so for it this is a posture decision; nothing is deployed and the
+  release scans again before it copies or signs. erp-analytics's base is
+  re-pinned in the same change to `sha256:29ee7076...` (linux/amd64
+  `sha256:183a1ca2...`, linux/arm64 `sha256:519ca6af...`): grype v0.120.1
+  finds in it on both platforms the findings of `sha256:532c7a94...` less
+  libzstd1's CVE-2026-124851 (Low), so nothing new. The other findings in
+  the two images are below the threshold or have no fix (PgBouncer's
+  CVE-2026-135901 in login.defs and passwd is now Medium). The tracker
+  item pins builds with 3.5.10 and removes the entries.
 - **Checked by** `scripts/test-images.sh` with a fake grype: every pin,
   PgBouncer's and NATS's, scanned once by digest on `linux/arm64` with the
   threshold and `.grype.yaml`; a fixable high in a pin fails the scan; a

@@ -56,6 +56,8 @@ func TestReceivedRefusals(t *testing.T) {
 		{"an Invoice of no namespace", `<Invoice/>`, RefusedUnsupported, "not a UBL 2.1 Invoice"},
 		{"a self-billed invoice", strings.Replace(invoice, ">380<", ">389<", 1), RefusedUnsupported, `"389"`},
 		{"a credit note's type on an invoice", strings.Replace(invoice, ">380<", ">381<", 1), RefusedUnsupported, `"381"`},
+		{"a commercial credit note's type on an invoice", strings.Replace(invoice, ">380<", ">81<", 1), RefusedUnsupported, `"81"`},
+		{"a commercial invoice's type on a credit note", strings.Replace(credit, ">381<", ">480<", 1), RefusedUnsupported, `"480"`},
 		{"another specification", strings.Replace(invoice, PINTAECustomization, "urn:cen.eu:en16931:2017", 1), RefusedUnsupported,
 			"urn:cen.eu:en16931:2017"},
 		{"no number", strings.Replace(invoice, "<cbc:ID>CI100001</cbc:ID>", "", 1), RefusedMissingField, "IBT-001"},

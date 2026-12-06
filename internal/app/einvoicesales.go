@@ -60,7 +60,7 @@ func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale,
 		IssueDate: v.InvoiceDate, DueDate: v.NetDueDate, Currency: v.Currency, Exponent: v.Exponent, Net: v.Net, Tax: v.Tax, Gross: v.Gross,
 		ReferenceNumber: v.ReferenceInvoiceNumber, SourceID: v.SourceDocumentID, SourceNumber: v.SourceDocumentNumber,
 		LocalCurrency: le.LocalCurrency, Location: le.CountryCode}
-	if out.Lines, err = saleLines(ctx, v); err != nil {
+	if out.Lines, err = saleLines(ctx, v, le.Code); err != nil {
 		return einvoicing.Sale{}, false, err
 	}
 	if v.EntryID != nil {
@@ -72,8 +72,14 @@ func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale,
 }
 
 // saleLines are the document's items with their codes' categories and
-// rates on its date, each code read once.
-func saleLines(ctx context.Context, v receivables.Invoice) ([]einvoicing.SaleLine, error) {
+// rates on its date, each code read once, and the exemption reason the
+// company's configuration names for an exempt code (IBT-186, config
+// TaxCode.ExemptionReason; ADR-0061 As built V029).
+func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]einvoicing.SaleLine, error) {
+	exemptions, err := exemptionReasons(ctx, company)
+	if err != nil {
+		return nil, err
+	}
 	codes := map[string]ledger.TaxCode{}
 	out := make([]einvoicing.SaleLine, len(v.Items))
 	for i, it := range v.Items {
@@ -84,18 +90,38 @@ func saleLines(ctx context.Context, v receivables.Invoice) ([]einvoicing.SaleLin
 		if it.TaxCode != nil {
 			c, ok := codes[*it.TaxCode]
 			if !ok {
-				var err error
 				if c, _, err = (ledger.Accounts{}).TaxCode(ctx, v.LegalEntityID, *it.TaxCode, v.InvoiceDate); err != nil {
 					return nil, err
 				}
 				codes[*it.TaxCode] = c // a code without a rate that day is the zero TaxCode: no category, which the rules name
 			}
-			l.TaxCode, l.Category = *it.TaxCode, c.Category
+			l.TaxCode, l.Category, l.Exemption = *it.TaxCode, c.Category, exemptions[*it.TaxCode]
 			if len(c.Components) == 1 {
 				l.Percent = c.Components[0].RatePct
 			}
 		}
 		out[i] = l
+	}
+	return out, nil
+}
+
+// exemptionReasons are the exemption reason codes the active
+// configuration names for the company's tax codes, by code. Seller reads
+// the active configuration too: a second read of one row in the request's
+// transaction per render, accepted rather than widen einvoicing's Sales
+// interface to carry the document between them.
+func exemptionReasons(ctx context.Context, company string) (map[string]string, error) {
+	doc, _, err := configuration.Settings{}.Document(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	if co := doc.Company(company); co != nil {
+		for _, t := range co.TaxCodes {
+			if t.ExemptionReason != "" {
+				out[t.Code] = t.ExemptionReason
+			}
+		}
 	}
 	return out, nil
 }
