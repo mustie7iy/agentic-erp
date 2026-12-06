@@ -25,11 +25,15 @@
 #                                        piece of the short plan over
 #                                        SHORT_SPLIT, and ci.yml's coverage
 #                                        jobs equal to the plan
-#   ci-shards.sh tests DIR PART PARTS    the test functions of one part
-#                                        (those not run alone)
+#   ci-shards.sh tests DIR PART PARTS [MODE]
+#                                        the test functions of one part
+#                                        (those not run alone) of the race
+#                                        plan, or of MODE's (short)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
 #                                        compiled test binary lists (go test
-#                                        FLAG... -list); run race does it
+#                                        FLAG... -list); run race does it,
+#                                        and run short with -short, which
+#                                        reads the short plan's parts
 #   ci-shards.sh run race|coverage N     runs shard N (coverage: writes
 #                                        COVERAGE_DIR/shard-N.profile)
 #   ci-shards.sh run short               the suite in short mode without
@@ -495,9 +499,14 @@ check)
   [ "$rc" = 0 ] && echo "ci-shards: $(packages | wc -l | tr -d ' ') packages, each in one race shard of $(plan race | awk 'END {print $1}') and one coverage shard of $COVERAGE_SHARDS; $(plan short | awk '$3 ~ /^1\// {n++} END {print n + 0}') in parts in the short job"
   exit "$rc"
   ;;
-tests) tests "${2:?DIR}" "${3:?PART}" "${4:?PARTS}" ;;
+tests)
+  active="$(weights_of "${5:-race}")"
+  tests "${2:?DIR}" "${3:?PART}" "${4:?PARTS}"
+  ;;
 verify)
   shift
+  # The parts of the plan whose go test flags these are.
+  case " $* " in *" -short "*) active="$short_weights" ;; esac
   verify_tests "$@"
   ;;
 gate) coverage_gate ;;
@@ -510,7 +519,7 @@ run)
   esac
   ;;
 *)
-  echo "usage: ci-shards.sh plan race|coverage|short | matrix | check | tests DIR PART PARTS | verify DIR PARTS [FLAG...] | run race|coverage N | run short | gate" >&2
+  echo "usage: ci-shards.sh plan race|coverage|short | matrix | check | tests DIR PART PARTS [MODE] | verify DIR PARTS [FLAG...] | run race|coverage N | run short | gate" >&2
   exit 2
   ;;
 esac

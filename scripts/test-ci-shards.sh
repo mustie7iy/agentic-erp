@@ -228,14 +228,14 @@ printf 'package sp\n\nfunc TestMain(m *testing.M) {}\nfunc TestA(t *testing.T) {
 printf '%s\n' api internal/sp >"$work/sp-packages"
 printf '%s\n' "# seconds package [test]" "1000 internal/sp" "300 internal/sp TestHeavy" >"$work/sp-short"
 sp() {
-  env CI_SHARDS_ONCE= CI_SHARDS_SHORT_SPLIT=600 CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/sp-packages" CI_SHARDS_WEIGHTS="${CI_SHARDS_WEIGHTS:-$work/no-short}" CI_SHARDS_SHORT_WEIGHTS="${SPW:-$work/sp-short}" "$root/scripts/ci-shards.sh" "$@"
+  env CI_SHARDS_ONCE= CI_SHARDS_SHORT_SPLIT=600 CI_SHARDS_ROOT="$tree" CI_SHARDS_PACKAGES="$work/sp-packages" CI_SHARDS_WEIGHTS="$work/no-short" CI_SHARDS_SHORT_WEIGHTS="${SPW:-$work/sp-short}" "$root/scripts/ci-shards.sh" "$@"
 }
 # 1000 less TestHeavy's 300 is 700, over 600: two parts of 350.
 is "the short plan: a heavy package in parts, its heavy test apart, the rest whole" "$(sp plan short | awk '{print $1 ":" $2 ":" $3 ":" $4}' | paste -sd' ' -)" \
   "1:api:-:10 1:internal/sp:1/2:350 1:internal/sp:2/2:350 1:internal/sp:TestHeavy:300"
-# (tests reads the race weights' tests run apart: given the short ones.)
-is "the parts' tests: Test, Fuzz and Example functions; TestMain and benchmarks left to go test" "$(CI_SHARDS_WEIGHTS="$work/sp-short" sp tests internal/sp 1 2 | paste -sd' ' -)|$(CI_SHARDS_WEIGHTS="$work/sp-short" sp tests internal/sp 2 2 | paste -sd' ' -)" \
+is "the parts' tests: Test, Fuzz and Example functions; TestMain and benchmarks left to go test" "$(sp tests internal/sp 1 2 short | paste -sd' ' -)|$(sp tests internal/sp 2 2 short | paste -sd' ' -)" \
   "ExampleE TestB TestD|TestA TestC"
+is "without MODE, tests gives the race plan's parts" "$(sp tests internal/sp 2 2 | paste -sd' ' -)" "TestA TestC TestHeavy"
 is "the check passes with the short plan" "$(sp check)" "ci-shards: 2 packages, each in one race shard of 1 and one coverage shard of 4; 1 in parts in the short job"
 printf '%s\n' "1000 internal/sp" "700 internal/sp TestHeavy" >"$work/sp-over"
 spover() { SPW="$work/sp-over" sp check; }
@@ -278,6 +278,7 @@ is "a failed test run apart is named" "$(FAIL_RUN='^TestHeavy$' shortrun | grep 
 is "a failed whole package fails the run, the pieces still run" "$(FAIL_WHOLE=1 shortrun | grep -c -- '-run \|^status 1$')" 4
 is "a test the binary lists and no piece holds fails the run" "$(GHOST=TestNew shortrun | grep '^status\|^TestNew' | paste -sd'|' -)" "status 1"
 is "and is named" "$(GHOST=TestNew shortrun >/dev/null; grep -c '^TestNew$' "$work/short-err")" 1
+is "verify with -short holds the short plan's parts" "$(PATH="$work/spbin:$PATH" sp verify internal/sp 2 -short 2>&1)" ""
 # ci.yml's short job runs the suite by the short plan, with no go test of
 # its own.
 ci="$root/.github/workflows/ci.yml"

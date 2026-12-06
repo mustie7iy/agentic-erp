@@ -11,10 +11,23 @@
 # the plan then runs apart from its package's other tests.
 #
 # From PR #182's short job (run 47669245984, job 146144556494, 2026-12-06),
-# on a runner of usual speed; PR #184's ran 1.29 times slower and stopped
-# internal/integration at the limit (1206 s, run 47691434030). The other
-# lines are not split; they show how near the limit each is.
-935 internal/integration
+# on a runner of usual speed, except internal/integration: 934 s there, but
+# PR #184's short job stopped it at the limit twice (1206 and 1207 s, run
+# 47691434030 and its re-run, no test failed), so it is planned at 1300 s,
+# a slow runner's time with margin (coordinator 2026-12-06). Its five
+# database-failure tests run apart: they are two thirds of the package
+# (1661 of its 2530 s under -race, scripts/ci-shard-weights.txt), and dealt
+# by name with the others they would gather in one part, which moves with
+# every test added. Their lines are that share of 1300 s, as the job's log
+# does not time single tests; the package's other tests (443 s) are one
+# part. The other lines are not split; they show how near the limit each
+# package is.
+1300 internal/integration
+253 internal/integration TestCustomerItemDatabaseFailures
+229 internal/integration TestCustomerDatabaseFailures
+173 internal/integration TestMigratedStockDatabaseFailures
+106 internal/integration TestDatabaseFailures
+96 internal/integration TestGRIRDatabaseFailures
 555 internal/ledger
 463 internal/inventory
 396 internal/payments
