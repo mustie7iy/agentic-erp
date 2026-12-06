@@ -334,24 +334,30 @@ func (UnimplementedHandler) ApplyIncomingPaymentOnAccount(ctx context.Context, r
 //
 // Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 // each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-// and year on every center it names: their earlier lines in the year, in every period and on every
-// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-// a center, account and period at most once in the batch. A batch whose lines are valid but would
-// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-// errors): each line planning the center in such a period, and, for a current line of the center in
-// such a period that the batch would mark replaced, the batch's first line on the center, both as
-// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-// applied to the category, legal entity and year with the same lines changes nothing, publishes
-// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+// center leave it out, and a period close's variances against the plan sum such lines with
+// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+// every center it names: their earlier lines in the year, in every period and on every account, are
+// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+// a line without a center likewise replaces every earlier line without a center; other centers' plans
+// stay. Every line is checked first; if any is wrong nothing is written and the 422
+// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+// on both a cost center and a profit center is refused, and a center (or none), account and period at
+// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+// center in such a period, and, for a current line of the center in such a period that the batch would
+// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+// (`replayed`), even after later batches; the key with other lines is refused (409
+// `controlling.plan_batch_reused`). A locked category is refused (409
 // `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 // may not upload a plan.
 //
@@ -7837,6 +7843,32 @@ func (UnimplementedHandler) LinkEInvoice(ctx context.Context, req *EInvoiceLink,
 	return r, ht.ErrNotImplemented
 }
 
+// ListAccountPlanComparison implements listAccountPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+// and both versions are in the legal entity's local currency, debit positive. One row per account and
+// period with a current plan line without a center in either version (no center's line is in it, as no
+// line without a center is in the comparisons by cost center or profit center): its amount in each
+// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+// the difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+// are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/account-plan-comparison
+func (UnimplementedHandler) ListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (r ListAccountPlanComparisonRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListAccounts implements listAccounts operation.
 //
 // General ledger accounts. Sortable by: `number`.
@@ -9714,8 +9746,9 @@ func (UnimplementedHandler) ListPlanCategories(ctx context.Context, params ListP
 
 // ListPlanLines implements listPlanLines operation.
 //
-// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+// caller cannot act in has none. Sortable by: `fiscal_period`.
 //
 // GET /v1/plan-lines
 func (UnimplementedHandler) ListPlanLines(ctx context.Context, params ListPlanLinesParams) (r ListPlanLinesRes, _ error) {

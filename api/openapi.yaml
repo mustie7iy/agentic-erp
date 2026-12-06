@@ -10531,7 +10531,7 @@ paths:
       tags:
         - controlling
       summary: Upload a batch of plan lines
-      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center or a profit center and a profit and loss account in a period, with an optional quantity. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, and a center, account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
+      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and loss account in a period, with an optional quantity. A line without a center (V169) plans the account for the legal entity as a whole, on any profit and loss account a plan may name: it is no center's plan, so the plan against actual and the plan comparisons by cost center and by profit center leave it out, and a period close's variances against the plan sum such lines with `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with a line without a center likewise replaces every earlier line without a center; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, a line on both a cost center and a profit center is refused, and a center (or none), account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
       x-permission: controlling.plan.write
       x-agent: false
       x-problem-codes:
@@ -10580,7 +10580,7 @@ paths:
       tags:
         - controlling
       summary: List plan lines
-      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
+      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
       x-permission: controlling.plan.read
       x-problem-codes:
         - request.invalid_order_by
@@ -10924,6 +10924,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/account-plan-comparison:
+    get:
+      operationId: listAccountPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions on accounts without a center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line on accounts planned without a center (V169; ADR-0050 §8, As built T93b and V169), as `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per account and period with a current plan line without a center in either version (no center's line is in it, as no line without a center is in the comparisons by cost center or profit center): its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountPlanComparisonPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -59222,7 +59311,7 @@ components:
           minimum: 0
     PlanBatchLine:
       type: object
-      description: "A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an account in a period."
+      description: "A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the account's plan of the legal entity as a whole, V169), and an account in a period."
       required:
         - account_id
         - fiscal_period
@@ -59437,7 +59526,7 @@ components:
           created_by: "0192a000-0000-7000-8000-000000000101"
     PlanLine:
       type: object
-      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and an account in a period."
+      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or neither (V169: the account's plan of the legal entity as a whole) and an account in a period."
       required:
         - id
         - plan_batch_id
@@ -59952,6 +60041,120 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    AccountPlanComparison:
+      type: object
+      description: "A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8, As built T93b and V169), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    AccountPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared on accounts without a center (V169), the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountPlanComparison"
           description: The rows on this page.
         totals:
           $ref: "#/components/schemas/PlanComparisonTotals"
@@ -68972,8 +69175,8 @@ components:
           readOnly: true
         plan_centers:
           type: string
-          description: "Which of the category's plan lines are summed, those on cost centers or those on profit centers; present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-          x-extensible-enum: [cost, profit]
+          description: "Which of the category's plan lines are summed, those on cost centers, those on profit centers or those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [cost, profit, account]
           readOnly: true
         threshold_amount:
           $ref: "#/components/schemas/Money"

@@ -45,12 +45,16 @@ type planLine struct {
 	source                   uuid.UUID // the plan line a copy's line was copied from (T93a)
 }
 
-// key is the line's center, account and period, once in a batch.
+// key is the line's center, account and period, once in a batch; a line
+// without a center (V169) is the account's plan of the company as a whole.
 func (l planLine) key() string {
-	if l.costCenter != nil {
+	switch {
+	case l.costCenter != nil:
 		return fmt.Sprintf("cc|%s|%s|%d", l.costCenter, l.account, l.period)
+	case l.profitCenter != nil:
+		return fmt.Sprintf("pc|%s|%s|%d", l.profitCenter, l.account, l.period)
 	}
-	return fmt.Sprintf("pc|%s|%s|%d", l.profitCenter, l.account, l.period)
+	return fmt.Sprintf("acct|%s|%d", l.account, l.period)
 }
 
 // Batch is a batch as applied. A batch written by a copy of another
@@ -183,7 +187,7 @@ func (e *Endpoints) replacePlan(ctx context.Context, tx pgx.Tx, p reqctx.Princip
 	return b, recordBatch(ctx, b, of)
 }
 
-// parseLines reads the lines: one center each, the amount in the legal
+// parseLines reads the lines: at most one center each, the amount in the legal
 // entity's currency with its digits, a positive quantity of a known unit,
 // and each center, account and period once.
 func parseLines(ctx context.Context, tx pgx.Tx, in []gen.PlanBatchLine, currencyLC string) ([]planLine, error) {
@@ -218,7 +222,7 @@ func parseLine(i int, l gen.PlanBatchLine, currencyLC string, exp int, units map
 	out := planLine{costCenter: apitypes.Ptr[uuid.UUID](l.CostCenterID), profitCenter: apitypes.Ptr[uuid.UUID](l.ProfitCenterID), account: l.AccountID,
 		period: int16(l.FiscalPeriod)}
 	var bad []problem.FieldError
-	if (out.costCenter == nil) == (out.profitCenter == nil) {
+	if out.costCenter != nil && out.profitCenter != nil {
 		bad = append(bad, lineError(i, "cost_center_id", "a cost center or a profit center, not both"))
 	}
 	if l.Amount.Currency != currencyLC {
@@ -284,9 +288,13 @@ func digestOf(lines []planLine) string {
 }
 
 // planCenters are the cost centers and profit centers whose plan a batch
-// replaces, each once, in the order they were added.
+// replaces, each once, in the order they were added, and whether it
+// replaces the plan on accounts without a center (account, V169): a
+// batch with such a line replaces all of them, as it replaces a center's
+// whole plan.
 type planCenters struct {
 	cost, profit []uuid.UUID
+	account      bool
 	seen         map[uuid.UUID]bool
 }
 
@@ -294,8 +302,10 @@ func newPlanCenters() planCenters {
 	return planCenters{cost: []uuid.UUID{}, profit: []uuid.UUID{}, seen: map[uuid.UUID]bool{}}
 }
 
-// add adds a line's or a current plan's center, once.
+// add adds a line's or a current plan's center, once, or the plan without
+// a center.
 func (c *planCenters) add(costCenter, profitCenter *uuid.UUID) {
+	c.account = c.account || (costCenter == nil && profitCenter == nil)
 	if costCenter != nil && !c.seen[*costCenter] {
 		c.seen[*costCenter] = true
 		c.cost = append(c.cost, *costCenter)

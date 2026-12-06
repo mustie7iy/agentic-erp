@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -46,11 +47,12 @@ func (Plans) Category(ctx context.Context, code string) (PlanCategory, bool, err
 
 // Amounts returns the category's current plan of the legal entity's
 // fiscal year and period per account, in local currency, debit positive:
-// the sum of its lines on profit centers when profit is true, else on cost
-// centers, never both, since a category may plan both and one amount would
-// count twice (ADR-0058 §9). A legal entity the caller may not act in has
-// none.
-func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, profit bool) (map[uuid.UUID]money.Minor, error) {
+// the sum of one kind of its lines, as centers (the configuration's
+// plan_centers) names it: those on cost centers, on profit centers, or
+// without a center (config.PlanCentersAccount, V169). One kind only, since
+// a category may plan an amount in more than one and it would count twice
+// (ADR-0058 §9). A legal entity the caller may not act in has none.
+func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, centers string) (map[uuid.UUID]money.Minor, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -63,13 +65,8 @@ func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fisca
 	if !access.Allows(legalEntity) {
 		return out, nil
 	}
-	center := byCostCenter.column
-	if profit {
-		center = byProfitCenter.column
-	}
-	center = pgx.Identifier{center}.Sanitize()
 	rows, _ := tx.Query(ctx, `SELECT account_id, sum(amount)::bigint FROM controlling.plan_line
-		WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3 AND fiscal_period = $4 AND `+center+` IS NOT NULL
+		WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3 AND fiscal_period = $4 AND `+linesOfKind(centers)+`
 			AND replaced_by_batch_id IS NULL
 		GROUP BY account_id`, category, legalEntity, fiscalYear, period)
 	var account uuid.UUID
@@ -78,4 +75,19 @@ func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fisca
 		return nil, errs.Wrapf(err, "controlling: plan %s of %s in %d/%d", category, legalEntity, fiscalYear, period)
 	}
 	return out, nil
+}
+
+// linesOfKind is the condition selecting a kind of plan line, as the
+// configuration's plan_centers names it: on a cost center (cost, also any
+// value the configuration does not admit, which its validation refuses),
+// on a profit center, or on no center. A line names one center at most
+// (plan_line_at_most_one_center), so the kinds never share a line.
+func linesOfKind(centers string) string {
+	switch centers {
+	case config.PlanCentersProfit:
+		return "profit_center_id IS NOT NULL"
+	case config.PlanCentersAccount:
+		return "cost_center_id IS NULL AND profit_center_id IS NULL"
+	}
+	return "cost_center_id IS NOT NULL"
 }

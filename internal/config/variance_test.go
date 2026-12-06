@@ -29,6 +29,11 @@ func TestCloseVarianceValid(t *testing.T) {
 	if fs := Validate(prior, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("the prior year alone: got %v, want no errors", fs)
 	}
+	byAccount := withVariance(t)
+	byAccount.Company("1000").Close.Variance.PlanCenters = PlanCentersAccount
+	if fs := Validate(byAccount, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("the plan summed over its lines without a center (V169): got %v, want no errors", fs)
+	}
 	const p = "companies[1000].close.variance."
 	cases := []struct {
 		name   string

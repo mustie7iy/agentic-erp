@@ -286,7 +286,7 @@ func (e *Endpoints) planned(ctx context.Context, r *report) (map[uuid.UUID]money
 		return nil, fmt.Errorf("closing: plan category of company %s: %w", r.company.Code, err)
 	}
 	r.plan = &cat
-	amounts, err := e.Plans.Amounts(ctx, r.close.LegalEntityID, cat.ID, r.close.FiscalYear, r.close.FiscalPeriod, r.setting.PlanCenters == config.PlanCentersProfit)
+	amounts, err := e.Plans.Amounts(ctx, r.close.LegalEntityID, cat.ID, r.close.FiscalYear, r.close.FiscalPeriod, r.setting.PlanCenters)
 	if err != nil {
 		return nil, fmt.Errorf("closing: plan %s of close %s: %w", cat.Code, r.close.ID, err)
 	}

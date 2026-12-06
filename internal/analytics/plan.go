@@ -161,6 +161,9 @@ func (b *factBuilder) addPlanLine(le legalEntity, l planLine, starts map[period]
 	if l.CostCenterID == "" {
 		kind = "profit_center"
 	}
+	if l.CostCenterID == "" && l.ProfitCenterID == "" {
+		kind = "account" // planned without a center (V169): neither center plan's
+	}
 	dims := map[string]string{"company": le.Code, "plan_category": b.categories[l.CategoryID], "center_kind": kind,
 		"account": l.AccountNumber, "account_name": l.AccountName, "cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode}
 	if b.centers != nil {

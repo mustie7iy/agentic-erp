@@ -437,6 +437,7 @@ var operationRolesOidc = map[string][]string{
 	ImpairAssetOperation:                                 []string{},
 	ImportBankStatementsOperation:                        []string{},
 	LinkEInvoiceOperation:                                []string{},
+	ListAccountPlanComparisonOperation:                   []string{},
 	ListAccountsOperation:                                []string{},
 	ListAccrualProposalsOperation:                        []string{},
 	ListAgentSessionsOperation:                           []string{},

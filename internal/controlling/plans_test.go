@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 )
 
@@ -18,7 +19,7 @@ func TestPlansAccess(t *testing.T) {
 	if _, _, err := (controlling.Plans{}).Category(context.Background(), "PLAN"); err == nil {
 		t.Error("a category outside a unit of work: got no error, want one")
 	}
-	if _, err := (controlling.Plans{}).Amounts(context.Background(), uuid.New(), uuid.New(), 2026, 1, false); err == nil {
+	if _, err := (controlling.Plans{}).Amounts(context.Background(), uuid.New(), uuid.New(), 2026, 1, config.PlanCentersCost); err == nil {
 		t.Error("amounts outside a unit of work: got no error, want one")
 	}
 	p := setup(t)
@@ -35,7 +36,7 @@ func TestPlansAccess(t *testing.T) {
 			}
 			var got map[uuid.UUID]int64
 			if err := apitest.InRequest(t, p.Tenant, actor, func(ctx context.Context) error {
-				amounts, err := controlling.Plans{}.Amounts(ctx, p.DE, cat, 2026, 1, false)
+				amounts, err := controlling.Plans{}.Amounts(ctx, p.DE, cat, 2026, 1, config.PlanCentersCost)
 				got = map[uuid.UUID]int64{}
 				for k, v := range amounts {
 					got[k] = int64(v)

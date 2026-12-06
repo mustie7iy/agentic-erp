@@ -323,9 +323,10 @@ func (c CompanyClose) SeparatesSignOff() bool {
 // comment: its variance at least ThresholdAmount (local currency, a
 // decimal string) and, when ThresholdPercent is set and the row has a
 // percent, that percent at least it. The plan basis is PlanCategory's
-// amounts summed over its cost center lines or its profit center lines
-// (PlanCenters), never both, since a category may plan both and summing
-// them would count one amount twice.
+// amounts summed over its cost center lines, its profit center lines or
+// its lines without a center (PlanCenters; V169), one kind only, since a
+// category may plan an amount in more than one kind and summing them
+// would count it twice.
 type CloseVariance struct {
 	Bases            []string `yaml:"bases" json:"bases"`
 	ThresholdAmount  string   `yaml:"threshold_amount" json:"threshold_amount"`
@@ -341,6 +342,8 @@ const (
 	BasisPlan         = "plan"
 	PlanCentersCost   = "cost"
 	PlanCentersProfit = "profit"
+	// PlanCentersAccount sums the lines that name no center (V169).
+	PlanCentersAccount = "account"
 )
 
 // VarianceBases are the bases a variance report compares against.
@@ -440,7 +443,7 @@ func (v *validator) variancePlan(p string, cv *CloseVariance) {
 	if !PlanCategoryCode.MatchString(cv.PlanCategory) {
 		v.err(p+".plan_category", "the plan basis names a plan category's code (1-10 upper-case letters, digits or underscores)")
 	}
-	if cv.PlanCenters != PlanCentersCost && cv.PlanCenters != PlanCentersProfit {
-		v.err(p+".plan_centers", "cost or profit: which of the category's plan lines the plan basis sums")
+	if !slices.Contains([]string{PlanCentersCost, PlanCentersProfit, PlanCentersAccount}, cv.PlanCenters) {
+		v.err(p+".plan_centers", "cost, profit or account: which of the category's plan lines the plan basis sums (account: those without a center)")
 	}
 }

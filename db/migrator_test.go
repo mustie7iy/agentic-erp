@@ -98,7 +98,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // and 000560 (a shortfall's reason) and batch 112F's of 000566 and 000565
 // (cycles by actual values), of 000569 and 000567 (cycles of several
 // senders and segments; 000568's index goes with the column it names) and
-// of 000571 and 000570 (exports and commercial e-invoices) revert what
+// of 000571 and 000570 (exports and commercial e-invoices), and V169's of
+// 000573 and 000572 (plan lines without a center) revert what
 // their ups added, so that each up applies again after its down (06 §6.4:
 // a down reverts its up, and TestMigrationsRevertCleanly, reverting the
 // whole chain, would not see one that left its columns behind).
@@ -181,6 +182,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000566_allocation_actual_values_validate", "000565_allocation_actual_values"}, "controlling", "allocation_cycle", "basis_account_ids", ""},
 		{[]string{"000569_allocation_segments_validate", "000567_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 		{[]string{"000571_validate_outgoing_einvoice_export", "000570_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},
+		{names: []string{"000573_validate_plan_line_account_level", "000572_plan_line_account_level"}, schema: "controlling", table: "plan_line",
+			column: "cost_center_id", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'controlling.plan_line'::regclass
+				AND conname = 'plan_line_at_most_one_center')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

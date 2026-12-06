@@ -744,7 +744,11 @@ selected. The filters are plan against actual's (periods, a center or a
 node) and an account; the same category twice is 422
 `controlling.plan_comparison_same_version`; an unknown category or a
 company the caller cannot act in has no rows. Pages run by center,
-account and period.
+account and period. A plan line may name no center (V169): `GET
+/v1/account-plan-comparison` compares two versions' lines without a
+center in the same shape, a row per account and period without a center
+field, paged by account and period; the comparisons and plan against
+actual by center leave such lines out.
 
 The report on asset purchase orders (ADR-0057 §6, As built B10; accounting
 specialist B10, po:2026-11-10), `GET /v1/asset-order-expenses`

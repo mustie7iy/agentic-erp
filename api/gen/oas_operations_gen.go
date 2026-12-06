@@ -391,6 +391,7 @@ const (
 	ImpairAssetOperation                                 OperationName = "ImpairAsset"
 	ImportBankStatementsOperation                        OperationName = "ImportBankStatements"
 	LinkEInvoiceOperation                                OperationName = "LinkEInvoice"
+	ListAccountPlanComparisonOperation                   OperationName = "ListAccountPlanComparison"
 	ListAccountsOperation                                OperationName = "ListAccounts"
 	ListAccrualProposalsOperation                        OperationName = "ListAccrualProposals"
 	ListAgentSessionsOperation                           OperationName = "ListAgentSessions"

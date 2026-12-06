@@ -31,7 +31,10 @@ import (
 // pcKind is a kind of center a comparison is by: plan against actual's
 // kind (plan_line's column naming the center and the ledger's centers of
 // a center or node), the operation (the page token's scope) and the other
-// kind's column, null on every line of this kind (plan_line_one_center).
+// kind's column, null on every line of this kind (a line names one center
+// at most, plan_line_at_most_one_center). The comparison on accounts
+// without a center (V169) has no center column: its lines have both
+// columns null, and each row's center reads as noCenter.
 type pcKind struct {
 	center           paKind
 	operation, other string
@@ -40,7 +43,35 @@ type pcKind struct {
 var (
 	compareByCostCenter   = pcKind{byCostCenter, "listCostCenterPlanComparison", "profit_center_id"}
 	compareByProfitCenter = pcKind{byProfitCenter, "listProfitCenterPlanComparison", "cost_center_id"}
+	compareByAccount      = pcKind{paKind{centers: noCenters}, "listAccountPlanComparison", ""}
 )
+
+// noCenter is the center of a line without one in a comparison's key, so
+// that the two versions join and the page's cursor compares as on centers.
+const noCenter = "'00000000-0000-0000-0000-000000000000'::uuid"
+
+// noCenters is the account comparison's center filter: none, every line.
+func noCenters(Ledger, context.Context, *uuid.UUID, *uuid.UUID) ([]uuid.UUID, bool, error) {
+	return nil, true, nil
+}
+
+// centerSQL is the expression of a line's center in the comparison's key.
+func (k pcKind) centerSQL() string {
+	if k.center.column == "" {
+		return noCenter
+	}
+	return pgx.Identifier{k.center.column}.Sanitize()
+}
+
+// kindSQL is the condition selecting the kind's lines: its center's
+// column set and the other's null, or for accounts without a center both
+// null.
+func (k pcKind) kindSQL() string {
+	if k.center.column == "" {
+		return "cost_center_id IS NULL AND profit_center_id IS NULL"
+	}
+	return k.centerSQL() + " IS NOT NULL AND " + pgx.Identifier{k.other}.Sanitize() + " IS NULL"
+}
 
 // The versions a line can be missing in (missing_in).
 const (
@@ -117,6 +148,20 @@ func (e *Endpoints) ListCostCenterPlanComparison(ctx context.Context, params gen
 		item.SetCostCenterCode(n.Code)
 		item.SetCostCenterName(n.Name)
 	}), Totals: p.totals, NextPageToken: p.next}, nil
+}
+
+// ListAccountPlanComparison implements GET /v1/account-plan-comparison
+// (V169): the versions' lines without a center, one row per account and
+// period.
+func (e *Endpoints) ListAccountPlanComparison(ctx context.Context, params gen.ListAccountPlanComparisonParams) (gen.ListAccountPlanComparisonRes, error) {
+	p, err := e.planComparison(ctx, compareByAccount, pcParams{category: params.PlanCategoryID, compare: params.ComparePlanCategoryID,
+		legalEntity: params.LegalEntityID, year: params.FiscalYear, from: params.FiscalPeriodFrom, to: params.FiscalPeriodTo, size: params.PageSize,
+		token: params.PageToken, account: apitypes.Ptr[uuid.UUID](params.AccountID)})
+	if err != nil {
+		return nil, err
+	}
+	return &gen.AccountPlanComparisonPage{Items: pcItems(p, func(*gen.AccountPlanComparison, uuid.UUID, ledger.CenterName) {}), Totals: p.totals,
+		NextPageToken: p.next}, nil
 }
 
 // ListProfitCenterPlanComparison implements GET /v1/profit-center-plan-comparison.
@@ -224,7 +269,11 @@ func (e *Endpoints) planComparison(ctx context.Context, k pcKind, params pcParam
 		p.totals.SetTo(totals)
 		accounts = append(accounts, idref.Of(totals.Accounts, func(a gen.PlanComparisonAccountTotal) *uuid.UUID { return &a.AccountID })...)
 	}
-	p.centers, p.accounts, err = e.names(ctx, idref.Of(p.rows, func(r pcRow) *uuid.UUID { return &r.center }), accounts)
+	var centers []uuid.UUID // none on accounts without a center
+	if k.center.column != "" {
+		centers = idref.Of(p.rows, func(r pcRow) *uuid.UUID { return &r.center })
+	}
+	p.centers, p.accounts, err = e.names(ctx, centers, accounts)
 	if err != nil {
 		return pcPage{}, err
 	}
@@ -285,13 +334,12 @@ func (e *Endpoints) planComparisonQuery(ctx context.Context, tx pgx.Tx, k pcKind
 
 // filter is the condition both versions' lines and the totals are read by
 // ($3 the legal entity to $9 the account): the current lines of the kind
-// of center (the other kind's column null, which every such line has, so
+// (kindSQL: the other kind's column null, which every such line has, so
 // the reads follow the plan's index, plan_line_once) in the periods, of
 // the centers and the account asked for.
 func (q pcQuery) filter() string {
-	center, other := pgx.Identifier{q.kind.center.column}.Sanitize(), pgx.Identifier{q.kind.other}.Sanitize()
 	return `legal_entity_id = $3 AND fiscal_year = $4 AND fiscal_period BETWEEN $5 AND $6 AND replaced_by_batch_id IS NULL
-		AND ` + center + ` IS NOT NULL AND ` + other + ` IS NULL AND (NOT $7 OR ` + center + ` = ANY($8)) AND ($9::uuid IS NULL OR account_id = $9)`
+		AND ` + q.kind.kindSQL() + ` AND (NOT $7 OR ` + q.kind.centerSQL() + ` = ANY($8)) AND ($9::uuid IS NULL OR account_id = $9)`
 }
 
 // lines are the page's lines and one more, if there is one: each version's
@@ -300,7 +348,7 @@ func (q pcQuery) filter() string {
 // order, which is the kind's center's since the other is null; planned per
 // call (pagination.PlanPerCall), as plan against actual's rows are.
 func (q pcQuery) lines(ctx context.Context, tx pgx.Tx) ([]pcLine, error) {
-	center := pgx.Identifier{q.kind.center.column}.Sanitize()
+	center := q.kind.centerSQL()
 	version := func(category string) string {
 		return `SELECT ` + center + ` AS center_id, account_id, fiscal_period, amount FROM controlling.plan_line
 			WHERE category_id = ` + category + ` AND ` + q.filter() + `

@@ -28,10 +28,11 @@ columns:
   # names one (its plan_category), so two categories' plans are never
   # added; no semantic dimension breaks down by it (role attribute).
   - {name: plan_category, type: string, role: attribute}
-  # Which center the line plans: cost_center or profit_center. A line names
-  # one, never both (plan_line_one_center), and the two are separate plans
-  # (the plan against actual reports, ADR-0050 §8), so each plan metric
-  # filters by one.
+  # Which center the line plans: cost_center or profit_center, or account
+  # for a line without a center (V169), which neither plan metric counts.
+  # A line names one at most (plan_line_at_most_one_center), and the kinds
+  # are separate plans (the plan against actual reports, ADR-0050 §8), so
+  # each plan metric filters by one.
   - {name: center_kind, type: string, role: dimension}
   - {name: period_start, type: date, role: date}
   - {name: account, type: string, role: dimension}

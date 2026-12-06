@@ -1541,6 +1541,10 @@ type LinkEInvoiceRes interface {
 	linkEInvoiceRes()
 }
 
+type ListAccountPlanComparisonRes interface {
+	listAccountPlanComparisonRes()
+}
+
 type ListAccountsRes interface {
 	listAccountsRes()
 }
