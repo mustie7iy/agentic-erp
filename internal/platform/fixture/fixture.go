@@ -136,13 +136,13 @@ func Approvals() approvals.Approvals {
 
 // countryPacks are the image's country packs, loaded once, as the API
 // outside production reads them (ADR-0048): a UAE company's output
-// reverse-charge code needs a pack version carrying one (A012). A pack
-// that does not load leaves none, which refuses such a code; the packs'
-// own tests name the cause.
+// reverse-charge code needs a pack version carrying one (A012). The image
+// fails to start without them, and so does every test that uses them.
 var countryPacks = sync.OnceValue(func() *countrypack.Library {
 	lib, err := countrypack.LoadAll(packs.FS)
 	if err != nil {
-		return nil
+		//nolint:forbidigo // test support with no *testing.T to fail: the image's packs not loading is a broken build, which stops every test that reads them instead of letting the rule refuse a code for a reason no test shows
+		panic(fmt.Sprintf("fixture: country packs: %v", err))
 	}
 	return lib
 })

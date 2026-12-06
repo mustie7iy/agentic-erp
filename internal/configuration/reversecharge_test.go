@@ -197,7 +197,7 @@ func TestReverseChargeCodeOnASignedPackWithoutOne(t *testing.T) {
 			id := cr["id"].(string)
 			p := e.Problem(409, "config.reverse_charge_not_signed_off", "POST", "/v1/change-requests/"+id+":submit", "", `"1"`)
 			want := "Tax code DRS of company 1000 is an output reverse-charge code, the recipient accounting for the VAT; it is added only on a " +
-				"country pack version that carries such a code and a tax specialist signed off, and the version it adopted, AE 2026.10, carries none."
+				"country pack version that carries such a code and that a tax specialist signed off: the version it adopted, AE 2026.10, carries none."
 			if got := p["detail"]; got != want {
 				t.Errorf("detail: got %v, want %s", got, want)
 			}

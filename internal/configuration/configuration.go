@@ -177,7 +177,7 @@ func (d Dependencies) submittable(ctx context.Context, tx pgx.Tx, id uuid.UUID, 
 	if err := d.check(ctx, tx, base, proposed, "proposed"); err != nil {
 		return err
 	}
-	return d.refuseReverseCharge(ctx, "config.change_request.submit", id, base, proposed)
+	return d.auditReverseCharge(ctx, "config.change_request.submit", id, base, proposed)
 }
 
 // Item is one computed difference of a change request.
@@ -652,7 +652,7 @@ func ActivateChangeRequest(ctx context.Context, deps Dependencies, id uuid.UUID,
 	}
 	// Again where the change is applied, in its transaction: the switch or
 	// the release may differ from the submission's (A012).
-	if err := deps.refuseReverseChargeOn(ctx, tx, id, current, doc); err != nil {
+	if err := deps.auditReverseChargeOnActivation(ctx, tx, id, current, doc); err != nil {
 		return ChangeRequest{}, err
 	}
 	v, err := activate(ctx, tx, deps, actor, doc, &current, "change_request", &id)
@@ -694,9 +694,10 @@ func Bootstrap(ctx context.Context, deps Dependencies, doc json.RawMessage, fiel
 	if err := deps.check(ctx, tx, nil, c, field); err != nil {
 		return 0, err
 	}
-	// Not audited: the refusal rolls back the provisioning, the tenant
-	// with it, and the operator is answered (A012).
-	if r := deps.reverseChargeRefused(nil, c); r != nil {
+	// Not audited, as the validation refusals above are not: the refusal
+	// rolls back the provisioning, the tenant with it, and the operator is
+	// answered (A012).
+	if r := deps.checkReverseCharge(nil, c); r != nil {
 		return 0, r.problem()
 	}
 	v, err := activate(ctx, tx, deps, actor, c, nil, "bootstrap", nil)

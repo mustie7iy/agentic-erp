@@ -1538,11 +1538,11 @@ func TestKeyringFailures(t *testing.T) {
 	cfg := config.Config{DatabaseURL: pgtest.URL(t), FieldKeys: []config.MasterKey{{ID: "k", Secret: []byte("short")}}}
 	const want = "a master key needs an id and a secret"
 	t.Run("provision", func(t *testing.T) {
-		_, err := provision(context.Background(), cfg, provisioning.Request{}, configFile(t))
+		_, err := provision(context.Background(), cfg, provisioning.Request{}, configFile(t), quiet())
 		pgtest.WantErr(t, err, want)
 	})
 	t.Run("provision without the country packs", func(t *testing.T) {
-		_, err := provision(context.Background(), config.Config{PacksDir: filepath.Join(t.TempDir(), "none")}, provisioning.Request{}, configFile(t))
+		_, err := provision(context.Background(), config.Config{PacksDir: filepath.Join(t.TempDir(), "none")}, provisioning.Request{}, configFile(t), quiet())
 		pgtest.WantErr(t, err, "app: country packs")
 	})
 	t.Run("rewrap", func(t *testing.T) {

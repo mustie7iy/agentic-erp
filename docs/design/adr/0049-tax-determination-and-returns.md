@@ -2448,9 +2448,13 @@ signed file changed.
   own.
 - **The loaded packs.** `configuration.Dependencies` holds the packs and
   the switch (`Packs`, `RefuseUnsignedPacks`, moved from `Endpoints`,
-  which embeds it); the server loads the packs once
-  (`app.LoadCountryPacks`) for the API and provisioning alike. Without
-  packs no version can be confirmed, so such a code is refused.
+  which embeds it; applying a pack reads them there too); the server
+  loads the packs once, in `prepare` (`app.LoadCountryPacks`, its
+  failure stopping the start), and gives the same library to the API
+  and to provisioning (`app.Config.PackLibrary`); the provisioning
+  command loads them before it opens the database. Test fixtures load
+  the image's packs and fail when they do not load. Without packs no
+  version can be confirmed, so such a code is refused.
 
 Decided by default (ADR-0053 d), for the product owner to overrule:
 

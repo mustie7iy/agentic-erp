@@ -13,75 +13,115 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
+// The rule of this file is the package doc's (ADR-0049 As built A012):
+// checkReverseCharge finds the refused code, adoptionBar says why the
+// company's adoption does not allow one, and auditReverseCharge refuses a
+// change request with the refusal audited.
+
 // reverseChargeCountry is the country whose companies' output
 // reverse-charge codes wait for the tax adviser's signed pack (product
-// owner 2026-12-06, A012; ADR-0049 As built A012): the UAE, the one
-// country whose pack holds such a code.
+// owner 2026-12-06): the UAE, the one country whose pack holds such a code.
 const reverseChargeCountry = "AE"
 
-// reverseChargeRefusal is an output reverse-charge code a document may
-// not add: its company, its code and why.
-type reverseChargeRefusal struct {
-	Company, Code, Reason string
+// reverseChargeBar is why a company's adopted pack version does not allow
+// an output reverse-charge code; barNone when it does.
+type reverseChargeBar int
+
+const (
+	barNone        reverseChargeBar = iota
+	barNoUAEPack                    // no adoption, or another country's
+	barNotReleased                  // the adopted version is not in this release
+	barCarriesNone                  // the adopted version holds no such code
+	barUnsigned                     // no tax specialist signed it off (production)
+)
+
+// reason is the bar as the refusal's detail ends, version the adopted
+// pack version ("AE 2026.13").
+func (b reverseChargeBar) reason(version string) string {
+	switch b {
+	case barNotReleased:
+		return "the version it adopted, " + version + ", is not in this release"
+	case barCarriesNone:
+		return "the version it adopted, " + version + ", carries none"
+	case barUnsigned:
+		return "the version it adopted, " + version + ", is not signed off"
+	case barNoUAEPack, barNone: // barNone refuses nothing, so it is never read
+	}
+	return "the company adopted no UAE country pack"
 }
+
+// reverseChargeRefusal is an output reverse-charge code a document may
+// not add: its company, its code, the adopted version and why.
+type reverseChargeRefusal struct {
+	Company, Code, Version string
+	Bar                    reverseChargeBar
+}
+
+// Reason is why the code is refused.
+func (r reverseChargeRefusal) Reason() string { return r.Bar.reason(r.Version) }
 
 // problem is the refusal as the API answers it (409, as applying an
 // unsigned pack is).
 func (r reverseChargeRefusal) problem() *problem.Problem {
 	return problem.Conflict("config.reverse_charge_not_signed_off", fmt.Sprintf("Tax code %s of company %s is an output reverse-charge code, "+
-		"the recipient accounting for the VAT; it is added only on a country pack version that carries such a code and a tax specialist "+
-		"signed off, and %s.", r.Code, r.Company, r.Reason))
+		"the recipient accounting for the VAT; it is added only on a country pack version that carries such a code and that a tax specialist "+
+		"signed off: %s.", r.Code, r.Company, r.Reason()))
 }
 
-// reverseChargeRefused is the first output reverse-charge code
-// (config.ReverseChargeSupply, A004's own test) that proposed adds to a
-// UAE company, or turns one of its codes into, unless the country pack
-// version the company adopted carries such a code and a tax specialist
-// signed it off (ADR-0049 As built A012); nil when there is none.
-// Outside production (RefuseUnsignedPacks off) an unsigned version
-// counts, as applying one does (ADR-0048); a version that carries no such
-// code never does. A code the base already holds under the property stays
-// as it is: the rule refuses bringing one into use, not one in use. base
-// is nil for the first version, whose codes are all added. Companies and
+// checkReverseCharge is the first output reverse-charge code
+// (config.ReverseChargeSupply) that proposed adds to a UAE company, or
+// turns one of its codes into, whose adopted pack version does not allow
+// one (adoptionBar); nil when there is none. A code base already holds as
+// such stays as it is; base is nil for the first version. Companies and
 // codes are read in the document's order.
-func (d Dependencies) reverseChargeRefused(base, proposed *config.Config) *reverseChargeRefusal {
+func (d Dependencies) checkReverseCharge(base, proposed *config.Config) *reverseChargeRefusal {
 	for _, co := range proposed.Companies {
 		if co.Country != reverseChargeCountry {
 			continue
 		}
-		reason := d.reverseChargeBlocked(proposed.Pack(co.Code))
-		if reason == "" {
+		adopted := proposed.Pack(co.Code)
+		bar := d.adoptionBar(adopted)
+		if bar == barNone {
 			continue
 		}
 		for _, code := range co.TaxCodes {
 			if config.ReverseChargeSupply(code.Direction, code.Kind) && !heldReverseCharge(base, co.Code, code.Code) {
-				return &reverseChargeRefusal{Company: co.Code, Code: code.Code, Reason: reason}
+				return &reverseChargeRefusal{Company: co.Code, Code: code.Code, Version: versionName(adopted), Bar: bar}
 			}
 		}
 	}
 	return nil
 }
 
-// reverseChargeBlocked is why the company of the adoption may not add an
-// output reverse-charge code, "" when it may.
-func (d Dependencies) reverseChargeBlocked(adopted *config.PackAdoption) string {
+// adoptionBar is why the adopted pack version does not allow an output
+// reverse-charge code: it must be a UAE version of this release carrying
+// one and, where unsigned packs are refused (production, ADR-0048), signed
+// off; elsewhere an unsigned version counts, as applying one does.
+func (d Dependencies) adoptionBar(adopted *config.PackAdoption) reverseChargeBar {
 	if adopted == nil || adopted.Country != reverseChargeCountry {
-		return "the company adopted no UAE country pack"
+		return barNoUAEPack
 	}
-	name := adopted.Country + " " + adopted.Version
 	var pack *countrypack.Pack
-	if d.Packs != nil {
+	if d.Packs != nil { // no library holds no version (Dependencies.Packs)
 		pack = d.Packs.Get(adopted.Country, adopted.Version)
 	}
 	switch {
 	case pack == nil:
-		return "the version it adopted, " + name + ", is not in this release"
+		return barNotReleased
 	case !pack.CarriesReverseChargeSupply():
-		return "the version it adopted, " + name + ", carries none"
+		return barCarriesNone
 	case d.RefuseUnsignedPacks && !pack.SignedOff():
-		return "the version it adopted, " + name + ", is not signed off"
+		return barUnsigned
 	}
-	return ""
+	return barNone
+}
+
+// versionName names the adopted pack version, "" when there is none.
+func versionName(adopted *config.PackAdoption) string {
+	if adopted == nil {
+		return ""
+	}
+	return adopted.Country + " " + adopted.Version
 }
 
 // heldReverseCharge reports whether base holds the code in the company as
@@ -102,13 +142,13 @@ func heldReverseCharge(base *config.Config, company, code string) bool {
 	return false
 }
 
-// refuseReverseCharge is reverseChargeRefused on a change request's
-// submission or activation (action), the refusal audited on the request
-// with the company and the code it names (audit.RefuseProblem: the unit
-// of work keeps it while it rolls the request's work back; a company code
-// and a tax code name no one).
-func (d Dependencies) refuseReverseCharge(ctx context.Context, action string, id uuid.UUID, base, proposed *config.Config) error {
-	r := d.reverseChargeRefused(base, proposed)
+// auditReverseCharge refuses change request id's proposal when
+// checkReverseCharge finds a code, on its submission or activation
+// (action), the refusal audited on the request with the company and the
+// code (audit.RefuseProblem: the unit of work keeps it while it rolls the
+// request's work back; a company code and a tax code name no one).
+func (d Dependencies) auditReverseCharge(ctx context.Context, action string, id uuid.UUID, base, proposed *config.Config) error {
+	r := d.checkReverseCharge(base, proposed)
 	if r == nil {
 		return nil
 	}
@@ -116,12 +156,12 @@ func (d Dependencies) refuseReverseCharge(ctx context.Context, action string, id
 		Detail: map[string]any{"company": r.Company, "tax_code": r.Code}}, r.problem())
 }
 
-// refuseReverseChargeOn is refuseReverseCharge on the activation of the
-// change request id, whose base is the active version current.
-func (d Dependencies) refuseReverseChargeOn(ctx context.Context, tx pgx.Tx, id uuid.UUID, current int32, proposed *config.Config) error {
+// auditReverseChargeOnActivation is auditReverseCharge on the activation
+// of change request id, against the active version current.
+func (d Dependencies) auditReverseChargeOnActivation(ctx context.Context, tx pgx.Tx, id uuid.UUID, current int32, proposed *config.Config) error {
 	base, err := versionDocument(ctx, tx, current)
 	if err != nil {
 		return err
 	}
-	return d.refuseReverseCharge(ctx, "config.change_request.activate", id, base, proposed)
+	return d.auditReverseCharge(ctx, "config.change_request.activate", id, base, proposed)
 }

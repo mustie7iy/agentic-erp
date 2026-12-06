@@ -230,13 +230,14 @@ type Config struct {
 	// reverse-charge code no signed pack it adopted carries (A012);
 	// elsewhere packs can be tried.
 	RefuseUnsignedPacks bool
-	// CountryPacks are the loaded country packs (LoadCountryPacks); nil:
-	// New loads them from Packs and UnreleasedPacks. Provisioning, which
-	// bootstraps a tenant without New, is given them by its caller; without
-	// them a reverse-charge code is refused (configuration.Dependencies).
-	CountryPacks *countrypack.Library
-	// Packs are the country packs the API lists and applies (ADR-0048);
-	// nil: those embedded in the image (packs.FS). Tests release their own.
+	// PackLibrary is the country packs loaded (LoadCountryPacks) by the
+	// server, which shares them between the API and provisioning; nil: New
+	// loads them from Packs and UnreleasedPacks (tests). Configuration
+	// without them refuses a reverse-charge code (configuration.Dependencies).
+	PackLibrary *countrypack.Library
+	// Packs are the files of the country packs the API lists and applies
+	// (ADR-0048) when New loads them; nil: those embedded in the image
+	// (packs.FS). Tests release their own.
 	Packs fs.FS
 	// UnreleasedPacks is a directory of further packs taken as they are
 	// (ERP_PACKS_DIR, refused in production): a demonstration's or a
@@ -278,11 +279,11 @@ func New(cfg Config) (http.Handler, error) {
 		// without its sign-off) must reach the server's log.
 		return nil, errors.New("app: a logger is required (Config.Log)")
 	}
-	cfg, err := withCountryPacks(cfg)
+	cfg, err := withPackLibrary(cfg)
 	if err != nil {
 		return nil, err
 	}
-	library, upload, loopback := cfg.CountryPacks, uploads(cfg), loopbackOf(cfg)
+	library, upload, loopback := cfg.PackLibrary, uploads(cfg), loopbackOf(cfg)
 	// The seed of every tenant's semantic model until a change request
 	// gives it its own: unreadable, the API does not start.
 	if _, err := governedModel(); err != nil {
@@ -391,38 +392,35 @@ func (companyCodes) CompanyCode(ctx context.Context, id uuid.UUID) (string, bool
 	return le.Code, ok, err
 }
 
-// withCountryPacks is cfg with its country packs loaded, unless its caller
+// withPackLibrary is cfg with its country packs loaded, unless its caller
 // loaded them.
-func withCountryPacks(cfg Config) (Config, error) {
-	if cfg.CountryPacks != nil {
+func withPackLibrary(cfg Config) (Config, error) {
+	if cfg.PackLibrary != nil {
 		return cfg, nil
 	}
-	lib, err := LoadCountryPacks(cfg)
-	cfg.CountryPacks = lib
+	lib, err := LoadCountryPacks(cfg.Packs, cfg.UnreleasedPacks, cfg.Log)
+	cfg.PackLibrary = lib
 	return cfg, err
 }
 
-// LoadCountryPacks loads the country packs of cfg's Packs (the image's
-// when nil) and UnreleasedPacks: a pack that is invalid, or not as
-// released, stops the server from starting; a pack without its tax
-// specialist's sign-off is logged to cfg.Log, since the pilot needs it
-// (no log: the caller, provisioning's command, reports nothing more).
-func LoadCountryPacks(cfg Config) (*countrypack.Library, error) {
-	fsys := cfg.Packs
-	if fsys == nil {
-		fsys = packs.FS
+// LoadCountryPacks loads the country packs of files (the image's, packs.FS,
+// when nil) and of the directory unreleased (none when empty; refused in
+// production by config.Load): a pack that is invalid, or not as released,
+// is an error that stops the caller from starting; a pack without its tax
+// specialist's sign-off is logged, since the pilot needs it.
+func LoadCountryPacks(files fs.FS, unreleased string, log *slog.Logger) (*countrypack.Library, error) {
+	if files == nil {
+		files = packs.FS
 	}
-	lib, err := countrypack.LoadAll(fsys)
-	if err == nil && cfg.UnreleasedPacks != "" {
-		err = lib.AddUnreleased(os.DirFS(cfg.UnreleasedPacks))
+	lib, err := countrypack.LoadAll(files)
+	if err == nil && unreleased != "" {
+		err = lib.AddUnreleased(os.DirFS(unreleased))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("app: country packs: %w", err)
 	}
 	for _, w := range lib.Warnings {
-		if cfg.Log != nil {
-			cfg.Log.Warn("country pack", "path", w.Path, "finding", w.Message)
-		}
+		log.Warn("country pack", "path", w.Path, "finding", w.Message)
 	}
 	return lib, nil
 }
@@ -452,7 +450,7 @@ func Configuration(cfg Config) configuration.Dependencies {
 			"business_partner": partner.RuleSamples{}},
 		Disclosures: []configuration.Disclosure{payables.Disclosure{}, endpoint.Disclosure{Endpoints: analyticsEndpoints(cfg, nil)},
 			ledger.AssignmentDisclosure{}, cashDisclosure{}},
-		Packs: cfg.CountryPacks, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
+		Packs: cfg.PackLibrary, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
 	}
 }
 

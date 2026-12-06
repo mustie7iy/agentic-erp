@@ -27,8 +27,8 @@ import (
 // Endpoints implements the configuration part of the generated API.
 type Endpoints struct {
 	Pages *pagination.Codec
-	// Dependencies hold the country packs and RefuseUnsignedPacks too,
-	// which applying a pack and activating a reverse-charge code read.
+	// Dependencies hold the country packs (Packs) and RefuseUnsignedPacks,
+	// which the country pack operations and the reverse-charge rule read.
 	Dependencies
 }
 

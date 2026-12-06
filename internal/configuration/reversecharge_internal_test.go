@@ -30,8 +30,8 @@ func TestReverseChargeRefusedWithoutAUAEPack(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := ""
-			if r := (Dependencies{}).reverseChargeRefused(base, c.proposed); r != nil {
-				got = r.Company + " " + r.Code + ": " + r.Reason
+			if r := (Dependencies{}).checkReverseCharge(base, c.proposed); r != nil {
+				got = r.Company + " " + r.Code + ": " + r.Reason()
 			}
 			want := ""
 			if c.want != "" {
@@ -57,10 +57,10 @@ func TestReverseChargeOnlyOnTheCompanysOwnPack(t *testing.T) {
 	proposed := &config.Config{Companies: []config.Company{{Code: "5000", Country: "AE", TaxCodes: []config.TaxCode{drs}},
 		{Code: "5100", Country: "AE", TaxCodes: []config.TaxCode{drs}}},
 		Packs: []config.PackAdoption{{Company: "5000", Country: "AE", Version: "2026.13"}, {Company: "5100", Country: "AE", Version: "2026.10"}}}
-	r := (Dependencies{Packs: lib}).reverseChargeRefused(nil, proposed)
+	r := (Dependencies{Packs: lib}).checkReverseCharge(nil, proposed)
 	got := ""
 	if r != nil {
-		got = r.Company + " " + r.Code + ": " + r.Reason
+		got = r.Company + " " + r.Code + ": " + r.Reason()
 	}
 	if want := "5100 DRS: the version it adopted, AE 2026.10, carries none"; got != want {
 		t.Errorf("refusal: got %q, want %q", got, want)
