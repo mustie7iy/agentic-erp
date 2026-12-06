@@ -37,7 +37,9 @@ func (rc *reconciler) givenPartner(l sap.ACDOCA) (string, bool) {
 
 // sapPartnerBalances adds up the company's journal lines the load posts
 // without a supplier and with a trading partner, per "account <number>
-// <trading partner key>". A line whose amount does not parse is left
+// <trading partner key>": a customer line (V007) under its customer's,
+// which the ledger gives it from the partner as it gives a vendor line
+// its supplier's. A line whose amount does not parse is left
 // out: the journal's control refused it (reconciler.journal).
 func (rc *reconciler) sapPartnerBalances(s companyScope) map[string]money.Minor {
 	terms := map[string][]money.Minor{}
@@ -46,6 +48,9 @@ func (rc *reconciler) sapPartnerBalances(s companyScope) map[string]money.Minor 
 			continue
 		}
 		partner, ok := rc.givenPartner(l)
+		if rc.t.customerLine(l) {
+			partner, ok = rc.customerTradingPartner(s, l.KUNNR)
+		}
 		if !ok {
 			continue
 		}
@@ -82,4 +87,16 @@ func (rc *reconciler) partnerBalances(ctx context.Context, s companyScope) error
 	rc.add(s.cc, "Account balances by trading partner total", s.format(sapTotal), s.format(platformTotal), sapTotal == platformTotal)
 	rc.add(s.cc, "Account balances by trading partner: balances with differences", "0", strconv.Itoa(len(d)), len(d) == 0)
 	return nil
+}
+
+// customerTradingPartner is the key of the trading partner the ledger
+// gives a line of the customer in the company, and whether it gives one:
+// the customer's (customerPartners), unless it is the company itself
+// (V007).
+func (rc *reconciler) customerTradingPartner(s companyScope, kunnr string) (string, bool) {
+	gc, ok := rc.t.partners[rc.customerPartnerOf[kunnr]]
+	if !ok || gc.why != "" || gc.id == s.le {
+		return "", false
+	}
+	return "trading partner " + gc.code, true
 }

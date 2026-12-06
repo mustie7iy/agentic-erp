@@ -87,6 +87,8 @@ func downPaymentTaxLines(dp sap.ACDOCA, lines []sap.ACDOCA) []sap.ACDOCA {
 func (q *qualityCheck) specialGL(l sap.ACDOCA, key string) {
 	onAccount := q.t.charts[l.RBUKRS][sap.Alpha(l.RACCT)].DownPayment
 	switch {
+	case q.account[l.RBUKRS+"/"+l.RACCT].MITKZ == "D":
+		// A customer line: customerItems checks its indicator (V007).
 	case l.UMSKZ != "" && l.UMSKZ != specialDownPayment:
 		q.add(SevError, "ACDOCA", key, "special G/L indicator %q is not migrated; only down payments (A) are", l.UMSKZ)
 	case l.UMSKZ == "" && !onAccount && q.specialAccount(l):
@@ -159,8 +161,8 @@ func (q *qualityCheck) downPayments() {
 // range for its document type.
 func (q *qualityCheck) ownDocument(key, what string, lines []sap.ACDOCA) {
 	for _, l := range lines {
-		if l.AUGBL != "" && q.account[l.RBUKRS+"/"+l.RACCT].MITKZ == "K" {
-			q.add(SevError, "ACDOCA", key+"/"+l.DOCLN, "%s has a vendor line cleared by %s; load the year in documents mode", what, l.AUGBL)
+		if mitkz := q.account[l.RBUKRS+"/"+l.RACCT].MITKZ; l.AUGBL != "" && (mitkz == "K" || mitkz == "D") {
+			q.add(SevError, "ACDOCA", key+"/"+l.DOCLN, "%s has a %s line cleared by %s; load the year in documents mode", what, lineOwner(mitkz), l.AUGBL)
 		}
 	}
 	first := lines[0]

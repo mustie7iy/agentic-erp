@@ -43,12 +43,12 @@ func (t target) clearsThisYear(l sap.ACDOCA) bool {
 	return l.AUGBL != "" && l.AUGGJ == t.fiscalYear()
 }
 
-// carriedClearings are the supplier lines of earlier fiscal years SAP
+// carriedClearings are the supplier and customer lines of earlier fiscal years SAP
 // cleared in the run's fiscal year: the counter-items of its clearings.
 func carriedClearings(e *sap.Extract, t target) []sap.ACDOCA {
 	var out []sap.ACDOCA
 	for _, l := range e.ClearedEarlier {
-		if t.clearsThisYear(l) && t.supplierLine(l) {
+		if t.clearsThisYear(l) && t.partnerLine(l) {
 			out = append(out, l)
 		}
 	}
@@ -73,8 +73,8 @@ func (q *qualityCheck) clearingYears() {
 		dated[key] = dated[key] || err == nil
 	}
 	for _, l := range q.e.ACDOCA {
-		// A supplier line of the year dates it, as the load groups them (clearings).
-		dated[l.RBUKRS+"/"+l.AUGBL] = dated[l.RBUKRS+"/"+l.AUGBL] || l.AUGBL != "" && q.t.supplierLine(l)
+		// A supplier or customer line of the year dates it, as the load groups them (clearings).
+		dated[l.RBUKRS+"/"+l.AUGBL] = dated[l.RBUKRS+"/"+l.AUGBL] || l.AUGBL != "" && q.t.partnerLine(l)
 	}
 	for _, key := range sortedKeys(items) {
 		if why := q.carriedClearingRefusal(dated[key]); why != "" {

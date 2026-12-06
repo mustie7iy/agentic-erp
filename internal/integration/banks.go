@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -37,24 +38,47 @@ func canadian(b sap.LFBK) bool { return b.BANKS == "CA" }
 // partner.Migration creates, and for nothing else (product owner
 // 2026-11-02; ADR-0051 As built).
 func supplierBank(v sap.LFA1, b sap.LFBK, today time.Time) partner.BankInput {
-	in := partner.BankInput{Purpose: "payments", AccountNumber: b.BANKN, AccountScheme: "domestic", BankCountryCode: b.BANKS,
-		HolderName: v.NAME1, ValidFrom: today.AddDate(0, 0, -1)}
+	return partnerBank("payments", v.NAME1, b.BANKS, b.BANKL, b.BANKN, today)
+}
+
+// partnerBank is the account of the purpose a master's bank details
+// (bank country, key and account number) become, held by holder: a
+// supplier's payments account (supplierBank) or a customer's collections
+// account (customerBank, V235).
+func partnerBank(purpose, holder, banks, bankl, bankn string, today time.Time) partner.BankInput {
+	in := partner.BankInput{Purpose: purpose, AccountNumber: bankn, AccountScheme: "domestic", BankCountryCode: banks,
+		HolderName: holder, ValidFrom: today.AddDate(0, 0, -1)}
 	switch {
-	case canadian(b):
+	case banks == "CA":
 		in.AccountScheme = "ca"
 		// A key that is no routing number splits into nothing: the
-		// quality gate refuses it (vendorBanks) before any load, and the
-		// reconciliation compares the empty routing it would give.
-		in.InstitutionNumber, in.TransitNumber, _ = cabank.SplitBankKey(b.BANKL)
-	case bankfile.ValidIBAN(b.BANKN):
+		// quality gate refuses it (vendorBanks, customerBanks) before any
+		// load, and the reconciliation compares the empty routing it
+		// would give.
+		in.InstitutionNumber, in.TransitNumber, _ = cabank.SplitBankKey(bankl)
+	case bankfile.ValidIBAN(bankn):
 		in.AccountScheme = "iban"
 	}
 	return in
 }
 
-// vendorBanks checks the Canadian bank account each vendor loads with: a
-// bank key that is a routing number and an account number of 7 to 12
-// digits, as partner requires (T45d). The account number is not repeated
+// canadianProblems are why a Canadian account cannot load, none when it
+// can: its bank key must be a routing number and its account number 7 to
+// 12 digits, as partner requires (T45d).
+func canadianProblems(bankl, bankn string) []string {
+	var out []string
+	if _, _, ok := cabank.SplitBankKey(bankl); !ok {
+		out = append(out, fmt.Sprintf("bank key %q of the Canadian bank account is not a routing number as 0 + institution (3 digits) + "+
+			"transit (5 digits), or transit-institution (12345-001)", bankl))
+	}
+	if !cabank.ValidNumber(cabank.Digits(bankn)) {
+		out = append(out, "the Canadian bank account number is not 7-12 digits")
+	}
+	return out
+}
+
+// vendorBanks checks the Canadian bank account each vendor loads with
+// (canadianProblems). The account number is not repeated
 // in the issue: it is sealed on the platform and shown by its last four.
 // It warns of each vendor whose bank accounts an OData extract could not
 // tell, no business partner linking to it (review:T72d): the vendor loads
@@ -76,12 +100,8 @@ func (q *qualityCheck) vendorBanks() {
 		if !canadian(b) {
 			continue
 		}
-		if _, _, ok := cabank.SplitBankKey(b.BANKL); !ok {
-			q.add(SevError, "LFBK", lifnr, "bank key %q of the Canadian bank account is not a routing number as 0 + institution (3 digits) + transit (5 digits), "+
-				"or transit-institution (12345-001)", b.BANKL)
-		}
-		if !cabank.ValidNumber(cabank.Digits(b.BANKN)) {
-			q.add(SevError, "LFBK", lifnr, "the Canadian bank account number is not 7-12 digits")
+		for _, why := range canadianProblems(b.BANKL, b.BANKN) {
+			q.add(SevError, "LFBK", lifnr, "%s", why)
 		}
 	}
 }
@@ -109,7 +129,12 @@ func bankAccount(a partner.PaymentAccount) string {
 // sapBankAccount is the account a vendor's bank account loads as, in
 // bankAccount's form, its number normalized as partner stores it.
 func sapBankAccount(v sap.LFA1, b sap.LFBK) string {
-	in := supplierBank(v, b, time.Time{})
+	return sapAccount(supplierBank(v, b, time.Time{}))
+}
+
+// sapAccount is the account a master's bank details load as, in
+// bankAccount's form.
+func sapAccount(in partner.BankInput) string {
 	number := fieldcrypt.Normalize(in.AccountNumber)
 	if in.AccountScheme == "ca" {
 		number = cabank.Digits(in.AccountNumber)

@@ -7792,6 +7792,30 @@ erDiagram
   the same material and book. The posting block passes from the first's
   item, closed, to the recount's, open, in the same transaction. The down
   refuses while a recount document exists.
+- S2c5 (migration 000572): `inventory.count_item.batch_id`, the batch an
+  item counts, of the item's material (`count_item_batch_fkey`, to
+  `batch_of_material`), and `added`, true for a batch found at count
+  entry: such an item names a batch and has a book quantity of zero
+  (`count_item_added_check`); neither is updatable (no grant). A material
+  is an item of a document once per batch (`count_item_material_once`,
+  NULLS NOT DISTINCT), and a batch is counted by one open item at a
+  storage location (`count_item_one_open`, likewise). A recount
+  document's item pairs with the first's of the same batch, and an added
+  one with none (`count_recount_paired`). The down refuses while an item
+  names a batch.
+- S2c6 (migration 000573): `inventory.count_serial`, the units a count
+  item of a serial-managed material counts: the serial number, of the
+  item's material (`count_serial_serial_fkey`, `count_serial_item_fkey`
+  through `count_item_of_material`), once per document (its key), `book`
+  when it was in stock at the location as the document was created,
+  `found` by the item's latest count (null until counted; a unit not of
+  the book is listed only as found, `count_serial_found_check`), and the
+  material document that moved it, only when its count differs from its
+  book (`count_serial_moved_check`). Only `found` and the document are
+  updated; nothing is deleted. `count_item_reason_check` is widened: an
+  item counted as its book names a reason only when its units moved,
+  checked at commit (`count_item_reason_exchange`). The down refuses
+  while a row exists.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

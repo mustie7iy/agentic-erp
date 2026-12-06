@@ -42,10 +42,12 @@
 # TestDatabaseFailures (202 s a run) and TestGRIRDatabaseFailures (182 s),
 # which now run apart like TestMigratedStockDatabaseFailures. PR #182 adds
 # TestCustomerItemDatabaseFailures (492 s) and TestCustomerDatabaseFailures
-# (444 s), which `check` refuses to name before they are on main: until
-# their own lines come with PR #182 they count in the package's other
-# tests, which the plan splits into parts.
+# (444 s), which `check` refuses to name in a tree without them
+# (raceshards, from main); PR #182 brings them and their lines, so they
+# run apart too.
 2530 internal/integration
+492 internal/integration TestCustomerItemDatabaseFailures
+444 internal/integration TestCustomerDatabaseFailures
 335 internal/integration TestMigratedStockDatabaseFailures
 205 internal/integration TestDatabaseFailures
 185 internal/integration TestGRIRDatabaseFailures

@@ -53,6 +53,59 @@ func (r refs) materials() map[string]bool {
 	return out
 }
 
+// vendors are the LIFNRs of the vendors the references name.
+func (r refs) vendors() map[string]bool {
+	out := map[string]bool{}
+	for k := range r {
+		if lifnr, ok := strings.CutPrefix(k, "LFA1/"); ok {
+			out[lifnr] = true
+		}
+	}
+	return out
+}
+
+// customers are the KUNNRs of the customers the references name, each
+// with the LIFNR of the vendor whose partner it is too, "" for none: a
+// customer that joined a supplier shares its partner (V235).
+func (r refs) customers() map[string]string {
+	vendorOf := map[uuid.UUID]string{}
+	for k, id := range r {
+		if lifnr, ok := strings.CutPrefix(k, "LFA1/"); ok {
+			vendorOf[id] = lifnr
+		}
+	}
+	out := map[string]string{}
+	for k, id := range r {
+		if kunnr, ok := strings.CutPrefix(k, "KNA1/"); ok {
+			out[kunnr] = vendorOf[id]
+		}
+	}
+	return out
+}
+
+// earlier gives the target what earlier runs loaded: their materials,
+// vendors and customers, and the vendors whose supplier is not active, so
+// a customer joining one is planned without sales data, which sales
+// refuses for it (V235).
+func (e *Endpoints) earlier(ctx context.Context, existing refs, t *target) error {
+	t.migrated, t.vendors, t.customers, t.inactive = existing.materials(), existing.vendors(), existing.customers(), map[string]bool{}
+	byID, ids := map[uuid.UUID]string{}, []uuid.UUID{}
+	for _, lifnr := range sortedKeys(t.vendors) {
+		byID[existing["LFA1/"+lifnr]], ids = lifnr, append(ids, existing["LFA1/"+lifnr])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	statuses, err := e.Suppliers.Statuses(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("integration: read the status of %d earlier-loaded suppliers: %w", len(ids), err)
+	}
+	for id, status := range statuses {
+		t.inactive[byID[id]] = status != partner.Active
+	}
+	return nil
+}
+
 // loader loads one run's extract through the application services.
 type loader struct {
 	e       *Endpoints
@@ -68,7 +121,10 @@ type loader struct {
 	counts  LoadedCounts
 	vendors map[string]uuid.UUID // LIFNR -> partner
 	blocks  []block
-	entries map[string]loadedEntry // ACDOCA document key -> entry posted by this run
+	// customerBlocks are the customers to block for posting after the
+	// journal (blockCustomers, V007).
+	customerBlocks []customerBlock
+	entries        map[string]loadedEntry // ACDOCA document key -> entry posted by this run
 	// downPayments are the documents holding an open down payment, which
 	// load as entries of their own in either mode (downPaymentDocs).
 	downPayments map[string][]sap.ACDOCA
@@ -185,6 +241,9 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // shared entry bucket locks, which
 // nothing takes exclusively after order items (a goods movement's
 // reversal posts a new entry, an invoice's reversal locks no item).
+// Customers follow the suppliers, which they may join (V235): they take
+// the partner range and change numbers the suppliers took and insert sales
+// data, which nothing that locks order items takes.
 // Suppliers given payment methods take the partner context's method lock
 // before the load draws from any configuration range, the reverse of an
 // activation's order; the run holds the active configuration from before
@@ -197,8 +256,8 @@ func (l *loader) load(ctx context.Context) error {
 	l.foreign, _ = foreignDocuments(l.ext, l.t) // the quality gate refused the conflicts
 	l.grir, l.viaGRIR = grirPositions(l.ext, l.t), map[string]bool{}
 	l.lines = lineCentersOf(l.ext)
-	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
-		l.blocked} {
+	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
+		l.blocked, l.blockCustomers} {
 		if err := fn(ctx); err != nil {
 			return err
 		}
@@ -656,8 +715,7 @@ func (l *loader) journalPosting(lines []sap.ACDOCA, currency map[string]string) 
 			continue
 		}
 		pl := ledger.PostingLine{AccountID: l.t.charts[line.RBUKRS][sap.Alpha(line.RACCT)].ID, Amount: amt, LC: lc}
-		if l.reconciliation(line.RBUKRS, line.RACCT) {
-			partnerID := l.vendors[line.LIFNR]
+		if partnerID, ok := l.partnerOf(line); ok {
 			pl.PartnerID = &partnerID
 		} else if gc, ok := l.t.ownPartner(line); ok {
 			// The line's own trading partner (ACDOCA-RASSC); a vendor line
@@ -666,6 +724,7 @@ func (l *loader) journalPosting(lines []sap.ACDOCA, currency map[string]string) 
 		}
 		downPaymentPosting(&pl, line, dp)
 		l.fixMethod(&pl, line)
+		l.itemTerms(&pl, line)
 		if why := l.assignCenters(line, &pl); why != "" && unloaded == "" {
 			unloaded = why
 		}
@@ -676,8 +735,9 @@ func (l *loader) journalPosting(lines []sap.ACDOCA, currency map[string]string) 
 }
 
 // openingEntries posts one opening entry per company: the balance of each
-// account, with the open vendor items kept individually so they can still
-// be paid; cleared vendor items net to zero and are left out.
+// account, with the open vendor and customer items (V007) kept
+// individually so they can still be paid or collected; cleared ones net
+// to zero and are left out.
 func (l *loader) openingEntries(ctx context.Context) error {
 	for _, c := range l.ext.T001 {
 		key := "OB/" + c.BUKRS + "/" + strconv.Itoa(int(l.t.year))
@@ -694,7 +754,7 @@ func (l *loader) openingEntries(ctx context.Context) error {
 func (l *loader) openingEntry(ctx context.Context, c sap.T001, key string) error {
 	lines, items, last, cleared := l.openingLines(c)
 	if cleared != 0 {
-		l.issue("ACDOCA", c.BUKRS, "cleared vendor items do not net to zero; the clearing data is inconsistent")
+		l.issue("ACDOCA", c.BUKRS, "cleared vendor and customer items do not net to zero; the clearing data is inconsistent")
 		return nil
 	}
 	if len(lines) == 0 {
@@ -750,7 +810,7 @@ func (l *loader) openingLines(c sap.T001) ([]ledger.PostingLine, []string, strin
 		last = max(last, line.BUDAT)
 		account := sap.Alpha(line.RACCT)
 		switch {
-		case !l.reconciliation(c.BUKRS, line.RACCT):
+		case !l.t.partnerLine(line):
 			key := partnerAccount{account: account}
 			if gc, ok := l.t.ownPartner(line); ok {
 				key.partner, key.id = gc.code, gc.id
@@ -759,10 +819,11 @@ func (l *loader) openingLines(c sap.T001) ([]ledger.PostingLine, []string, strin
 		case line.AUGBL != "":
 			cleared += amt
 		case amt != 0: // an open item of a document amount alone is refused by the quality gate (documentCurrencies)
-			partnerID := l.vendors[line.LIFNR]
+			partnerID, _ := l.partnerOf(line) // a partner line (the case above)
 			text := "Open item " + cmp.Or(line.XBLNR, line.BELNR) + " (SAP " + line.BELNR + ")"
 			pl := ledger.PostingLine{AccountID: l.t.charts[c.BUKRS][account].ID, Amount: amt, PartnerID: &partnerID, Text: &text}
 			l.fixMethod(&pl, line)
+			l.itemTerms(&pl, line)
 			open, items = append(open, pl), append(items, sapItemKey(line))
 		}
 	}
@@ -802,7 +863,7 @@ func (l *loader) openingBalances(company string, balances map[partnerAccount]mon
 	return lines
 }
 
-// clearings clears the vendor items SAP cleared, by the migrated clearing
+// clearings clears the vendor and customer items (V007) SAP cleared, by the migrated clearing
 // document, for clearings whose documents are on the platform: posted by
 // this run, or by an earlier run of the fiscal year (review:batch22), so
 // a delta run finds the open item an earlier run loaded and clears it
@@ -816,7 +877,7 @@ func (l *loader) clearings(ctx context.Context) error {
 	}
 	groups := map[string][]sap.ACDOCA{}
 	for _, line := range l.ext.ACDOCA {
-		if line.AUGBL != "" && l.reconciliation(line.RBUKRS, line.RACCT) {
+		if line.AUGBL != "" && l.t.partnerLine(line) {
 			groups[line.RBUKRS+"/"+line.AUGBL] = append(groups[line.RBUKRS+"/"+line.AUGBL], line)
 		}
 	}

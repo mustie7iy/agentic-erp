@@ -148,6 +148,11 @@ func TestTakeOverDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"lock numbers": func(ctx context.Context) error { _, err := h.LockNumbers(ctx, e.DE); return err },
+		"prepare": func(ctx context.Context) error {
+			m := e.serialManaged(t, "Failing gauge "+uuid.NewString()[:8])
+			return h.PrepareTakeOver(ctx, []inventory.StockTakeOver{e.takeOver(m, inventory.Standard, "1.00", inventory.TakeOverItem{StorageLocationID: e.s1,
+				Quantity: "1", SerialNumbers: []string{"F-1"}})})
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

@@ -85,6 +85,20 @@ type target struct {
 	// MARA/<MATNR> references): the lists do not hold those back, since a
 	// material created before a list keeps its type and group.
 	migrated map[string]bool
+	// priceGroups are the configuration's customer price groups
+	// (pricing.price_groups), which a migrated customer's KNVV-KONDA must
+	// name (V235), and vendors the LIFNRs earlier runs loaded (their
+	// LFA1/<LIFNR> references), which a customer joins as the vendor it is
+	// too (KNA1-LIFNR) as it joins one of the extract's.
+	priceGroups map[string]bool
+	vendors     map[string]bool
+	// customers are the customers earlier runs loaded, each with the
+	// vendor whose supplier it joined, "" for a partner of its own
+	// (refs.customers, V235).
+	customers map[string]string
+	// inactive are the vendors earlier runs loaded whose supplier is not
+	// active, true by LIFNR (V235).
+	inactive map[string]bool
 	// classes are each company code's valuation classes with their
 	// accounts (companies[].account_determination.inventory), which a
 	// migrated valuation's BKLAS must name (stock.go).
@@ -155,11 +169,13 @@ func checkQuality(e *sap.Extract, t target) []Issue {
 	q.tradingPartners()
 	q.vendorCompanies()
 	q.vendorBanks()
+	q.customers()
 	q.purchaseOrders()
 	q.movements()
 	q.ledgers()
 	q.noted()
 	q.journal()
+	q.customerItems(q.taken)
 	q.clearingYears()
 	q.reconciliationAccounts()
 	q.lineCenters()
@@ -184,6 +200,9 @@ type qualityCheck struct {
 	vendor   map[string]sap.LFA1 // by vendor number
 	// addresses are the extract's central addresses (ADRC).
 	addresses addresses
+	// taken are the customers the run takes over, by KUNNR/BUKRS
+	// (takenCustomers), whose items the journal's lines may name (V007).
+	taken map[string]bool
 	// vendorAccounts are the company/account of each vendor's
 	// reconciliation account (LFB1-AKONT), specialAccounts those T074 names
 	// as special G/L accounts (specialGL).
@@ -223,6 +242,8 @@ func (q *qualityCheck) accounts() {
 			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is not in the legal entity's chart of accounts; add it through a configuration change", sap.Alpha(a.SAKNR))
 		case (a.MITKZ == "K") != (got.ReconciliationKind == "supplier"):
 			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is a vendor reconciliation account on one side only", sap.Alpha(a.SAKNR))
+		case (a.MITKZ == "D") != (got.ReconciliationKind == "customer"):
+			q.add(SevError, "SKB1", a.BUKRS+"/"+a.SAKNR, "account %s is a customer reconciliation account on one side only", sap.Alpha(a.SAKNR))
 		}
 	}
 }
@@ -464,9 +485,10 @@ func (q *qualityCheck) journalLine(l sap.ACDOCA, s *journalScan) {
 	}
 }
 
-// openItem reports whether a journal line is an open item: a vendor item
-// SAP has not cleared, on a supplier reconciliation account (an ordinary
-// payable or a down payment, as the load gives it its partner), or a line
+// openItem reports whether a journal line is an open item: a vendor or
+// customer item SAP has not cleared, on a supplier or customer
+// reconciliation account (an ordinary payable or receivable or a down
+// payment, as the load gives it its partner; V007), or a line
 // of a GR/IR position the load takes over, with an amount in company
 // currency (HSL) or in its document currency (hasDocumentAmount). One with
 // a document amount alone is an item the load would leave out, posting
@@ -479,7 +501,7 @@ func (q *qualityCheck) openItem(l sap.ACDOCA) bool {
 		return false
 	}
 	account := q.t.charts[l.RBUKRS][sap.Alpha(l.RACCT)]
-	if account.ReconciliationKind == "supplier" {
+	if account.ReconciliationKind == "supplier" || account.ReconciliationKind == "customer" {
 		return l.AUGBL == ""
 	}
 	p := q.positions[l.EBELN+"/"+l.EBELP]

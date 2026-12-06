@@ -88867,7 +88867,11 @@ type MigrationDiff struct {
 	// `segment total <SEGMENT>` (the migrated lines' total on profit and loss accounts against the center
 	// reports', documents mode), or `payment method <method> items of vendor <LIFNR>` or
 	// `payment method <method> items of partner <id> (<name>)` (the open items that fix that payment
-	// method, SAP ZLSCH: their number and total, as `2 items, -1250.00 EUR`).
+	// method, SAP ZLSCH: their number and total, as `2 items, -1250.00 EUR`), or `customer <KUNNR>` (a
+	// migrated customer's master data, V235, or its open receivables, V007),
+	// `open items of customer <KUNNR>` or `<currency> items of customer <KUNNR>` (the number of its open
+	// items, and those in a foreign document currency, in it; V007), with `partner <id> (<name>)` in place
+	// of `customer <KUNNR>` for a platform customer that is no migrated one.
 	Key string `json:"key"`
 	// SAP's value: an amount with its currency code (`1250.00 EUR`), a quantity, a count of open items,
 	// the open items fixing a payment method as their number and total (`2 items, -1250.00 EUR`), a GR/IR
@@ -89011,6 +89015,44 @@ type MigrationExtractCounts struct {
 	T001w int `json:"t001w"`
 	// Rows of SAP table T001L (the storage locations of those plants; S2o).
 	T001l int `json:"t001l"`
+	// Rows of SAP table KNA1 (customer general data: the customers set up in the scope's company codes;
+	// V235).
+	Kna1 int `json:"kna1"`
+	// Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235).
+	Knb1 int `json:"knb1"`
+	// Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning
+	// blocks, which are reported, not taken over; V235).
+	Knb5 int `json:"knb5"`
+	// Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235).
+	Knvv int `json:"knvv"`
+	// Rows of SAP table KNVP (customer partner functions in those sales areas, reported, not taken over;
+	// V235).
+	Knvp int `json:"knvp"`
+	// Rows of SAP table KNVK (customer contact persons, counted and reported, never read further: the
+	// platform holds none; V235).
+	Knvk int `json:"knvk"`
+	// Rows of SAP table KNBK (customer bank details; V235).
+	Knbk int `json:"knbk"`
+	// Rows of SAP table TVKO (the sales organizations of the scope's company codes; V235).
+	Tvko int `json:"tvko"`
+	// Rows of SAP table ADR6 (e-mail addresses of the customers' central addresses, counted and reported,
+	// never read further: a partner's address holds none; V235).
+	Adr6 int `json:"adr6"`
+	// Rows of SAP table MCH1 (the batches of the scope's materials where a batch number is unique for the
+	// material: date of manufacture, expiry date, restricted status; S2f5).
+	Mch1 int `json:"mch1"`
+	// Rows of SAP table MCHA (the batches of the scope's materials at the scope's plants, SAP's batch
+	// level plant: MCH1's fields per plant; S2f5).
+	Mcha int `json:"mcha"`
+	// Rows of SAP table MCHB (the batch stock at the scope's plants' storage locations: the unrestricted
+	// stock of each batch; S2f5).
+	Mchb int `json:"mchb"`
+	// Rows of SAP table EQUI (the serial numbers of the scope's materials, each a piece of equipment of
+	// its material; S2g4).
+	Equi int `json:"equi"`
+	// Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage
+	// location, batch, special stock; S2g4).
+	Eqbs int `json:"eqbs"`
 }
 
 // GetT001 returns the value of T001.
@@ -89218,6 +89260,76 @@ func (s *MigrationExtractCounts) GetT001l() int {
 	return s.T001l
 }
 
+// GetKna1 returns the value of Kna1.
+func (s *MigrationExtractCounts) GetKna1() int {
+	return s.Kna1
+}
+
+// GetKnb1 returns the value of Knb1.
+func (s *MigrationExtractCounts) GetKnb1() int {
+	return s.Knb1
+}
+
+// GetKnb5 returns the value of Knb5.
+func (s *MigrationExtractCounts) GetKnb5() int {
+	return s.Knb5
+}
+
+// GetKnvv returns the value of Knvv.
+func (s *MigrationExtractCounts) GetKnvv() int {
+	return s.Knvv
+}
+
+// GetKnvp returns the value of Knvp.
+func (s *MigrationExtractCounts) GetKnvp() int {
+	return s.Knvp
+}
+
+// GetKnvk returns the value of Knvk.
+func (s *MigrationExtractCounts) GetKnvk() int {
+	return s.Knvk
+}
+
+// GetKnbk returns the value of Knbk.
+func (s *MigrationExtractCounts) GetKnbk() int {
+	return s.Knbk
+}
+
+// GetTvko returns the value of Tvko.
+func (s *MigrationExtractCounts) GetTvko() int {
+	return s.Tvko
+}
+
+// GetAdr6 returns the value of Adr6.
+func (s *MigrationExtractCounts) GetAdr6() int {
+	return s.Adr6
+}
+
+// GetMch1 returns the value of Mch1.
+func (s *MigrationExtractCounts) GetMch1() int {
+	return s.Mch1
+}
+
+// GetMcha returns the value of Mcha.
+func (s *MigrationExtractCounts) GetMcha() int {
+	return s.Mcha
+}
+
+// GetMchb returns the value of Mchb.
+func (s *MigrationExtractCounts) GetMchb() int {
+	return s.Mchb
+}
+
+// GetEqui returns the value of Equi.
+func (s *MigrationExtractCounts) GetEqui() int {
+	return s.Equi
+}
+
+// GetEqbs returns the value of Eqbs.
+func (s *MigrationExtractCounts) GetEqbs() int {
+	return s.Eqbs
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -89423,6 +89535,76 @@ func (s *MigrationExtractCounts) SetT001l(val int) {
 	s.T001l = val
 }
 
+// SetKna1 sets the value of Kna1.
+func (s *MigrationExtractCounts) SetKna1(val int) {
+	s.Kna1 = val
+}
+
+// SetKnb1 sets the value of Knb1.
+func (s *MigrationExtractCounts) SetKnb1(val int) {
+	s.Knb1 = val
+}
+
+// SetKnb5 sets the value of Knb5.
+func (s *MigrationExtractCounts) SetKnb5(val int) {
+	s.Knb5 = val
+}
+
+// SetKnvv sets the value of Knvv.
+func (s *MigrationExtractCounts) SetKnvv(val int) {
+	s.Knvv = val
+}
+
+// SetKnvp sets the value of Knvp.
+func (s *MigrationExtractCounts) SetKnvp(val int) {
+	s.Knvp = val
+}
+
+// SetKnvk sets the value of Knvk.
+func (s *MigrationExtractCounts) SetKnvk(val int) {
+	s.Knvk = val
+}
+
+// SetKnbk sets the value of Knbk.
+func (s *MigrationExtractCounts) SetKnbk(val int) {
+	s.Knbk = val
+}
+
+// SetTvko sets the value of Tvko.
+func (s *MigrationExtractCounts) SetTvko(val int) {
+	s.Tvko = val
+}
+
+// SetAdr6 sets the value of Adr6.
+func (s *MigrationExtractCounts) SetAdr6(val int) {
+	s.Adr6 = val
+}
+
+// SetMch1 sets the value of Mch1.
+func (s *MigrationExtractCounts) SetMch1(val int) {
+	s.Mch1 = val
+}
+
+// SetMcha sets the value of Mcha.
+func (s *MigrationExtractCounts) SetMcha(val int) {
+	s.Mcha = val
+}
+
+// SetMchb sets the value of Mchb.
+func (s *MigrationExtractCounts) SetMchb(val int) {
+	s.Mchb = val
+}
+
+// SetEqui sets the value of Equi.
+func (s *MigrationExtractCounts) SetEqui(val int) {
+	s.Equi = val
+}
+
+// SetEqbs sets the value of Eqbs.
+func (s *MigrationExtractCounts) SetEqbs(val int) {
+	s.Eqbs = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -89493,6 +89675,21 @@ type MigrationLoadedCounts struct {
 	SuppliersExtended OptInt `json:"suppliers_extended"`
 	// Suppliers blocked for posting because SAP blocks the vendor (LFA1-SPERR).
 	SuppliersBlocked OptInt `json:"suppliers_blocked"`
+	// Customers created from SAP's customer master (KNA1, KNB1), active at once with their company data in
+	// each company code (reconciliation account, payment terms, posting block), and their sales data in
+	// each company their sales areas belong to (KNVV by TVKO: the price group, KONDA), each SAP customer
+	// number kept as an external reference: the run is their approval (V235). A customer the platform
+	// cannot hold is held back, a quality warning saying why.
+	Customers OptInt `json:"customers"`
+	// Customers an earlier run created that this run set up in more company codes or gave sales data in
+	// more companies (V235).
+	CustomersExtended OptInt `json:"customers_extended"`
+	// Customers that are vendors too in SAP (KNA1-LIFNR): the supplier the vendor became was given the
+	// customer role and the customer's company and sales data, one partner with both roles (V235).
+	CustomersOfSuppliers OptInt `json:"customers_of_suppliers"`
+	// Customers this run set up that it blocked for posting, in the company codes SAP blocks them in
+	// (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007).
+	CustomersBlocked OptInt `json:"customers_blocked"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -89560,6 +89757,20 @@ type MigrationLoadedCounts struct {
 	// plant's storage locations (MARD) at SAP's value, on the valuation class's stock account against its
 	// initial entry account, the migration clearing account (S2p).
 	InitialEntries OptInt `json:"initial_entries"`
+	// Items of those initial entries taking over a batch's unrestricted stock at a storage location
+	// (MCHB), naming the batch, created with SAP's date of manufacture and expiry date (MCHA at the plant,
+	// else MCH1) when the material has no batch of that number (S2f5). A material SAP manages in batches
+	// (MARA or MARC XCHPF) loads batch-managed; what the platform cannot hold of its batches (batches not
+	// adding up to the storage location's stock, a batch with no master, no date of manufacture or a
+	// restricted status) holds the material back, a quality warning saying why.
+	BatchStocks OptInt `json:"batch_stocks"`
+	// Units of those initial entries' items taken over by serial number (EQUI SERNR, EQBS: in stock at the
+	// item's storage location, and of its batch for a material managed in batches), each written by the
+	// initial entry and in stock there, its history starting with it (S2g4). A material with a serial
+	// number profile (MARC SERNP) loads serial-managed; one whose units in stock do not count its stock at
+	// a storage location (or of a batch there), or that the platform cannot hold otherwise, is held back,
+	// a quality warning saying why.
+	SerialNumbers OptInt `json:"serial_numbers"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -89575,6 +89786,26 @@ func (s *MigrationLoadedCounts) GetSuppliersExtended() OptInt {
 // GetSuppliersBlocked returns the value of SuppliersBlocked.
 func (s *MigrationLoadedCounts) GetSuppliersBlocked() OptInt {
 	return s.SuppliersBlocked
+}
+
+// GetCustomers returns the value of Customers.
+func (s *MigrationLoadedCounts) GetCustomers() OptInt {
+	return s.Customers
+}
+
+// GetCustomersExtended returns the value of CustomersExtended.
+func (s *MigrationLoadedCounts) GetCustomersExtended() OptInt {
+	return s.CustomersExtended
+}
+
+// GetCustomersOfSuppliers returns the value of CustomersOfSuppliers.
+func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
+	return s.CustomersOfSuppliers
+}
+
+// GetCustomersBlocked returns the value of CustomersBlocked.
+func (s *MigrationLoadedCounts) GetCustomersBlocked() OptInt {
+	return s.CustomersBlocked
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -89687,6 +89918,16 @@ func (s *MigrationLoadedCounts) GetInitialEntries() OptInt {
 	return s.InitialEntries
 }
 
+// GetBatchStocks returns the value of BatchStocks.
+func (s *MigrationLoadedCounts) GetBatchStocks() OptInt {
+	return s.BatchStocks
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *MigrationLoadedCounts) GetSerialNumbers() OptInt {
+	return s.SerialNumbers
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -89700,6 +89941,26 @@ func (s *MigrationLoadedCounts) SetSuppliersExtended(val OptInt) {
 // SetSuppliersBlocked sets the value of SuppliersBlocked.
 func (s *MigrationLoadedCounts) SetSuppliersBlocked(val OptInt) {
 	s.SuppliersBlocked = val
+}
+
+// SetCustomers sets the value of Customers.
+func (s *MigrationLoadedCounts) SetCustomers(val OptInt) {
+	s.Customers = val
+}
+
+// SetCustomersExtended sets the value of CustomersExtended.
+func (s *MigrationLoadedCounts) SetCustomersExtended(val OptInt) {
+	s.CustomersExtended = val
+}
+
+// SetCustomersOfSuppliers sets the value of CustomersOfSuppliers.
+func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
+	s.CustomersOfSuppliers = val
+}
+
+// SetCustomersBlocked sets the value of CustomersBlocked.
+func (s *MigrationLoadedCounts) SetCustomersBlocked(val OptInt) {
+	s.CustomersBlocked = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.
@@ -89810,6 +90071,16 @@ func (s *MigrationLoadedCounts) SetMaterialValuations(val OptInt) {
 // SetInitialEntries sets the value of InitialEntries.
 func (s *MigrationLoadedCounts) SetInitialEntries(val OptInt) {
 	s.InitialEntries = val
+}
+
+// SetBatchStocks sets the value of BatchStocks.
+func (s *MigrationLoadedCounts) SetBatchStocks(val OptInt) {
+	s.BatchStocks = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *MigrationLoadedCounts) SetSerialNumbers(val OptInt) {
+	s.SerialNumbers = val
 }
 
 // Merged schema.
@@ -91933,8 +92204,10 @@ type OpenItem struct {
 	DocumentNumber string `json:"document_number"`
 	// External reference.
 	Reference OptString `json:"reference"`
-	// The payment terms the item was posted with, on a supplier item posted from T36 on; absent on others,
-	// which are due by their supplier's current terms.
+	// The payment terms the item was posted with, on a supplier item posted from T36 on, a customer item
+	// posted from T75b on, and a customer item migrated from SAP with SAP's terms key, baseline date and
+	// net period (V007: a credit naming no invoice keeps its key and is due on its baseline date, net_days
+	// 0); absent on others: a supplier's are due by its supplier's current terms.
 	PaymentTerms OptItemPaymentTerms `json:"payment_terms"`
 	// The payment method the item's document fixed when it posted, or that a migration run took over from
 	// the SAP item (SAP BSEG-ZLSCH; ADR-0038), on a supplier item: a payment run pays the item by this
@@ -107447,8 +107720,9 @@ func (s *PhysicalInventoryCountEntry) SetItems(val []PhysicalInventoryCountInput
 // The quantity counted of an item.
 // Ref: #/components/schemas/PhysicalInventoryCountInput
 type PhysicalInventoryCountInput struct {
-	// The item's number in the document.
-	ItemNo int32 `json:"item_no"`
+	// The item's number in the document; absent for a batch found that the document has no item of, which
+	// `material_id` and `batch_number` name instead (S2c5).
+	ItemNo OptInt32 `json:"item_no"`
 	// The quantity counted, zero or more, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
 	// Why the count differs from the book (S2d3; SAP's reason for an inventory difference, from memory):
@@ -107456,12 +107730,37 @@ type PhysicalInventoryCountInput struct {
 	// a gain, `702` for a loss (`inventory.movement_types[].reasons`, `GET /v1/config-versions`; 422
 	// `inventory.unknown_movement_reason`). Required when the configuration says that type requires a
 	// reason (`reason_required`; 422 `inventory.movement_reason_required`), optional otherwise; none on a
-	// count equal to the book (422 `inventory.reason_without_difference`).
+	// count equal to the book (422 `inventory.reason_without_difference`). A serial-managed material's
+	// item (S2c6) posts the movement types of the units it moves, both when it exchanges units though its
+	// quantity matches: its reason is required where either requires one, is a reason of a type it posts
+	// and of each that requires one, and each line carries it where it is a reason of the line's type.
 	ReasonCode OptString `json:"reason_code"`
+	// With `batch_number`, instead of `item_no` (422 `inventory.item_required` for both or neither): the
+	// material of a batch found at the storage location that the document has no item of (S2c5), one the
+	// document counts (422 `inventory.material_not_counted`) and managed in batches (422
+	// `inventory.batch_not_allowed`). The count adds an item of it, of book quantity zero (`added`),
+	// numbered after the document's last, and enters this count on it.
+	MaterialID OptUUID `json:"material_id"`
+	// Of a serial-managed material's item (S2c6), the serial number of each unit found, one for each unit
+	// of the base unit counted (422 `inventory.serial_required`; a whole number of base units, 422
+	// `inventory.serial_quantity`), each once (422 `inventory.serial_repeated`), one of the material's
+	// (`GET /v1/serial-numbers?material_id=`; 422 `inventory.serial_unknown`: a count creates none) and in
+	// stock at the document's storage location or in none (409 `inventory.serial_elsewhere`: it is counted
+	// where the book has it; a unit in transit by a stock transport order's goods issue is refused too). A
+	// unit of the book not named is not found; one named that the book does not hold there is listed as
+	// found besides it. Absent for another material (422 `inventory.serial_not_allowed`).
+	SerialNumbers []string `json:"serial_numbers"`
+	// With `material_id`: the number of the batch found, one of the material's
+	// (`GET /v1/batch-stock?material_id=`; 422 `inventory.batch_invalid`: a count creates no batch), not
+	// an item of the document already (422 `inventory.batch_counted`: its count is entered on that item),
+	// named once in the request (422 `inventory.duplicate_item`) and counted at the storage location by no
+	// other open document (409 `inventory.count_open`); the document has at most 100 items (422
+	// `inventory.too_many_items`).
+	BatchNumber OptString `json:"batch_number"`
 }
 
 // GetItemNo returns the value of ItemNo.
-func (s *PhysicalInventoryCountInput) GetItemNo() int32 {
+func (s *PhysicalInventoryCountInput) GetItemNo() OptInt32 {
 	return s.ItemNo
 }
 
@@ -107475,8 +107774,23 @@ func (s *PhysicalInventoryCountInput) GetReasonCode() OptString {
 	return s.ReasonCode
 }
 
+// GetMaterialID returns the value of MaterialID.
+func (s *PhysicalInventoryCountInput) GetMaterialID() OptUUID {
+	return s.MaterialID
+}
+
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *PhysicalInventoryCountInput) GetSerialNumbers() []string {
+	return s.SerialNumbers
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *PhysicalInventoryCountInput) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
 // SetItemNo sets the value of ItemNo.
-func (s *PhysicalInventoryCountInput) SetItemNo(val int32) {
+func (s *PhysicalInventoryCountInput) SetItemNo(val OptInt32) {
 	s.ItemNo = val
 }
 
@@ -107488,6 +107802,21 @@ func (s *PhysicalInventoryCountInput) SetQuantity(val Quantity) {
 // SetReasonCode sets the value of ReasonCode.
 func (s *PhysicalInventoryCountInput) SetReasonCode(val OptString) {
 	s.ReasonCode = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *PhysicalInventoryCountInput) SetMaterialID(val OptUUID) {
+	s.MaterialID = val
+}
+
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *PhysicalInventoryCountInput) SetSerialNumbers(val []string) {
+	s.SerialNumbers = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *PhysicalInventoryCountInput) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
 }
 
 // The reasons of a count document's differences named or changed as they are posted (S2d4).
@@ -108094,7 +108423,8 @@ func (s *PhysicalInventoryEarlierCount) SetRecountedByName(val string) {
 	s.RecountedByName = val
 }
 
-// An item of a count document (SAP ISEG): a material, its book quantity frozen as the document was
+// An item of a count document (SAP ISEG): a material, of a batch-managed material one of its batches,
+// of a serial-managed one its units by serial number, its book quantity frozen as the document was
 // created and, once counted, the quantity counted.
 // Ref: #/components/schemas/PhysicalInventoryItem
 type PhysicalInventoryItem struct {
@@ -108106,6 +108436,16 @@ type PhysicalInventoryItem struct {
 	MaterialNumber string `json:"material_number"`
 	// The material's description, as it is now.
 	MaterialDescription string `json:"material_description"`
+	// The batch the item counts, of a material managed in batches (`GET /v1/batches/{id}`; S2c5): its book
+	// quantity is the batch's at the storage location, and its difference posts out of or into the batch's
+	// stock there. Absent for another material's item.
+	BatchID OptUUID `json:"batch_id"`
+	// That batch's number; absent with it.
+	BatchNumber OptString `json:"batch_number"`
+	// Whether the count added the item: a batch found at the storage location that the book did not hold
+	// there (S2c5), its book quantity zero. False for an item the document was created with, or that a
+	// recount document took over from one.
+	Added bool `json:"added"`
 	// The stock at the storage location as the document was created, in the material's base unit: frozen,
 	// as the posting block keeps it.
 	BookQuantity Quantity `json:"book_quantity"`
@@ -108156,6 +108496,14 @@ type PhysicalInventoryItem struct {
 	// `withdrawn` when it posted nothing; absent with it. Open enumeration: clients must accept and
 	// preserve values not listed here; values may be added within /v1.
 	RecountDocumentStatus OptString `json:"recount_document_status"`
+	// Of a serial-managed material's item (S2c6), its units by serial number, sorted: those in stock at
+	// the storage location as the document was created (`book`) and those a count found besides them;
+	// absent on another item, and on one with no unit in the book that no count found any of. Posting
+	// takes each unit of the book not found out of stock (702) and puts each found besides the book into
+	// it (701), so an item whose units differ from its book posts both though its quantity matches;
+	// `material_document_id` then names the item's document only when its difference is not zero, and each
+	// unit moved names its own.
+	SerialNumbers []PhysicalInventorySerialNumber `json:"serial_numbers"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -108176,6 +108524,21 @@ func (s *PhysicalInventoryItem) GetMaterialNumber() string {
 // GetMaterialDescription returns the value of MaterialDescription.
 func (s *PhysicalInventoryItem) GetMaterialDescription() string {
 	return s.MaterialDescription
+}
+
+// GetBatchID returns the value of BatchID.
+func (s *PhysicalInventoryItem) GetBatchID() OptUUID {
+	return s.BatchID
+}
+
+// GetBatchNumber returns the value of BatchNumber.
+func (s *PhysicalInventoryItem) GetBatchNumber() OptString {
+	return s.BatchNumber
+}
+
+// GetAdded returns the value of Added.
+func (s *PhysicalInventoryItem) GetAdded() bool {
+	return s.Added
 }
 
 // GetBookQuantity returns the value of BookQuantity.
@@ -108263,6 +108626,11 @@ func (s *PhysicalInventoryItem) GetRecountDocumentStatus() OptString {
 	return s.RecountDocumentStatus
 }
 
+// GetSerialNumbers returns the value of SerialNumbers.
+func (s *PhysicalInventoryItem) GetSerialNumbers() []PhysicalInventorySerialNumber {
+	return s.SerialNumbers
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -108281,6 +108649,21 @@ func (s *PhysicalInventoryItem) SetMaterialNumber(val string) {
 // SetMaterialDescription sets the value of MaterialDescription.
 func (s *PhysicalInventoryItem) SetMaterialDescription(val string) {
 	s.MaterialDescription = val
+}
+
+// SetBatchID sets the value of BatchID.
+func (s *PhysicalInventoryItem) SetBatchID(val OptUUID) {
+	s.BatchID = val
+}
+
+// SetBatchNumber sets the value of BatchNumber.
+func (s *PhysicalInventoryItem) SetBatchNumber(val OptString) {
+	s.BatchNumber = val
+}
+
+// SetAdded sets the value of Added.
+func (s *PhysicalInventoryItem) SetAdded(val bool) {
+	s.Added = val
 }
 
 // SetBookQuantity sets the value of BookQuantity.
@@ -108368,6 +108751,11 @@ func (s *PhysicalInventoryItem) SetRecountDocumentStatus(val OptString) {
 	s.RecountDocumentStatus = val
 }
 
+// SetSerialNumbers sets the value of SerialNumbers.
+func (s *PhysicalInventoryItem) SetSerialNumbers(val []PhysicalInventorySerialNumber) {
+	s.SerialNumbers = val
+}
+
 // A material to count.
 // Ref: #/components/schemas/PhysicalInventoryItemInput
 type PhysicalInventoryItemInput struct {
@@ -108417,6 +108805,86 @@ func (s *PhysicalInventoryRecountInput) GetItemNo() int32 {
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryRecountInput) SetItemNo(val int32) {
 	s.ItemNo = val
+}
+
+// A unit a count document's item of a serial-managed material counts (S2c6).
+// Ref: #/components/schemas/PhysicalInventorySerialNumber
+type PhysicalInventorySerialNumber struct {
+	// The serial number (`GET /v1/serial-numbers/{id}`).
+	SerialNumberID uuid.UUID `json:"serial_number_id"`
+	// Its number.
+	SerialNumber string `json:"serial_number"`
+	// Whether the unit was in stock at the storage location as the document was created.
+	Book bool `json:"book"`
+	// Whether the item's latest count found it: absent until the item is counted, and for a unit of the
+	// book again once the item is sent for a recount (a unit found besides the book is then false until a
+	// count finds it again).
+	Found OptBool `json:"found"`
+	// Once the document is posted, the material document (701 or 702) that moved the unit, when its count
+	// differed from the book; absent otherwise.
+	MaterialDocumentID OptUUID `json:"material_document_id"`
+	// That document's number; absent with it.
+	MaterialDocumentNumber OptString `json:"material_document_number"`
+}
+
+// GetSerialNumberID returns the value of SerialNumberID.
+func (s *PhysicalInventorySerialNumber) GetSerialNumberID() uuid.UUID {
+	return s.SerialNumberID
+}
+
+// GetSerialNumber returns the value of SerialNumber.
+func (s *PhysicalInventorySerialNumber) GetSerialNumber() string {
+	return s.SerialNumber
+}
+
+// GetBook returns the value of Book.
+func (s *PhysicalInventorySerialNumber) GetBook() bool {
+	return s.Book
+}
+
+// GetFound returns the value of Found.
+func (s *PhysicalInventorySerialNumber) GetFound() OptBool {
+	return s.Found
+}
+
+// GetMaterialDocumentID returns the value of MaterialDocumentID.
+func (s *PhysicalInventorySerialNumber) GetMaterialDocumentID() OptUUID {
+	return s.MaterialDocumentID
+}
+
+// GetMaterialDocumentNumber returns the value of MaterialDocumentNumber.
+func (s *PhysicalInventorySerialNumber) GetMaterialDocumentNumber() OptString {
+	return s.MaterialDocumentNumber
+}
+
+// SetSerialNumberID sets the value of SerialNumberID.
+func (s *PhysicalInventorySerialNumber) SetSerialNumberID(val uuid.UUID) {
+	s.SerialNumberID = val
+}
+
+// SetSerialNumber sets the value of SerialNumber.
+func (s *PhysicalInventorySerialNumber) SetSerialNumber(val string) {
+	s.SerialNumber = val
+}
+
+// SetBook sets the value of Book.
+func (s *PhysicalInventorySerialNumber) SetBook(val bool) {
+	s.Book = val
+}
+
+// SetFound sets the value of Found.
+func (s *PhysicalInventorySerialNumber) SetFound(val OptBool) {
+	s.Found = val
+}
+
+// SetMaterialDocumentID sets the value of MaterialDocumentID.
+func (s *PhysicalInventorySerialNumber) SetMaterialDocumentID(val OptUUID) {
+	s.MaterialDocumentID = val
+}
+
+// SetMaterialDocumentNumber sets the value of MaterialDocumentNumber.
+func (s *PhysicalInventorySerialNumber) SetMaterialDocumentNumber(val OptString) {
+	s.MaterialDocumentNumber = val
 }
 
 type PickOutboundDeliveryBadRequest Problem

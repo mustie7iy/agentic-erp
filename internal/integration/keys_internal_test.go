@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -65,7 +66,7 @@ func (f failingSuppliers) Supplier(context.Context, uuid.UUID, uuid.UUID) (partn
 func TestVendorKeyFails(t *testing.T) {
 	down := errors.New("down")
 	rc := &reconciler{e: &Endpoints{Suppliers: failingSuppliers{err: down}}, vendorOf: map[uuid.UUID]string{}}
-	err := rc.openItems(context.Background(), companyScope{cc: "2000"}, "Open payables", "", nil, map[uuid.UUID]money.Minor{uuid.New(): 100})
+	err := rc.openItems(context.Background(), companyScope{cc: "2000"}, rc.vendorParty(), "Open payables", "", nil, map[uuid.UUID]money.Minor{uuid.New(): 100})
 	if !errors.Is(err, down) {
 		t.Errorf("open items: got %v, want the failed read", err)
 	}
@@ -141,5 +142,47 @@ func TestForeignItemsDiffer(t *testing.T) {
 	}
 	if len(rc.rec.Issues) != 1 || rc.rec.Issues[0].Key != "2000/2026/0100000011/000002" {
 		t.Errorf("issues: got %v, want the document amount that does not parse refused", rc.rec.Issues)
+	}
+}
+
+// noReceivables is the reports port of a reconciler test: no customer
+// item is open on the platform.
+type noReceivables struct{ Reports }
+
+func (noReceivables) OpenReceivables(context.Context, uuid.UUID, int16) (map[uuid.UUID]money.Minor, map[uuid.UUID]int, error) {
+	return nil, nil, nil
+}
+
+func (noReceivables) OpenForeignReceivables(context.Context, uuid.UUID, int16) (map[uuid.UUID]map[string]money.Minor, error) {
+	return nil, nil
+}
+
+// TestReceivableControlsOfClearedItems: a company whose customer items
+// SAP has all cleared, as a delta run's payments clear them, still shows
+// the receivables controls, at zero on both sides, so the run shows the
+// items cleared rather than leaving the controls out (V007); a company
+// with no customer items in SAP or on the platform shows none.
+func TestReceivableControlsOfClearedItems(t *testing.T) {
+	for name, tc := range map[string]struct {
+		any  bool
+		want string
+	}{
+		"all cleared":       {true, "Open receivables total 0.00=0.00 true; Open receivables: customers with differences 0=0 true; Open receivable items 0=0 true; Open receivable items: customers with differences 0=0 true"},
+		"no customer items": {false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rc := &reconciler{e: &Endpoints{Reports: noReceivables{}}, customerOf: map[uuid.UUID]string{}}
+			s := companyScope{cc: "2000", format: func(v money.Minor) string { return fmt.Sprintf("%d.%02d", v/100, v%100) }}
+			if err := rc.receivableControls(context.Background(), s, receivableLines{any: tc.any}); err != nil {
+				t.Fatal(err)
+			}
+			var checks []string
+			for _, c := range rc.rec.Checks {
+				checks = append(checks, fmt.Sprintf("%s %s=%s %t", c.Name, c.SAP, c.Platform, c.Pass))
+			}
+			if got := strings.Join(checks, "; "); got != tc.want {
+				t.Errorf("checks: got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

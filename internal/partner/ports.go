@@ -311,6 +311,38 @@ type PaymentAccount struct {
 // day (partnerDay) of each partner that has one, keyed by partner id
 // (T72d).
 func (s Suppliers) PaymentAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]PaymentAccount, error) {
+	return s.accounts(ctx, partners, "payments")
+}
+
+// CollectionAccounts returns the collections bank account valid on
+// partner's day of each partner that has one, keyed by partner id: what
+// a migration's reconciliation compares a customer's bank details with
+// (V235).
+func (s Suppliers) CollectionAccounts(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]PaymentAccount, error) {
+	return s.accounts(ctx, partners, "collections")
+}
+
+// Statuses returns the status of each partner found, keyed by partner
+// id: what a migration reads to plan no sales data for a customer
+// joining a supplier that is not active (V235).
+func (Suppliers) Statuses(ctx context.Context, partners []uuid.UUID) (map[uuid.UUID]string, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT id, status FROM partner.business_partner WHERE id = ANY($1)`, partners)
+	out := map[uuid.UUID]string{}
+	var id uuid.UUID
+	var status string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &status}, func() error { out[id] = status; return nil }); err != nil {
+		return out, fmt.Errorf("partner: read the statuses of %d partners: %w", len(partners), err)
+	}
+	return out, nil
+}
+
+// accounts returns the bank account of the purpose valid on partner's day
+// of each partner that has one.
+func (s Suppliers) accounts(ctx context.Context, partners []uuid.UUID, purpose string) (map[uuid.UUID]PaymentAccount, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -320,8 +352,8 @@ func (s Suppliers) PaymentAccounts(ctx context.Context, partners []uuid.UUID) (m
 		return nil, err
 	}
 	rows, _ := tx.Query(ctx, `SELECT partner_id, account_scheme, bank_country_code, coalesce(institution_number, ''), coalesce(transit_number, ''), account_last4
-		FROM partner.bank_account WHERE partner_id = ANY($1) AND purpose = 'payments'
-			AND valid_from <= $2 AND (valid_to IS NULL OR valid_to > $2)`, partners, day)
+		FROM partner.bank_account WHERE partner_id = ANY($1) AND purpose = $3
+			AND valid_from <= $2 AND (valid_to IS NULL OR valid_to > $2)`, partners, day, purpose)
 	out := map[uuid.UUID]PaymentAccount{}
 	var id uuid.UUID
 	var a PaymentAccount
@@ -330,7 +362,7 @@ func (s Suppliers) PaymentAccounts(ctx context.Context, partners []uuid.UUID) (m
 		return nil
 	})
 	if err != nil {
-		return out, fmt.Errorf("partner: read the payments bank accounts of %d partners: %w", len(partners), err)
+		return out, fmt.Errorf("partner: read the %s bank accounts of %d partners: %w", purpose, len(partners), err)
 	}
 	return out, nil
 }

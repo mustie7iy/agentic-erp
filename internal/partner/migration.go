@@ -2,10 +2,12 @@ package partner
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -81,6 +83,33 @@ func (m Migration) Today(ctx context.Context) (time.Time, error) {
 // AddCompanies sets the partner up as a supplier of more legal entities.
 func (m Migration) AddCompanies(ctx context.Context, id uuid.UUID, companies []SupplierCompanyInput, reason string) error {
 	c, err := RequestUpdate(ctx, m.Ports, id, Changes{SupplierCompanies: companies}, reason)
+	if err != nil {
+		return err
+	}
+	_, err = ApplyChange(ctx, m.Ports.Schemas, m.Ports.Now, c.ID)
+	return err
+}
+
+// AddCustomerCompanies sets the partner up as a customer of more legal
+// entities, giving it the customer role when it has not got it (V235): a
+// supplier SAP's customer master names as the vendor it is too
+// (KNA1-LIFNR) becomes one partner with both roles, and a customer an
+// earlier run loaded is set up in the companies a later run adds. The
+// change is applied at once, as AddCompanies applies a supplier's.
+func (m Migration) AddCustomerCompanies(ctx context.Context, id uuid.UUID, companies []CustomerCompanyInput, reason string) error {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return err
+	}
+	bp, err := getPartner(ctx, tx, id, false)
+	if err != nil {
+		return problem.Reference(err, "partner_id", "business partner", "no business partner with this id")
+	}
+	var roles []string // nil: unchanged
+	if !slices.Contains(bp.Roles, "customer") {
+		roles = append(slices.Clone(bp.Roles), "customer")
+	}
+	c, err := RequestUpdate(ctx, m.Ports, id, Changes{Roles: roles, CustomerCompanies: companies}, reason)
 	if err != nil {
 		return err
 	}
