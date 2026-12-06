@@ -57,6 +57,10 @@ func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fisca
 	if err != nil {
 		return nil, err
 	}
+	kind, err := linesOfKind(centers)
+	if err != nil {
+		return nil, err
+	}
 	access, err := authz.Companies(ctx)
 	if err != nil {
 		return nil, err
@@ -66,7 +70,7 @@ func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fisca
 		return out, nil
 	}
 	rows, _ := tx.Query(ctx, `SELECT account_id, sum(amount)::bigint FROM controlling.plan_line
-		WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3 AND fiscal_period = $4 AND `+linesOfKind(centers)+`
+		WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3 AND fiscal_period = $4 AND `+kind.kindSQL()+`
 			AND replaced_by_batch_id IS NULL
 		GROUP BY account_id`, category, legalEntity, fiscalYear, period)
 	var account uuid.UUID
@@ -77,17 +81,18 @@ func (Plans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fisca
 	return out, nil
 }
 
-// linesOfKind is the condition selecting a kind of plan line, as the
-// configuration's plan_centers names it: on a cost center (cost, also any
-// value the configuration does not admit, which its validation refuses),
-// on a profit center, or on no center. A line names one center at most
-// (plan_line_at_most_one_center), so the kinds never share a line.
-func linesOfKind(centers string) string {
+// linesOfKind is the kind of plan line the configuration's plan_centers
+// names (ADR-0058 §9): on a cost center, on a profit center, or on no
+// center. A value the configuration does not admit, which its validation
+// refuses, is an error rather than read as one of them.
+func linesOfKind(centers string) (pcKind, error) {
 	switch centers {
+	case config.PlanCentersCost:
+		return compareByCostCenter, nil
 	case config.PlanCentersProfit:
-		return "profit_center_id IS NOT NULL"
+		return compareByProfitCenter, nil
 	case config.PlanCentersAccount:
-		return "cost_center_id IS NULL AND profit_center_id IS NULL"
+		return compareByAccount, nil
 	}
-	return "cost_center_id IS NOT NULL"
+	return pcKind{}, fmt.Errorf("controlling: plan_centers %q is not a kind of plan line", centers)
 }

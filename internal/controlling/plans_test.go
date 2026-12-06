@@ -12,7 +12,8 @@ import (
 )
 
 // TestPlansAccess: the close's plan port runs only in a request's unit of
-// work, and shows no plan of a legal entity the caller may not act in;
+// work, refuses a plan_centers value that names no kind of plan line,
+// and shows no plan of a legal entity the caller may not act in;
 // its sums and database failures are tested through GET
 // /v1/period-closes/{id}/variances (internal/closing).
 func TestPlansAccess(t *testing.T) {
@@ -23,6 +24,12 @@ func TestPlansAccess(t *testing.T) {
 		t.Error("amounts outside a unit of work: got no error, want one")
 	}
 	p := setup(t)
+	if err := apitest.InRequest(t, p.Tenant, p.Tenant.Human, func(ctx context.Context) error {
+		_, err := controlling.Plans{}.Amounts(ctx, p.DE, uuid.New(), 2026, 1, "both")
+		return err
+	}); err == nil {
+		t.Error("amounts of a plan_centers value the configuration refuses: got no error, want one")
+	}
 	cat := uuid.MustParse(p.category(t, "PLAN"))
 	p.batch(t, cat.String(), "budget", line(p.c.Admin, p.office, 1, "100.00"))
 	for name, who := range map[string]struct {

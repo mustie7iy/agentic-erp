@@ -20,12 +20,11 @@ import (
 // a batch replaces the records of its key that are not realised, by
 // reference, so the same file again changes nothing. Every row is checked
 // before anything is written; one wrong row refuses the batch, naming each
-// wrong field by its line.
+// wrong field by its line. The file's format and bounds are the product's
+// for every upload (csvupload, DefaultLimits).
 
-// Bounds of an upload.
+// maxRowErrors bounds the field errors of a refused file.
 const maxRowErrors = 100
-
-var uploadLimits = csvupload.Limits{Bytes: 1 << 20, Rows: 5000}
 
 // uploadColumns are the file's columns, true for the required ones.
 var uploadColumns = map[string]bool{"reference": true, "value_date": true, "amount": true, "currency": true, "liquidity_item": true,
@@ -138,7 +137,7 @@ func (e *Endpoints) UploadMemos(ctx context.Context, legalEntity uuid.UUID, batc
 	if err != nil {
 		return UploadResult{}, err
 	}
-	rows, bad := csvupload.Parse(file, uploadColumns, uploadLimits)
+	rows, bad := csvupload.Parse(file, uploadColumns, csvupload.DefaultLimits)
 	if bad != nil {
 		return UploadResult{}, uploadInvalid(bad...)
 	}

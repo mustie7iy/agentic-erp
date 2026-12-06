@@ -1,10 +1,11 @@
 // Package csvupload reads an uploaded CSV file of records, a header row
-// naming its columns then a row per record: the cash memo records' upload
-// (ADR-0051 §7) and the plan's (ADR-0050 §8 As built V175) share it. A
-// file is UTF-8, its byte order mark dropped, of at most a number of bytes
-// and rows; its columns come in any order, each once, every required one
-// present and none unknown. A file refused is named by the field errors
-// of field "file", which the caller makes its own problem of.
+// naming its columns then a row per record, so that every upload of the
+// product refuses a malformed file alike (ADR-0051 §7). A file is UTF-8,
+// its byte order mark dropped, of at most a number of bytes and rows; its
+// columns come in any order, each once, every required one present and
+// none unknown. A file refused is named by the field errors of field
+// "file", which the caller makes its own problem of, since only the caller
+// knows what the records are.
 package csvupload
 
 import (
@@ -24,6 +25,10 @@ import (
 type Limits struct {
 	Bytes, Rows int
 }
+
+// DefaultLimits are an upload's unless its records need others: 1 MB and
+// 5000 rows, which one request validates and writes well within its time.
+var DefaultLimits = Limits{Bytes: 1 << 20, Rows: 5000}
 
 // Row is a record of the file: its line in the file, as a person reading
 // it counts, and its values by column, trimmed.

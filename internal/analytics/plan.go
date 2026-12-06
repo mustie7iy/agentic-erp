@@ -84,6 +84,19 @@ type planLine struct {
 	Amount           amount
 }
 
+// centerKind is the line's center_kind: a cost center's, a profit
+// center's, or, planned without a center (V169), the account's, which
+// neither center plan's metric reads.
+func (l planLine) centerKind() string {
+	switch {
+	case l.CostCenterID != "":
+		return "cost_center"
+	case l.ProfitCenterID != "":
+		return "profit_center"
+	}
+	return "account"
+}
+
 // fiscalPeriod is a posting period as GET /v1/fiscal-periods lists it.
 type fiscalPeriod struct {
 	FiscalYear int    `json:"fiscal_year"`
@@ -158,14 +171,7 @@ func (b *factBuilder) addPlanLine(le legalEntity, l planLine, starts map[period]
 	if !ok {
 		return fmt.Errorf("plan line %s: the company has no period %d of %d", l.ID, l.FiscalPeriod, l.FiscalYear)
 	}
-	kind := "cost_center"
-	if l.CostCenterID == "" {
-		kind = "profit_center"
-	}
-	if l.CostCenterID == "" && l.ProfitCenterID == "" {
-		kind = "account" // planned without a center (V169): neither center plan's
-	}
-	dims := map[string]string{"company": le.Code, "plan_category": b.categories[l.CategoryID], "center_kind": kind,
+	dims := map[string]string{"company": le.Code, "plan_category": b.categories[l.CategoryID], "center_kind": l.centerKind(),
 		"account": l.AccountNumber, "account_name": l.AccountName, "cost_center": l.CostCenterCode, "profit_center": l.ProfitCenterCode}
 	if b.centers != nil {
 		b.centers.dims(dims, l.CostCenterID, l.ProfitCenterID, "")

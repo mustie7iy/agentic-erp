@@ -21,7 +21,7 @@ import (
 // after the other and a lock waits for them.
 func write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, b Batch, lines []planLine, of planCenters) (Batch, error) {
 	const current = `FROM controlling.plan_line WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3
-		AND (cost_center_id = ANY($4) OR profit_center_id = ANY($5) OR ($6 AND cost_center_id IS NULL AND profit_center_id IS NULL))
+		AND (cost_center_id = ANY($4) OR profit_center_id = ANY($5) OR ($6 AND ` + withoutCenterSQL + `))
 		AND replaced_by_batch_id IS NULL`
 	b, err := scanBatch(tx.QueryRow(ctx, `INSERT INTO controlling.plan_batch (tenant_id, id, category_id, legal_entity_id, fiscal_year, batch_key, digest,
 		line_count, replaced_count, created_by, copied_from_category_id, copy_percentage)

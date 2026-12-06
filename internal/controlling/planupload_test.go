@@ -82,9 +82,8 @@ func TestUploadPlanLines(t *testing.T) {
 	again := "currency,amount,account,fiscal_period,profit_center,cost_center\r\nEUR,-70,400000,2,PC1,\r\n" +
 		"EUR,-500.50,400000,1,,\r\n"
 	t.Run("the same rows again, in another order", func(t *testing.T) {
-		code, _ := p.in(t).upload(t, cat, "budget-v2", "\xEF\xBB\xBF"+planHeader+rows[2]+"\n"+rows[0]+"\n"+rows[1]+"\n")
-		want(t, "status", code, 200)
-		want(t, "replayed", p.in(t).uploaded(t, cat, "budget-v2", file)["replayed"], any(true))
+		reordered := "\xEF\xBB\xBF" + planHeader + rows[2] + "\n" + rows[0] + "\n" + rows[1] + "\n"
+		want(t, "replayed", p.in(t).uploaded(t, cat, "budget-v2", reordered)["replayed"], any(true))
 	})
 	t.Run("the key with other rows", func(t *testing.T) {
 		p.in(t).refused(t, cat, "budget-v2", again, 409, "controlling.plan_batch_reused")

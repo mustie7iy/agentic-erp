@@ -22,9 +22,9 @@ func messages(bad []problem.FieldError) string {
 // TestParse: a file's rows by column, its byte order mark dropped, its
 // values trimmed, each row with its line in the file.
 func TestParse(t *testing.T) {
-	rows, err := Parse([]byte("\xEF\xBB\xBF b , a\n 1 ,2\n\"x\ny\",3\n"), columns, Limits{Bytes: 100, Rows: 2})
-	if err != nil {
-		t.Fatal(messages(err))
+	rows, bad := Parse([]byte("\xEF\xBB\xBF b , a\n 1 ,2\n\"x\ny\",3\n"), columns, Limits{Bytes: 100, Rows: 2})
+	if bad != nil {
+		t.Fatal(messages(bad))
 	}
 	got := fmt.Sprint(rows)
 	if want := "[{2 map[a:2 b:1]} {3 map[a:3 b:x\ny]}]"; got != want {

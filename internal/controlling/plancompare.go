@@ -33,18 +33,24 @@ import (
 // a center or node), the operation (the page token's scope) and the other
 // kind's column, null on every line of this kind (a line names one center
 // at most, plan_line_at_most_one_center). The comparison on accounts
-// without a center (V169) has no center column: its lines have both
-// columns null, and each row's center reads as noCenter.
+// without a center (V169, withoutCenter) has no center column: its lines
+// have both columns null, and each row's center reads as noCenter.
 type pcKind struct {
 	center           paKind
 	operation, other string
+	withoutCenter    bool
 }
 
 var (
-	compareByCostCenter   = pcKind{byCostCenter, "listCostCenterPlanComparison", "profit_center_id"}
-	compareByProfitCenter = pcKind{byProfitCenter, "listProfitCenterPlanComparison", "cost_center_id"}
-	compareByAccount      = pcKind{paKind{centers: noCenters}, "listAccountPlanComparison", ""}
+	compareByCostCenter   = pcKind{center: byCostCenter, operation: "listCostCenterPlanComparison", other: "profit_center_id"}
+	compareByProfitCenter = pcKind{center: byProfitCenter, operation: "listProfitCenterPlanComparison", other: "cost_center_id"}
+	compareByAccount      = pcKind{center: paKind{centers: noCenters}, operation: "listAccountPlanComparison", withoutCenter: true}
 )
+
+// withoutCenterSQL selects the plan lines on an account without a center
+// (V169): a batch replaces them together, a comparison and the close's
+// variance read them as one kind.
+const withoutCenterSQL = "cost_center_id IS NULL AND profit_center_id IS NULL"
 
 // noCenter is the center of a line without one in a comparison's key, so
 // that the two versions join and the page's cursor compares as on centers.
@@ -57,7 +63,7 @@ func noCenters(Ledger, context.Context, *uuid.UUID, *uuid.UUID) ([]uuid.UUID, bo
 
 // centerSQL is the expression of a line's center in the comparison's key.
 func (k pcKind) centerSQL() string {
-	if k.center.column == "" {
+	if k.withoutCenter {
 		return noCenter
 	}
 	return pgx.Identifier{k.center.column}.Sanitize()
@@ -67,8 +73,8 @@ func (k pcKind) centerSQL() string {
 // column set and the other's null, or for accounts without a center both
 // null.
 func (k pcKind) kindSQL() string {
-	if k.center.column == "" {
-		return "cost_center_id IS NULL AND profit_center_id IS NULL"
+	if k.withoutCenter {
+		return withoutCenterSQL
 	}
 	return k.centerSQL() + " IS NOT NULL AND " + pgx.Identifier{k.other}.Sanitize() + " IS NULL"
 }
@@ -270,7 +276,7 @@ func (e *Endpoints) planComparison(ctx context.Context, k pcKind, params pcParam
 		accounts = append(accounts, idref.Of(totals.Accounts, func(a gen.PlanComparisonAccountTotal) *uuid.UUID { return &a.AccountID })...)
 	}
 	var centers []uuid.UUID // none on accounts without a center
-	if k.center.column != "" {
+	if !k.withoutCenter {
 		centers = idref.Of(p.rows, func(r pcRow) *uuid.UUID { return &r.center })
 	}
 	p.centers, p.accounts, err = e.names(ctx, centers, accounts)

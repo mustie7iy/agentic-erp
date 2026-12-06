@@ -34,23 +34,17 @@ import (
 var planUploadColumns = map[string]bool{"fiscal_period": true, "account": true, "amount": true, "currency": true, "cost_center": false,
 	"profit_center": false, "quantity": false, "unit": false}
 
-// planUploadLimits are the cash memo upload's (ADR-0051 §7).
-var planUploadLimits = csvupload.Limits{Bytes: 1 << 20, Rows: 5000}
-
 // planUploadColumn is the column a batch line's field is read from.
 var planUploadColumn = map[string]string{"cost_center_id": "cost_center", "profit_center_id": "profit_center", "account_id": "account",
 	"amount.amount": "amount", "amount.currency": "currency", "quantity.value": "quantity", "quantity.unit": "unit"}
 
 // fileAmount is an amount as a file holds it: a point before its decimals,
-// no thousands separator.
+// no thousands separator, since a separator differs by locale and could be
+// read as the point.
 var fileAmount = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
-// lineField is a batch line's field in a refusal.
-var lineField = regexp.MustCompile(`^lines\[([0-9]+)\]\.(.+)$`)
-
 func planUploadInvalid(fields ...problem.FieldError) error {
-	return problem.Unprocessable("controlling.plan_upload_invalid", "The file's rows are not a plan; nothing was written.",
-		fields[:min(len(fields), maxLineErrors)]...)
+	return problem.Unprocessable("controlling.plan_upload_invalid", "The file's rows are not a plan; nothing was written.", capped(fields)...)
 }
 
 // UploadPlanLines implements POST /v1/plan-uploads.
@@ -63,7 +57,7 @@ func (e *Endpoints) UploadPlanLines(ctx context.Context, req *gen.PlanUploadMult
 	if err != nil {
 		return nil, err
 	}
-	rows, bad := csvupload.Parse([]byte(req.File), planUploadColumns, planUploadLimits)
+	rows, bad := csvupload.Parse([]byte(req.File), planUploadColumns, csvupload.DefaultLimits)
 	if bad != nil {
 		return nil, planUploadInvalid(bad...)
 	}
@@ -76,7 +70,7 @@ func (e *Endpoints) UploadPlanLines(ctx context.Context, req *gen.PlanUploadMult
 	if err != nil {
 		return nil, err
 	}
-	b, replayed, err := e.apply(ctx, tx, p, cat, le, year, req.BatchKey, lines)
+	b, replayed, err := e.apply(ctx, tx, p, cat, le, year, req.BatchKey, lines, f.numbers().ref)
 	if err != nil {
 		return nil, f.named(err)
 	}
@@ -87,12 +81,18 @@ func (e *Endpoints) UploadPlanLines(ctx context.Context, req *gen.PlanUploadMult
 // of the same index.
 type planFile []csvupload.Row
 
+// numbers name the batch's lines by their rows' lines in the file,
+// rows[N], as a person reading the file counts them.
+func (f planFile) numbers() lineNumbers {
+	return lineNumbers{"rows", func(i int) int { return f[i].Line }}
+}
+
 // readPlanFile reads the rows as a batch's lines: the accounts and centers
-// by their codes, and each line as a batch's. A file with a wrong row is
-// refused naming, with what is wrong in the rows, what the ledger refuses
-// of the other rows (checkObjects), so that one refusal names every
-// finding; a file without one goes on to apply, whose own checks run after
-// it recognises a replay.
+// by their codes, and each line as a batch's. One refusal names every
+// finding: the rows' own, and the ledger's (checkObjects) on the rows that
+// are otherwise right, so that a planner corrects the file once. A file
+// without a finding goes on to apply, whose own checks run after it
+// recognises a replay.
 func (e *Endpoints) readPlanFile(ctx context.Context, tx pgx.Tx, le tenancy.Entity, year int16, f planFile) ([]planLine, error) {
 	exp, err := currency.Exponent(ctx, tx, le.LocalCurrency, nil)
 	if err != nil {
@@ -106,7 +106,8 @@ func (e *Endpoints) readPlanFile(ctx context.Context, tx pgx.Tx, le tenancy.Enti
 	if err != nil {
 		return nil, err
 	}
-	lines, lineBad := parseEach(in, le.LocalCurrency, exp, units, func(i int) int { return f[i].Line })
+	names := f.numbers()
+	lines, lineBad := parseEach(in, le.LocalCurrency, exp, units, names)
 	var good []planLine
 	var goodAt []int
 	for i := range lines {
@@ -120,12 +121,11 @@ func (e *Endpoints) readPlanFile(ctx context.Context, tx pgx.Tx, le tenancy.Enti
 		return lines, nil
 	}
 	if len(good) > 0 {
-		_, err := e.checkObjects(ctx, le.ID, year, good, planOf(good), func(j int) string { return uploaded(goodAt[j]) })
-		var refused *problem.Problem
-		if !errors.As(err, &refused) && err != nil {
-			return nil, err
-		}
-		if refused != nil {
+		if _, err := e.checkObjects(ctx, le.ID, year, good, planOf(good), func(j int) string { return names.ref(goodAt[j]) }); err != nil {
+			var refused *problem.Problem
+			if !errors.As(err, &refused) || refused.Code != batchInvalidCode {
+				return nil, err
+			}
 			all = append(all, refused.Errors...)
 		}
 	}
@@ -147,51 +147,52 @@ func (e *Endpoints) fileLines(ctx context.Context, le uuid.UUID, exp int, f plan
 	}
 	in := make([]gen.PlanBatchLine, len(f))
 	bad := make([][]problem.FieldError, len(f))
+	names := f.numbers()
 	for i, r := range f {
-		in[i], bad[i] = fileLine(i, r.Values, codes, exp)
+		in[i], bad[i] = fileLine(names.ref(i), r.Values, codes, exp)
 	}
 	return in, bad, nil
 }
 
 // fileLine reads a row as a batch's line, naming what is wrong as the
-// line's fields; a wrong figure is read as a right one, so that the line's
-// own checks do not report it twice.
-func fileLine(i int, v map[string]string, codes ledger.PlanCodes, exp int) (gen.PlanBatchLine, []problem.FieldError) {
+// fields of the line ref names; a wrong figure is read as a right one, so
+// that the line's own checks do not report it twice.
+func fileLine(ref string, v map[string]string, codes ledger.PlanCodes, exp int) (gen.PlanBatchLine, []problem.FieldError) {
 	var bad []problem.FieldError
 	l := gen.PlanBatchLine{Amount: gen.Money{Currency: v["currency"]}}
 	var ok bool
 	if l.AccountID, ok = byCode(codes.Accounts, "account", v["account"]); !ok {
-		bad = append(bad, lineError(i, "account_id", "the number of an account set up in the legal entity"))
+		bad = append(bad, refError(ref, "account_id", "the number of an account set up in the legal entity"))
 	}
 	if code := v["cost_center"]; code != "" {
 		id, ok := byCode(codes.CostCenters, "cost_center", code)
 		l.CostCenterID = gen.NewOptUUID(id)
 		if !ok {
-			bad = append(bad, lineError(i, "cost_center_id", "the code of a cost center of the legal entity"))
+			bad = append(bad, refError(ref, "cost_center_id", "the code of a cost center of the legal entity"))
 		}
 	}
 	if code := v["profit_center"]; code != "" {
 		id, ok := byCode(codes.ProfitCenters, "profit_center", code)
 		l.ProfitCenterID = gen.NewOptUUID(id)
 		if !ok {
-			bad = append(bad, lineError(i, "profit_center_id", "the code of a profit center"))
+			bad = append(bad, refError(ref, "profit_center_id", "the code of a profit center"))
 		}
 	}
 	period, err := strconv.ParseInt(v["fiscal_period"], 10, 16)
 	if err != nil || period < 1 || period > 16 {
-		bad = append(bad, lineError(i, "fiscal_period", "a period, 1 to 16"))
+		bad = append(bad, refError(ref, "fiscal_period", "a period, 1 to 16"))
 	}
 	l.FiscalPeriod = int32(period)
-	if l.Amount.Amount, ok = amountOf(v["amount"], exp); !ok {
-		bad = append(bad, lineError(i, "amount.amount", fmt.Sprintf("a decimal of at most %d decimals after a point, without a thousands separator, that an amount can hold", exp)))
-		l.Amount.Amount, _ = amountOf("0", exp) // read as a right one; "0" is
+	if l.Amount.Amount, ok = fileAmountOf(v["amount"], exp); !ok {
+		bad = append(bad, refError(ref, "amount.amount", fmt.Sprintf("a decimal of at most %d decimals after a point, without a thousands separator, that an amount can hold", exp)))
+		l.Amount.Amount, _ = fileAmountOf("0", exp) // "0" always reads, so ok is true
 	}
 	q, unit := v["quantity"], v["unit"]
 	switch {
 	case q != "" && unit != "":
 		l.Quantity = gen.NewOptQuantity(gen.Quantity{Value: q, Unit: unit})
 	case q != "" || unit != "":
-		bad = append(bad, lineError(i, "quantity.value", "a quantity and its unit, or neither"))
+		bad = append(bad, refError(ref, "quantity.value", "a quantity and its unit, or neither"))
 	}
 	return l, bad
 }
@@ -206,11 +207,11 @@ func byCode(codes map[string]uuid.UUID, kind, code string) (uuid.UUID, bool) {
 	return uuid.NewSHA1(uuid.Nil, []byte(kind+"|"+code)), false
 }
 
-// amountOf is a file's amount with exactly the currency's decimals: a
+// fileAmountOf is a file's amount with exactly the currency's decimals: a
 // spreadsheet writes 5000 or 12.5 for 5000.00 and 12.50, and more
 // decimals than the currency has are refused rather than rounded, as is
 // an amount beyond what one can hold.
-func amountOf(s string, exp int) (string, bool) {
+func fileAmountOf(s string, exp int) (string, bool) {
 	if !fileAmount.MatchString(s) {
 		return "", false
 	}
@@ -231,7 +232,7 @@ func (f planFile) named(err error) error {
 	if !errors.As(err, &p) || len(p.Errors) == 0 {
 		return err
 	}
-	if p.Code == "controlling.plan_batch_invalid" {
+	if p.Code == batchInvalidCode {
 		return planUploadInvalid(f.fields(p.Errors)...)
 	}
 	out := *p
@@ -242,16 +243,21 @@ func (f planFile) named(err error) error {
 // fields names each line's field as rows[N].column, N its row's line in
 // the file, in the order of the lines; a field of no line stays first.
 func (f planFile) fields(in []problem.FieldError) []problem.FieldError {
+	names := f.numbers()
+	lineOf := make(map[string]int, len(f))
+	for i := range f {
+		lineOf[names.ref(i)] = f[i].Line
+	}
 	type named struct {
 		line  int
 		field problem.FieldError
 	}
 	out := make([]named, len(in))
 	for k, fe := range in {
-		if m := lineField.FindStringSubmatch(fe.Field); m != nil {
-			i, _ := strconv.Atoi(m[1]) // the pattern's digits, a line's index
-			out[k].line = f[i].Line
-			fe.Field = fmt.Sprintf("rows[%d].%s", f[i].Line, cmp.Or(planUploadColumn[m[2]], m[2]))
+		ref, field, _ := strings.Cut(fe.Field, ".")
+		if line, isRow := lineOf[ref]; isRow {
+			out[k].line = line
+			fe.Field = ref + "." + cmp.Or(planUploadColumn[field], field)
 		}
 		out[k].field = fe
 	}
