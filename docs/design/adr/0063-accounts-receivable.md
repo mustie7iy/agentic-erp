@@ -1979,9 +1979,10 @@ shows all of it. docs/migration.md §Customers has the mapping.
   extracts (duplicates, orphan rows) refuse the run as for vendors; a
   platform refusal at load fails the run, as a supplier's does.
 - **Not taken over, reported**: dunning blocks (the platform's need an
-  end date), payment methods, central and sales-area blocks, currency,
-  Incoterms, sales-area payment terms, partner functions, contact persons,
-  e-mail addresses, further bank accounts; credit limits (not in V235).
+  end date; taken over since A008, below), payment methods, central and
+  sales-area blocks, currency, Incoterms, sales-area payment terms,
+  partner functions, contact persons, e-mail addresses, further bank
+  accounts; credit limits (not in V235; A008, below).
 - **Personal data**: a natural person (KNA1-STKZN) is a partner of kind
   person, under the existing treatment of partners' personal data (ADR-0079);
   contact persons are not loaded. No new posture.
