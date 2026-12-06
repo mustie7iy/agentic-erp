@@ -523,8 +523,23 @@ func TestLeaseCorrectionRules(t *testing.T) {
 		{"an active contract's cost center and lessor", func(s scene) []stmt {
 			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "cost_center_id", "gen_random_uuid()"), set(s, "lessor_id", "gen_random_uuid()")}
 		}, ""},
-		{"an active contract's payment", func(s scene) []stmt {
+		{"an active contract's commencement_date", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "commencement_date", "'2026-02-01'")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's term_months", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "term_months", "24")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's payment_amount", func(s scene) []stmt {
 			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "payment_amount", "200")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's payment_frequency", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "payment_frequency", "'quarterly'")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's payment_timing", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "payment_timing", "'arrears'")}
+		}, "lease_contract_fixed_once_active"},
+		{"an active contract's annual_rate", func(s scene) []stmt {
+			return []stmt{create(s), activate(s.contract, 900, 1000), set(s, "annual_rate", "6")}
 		}, "lease_contract_fixed_once_active"},
 		{"an active contract's revision", func(s scene) []stmt { return []stmt{create(s), activate(s.contract, 900, 1000), revise(s)} },
 			"lease_contract_fixed_once_active"},

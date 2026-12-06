@@ -302,6 +302,7 @@ const (
 	GetInternalOrderSettlementRunOperation               OperationName = "GetInternalOrderSettlementRun"
 	GetJournalEntryOperation                             OperationName = "GetJournalEntry"
 	GetLeaseContractOperation                            OperationName = "GetLeaseContract"
+	GetLeaseLiabilitySplitOperation                      OperationName = "GetLeaseLiabilitySplit"
 	GetLeaseRunOperation                                 OperationName = "GetLeaseRun"
 	GetLeaseScheduleOperation                            OperationName = "GetLeaseSchedule"
 	GetLegalEntityOperation                              OperationName = "GetLegalEntity"

@@ -3639,8 +3639,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The lease accountant reads the lease liability at a key date split into current and non-current, by contract and in total for a company and ledger, reconciled to the lease liability account's balance (GET /v1/lease-liability-split)",
+        "r": "V103 · GET /v1/lease-liability-split · ledger.Accounts.LedgerBalance · TestLiabilitySplit, TestSplitTotal, TestLedgerBalance · walkthrough step_lease (lease_split) · ADR-0073 §11, As built V103",
+        "src": "po:2026-12-02 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease schedule variants: the payment posted by the run or matched to the lessor's invoice automatically, the liability split into current and non-current, the right-of-use asset as an asset of asset accounting and in the asset history sheet, remeasurement, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: lease schedule variants: the payment posted by the run or matched to the lessor's invoice automatically, a reclassification posting of the current lease liability (V103 reads the split), the right-of-use asset as an asset of asset accounting and in the asset history sheet, remeasurement, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

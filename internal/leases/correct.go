@@ -51,9 +51,17 @@ const (
 )
 
 // figureFields are the request's fields an active contract's posted
-// figures follow from (ADR-0073 §7-§9).
+// figures follow from (ADR-0073 §7-§9). The database holds the same rule
+// the other way round, naming the columns an active contract may change
+// (lease_contract_fixed_once_active); TestLeaseCorrectionRules changes
+// each figure's column so that the two cannot drift apart.
 var figureFields = map[string]bool{"commencement_date": true, "term_months": true, "payment_amount": true, "payment_frequency": true,
 	"payment_timing": true, "annual_discount_rate_percent": true}
+
+// paymentFields are the figure fields the payments are written from; the
+// rate discounts them and changes none.
+var paymentFields = map[string]bool{"commencement_date": true, "term_months": true, "payment_amount": true, "payment_frequency": true,
+	"payment_timing": true}
 
 // corrected is a contract with a correction applied: its terms after it,
 // what changed, and whether its payments follow from a changed field.
@@ -67,9 +75,7 @@ type corrected struct {
 func (k *corrected) note(field string, before any) {
 	k.ch.fields = append(k.ch.fields, field)
 	k.ch.before[field] = before
-	if figureFields[field] && field != "annual_discount_rate_percent" {
-		k.rewrite = true
-	}
+	k.rewrite = k.rewrite || paymentFields[field]
 }
 
 // apply is the contract with the correction applied: a field sent with
@@ -77,9 +83,7 @@ func (k *corrected) note(field string, before any) {
 // contract's currency is read with its decimals (400
 // request.invalid_amount); a rate that is no decimal differs from any.
 func apply(c Contract, corr Correction) (corrected, error) {
-	k := corrected{ch: change{before: map[string]any{}, reason: corr.Reason}, in: Input{LegalEntityID: c.LegalEntityID, LessorID: c.LessorID,
-		CostCenterID: c.CostCenterID, Commencement: c.CommencementDate, TermMonths: c.TermMonths,
-		Payment: Amount{Value: c.PaymentAmount.Plain(c.Exponent), Currency: c.Currency}, Frequency: c.Frequency, Timing: c.Timing, Rate: c.AnnualRate}}
+	k := corrected{ch: change{before: map[string]any{}, reason: corr.Reason}, in: inputOf(c)}
 	if v := corr.LessorID; v != nil && *v != c.LessorID {
 		k.in.LessorID = *v
 		k.note("lessor_id", c.LessorID)
@@ -123,6 +127,16 @@ func apply(c Contract, corr Correction) (corrected, error) {
 		k.note("cost_center_id", c.CostCenterID)
 	}
 	return k, nil
+}
+
+// inputOf is the contract's terms as they were entered.
+func inputOf(c Contract) Input {
+	return Input{
+		LegalEntityID: c.LegalEntityID, LessorID: c.LessorID, CostCenterID: c.CostCenterID,
+		Commencement: c.CommencementDate, TermMonths: c.TermMonths,
+		Payment:   Amount{Value: c.PaymentAmount.Plain(c.Exponent), Currency: c.Currency},
+		Frequency: c.Frequency, Timing: c.Timing, Rate: c.AnnualRate,
+	}
 }
 
 func equal(a, b string) bool { return a == b }

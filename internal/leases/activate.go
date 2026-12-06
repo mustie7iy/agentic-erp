@@ -33,9 +33,11 @@ type Postings interface {
 	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
 }
 
-// Accounts reads the account determination (ledger context).
+// Accounts reads the account determination and an account's balance in a
+// ledger the company keeps (ledger context).
 type Accounts interface {
 	Determination(ctx context.Context, legalEntity uuid.UUID, key string) (uuid.UUID, bool, error)
+	LedgerBalance(ctx context.Context, legalEntity uuid.UUID, ledgerID *uuid.UUID, account uuid.UUID, date time.Time) (ledger.LedgerBalance, bool, error)
 }
 
 // Schedule is the contract's schedule: the stored one of an active

@@ -27368,6 +27368,62 @@ paths:
           $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/lease-liability-split:
+    get:
+      operationId: getLeaseLiabilitySplit
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - leases
+      summary: Split the lease liability into current and non-current at a key date
+      description: "The lease liability of a company's active lease contracts at a key date, each split into the part due within twelve months after it (`current`) and the rest (`non_current`), for the statement of financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be settled within twelve months after the reporting period as current; IAS 1.61, the amount settled after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored schedule leaves outstanding at the end of the key date: the right-of-use amount its activation credited to the lease liability account, plus the interest of its schedule lines whose interval ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding at the end of `current_until`, the last day of the twelve months after the key date (a key date at a month's end reaches the same month's end a year later, any other the same day a year later); `current` is the liability less it: the principal of the payments due within the twelve months, the interest of intervals ending after the key date excluded. `current` + `non_current` = `liability` exactly, for every contract and the totals. Contracts are those `active` and commenced by the key date; one whose liability is zero and whose interest is all posted has no line. `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then posted. `reconciliation` compares the liability with the ledger's balance of the company's lease liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the lease postings and the payments due leave on the account; `difference` = `account_balance` − `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against the account (positive), or posted early (negative), and anything else posted there; zero when every due payment is posted against the account by the key date and nothing else is. Lease postings go to every ledger the company keeps, so the liability is the same in each. Amounts are in the company's local currency. Lines are ordered by contract number, without paging; a company with more than 2,000 active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read from one database state (a repeatable-read snapshot), so the lines, the totals and the account's balance agree."
+      x-permission: leases.contract.read
+      x-problem-codes:
+        - leases.amount_too_large
+        - leases.no_lease_accounts
+        - leases.split_too_large
+        - ledger.ledger_not_kept
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: "The company, one the caller may act in (422 `request.reference_not_found` otherwise)."
+          schema:
+            type: string
+            format: uuid
+        - name: key_date
+          in: query
+          required: true
+          description: "The key date, the reporting period's last day: the liability is read at its end."
+          schema:
+            type: string
+            format: date
+        - name: ledger_id
+          in: query
+          required: false
+          description: The ledger whose lease liability account the split reconciles to; default the leading ledger.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The split, by contract, with its totals and its reconciliation to the account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseLiabilitySplit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/lease-runs:
     get:
       operationId: listLeaseRuns
@@ -74087,6 +74143,66 @@ components:
         annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals. A draft's only.", example: "5.5"}
         cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are posted on: for a draft one in force on the commencement date, for an active contract one in force on the company's date today, which the next runs post on."}
         reason: {type: string, minLength: 1, maxLength: 500, description: "Why the contract is corrected; required for an active contract. Kept on the audit record, never published in an event."}
+    LeaseLiabilitySplit:
+      type: object
+      description: "A company's lease liability at a key date, split into current and non-current by contract, with its totals and its reconciliation to the lease liability account (ADR-0073 §11, V103)."
+      required: [legal_entity_id, company_code, company_name, ledger_id, ledger_code, ledger_name, key_date, current_until, currency, items, totals, reconciliation]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: The company.}
+        company_code: {type: string, description: "The company's code."}
+        company_name: {type: string, description: "The company's name."}
+        ledger_id: {type: string, format: uuid, description: The ledger the split reconciles to.}
+        ledger_code: {type: string, description: "The ledger's code, such as 0L."}
+        ledger_name: {type: string, description: "The ledger's name."}
+        key_date: {type: string, format: date, description: The key date the liability is read at the end of.}
+        current_until: {type: string, format: date, description: "Twelve months after the key date: what is due by its end is current."}
+        currency: {type: string, description: "The company's local currency, every amount's."}
+        items:
+          type: array
+          maxItems: 2000
+          items: {$ref: "#/components/schemas/LeaseLiabilitySplitItem"}
+          description: The active contracts commenced by the key date with a liability or interest not posted, by contract number.
+        totals: {$ref: "#/components/schemas/LeaseLiabilitySplitTotals"}
+        reconciliation: {$ref: "#/components/schemas/LeaseLiabilityReconciliation"}
+    LeaseLiabilitySplitItem:
+      type: object
+      description: "One lease contract's liability at the key date and its split."
+      required: [lease_contract_id, document_number, lessor_id, lessor_number, lessor_name, cost_center_id, cost_center_code, commencement_date, end_date,
+        liability, current, non_current, interest_not_posted]
+      properties:
+        lease_contract_id: {type: string, format: uuid, description: The lease contract.}
+        document_number: {type: string, description: "The contract's number."}
+        lessor_id: {type: string, format: uuid, description: The lessor (business partner).}
+        lessor_number: {type: string, description: "The lessor's business partner number."}
+        lessor_name: {type: string, description: "The lessor's name."}
+        cost_center_id: {type: string, format: uuid, description: "The contract's cost center."}
+        cost_center_code: {type: string, description: "The cost center's code."}
+        commencement_date: {type: string, format: date, description: "The contract's commencement date."}
+        end_date: {type: string, format: date, description: "The last day of its term."}
+        liability: {$ref: "#/components/schemas/Money", description: "What its stored schedule leaves outstanding at the end of the key date."}
+        current: {$ref: "#/components/schemas/Money", description: "The part due within the twelve months after the key date: the liability less `non_current`."}
+        non_current: {$ref: "#/components/schemas/Money", description: "What the schedule leaves outstanding at the end of `current_until`."}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: "The interest of its lines due by the key date that no lease run dated by then posted."}
+    LeaseLiabilitySplitTotals:
+      type: object
+      description: "The items added up; `current` + `non_current` = `liability`."
+      required: [liability, current, non_current, interest_not_posted]
+      properties:
+        liability: {$ref: "#/components/schemas/Money", description: The lease liability at the key date.}
+        current: {$ref: "#/components/schemas/Money", description: The part due within twelve months.}
+        non_current: {$ref: "#/components/schemas/Money", description: The rest.}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: The interest due by the key date that no run dated by then posted.}
+    LeaseLiabilityReconciliation:
+      type: object
+      description: "The split reconciled to the ledger's balance of the lease liability account at the key date: `difference` = `account_balance` − `posted_liability`."
+      required: [account_id, account_number, account_name, account_balance, posted_liability, difference]
+      properties:
+        account_id: {type: string, format: uuid, description: "The company's lease liability account (`account_determination.lease_liability`)."}
+        account_number: {type: string, description: "Its number in the company's chart of accounts."}
+        account_name: {type: string, description: "Its name in the company's chart of accounts."}
+        account_balance: {$ref: "#/components/schemas/Money", description: "The account's balance in the ledger from every line posted by the key date, as a credit (a credit balance positive)."}
+        posted_liability: {$ref: "#/components/schemas/Money", description: "The liability less the interest not posted: what the lease postings and the payments due leave on the account."}
+        difference: {$ref: "#/components/schemas/Money", description: "The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted against the account (positive) or was posted early (negative), and anything else posted there."}
     LeasePayment:
       type: object
       description: "A payment of a lease contract's schedule (ADR-0073 §4)."

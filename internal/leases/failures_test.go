@@ -54,6 +54,10 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.GetLeaseSchedule(ctx, gen.GetLeaseScheduleParams{ID: uuid.MustParse(active)})
 			return err
 		},
+		"liability split": func(ctx context.Context) error {
+			_, err := h.GetLeaseLiabilitySplit(ctx, gen.GetLeaseLiabilitySplitParams{LegalEntityID: e.DE, KeyDate: time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)})
+			return err
+		},
 		"list": func(ctx context.Context) error {
 			_, err := h.ListLeaseContracts(ctx, gen.ListLeaseContractsParams{})
 			return err

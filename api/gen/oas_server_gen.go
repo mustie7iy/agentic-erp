@@ -5482,6 +5482,41 @@ type Handler interface {
 	//
 	// GET /v1/lease-contracts/{id}
 	GetLeaseContract(ctx context.Context, params GetLeaseContractParams) (GetLeaseContractRes, error)
+	// GetLeaseLiabilitySplit implements getLeaseLiabilitySplit operation.
+	//
+	// The lease liability of a company's active lease contracts at a key date, each split into the part
+	// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+	// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+	// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+	// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+	// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+	// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+	// credited to the lease liability account, plus the interest of its schedule lines whose interval
+	// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+	// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+	// month's end reaches the same month's end a year later, any other the same day a year later);
+	// `current` is the liability less it: the principal of the payments due within the twelve months, the
+	// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+	// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+	// date; one whose liability is zero and whose interest is all posted has no line.
+	// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+	// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+	// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+	// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+	// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+	// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+	// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+	// the account (positive), or posted early (negative), and anything else posted there; zero when every
+	// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+	// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+	// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+	// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+	// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+	// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+	// balance agree.
+	//
+	// GET /v1/lease-liability-split
+	GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (GetLeaseLiabilitySplitRes, error)
 	// GetLeaseRun implements getLeaseRun operation.
 	//
 	// One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting

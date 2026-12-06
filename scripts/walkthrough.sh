@@ -12691,7 +12691,7 @@ month_first() {
 # correction of its payment is refused (V092, lease_draft_corrected and
 # lease_active_corrected).
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -12781,6 +12781,7 @@ step_lease() {
   expect "the contract's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "leases.contract.activate leases.contract.correct leases.contract.create"
   lease_run "$contract" "$number" "$year" "$period"
   lease_active_corrected "$contract"
+  lease_split "$contract" "$number"
   LEASE_CONTRACT=$contract
   passed
 }
@@ -12827,6 +12828,44 @@ lease_active_corrected() {
   expect "the field refused" "$(field '.errors[0].field')" payment_amount
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   expect "the contract after the refusal" "$(field '"\(.version) \(.payment_amount.amount) \(.cost_center_code)"')" "4 5000.00 CC-1300"
+}
+
+# lease_split CONTRACT NUMBER is V103's part of step_lease (ADR-0073 §11;
+# IAS 1.69(c), IFRS 16.47(b)): at the end of the run's period, the key
+# date, Lena reads Maple's lease liability split into current and
+# non-current. The contract's liability is its schedule's first closing
+# liability, its non-current part the closing liability twelve months
+# later (line 13), its current part the rest, exactly. It reconciles to
+# the lease liability account 2650: the activation's and the run's
+# credits are the account's balance, and the difference is the payment
+# due on the commencement date, whose invoice from Tyrell is not posted
+# against the account in the story.
+lease_split() {
+  local contract=$1 number=$2 key cents='(.amount | sub("\\."; "") | tonumber)' credit
+  QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
+  key=$(field .lines[0].period_end)
+  local liability non_current
+  liability=$(field .lines[0].closing_liability.amount)
+  non_current=$(field .lines[12].closing_liability.amount)
+  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents)")
+  say "At the period's end, $key, Lena reads Maple's lease liability split for the balance sheet (ADR-0073 §11): what is"
+  say "due within twelve months is current (IAS 1.69(c)), the rest non-current; lease liabilities stand apart from other"
+  say "liabilities (IFRS 16.47(b)). Nothing is posted; the split is read from the stored schedule and reconciled to 2650:"
+  api 200 '"lease liability of \(.company_code) at \(.key_date) in \(.ledger_code), current until \(.current_until): \(.totals.liability.amount) \(.currency), current \(.totals.current.amount), non-current \(.totals.non_current.amount)", (.items[] | "  \(.document_number) \(.lessor_name) on \(.cost_center_code): \(.liability.amount), current \(.current.amount), non-current \(.non_current.amount)"), "  account \(.reconciliation.account_number) \(.reconciliation.account_name): balance \(.reconciliation.account_balance.amount), the split as posted \(.reconciliation.posted_liability.amount), difference \(.reconciliation.difference.amount)"' \
+    getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
+  expect "the contract's line: liability, non-current and cost center" \
+    "$(field '[.items[] | "\(.document_number) \(.liability.amount) \(.non_current.amount) \(.cost_center_code)"] | join(", ")')" "$number $liability $non_current CC-1300"
+  expect "current and non-current adding up to the liability, exactly, for the line and the totals" \
+    "$(field "[(.items[0], .totals) | (.current | $cents) + (.non_current | $cents) == (.liability | $cents)] | map(tostring) | join(\" \")")" "true true"
+  expect "the totals: the one contract's" "$(field '"\(.totals.liability.amount) \(.totals.non_current.amount) \(.totals.interest_not_posted.amount)"')" \
+    "$liability $non_current 0.00"
+  say "The account holds the activation's and the run's credits; it differs from the split by the 5,000.00 due on the"
+  say "commencement date, which the liability holds until Tyrell's invoice for it is posted against 2650:"
+  expect "the account's balance: the right-of-use amount and the first interest, to the cent" \
+    "$(field "[.reconciliation.account_number, (.reconciliation.account_balance | $cents)] | map(tostring) | join(\" \")")" "2650 $credit"
+  expect "the reconciliation: balance less the split as posted is the payment due" \
+    "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
+    "true 5000.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease

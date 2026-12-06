@@ -5503,6 +5503,41 @@ type Invoker interface {
 	//
 	// GET /v1/lease-contracts/{id}
 	GetLeaseContract(ctx context.Context, params GetLeaseContractParams) (GetLeaseContractRes, error)
+	// GetLeaseLiabilitySplit invokes getLeaseLiabilitySplit operation.
+	//
+	// The lease liability of a company's active lease contracts at a key date, each split into the part
+	// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+	// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+	// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+	// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+	// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+	// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+	// credited to the lease liability account, plus the interest of its schedule lines whose interval
+	// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+	// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+	// month's end reaches the same month's end a year later, any other the same day a year later);
+	// `current` is the liability less it: the principal of the payments due within the twelve months, the
+	// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+	// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+	// date; one whose liability is zero and whose interest is all posted has no line.
+	// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+	// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+	// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+	// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+	// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+	// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+	// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+	// the account (positive), or posted early (negative), and anything else posted there; zero when every
+	// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+	// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+	// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+	// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+	// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+	// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+	// balance agree.
+	//
+	// GET /v1/lease-liability-split
+	GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (GetLeaseLiabilitySplitRes, error)
 	// GetLeaseRun invokes getLeaseRun operation.
 	//
 	// One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting
@@ -58715,6 +58750,197 @@ func (c *Client) sendGetLeaseContract(ctx context.Context, params GetLeaseContra
 
 	stage = "DecodeResponse"
 	result, err := decodeGetLeaseContractResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetLeaseLiabilitySplit invokes getLeaseLiabilitySplit operation.
+//
+// The lease liability of a company's active lease contracts at a key date, each split into the part
+// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+// credited to the lease liability account, plus the interest of its schedule lines whose interval
+// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+// month's end reaches the same month's end a year later, any other the same day a year later);
+// `current` is the liability less it: the principal of the payments due within the twelve months, the
+// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+// date; one whose liability is zero and whose interest is all posted has no line.
+// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+// the account (positive), or posted early (negative), and anything else posted there; zero when every
+// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+// balance agree.
+//
+// GET /v1/lease-liability-split
+func (c *Client) GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (GetLeaseLiabilitySplitRes, error) {
+	res, err := c.sendGetLeaseLiabilitySplit(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (res GetLeaseLiabilitySplitRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getLeaseLiabilitySplit"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/lease-liability-split"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetLeaseLiabilitySplitOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/lease-liability-split"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "key_date" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "key_date",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.KeyDate))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "ledger_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "ledger_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LedgerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetLeaseLiabilitySplitOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetLeaseLiabilitySplitResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

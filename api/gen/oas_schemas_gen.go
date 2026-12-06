@@ -30922,6 +30922,7 @@ func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
+func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
@@ -61738,6 +61739,18 @@ func (s *GetLeaseContractOKHeaders) SetResponse(val LeaseContract) {
 
 func (*GetLeaseContractOKHeaders) getLeaseContractRes() {}
 
+type GetLeaseLiabilitySplitBadRequest Problem
+
+func (*GetLeaseLiabilitySplitBadRequest) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitForbidden Problem
+
+func (*GetLeaseLiabilitySplitForbidden) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitUnprocessableEntity Problem
+
+func (*GetLeaseLiabilitySplitUnprocessableEntity) getLeaseLiabilitySplitRes() {}
+
 type GetLeaseRunBadRequest Problem
 
 func (*GetLeaseRunBadRequest) getLeaseRunRes() {}
@@ -75632,6 +75645,452 @@ func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
 // SetReason sets the value of Reason.
 func (s *LeaseContractUpdate) SetReason(val OptString) {
 	s.Reason = val
+}
+
+// The split reconciled to the ledger's balance of the lease liability account at the key date:
+// `difference` = `account_balance` − `posted_liability`.
+// Ref: #/components/schemas/LeaseLiabilityReconciliation
+type LeaseLiabilityReconciliation struct {
+	// The company's lease liability account (`account_determination.lease_liability`).
+	AccountID uuid.UUID `json:"account_id"`
+	// Its number in the company's chart of accounts.
+	AccountNumber string `json:"account_number"`
+	// Its name in the company's chart of accounts.
+	AccountName string `json:"account_name"`
+	// The account's balance in the ledger from every line posted by the key date, as a credit (a credit
+	// balance positive).
+	AccountBalance Money `json:"account_balance"`
+	// The liability less the interest not posted: what the lease postings and the payments due leave on
+	// the account.
+	PostedLiability Money `json:"posted_liability"`
+	// The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted
+	// against the account (positive) or was posted early (negative), and anything else posted there.
+	Difference Money `json:"difference"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *LeaseLiabilityReconciliation) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *LeaseLiabilityReconciliation) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAccountBalance returns the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) GetAccountBalance() Money {
+	return s.AccountBalance
+}
+
+// GetPostedLiability returns the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) GetPostedLiability() Money {
+	return s.PostedLiability
+}
+
+// GetDifference returns the value of Difference.
+func (s *LeaseLiabilityReconciliation) GetDifference() Money {
+	return s.Difference
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *LeaseLiabilityReconciliation) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *LeaseLiabilityReconciliation) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAccountBalance sets the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) SetAccountBalance(val Money) {
+	s.AccountBalance = val
+}
+
+// SetPostedLiability sets the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) SetPostedLiability(val Money) {
+	s.PostedLiability = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *LeaseLiabilityReconciliation) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// A company's lease liability at a key date, split into current and non-current by contract, with its
+// totals and its reconciliation to the lease liability account (ADR-0073 §11, V103).
+// Ref: #/components/schemas/LeaseLiabilitySplit
+type LeaseLiabilitySplit struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name.
+	CompanyName string `json:"company_name"`
+	// The ledger the split reconciles to.
+	LedgerID uuid.UUID `json:"ledger_id"`
+	// The ledger's code, such as 0L.
+	LedgerCode string `json:"ledger_code"`
+	// The ledger's name.
+	LedgerName string `json:"ledger_name"`
+	// The key date the liability is read at the end of.
+	KeyDate time.Time `json:"key_date"`
+	// Twelve months after the key date: what is due by its end is current.
+	CurrentUntil time.Time `json:"current_until"`
+	// The company's local currency, every amount's.
+	Currency string `json:"currency"`
+	// The active contracts commenced by the key date with a liability or interest not posted, by contract
+	// number.
+	Items          []LeaseLiabilitySplitItem    `json:"items"`
+	Totals         LeaseLiabilitySplitTotals    `json:"totals"`
+	Reconciliation LeaseLiabilityReconciliation `json:"reconciliation"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LeaseLiabilitySplit) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LeaseLiabilitySplit) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetLedgerID returns the value of LedgerID.
+func (s *LeaseLiabilitySplit) GetLedgerID() uuid.UUID {
+	return s.LedgerID
+}
+
+// GetLedgerCode returns the value of LedgerCode.
+func (s *LeaseLiabilitySplit) GetLedgerCode() string {
+	return s.LedgerCode
+}
+
+// GetLedgerName returns the value of LedgerName.
+func (s *LeaseLiabilitySplit) GetLedgerName() string {
+	return s.LedgerName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *LeaseLiabilitySplit) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetCurrentUntil returns the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) GetCurrentUntil() time.Time {
+	return s.CurrentUntil
+}
+
+// GetCurrency returns the value of Currency.
+func (s *LeaseLiabilitySplit) GetCurrency() string {
+	return s.Currency
+}
+
+// GetItems returns the value of Items.
+func (s *LeaseLiabilitySplit) GetItems() []LeaseLiabilitySplitItem {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *LeaseLiabilitySplit) GetTotals() LeaseLiabilitySplitTotals {
+	return s.Totals
+}
+
+// GetReconciliation returns the value of Reconciliation.
+func (s *LeaseLiabilitySplit) GetReconciliation() LeaseLiabilityReconciliation {
+	return s.Reconciliation
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LeaseLiabilitySplit) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LeaseLiabilitySplit) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetLedgerID sets the value of LedgerID.
+func (s *LeaseLiabilitySplit) SetLedgerID(val uuid.UUID) {
+	s.LedgerID = val
+}
+
+// SetLedgerCode sets the value of LedgerCode.
+func (s *LeaseLiabilitySplit) SetLedgerCode(val string) {
+	s.LedgerCode = val
+}
+
+// SetLedgerName sets the value of LedgerName.
+func (s *LeaseLiabilitySplit) SetLedgerName(val string) {
+	s.LedgerName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *LeaseLiabilitySplit) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetCurrentUntil sets the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) SetCurrentUntil(val time.Time) {
+	s.CurrentUntil = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *LeaseLiabilitySplit) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetItems sets the value of Items.
+func (s *LeaseLiabilitySplit) SetItems(val []LeaseLiabilitySplitItem) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *LeaseLiabilitySplit) SetTotals(val LeaseLiabilitySplitTotals) {
+	s.Totals = val
+}
+
+// SetReconciliation sets the value of Reconciliation.
+func (s *LeaseLiabilitySplit) SetReconciliation(val LeaseLiabilityReconciliation) {
+	s.Reconciliation = val
+}
+
+func (*LeaseLiabilitySplit) getLeaseLiabilitySplitRes() {}
+
+// One lease contract's liability at the key date and its split.
+// Ref: #/components/schemas/LeaseLiabilitySplitItem
+type LeaseLiabilitySplitItem struct {
+	// The lease contract.
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number.
+	DocumentNumber string `json:"document_number"`
+	// The lessor (business partner).
+	LessorID uuid.UUID `json:"lessor_id"`
+	// The lessor's business partner number.
+	LessorNumber string `json:"lessor_number"`
+	// The lessor's name.
+	LessorName string `json:"lessor_name"`
+	// The contract's cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The contract's commencement date.
+	CommencementDate time.Time `json:"commencement_date"`
+	// The last day of its term.
+	EndDate time.Time `json:"end_date"`
+	// What its stored schedule leaves outstanding at the end of the key date.
+	Liability Money `json:"liability"`
+	// The part due within the twelve months after the key date: the liability less `non_current`.
+	Current Money `json:"current"`
+	// What the schedule leaves outstanding at the end of `current_until`.
+	NonCurrent Money `json:"non_current"`
+	// The interest of its lines due by the key date that no lease run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseLiabilitySplitItem) GetLessorID() uuid.UUID {
+	return s.LessorID
+}
+
+// GetLessorNumber returns the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) GetLessorNumber() string {
+	return s.LessorNumber
+}
+
+// GetLessorName returns the value of LessorName.
+func (s *LeaseLiabilitySplitItem) GetLessorName() string {
+	return s.LessorName
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) GetCommencementDate() time.Time {
+	return s.CommencementDate
+}
+
+// GetEndDate returns the value of EndDate.
+func (s *LeaseLiabilitySplitItem) GetEndDate() time.Time {
+	return s.EndDate
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitItem) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitItem) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseLiabilitySplitItem) SetLessorID(val uuid.UUID) {
+	s.LessorID = val
+}
+
+// SetLessorNumber sets the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) SetLessorNumber(val string) {
+	s.LessorNumber = val
+}
+
+// SetLessorName sets the value of LessorName.
+func (s *LeaseLiabilitySplitItem) SetLessorName(val string) {
+	s.LessorName = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) SetCommencementDate(val time.Time) {
+	s.CommencementDate = val
+}
+
+// SetEndDate sets the value of EndDate.
+func (s *LeaseLiabilitySplitItem) SetEndDate(val time.Time) {
+	s.EndDate = val
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitItem) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitItem) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
+}
+
+// The items added up; `current` + `non_current` = `liability`.
+// Ref: #/components/schemas/LeaseLiabilitySplitTotals
+type LeaseLiabilitySplitTotals struct {
+	// The lease liability at the key date.
+	Liability Money `json:"liability"`
+	// The part due within twelve months.
+	Current Money `json:"current"`
+	// The rest.
+	NonCurrent Money `json:"non_current"`
+	// The interest due by the key date that no run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitTotals) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitTotals) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitTotals) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitTotals) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
 }
 
 // A payment of a lease contract's schedule (ADR-0073 §4).
@@ -143029,6 +143488,7 @@ func (*TooManyRequestsHeaders) getInternalOrderSettlementRuleRes()              
 func (*TooManyRequestsHeaders) getInternalOrderSettlementRunRes()               {}
 func (*TooManyRequestsHeaders) getJournalEntryRes()                             {}
 func (*TooManyRequestsHeaders) getLeaseContractRes()                            {}
+func (*TooManyRequestsHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*TooManyRequestsHeaders) getLeaseRunRes()                                 {}
 func (*TooManyRequestsHeaders) getLeaseScheduleRes()                            {}
 func (*TooManyRequestsHeaders) getLegalEntityRes()                              {}
@@ -144099,6 +144559,7 @@ func (*UnauthorizedHeaders) getInternalOrderSettlementRuleRes()              {}
 func (*UnauthorizedHeaders) getInternalOrderSettlementRunRes()               {}
 func (*UnauthorizedHeaders) getJournalEntryRes()                             {}
 func (*UnauthorizedHeaders) getLeaseContractRes()                            {}
+func (*UnauthorizedHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*UnauthorizedHeaders) getLeaseRunRes()                                 {}
 func (*UnauthorizedHeaders) getLeaseScheduleRes()                            {}
 func (*UnauthorizedHeaders) getLegalEntityRes()                              {}

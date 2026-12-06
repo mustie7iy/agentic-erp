@@ -1185,6 +1185,10 @@ type GetLeaseContractRes interface {
 	getLeaseContractRes()
 }
 
+type GetLeaseLiabilitySplitRes interface {
+	getLeaseLiabilitySplitRes()
+}
+
 type GetLeaseRunRes interface {
 	getLeaseRunRes()
 }

@@ -348,6 +348,7 @@ var operationRolesOidc = map[string][]string{
 	GetInternalOrderSettlementRunOperation:               []string{},
 	GetJournalEntryOperation:                             []string{},
 	GetLeaseContractOperation:                            []string{},
+	GetLeaseLiabilitySplitOperation:                      []string{},
 	GetLeaseRunOperation:                                 []string{},
 	GetLeaseScheduleOperation:                            []string{},
 	GetLegalEntityOperation:                              []string{},

@@ -52,7 +52,15 @@ func setup(t *testing.T) env {
 // without them (the activation's two only).
 func withAccounts(t *testing.T, run bool) env {
 	t.Helper()
+	return configured(t, run, func(*config.Config) {}, perms...)
+}
+
+// configured is withAccounts' tenant with its configuration document
+// further changed by extend and the permissions given.
+func configured(t *testing.T, run bool, extend func(*config.Config), permissions ...string) env {
+	t.Helper()
 	e := env{Env: fixture.NewWith(t, nil, func(doc *config.Config) {
+		extend(doc)
 		de := doc.Company("2000")
 		de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "160000", Name: "Right-of-use assets", Type: config.Asset},
 			config.Account{Number: "260000", Name: "Lease liabilities", Type: config.Liability})
@@ -64,7 +72,7 @@ func withAccounts(t *testing.T, run bool) env {
 			ad := &de.AccountDetermination
 			ad.LeaseInterest, ad.RightOfUseDepreciation, ad.RightOfUseAccumulatedDepreciation = "672000", "673000", "161000"
 		}
-	}, perms...)}
+	}, permissions...)}
 	e.center = e.CostCenterFrom(t, e.DE, "CC-LEASE", "2026-01-01", nil)
 	e.rightOfUse, e.liability = e.Account(t, "2000", "160000"), e.Account(t, "2000", "260000")
 	return e
