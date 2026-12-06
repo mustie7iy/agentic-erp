@@ -16081,7 +16081,8 @@ stock_as_at() {
 # 602, 643), consumption (201, 202) and scrapping (551, 552); each with its
 # reversal netted; transfers and count differences neither. Both sides are
 # compared in millionths of the currency (MICRO's micro), whatever digits
-# an amount is written with, so no sum is made in floating point.
+# an amount is written with: jq sums them as doubles, exact while a sum
+# stays below 2^53 millionths (about 9 billion of the currency).
 stock_flows() {
   local plant_id=$1 plant=$2 day month q got want
   day=$(company_day) month=${day:0:7}

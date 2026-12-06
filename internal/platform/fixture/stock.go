@@ -129,7 +129,10 @@ func QuantityRows(res map[string]any) []string {
 		for _, c := range r.([]any) {
 			cells = append(cells, fmt.Sprint(c.(map[string]any)["value"]))
 		}
-		qty := strings.TrimSuffix(strings.TrimRight(cells[len(cells)-1], "0"), ".")
+		qty := cells[len(cells)-1]
+		if strings.Contains(qty, ".") { // "10" keeps its zero
+			qty = strings.TrimSuffix(strings.TrimRight(qty, "0"), ".")
+		}
 		if qty != "0" && qty != "-0" {
 			out = append(out, strings.Join(append(cells[:len(cells)-1], qty), " "))
 		}
