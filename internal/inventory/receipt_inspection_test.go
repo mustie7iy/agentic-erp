@@ -205,15 +205,17 @@ func TestReceiptStockTypeBefore(t *testing.T) {
 	po := e.stockOrder(t, "PO-1", "EUR")
 	read := func(document *uuid.UUID) string {
 		t.Helper()
+		// Numbered by the id's random tail, as mrp's goods movements are: a
+		// UUIDv7's head is its millisecond, which the two receipts share.
 		id := uuid.Must(uuid.NewV7())
 		var number *string
 		if document != nil {
-			n := "MD-" + id.String()[:8]
+			n := "MD-" + id.String()[24:]
 			number = &n
 		}
 		pgtest.Exec(t, `INSERT INTO procurement.goods_movement (tenant_id, id, document_number, legal_entity_id, movement_type, document_date, posting_date,
 			posted_by, material_document_id, material_document_number) VALUES ($1, $2, $3, $4, '101', '2026-11-02', '2026-11-02', $5, $6, $7)`,
-			e.Tenant.ID, id, id.String()[:12], e.DE, e.Tenant.Human.ID, document, number)
+			e.Tenant.ID, id, "GR"+id.String()[24:], e.DE, e.Tenant.Human.ID, document, number)
 		pgtest.Exec(t, `INSERT INTO procurement.goods_movement_item (tenant_id, goods_movement_id, item_no, purchase_order_id, po_item_no, quantity, uom_code)
 			VALUES ($1, $2, 1, $3, 1, 1, 'EA'), ($1, $2, 2, $3, 3, 1, 'EA')`, e.Tenant.ID, id, po)
 		gr, _ := e.Must(200, "GET", "/v1/goods-receipts/"+id.String(), "", "")
