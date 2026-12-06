@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -17,11 +18,16 @@ import (
 // customer items of the fiscal year per partner, in local currency with
 // their number, and those posted in a foreign currency in it (V007), as
 // it reads the supplier items: an invoice, a credit memo and an item in
-// USD count; a cleared invoice and its payment, a supplier item and
-// another year's do not.
+// USD count; a cleared invoice and its payment, a special G/L item in
+// USD, a supplier item and another year's do not.
 func TestOpenReceivables(t *testing.T) {
 	e := setup(t)
-	if err := apply(t, e, withReceivables(t)); err != nil {
+	doc := withReceivables(t)
+	de := &doc.Companies[1] // with customer down payments on 260000 (V005)
+	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "260000", Name: "Down payments received", Type: config.Liability,
+		CustomerReconciliation: true})
+	de.AccountDetermination.CustomerDownPayment = "260000"
+	if err := apply(t, e, doc); err != nil {
 		t.Fatal(err)
 	}
 	customer := e.newCustomer(t, "BP00000031", true)
@@ -49,6 +55,11 @@ func TestOpenReceivables(t *testing.T) {
 		}
 		if _, err = sourcePost(ctx, e, "USD", big.NewRat(92, 100), ledger.PostingLine{AccountID: ar, Amount: 10000, LC: kept(9200), PartnerID: &customer},
 			ledger.PostingLine{AccountID: revenue, Amount: -10000, LC: kept(-9200)}); err != nil {
+			return err
+		}
+		a := "A" // a customer's special G/L item in USD (a down payment, V005): in neither read
+		if _, err = sourcePost(ctx, e, "USD", big.NewRat(92, 100), ledger.PostingLine{AccountID: bank, Amount: 3000, LC: kept(2760)},
+			ledger.PostingLine{AccountID: settleAccount(t, e, "2000", "260000"), Amount: -3000, LC: kept(-2760), PartnerID: &customer, SpecialGL: &a}); err != nil {
 			return err
 		}
 		if sums, counts, err = (ledger.Reports{}).OpenReceivables(ctx, e.de, 2026); err != nil {
