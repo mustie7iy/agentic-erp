@@ -44,9 +44,21 @@
 # into parts by test function (sorted by name, dealt round robin), each run
 # with -run on its own, so a part costs half as much again as its share: it
 # has the job to itself instead of sharing it two at a time. The pieces are
-# dealt, heaviest first, to the lightest of ceil(total / CAP) shards. With
-# CAP 2400 a shard is about 20 minutes of tests behind 5 of set-up and race
-# build, which keeps a job near the 25 minutes the plan aims at.
+# dealt, heaviest first, to the lightest of ceil(total / CAP) shards.
+#
+# SPLIT and CAP (2026-12-06, from the weights of that day and a model of a
+# shard's time checked against 60 shards' logs to within 2 minutes: the
+# whole packages two at a time, then each piece alone). With CAP 2300 a
+# shard is 21 to 33 minutes of tests behind about 4 of set-up and race
+# build, a job of 25 to 37 minutes on a runner of usual speed; a runner
+# 1.45 times slower, as some are, still ends the longest near 52, inside
+# the job's 60. SPLIT 1500 keeps a package whole up to 25 minutes for its
+# three runs, where it shares the job with another package; split, its
+# parts run alone and cost the job twice the time. 1500 s is also the most
+# one go test of three runs may plan for: on a slow runner it takes some
+# 36 minutes, inside go test's 45 (run_race). Until 2026-12-06 SPLIT was
+# 1200 and CAP 2400, which with weights a month old planned 21 shards that
+# took 15 to 48 minutes and stopped two at 60.
 #
 # Tests run alone. A line "SECONDS DIR TestName" in the weights gives one
 # race run of that test function, measured on its own: the test leaves its
@@ -67,7 +79,10 @@
 # the same process, which the walkthrough, a fresh database and a fresh
 # script each run, does not use (since 2026-11-30 the walkthrough runs
 # once: below). A piece run alone costs half as much
-# again as its seconds, as a part does.
+# again as its seconds, as a part does. It is also for a test so much
+# heavier than its package's others that the part dealt it would take
+# twice as long as the rest: internal/integration's database-failure
+# tests (2026-12-06, the weights' comment).
 #
 # Tests run once. ONCE lists, as "DIR TestName" entries separated by
 # commas, the tests the race plan runs once instead of three times: one
@@ -99,8 +114,8 @@ root="${CI_SHARDS_ROOT:-$(dirname "$here")}"
 weights="${CI_SHARDS_WEIGHTS:-$here/ci-shard-weights.txt}"
 workflow="${CI_SHARDS_WORKFLOW:-$root/.github/workflows/ci.yml}"
 DEFAULT="${CI_SHARDS_DEFAULT:-10}"
-SPLIT="${CI_SHARDS_SPLIT:-1200}"
-CAP="${CI_SHARDS_CAP:-2400}"
+SPLIT="${CI_SHARDS_SPLIT:-1500}"
+CAP="${CI_SHARDS_CAP:-2300}"
 COVERAGE_SHARDS="${CI_SHARDS_COVERAGE:-4}"
 # The script's tests set CI_SHARDS_ONCE, empty included, for their trees.
 ONCE="${CI_SHARDS_ONCE-cmd/erp TestWalkthrough}"
@@ -310,10 +325,13 @@ run_race() {
          printf "  %s%s (%s)\n", $2, p, $4 }' <<<"$mine"
   cd "$root"
   while read -r dir; do whole+=("./$dir"); done < <(awk '$3 == "-" {print $2}' <<<"$mine")
-  # -timeout 45m on each go test below: a shard is planned at about 20
-  # minutes of tests in all (a test whose three runs would exceed that is
-  # run as three pieces), so the limit only guards against a hang, which go
-  # test then names before the job's 60 minutes stop the runner. It was 35m
+  # -timeout 45m on each go test below: a shard is planned at 21 to 33
+  # minutes of tests in all, and no package or piece at more than 25 for
+  # its three runs (SPLIT; a test whose three runs would exceed that is run
+  # as three pieces), so the limit guards against a hang, which go test
+  # then names before the job's 60 minutes stop the runner. The
+  # walkthrough's one run is the exception: up to 42 minutes on
+  # 2026-12-05 (the weights' comment). It was 35m
   # until PR #158: one of the walkthrough's three race runs, alone, was
   # still running at 35 minutes (the other two took about 31 and 33) and
   # go test stopped a run that was slow, not hung.
