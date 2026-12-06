@@ -18,11 +18,11 @@
 # database-failure tests run apart: dealt by name with the others they
 # would gather in one part, which moves with every test added. The job's
 # log does not time single tests, so the lines are each piece's share of
-# one local run of the plan's go tests (shortsplit, 10-core laptop, 527 s
-# in all: the other tests 244, TestCustomerItemDatabaseFailures 78,
-# TestCustomerDatabaseFailures 65, TestMigratedStockDatabaseFailures 61,
-# TestGRIRDatabaseFailures 41, TestDatabaseFailures 38) times 1300,
-# rounded up: the other tests' 603 s are two parts. The other lines are
+# one local run of the plan's go tests (shortsplit, 10-core laptop, 527.2
+# s in all: the other tests 244.3, TestCustomerItemDatabaseFailures 77.8,
+# TestCustomerDatabaseFailures 65.4, TestMigratedStockDatabaseFailures
+# 61.0, TestGRIRDatabaseFailures 41.2, TestDatabaseFailures 37.5) times
+# 1300, rounded up: the other tests' 603 s are two parts. The other lines are
 # not split; they show how near the limit each package is.
 1303 internal/integration
 192 internal/integration TestCustomerItemDatabaseFailures
