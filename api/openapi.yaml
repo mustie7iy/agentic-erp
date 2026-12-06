@@ -27481,6 +27481,212 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/units-of-measure:
+    get:
+      operationId: listUnitsOfMeasure
+      tags:
+        - materials
+      summary: List the units of measure
+      description: "Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336): the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew. The tenant has at most 500 units of its own, so the list is answered whole."
+      x-permission: materials.material.read
+      x-problem-codes: []
+      responses:
+        "200":
+          description: The units of measure, the standard ones first, each list by code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitOfMeasureList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createUnitOfMeasure
+      tags:
+        - materials
+      summary: Add a unit of measure of the tenant's own
+      description: "Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it), a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity in it may have (0 to 6: a quantity with more is refused where it is entered, as an inexact one is), and its UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones included, as their codes stay taken (409 `materials.too_many_units`). A pending material change asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired since is given to no material anew. From then on the unit is named wherever a unit is: a material's base and alternative units with their conversions, its measures (of its dimension), and every document's quantities. Audited. Human-only (`x-agent: false`)."
+      x-permission: materials.material.write
+      x-agent: false
+      x-problem-codes:
+        - materials.too_many_units
+        - materials.unit_in_use
+        - materials.unit_taken
+        - materials.unknown_dimension
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The unit to add.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnitOfMeasureCreate"
+            examples:
+              carton:
+                summary: A carton of twelve, counted whole
+                value: {code: CT12, name: Carton of 12, decimals: 0, external_code: XCT}
+      responses:
+        "201":
+          description: "Created; the new unit."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitOfMeasure"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/units-of-measure/{id}":
+    get:
+      operationId: getUnitOfMeasure
+      tags:
+        - materials
+      summary: Get a unit of measure of the tenant's own
+      description: "One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`); a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them."
+      x-permission: materials.material.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The unit.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitOfMeasure"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateUnitOfMeasure
+      tags:
+        - materials
+      summary: Change a unit of measure of the tenant's own
+      description: "Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether it is `retired` from new use: a retired unit stays where it is named, while no material is given it as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into use. Its code, dimension and decimals never change: what documents in it mean stays. A change that changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only (`x-agent: false`)."
+      x-permission: materials.material.write
+      x-agent: false
+      x-problem-codes:
+        - materials.nothing_to_change
+        - materials.unit_in_use
+        - materials.unit_taken
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Merge patch for the unit.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/UnitOfMeasureUpdate"
+      responses:
+        "200":
+          description: The unit as changed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitOfMeasure"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/units-of-measure/{id}:remove":
+    post:
+      operationId: removeUnitOfMeasure
+      tags:
+        - materials
+      summary: Remove a unit of measure of the tenant's own
+      description: "Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`; ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the removal is kept and audited. Human-only (`x-agent: false`)."
+      x-permission: materials.material.write
+      x-agent: false
+      x-problem-codes:
+        - materials.unit_in_use
+        - materials.unit_taken
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The unit as removed.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnitOfMeasure"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/materials:
     get:
       operationId: listMaterials
@@ -27607,6 +27813,7 @@ paths:
         - materials.plant_invalid
         - materials.serial_managed_not_stocked
         - materials.storage_location_invalid
+        - materials.unit_retired
         - materials.unknown_language
         - materials.unknown_material_group
         - materials.unknown_material_type
@@ -27738,6 +27945,7 @@ paths:
         - materials.number_taken
         - materials.plant_invalid
         - materials.storage_location_invalid
+        - materials.unit_retired
         - materials.unknown_language
         - materials.unknown_material_group
         - materials.unknown_plant_status
@@ -41638,11 +41846,15 @@ paths:
         - ledger.unknown_unit
         - ledger.zero_amount
         - ledger.zero_tax_base
+        - materials.base_unit_conversion
         - materials.change_pending
         - materials.duplicate_unconfirmed
+        - materials.duplicate_unit
         - materials.gtin_taken
         - materials.invalid_status
         - materials.number_taken
+        - materials.unit_retired
+        - materials.unknown_unit
         # The database's answer to two versions of a company numbered at once (sop_plan_number_once), which TestProblemCodes lists
         # as an S&OP plan version's approval writes it (sop_plan); a decision changes a version without numbering one.
         - mrp.sop_plan_concurrent
@@ -45283,6 +45495,7 @@ paths:
         - materials.plant_invalid
         - materials.serial_managed_not_stocked
         - materials.storage_location_invalid
+        - materials.unit_retired
         - materials.unknown_language
         # materials.unknown_material_group and .unknown_material_type are Migration.CreateMaterial's checks too; the load holds back,
         # with a warning, a material whose type or group the configuration does not allow (ADR-0082 As built S1a4).
@@ -74530,6 +74743,61 @@ components:
                 - {storage_location_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62", code: SL01, name: Main store}
           alternative_units:
             - {unit: BOX, unit_name: Box, numerator: 20, denominator: 1, measures: {gtin: "10036000291459", gross_weight: "2.5", weight_unit: KG, weight_unit_name: Kilogram}}
+    UnitOfMeasure:
+      type: object
+      description: "A unit of measure (ADR-0082 As built V336): a standard one (`standard`, the platform's, the same for every tenant; no id, version, decimals or external code) or one of the tenant's own."
+      required: [code, name, standard, retired]
+      properties:
+        id: {type: string, format: uuid, description: "A unit of the tenant's own: its id (`getUnitOfMeasure`); absent for a standard unit.", readOnly: true}
+        code: {type: string, maxLength: 6, description: "The unit's code, which materials and documents name it by.", readOnly: true}
+        name: {type: string, maxLength: 60, description: "Its name.", readOnly: true}
+        dimension:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [count, mass, length, area, volume, time, energy]
+          description: "What it measures: `count`, `mass`, `length`, `area`, `volume`, `time`, `energy`; absent for none (a tenant's packaging unit). Open enumeration: values may be added within /v1."
+          readOnly: true
+        decimals: {type: integer, format: int32, description: "A unit of the tenant's own: the decimals a quantity in it may have, at most six; absent for a standard unit (six, as every quantity).", readOnly: true}
+        external_code: {type: string, maxLength: 3, description: "A unit of the tenant's own: its UN/ECE Recommendation 20 code, kept for an external format that needs a standard code; absent when it has none.", readOnly: true}
+        standard: {type: boolean, description: "A standard unit of the platform's.", readOnly: true}
+        retired: {type: boolean, description: "Retired from new use: what names it keeps it; no material is given it anew.", readOnly: true}
+        version: {type: integer, format: int32, description: "A unit of the tenant's own: its version, moving with every change (`ETag`).", readOnly: true}
+        created_at: {type: string, format: date-time, description: "A unit of the tenant's own: when it was added.", readOnly: true}
+        updated_at: {type: string, format: date-time, description: "A unit of the tenant's own: when it was last changed.", readOnly: true}
+    UnitOfMeasureList:
+      type: object
+      description: The units of measure, answered whole.
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items: {$ref: "#/components/schemas/UnitOfMeasure"}
+          description: The standard units by code, then the tenant's own by code.
+    UnitOfMeasureCreate:
+      type: object
+      description: A unit of measure of the tenant's own to add.
+      required: [code, name, decimals]
+      additionalProperties: false
+      properties:
+        code: {type: string, pattern: "^[A-Z0-9]{1,6}$", description: "1 to 6 capital letters or digits, a code no standard unit has."}
+        name: {type: string, minLength: 1, maxLength: 60, description: "Its name."}
+        dimension:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [count, mass, length, area, volume, time, energy]
+          description: "What it measures: `count`, `mass`, `length`, `area`, `volume`, `time` or `energy` (422 `materials.unknown_dimension` for another); absent for none, as a carton or a pallet counted on its own. Open enumeration: values may be added within /v1."
+        decimals: {type: integer, format: int32, minimum: 0, maximum: 6, description: "The decimals a quantity in it may have."}
+        external_code: {type: string, pattern: "^[A-Z0-9]{2,3}$", description: "Its UN/ECE Recommendation 20 code, kept for an external format that needs a standard code (`XCT` for a carton, `XBX` for a box: Recommendation 21's package types, prefixed X, as Recommendation 20 takes them)."}
+    UnitOfMeasureUpdate:
+      type: object
+      description: "Merge patch for a unit of the tenant's own: only what is given changes."
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60, description: "Its new name."}
+        external_code: {type: [string, "null"], pattern: "^[A-Z0-9]{2,3}$", description: "Its UN/ECE Recommendation 20 code; null: none."}
+        retired: {type: boolean, description: "Retired from new use (true) or taken back into use (false)."}
     MaterialPage:
       type: object
       description: One page of materials.

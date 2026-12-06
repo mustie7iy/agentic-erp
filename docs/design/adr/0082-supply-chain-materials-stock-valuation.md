@@ -4405,7 +4405,8 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   value and only then; the net weight is no more than the gross (SAP's
   check, from memory). No unit is added to `ref.unit_of_measure`: kg, l
   and m with three decimals hold grams, millilitres and millimetres; the
-  tenant's own units are the leaf "later: units of measure variants".
+  tenant's own units are the leaf "later: units of measure variants"
+  (since 2026-12-05: As built V336).
 - **GTIN (decided by default).** 8, 12, 13 or 14 digits ending in the GS1
   mod 10 check digit (`internal/platform/gtin`, new: no helper checked one;
   GS1 General Specifications, from memory), stored as given and compared
@@ -4488,7 +4489,7 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   remainder; `TestMeasuredBatchIssued`).
 
 **Later for dimensions, weights and GTINs:** units the tenant adds (cm,
-mm, lb; the units of measure leaf) and conversion between units of one
+mm, lb; As built V336 since 2026-12-05) and conversion between units of one
 kind; a delivery's or shipment's gross weight and volume computed from
 its items' units (shipping); GTINs on documents and e-invoice lines and
 the purchase order's or the sales order's item found by GTIN; GTIN types
@@ -4779,6 +4780,103 @@ its return and their reversals, `writeOrder` through `lock`.
   forward to today and approved, his next issue is refused naming the
   bracket, P100 and NM, and the morning's issue is reversed under it;
   the status is lifted and approved.
+
+### V336 The tenant's own units of measure (2026-12-05)
+
+An item of "later: units of measure variants" the product owner approved
+on 2026-12-02 (V336, plan-supply-chain.md §V336, lane matstatus). Found
+before building: every column naming a unit (about 35: a material's base
+and alternative units and measures, documents' items, journal lines,
+statistical key figures) had a foreign key to the global
+`ref.unit_of_measure`, which a tenant's row cannot be in.
+
+- **Where a tenant's unit lives (decided by default).**
+  `materials.unit_of_measure` (migration 000572), tenant-scoped under
+  row-level security, beside the standard list, which stays global and
+  unchanged. SAP keeps units in T006, maintained per client in CUNI, with
+  an ISO code (T006-ISOCODE) per unit (from memory). The materials
+  context owns it, as the material master is where a unit is first
+  given; the five operations (`listUnitsOfMeasure`, `createUnitOfMeasure`,
+  `getUnitOfMeasure`, `updateUnitOfMeasure`, `removeUnitOfMeasure`) take
+  `materials.material.read` and `.write`, and the writes are
+  human-only. No event: nothing subscribes to units.
+- **A code names one unit in the tenant.** A tenant's code has the
+  standard units' form and is no standard unit's
+  (`unit_of_measure_not_standard`) nor another of its own, a removed
+  one's included (`unit_of_measure_code_once`, 409
+  `materials.unit_taken`): a document's unit code is never ambiguous, now
+  or in its history. A standard unit added later with a tenant's code is
+  the platform's to rename first.
+- **The foreign keys became triggers under the same name.** Each foreign
+  key to `ref.unit_of_measure` was replaced by a trigger named `RI_` and
+  its name (so it fires first among the table's AFTER triggers, where the
+  foreign key's own did), running `materials.unit_known(constraint,
+  column)`, which takes a standard unit
+  or one of the row's tenant's own not removed and locks its row as the
+  foreign key did: a standard one `FOR KEY SHARE`, the lock PostgreSQL's
+  referential integrity check takes (so integration's
+  TestMaterialLoadAndRequestDoNotDeadlock, which holds a unit's row to
+  force its interleaving, still waits there), a tenant's `FOR SHARE`, as
+  its removal is an update of `removed_at` that `KEY SHARE` would let
+  pass; it raises `foreign_key_violation` under
+  the old constraint's name, so every context's existing problem mapping
+  (`ledger.unknown_unit`, `procurement.unknown_unit`, …) answers as
+  before. A context reads the units it validates through
+  `internal/platform/uom` (`Lookup`), over the view
+  `ref.unit_of_measure_all` (security invoker: the standard units and the
+  tenant's own not removed, retired ones flagged): materials, sales and
+  controlling now do; integration's WMS master data reads the standard
+  list alone (in flight in another lane: a tenant's unit there is a later
+  step, through the same lookup).
+- **The dependency direction (decided by default).** Ledger,
+  procurement, payables, sales, inventory, shipping, controlling and mrp
+  tables now depend on two database objects of the materials schema, the
+  trigger function `materials.unit_known` and, through the view, the
+  table `materials.unit_of_measure`; no Go package imports materials for
+  units (the lookup is a platform package, as `internal/platform/currency`
+  is for currencies). The table is not in `ref`, which is global and
+  without row-level security, nor in `platform`, which holds no business
+  data: a unit is master data kept with the material master, as SAP keeps
+  T006 with the material master's customizing (from memory). The
+  functions run as erp_owner under the table's forced row-level security,
+  `search_path` pinned; `unit_known` is executable by no role (a trigger's
+  function needs no grant), `unit_in_use` by erp_app alone.
+- **Dimension, decimals, external code (decided by default).** A unit
+  measures one of the standard dimensions or none (a carton counted on
+  its own: SAP's dimensionless AAAADL, from memory); its decimals, 0 to
+  6, bound a quantity in it and a base quantity in a base unit of the
+  tenant's (`Material.Convert`, refused as inexact, never rounded: SAP's
+  T006-DECAN and ANDEC round, from memory; refusing keeps quantities
+  exact, the guard rail of §5). The standard units keep six. Its optional
+  `external_code` is its UN/ECE Recommendation 20 code (Recommendation 21's
+  package types prefixed X, such as XCT for a carton; UN/CEFACT
+  Recommendation No. 20, digitallibrary.un.org/record/635432; the X
+  prefix from memory and a national shortlist, SFTI's units of measure
+  shortlist): kept for an external format that needs one. None reads it
+  yet: the outgoing e-invoice gives every line in C62 (one) and the WMS
+  messages carry the ERP's own codes; a format that maps units is a later
+  step, which then refuses a unit without one.
+- **Retire, remove, nothing deleted (decided by default).** Code,
+  dimension and decimals never change (column grants): what a document in
+  the unit means stays. Retired, a unit stays where it is named and no
+  material is given it anew as a base or alternative unit (422
+  `materials.unit_retired`; a change keeping it is accepted). Removed
+  (marked, not deleted) only while no row of the tenant names it in any
+  guarded column, now or before (`unit_of_measure_in_use`, which reads
+  the columns from the triggers themselves, under the unit's row lock;
+  409 `materials.unit_in_use`). The in-use check scans each guarded
+  table's rows of the tenant for the code, unindexed (journal lines
+  included): bounded by the tenant's volume and run only on a removal,
+  which is rare; an index per column is a later step if it is ever slow.
+  A pending material change asking for a unit is checked again when it
+  is approved (`unitsStillUsable`): its payload is no guarded column, so
+  a unit removed or retired meanwhile is refused then
+  (`materials.unknown_unit`, `materials.unit_retired`). At most 500 units
+  per tenant, removed ones included as their codes stay taken, counted
+  under a per-tenant advisory lock, so the list is answered whole.
+- **Measures take a tenant's unit of their kind.** `unit_measure_of_unit`
+  reads a tenant's unit's dimension too: a weight in a tenant's pound of
+  mass is accepted, in a dimensionless carton refused.
 
 ### S2l2 A planned delivery time on the plant data (2026-11-30)
 

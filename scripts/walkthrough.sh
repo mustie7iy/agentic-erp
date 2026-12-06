@@ -15455,7 +15455,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15518,6 +15518,7 @@ step_goods_movements() {
   movement_reasons "$cc"
   stock_types
   material_movement_status "$cc"
+  tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -15535,6 +15536,60 @@ step_goods_movements() {
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
   stock_analytics
   passed
+}
+
+# tenant_units is V336 (ADR-0082 As built V336), part of step 125: Mira
+# adds Maple's own unit CT12, a carton of twelve counted whole, with its
+# UN/ECE Recommendation 20 code XCT, which the list then gives beside the
+# standard units; she gives the bracket the carton as an alternative unit
+# and Priya approves. Wade issues a carton (12 EA) to maintenance; half a
+# carton is refused, as the carton is counted whole; the carton comes
+# back and he reverses the issue, the stock as before. The carton is
+# named, so Mira cannot remove it; she retires it, the bracket keeping it.
+tenant_units() {
+  local cc=$1 material=$MATERIAL unit doc issue
+  as mira
+  say "Maple's brackets also come in cartons of twelve, a unit not on the platform's standard list. Mira adds Maple's own"
+  say "unit CT12, counted whole, with its UN/ECE Recommendation 20 code XCT (As built V336; SAP's T006 kept in CUNI, from"
+  say "memory):"
+  api 201 '"unit \(.code) \(.name): \(.decimals) decimals, external code \(.external_code)"' createUnitOfMeasure \
+    -body '{"code": "CT12", "name": "Carton of 12", "decimals": 0, "external_code": "XCT"}'
+  unit=$(field .id)
+  api 200 '"Maple'"'"'s own: \([.items[] | select(.standard | not) | .code] | join(", ")), beside \([.items[] | select(.standard)] | length) standard units"' listUnitsOfMeasure
+  expect "Maple's own units" "$(field '[.items[] | select(.standard | not) | .code] | join(",")')" "CT12"
+  say "Mira gives the bracket the carton as an alternative unit, 12 EA each, and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  jq '{alternative_units: ([.alternative_units[] | {unit, numerator, denominator,
+      measures: (.measures // {} | with_entries(select(.key | endswith("_name") | not)))}]
+    + [{unit: "CT12", numerator: 12, denominator: 1}]), reason: "Sold by the carton"}' "$WORK/last.json" >"$WORK/carton.json"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" -body @carton.json
+  approve priya "$(material_request "$material")" "Cartons of twelve."
+  as mira
+  api 200 '.alternative_units[] | "  alternative unit \(.unit) (\(.unit_name)): \(.numerator)/\(.denominator)"' getMaterial -p "id=$material"
+  expect "the bracket's carton" "$(field '[.alternative_units[] | select(.unit == "CT12") | "\(.unit_name) \(.numerator)/\(.denominator)"] | join(",")')" \
+    "Carton of 12 12/1"
+  as wade
+  issue="{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$material\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"QTY\", \"unit\": \"CT12\"}, \"cost_center_id\": \"$cc\"}]}"
+  say "Wade issues a carton to maintenance; the stock goes down by 12 EA:"
+  api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit)"' createMaterialDocument -body "${issue/QTY/1}"
+  doc=$(field .id)
+  expect "the main store after a carton" "$(stock_at "$MAIN_STORE")" "176 EA"
+  say "Half a carton is refused: a carton is counted whole, and nothing is rounded:"
+  refused 422 inventory.inexact_quantity createMaterialDocument -body "${issue/QTY/0.5}"
+  say "The carton comes back unopened; Wade reverses the issue:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
+  as mira
+  say "Maple stops buying cartons. The bracket and two documents name CT12, so Mira cannot remove it:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  refused 409 materials.unit_in_use removeUnitOfMeasure -p "id=$unit" -if-match "$ETAG"
+  say "She retires it instead: the bracket keeps its carton, and no material is given it anew:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  api 200 '"unit \(.code): retired \(.retired), version \(.version)"' updateUnitOfMeasure -p "id=$unit" -if-match "$ETAG" -body '{"retired": true}'
+  expect "the carton retired" "$(field .retired)" "true"
+  as wade
 }
 
 # material_movement_status is V330 (ADR-0082 As built V330), part of step

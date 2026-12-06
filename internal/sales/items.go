@@ -13,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -154,15 +155,14 @@ func (e *Endpoints) items(ctx context.Context, tx pgx.Tx, doc document, in []Ite
 }
 
 // knownUnits are the units of measure among those named that the
-// reference data knows.
+// reference data knows or the tenant has (As built V336).
 func knownUnits(ctx context.Context, tx pgx.Tx, named []string) (map[string]bool, error) {
-	rows, _ := tx.Query(ctx, `SELECT code FROM ref.unit_of_measure WHERE code = ANY($1) ORDER BY code`, named)
-	codes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	units, err := uom.Lookup(ctx, tx, named)
 	if err != nil {
-		return nil, fmt.Errorf("sales: read units of measure: %w", err)
+		return nil, fmt.Errorf("sales: %w", err)
 	}
-	known := make(map[string]bool, len(codes))
-	for _, c := range codes {
+	known := make(map[string]bool, len(units))
+	for c := range units {
 		known[c] = true
 	}
 	return known, nil

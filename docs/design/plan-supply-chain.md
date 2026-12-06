@@ -382,6 +382,41 @@ so stock can always be corrected.
 - **As built** (2026-12-05): ADR-0082 As built V330, walkthrough steps
   122 and 125.
 
+#### V336 The tenant's own units of measure
+
+An item of the leaf "later: units of measure variants", approved by the
+product owner on 2026-12-02 (V336, lane matstatus, 2026-12-05).
+
+**Capability.** A master data specialist adds a unit of the tenant's own
+beyond the standard list (a carton of twelve, counted whole), with its
+dimension or none, its decimals and its UN/ECE code; materials and
+documents then name it as they name a standard unit; it is retired from
+new use, and removed only while nothing names it.
+
+- **Reuses:** `ref.unit_of_measure`'s codes and dimensions, the material's
+  alternative units and conversion (`Material.Convert`), every context's
+  unknown-unit problem mapping by constraint name.
+- **Adds:** `materials.unit_of_measure`, `materials.unit_known`,
+  `materials.unit_in_use`, view `ref.unit_of_measure_all` (migration
+  000572); `internal/platform/uom` (`Lookup`, every context's unit
+  check); operations `listUnitsOfMeasure`, `createUnitOfMeasure`,
+  `getUnitOfMeasure`, `updateUnitOfMeasure`, `removeUnitOfMeasure`;
+  problem codes `materials.unit_taken`, `materials.unit_in_use`,
+  `materials.unit_retired`, `materials.too_many_units`,
+  `materials.unknown_dimension`; ADR-0082 As built V336.
+- **Decided by default (ADR-0082 As built V336):** owned by materials;
+  codes unique across both lists and history; foreign keys replaced by
+  triggers raising under the same name; decimals refuse, never round; external code
+  kept, not yet read; retire versus remove; at most 500 per tenant.
+- **Walkthrough:** step 125 (`tenant_units`): CT12 added and listed,
+  given to the bracket, a carton issued and half a carton refused, the
+  issue reversed, CT12 not removed while named and retired.
+- **Acceptance:** a tenant's unit is named by a material and a material
+  document, never by another tenant; a quantity with more decimals than
+  its unit is refused; a named unit is not removed; a retired one stays
+  on the material and is given to no new one.
+- **As built** (2026-12-05): ADR-0082 As built V336, walkthrough step 125.
+
 **Later for Material master:** changing a material's default language,
 documents and outputs taking the material's description in their
 partner's language, the duplicate check across languages, a later SAP

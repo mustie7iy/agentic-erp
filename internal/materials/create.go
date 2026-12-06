@@ -14,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -114,18 +115,24 @@ func (e *Endpoints) number(ctx context.Context, le tenancy.Entity, doc *config.C
 	return n, nil
 }
 
-// knownUnits refuses a unit of measure that ref.unit_of_measure does not
-// have (422 materials.unknown_unit naming its field). fields name each
-// code's field, in the request's order.
-func knownUnits(ctx context.Context, tx pgx.Tx, codes, fields []string) error {
-	rows, _ := tx.Query(ctx, `SELECT code FROM ref.unit_of_measure WHERE code = ANY($1)`, codes)
-	known, err := pgx.CollectRows(rows, pgx.RowTo[string])
+// knownUnits refuses a unit of measure that is neither a standard one nor
+// one of the tenant's own (422 materials.unknown_unit naming its field),
+// and a retired one of the tenant's that the material does not already
+// have (422 materials.unit_retired; As built V336). fields name each
+// code's field, in the request's order; has are the units the material
+// has, none for a new one.
+func knownUnits(ctx context.Context, tx pgx.Tx, codes, fields, has []string) error {
+	units, err := uom.Lookup(ctx, tx, codes)
 	if err != nil {
-		return fmt.Errorf("materials: read %d units of measure: %w", len(codes), err)
+		return fmt.Errorf("materials: %w", err)
 	}
 	for i, c := range codes {
-		if !slices.Contains(known, c) {
+		u, ok := units[c]
+		switch {
+		case !ok:
 			return problem.Invalid("materials.unknown_unit", fields[i], c+" is not a unit of measure.")
+		case u.Retired && !slices.Contains(has, c):
+			return problem.Invalid("materials.unit_retired", fields[i], "Unit "+c+" is retired: a material keeps it, none is given it anew.")
 		}
 	}
 	return nil
@@ -133,8 +140,9 @@ func knownUnits(ctx context.Context, tx pgx.Tx, codes, fields []string) error {
 
 // checkUnits checks a material's alternative units: known units other
 // than the base unit, each once. Their factors' range, 1 to 1,000,000, is
-// the contract's and the database's.
-func checkUnits(ctx context.Context, tx pgx.Tx, base string, units []UnitInput) error {
+// the contract's and the database's. has are the units the material has
+// (knownUnits).
+func checkUnits(ctx context.Context, tx pgx.Tx, base string, units []UnitInput, has []string) error {
 	codes, fields := []string{base}, []string{"base_unit"}
 	seen := map[string]bool{}
 	for i, u := range units {
@@ -148,7 +156,7 @@ func checkUnits(ctx context.Context, tx pgx.Tx, base string, units []UnitInput) 
 		seen[u.Code] = true
 		codes, fields = append(codes, u.Code), append(fields, field)
 	}
-	return knownUnits(ctx, tx, codes, fields)
+	return knownUnits(ctx, tx, codes, fields, has)
 }
 
 // checkPlants checks the plants a request extends a material to: each an
@@ -244,7 +252,7 @@ func (e *Endpoints) says(ctx context.Context, tx pgx.Tx, in Input, lists config.
 		return nil, problem.Invalid("materials.serial_managed_not_stocked", "serial_managed", "A material of type "+in.Type+
 			" is kept in no stock, so its units have no serial numbers.")
 	}
-	if err := checkUnits(ctx, tx, in.BaseUnit, in.Units); err != nil {
+	if err := checkUnits(ctx, tx, in.BaseUnit, in.Units, nil); err != nil {
 		return nil, err
 	}
 	if err := checkMeasures(ctx, tx, uuid.Nil, measuresOf(in.BaseUnit, &in.BaseMeasures, in.Units)); err != nil {

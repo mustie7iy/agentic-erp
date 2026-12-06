@@ -3747,6 +3747,24 @@ type Handler interface {
 	//
 	// POST /v1/rfqs/{id}/quotations
 	CreateSupplierQuotation(ctx context.Context, req *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error)
+	// CreateUnitOfMeasure implements createUnitOfMeasure operation.
+	//
+	// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+	// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+	// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+	// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+	// in it may have (0 to 6: a quantity with more is refused where it is entered, as an inexact one is),
+	// and its UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a
+	// standard code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the
+	// warehouse messages carry the units' own codes. The tenant has at most 500 units of its own, removed
+	// ones included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+	// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+	// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+	// base and alternative units with their conversions, its measures (of its dimension), and every
+	// document's quantities. Audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure
+	CreateUnitOfMeasure(ctx context.Context, req *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (CreateUnitOfMeasureRes, error)
 	// CreateUpload implements createUpload operation.
 	//
 	// Starts an upload of a document too large for a request body (04 §4.11): the answer names a `url` to
@@ -6541,6 +6559,13 @@ type Handler interface {
 	//
 	// GET /v1/tax-registrations/{id}/draft-return
 	GetTaxReturnDraft(ctx context.Context, params GetTaxReturnDraftParams) (GetTaxReturnDraftRes, error)
+	// GetUnitOfMeasure implements getUnitOfMeasure operation.
+	//
+	// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+	// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+	//
+	// GET /v1/units-of-measure/{id}
+	GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (GetUnitOfMeasureRes, error)
 	// GetUpload implements getUpload operation.
 	//
 	// Returns one upload: `open` until bytes arrive through this API (`received`) or the upload is
@@ -8678,6 +8703,16 @@ type Handler interface {
 	//
 	// GET /v1/unapplied-receipts
 	ListUnappliedReceipts(ctx context.Context, params ListUnappliedReceiptsParams) (ListUnappliedReceiptsRes, error)
+	// ListUnitsOfMeasure implements listUnitsOfMeasure operation.
+	//
+	// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+	// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+	// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+	// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+	// The tenant has at most 500 units of its own, so the list is answered whole.
+	//
+	// GET /v1/units-of-measure
+	ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error)
 	// ListVarianceComments implements listVarianceComments operation.
 	//
 	// The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -10306,6 +10341,16 @@ type Handler interface {
 	//
 	// POST /v1/reports/{id}:remove
 	RemoveReport(ctx context.Context, params RemoveReportParams) (RemoveReportRes, error)
+	// RemoveUnitOfMeasure implements removeUnitOfMeasure operation.
+	//
+	// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+	// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+	// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+	// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+	// removal is kept and audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure/{id}:remove
+	RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (RemoveUnitOfMeasureRes, error)
 	// RenameHierarchyNode implements renameHierarchyNode operation.
 	//
 	// Renames the node; its code is fixed. Opens a pending center change (`GET /v1/center-changes/{id}`)
@@ -12145,6 +12190,18 @@ type Handler interface {
 	//
 	// PATCH /v1/supplier-invoices/{id}
 	UpdateSupplierInvoice(ctx context.Context, req *SupplierInvoiceUpdate, params UpdateSupplierInvoiceParams) (UpdateSupplierInvoiceRes, error)
+	// UpdateUnitOfMeasure implements updateUnitOfMeasure operation.
+	//
+	// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+	// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+	// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+	// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+	// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+	// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/units-of-measure/{id}
+	UpdateUnitOfMeasure(ctx context.Context, req *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (UpdateUnitOfMeasureRes, error)
 	// UpdateWebhookSubscription implements updateWebhookSubscription operation.
 	//
 	// Changes a subscription's URL, description or event types, checked as on create; a deleted

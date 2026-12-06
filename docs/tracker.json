@@ -6111,6 +6111,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "A master data specialist adds units of measure of the tenant's own beyond the standard list (a carton of twelve), each with a dimension or none, its decimals and its UN/ECE Recommendation 20 code; materials, measures and every document name them as they name a standard unit, another tenant never; a quantity with more decimals than its unit is refused; a unit is renamed, retired from new use (a material keeps it) and removed only while nothing names it; nothing is deleted",
+      "r": "V336 · docs/design/plan-supply-chain.md §V336 · ADR-0082 As built V336 · db/migrations/000572 (materials.unit_of_measure, materials.unit_known, materials.unit_in_use, ref.unit_of_measure_all) · internal/materials/units.go · internal/platform/uom (Lookup) · Material.Convert decimals · listUnitsOfMeasure, createUnitOfMeasure, getUnitOfMeasure, updateUnitOfMeasure, removeUnitOfMeasure · materials.unit_taken, materials.unit_in_use, materials.unit_retired, materials.too_many_units, materials.unknown_dimension · TestUnitsOfMeasure, TestUnitDecimals, TestUnitsChangedWhilePending, uom TestLookup, db TestTenantUnit* (TestTenantUnitRemovalRaces) · walkthrough step 125 (tenant_units)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "A material change's plant names its status by code only (MaterialChangePlant.status); the approver reads the status's description from the configuration, as the material's own read gives it (MaterialPlantStatus.description): the change's read would load the configuration too",
       "r": "MaterialChangePlant.status · internal/materials/changes_api.go changeAPI · MaterialPlantStatus · ADR-0082 As built S1a5",
@@ -6126,7 +6133,7 @@
      },
      {
       "s": "T",
-      "t": "later: units of measure variants: units and dimensions of the tenant's own beyond ref.unit_of_measure, variable conversions per batch, units of issue and order units per plant (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: units of measure variants: dimensions of the tenant's own, variable conversions per batch, units of issue and order units per plant (after the plan's slices; product owner 2026-11-17)",
       "r": "docs/design/plan-supply-chain.md §S1a, Later",
       "src": "baseline",
       "c": []

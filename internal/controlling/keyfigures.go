@@ -21,6 +21,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -107,11 +108,11 @@ func (e *Endpoints) CreateStatisticalKeyFigure(ctx context.Context, req *gen.Sta
 	if err != nil {
 		return nil, err
 	}
-	var known bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM ref.unit_of_measure WHERE code = $1)`, req.Unit).Scan(&known); err != nil {
+	units, err := uom.Lookup(ctx, tx, []string{req.Unit})
+	if err != nil {
 		return nil, fmt.Errorf("controlling: unit of measure %s: %w", req.Unit, err)
 	}
-	if !known {
+	if _, known := units[req.Unit]; !known {
 		return nil, problem.Unprocessable("controlling.statistical_key_figure_invalid", "The statistical key figure cannot be defined as given.",
 			problem.FieldError{Field: "unit", Code: "unknown", Message: "a unit of measure of the reference data"})
 	}

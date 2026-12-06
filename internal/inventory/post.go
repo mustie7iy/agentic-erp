@@ -318,7 +318,7 @@ func converted(field string, m materials.Material, q *big.Rat, quantity, unit st
 			" nor one of its alternative units.")
 	case err != nil:
 		return nil, problem.Invalid("inventory.inexact_quantity", field+".value", quantity+" "+unit+" of material "+m.Number+
-			" is no exact quantity of its base unit "+m.BaseUnit+" in six decimals; it is not rounded.")
+			" is no exact quantity of its base unit "+m.BaseUnit+" in six decimals, or has more decimals than its unit or the base unit has (As built V336); it is not rounded.")
 	}
 	return base, nil
 }

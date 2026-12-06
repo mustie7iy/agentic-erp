@@ -64,6 +64,7 @@ var notPersonal = map[string]string{
 	"ledger.ledger_group.name":                                "a ledger group's name",
 	"ledger.profit_center.name":                               "a profit center's name",
 	"ledger.segment.name":                                     "a segment's name",
+	"materials.unit_of_measure.name":                          "a unit of measure's name, such as Carton of 12",
 	"payments.house_bank.bic":                                 "the company's own bank account",
 	"payments.house_bank.iban_cipher":                         "the company's own bank account",
 	"payments.house_bank.iban_last4":                          "the company's own bank account",

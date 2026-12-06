@@ -155,6 +155,10 @@ type Material struct {
 	SerialManaged bool
 	Plants        []Plant
 	Units         []Unit
+	// Decimals are the decimals a quantity may have in each of its units
+	// that is the tenant's own with fewer than six (As built V336), by
+	// code; any other unit has six (money.QuantityDecimals).
+	Decimals map[string]int16
 	// PendingChangeID and PendingChangeNumber are its pending change, nil
 	// when none is pending (ADR-0082 §9).
 	PendingChangeID     *uuid.UUID
@@ -189,16 +193,19 @@ const materialSelect = `SELECT m.id, m.number, m.legal_entity_id, m.description,
 		coalesce((SELECT json_agg(json_build_object('unit', u.uom_code, 'name', r.name, 'numerator', u.numerator, 'denominator', u.denominator,
 				'measures', coalesce((SELECT ` + measureColumns + ` FROM materials.unit_measure x WHERE x.tenant_id = u.tenant_id AND x.material_id = u.material_id
 					AND x.uom_code = u.uom_code AND x.removed_at IS NULL), '{}')) ORDER BY u.uom_code)
-			FROM materials.unit_conversion u JOIN ref.unit_of_measure r ON r.code = u.uom_code
+			FROM materials.unit_conversion u JOIN ref.unit_of_measure_all r ON r.code = u.uom_code
 			WHERE u.tenant_id = m.tenant_id AND u.material_id = m.id AND u.removed_at IS NULL), '[]'),
+		coalesce((SELECT json_object_agg(r.code, r.decimals) FROM ref.unit_of_measure_all r WHERE r.decimals < 6
+			AND (r.code = m.base_uom_code OR r.code IN (SELECT u.uom_code FROM materials.unit_conversion u WHERE u.tenant_id = m.tenant_id
+				AND u.material_id = m.id AND u.removed_at IS NULL))), '{}'),
 		(SELECT c.id FROM materials.material_change c WHERE c.tenant_id = m.tenant_id AND c.material_id = m.id AND c.status = 'pending') AS pending_change_id,
 		(SELECT c.number FROM materials.material_change c WHERE c.tenant_id = m.tenant_id AND c.material_id = m.id AND c.status = 'pending') AS pending_change_number
-	FROM materials.material m JOIN ref.unit_of_measure b ON b.code = m.base_uom_code`
+	FROM materials.material m JOIN ref.unit_of_measure_all b ON b.code = m.base_uom_code`
 
 func scanMaterial(row pgx.Row) (Material, error) {
 	var m Material
 	err := row.Scan(&m.ID, &m.Number, &m.LegalEntityID, &m.Description, &m.DescriptionLanguage, &m.Descriptions, &m.BaseUnit, &m.BaseUnitName, &m.BaseMeasures, &m.Type, &m.Group, &m.Status, &m.BatchManaged, &m.SerialManaged, &m.Version,
-		&m.CreatedAt, &m.CreatedBy, &m.UpdatedAt, &m.UpdatedBy, &m.Plants, &m.Units, &m.PendingChangeID, &m.PendingChangeNumber)
+		&m.CreatedAt, &m.CreatedBy, &m.UpdatedAt, &m.UpdatedBy, &m.Plants, &m.Units, &m.Decimals, &m.PendingChangeID, &m.PendingChangeNumber)
 	return m, errs.Wrapf(err, "scan material")
 }
 
@@ -296,4 +303,14 @@ func (e *Endpoints) lookup(ctx context.Context, companies, units []uuid.UUID) (m
 		return nil, nil, fmt.Errorf("materials: %d plants and storage locations: %w", len(units), err)
 	}
 	return les, out, nil
+}
+
+// unitCodes are the units the material has: its base unit and its
+// alternative units.
+func (m Material) unitCodes() []string {
+	out := []string{m.BaseUnit}
+	for _, u := range m.Units {
+		out = append(out, u.Code)
+	}
+	return out
 }
