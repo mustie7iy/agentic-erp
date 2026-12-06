@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/countrypack"
+	"github.com/mustie7iy/agentic-erp/packs"
 )
 
 // TestReverseChargeRefusedWithoutAUAEPack (A012): a UAE company that
@@ -39,5 +41,28 @@ func TestReverseChargeRefusedWithoutAUAEPack(t *testing.T) {
 				t.Errorf("refusal: got %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// TestReverseChargeOnlyOnTheCompanysOwnPack (A012, decided by default):
+// the adoption that counts is the company's own. Outside production
+// company 5000 on 2026.13, which carries DRS, keeps it; company 5100 of
+// the same tenant, on 2026.10, may not add it.
+func TestReverseChargeOnlyOnTheCompanysOwnPack(t *testing.T) {
+	lib, err := countrypack.LoadAll(packs.FS)
+	if err != nil {
+		t.Fatalf("LoadAll(packs.FS): %v", err)
+	}
+	drs := config.TaxCode{Code: "DRS", Direction: config.TaxOutput, Kind: config.TaxReverseCharge}
+	proposed := &config.Config{Companies: []config.Company{{Code: "5000", Country: "AE", TaxCodes: []config.TaxCode{drs}},
+		{Code: "5100", Country: "AE", TaxCodes: []config.TaxCode{drs}}},
+		Packs: []config.PackAdoption{{Company: "5000", Country: "AE", Version: "2026.13"}, {Company: "5100", Country: "AE", Version: "2026.10"}}}
+	r := (Dependencies{Packs: lib}).reverseChargeRefused(nil, proposed)
+	got := ""
+	if r != nil {
+		got = r.Company + " " + r.Code + ": " + r.Reason
+	}
+	if want := "5100 DRS: the version it adopted, AE 2026.10, carries none"; got != want {
+		t.Errorf("refusal: got %q, want %q", got, want)
 	}
 }

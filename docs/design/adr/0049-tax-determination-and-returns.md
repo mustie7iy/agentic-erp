@@ -2466,7 +2466,17 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
    such a tenant keeps posting with it; no data migration.
 3. **409 for the refusal**, as the pack sign-off refusal; the detail, not
    a field error, names the code (activation has no request field).
-4. **The UAE only**: every code of Canada's packs is of kind `standard`
+4. **The adoption is the document's own record**: `packs[<company>]` is
+   what the rule reads, and a governed change may edit that entry without
+   merging the pack (its form and country are validated, not its
+   provenance; the configuration records no pack application apart from
+   the audit entry). Today this opens nothing: no signed UAE version
+   carries a reverse-charge code, and an unsigned one counts only outside
+   production. Once the adviser signs one, a tenant could declare it
+   adopted and add a code of the property without applying the pack;
+   closing that needs the pack application recorded with the request (a
+   column, so a migration) and is left to the product owner.
+5. **The UAE only**: every code of Canada's packs is of kind `standard`
    (no `reverse_charge` code; their returns map input reverse-charge items
    a tenant may add, never an output one), so the question does not arise
    there; another country's codes are unchanged.

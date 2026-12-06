@@ -80,6 +80,12 @@ func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.
 		return provisioning.Result{}, err
 	}
 	req.Document = doc
+	// Before the database: the first configuration is checked against them
+	// (a UAE company's reverse-charge code waits for a signed pack, A012).
+	packs, err := app.LoadCountryPacks(app.Config{UnreleasedPacks: cfg.PacksDir}) // config.Load refuses PacksDir in production
+	if err != nil {
+		return provisioning.Result{}, err
+	}
 	pool, err := database.Open(ctx, cfg.DatabaseURL, database.DefaultSettings)
 	if err != nil {
 		return provisioning.Result{}, err
@@ -88,10 +94,6 @@ func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.
 	keys, err := keyring(cfg, pool)
 	if err != nil {
 		return provisioning.Result{}, fmt.Errorf("provision: field keys: %w", err)
-	}
-	packs, err := app.LoadCountryPacks(app.Config{UnreleasedPacks: cfg.PacksDir}) // config.Load refuses PacksDir in production
-	if err != nil {
-		return provisioning.Result{}, err
 	}
 	production := cfg.Environment == platformconfig.Production
 	deps := app.Configuration(app.Config{FieldKeys: keys, CountryPacks: packs, RefuseUnsignedPacks: production})
