@@ -288,8 +288,17 @@ jobs:
         # ran (scripts/ci-local.sh) and main's manual run runs. The package
         # limit is 20 minutes, not go test's default 10: internal/integration
         # alone took 537 s after batch 83 and over 600 s after batch 84's SAP
-        # stock tests (PR #135); splitting it is backlogged.
-        run: go test -short -count=1 -timeout 20m ./...
+        # stock tests (PR #135). It took 934 s on PR #182 and hit the 20
+        # minutes on a slow runner on PR #184 (1206 s, run 47691434030, no
+        # test failed), and it grows with every SAP take-over slice. So the
+        # suite runs by scripts/ci-shards.sh's short plan (shortsplit): a
+        # package whose short run (scripts/ci-short-weights.txt) exceeds
+        # half the limit runs in parts by test function, each a go test of
+        # its own with the same -short -count=1 -timeout 20m, one after
+        # another beside the other packages' one go test as before; no limit
+        # raised, no test left out, and a test in no part or in two fails
+        # `ci-shards.sh check` (the shards job) or the run itself.
+        run: ./scripts/ci-shards.sh run short
 
   test:
     needs: changes

@@ -6,23 +6,25 @@
 # a shard without anyone naming it, and `check` fails when a package or a
 # test of a split package would land in none or in two.
 #
-#   ci-shards.sh plan race|coverage      one line per piece: shard, package
+#   ci-shards.sh plan race|coverage|short
+#                                        one line per piece: shard, package
 #                                        directory, piece, cost; the piece
 #                                        is - (the whole package), I/K (part
 #                                        I of K), TestName (a test run alone,
 #                                        three times), TestName#R (run R of
 #                                        3 of a test run alone) or
 #                                        TestName#once (a test of ONCE, run
-#                                        once)
+#                                        once); short has one shard
 #   ci-shards.sh matrix                  race=[1,…] and coverage=[1,…] for
 #                                        GITHUB_OUTPUT (the jobs' matrices)
 #   ci-shards.sh check                   every package in exactly one shard
 #                                        (each part of a split one), every
 #                                        test function of a split package in
 #                                        exactly one piece, each test of
-#                                        ONCE run once and no other, and
-#                                        ci.yml's coverage jobs equal to
-#                                        the plan
+#                                        ONCE run once and no other, no
+#                                        piece of the short plan over
+#                                        SHORT_SPLIT, and ci.yml's coverage
+#                                        jobs equal to the plan
 #   ci-shards.sh tests DIR PART PARTS    the test functions of one part
 #                                        (those not run alone)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
@@ -30,6 +32,9 @@
 #                                        FLAG... -list); run race does it
 #   ci-shards.sh run race|coverage N     runs shard N (coverage: writes
 #                                        COVERAGE_DIR/shard-N.profile)
+#   ci-shards.sh run short               the suite in short mode without
+#                                        the race detector (ci.yml's short
+#                                        job), a heavy package in parts
 #   ci-shards.sh gate                    the coverage gate on the profile of
 #                                        every shard of the plan, each of
 #                                        which must be in COVERAGE_DIR
@@ -105,6 +110,20 @@
 # workflow can fall short of it: a shard whose profile is not there fails
 # the gate.
 #
+# The short plan (2026-12-06, shortsplit). ci.yml's short job runs the
+# suite once in short mode without the race detector, under go test's
+# -timeout 20m for each package. scripts/ci-short-weights.txt holds the
+# seconds one such run of a package took there, in the same form as the
+# race weights; a package whose run exceeds SHORT_SPLIT, half the limit,
+# is split into parts by test function exactly as the race plan splits
+# (sorted, dealt round robin, a test with a line of its own run apart),
+# each part planned at its package's seconds over the parts, at most
+# SHORT_SPLIT; `check` fails on a piece planned over it. Every other
+# package runs in one go test as before, and the parts, one go test each,
+# run one after another beside it (run_short). internal/integration took
+# 934 s on PR #182 and 1206 s, over the limit with no test failed, on a
+# slow runner on PR #184 (run 47691434030).
+#
 # CI_SHARDS_PACKAGES names a file of package directories to plan instead of
 # `go list`'s, and CI_SHARDS_ROOT the tree they are in: the script's tests
 # (scripts/test-ci-shards.sh) set both.
@@ -112,17 +131,27 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="${CI_SHARDS_ROOT:-$(dirname "$here")}"
 weights="${CI_SHARDS_WEIGHTS:-$here/ci-shard-weights.txt}"
+short_weights="${CI_SHARDS_SHORT_WEIGHTS:-$here/ci-short-weights.txt}"
 workflow="${CI_SHARDS_WORKFLOW:-$root/.github/workflows/ci.yml}"
 DEFAULT="${CI_SHARDS_DEFAULT:-10}"
 SPLIT="${CI_SHARDS_SPLIT:-1500}"
 CAP="${CI_SHARDS_CAP:-2300}"
 COVERAGE_SHARDS="${CI_SHARDS_COVERAGE:-4}"
+SHORT_SPLIT="${CI_SHARDS_SHORT_SPLIT:-600}" # half of the short job's -timeout 20m
 # The script's tests set CI_SHARDS_ONCE, empty included, for their trees.
 ONCE="${CI_SHARDS_ONCE-cmd/erp TestWalkthrough}"
 export LC_ALL=C # one sort order on every machine: the plan must not differ between jobs
 # once_set is the awk that reads ONCE (passed as -v once) into single[], for
 # plan and check_plan alike.
 once_set='BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]] = 1 }'
+# active is the weights file whose three-field lines alone() reads: the
+# race weights, or the short ones while the short plan is checked or run.
+active="$weights"
+
+# weights_of MODE prints the weights file of a plan.
+weights_of() {
+  if [ "$1" = short ]; then echo "$short_weights"; else echo "$weights"; fi
+}
 
 # packages prints the directory of every package, relative to the root.
 packages() {
@@ -140,9 +169,15 @@ packages() {
 # plan MODE prints "shard dir piece cost", sorted by shard.
 plan() {
   local mode="$1" pkgs
-  case "$mode" in race | coverage) ;; *) echo "ci-shards: plan race|coverage" >&2; return 2 ;; esac
+  local runs=3 dear=1.5 lim="$SPLIT" once="$ONCE"
+  case "$mode" in
+  race | coverage) ;;
+  # One run, in a job of its own: a part costs its share, no more.
+  short) runs=1 dear=1 lim="$SHORT_SPLIT" once="" ;;
+  *) echo "ci-shards: plan race|coverage|short" >&2; return 2 ;;
+  esac
   pkgs="$(packages)" || return 1
-  awk -v mode="$mode" -v def="$DEFAULT" -v lim="$SPLIT" -v once="$ONCE" '
+  awk -v mode="$mode" -v def="$DEFAULT" -v lim="$lim" -v once="$once" -v r="$runs" -v f="$dear" '
     function count(cost) { return cost > lim ? int(cost / lim) + (int(cost / lim) * lim < cost) : 1 }
     '"$once_set"'
     FNR == NR {
@@ -155,28 +190,29 @@ plan() {
       s = ($1 in w) ? w[$1] : def
       if (mode == "coverage") { printf "%.0f %s -\n", s, $1; next }
       if (!($1 in alone)) {
-        k = count(3 * s)
-        if (k == 1) printf "%.0f %s -\n", 3 * s, $1
-        else for (i = 1; i <= k; i++) printf "%.0f %s %d/%d\n", 3 * s / k * 1.5, $1, i, k
+        k = count(r * s)
+        if (k == 1) printf "%.0f %s -\n", r * s, $1
+        else for (i = 1; i <= k; i++) printf "%.0f %s %d/%d\n", r * s / k * f, $1, i, k
         next
       }
       s -= tsum[$1]
       if (s < def) s = def
-      k = count(3 * s)
-      for (i = 1; i <= k; i++) printf "%.0f %s %d/%d\n", 3 * s / k * 1.5, $1, i, k
+      k = count(r * s)
+      for (i = 1; i <= k; i++) printf "%.0f %s %d/%d\n", r * s / k * f, $1, i, k
       n = split(substr(alone[$1], 2), names, " ")
       for (j = 1; j <= n; j++) {
-        c = 3 * t[$1 " " names[j]]
-        if (($1 " " names[j]) in single) printf "%.0f %s %s#once\n", c / 3 * 1.5, $1, names[j]
-        else if (c > lim) for (i = 1; i <= 3; i++) printf "%.0f %s %s#%d\n", c / 3 * 1.5, $1, names[j], i
-        else printf "%.0f %s %s\n", c * 1.5, $1, names[j]
+        c = r * t[$1 " " names[j]]
+        if (($1 " " names[j]) in single) printf "%.0f %s %s#once\n", c / r * f, $1, names[j]
+        else if (r == 3 && c > lim) for (i = 1; i <= 3; i++) printf "%.0f %s %s#%d\n", c / 3 * f, $1, names[j], i
+        else printf "%.0f %s %s\n", c * f, $1, names[j]
       }
-    }' "$weights" - <<<"$pkgs" | sort -k1,1nr -k2,2 -k3,3 |
+    }' "$(weights_of "$mode")" - <<<"$pkgs" | sort -k1,1nr -k2,2 -k3,3 |
     awk -v mode="$mode" -v cap="$CAP" -v fixed="$COVERAGE_SHARDS" '
       { cost[NR] = $1; line[NR] = $2 " " $3 " " $1; total += $1 }
       END {
         k = fixed
         if (mode == "race") { k = int(total / cap); if (k * cap < total) k++ }
+        if (mode == "short") k = 1
         if (k < 1) k = 1
         for (n = 1; n <= NR; n++) {
           best = 1
@@ -198,7 +234,7 @@ functions() {
 
 # alone DIR prints the test functions of a package the weights run alone.
 alone() {
-  awk -v dir="$1" '$0 !~ /^#/ && NF == 3 && $2 == dir {print $3}' "$weights" | sort -u
+  awk -v dir="$1" '$0 !~ /^#/ && NF == 3 && $2 == dir {print $3}' "$active" | sort -u
 }
 
 # tests DIR PART PARTS prints the test functions of one part of a package:
@@ -220,10 +256,20 @@ pattern() {
 # check_plan MODE fails unless every package is in exactly one shard, once
 # per piece, and every test function of a package in pieces in exactly one
 # of them, a test the weights run alone included; and, in the race plan,
-# each test of ONCE in one piece run once and no other test run once.
+# each test of ONCE in one piece run once and no other test run once; in
+# the short plan, no piece over SHORT_SPLIT.
 check_plan() {
-  local mode="$1" planned pkgs rc=0 dir parts name
+  local mode="$1" planned pkgs rc=0 dir parts name over
+  active="$(weights_of "$mode")"
   planned="$(plan "$mode")" || return 1
+  if [ "$mode" = short ]; then
+    over="$(awk -v lim="$SHORT_SPLIT" '$4 > lim {print $2, $3, $4}' <<<"$planned")"
+    if [ -n "$over" ]; then
+      echo "ci-shards: short pieces planned over $SHORT_SPLIT s, half of go test's limit:" >&2
+      echo "$over" >&2
+      rc=1
+    fi
+  fi
   pkgs="$(packages)" || return 1
   if ! diff <(awk '{print $2}' <<<"$planned" | sort -u) <(echo "$pkgs") >/dev/null; then
     echo "ci-shards: the $mode plan does not hold exactly the packages go list names:" >&2
@@ -353,6 +399,55 @@ run_race() {
   return "$rc"
 }
 
+# run_short runs the short plan: the whole packages in one go test as the
+# short job always ran the suite (default -p), and beside it, in the
+# background, each other piece in a go test of its own, one after
+# another. Beside, not after: the package split took 934 s of the step's
+# 39 minutes on PR #182 while the other packages ran, so after them it
+# would add some 15 minutes to a job of 51 (limit 90) and leave the
+# runners' minutes otherwise the same. Every piece runs even after one
+# fails, so one run shows every failure, and a failed piece is named.
+run_short() {
+  local planned whole=() rc=0 dir lane
+  active="$short_weights"
+  planned="$(plan short)" || return 1
+  echo "short mode: $(awk '$3 == "-"' <<<"$planned" | wc -l | tr -d ' ') packages in one go test; in pieces, beside it:"
+  awk '$3 != "-" { p = $3; if (p ~ /\//) p = "part " p; printf "  %s %s (%s s)\n", $2, p, $4 }' <<<"$planned"
+  cd "$root"
+  while read -r dir; do whole+=("./$dir"); done < <(awk '$3 == "-" {print $2}' <<<"$planned")
+  short_pieces "$planned" &
+  lane=$!
+  # The -timeout 20m here and in short_pieces is each package's (or
+  # piece's) limit, as before the split: SHORT_SPLIT keeps a piece's
+  # planned time at half of it.
+  if [ "${#whole[@]}" -gt 0 ] && ! go test -short -count=1 -timeout 20m "${whole[@]}"; then
+    echo "ci-shards: short: the go test of the whole packages failed (go test names them above)" >&2
+    rc=1
+  fi
+  wait "$lane" || rc=1
+  return "$rc"
+}
+
+# short_pieces PLANNED runs the short plan's pieces, one go test each, the
+# first part of a package after asking its test binary for its tests.
+short_pieces() {
+  local rc=0 dir piece expr
+  while read -r dir piece; do
+    case "$piece" in
+    */*)
+      if [ "${piece%/*}" = 1 ]; then verify_tests "$dir" "${piece#*/}" -short || rc=1; fi
+      expr="$(pattern "$dir" "${piece%/*}" "${piece#*/}")" || { rc=1; continue; }
+      ;;
+    *) expr="^$piece\$" ;;
+    esac
+    if ! go test -short -count=1 -timeout 20m -run "$expr" "./$dir"; then
+      echo "ci-shards: short: $dir $piece failed" >&2
+      rc=1
+    fi
+  done < <(awk '$3 != "-" {print $2, $3}' <<<"$1")
+  return "$rc"
+}
+
 # profile N is where shard N's coverage profile is kept.
 profile() {
   echo "${COVERAGE_DIR:?COVERAGE_DIR: the directory of the coverage profiles}/shard-$1.profile"
@@ -395,8 +490,9 @@ check)
   rc=0
   check_plan race || rc=1
   check_plan coverage || rc=1
+  check_plan short || rc=1
   check_workflow || rc=1
-  [ "$rc" = 0 ] && echo "ci-shards: $(packages | wc -l | tr -d ' ') packages, each in one race shard of $(plan race | awk 'END {print $1}') and one coverage shard of $COVERAGE_SHARDS"
+  [ "$rc" = 0 ] && echo "ci-shards: $(packages | wc -l | tr -d ' ') packages, each in one race shard of $(plan race | awk 'END {print $1}') and one coverage shard of $COVERAGE_SHARDS; $(plan short | awk '$3 ~ /^1\// {n++} END {print n + 0}') in parts in the short job"
   exit "$rc"
   ;;
 tests) tests "${2:?DIR}" "${3:?PART}" "${4:?PARTS}" ;;
@@ -409,11 +505,12 @@ run)
   case "${2:-}" in
   race) run_race "${3:?shard number}" ;;
   coverage) run_coverage "${3:?shard number}" ;;
-  *) echo "ci-shards: run race|coverage N" >&2; exit 2 ;;
+  short) run_short ;;
+  *) echo "ci-shards: run race|coverage N | run short" >&2; exit 2 ;;
   esac
   ;;
 *)
-  echo "usage: ci-shards.sh plan race|coverage | matrix | check | tests DIR PART PARTS | verify DIR PARTS [FLAG...] | run race|coverage N | gate" >&2
+  echo "usage: ci-shards.sh plan race|coverage|short | matrix | check | tests DIR PART PARTS | verify DIR PARTS [FLAG...] | run race|coverage N | run short | gate" >&2
   exit 2
   ;;
 esac

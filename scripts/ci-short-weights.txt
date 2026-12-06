@@ -1,0 +1,23 @@
+# Seconds one run of a package in short mode without the race detector
+# took in ci.yml's short job (`go test -short -count=1 -timeout 20m`, the
+# packages four at a time), for the packages over a quarter of that 20-
+# minute limit; scripts/ci-shards.sh's short plan counts any other as 10 s.
+# The figure is the package's `ok … <seconds>` line in the job's log,
+# rounded up. A package over SHORT_SPLIT (600 s, half the limit) is run in
+# parts by test function (ci-shards.sh's header), so the figures need
+# refreshing when a package nears 600 or a part nears it: take the time
+# from the log (a split package's parts added up) and change its line. A
+# line of three fields gives one run of a test function on its own, which
+# the plan then runs apart from its package's other tests.
+#
+# From PR #182's short job (run 47669245984, job 146144556494, 2026-12-06),
+# on a runner of usual speed; PR #184's ran 1.29 times slower and stopped
+# internal/integration at the limit (1206 s, run 47691434030). The other
+# lines are not split; they show how near the limit each is.
+935 internal/integration
+555 internal/ledger
+463 internal/inventory
+396 internal/payments
+348 internal/assets
+319 internal/controlling
+307 cmd/erp
