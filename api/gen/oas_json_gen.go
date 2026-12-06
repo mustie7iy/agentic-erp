@@ -241048,6 +241048,39 @@ func (s *OptRfqComparisonLastPurchase) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes RfqComparisonRate as json.
+func (o OptRfqComparisonRate) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes RfqComparisonRate from json.
+func (o *OptRfqComparisonRate) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptRfqComparisonRate to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptRfqComparisonRate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptRfqComparisonRate) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes SalesConditionScale as json.
 func (o OptSalesConditionScale) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -309896,6 +309929,14 @@ func (s *RfqComparison) encodeFields(e *jx.Encoder) {
 		e.Str(s.Currency)
 	}
 	{
+		e.FieldStart("comparison_currency")
+		e.Str(s.ComparisonCurrency)
+	}
+	{
+		e.FieldStart("rate_type")
+		e.Str(s.RateType)
+	}
+	{
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
@@ -309945,23 +309986,25 @@ func (s *RfqComparison) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRfqComparison = [16]string{
+var jsonFieldsNameOfRfqComparison = [18]string{
 	0:  "rfq_id",
 	1:  "rfq_document_number",
 	2:  "legal_entity_id",
 	3:  "company_code",
 	4:  "company_name",
 	5:  "currency",
-	6:  "status",
-	7:  "due_date",
-	8:  "as_of",
-	9:  "invited_count",
-	10: "answered_count",
-	11: "ranked_count",
-	12: "last_purchase_shown",
-	13: "contract_price_shown",
-	14: "items",
-	15: "suppliers",
+	6:  "comparison_currency",
+	7:  "rate_type",
+	8:  "status",
+	9:  "due_date",
+	10: "as_of",
+	11: "invited_count",
+	12: "answered_count",
+	13: "ranked_count",
+	14: "last_purchase_shown",
+	15: "contract_price_shown",
+	16: "items",
+	17: "suppliers",
 }
 
 // Decode decodes RfqComparison from json.
@@ -309969,7 +310012,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode RfqComparison to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -310045,8 +310088,32 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"currency\"")
 			}
-		case "status":
+		case "comparison_currency":
 			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.ComparisonCurrency = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"comparison_currency\"")
+			}
+		case "rate_type":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.RateType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rate_type\"")
+			}
+		case "status":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -310058,7 +310125,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "due_date":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.DueDate = v
@@ -310070,7 +310137,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"due_date\"")
 			}
 		case "as_of":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.AsOf = v
@@ -310082,7 +310149,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"as_of\"")
 			}
 		case "invited_count":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := d.Int32()
 				s.InvitedCount = int32(v)
@@ -310094,7 +310161,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"invited_count\"")
 			}
 		case "answered_count":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int32()
 				s.AnsweredCount = int32(v)
@@ -310106,7 +310173,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"answered_count\"")
 			}
 		case "ranked_count":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
 				v, err := d.Int32()
 				s.RankedCount = int32(v)
@@ -310118,7 +310185,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ranked_count\"")
 			}
 		case "last_purchase_shown":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := d.Bool()
 				s.LastPurchaseShown = bool(v)
@@ -310130,7 +310197,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"last_purchase_shown\"")
 			}
 		case "contract_price_shown":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := d.Bool()
 				s.ContractPriceShown = bool(v)
@@ -310142,7 +310209,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"contract_price_shown\"")
 			}
 		case "items":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				s.Items = make([]RfqComparisonItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -310160,7 +310227,7 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		case "suppliers":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				s.Suppliers = make([]RfqComparisonSupplier, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -310186,9 +310253,10 @@ func (s *RfqComparison) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11111111,
 		0b11111111,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -310969,6 +311037,12 @@ func (s *RfqComparisonPrice) encodeFields(e *jx.Encoder) {
 		s.Amount.Encode(e)
 	}
 	{
+		if s.ConvertedAmount.Set {
+			e.FieldStart("converted_amount")
+			s.ConvertedAmount.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("lowest")
 		e.Bool(s.Lowest)
 	}
@@ -310986,14 +311060,15 @@ func (s *RfqComparisonPrice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRfqComparisonPrice = [7]string{
+var jsonFieldsNameOfRfqComparisonPrice = [8]string{
 	0: "rfq_item_no",
 	1: "unit_price",
 	2: "price_unit",
 	3: "amount",
-	4: "lowest",
-	5: "last_purchase_difference_percent",
-	6: "contract_difference_percent",
+	4: "converted_amount",
+	5: "lowest",
+	6: "last_purchase_difference_percent",
+	7: "contract_difference_percent",
 }
 
 // Decode decodes RfqComparisonPrice from json.
@@ -311049,8 +311124,18 @@ func (s *RfqComparisonPrice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"amount\"")
 			}
+		case "converted_amount":
+			if err := func() error {
+				s.ConvertedAmount.Reset()
+				if err := s.ConvertedAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"converted_amount\"")
+			}
 		case "lowest":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
 				v, err := d.Bool()
 				s.Lowest = bool(v)
@@ -311091,7 +311176,7 @@ func (s *RfqComparisonPrice) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00011111,
+		0b00101111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -311133,6 +311218,168 @@ func (s *RfqComparisonPrice) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *RfqComparisonPrice) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *RfqComparisonRate) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *RfqComparisonRate) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("from_currency")
+		e.Str(s.FromCurrency)
+	}
+	{
+		e.FieldStart("to_currency")
+		e.Str(s.ToCurrency)
+	}
+	{
+		e.FieldStart("rate_type")
+		e.Str(s.RateType)
+	}
+	{
+		e.FieldStart("rate")
+		s.Rate.Encode(e)
+	}
+	{
+		e.FieldStart("valid_from")
+		json.EncodeDate(e, s.ValidFrom)
+	}
+}
+
+var jsonFieldsNameOfRfqComparisonRate = [5]string{
+	0: "from_currency",
+	1: "to_currency",
+	2: "rate_type",
+	3: "rate",
+	4: "valid_from",
+}
+
+// Decode decodes RfqComparisonRate from json.
+func (s *RfqComparisonRate) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode RfqComparisonRate to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "from_currency":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.FromCurrency = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"from_currency\"")
+			}
+		case "to_currency":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.ToCurrency = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"to_currency\"")
+			}
+		case "rate_type":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.RateType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rate_type\"")
+			}
+		case "rate":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Rate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"rate\"")
+			}
+		case "valid_from":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.ValidFrom = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"valid_from\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode RfqComparisonRate")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00011111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfRfqComparisonRate) {
+					name = jsonFieldsNameOfRfqComparisonRate[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *RfqComparisonRate) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *RfqComparisonRate) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -311209,9 +311456,31 @@ func (s *RfqComparisonSupplier) encodeFields(e *jx.Encoder) {
 		e.ArrEnd()
 	}
 	{
+		e.FieldStart("exchange_rate_missing")
+		e.Bool(s.ExchangeRateMissing)
+	}
+	{
+		if s.Currency.Set {
+			e.FieldStart("currency")
+			s.Currency.Encode(e)
+		}
+	}
+	{
 		if s.Total.Set {
 			e.FieldStart("total")
 			s.Total.Encode(e)
+		}
+	}
+	{
+		if s.ConvertedTotal.Set {
+			e.FieldStart("converted_total")
+			s.ConvertedTotal.Encode(e)
+		}
+	}
+	{
+		if s.ExchangeRate.Set {
+			e.FieldStart("exchange_rate")
+			s.ExchangeRate.Encode(e)
 		}
 	}
 	{
@@ -311224,7 +311493,7 @@ func (s *RfqComparisonSupplier) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfRfqComparisonSupplier = [14]string{
+var jsonFieldsNameOfRfqComparisonSupplier = [18]string{
 	0:  "supplier_id",
 	1:  "supplier_number",
 	2:  "supplier_name",
@@ -311237,8 +311506,12 @@ var jsonFieldsNameOfRfqComparisonSupplier = [14]string{
 	9:  "complete",
 	10: "expired",
 	11: "unquoted_item_nos",
-	12: "total",
-	13: "prices",
+	12: "exchange_rate_missing",
+	13: "currency",
+	14: "total",
+	15: "converted_total",
+	16: "exchange_rate",
+	17: "prices",
 }
 
 // Decode decodes RfqComparisonSupplier from json.
@@ -311246,7 +311519,7 @@ func (s *RfqComparisonSupplier) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode RfqComparisonSupplier to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -311392,6 +311665,28 @@ func (s *RfqComparisonSupplier) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"unquoted_item_nos\"")
 			}
+		case "exchange_rate_missing":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Bool()
+				s.ExchangeRateMissing = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"exchange_rate_missing\"")
+			}
+		case "currency":
+			if err := func() error {
+				s.Currency.Reset()
+				if err := s.Currency.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"currency\"")
+			}
 		case "total":
 			if err := func() error {
 				s.Total.Reset()
@@ -311402,8 +311697,28 @@ func (s *RfqComparisonSupplier) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"total\"")
 			}
+		case "converted_total":
+			if err := func() error {
+				s.ConvertedTotal.Reset()
+				if err := s.ConvertedTotal.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"converted_total\"")
+			}
+		case "exchange_rate":
+			if err := func() error {
+				s.ExchangeRate.Reset()
+				if err := s.ExchangeRate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"exchange_rate\"")
+			}
 		case "prices":
-			requiredBitSet[1] |= 1 << 5
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				s.Prices = make([]RfqComparisonPrice, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -311429,9 +311744,10 @@ func (s *RfqComparisonSupplier) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b00001111,
-		0b00101110,
+		0b00011110,
+		0b00000010,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -339687,6 +340003,10 @@ func (s *SupplierQuotation) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.ValidUntil)
 	}
 	{
+		e.FieldStart("currency")
+		e.Str(s.Currency)
+	}
+	{
 		e.FieldStart("status")
 		e.Str(s.Status)
 	}
@@ -339716,7 +340036,7 @@ func (s *SupplierQuotation) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSupplierQuotation = [18]string{
+var jsonFieldsNameOfSupplierQuotation = [19]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -339730,11 +340050,12 @@ var jsonFieldsNameOfSupplierQuotation = [18]string{
 	10: "supplier_name",
 	11: "supplier_reference",
 	12: "valid_until",
-	13: "status",
-	14: "complete",
-	15: "unquoted_item_nos",
-	16: "total",
-	17: "items",
+	13: "currency",
+	14: "status",
+	15: "complete",
+	16: "unquoted_item_nos",
+	17: "total",
+	18: "items",
 }
 
 // Decode decodes SupplierQuotation from json.
@@ -339900,8 +340221,20 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valid_until\"")
 			}
-		case "status":
+		case "currency":
 			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.Currency = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"currency\"")
+			}
+		case "status":
+			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
 				v, err := d.Str()
 				s.Status = string(v)
@@ -339913,7 +340246,7 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		case "complete":
-			requiredBitSet[1] |= 1 << 6
+			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
 				v, err := d.Bool()
 				s.Complete = bool(v)
@@ -339925,7 +340258,7 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"complete\"")
 			}
 		case "unquoted_item_nos":
-			requiredBitSet[1] |= 1 << 7
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				s.UnquotedItemNos = make([]int32, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -339945,7 +340278,7 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"unquoted_item_nos\"")
 			}
 		case "total":
-			requiredBitSet[2] |= 1 << 0
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.Total.Decode(d); err != nil {
 					return err
@@ -339955,7 +340288,7 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"total\"")
 			}
 		case "items":
-			requiredBitSet[2] |= 1 << 1
+			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
 				s.Items = make([]SupplierQuotationItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -339984,7 +340317,7 @@ func (s *SupplierQuotation) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11011111,
 		0b11111111,
-		0b00000011,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -340052,6 +340385,12 @@ func (s *SupplierQuotationCreate) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.ValidUntil)
 	}
 	{
+		if s.Currency.Set {
+			e.FieldStart("currency")
+			s.Currency.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("items")
 		e.ArrStart()
 		for _, elem := range s.Items {
@@ -340061,11 +340400,12 @@ func (s *SupplierQuotationCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSupplierQuotationCreate = [4]string{
+var jsonFieldsNameOfSupplierQuotationCreate = [5]string{
 	0: "supplier_id",
 	1: "supplier_reference",
 	2: "valid_until",
-	3: "items",
+	3: "currency",
+	4: "items",
 }
 
 // Decode decodes SupplierQuotationCreate from json.
@@ -340113,8 +340453,18 @@ func (s *SupplierQuotationCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valid_until\"")
 			}
+		case "currency":
+			if err := func() error {
+				s.Currency.Reset()
+				if err := s.Currency.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"currency\"")
+			}
 		case "items":
-			requiredBitSet[0] |= 1 << 3
+			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
 				s.Items = make([]SupplierQuotationItemInput, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -340141,7 +340491,7 @@ func (s *SupplierQuotationCreate) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00001111,
+		0b00010111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

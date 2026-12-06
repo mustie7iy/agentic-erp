@@ -100,6 +100,7 @@ type Endpoints struct {
 	LegalEntities LegalEntities
 	Suppliers     Suppliers
 	Partners      SupplierNames // the suppliers an RFQ invites, by number and name (ADR-0069)
+	Rates         Rates         // an RFQ's quotations in another currency, converted into the company's (T82k)
 	AccountNames  AccountNames  // the accounts an RFQ's items are bought on, by number and name
 	Accounts      Accounts
 	Numbers       Numbers

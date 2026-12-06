@@ -367,11 +367,13 @@ type Invoker interface {
 	// same request with its `Idempotency-Key` again answers the same RFQ and contract. The quotation must
 	// be one of this RFQ (422 `procurement.quotation_not_of_rfq`) that the comparison ranks: it prices
 	// every RFQ item (422 `procurement.quotation_incomplete`) and is valid on the legal entity's date
-	// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone);
-	// it need not be the lowest. Its supplier must still be one an order could be placed with (422
+	// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone)
+	// and, in another currency than the company's, has an `average` rate into it valid that day (422
+	// `procurement.quotation_no_exchange_rate`, naming the pair and the day; T82k); it need not be the
+	// lowest. Its supplier must still be one an order could be placed with (422
 	// `procurement.supplier_not_usable`). Each of these refusals names `quotation_id`. The award creates a
 	// draft contract with the quotation's supplier, as `POST /v1/contracts` would with its checks, number
-	// and audit record: in the RFQ's currency, valid from `valid_from` to `valid_to` (422
+	// and audit record: in the quotation's currency, valid from `valid_from` to `valid_to` (422
 	// `procurement.invalid_validity`), its items the RFQ's items at the quoted prices and its target value
 	// the quotation's total; what the contract's own checks refuse is refused as there, naming the
 	// contract's field: an item's account the legal entity can no longer post to (422
@@ -382,19 +384,20 @@ type Invoker interface {
 	// other quotations `not_awarded`, all in one transaction. The contract is a draft: it is released with
 	// `contracts/{id}:release` as any other. With `award_to` `purchase_order` (T82f) the award creates a
 	// draft purchase order instead, as `POST /v1/purchase-orders` would with its checks, number and audit
-	// record: with the quotation's supplier and its payment terms, in the RFQ's currency, dated the legal
-	// entity's date today, its items the RFQ's at the quoted prices and price units with their delivery
-	// dates and, for an RFQ from a requisition, naming the requisition, whose items' account assignments
-	// they take and which becomes `ordered`; the RFQ names the order (`purchase_order_id`,
-	// `purchase_order_document_number`) and is released with `purchase-orders/{id}:release` as any other.
-	// `valid_from` and `valid_to` are required for a contract and not sent for an order (422
-	// `request.validation_failed`). An RFQ from a requisition is awarded to a purchase order only (422
-	// `procurement.rfq_from_requisition`, naming `award_to`). An award to a purchase order also needs
-	// `procurement.order.create`, as `POST /v1/purchase-orders` does (403 `identity.permission_missing`).
-	// A quotation not ranked first needs a `reason` (422 `procurement.award_reason_required`, naming
-	// `reason`); a reason given is kept as `award_reason`. No approval is asked for. Human-only: an award
-	// commits the company to a supplier. Audited, and published as RfqAwarded for a contract or
-	// RfqAwardedToOrder for a purchase order, each naming the supplier by id and number, and RfqChanged.
+	// record: with the quotation's supplier and its payment terms, in the quotation's currency, as any
+	// purchase order in a foreign currency, dated the legal entity's date today, its items the RFQ's at
+	// the quoted prices and price units with their delivery dates and, for an RFQ from a requisition,
+	// naming the requisition, whose items' account assignments they take and which becomes `ordered`; the
+	// RFQ names the order (`purchase_order_id`, `purchase_order_document_number`) and is released with
+	// `purchase-orders/{id}:release` as any other. `valid_from` and `valid_to` are required for a contract
+	// and not sent for an order (422 `request.validation_failed`). An RFQ from a requisition is awarded to
+	// a purchase order only (422 `procurement.rfq_from_requisition`, naming `award_to`). An award to a
+	// purchase order also needs `procurement.order.create`, as `POST /v1/purchase-orders` does (403
+	// `identity.permission_missing`). A quotation not ranked first needs a `reason` (422
+	// `procurement.award_reason_required`, naming `reason`); a reason given is kept as `award_reason`. No
+	// approval is asked for. Human-only: an award commits the company to a supplier. Audited, and
+	// published as RfqAwarded for a contract or RfqAwardedToOrder for a purchase order, each naming the
+	// supplier by id and number, and RfqChanged.
 	//
 	// POST /v1/rfqs/{id}:award
 	AwardRfq(ctx context.Context, request *RfqAward, params AwardRfqParams) (AwardRfqRes, error)
@@ -3749,16 +3752,21 @@ type Invoker interface {
 	// Records the quotation an invited supplier gave for a `published` RFQ (409
 	// `procurement.invalid_status` for a draft or an awarded, cancelled or closed one), read under the
 	// RFQ's row lock (ADR-0069 §7): the supplier's reference, the date the quotation is valid until, and
-	// a price per RFQ item, in the RFQ's currency (422 `procurement.currency_mismatch`), positive, per
-	// `price_unit` of the RFQ item's unit of measure. The supplier must be one the RFQ invites (422
-	// `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is refused (409
-	// `procurement.quotation_exists`), while the same request with its `Idempotency-Key` again answers
-	// what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
+	// a price per RFQ item, in the quotation's `currency` (422 `procurement.currency_mismatch` for a price
+	// in another), positive, per `price_unit` of the RFQ item's unit of measure. The supplier must be one
+	// the RFQ invites (422 `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is
+	// refused (409 `procurement.quotation_exists`), while the same request with its `Idempotency-Key`
+	// again answers what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
 	// `procurement.unknown_rfq_item`), once (422 `procurement.quotation_item_repeated`). A quotation may
 	// leave RFQ items out: it is then not `complete`, and `unquoted_item_nos` names them. Its `total` is
 	// the sum over its items of the RFQ item's quantity × unit price ÷ price unit, each rounded half
-	// away from zero to the currency's minor unit. Audited, and published as SupplierQuotationRecorded,
-	// which names the supplier by id and number.
+	// away from zero to the currency's minor unit. A quotation is in the RFQ's currency unless `currency`
+	// names another the supplier quoted in (T82k), any known ISO 4217 currency (422
+	// `procurement.unknown_currency`), its amounts in that currency's own minor units (none for JPY, three
+	// for KWD); nothing is converted when it is recorded. An RFQ created from a requisition takes
+	// quotations in its own currency only (422 `procurement.rfq_from_requisition`, naming `currency`): it
+	// is awarded to a purchase order of the requisition, which is in the requisition's currency. Audited,
+	// and published as SupplierQuotationRecorded, which names the supplier by id and number.
 	//
 	// POST /v1/rfqs/{id}/quotations
 	CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error)
@@ -6325,20 +6333,29 @@ type Invoker interface {
 	// rank and stand in the order the suppliers were invited. After the ranked rows come the quotations
 	// that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false,
 	// `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last
-	// come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
-	// in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
-	// is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-	// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
-	// stand two reference prices, read only: the last purchase price, the item of the material on the
-	// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
-	// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
-	// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
-	// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
-	// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
-	// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
-	// there is none, and for an RFQ item without a material. Each quoted price is set against them in
-	// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
-	// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
+	// come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the
+	// company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in
+	// its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`),
+	// each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in
+	// either direction, the rate the award's purchase order, dated that day, is converted at for its
+	// release approval and the rate its postings find; a quotation in the company's currency is at 1 and
+	// shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate,
+	// the day it is valid from). A quotation in a currency with no such rate is not converted and not
+	// ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts
+	// are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted
+	// amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and
+	// every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving
+	// other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only:
+	// the last purchase price, the item of the material on the legal entity's purchase order with the
+	// latest order date up to `as_of` that is released or closed (not an intercompany stock transport
+	// order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and
+	// the best contract price, the lowest price per unit among the items of the material in the RFQ item's
+	// unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's
+	// currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against
+	// that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without
+	// a material. Each quoted price is set against them in percent of the reference price per unit,
+	// (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two
+	// decimals rounded half away from zero, negative below it
 	// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
 	// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
 	// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
@@ -15741,11 +15758,13 @@ func (c *Client) sendAssignProfitCenter(ctx context.Context, request *ProfitCent
 // same request with its `Idempotency-Key` again answers the same RFQ and contract. The quotation must
 // be one of this RFQ (422 `procurement.quotation_not_of_rfq`) that the comparison ranks: it prices
 // every RFQ item (422 `procurement.quotation_incomplete`) and is valid on the legal entity's date
-// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone);
-// it need not be the lowest. Its supplier must still be one an order could be placed with (422
+// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone)
+// and, in another currency than the company's, has an `average` rate into it valid that day (422
+// `procurement.quotation_no_exchange_rate`, naming the pair and the day; T82k); it need not be the
+// lowest. Its supplier must still be one an order could be placed with (422
 // `procurement.supplier_not_usable`). Each of these refusals names `quotation_id`. The award creates a
 // draft contract with the quotation's supplier, as `POST /v1/contracts` would with its checks, number
-// and audit record: in the RFQ's currency, valid from `valid_from` to `valid_to` (422
+// and audit record: in the quotation's currency, valid from `valid_from` to `valid_to` (422
 // `procurement.invalid_validity`), its items the RFQ's items at the quoted prices and its target value
 // the quotation's total; what the contract's own checks refuse is refused as there, naming the
 // contract's field: an item's account the legal entity can no longer post to (422
@@ -15756,19 +15775,20 @@ func (c *Client) sendAssignProfitCenter(ctx context.Context, request *ProfitCent
 // other quotations `not_awarded`, all in one transaction. The contract is a draft: it is released with
 // `contracts/{id}:release` as any other. With `award_to` `purchase_order` (T82f) the award creates a
 // draft purchase order instead, as `POST /v1/purchase-orders` would with its checks, number and audit
-// record: with the quotation's supplier and its payment terms, in the RFQ's currency, dated the legal
-// entity's date today, its items the RFQ's at the quoted prices and price units with their delivery
-// dates and, for an RFQ from a requisition, naming the requisition, whose items' account assignments
-// they take and which becomes `ordered`; the RFQ names the order (`purchase_order_id`,
-// `purchase_order_document_number`) and is released with `purchase-orders/{id}:release` as any other.
-// `valid_from` and `valid_to` are required for a contract and not sent for an order (422
-// `request.validation_failed`). An RFQ from a requisition is awarded to a purchase order only (422
-// `procurement.rfq_from_requisition`, naming `award_to`). An award to a purchase order also needs
-// `procurement.order.create`, as `POST /v1/purchase-orders` does (403 `identity.permission_missing`).
-// A quotation not ranked first needs a `reason` (422 `procurement.award_reason_required`, naming
-// `reason`); a reason given is kept as `award_reason`. No approval is asked for. Human-only: an award
-// commits the company to a supplier. Audited, and published as RfqAwarded for a contract or
-// RfqAwardedToOrder for a purchase order, each naming the supplier by id and number, and RfqChanged.
+// record: with the quotation's supplier and its payment terms, in the quotation's currency, as any
+// purchase order in a foreign currency, dated the legal entity's date today, its items the RFQ's at
+// the quoted prices and price units with their delivery dates and, for an RFQ from a requisition,
+// naming the requisition, whose items' account assignments they take and which becomes `ordered`; the
+// RFQ names the order (`purchase_order_id`, `purchase_order_document_number`) and is released with
+// `purchase-orders/{id}:release` as any other. `valid_from` and `valid_to` are required for a contract
+// and not sent for an order (422 `request.validation_failed`). An RFQ from a requisition is awarded to
+// a purchase order only (422 `procurement.rfq_from_requisition`, naming `award_to`). An award to a
+// purchase order also needs `procurement.order.create`, as `POST /v1/purchase-orders` does (403
+// `identity.permission_missing`). A quotation not ranked first needs a `reason` (422
+// `procurement.award_reason_required`, naming `reason`); a reason given is kept as `award_reason`. No
+// approval is asked for. Human-only: an award commits the company to a supplier. Audited, and
+// published as RfqAwarded for a contract or RfqAwardedToOrder for a purchase order, each naming the
+// supplier by id and number, and RfqChanged.
 //
 // POST /v1/rfqs/{id}:award
 func (c *Client) AwardRfq(ctx context.Context, request *RfqAward, params AwardRfqParams) (AwardRfqRes, error) {
@@ -39544,16 +39564,21 @@ func (c *Client) sendCreateSupplierInvoice(ctx context.Context, request *Supplie
 // Records the quotation an invited supplier gave for a `published` RFQ (409
 // `procurement.invalid_status` for a draft or an awarded, cancelled or closed one), read under the
 // RFQ's row lock (ADR-0069 §7): the supplier's reference, the date the quotation is valid until, and
-// a price per RFQ item, in the RFQ's currency (422 `procurement.currency_mismatch`), positive, per
-// `price_unit` of the RFQ item's unit of measure. The supplier must be one the RFQ invites (422
-// `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is refused (409
-// `procurement.quotation_exists`), while the same request with its `Idempotency-Key` again answers
-// what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
+// a price per RFQ item, in the quotation's `currency` (422 `procurement.currency_mismatch` for a price
+// in another), positive, per `price_unit` of the RFQ item's unit of measure. The supplier must be one
+// the RFQ invites (422 `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is
+// refused (409 `procurement.quotation_exists`), while the same request with its `Idempotency-Key`
+// again answers what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
 // `procurement.unknown_rfq_item`), once (422 `procurement.quotation_item_repeated`). A quotation may
 // leave RFQ items out: it is then not `complete`, and `unquoted_item_nos` names them. Its `total` is
 // the sum over its items of the RFQ item's quantity × unit price ÷ price unit, each rounded half
-// away from zero to the currency's minor unit. Audited, and published as SupplierQuotationRecorded,
-// which names the supplier by id and number.
+// away from zero to the currency's minor unit. A quotation is in the RFQ's currency unless `currency`
+// names another the supplier quoted in (T82k), any known ISO 4217 currency (422
+// `procurement.unknown_currency`), its amounts in that currency's own minor units (none for JPY, three
+// for KWD); nothing is converted when it is recorded. An RFQ created from a requisition takes
+// quotations in its own currency only (422 `procurement.rfq_from_requisition`, naming `currency`): it
+// is awarded to a purchase order of the requisition, which is in the requisition's currency. Audited,
+// and published as SupplierQuotationRecorded, which names the supplier by id and number.
 //
 // POST /v1/rfqs/{id}/quotations
 func (c *Client) CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error) {
@@ -67520,20 +67545,29 @@ func (c *Client) sendGetRfq(ctx context.Context, params GetRfqParams) (res GetRf
 // rank and stand in the order the suppliers were invited. After the ranked rows come the quotations
 // that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false,
 // `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last
-// come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
-// in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
-// is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
-// stand two reference prices, read only: the last purchase price, the item of the material on the
-// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
-// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
-// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
-// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
-// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
-// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
-// there is none, and for an RFQ item without a material. Each quoted price is set against them in
-// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
-// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
+// come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the
+// company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in
+// its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`),
+// each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in
+// either direction, the rate the award's purchase order, dated that day, is converted at for its
+// release approval and the rate its postings find; a quotation in the company's currency is at 1 and
+// shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate,
+// the day it is valid from). A quotation in a currency with no such rate is not converted and not
+// ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts
+// are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted
+// amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and
+// every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving
+// other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only:
+// the last purchase price, the item of the material on the legal entity's purchase order with the
+// latest order date up to `as_of` that is released or closed (not an intercompany stock transport
+// order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and
+// the best contract price, the lowest price per unit among the items of the material in the RFQ item's
+// unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's
+// currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against
+// that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without
+// a material. Each quoted price is set against them in percent of the reference price per unit,
+// (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two
+// decimals rounded half away from zero, negative below it
 // (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
 // difference to the last purchase price is given only where its currency is the RFQ's and its unit the
 // RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a

@@ -228,8 +228,8 @@ func (e *Endpoints) nameReferences(ctx context.Context, refs *References) error 
 	return nil
 }
 
-// lastDifference is how far quoted price it (in the RFQ's currency
-// and unit) is above the item's last purchase price, in percent; none
+// lastDifference is how far quoted price it (in the quotation's currency
+// and the RFQ item's unit) is above the item's last purchase price, in percent; none
 // without one, where its currency or unit differs (nothing is converted)
 // and where it is zero (a percent of nothing has no value).
 func (refs References) lastDifference(currency string, it Item) (string, bool) {
@@ -240,13 +240,14 @@ func (refs References) lastDifference(currency string, it Item) (string, bool) {
 	return money.PriceDifferencePercent(it.UnitPrice, int64(it.PriceUnit), l.UnitPrice, int64(l.PriceUnit)), true
 }
 
-// contractDifference is how far quoted price it is above the item's best
-// contract price, in percent; none without one. A contract price is in
-// the RFQ's currency and the item's unit, and above zero (contract_item's
-// check), by how it was read.
-func (refs References) contractDifference(it Item) (string, bool) {
+// contractDifference is how far quoted price it, in currency, is above
+// the item's best contract price, in percent; none without one and for a
+// quotation in another currency than the RFQ's, rfq. A contract price is
+// in the RFQ's currency and the item's unit, and above zero
+// (contract_item's check), by how it was read.
+func (refs References) contractDifference(rfq, currency string, it Item) (string, bool) {
 	c, ok := refs.Contract[it.No]
-	if !ok {
+	if !ok || currency != rfq {
 		return "", false
 	}
 	return money.PriceDifferencePercent(it.UnitPrice, int64(it.PriceUnit), c.UnitPrice, int64(c.PriceUnit)), true

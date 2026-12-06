@@ -8,7 +8,10 @@
 // quotation named is one the comparison ranks, complete and valid on the
 // company's date today, as the comparison read before the session gives
 // it: an RFQ without such a quotation gets no_award or nothing, and only a
-// published RFQ is recommended for an award. Every number the content
+// published RFQ is recommended for an award. Quotations in other
+// currencies are ranked by their totals converted into the company's
+// currency at the rate the comparison shows (T82k); one without a rate is
+// not ranked, so never named in an award. Every number the content
 // writes is one the run read (recommend.Figures): the totals, the items'
 // amounts. It never awards, publishes an RFQ or records a quotation: those
 // are no tools of its (Never), and the API refuses an agent the award
@@ -56,16 +59,21 @@ var Never = []string{"awardRfq", "publishRfq", "createSupplierQuotation", "creat
 const system = `You compare the quotations of a request for quotation (RFQ) and recommend whether to award it, for the buyer to decide.
 
 Read the comparison (getRfqComparison): the suppliers invited, each quotation's total and its price and amount of each RFQ
-item, the ranked quotations first, by total, the lowest first. A quotation is ranked when it prices every item and is valid
-on the company's date today (as_of); one that leaves items out (complete false, unquoted_item_nos) or whose validity has
-passed (expired) is not ranked, and a supplier invited may not have answered. You may read the RFQ (getRfq), its quotations
+item, the ranked quotations first, by total, the lowest first. A quotation may be in another currency than the others
+(currency): its total and amounts are in its own currency, and converted_total and converted_amount in the company's
+(comparison_currency) at the exchange_rate shown, the average rate valid on as_of; the ranking and the lowest amounts are
+by the converted figures. A quotation is ranked when it prices every item, is valid on the company's date today (as_of)
+and has a rate into the company's currency; one that leaves items out (complete false, unquoted_item_nos), whose validity
+has passed (expired) or whose currency has no rate (exchange_rate_missing) is not ranked, and a supplier invited may not
+have answered. When you state a total of a quotation in another currency, state it with its currency and its converted
+total with the company's. You may read the RFQ (getRfq), its quotations
 (listSupplierQuotations), a supplier (getBusinessPartner) and the company's contracts and purchase orders with a supplier
 (listContracts, listPurchaseOrders with supplier_id).
 
 Then recommend once, on the RFQ. award when a quotation is ranked: the content's first line is "Award: " and that
 quotation's supplier_quotation_id, as the comparison gives it, normally the quotation ranked first; then the reasons: its
 supplier and total, the totals of the other ranked quotations, each item for which another supplier quoted a lower amount
-(the item, that supplier and its amount), and the quotations left out as incomplete or expired, and why. no_award when no
+(the item, that supplier and its amount), and the quotations left out as incomplete, expired or without an exchange rate, and why. no_award when no
 quotation is ranked: say which quotations were left out and why, and which suppliers did not answer. Every amount you state
 is one the comparison or another tool returned, written exactly as returned: you compute no amount, difference or
 percentage, and a count you made yourself is written in words. The price is what the comparison judges; you may name what
@@ -87,6 +95,7 @@ type comparison struct {
 	CompanyCode    string `json:"company_code"`
 	CompanyName    string `json:"company_name"`
 	Currency       string `json:"currency"`
+	Comparison     string `json:"comparison_currency"`
 	Status         string `json:"status"`
 	AsOf           string `json:"as_of"`
 	Suppliers      []struct {
@@ -109,9 +118,9 @@ func (c comparison) ranked() []string {
 // The refusals of the agent's own check, beside the pattern's.
 var (
 	// ErrNotRanked refuses an award whose first line does not name a
-	// quotation the comparison ranks: complete and valid on the
-	// company's date today.
-	ErrNotRanked = errors.New(`bidagent: an award's first line is "Award: " and the supplier_quotation_id of a quotation the comparison ranks (complete and not expired); without one, recommend no_award`)
+	// quotation the comparison ranks: complete, valid on the company's
+	// date today and with a rate into its currency.
+	ErrNotRanked = errors.New(`bidagent: an award's first line is "Award: " and the supplier_quotation_id of a quotation the comparison ranks (complete, not expired, with an exchange rate); without one, recommend no_award`)
 	// ErrNotPublished refuses an award of an RFQ that is not published:
 	// only a published RFQ is awarded.
 	ErrNotPublished = errors.New("bidagent: only a published RFQ is recommended for an award")
@@ -137,8 +146,8 @@ func (a *Agent) Compare(ctx context.Context, rfq string) (recommend.Result, erro
 	}
 	task := recommend.Task{
 		Purpose: fmt.Sprintf("Compare the quotations of RFQ %s in company %s", c.DocumentNumber, c.CompanyCode),
-		Prompt: fmt.Sprintf("RFQ %s (id %s) of company %s %s, in %s, %s; the company's date today is %s.",
-			c.DocumentNumber, c.RFQID, c.CompanyCode, c.CompanyName, c.Currency, c.Status, c.AsOf),
+		Prompt: fmt.Sprintf("RFQ %s (id %s) of company %s %s, in %s, quotations ranked in %s, %s; the company's date today is %s.",
+			c.DocumentNumber, c.RFQID, c.CompanyCode, c.CompanyName, c.Currency, c.Comparison, c.Status, c.AsOf),
 		Objects: map[string]string{c.RFQID: RFQObject},
 		Check:   c.check,
 	}

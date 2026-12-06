@@ -46,7 +46,8 @@ func (e *Endpoints) awardedOrder(ctx context.Context, tx pgx.Tx, r RFQ, win Comp
 
 // orderOf is the purchase order an award of RFQ r to the row's quotation
 // creates: with the quotation's supplier (and its payment terms), in the
-// RFQ's currency, dated today, its items the RFQ's at the quoted prices
+// quotation's currency (T82k) as any order in a foreign currency is, dated
+// today, its items the RFQ's at the quoted prices
 // and price units with their delivery dates; for an RFQ from a
 // requisition, naming it, each item with its requisition item's account
 // assignment. Amounts are written as the API's decimals, which
@@ -64,17 +65,18 @@ func orderOf(ctx context.Context, tx pgx.Tx, r RFQ, win Compared, today time.Tim
 			assigned[it.No] = it
 		}
 	}
+	q := win.Quotation
 	items := make([]ItemInput, len(win.Priced))
 	for i, it := range win.Priced {
-		items[i] = ItemInput{Description: it.Description, Quantity: it.Quantity, Unit: it.Unit, Price: it.UnitPrice.Plain(r.Exponent),
-			Currency: r.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID, DeliveryDate: it.DeliveryDate, MaterialID: it.MaterialID}
+		items[i] = ItemInput{Description: it.Description, Quantity: it.Quantity, Unit: it.Unit, Price: it.UnitPrice.Plain(q.Exponent),
+			Currency: q.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID, DeliveryDate: it.DeliveryDate, MaterialID: it.MaterialID}
 		if it.RequisitionItemNo != nil {
 			source := assigned[*it.RequisitionItemNo]
 			assignment := source.assignment()
 			items[i].MaterialID, items[i].AccountAssignment, items[i].CostCenterID = source.MaterialID, &assignment, source.CostCenterID
 		}
 	}
-	return NewOrder{LegalEntityID: r.LegalEntityID, SupplierID: win.Supplier.ID, Currency: r.Currency, OrderDate: today,
+	return NewOrder{LegalEntityID: r.LegalEntityID, SupplierID: win.Supplier.ID, Currency: q.Currency, OrderDate: today,
 		RequisitionID: r.RequisitionID, Items: items, sourcedBy: &r.ID}, nil
 }
 

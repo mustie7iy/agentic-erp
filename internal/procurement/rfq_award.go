@@ -96,8 +96,9 @@ func (in Award) reasoned(win Compared) error {
 
 // winner is the row of the quotation an award names, which must be one
 // the comparison ranks (Compared.CanWin): a quotation of this RFQ that
-// prices every item and is valid on the comparison's day, told in zone.
-// It need not be the lowest. Each refusal names quotation_id.
+// prices every item, is valid on the comparison's day, told in zone, and
+// converts into the company's currency that day (T82k). It need not be
+// the lowest. Each refusal names quotation_id.
 func (c Comparison) winner(quotation uuid.UUID, zone *time.Location) (Compared, error) {
 	i := slices.IndexFunc(c.Rows, func(row Compared) bool { return row.Quotation != nil && row.Quotation.ID == quotation })
 	if i < 0 {
@@ -114,22 +115,29 @@ func (c Comparison) winner(quotation uuid.UUID, zone *time.Location) (Compared, 
 		return Compared{}, problem.Unprocessable("procurement.quotation_expired", "The quotation has expired: "+why+".",
 			problem.FieldError{Field: "quotation_id", Code: "expired", Message: why})
 	}
+	if row.NoRate {
+		why := fmt.Sprintf("no %s exchange rate from %s to %s, the company's currency, is valid on %s, so the comparison cannot rank the quotation",
+			RateType, row.Quotation.Currency, c.Currency, c.AsOf.Format(time.DateOnly))
+		return Compared{}, problem.Unprocessable("procurement.quotation_no_exchange_rate", "The quotation is not ranked: "+why+"; record the rate first.",
+			problem.FieldError{Field: "quotation_id", Code: "no_exchange_rate", Message: why})
+	}
 	return row, nil
 }
 
 // contractOf is the contract an award of RFQ r to the row's quotation
-// creates: with the quotation's supplier, in the RFQ's currency, the
-// RFQ's items at the quoted prices and the quotation's total as its
-// target value. Amounts are written as the API's decimals, which
+// creates: with the quotation's supplier, in the quotation's currency
+// (T82k), the RFQ's items at the quoted prices and the quotation's total
+// as its target value. Amounts are written as the API's decimals, which
 // draftContract parses and checks as it does a buyer's.
 func (row Compared) contractOf(r RFQ, in Award) NewContract {
+	q := row.Quotation
 	items := make([]ItemInput, len(row.Priced))
 	for i, it := range row.Priced {
-		items[i] = ItemInput{MaterialID: it.MaterialID, MaterialKey: it.MaterialKey, Description: it.Description, Unit: it.Unit, Price: it.UnitPrice.Plain(r.Exponent),
-			Currency: r.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID}
+		items[i] = ItemInput{MaterialID: it.MaterialID, MaterialKey: it.MaterialKey, Description: it.Description, Unit: it.Unit, Price: it.UnitPrice.Plain(q.Exponent),
+			Currency: q.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID}
 	}
-	return NewContract{LegalEntityID: r.LegalEntityID, SupplierID: row.Supplier.ID, Currency: r.Currency, ValidFrom: *in.ValidFrom, ValidTo: *in.ValidTo,
-		Target: row.Total.Plain(r.Exponent), TargetCurrency: r.Currency, Items: items}
+	return NewContract{LegalEntityID: r.LegalEntityID, SupplierID: row.Supplier.ID, Currency: q.Currency, ValidFrom: *in.ValidFrom, ValidTo: *in.ValidTo,
+		Target: row.Total.Plain(q.Exponent), TargetCurrency: q.Currency, Items: items}
 }
 
 // awardable compares RFQ r's quotations on its legal entity's date today
@@ -143,11 +151,7 @@ func (e *Endpoints) awardable(ctx context.Context, tx pgx.Tx, r RFQ, quotation u
 	if err != nil {
 		return Compared{}, nil, today, err
 	}
-	quotations, err := quotationsOf(ctx, tx, r.ID)
-	if err != nil {
-		return Compared{}, nil, today, err
-	}
-	c, err := compare(r, quotations, today)
+	c, err := e.compareOn(ctx, tx, r, today)
 	if err != nil {
 		return Compared{}, nil, today, err
 	}
@@ -245,12 +249,13 @@ func (e *Endpoints) awardedDocument(ctx context.Context, tx pgx.Tx, r RFQ, win C
 }
 
 // awardPayload is what both award events say: the RFQ, the quotation that
-// won, its supplier by id and number, its total and the reason, if any.
+// won, its supplier by id and number, its total in its currency and the
+// reason, if any.
 func awardPayload(stored RFQ, win Compared, reason *string) map[string]any {
 	q := win.Quotation
 	payload := map[string]any{"rfq_id": stored.ID, "document_number": stored.DocumentNumber, "legal_entity_id": stored.LegalEntityID,
 		"legal_entity_code": stored.CompanyCode, "supplier_quotation_id": q.ID, "supplier_id": q.SupplierID, "supplier_number": win.Supplier.Number,
-		"supplier_reference": q.Reference, "total": money.EventAmount(win.Total, stored.Currency, stored.Exponent)}
+		"supplier_reference": q.Reference, "total": money.EventAmount(win.Total, q.Currency, q.Exponent)}
 	if reason != nil {
 		payload["reason"] = *reason
 	}
