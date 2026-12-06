@@ -3037,6 +3037,10 @@ type UploadMemoRecordsRes interface {
 	uploadMemoRecordsRes()
 }
 
+type UploadPlanLinesRes interface {
+	uploadPlanLinesRes()
+}
+
 type VerifyAuditChainRes interface {
 	verifyAuditChainRes()
 }

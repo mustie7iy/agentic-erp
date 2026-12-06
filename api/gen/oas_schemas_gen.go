@@ -31406,6 +31406,7 @@ func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
+func (*ConflictHeaders) uploadPlanLinesRes()                             {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
@@ -108969,6 +108970,7 @@ func (s *PlanBatchHeaders) SetResponse(val PlanBatch) {
 
 func (*PlanBatchHeaders) applyPlanBatchRes()   {}
 func (*PlanBatchHeaders) copyPlanCategoryRes() {}
+func (*PlanBatchHeaders) uploadPlanLinesRes()  {}
 
 // A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the
 // account's plan of the legal entity as a whole, V169), and an account in a period.
@@ -109763,6 +109765,72 @@ func (s *PlanLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*PlanLinePage) listPlanLinesRes() {}
+
+// A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key.
+// Ref: #/components/schemas/PlanUpload
+type PlanUploadMultipart struct {
+	// The plan category.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The client's key of the batch, once per category, legal entity and year: the same key and rows again
+	// change nothing.
+	BatchKey string `json:"batch_key"`
+	// The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row.
+	File string `json:"file"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *PlanUploadMultipart) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *PlanUploadMultipart) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *PlanUploadMultipart) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBatchKey returns the value of BatchKey.
+func (s *PlanUploadMultipart) GetBatchKey() string {
+	return s.BatchKey
+}
+
+// GetFile returns the value of File.
+func (s *PlanUploadMultipart) GetFile() string {
+	return s.File
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *PlanUploadMultipart) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *PlanUploadMultipart) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *PlanUploadMultipart) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBatchKey sets the value of BatchKey.
+func (s *PlanUploadMultipart) SetBatchKey(val string) {
+	s.BatchKey = val
+}
+
+// SetFile sets the value of File.
+func (s *PlanUploadMultipart) SetFile(val string) {
+	s.File = val
+}
 
 // An existing business partner a new one may duplicate (T89a).
 // Ref: #/components/schemas/PossibleDuplicate
@@ -134592,6 +134660,7 @@ func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) updateYearCloseTaskRes()                   {}
 func (*ServiceUnavailableHeaders) uploadMemoRecordsRes()                     {}
+func (*ServiceUnavailableHeaders) uploadPlanLinesRes()                       {}
 func (*ServiceUnavailableHeaders) verifyAuditChainRes()                      {}
 func (*ServiceUnavailableHeaders) withdrawChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) withdrawTaxReturnRes()                     {}
@@ -143631,6 +143700,7 @@ func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
+func (*TooManyRequestsHeaders) uploadPlanLinesRes()                             {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
@@ -144701,6 +144771,7 @@ func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
+func (*UnauthorizedHeaders) uploadPlanLinesRes()                             {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
@@ -147211,6 +147282,22 @@ func (*UploadMemoRecordsPreconditionRequired) uploadMemoRecordsRes() {}
 type UploadMemoRecordsUnprocessableEntity Problem
 
 func (*UploadMemoRecordsUnprocessableEntity) uploadMemoRecordsRes() {}
+
+type UploadPlanLinesBadRequest Problem
+
+func (*UploadPlanLinesBadRequest) uploadPlanLinesRes() {}
+
+type UploadPlanLinesForbidden Problem
+
+func (*UploadPlanLinesForbidden) uploadPlanLinesRes() {}
+
+type UploadPlanLinesPreconditionRequired Problem
+
+func (*UploadPlanLinesPreconditionRequired) uploadPlanLinesRes() {}
+
+type UploadPlanLinesUnprocessableEntity Problem
+
+func (*UploadPlanLinesUnprocessableEntity) uploadPlanLinesRes() {}
 
 // A journal entry a variance comment cites, as it was when cited (a posted entry does not change).
 // Ref: #/components/schemas/VarianceCitation

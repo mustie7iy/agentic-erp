@@ -116,18 +116,7 @@ func (e *Endpoints) ApplyPlanBatch(ctx context.Context, req *gen.PlanBatchCreate
 	if err != nil {
 		return nil, err
 	}
-	access, err := authz.Companies(ctx)
-	if err != nil {
-		return nil, err
-	}
-	le, err := tenancy.Accessible(ctx, e.LegalEntities, access, req.LegalEntityID, "legal_entity_id")
-	if err != nil {
-		return nil, err
-	}
-	cat, err := getCategory(ctx, tx, req.PlanCategoryID, true)
-	if missing := new(problem.Problem); errors.As(err, &missing) && missing.Status == 404 {
-		return nil, problem.ReferenceNotFound("plan_category_id", "plan category", "no plan category with this id")
-	}
+	le, cat, err := e.batchTarget(ctx, tx, req.LegalEntityID, req.PlanCategoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +129,24 @@ func (e *Endpoints) ApplyPlanBatch(ctx context.Context, req *gen.PlanBatchCreate
 		return nil, err
 	}
 	return &gen.PlanBatchHeaders{Response: batchToAPI(b, replayed)}, nil
+}
+
+// batchTarget is the legal entity a batch plans, one the caller may act
+// in, and its category, held FOR UPDATE.
+func (e *Endpoints) batchTarget(ctx context.Context, tx pgx.Tx, legalEntity, category uuid.UUID) (tenancy.Entity, Category, error) {
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return tenancy.Entity{}, Category{}, err
+	}
+	le, err := tenancy.Accessible(ctx, e.LegalEntities, access, legalEntity, "legal_entity_id")
+	if err != nil {
+		return tenancy.Entity{}, Category{}, err
+	}
+	cat, err := getCategory(ctx, tx, category, true)
+	if missing := new(problem.Problem); errors.As(err, &missing) && missing.Status == 404 {
+		return tenancy.Entity{}, Category{}, problem.ReferenceNotFound("plan_category_id", "plan category", "no plan category with this id")
+	}
+	return le, cat, err
 }
 
 // apply applies the batch to the category, held FOR UPDATE: a batch of
@@ -199,22 +206,29 @@ func parseLines(ctx context.Context, tx pgx.Tx, in []gen.PlanBatchLine, currency
 	if err != nil {
 		return nil, err
 	}
-	out := make([]planLine, len(in))
-	var bad []problem.FieldError
-	seen := map[string]int{}
-	for i, l := range in {
-		var lineBad []problem.FieldError
-		out[i], lineBad = parseLine(i, l, currencyLC, exp, units)
-		if first, ok := seen[out[i].key()]; ok && len(lineBad) == 0 {
-			lineBad = append(lineBad, lineError(i, "account_id", fmt.Sprintf("the center, account and period once in the batch; line %d has them", first)))
-		}
-		seen[out[i].key()] = i
-		bad = append(bad, lineBad...)
-	}
-	if len(bad) > 0 {
-		return nil, batchInvalid(bad...)
+	out, bad := parseEach(in, currencyLC, exp, units, func(i int) int { return i })
+	if all := slices.Concat(bad...); len(all) > 0 {
+		return nil, batchInvalid(all...)
 	}
 	return out, nil
+}
+
+// parseEach reads every line, its wrong fields by its index (none for a
+// right line); a line repeating an earlier one's center, account and
+// period is wrong too, naming the earlier one's number (number(i): its
+// index in a batch, its line in a file).
+func parseEach(in []gen.PlanBatchLine, currencyLC string, exp int, units map[string]bool, number func(int) int) ([]planLine, [][]problem.FieldError) {
+	out := make([]planLine, len(in))
+	bad := make([][]problem.FieldError, len(in))
+	seen := map[string]int{}
+	for i, l := range in {
+		out[i], bad[i] = parseLine(i, l, currencyLC, exp, units)
+		if first, ok := seen[out[i].key()]; ok && len(bad[i]) == 0 {
+			bad[i] = append(bad[i], lineError(i, "account_id", fmt.Sprintf("the center, account and period once in the batch; line %d has them", number(first))))
+		}
+		seen[out[i].key()] = i
+	}
+	return out, bad
 }
 
 // parseLine reads one line, reporting each wrong field.

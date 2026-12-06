@@ -55,12 +55,12 @@ var Reads = []string{"listPlanCategories", "listPlanLines", "listCostCenterPlanA
 	"listProfitCenterPlanComparison", "listCostCenters", "listAccounts", "runAnalyticsQuery"}
 
 // Never are the operations the agent never calls (ADR-0072): applying a
-// plan batch, copying a category's plan (T93a), locking or unlocking a
+// plan batch or loading one from a file (V175), copying a category's plan (T93a), locking or unlocking a
 // category and creating one, every write of planning, which its tools
 // hold none of; materials' planning data at plants (S2k, ADR-0084),
 // which a person keeps; and S&OP plan versions (S2n), which a planner
 // fixes or submits for approval (S2n2).
-var Never = []string{"applyPlanBatch", "copyPlanCategory", "lockPlanCategory", "unlockPlanCategory", "createPlanCategory", "createMaterialPlan", "updateMaterialPlan",
+var Never = []string{"applyPlanBatch", "uploadPlanLines", "copyPlanCategory", "lockPlanCategory", "unlockPlanCategory", "createPlanCategory", "createMaterialPlan", "updateMaterialPlan",
 	"createSopPlan", "updateSopPlan", "fixSopPlan", "submitSopPlan"}
 
 const system = `You propose the plan of a fiscal year for a plan category of a company, for a controller to decide and apply.

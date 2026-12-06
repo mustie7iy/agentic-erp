@@ -59,7 +59,7 @@ func TestWalkthrough(t *testing.T) {
 		"line 2 -10000.00 AED S5 in AE-DU", "line 1 500.00 AED IM5, declared base 10000.00 AED (10000.00 AED)", "AE-DU: 10000.00 AED", "cleared by 0199999970 of ", "refused: 403 ledger.proposal_decided_by_person", "term exceptions: 0 ",
 		"Step 167 — The FTA VAT Audit File", "GOI-1003,2000.00,100.00,RC,XXX", "Step 169 — Open orders and backlog", "  TRAINING-KIT  62.50 CAD  -", "the nut's dating: planned delivery 8 days, order by ",
 		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin",
-		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD"} {
+		"Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD", "Plan loaded from a file: 3 lines, the same file again replayed."} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}

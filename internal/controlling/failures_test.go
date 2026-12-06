@@ -371,6 +371,23 @@ func TestPlanDatabaseFailures(t *testing.T) {
 			_, err := h.ApplyPlanBatch(ctx, newBatch("new"), gen.ApplyPlanBatchParams{})
 			return err
 		},
+		"load a plan file": func(ctx context.Context) error {
+			_, err := h.UploadPlanLines(ctx, &gen.PlanUploadMultipart{PlanCategoryID: open, LegalEntityID: c.DE, FiscalYear: 2026, BatchKey: "file",
+				File: "fiscal_period,account,cost_center,amount,currency,quantity,unit\n1,520000,1000,1.00,EUR,1,H\n"}, gen.UploadPlanLinesParams{})
+			return err
+		},
+		"load a plan file with a wrong row": func(ctx context.Context) error {
+			_, err := h.UploadPlanLines(ctx, &gen.PlanUploadMultipart{PlanCategoryID: open, LegalEntityID: c.DE, FiscalYear: 2026, BatchKey: "file",
+				File: "fiscal_period,account,cost_center,amount,currency\n1,520000,1000,1.00,EUR\n1,999999,,1.00,EUR\n"}, gen.UploadPlanLinesParams{})
+			if missing := new(problem.Problem); errors.As(err, &missing) && missing.Code == "controlling.plan_upload_invalid" {
+				return nil // the file's refusal, read whole
+			}
+			return err
+		},
+		"the ledger's plan codes": func(ctx context.Context) error {
+			_, err := ledger.AssignmentBalances{}.PlanCodes(ctx, c.DE, []string{"520000"}, []string{"1000"}, []string{"PC1"})
+			return err
+		},
 		"copy a category's plan over another's": func(ctx context.Context) error {
 			_, err := h.CopyPlanCategory(ctx, &gen.PlanCategoryCopy{TargetPlanCategoryID: copied, LegalEntityID: c.DE, FiscalYear: 2026, Percentage: "105",
 				Replace: gen.NewOptBool(true)}, gen.CopyPlanCategoryParams{ID: cat, IfMatch: `"1"`})

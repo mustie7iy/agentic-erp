@@ -13,8 +13,9 @@ import (
 )
 
 // The plans (dataset plan_lines v1, T56i3; ADR-0050 §8, ADR-0044 As built
-// T56i3): one fact per current plan line of a category, a cost center's or
-// a profit center's (center_kind), on an account in the company's local
+// T56i3): one fact per current plan line of a category, a cost center's,
+// a profit center's or, without a center, the account's (center_kind
+// account, V169; no plan metric reads it), on an account in the company's local
 // currency, debit positive as on the journal, dated the first day of its
 // fiscal period, so the semantic calendar puts it in the month its actuals
 // are posted in. A query of a metric read from them names one category
@@ -67,8 +68,8 @@ func checkPlan(m *Model, q Query) error {
 	return nil
 }
 
-// planLine is a plan line as GET /v1/plan-lines lists it: a cost center's
-// or a profit center's, by id and code.
+// planLine is a plan line as GET /v1/plan-lines lists it: a cost center's,
+// a profit center's (by id and code) or one without a center (V169).
 type planLine struct {
 	ID               string
 	CategoryID       string `json:"plan_category_id"`

@@ -811,6 +811,7 @@ var operationRolesOidc = map[string][]string{
 	UpdateWebhookSubscriptionOperation:                   []string{},
 	UpdateYearCloseTaskOperation:                         []string{},
 	UploadMemoRecordsOperation:                           []string{},
+	UploadPlanLinesOperation:                             []string{},
 	VerifyAuditChainOperation:                            []string{},
 	WithdrawChangeRequestOperation:                       []string{},
 	WithdrawControlSignOffOperation:                      []string{},

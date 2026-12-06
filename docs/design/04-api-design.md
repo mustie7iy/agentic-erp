@@ -748,7 +748,11 @@ account and period. A plan line may name no center (V169): `GET
 /v1/account-plan-comparison` compares two versions' lines without a
 center in the same shape, a row per account and period without a center
 field, paged by account and period; the comparisons and plan against
-actual by center leave such lines out.
+actual by center leave such lines out. `POST /v1/plan-uploads` (V175)
+loads a batch from a CSV file a planning tool or a spreadsheet wrote,
+the accounts by number and the centers by code, in the cash memo
+upload's format and limits; every wrong field of the file is named at
+once as `rows[N].column` (422 `controlling.plan_upload_invalid`).
 
 The report on asset purchase orders (ADR-0057 §6, As built B10; accounting
 specialist B10, po:2026-11-10), `GET /v1/asset-order-expenses`

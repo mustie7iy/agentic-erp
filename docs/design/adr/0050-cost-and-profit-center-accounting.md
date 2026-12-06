@@ -1164,7 +1164,7 @@ As built in T56g (migration 000164):
   Walkthrough step 79 (`step_plan_version`). Not built (the plan's
   "Later"): planning on accounts without a center (V169 since), top-down distribution,
   quantities and drivers scaled, approval of a version, comparison of two
-  versions (T93b since), rolling forecasts, loads from a planning tool.
+  versions (T93b since), rolling forecasts, loads from a planning tool (V175 since).
 - **Two planning versions compared** (T93b, one item of the plan's
   "Later" for planning versions; no migration). `GET
   /v1/cost-center-plan-comparison` and `GET
@@ -1303,6 +1303,55 @@ As built in T56g (migration 000164):
   planned without a center in PLAN and REV, in no cost center's plan
   against actual, the comparison by cost center's totals unchanged, and
   the two versions compared on accounts without a center.
+- **Load a plan from a file** (V175, product owner's approved list of 2
+  December 2026). `POST /v1/plan-uploads` (`uploadPlanLines`; one new
+  operation, `x-agent: false`, in the planning and controlling agents'
+  never lists) loads a category's plan of a company and year from a CSV
+  file a planning tool or a spreadsheet wrote: the file is a batch, its
+  rows the lines, so every rule of a batch holds unchanged (replacement of
+  the centers named and of the lines without a center, the category lock,
+  the cost centers' plan locks, the key and digest: the same rows in any
+  order replayed, the key with other rows refused, the audit record and
+  `PlanBatchApplied`). No migration and no new money rule. Decided by
+  default, where the design left a choice:
+  - *Format.* The cash memo upload's (ADR-0051 §7): UTF-8, the byte order
+    mark dropped, at most 1 MB and 5,000 rows, a header row, columns in
+    any order, an unknown or repeated one refused. Its reader moved to
+    `internal/platform/csvupload`, which both use. Columns `fiscal_period`,
+    `account` (number), `amount`, `currency`, and optionally `cost_center`
+    and `profit_center` (codes; both empty for a line without a center,
+    V169), `quantity` and `unit`. A spreadsheet writes 5000 or -12.5 for
+    5000.00 and -12.50, so an amount may have fewer decimals than the
+    local currency and is read with them; one with more is refused, not
+    rounded (no rounding rule is decided here), and so is a thousands
+    separator. The cash memo upload, whose amounts are typed as the API's,
+    keeps requiring exactly the currency's decimals: the two uploads read
+    amounts differently on purpose, the plan's as a spreadsheet writes
+    them. Codes are read through the ledger's port
+    (`ledger.AssignmentBalances.PlanCodes`: the company's accounts by
+    number, its cost centers and the tenant's profit centers by code,
+    none rejected); whether each may be planned is `PlanObjects`'s, as
+    for a batch.
+  - *Every finding at once.* A file with a wrong row is refused (422
+    `controlling.plan_upload_invalid`, at most 100 errors) naming each
+    wrong field as `rows[N].column`, N the line in the file, in line
+    order: unknown codes, both centers, a period outside 1-16, the
+    currency, the amount, a quantity without its unit, a repeated center
+    (or none), account and period, and, in the same refusal, what the
+    ledger refuses of the other rows (a balance sheet account, a period
+    outside the calendar). A file whose rows are all read goes through
+    the batch's own path: a replay is recognised before its checks, as
+    for a batch, and a cost center's plan lock is refused as for a batch
+    (`controlling.cost_center_plan_locked`) naming `rows[N].cost_center`
+    (`TestUploadPlanLines`, `TestUploadPlanLinesRefusals`).
+  - *Not built* (reported to the product owner): a mode adding a file's
+    amounts to the current plan rather than replacing it (a delta load):
+    it would decide how amounts combine, a budgeting rule the design does
+    not settle; files other than CSV (a spreadsheet workbook); and a
+    download of a category's plan in the same format.
+  Walkthrough step 79 (`plan_from_file`): a file with an unknown cost
+  center and an amount of three decimals refused naming both rows, the
+  corrected file loaded, the same file again replayed.
 - **Not built:** a profit center's `locked` is not read
   by batches; agents' plan uploads as drafts (§12, T56j); a category's
   rename.

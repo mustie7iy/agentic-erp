@@ -12215,6 +12215,35 @@ type Invoker interface {
 	//
 	// POST /v1/memo-record-uploads
 	UploadMemoRecords(ctx context.Context, request *MemoRecordUploadMultipart, params UploadMemoRecordsParams) (UploadMemoRecordsRes, error)
+	// UploadPlanLines invokes uploadPlanLines operation.
+	//
+	// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+	// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+	// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+	// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+	// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+	// account's number), `amount` (a signed decimal, a point before at most the local currency's
+	// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+	// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+	// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+	// another column is refused. Every row is checked first, and every finding is reported at once: if any
+	// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+	// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+	// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+	// not an active cost center of the legal entity, a profit center code that is not an active one
+	// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+	// more decimals than the currency has, both centers on a row, and a center (or none), account and
+	// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+	// are valid but would change a cost center's plan in a period locked for planning is refused as
+	// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+	// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+	// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+	// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+	// may not load a plan.
+	//
+	// POST /v1/plan-uploads
+	UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error)
 	// VerifyAuditChain invokes verifyAuditChain operation.
 	//
 	// Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the
@@ -148958,6 +148987,159 @@ func (c *Client) sendUploadMemoRecords(ctx context.Context, request *MemoRecordU
 
 	stage = "DecodeResponse"
 	result, err := decodeUploadMemoRecordsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UploadPlanLines invokes uploadPlanLines operation.
+//
+// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+// account's number), `amount` (a signed decimal, a point before at most the local currency's
+// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+// another column is refused. Every row is checked first, and every finding is reported at once: if any
+// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+// not an active cost center of the legal entity, a profit center code that is not an active one
+// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+// more decimals than the currency has, both centers on a row, and a center (or none), account and
+// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+// are valid but would change a cost center's plan in a period locked for planning is refused as
+// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+// may not load a plan.
+//
+// POST /v1/plan-uploads
+func (c *Client) UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error) {
+	res, err := c.sendUploadPlanLines(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (res UploadPlanLinesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadPlanLines"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/plan-uploads"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UploadPlanLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/plan-uploads"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUploadPlanLinesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UploadPlanLinesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUploadPlanLinesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

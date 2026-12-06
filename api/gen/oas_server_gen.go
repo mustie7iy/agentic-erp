@@ -12194,6 +12194,35 @@ type Handler interface {
 	//
 	// POST /v1/memo-record-uploads
 	UploadMemoRecords(ctx context.Context, req *MemoRecordUploadMultipart, params UploadMemoRecordsParams) (UploadMemoRecordsRes, error)
+	// UploadPlanLines implements uploadPlanLines operation.
+	//
+	// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+	// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+	// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+	// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+	// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+	// account's number), `amount` (a signed decimal, a point before at most the local currency's
+	// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+	// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+	// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+	// another column is refused. Every row is checked first, and every finding is reported at once: if any
+	// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+	// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+	// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+	// not an active cost center of the legal entity, a profit center code that is not an active one
+	// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+	// more decimals than the currency has, both centers on a row, and a center (or none), account and
+	// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+	// are valid but would change a cost center's plan in a period locked for planning is refused as
+	// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+	// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+	// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+	// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+	// may not load a plan.
+	//
+	// POST /v1/plan-uploads
+	UploadPlanLines(ctx context.Context, req *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error)
 	// VerifyAuditChain implements verifyAuditChain operation.
 	//
 	// Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the

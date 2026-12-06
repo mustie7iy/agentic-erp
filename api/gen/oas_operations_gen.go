@@ -765,6 +765,7 @@ const (
 	UpdateWebhookSubscriptionOperation                   OperationName = "UpdateWebhookSubscription"
 	UpdateYearCloseTaskOperation                         OperationName = "UpdateYearCloseTask"
 	UploadMemoRecordsOperation                           OperationName = "UploadMemoRecords"
+	UploadPlanLinesOperation                             OperationName = "UploadPlanLines"
 	VerifyAuditChainOperation                            OperationName = "VerifyAuditChain"
 	WithdrawChangeRequestOperation                       OperationName = "WithdrawChangeRequest"
 	WithdrawControlSignOffOperation                      OperationName = "WithdrawControlSignOff"

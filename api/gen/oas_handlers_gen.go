@@ -161248,6 +161248,231 @@ func (s *Server) handleUploadMemoRecordsRequest(args [0]string, argsEscaped bool
 	}
 }
 
+// handleUploadPlanLinesRequest handles uploadPlanLines operation.
+//
+// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+// account's number), `amount` (a signed decimal, a point before at most the local currency's
+// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+// another column is refused. Every row is checked first, and every finding is reported at once: if any
+// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+// not an active cost center of the legal entity, a profit center code that is not an active one
+// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+// more decimals than the currency has, both centers on a row, and a center (or none), account and
+// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+// are valid but would change a cost center's plan in a period locked for planning is refused as
+// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+// may not load a plan.
+//
+// POST /v1/plan-uploads
+func (s *Server) handleUploadPlanLinesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadPlanLines"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/plan-uploads"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UploadPlanLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UploadPlanLinesOperation,
+			ID:   "uploadPlanLines",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UploadPlanLinesOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUploadPlanLinesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUploadPlanLinesRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UploadPlanLinesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UploadPlanLinesOperation,
+			OperationSummary: "Load plan lines from a file",
+			OperationID:      "uploadPlanLines",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *PlanUploadMultipart
+			Params   = UploadPlanLinesParams
+			Response = UploadPlanLinesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUploadPlanLinesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UploadPlanLines(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UploadPlanLines(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUploadPlanLinesResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleVerifyAuditChainRequest handles verifyAuditChain operation.
 //
 // Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the

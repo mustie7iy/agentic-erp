@@ -10574,6 +10574,58 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/plan-uploads:
+    post:
+      operationId: uploadPlanLines
+      tags:
+        - controlling
+      summary: Load plan lines from a file
+      description: "Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows are the batch's lines and replace the plan of the centers they name (and the lines without a center, when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000 rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the account's number), `amount` (a signed decimal, a point before at most the local currency's minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a profit center's code), both empty for the account's plan without a center, `quantity` and `unit`; another column is refused. Every row is checked first, and every finding is reported at once: if any row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong field as `rows[N].column`, N the file's line number (at most 100): an account number the legal entity has no account for, or one that is not a profit and loss account, a cost center code that is not an active cost center of the legal entity, a profit center code that is not an active one assigned to it, a period outside its calendar, a currency other than its local one, an amount with more decimals than the currency has, both centers on a row, and a center (or none), account and period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows are valid but would change a cost center's plan in a period locked for planning is refused as `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing, publish nothing and return the batch as it was applied (`replayed`); the key with other rows is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents may not load a plan."
+      x-permission: controlling.plan.write
+      x-agent: false
+      x-problem-codes:
+        - controlling.cost_center_plan_locked
+        # Listed because TestProblemCodes reads the batch's code the file is applied through; the file's refusal of
+        # its rows is controlling.plan_upload_invalid, which the upload makes of the batch's, so it is not expected here.
+        - controlling.plan_batch_invalid
+        - controlling.plan_batch_reused
+        - controlling.plan_category_locked
+        - controlling.plan_upload_invalid
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The file and what it plans.
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PlanUpload"
+      responses:
+        "200":
+          description: "The batch the file was loaded as: now, or before for a batch key already applied with the same rows (`replayed`)."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/plan-lines:
     get:
       operationId: listPlanLines
@@ -59349,6 +59401,30 @@ components:
           amount:
             amount: "12000.00"
             currency: EUR
+    PlanUpload:
+      type: object
+      description: "A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key."
+      required: [plan_category_id, legal_entity_id, fiscal_year, batch_key, file]
+      properties:
+        plan_category_id: {type: string, format: uuid, description: The plan category.}
+        legal_entity_id: {type: string, format: uuid, description: The legal entity.}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: The fiscal year.}
+        batch_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^\\S(.*\\S)?$"
+          description: "The client's key of the batch, once per category, legal entity and year: the same key and rows again change nothing."
+        file:
+          type: string
+          contentMediaType: text/csv
+          description: "The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row."
+      examples:
+        - plan_category_id: 0192a000-0000-7000-8000-000000000301
+          legal_entity_id: 0192a000-0000-7000-8000-000000000201
+          fiscal_year: 2026
+          batch_key: budget-2026-v2
+          file: "fiscal_period,account,cost_center,amount,currency\n1,6000,1000,1200.00,CAD\n1,4000,,-5000,CAD\n"
     PlanBatchCreate:
       type: object
       description: "A batch of plan lines: it replaces the plan of its category, legal entity and fiscal year on the centers it names."

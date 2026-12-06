@@ -4398,8 +4398,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller loads a plan version from a CSV file a planning tool or a spreadsheet wrote (accounts by number, centers by code, the account's plan without a center), every wrong field of the file named at once by its line, the file loaded as one batch, and the same file again changing nothing",
+        "r": "T93d · V175 · POST /v1/plan-uploads (uploadPlanLines, x-agent false) · internal/controlling/planupload.go · internal/platform/csvupload (the cash memo upload's reader, shared) · ledger.AssignmentBalances.PlanCodes · controlling.plan_upload_invalid · TestUploadPlanLines, TestUploadPlanLinesRefusals · ADR-0050 §8 As built V175 · 04-api-design · walkthrough step_plan_version (plan_from_file)",
+        "src": "po:2026-12-02 · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: planning version variants: top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

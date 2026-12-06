@@ -10870,7 +10870,7 @@ step_margin() {
 # to replace; the cost center plan against actual report reads FC; a
 # revised budget, REV, is compared with PLAN line by line (T93b).
 step_plan_version() {
-  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line; revenue planned by account without a center"
+  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line; revenue planned by account without a center; a version loaded from a planning tool's file"
   local plan fc tag admin sales account month batch
   local lines='[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.amount.currency)"] | sort | join("; ")'
   month=$((10#${TODAY:5:2}))
@@ -10956,6 +10956,7 @@ plan_comparison() {
   refused 422 controlling.plan_comparison_same_version listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$plan" \
     -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
   plan_without_center "$plan" "$rev" "$month"
+  plan_from_file "$month"
 }
 
 # plan_without_center PLAN REV MONTH is V169 (ADR-0050 §8, As built "Plan
@@ -10998,6 +10999,43 @@ plan_without_center() {
     "$revenue $month -5000.00 -5500.00 -500.00 10.00"
   expect "the totals without a center" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount)"')" "-5000.00 -5500.00 -500.00"
   say "Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD, in no cost center's figures."
+}
+
+# plan_from_file MONTH is V175 (ADR-0050 §8, As built "Load a plan from
+# a file"): Carla loads a version her planning spreadsheet wrote, as a CSV
+# file of accounts by number and cost centers by code. A file with two
+# wrong rows is refused naming both by their lines, nothing written; the
+# corrected file is loaded as a batch; the same file again changes
+# nothing.
+plan_from_file() {
+  local month=$1 tool
+  say "Carla's planning spreadsheet writes its version as a CSV file (V175): a row per line, the account by number, the"
+  say "cost center by code (none for the account's plan of the company), amounts as a spreadsheet writes them."
+  api 201 '"plan category \(.code) \(.name)"' createPlanCategory -body "{\"code\": \"TOOL\", \"name\": \"Planning tool $YEAR\"}"
+  tool=$(field .id)
+  printf '%s\n' "fiscal_period,account,cost_center,amount,currency" "$month,6000,CC-1100,1200,CAD" "$month,6000,CC-9999,300.00,CAD" \
+    "$month,4000,,-5000.125,CAD" >"$WORK/plan-tool.csv"
+  say "Her first file names a cost center Maple does not have and an amount of three decimals. It is refused as a whole,"
+  say "every finding by its line in the file, and nothing is written:"
+  refused 422 controlling.plan_upload_invalid uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  excerpt '.errors[] | "  \(.field): \(.message)"'
+  expect "the findings" "$(field '[.errors[].field] | join(" ")')" "rows[3].cost_center rows[4].amount"
+  printf '%s\n' "fiscal_period,account,cost_center,amount,currency" "$month,6000,CC-1100,1200,CAD" "$month,6000,CC-1300,300.00,CAD" \
+    "$month,4000,,-5000.1,CAD" >"$WORK/plan-tool.csv"
+  say "She corrects the two rows and loads the file again:"
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written, \(.replaced_count) replaced"' uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  expect "the batch" "$(field '"\(.line_count) \(.replaced_count) \(.replayed)"')" "3 0 false"
+  api 200 '.items[] | "  \(.account_number) \(.cost_center_code // "no center") period \(.fiscal_period): \(.amount.amount) \(.amount.currency)"' \
+    listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$tool"
+  expect "the loaded plan" "$(field '[.items[] | "\(.account_number) \(.cost_center_code // "-") \(.amount.amount)"] | sort | join("; ")')" \
+    "4000 - -5000.10; 6000 CC-1100 1200.00; 6000 CC-1300 300.00"
+  say "The same file again, as a retry would send it, changes nothing and returns the batch as it was loaded:"
+  api 200 '"plan batch \(.batch_key): replayed \(.replayed)"' uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  expect "the same file again" "$(field .replayed)" true
+  say "Plan loaded from a file: 3 lines, the same file again replayed."
 }
 
 # center_actuals_analytics CENTER is T56i1 (ADR-0044 As built T56i1): the
