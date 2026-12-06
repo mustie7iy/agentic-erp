@@ -226,8 +226,15 @@ type Config struct {
 	// ADR-0039): a type's first run needs agents at its suite's levels.
 	EvalCell bool
 	// RefuseUnsignedPacks refuses applying a country pack no tax specialist
-	// has signed off (production, ADR-0048); elsewhere packs can be tried.
+	// has signed off (production, ADR-0048), and a UAE company's output
+	// reverse-charge code no signed pack it adopted carries (A012);
+	// elsewhere packs can be tried.
 	RefuseUnsignedPacks bool
+	// CountryPacks are the loaded country packs (LoadCountryPacks); nil:
+	// New loads them from Packs and UnreleasedPacks. Provisioning, which
+	// bootstraps a tenant without New, is given them by its caller; without
+	// them a reverse-charge code is refused (configuration.Dependencies).
+	CountryPacks *countrypack.Library
 	// Packs are the country packs the API lists and applies (ADR-0048);
 	// nil: those embedded in the image (packs.FS). Tests release their own.
 	Packs fs.FS
@@ -271,11 +278,11 @@ func New(cfg Config) (http.Handler, error) {
 		// without its sign-off) must reach the server's log.
 		return nil, errors.New("app: a logger is required (Config.Log)")
 	}
-	library, err := countryPacks(cfg)
+	cfg, err := withCountryPacks(cfg)
 	if err != nil {
 		return nil, err
 	}
-	upload, loopback := uploads(cfg), loopbackOf(cfg)
+	library, upload, loopback := cfg.CountryPacks, uploads(cfg), loopbackOf(cfg)
 	// The seed of every tenant's semantic model until a change request
 	// gives it its own: unreadable, the API does not start.
 	if _, err := governedModel(); err != nil {
@@ -290,8 +297,7 @@ func New(cfg Config) (http.Handler, error) {
 		operationsAPI: &operations.Endpoints{Pages: cfg.Pages, Workflows: cfg.Workflows, Log: cfg.Log},
 		tenancyAPI:    &tenancy.Endpoints{Pages: cfg.Pages, Days: configuration.Settings{}, Now: cfg.Now},
 		identityAPI:   &identity.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Certifications: certifications(cfg), Sessions: sessions},
-		configAPI: &configuration.Endpoints{Pages: cfg.Pages, Packs: library, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
-			Dependencies: Configuration(cfg)},
+		configAPI:     &configuration.Endpoints{Pages: cfg.Pages, Dependencies: Configuration(cfg)},
 		partnerAPI: &partner.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Accounts: ledger.Accounts{}, OpenItems: ledger.OpenItems{}, Keys: cfg.FieldKeys, Schemas: configuration.Settings{}, Rules: configuration.Settings{},
 			PaymentMethods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, PlanningGroups: cash.PlanningGroups{}, Approvals: opener()},
 		ledgerAPI:      Ledger(cfg),
@@ -385,10 +391,23 @@ func (companyCodes) CompanyCode(ctx context.Context, id uuid.UUID) (string, bool
 	return le.Code, ok, err
 }
 
-// countryPacks loads the country packs: a pack that is invalid, or not as
+// withCountryPacks is cfg with its country packs loaded, unless its caller
+// loaded them.
+func withCountryPacks(cfg Config) (Config, error) {
+	if cfg.CountryPacks != nil {
+		return cfg, nil
+	}
+	lib, err := LoadCountryPacks(cfg)
+	cfg.CountryPacks = lib
+	return cfg, err
+}
+
+// LoadCountryPacks loads the country packs of cfg's Packs (the image's
+// when nil) and UnreleasedPacks: a pack that is invalid, or not as
 // released, stops the server from starting; a pack without its tax
-// specialist's sign-off is logged, since the pilot needs it.
-func countryPacks(cfg Config) (*countrypack.Library, error) {
+// specialist's sign-off is logged to cfg.Log, since the pilot needs it
+// (no log: the caller, provisioning's command, reports nothing more).
+func LoadCountryPacks(cfg Config) (*countrypack.Library, error) {
 	fsys := cfg.Packs
 	if fsys == nil {
 		fsys = packs.FS
@@ -401,7 +420,9 @@ func countryPacks(cfg Config) (*countrypack.Library, error) {
 		return nil, fmt.Errorf("app: country packs: %w", err)
 	}
 	for _, w := range lib.Warnings {
-		cfg.Log.Warn("country pack", "path", w.Path, "finding", w.Message)
+		if cfg.Log != nil {
+			cfg.Log.Warn("country pack", "path", w.Path, "finding", w.Message)
+		}
 	}
 	return lib, nil
 }
@@ -431,6 +452,7 @@ func Configuration(cfg Config) configuration.Dependencies {
 			"business_partner": partner.RuleSamples{}},
 		Disclosures: []configuration.Disclosure{payables.Disclosure{}, endpoint.Disclosure{Endpoints: analyticsEndpoints(cfg, nil)},
 			ledger.AssignmentDisclosure{}, cashDisclosure{}},
+		Packs: cfg.CountryPacks, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
 	}
 }
 

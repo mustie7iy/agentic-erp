@@ -8,9 +8,9 @@ what this file lists; the confirmation is a later version carrying
 2026.12's pending content), or with what the adviser corrects. 2026.10 stays
 the latest signed-off version and the one the pilot uses; nothing makes
 2026.13 a default (a pack is applied only by naming its version). A tenant
-can still add DRS to its company by a governed change; whether production
-should refuse that until a signed pack carries the code is for the product
-owner (ADR-0049 As built A004).
+cannot add DRS, or any output reverse-charge code, to a UAE company by a
+governed change either until the version the company adopted carries one
+and is signed off (product owner, 2026-12-06; ADR-0049 As built A012).
 
 Sources, each read on 2026-12-05 in the publication named (the English texts
 are the Ministry of Finance's and the FTA's unofficial translations; the

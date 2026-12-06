@@ -2357,12 +2357,11 @@ the FTA's VATP034, VATP043 and VATP047.
   or adding the code to its company through a governed change (tier 3,
   two approvers, as the walkthrough does). Production refuses applying
   the unsigned pack (`config.pack_not_signed_off`), and no default
-  selects a pack version; but the configuration accepts an output
-  reverse-charge code in any company, so a production tenant can add one
-  by a governed change at its own risk before the adviser signs. Whether
-  production should refuse such a code until a signed pack carries it is
-  a security-posture question for the product owner (batch digest); the
-  pack itself is not for production use until the adviser signs.
+  selects a pack version. As built here the configuration accepted an
+  output reverse-charge code in any company by a governed change before
+  the adviser signs; the product owner decided on 2026-12-06 that it may
+  not (As built A012 below), so only the pack version carrying the code
+  brings it, and in production only once signed.
 
 Decided by default (ADR-0053 d), for the product owner to overrule:
 
@@ -2390,3 +2389,84 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
    request fixed), so the request is the one entry. To overrule: the tax
    adviser (`packs/ae/TAX-PENDING-A004.md` question 10), the product
    owner by the digest.
+
+### As built A012: an output reverse-charge code waits for a signed pack (po:2026-12-06 · adr:ADR-0048)
+
+The product owner's decision of 6 Dec 2026 (security and tax posture): a
+tenant cannot bring an output reverse-charge tax code into use before the
+tax adviser has signed a pack that carries one. No tax rule, pack or
+signed file changed.
+
+- **The rule.** A configuration document that adds to a company whose
+  country is `AE` a tax code with the output reverse-charge property, or
+  turns one of its codes into one (another kind or direction before), is
+  refused unless the UAE pack version the company itself adopted
+  (`packs[<company>]`, of country AE) carries a code with the property and
+  a tax specialist signed it off. The property is A004's one test,
+  `config.ReverseChargeSupply` (direction `output`, kind
+  `reverse_charge`), which `ledger.TaxCode.ReverseChargeSupply` now
+  delegates to, and `countrypack.Pack.CarriesReverseChargeSupply` reads:
+  no code name is written in the check. 409
+  `config.reverse_charge_not_signed_off`, as applying an unsigned pack is
+  409 `config.pack_not_signed_off`; its detail names the code, the
+  company and the reason (no UAE pack adopted, the version not in this
+  release, carrying none, or not signed off).
+- **Every entry.** A tax code reaches a tenant's configuration only as a
+  configuration version, and a version is activated only by a change
+  request's activation or a tenant's first version (provisioning's
+  bootstrap, also of a document `erp config generate` drafts from SAP):
+  1. a governed change request: checked on submission
+     (`SubmitChangeRequest`) and again where it is applied, in the
+     activation's transaction (`ActivateChangeRequest`, against the
+     active version it is based on), since the switch or the release may
+     differ by then; each refusal audited on the change request
+     (`audit.RefuseProblem`, outcome `refused`, the problem code with the
+     company and the tax code: no one is named);
+  2. a pack apply (`applyCountryPack`): a draft change request like any
+     other, so (1) holds; it records the adoption of the version applied,
+     so the version carrying the code brings it;
+  3. a tenant's first configuration (`configuration.Bootstrap`, from the
+     control plane's `createTenant` and `erp-server provision`): refused
+     the same way (`api/control.yaml`); not audited, since the refusal
+     rolls the provisioning, the tenant included, back;
+  4. the SAP configuration draft (`delivery/sapconfig`) writes tax codes
+     only in the single-rate form, no direction or kind, so input codes:
+     never one with the property, and its document goes through (1) or
+     (3) anyway.
+  There is no other writer: no import endpoint, no restore of an older
+  version, and simulations activate nothing.
+- **Development and the walkthrough.** The rule follows the switch that
+  already lets an unsigned pack be applied outside production
+  (`RefuseUnsignedPacks`, `ERP_ENV=production`; ADR-0048): outside
+  production an unsigned version carrying such a code counts as applying
+  it does; a version that carries none never counts, in any mode. No new
+  switch. The walkthrough (step 146, `einvoice_reverse_charge`) shows the
+  governed change adding DRS to the company on the signed 2026.10
+  refused naming DRS, then applies 2026.13 (development, with its note),
+  which brings DRS; step 156's down payment settings now come with that
+  pack (2026.13 holds 2026.11's) instead of a governed change of their
+  own.
+- **The loaded packs.** `configuration.Dependencies` holds the packs and
+  the switch (`Packs`, `RefuseUnsignedPacks`, moved from `Endpoints`,
+  which embeds it); the server loads the packs once
+  (`app.LoadCountryPacks`) for the API and provisioning alike. Without
+  packs no version can be confirmed, so such a code is refused.
+
+Decided by default (ADR-0053 d), for the product owner to overrule:
+
+1. **The company's own adoption counts**, not another company's of the
+   same tenant: the pack is applied per company and records its version
+   per company; a second UAE company applies the version too.
+2. **A code held before the rule stays as it is**: an unchanged code, or
+   one changed but still of the property, is not "added"; none can exist
+   in production (2026.13 cannot be applied there, and the rule closes
+   the governed change), but a development or try-out tenant may hold one.
+   Posting with it stays as A004 built it (a customer holding a UAE TRN,
+   the goods type and GTIN): no posting guard reads a pack's sign-off, so
+   such a tenant keeps posting with it; no data migration.
+3. **409 for the refusal**, as the pack sign-off refusal; the detail, not
+   a field error, names the code (activation has no request field).
+4. **The UAE only**: every code of Canada's packs is of kind `standard`
+   (no `reverse_charge` code; their returns map input reverse-charge items
+   a tenant may add, never an output one), so the question does not arise
+   there; another country's codes are unchanged.

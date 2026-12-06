@@ -367,8 +367,9 @@ func TestStartupFailures(t *testing.T) {
 		"operator issuer": func(_ *testing.T, c *config.Config) {
 			c.OperatorIssuers = []authn.Issuer{{URL: "http://127.0.0.1:1", Audience: "erp-api"}}
 		},
-		"page key":  func(_ *testing.T, c *config.Config) { c.PageTokenKey = []byte("short") },
-		"field key": func(_ *testing.T, c *config.Config) { c.FieldKey = []byte("short") },
+		"country packs": func(t *testing.T, c *config.Config) { t.Helper(); c.PacksDir = filepath.Join(t.TempDir(), "none") },
+		"page key":      func(_ *testing.T, c *config.Config) { c.PageTokenKey = []byte("short") },
+		"field key":     func(_ *testing.T, c *config.Config) { c.FieldKey = []byte("short") },
 		"master key": func(_ *testing.T, c *config.Config) {
 			c.FieldKeys = []config.MasterKey{{ID: "k", Secret: []byte("short")}}
 		},

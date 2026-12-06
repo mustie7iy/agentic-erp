@@ -19,6 +19,11 @@
 // Each replica records the configuration keys its version knows (Replica),
 // and an activation setting a key a running replica lacks waits for its
 // upgrade (ADR-0038 rollout, 06 §6.4).
+//
+// A UAE company's output reverse-charge tax code is brought into use only
+// on a pack version that carries one and a tax specialist signed off,
+// checked on submission, activation and bootstrap (ADR-0049 As built
+// A012, ADR-0048).
 package configuration
 
 import (
@@ -36,6 +41,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/approvals"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -100,6 +106,15 @@ type Dependencies struct {
 	// replays proposed validation rules (ADR-0046), by entity.
 	RuleSamplers map[string]rules.Sampler
 	Disclosures  []Disclosure // what a reader is shown of evidence (the payables context's invoices by company, the analytics context's metric values)
+	// Packs are the country packs in the image (ADR-0048): those the
+	// country pack operations list and apply, and those whose sign-off a
+	// UAE company's output reverse-charge code waits for (A012); nil holds
+	// none, so such a code is refused.
+	Packs *countrypack.Library
+	// RefuseUnsignedPacks refuses a country pack without its tax
+	// specialist's sign-off (production, ADR-0048): applying it, and a
+	// reverse-charge code only it carries (A012).
+	RefuseUnsignedPacks bool
 }
 
 // Actors reads who deferred work acts as: the person who queued it
@@ -153,6 +168,16 @@ func (d Dependencies) check(ctx context.Context, tx pgx.Tx, base, proposed *conf
 		findings = append(findings, more...)
 	}
 	return failed(findings, field)
+}
+
+// submittable checks the proposal of change request id on submission:
+// check, then the reverse-charge rule (A012), refused and audited on the
+// request.
+func (d Dependencies) submittable(ctx context.Context, tx pgx.Tx, id uuid.UUID, base, proposed *config.Config) error {
+	if err := d.check(ctx, tx, base, proposed, "proposed"); err != nil {
+		return err
+	}
+	return d.refuseReverseCharge(ctx, "config.change_request.submit", id, base, proposed)
 }
 
 // Item is one computed difference of a change request.
@@ -494,7 +519,7 @@ func SubmitChangeRequest(ctx context.Context, deps Dependencies, id uuid.UUID, i
 	if err != nil {
 		return ChangeRequest{}, err
 	}
-	if err := deps.check(ctx, tx, base, proposed, "proposed"); err != nil {
+	if err := deps.submittable(ctx, tx, id, base, proposed); err != nil {
 		return ChangeRequest{}, err
 	}
 	changes, _ := config.Diff(base, proposed) // never fails
@@ -625,6 +650,11 @@ func ActivateChangeRequest(ctx context.Context, deps Dependencies, id uuid.UUID,
 	if err := requireRulesSimulated(c, doc); err != nil {
 		return ChangeRequest{}, err
 	}
+	// Again where the change is applied, in its transaction: the switch or
+	// the release may differ from the submission's (A012).
+	if err := deps.refuseReverseChargeOn(ctx, tx, id, current, doc); err != nil {
+		return ChangeRequest{}, err
+	}
 	v, err := activate(ctx, tx, deps, actor, doc, &current, "change_request", &id)
 	if err != nil {
 		return ChangeRequest{}, err
@@ -663,6 +693,11 @@ func Bootstrap(ctx context.Context, deps Dependencies, doc json.RawMessage, fiel
 	}
 	if err := deps.check(ctx, tx, nil, c, field); err != nil {
 		return 0, err
+	}
+	// Not audited: the refusal rolls back the provisioning, the tenant
+	// with it, and the operator is answered (A012).
+	if r := deps.reverseChargeRefused(nil, c); r != nil {
+		return 0, r.problem()
 	}
 	v, err := activate(ctx, tx, deps, actor, c, nil, "bootstrap", nil)
 	return v.Number, err

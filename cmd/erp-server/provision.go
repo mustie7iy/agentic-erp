@@ -89,8 +89,12 @@ func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.
 	if err != nil {
 		return provisioning.Result{}, fmt.Errorf("provision: field keys: %w", err)
 	}
-	deps := app.Configuration(app.Config{FieldKeys: keys})
+	packs, err := app.LoadCountryPacks(app.Config{UnreleasedPacks: cfg.PacksDir}) // config.Load refuses PacksDir in production
+	if err != nil {
+		return provisioning.Result{}, err
+	}
 	production := cfg.Environment == platformconfig.Production
+	deps := app.Configuration(app.Config{FieldKeys: keys, CountryPacks: packs, RefuseUnsignedPacks: production})
 	p := &provisioning.Provisioner{Pool: pool, AppRole: cfg.AppRole, Keys: keys, Issuers: cfg.TenantIssuers(), Configuration: deps,
 		Production: production, Discover: (&authn.Providers{Production: production}).Probe}
 	// With a global directory the provider's issuer is claimed there before

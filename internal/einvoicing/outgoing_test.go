@@ -102,7 +102,13 @@ func uaeSetup(t *testing.T, address *config.PostalAddress, mods ...func(co *conf
 			mod(&co)
 		}
 		doc.Companies = append(doc.Companies, co)
-		doc.Packs = append(doc.Packs, config.PackAdoption{Company: "5000", Country: "AE", Version: "2026.8", AppliedOn: "2026-01-01"})
+		// A company holding the reverse-charge code DRS is on 2026.13, the
+		// version carrying it (A012).
+		version := "2026.8"
+		if slices.ContainsFunc(co.TaxCodes, func(c config.TaxCode) bool { return config.ReverseChargeSupply(c.Direction, c.Kind) }) {
+			version = "2026.13"
+		}
+		doc.Packs = append(doc.Packs, config.PackAdoption{Company: "5000", Country: "AE", Version: version, AppliedOn: "2026-01-01"})
 		// Holidays on business days (illustrative), which the deadlines of
 		// documents not transmitted leave out (As built E3): one before the
 		// deadlines the tests meet and one the day after them.
