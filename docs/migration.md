@@ -674,7 +674,8 @@ statements and incoming payments read it.
 - **Reconciliation.** Per company, where either side has any: `Open
   receivables` per customer in company currency, `Open receivable items`
   per customer, and `Open receivables in <currency>` per customer in each
-  foreign document currency (differences listed by `customer <KUNNR>`,
+  foreign document currency, all three without special G/L items (a
+  customer down payment received on the platform is not SAP's) (differences listed by `customer <KUNNR>`,
   `open items of customer <KUNNR>` and `<currency> items of customer
   <KUNNR>`, or `partner <id> (<name>)` for a partner no run took over as a
   customer). A customer line's balance by trading partner is under its

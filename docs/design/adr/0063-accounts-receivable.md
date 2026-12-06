@@ -2107,7 +2107,12 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   differences`, shown where either side has any; the ledger's
   `Reports.OpenReceivables` and `OpenForeignReceivables` read them as
   `OpenPayables` and `OpenForeignItems` read the supplier items (one query
-  for both kinds). Customer lines' balances by trading partner are under
+  for both kinds), each without the customers' special G/L items: a run
+  takes none over, and a down payment received on the platform (V005) is
+  not SAP's. Found at batch 112 S's integration with 112 F: the foreign
+  currency read counted them, so an advance in USD made the `Open
+  receivables in USD` check differ (`TestMigratedCustomerAdvance`; the
+  supplier side keeps its down payments, which a run loads). Customer lines' balances by trading partner are under
   their customer's trading partner (KNA1-VBUND, or its supplier's).
 - **No new operation, no migration**: the contract change is the Diff
   key's description.

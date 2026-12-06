@@ -17,6 +17,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 	"github.com/mustie7iy/agentic-erp/internal/taxfiling"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
@@ -92,12 +93,18 @@ func (e env) openItemOf(t *testing.T, partnerID, reference string) string {
 // 103000. It returns the receipt's entry.
 func (e env) bankReceipt(t *testing.T, amount money.Minor, day time.Time) uuid.UUID {
 	t.Helper()
+	return e.bankReceiptIn(t, "EUR", amount, day)
+}
+
+// bankReceiptIn is bankReceipt in the currency.
+func (e env) bankReceiptIn(t *testing.T, currency string, amount money.Minor, day time.Time) uuid.UUID {
+	t.Helper()
 	post := ledger.Postings{LegalEntities: tenancy.Directory{}, Partners: partner.Postings{}, Numbers: configuration.Numbers{}, TaxReturns: taxfiling.Holds{},
 		Settings: configuration.Settings{}}
 	text := "Bank statement line 1"
 	var entry ledger.Entry
 	if err := apitest.Committed(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) (err error) {
-		entry, err = post.PostBank(ctx, ledger.BankPosting{LegalEntityID: e.DE, DocumentType: "SA", PostingDate: day, Currency: "EUR",
+		entry, err = post.PostBank(ctx, ledger.BankPosting{LegalEntityID: e.DE, DocumentType: "SA", PostingDate: day, Currency: currency,
 			BankAccountID: e.Account(t, "2000", "102000"), Amount: amount, CounterAccountID: e.Account(t, "2000", "103000"), HeaderText: &text,
 			SourceContext: "payments", SourceDocumentID: uuid.New()})
 		return err
@@ -203,5 +210,62 @@ func TestJoinedCustomerItemsNotNetted(t *testing.T) {
 	}
 	for name, want := range map[string]string{"Open payables total": "-80.00 EUR", "Open receivables total": "221.00 EUR"} {
 		expectFields(t, "check "+name, checkOf(t, got, "2000", name), map[string]any{"sap": want, "platform": want, "pass": true})
+	}
+}
+
+// withAdvances is dunningAndBank with company 2000's customer down
+// payments (V005, batch 112 F): received on 260000, a liability customer
+// reconciliation account, as the customer's special G/L item A, numbered
+// AD.
+func withAdvances(doc *config.Config) {
+	dunningAndBank(doc)
+	de := doc.Company("2000")
+	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "260000", Name: "Down payments received", Type: config.Liability,
+		CustomerReconciliation: true})
+	de.AccountDetermination.CustomerDownPayment = "260000"
+	for i, y := range fixture.Years() {
+		first := int64(1 + i*100000) // a range may not repeat another year's numbers (config.RangeRepeats)
+		doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "customer_down_payment", FiscalYear: y,
+			Prefix: "AD", First: first, Last: first + 99999})
+	}
+}
+
+// TestMigratedCustomerAdvance (batch 112 S, V235 x V007 x V005): a
+// customer taken over from SAP with its items can be asked for a down
+// payment and receive it in a foreign currency, as the customer's special
+// G/L item A; the run's later reconciliation still agrees with SAP's,
+// whose customer items hold no special G/L item (a run refuses them), so
+// the platform's open receivables in USD leave the advance out as its
+// local currency totals do. (The trial balance and the debits posted
+// differ by the receipt and the advance, as for any posting on the
+// platform after the load.)
+func TestMigratedCustomerAdvance(t *testing.T) {
+	e := customerSetupWith(t, withAdvances, "receivables.down_payment.request", "receivables.payment.apply", "receivables.invoice.read")
+	write(t, e.dir, "items.json", withCustomerItems())
+	conn := e.connector(t, "items.json")
+	if _, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start"); got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	customer := e.partnerByName(t, "Kunde Eins")["id"].(string)
+	dp, _ := e.Must(201, "POST", "/v1/customer-down-payments", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, `+
+		`"amount": {"amount": "50.00", "currency": "USD"}, "due_date": "2026-04-15"}`, e.DE, customer), "")
+	pgtest.Exec(t, `INSERT INTO ledger.exchange_rate (tenant_id, id, rate_type, from_currency, to_currency, valid_from, rate, source, created_by)
+		VALUES ($1, gen_random_uuid(), 'average', 'USD', 'EUR', '2026-04-01', 0.9, 'ECB', $2)`, e.Tenant.ID, e.Tenant.Human.ID)
+	receipt := e.bankReceiptIn(t, "USD", 5000, time.Date(2026, 4, 10, 0, 0, 0, 0, time.UTC))
+	received, _ := e.Must(200, "POST", fmt.Sprintf("/v1/customer-down-payments/%s:receive", dp["id"]),
+		fmt.Sprintf(`{"receipt_journal_entry_id": %q, "posting_date": "2026-04-10"}`, receipt), fmt.Sprintf(`"%v"`, dp["version"]))
+	if received["status"] != "received" {
+		t.Fatalf("the advance: got %v, want received", received["status"])
+	}
+	_, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")
+	if got["status"] != "loaded" {
+		t.Fatalf("the second run: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	_, got = e.act(t, got, "reconcile")
+	for _, name := range []string{"Open receivables total", "Open receivable items", "Open receivables in USD total",
+		"Open receivables in USD: customers with differences"} {
+		if c := checkOf(t, got, "2000", name); c["pass"] != true {
+			t.Errorf("check %s: got SAP %v, platform %v, want them equal", name, c["sap"], c["platform"])
+		}
 	}
 }

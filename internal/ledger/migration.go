@@ -416,7 +416,7 @@ func (Reports) BalancesByTradingPartner(ctx context.Context, legalEntity uuid.UU
 // loaded in their document currency (ADR-0005 As built), which the local
 // currency controls cannot tell from items loaded in the wrong amount.
 func (Reports) OpenForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error) {
-	return openForeignItems(ctx, legalEntity, fiscalYear, supplierItems)
+	return openForeignItems(ctx, legalEntity, fiscalYear, supplierItems, true)
 }
 
 // OpenReceivables sums and counts the legal entity's open customer items
@@ -432,9 +432,12 @@ func (Reports) OpenReceivables(ctx context.Context, legalEntity uuid.UUID, fisca
 // OpenForeignReceivables sums the legal entity's open customer items of
 // the fiscal year posted in a currency other than its local one, in their
 // transaction currency per partner and currency, as OpenForeignItems sums
-// the supplier items (V007).
+// the supplier items (V007), but without the special G/L items, as
+// OpenReceivables: a run takes no customer's special G/L item over (a
+// down payment received is the platform's own, V005), so SAP's side of
+// the reconciliation holds none.
 func (Reports) OpenForeignReceivables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error) {
-	return openForeignItems(ctx, legalEntity, fiscalYear, customerItems)
+	return openForeignItems(ctx, legalEntity, fiscalYear, customerItems, false)
 }
 
 // The reconciliation kinds of the accounts whose open items the
@@ -445,8 +448,9 @@ const (
 )
 
 // openForeignItems sums the open items on reconciliation accounts of the
-// kind posted in a foreign currency, per partner and currency.
-func openForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, kind string) (map[uuid.UUID]map[string]money.Minor, error) {
+// kind posted in a foreign currency, per partner and currency, the
+// special G/L items with them or not.
+func openForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, kind string, special bool) (map[uuid.UUID]map[string]money.Minor, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -456,10 +460,10 @@ func openForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int
 			AND e.currency_tc <> e.currency_lc
 		JOIN ledger.ledger g ON g.tenant_id = l.tenant_id AND g.id = l.ledger_id AND g.is_leading
 		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = $3
-		WHERE l.legal_entity_id = $1 AND l.fiscal_year = $2
+		WHERE l.legal_entity_id = $1 AND l.fiscal_year = $2 AND ($4 OR l.special_gl IS NULL)
 			AND NOT EXISTS (SELECT FROM ledger.clearing_item c WHERE c.tenant_id = l.tenant_id AND c.fiscal_year = l.fiscal_year
 				AND c.journal_entry_id = l.journal_entry_id AND c.line_no = l.line_no)
-		GROUP BY l.partner_id, e.currency_tc`, legalEntity, fiscalYear, kind)
+		GROUP BY l.partner_id, e.currency_tc`, legalEntity, fiscalYear, kind, special)
 	out := map[uuid.UUID]map[string]money.Minor{}
 	var partner uuid.UUID
 	var currency string
