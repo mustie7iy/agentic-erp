@@ -276,7 +276,9 @@ func (e *Endpoints) comparison(ctx context.Context, r *report) (map[uuid.UUID]mo
 }
 
 // planned reads the configured plan category's amounts for the close's
-// period, over its cost center or its profit center lines.
+// period, over one kind of its lines as plan_centers names it (on cost
+// centers, on profit centers, or without a center), never several, since
+// one amount may be planned in more than one kind.
 func (e *Endpoints) planned(ctx context.Context, r *report) (map[uuid.UUID]money.Minor, error) {
 	cat, ok, err := e.Plans.Category(ctx, r.setting.PlanCategory)
 	if err == nil && !ok {
