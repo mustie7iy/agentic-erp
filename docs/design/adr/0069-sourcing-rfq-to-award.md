@@ -993,3 +993,81 @@ which day SAP takes was not read and is not claimed.
   requisition takes quotations in its currency only; a quotation in
   another currency gets no difference to a reference in the RFQ's until
   T82l.
+
+### T82l Reference prices converted (no migration)
+
+The item "reference prices converted from another currency or unit" of
+the "later: bid comparison variants" leaf (`plan-breadth-week2.md` §T82c,
+Later), approved as V200 (product owner 2026-12-02), taken in the depth
+phase (lane bidcurrency) after T82k. It amends T82i's "no amount is
+converted". SAP's reference, read in the same search result's excerpt of
+"Comparing Quotations" as T82k (not the page itself): the price
+comparison converts quotations into the company code's currency and sets
+prices per item against each other in the material's base unit. Whether
+SAP converts the info record or last order price shown beside them was
+not read and is not claimed.
+
+- **API.** On `GET /v1/rfqs/{id}/comparison`, `last_purchase` and
+  `contract_price` each gain `converted` (`RfqComparisonConvertedPrice`:
+  `unit_price` in `comparison_currency` per the reference's own
+  `price_unit` of the RFQ item's `unit`, and `exchange_rate` when its
+  currency is not the company's) or `not_converted_reason` (open
+  enumeration: `no_unit_conversion`, `no_exchange_rate`);
+  `contract_price` gains its `unit` (required in the response) and its
+  `unit_price` is now in the contract's currency. Additive.
+- **Unit.** A reference in another unit than the RFQ item's is converted
+  through the material's units of measure (`materials.Material.Factor`:
+  base units per unit, ADR-0082 §5), exactly; when either unit is not one
+  of the material's, it is not converted (`no_unit_conversion`) and has
+  no difference.
+- **Currency: no new rule.** The same conversion as the quotations'
+  (T82k): the `average` rate valid on `as_of` into the company's currency,
+  through `ledger.Rates.OfType`, read once per currency for both. The
+  converted price shown is rounded once, half away from zero, to the
+  company currency's minor units (`ledger.Conversion` rounding); without
+  a rate, `no_exchange_rate`.
+- **Differences.** Each quoted price against each reference, both per one
+  unit of the RFQ item, (quoted − reference) × 100 ÷ reference, from
+  exact rationals (`money.DifferencePercent`, which replaces
+  `PriceDifferencePercent`), two decimals half away from zero. In the
+  same currency they are set against each other as they are, needing no
+  rate (so a reference in the RFQ's currency still has its difference
+  when that currency has no rate); in different currencies both are
+  converted into the company's, exactly, and without a rate for either
+  there is none. Against a price of zero there is none, as before. For a
+  reference and quotation in the RFQ's currency and the item's unit the
+  figure is T82i's.
+- **Best contract.** Of the legal entity's active contracts and
+  scheduling agreements valid on `as_of`, now in any currency and unit,
+  the item with the lowest price of one RFQ item unit in the company's
+  currency (exact), then the lowest contract and item number. When none
+  converts, T82i's candidate (the lowest per unit in the RFQ's currency
+  and the item's unit) is shown with its reason; when there is neither,
+  none. The last purchase price is chosen as before, and converted.
+- **Failures.** A reference whose converted price leaves the range of an
+  amount fails the comparison, as a quotation's does (T82k), rather than
+  showing a wrong figure (`TestRFQReferenceOutOfRange`).
+- **Agents.** The bid comparison agent's instructions now name the
+  references, their converted prices and the reasons, and the
+  differences; check, tools and never list unchanged (ADR-0072 T105c).
+- **Code.** `rfq_reference.go` (`RefPrice`, `Converted`, `convert`,
+  `unitFactor`, `bestContract`, `difference`; the contract query reads
+  every candidate and the currency's exponent), `rfq_comparison.go`
+  (`addRates`; `Compared.PerUnit`, each quoted price of one unit in the
+  company's currency, exact), `rfq_api.go` (`convertedToAPI`);
+  `money.DifferencePercent`. No index: candidates are read per material
+  as T82i reads them.
+- **Tests and walkthrough.** `TestRFQReferencePrices` now expects the
+  converted references (the washer's last price by the box, the bolt's
+  contract by the box) and their differences; `TestRFQReferencesConverted`,
+  `TestRFQReferencesWithoutRate`, `TestRFQReferenceOutOfRange`,
+  `TestRFQReferencesConvertedDatabaseFailures`, and `TestConvertFailures`
+  (internal). `step_rfq_reference_prices` (step 168): `DP_SUPPLIER`'s
+  contract is now 48.00 CAD a box of 20, shown converted to 2.40 a
+  bracket, with Tyrell's differences unchanged and the US dollar
+  quotation's differences in CAD.
+- **Defaults** (55-58, for the digest): references are converted at the
+  comparison's own rate and day, the same as the quotations'; the best
+  contract is chosen by its converted price; a reference that cannot be
+  converted is shown unconverted with its reason, never left out when it
+  is the last purchase; in one currency a difference needs no rate.

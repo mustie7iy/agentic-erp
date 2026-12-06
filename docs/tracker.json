@@ -5259,8 +5259,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The bid comparison converts each reference price (the last purchase price and the best contract price) in another unit of the material or another currency to the RFQ item's unit and the company's currency, at the average rate valid on its day, choosing the best contract by its converted price and setting each quoted price against the references in percent; a reference that cannot be converted is shown as it is with the reason",
+        "r": "T82l · V200 · docs/design/adr/0069-sourcing-rfq-to-award.md As built T82l · internal/procurement/rfq_reference.go, rfq_comparison.go, rfq_api.go · money.DifferencePercent · materials.Material.Factor · GET /v1/rfqs/{id}/comparison last_purchase/contract_price converted, not_converted_reason, contract_price.unit · TestRFQReferencesConverted, TestRFQReferencesWithoutRate, TestRFQReferenceOutOfRange · walkthrough step_rfq_reference_prices",
+        "src": "po:2026-12-02 · adr:ADR-0069",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: bid comparison variants: criteria other than price and their weights, total cost of ownership, export of the comparison, reference prices converted from another currency or unit (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: bid comparison variants: criteria other than price and their weights, total cost of ownership, export of the comparison (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T82c, Later · ADR-0069 As built T82i",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

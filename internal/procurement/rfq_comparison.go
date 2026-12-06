@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 
@@ -68,19 +69,28 @@ func (e *Endpoints) fxOn(ctx context.Context, tx pgx.Tx, le uuid.UUID, currencie
 		return fx{}, fmt.Errorf("procurement: the exponent of %s: %w", out.Currency, err)
 	}
 	out.rates[out.Currency] = ledger.Conversion{From: out.Currency, To: out.Currency, Rate: "1", FromExp: out.Exponent, ToExp: out.Exponent}
-	for _, c := range currencies {
-		if _, done := out.rates[c]; done {
-			continue
-		}
-		conv, found, err := e.Rates.OfType(ctx, RateType, c, out.Currency, asOf)
-		if err != nil {
-			return fx{}, fmt.Errorf("procurement: the %s rate from %s to %s on %s: %w", RateType, c, out.Currency, asOf.Format(time.DateOnly), err)
-		}
-		if found {
-			out.rates[c] = conv
-		}
+	if err := e.addRates(ctx, &out, currencies, asOf); err != nil {
+		return fx{}, err
 	}
 	return out, nil
+}
+
+// addRates adds to f the conversion of each of the currencies it lacks
+// on day asOf, where a rate is valid that day.
+func (e *Endpoints) addRates(ctx context.Context, f *fx, currencies []string, asOf time.Time) error {
+	for _, c := range currencies {
+		if _, done := f.rates[c]; done {
+			continue
+		}
+		conv, found, err := e.Rates.OfType(ctx, RateType, c, f.Currency, asOf)
+		if err != nil {
+			return fmt.Errorf("procurement: the %s rate from %s to %s on %s: %w", RateType, c, f.Currency, asOf.Format(time.DateOnly), err)
+		}
+		if found {
+			f.rates[c] = conv
+		}
+	}
+	return nil
 }
 
 // Compared is one supplier invited to an RFQ in its comparison, with its
@@ -99,6 +109,7 @@ type Compared struct {
 	// is valid on the comparison's day (NoRate).
 	Rate           *ledger.Conversion
 	NoRate         bool
+	PerUnit        []*big.Rat    // each priced item's price of one RFQ item unit converted, exact, in major units (T82l)
 	Converted      []money.Minor // each of Amounts converted, rounded once
 	ConvertedTotal money.Minor   // Total converted, rounded once
 	Rank           int32         // 1 the lowest converted total; 0: not ranked
@@ -127,6 +138,7 @@ type Comparison struct {
 	Exponent int
 	Lowest   map[int32]money.Minor // by RFQ item number: the lowest converted amount a quotation not expired and with a rate prices it at
 	Rows     []Compared
+	fx       fx // the conversions of the quotations' currencies, to which the references add theirs
 	// Refs are the items' reference prices (T82i), read beside the
 	// quotations; they change nothing above.
 	Refs References
@@ -162,16 +174,31 @@ func compared(r RFQ, s RFQSupplier, q *Quotation, asOf time.Time, f fx) (Compare
 		c.NoRate = true
 		return c, nil
 	}
-	c.Rate, c.Converted = &rate, make([]money.Minor, len(c.Amounts))
-	for i, a := range c.Amounts {
-		if c.Converted[i], err = rate.Convert(a); err != nil {
-			return Compared{}, fmt.Errorf("procurement: supplier quotation %s: %w", q.ID, err)
-		}
-	}
-	if c.ConvertedTotal, err = rate.Convert(c.Total); err != nil {
+	if err := c.convert(rate); err != nil {
 		return Compared{}, fmt.Errorf("procurement: supplier quotation %s: %w", q.ID, err)
 	}
 	return c, nil
+}
+
+// convert converts row c's prices, per one unit and exactly, and its
+// amounts and total, each rounded once, by rate.
+func (c *Compared) convert(rate ledger.Conversion) error {
+	c.Rate, c.PerUnit, c.Converted = &rate, make([]*big.Rat, len(c.Priced)), make([]money.Minor, len(c.Amounts))
+	for i, it := range c.Priced {
+		v, err := rate.Exact(it.UnitPrice)
+		if err != nil {
+			return err
+		}
+		c.PerUnit[i] = v.Quo(v, big.NewRat(int64(it.PriceUnit), 1))
+	}
+	var err error
+	for i, a := range c.Amounts {
+		if c.Converted[i], err = rate.Convert(a); err != nil {
+			return err
+		}
+	}
+	c.ConvertedTotal, err = rate.Convert(c.Total)
+	return err
 }
 
 // compare compares the quotations of RFQ r on day asOf in the company's
@@ -180,7 +207,7 @@ func compared(r RFQ, s RFQSupplier, q *Quotation, asOf time.Time, f fx) (Compare
 // the order their suppliers were invited in, as do the rows after them:
 // the quotations not ranked, then the suppliers without one.
 func compare(r RFQ, quotations []Quotation, asOf time.Time, f fx) (Comparison, error) {
-	out := Comparison{RFQ: r, AsOf: asOf, Currency: f.Currency, Exponent: f.Exponent, Lowest: map[int32]money.Minor{}}
+	out := Comparison{RFQ: r, AsOf: asOf, Currency: f.Currency, Exponent: f.Exponent, Lowest: map[int32]money.Minor{}, fx: f}
 	var ranked, unranked, silent []Compared
 	for _, s := range r.Suppliers {
 		var q *Quotation
@@ -299,7 +326,7 @@ func (e *Endpoints) comparison(ctx context.Context, id uuid.UUID) (Comparison, e
 	if err != nil {
 		return Comparison{}, err
 	}
-	if c.Refs, err = e.references(ctx, tx, named[0], today); err != nil {
+	if c.Refs, err = e.references(ctx, tx, named[0], today, &c.fx); err != nil {
 		return Comparison{}, err
 	}
 	return c, nil

@@ -42,20 +42,41 @@ func (e env) refOrder(t *testing.T, supplier uuid.UUID, date string, its ...stri
 
 // refContract creates a contract of company 2000 with the supplier for
 // 2026 in the currency with one item of the material in the unit at the
-// price per price unit, releases it and returns its id and number.
+// price per price unit, releases it and returns its id and number. Its
+// target value is 1,000 in the currency's own minor units (none for JPY).
 func (e env) refContract(t *testing.T, supplier uuid.UUID, currency, material, unit, price string, per int) (string, string) {
 	t.Helper()
+	target := "1000.00"
+	if currency == "JPY" {
+		target = "1000"
+	}
 	c, _ := e.Must(201, "POST", "/v1/contracts", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "currency": %q, "valid_from": "2026-01-01",
-		"valid_to": "2026-12-31", "target_value": {"amount": "1000.00", "currency": %q}, "items": [{"material_key": %q, "material_id": %q,
+		"valid_to": "2026-12-31", "target_value": {"amount": %q, "currency": %q}, "items": [{"material_key": %q, "material_id": %q,
 		"description": "Part", "unit_price": {"amount": %q, "currency": %q}, "price_unit": %d, "uom_code": %q, "account_id": %q}]}`,
-		e.DE, supplier, currency, currency, uuid.NewString()[:8], material, price, currency, per, unit, e.office), "")
+		e.DE, supplier, currency, target, currency, uuid.NewString()[:8], material, price, currency, per, unit, e.office), "")
 	e.act(t, "/v1/contracts/"+id(c), "release", "")
 	return id(c), c["document_number"].(string)
 }
 
+// converted is a reference price's conversion (T82l): "price/per unit",
+// with " at from/to rate" in another currency, or the reason in brackets.
+func converted(t *testing.T, ref map[string]any) string {
+	t.Helper()
+	if why, ok := ref["not_converted_reason"]; ok {
+		return fmt.Sprintf("(%v)", why)
+	}
+	c := apitest.Object(t, ref, "converted")
+	out := fmt.Sprintf("%s/%v %v", amountOf(t, c, "unit_price"), c["price_unit"], c["unit"])
+	if x, ok := c["exchange_rate"].(map[string]any); ok {
+		out += fmt.Sprintf(" at %v/%v %v", x["from_currency"], x["to_currency"], x["rate"])
+	}
+	return out
+}
+
 // references are a comparison's items' reference prices, by RFQ item
-// number: "last: order item date supplier price/per unit" and "contract:
-// number item supplier price/per from-to", "-" for none.
+// number: "last: order item date supplier price/per unit = converted" and
+// "contract: number item supplier price/per unit from-to = converted",
+// "-" for none.
 func references(t *testing.T, c map[string]any) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -63,12 +84,12 @@ func references(t *testing.T, c map[string]any) map[string]string {
 		m := it.(map[string]any)
 		last, contract := "-", "-"
 		if l, ok := m["last_purchase"].(map[string]any); ok {
-			last = fmt.Sprintf("%v %v %v %v %v %s/%v %v", l["purchase_order_document_number"], l["item_no"], l["order_date"], l["supplier_number"],
-				l["supplier_name"], amountOf(t, l, "unit_price"), l["price_unit"], l["unit"])
+			last = fmt.Sprintf("%v %v %v %v %v %s/%v %v = %s", l["purchase_order_document_number"], l["item_no"], l["order_date"], l["supplier_number"],
+				l["supplier_name"], amountOf(t, l, "unit_price"), l["price_unit"], l["unit"], converted(t, l))
 		}
 		if k, ok := m["contract_price"].(map[string]any); ok {
-			contract = fmt.Sprintf("%v %v %v %v %s/%v %v-%v", k["contract_document_number"], k["item_no"], k["supplier_number"], k["supplier_name"],
-				amountOf(t, k, "unit_price"), k["price_unit"], k["valid_from"], k["valid_to"])
+			contract = fmt.Sprintf("%v %v %v %v %s/%v %v %v-%v = %s", k["contract_document_number"], k["item_no"], k["supplier_number"], k["supplier_name"],
+				amountOf(t, k, "unit_price"), k["price_unit"], k["unit"], k["valid_from"], k["valid_to"], converted(t, k))
 		}
 		out[fmt.Sprint(m["rfq_item_no"])] = "last: " + last + " | contract: " + contract
 	}
@@ -132,11 +153,13 @@ func (e env) refPurchases(t *testing.T, m refMaterials) (bracket, bolt, washer, 
 }
 
 // refContracts gives the materials contracts, and returns the bracket's
-// best one's number: Cabot's at 4.50 for two, below Tyrell's 2.40 for
-// one. Not compared: a draft, a contract that ended the day before, one
-// in boxes, one in USD, one whose item was removed and one of another
-// company, each cheaper. The bolt has a contract in boxes only.
-func (e env) refContracts(t *testing.T, m refMaterials) string {
+// best one's number, Cabot's at 4.50 for two, below Tyrell's 2.40 for
+// one, and the bolt's. Not compared: a draft, a contract that ended the
+// day before, one whose item was removed and one of another company, each
+// cheaper. The bolt has a contract in boxes of 20 only, at 60.00 a box
+// (T82l: converted, 3.00 a bolt; contracts in other units and currencies
+// are TestRFQReferencesConverted's).
+func (e env) refContracts(t *testing.T, m refMaterials) (string, string) {
 	t.Helper()
 	e.refContract(t, e.Supplier, "EUR", m.bracket, "EA", "2.40", 1)
 	_, best := e.refContract(t, e.Vendor, "EUR", m.bracket, "EA", "4.50", 2)
@@ -148,21 +171,21 @@ func (e env) refContracts(t *testing.T, m refMaterials) string {
 	}
 	ended, _ := e.refContract(t, e.Supplier, "EUR", m.bracket, "EA", "1.00", 1)
 	pgtest.Unguarded(t, `UPDATE procurement.contract SET valid_to = '2026-06-14' WHERE id = $1`, ended)
-	e.refContract(t, e.Supplier, "EUR", m.bracket, "BOX", "1.00", 1)
-	e.refContract(t, e.Supplier, "USD", m.bracket, "EA", "1.00", 1)
 	removed, _ := e.refContract(t, e.Supplier, "EUR", m.bracket, "EA", "1.00", 1)
 	pgtest.Unguarded(t, `UPDATE procurement.contract_item SET is_removed = true WHERE contract_id = $1`, removed)
 	other, _ := e.refContract(t, e.Supplier, "EUR", m.bracket, "EA", "1.00", 1)
 	pgtest.Unguarded(t, `UPDATE procurement.contract SET legal_entity_id = $2 WHERE id = $1`, other, e.US)
-	e.refContract(t, e.Supplier, "EUR", m.bolt, "BOX", "1.00", 1)
-	return best
+	_, bolt := e.refContract(t, e.Supplier, "EUR", m.bolt, "BOX", "60.00", 1)
+	return best, bolt
 }
 
 // TestRFQReferencePrices: an RFQ of six items, five of materials and one
 // named by its key alone, quoted by Tyrell and Cabot. The bracket shows
 // its last purchase price and its best contract price, each quotation's
-// price set against both; the bolt's last price is in USD and the washer's
-// in boxes, shown without a difference; the gear's last price is zero,
+// price set against both; the bolt's last price is in USD, without a rate
+// and so without a difference, and its contract price in boxes, the
+// washer's last price in boxes, both converted to the RFQ's unit and set
+// against the quotations (T82l); the gear's last price is zero,
 // shown without one; the hinge was never bought and the free item has no
 // material. The ranking is the comparison's without them.
 func TestRFQReferencePrices(t *testing.T) {
@@ -171,7 +194,7 @@ func TestRFQReferencePrices(t *testing.T) {
 	m := refMaterials{e.material(t, "MA-REF-1", "active"), e.material(t, "MA-REF-2", "active"), e.material(t, "MA-REF-3", "active"),
 		e.material(t, "MA-REF-4", "active"), e.material(t, "MA-REF-5", "active")}
 	bracket, bolt, washer, gear := e.refPurchases(t, m)
-	best := e.refContracts(t, m)
+	best, boltContract := e.refContracts(t, m)
 	r, _ := e.Must(201, "POST", "/v1/rfqs", e.rfqBody("2026-07-31", items(e.rfqOfMaterial(m.bracket, "10 EA", ""), e.rfqOfMaterial(m.bolt, "5 EA", ""),
 		e.rfqOfMaterial(m.washer, "40 EA", ""), e.rfqOfMaterial(m.gear, "1 EA", ""), e.rfqOfMaterial(m.hinge, "1 EA", ""),
 		rfqItem("FREE", "1", "EA", e.office, "")), e.Supplier, e.Vendor), "")
@@ -184,10 +207,12 @@ func TestRFQReferencePrices(t *testing.T) {
 	got, _ := e.Must(200, "GET", path+"/comparison", "", "")
 	t.Run("the references", func(t *testing.T) {
 		want := map[string]string{
-			"1": fmt.Sprintf("last: %s 1 2026-05-20 BP90000002 %s 5.00 EUR/2 EA | contract: %s 1 BP90000002 %s 4.50 EUR/2 2026-01-01-2026-12-31", bracket, cabot, best, cabot),
-			"2": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 3.00 USD/1 EA | contract: -", bolt, tyrell),
-			"3": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 20.00 EUR/1 BOX | contract: -", washer, tyrell),
-			"4": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 0.00 EUR/1 EA | contract: -", gear, tyrell),
+			"1": fmt.Sprintf("last: %s 1 2026-05-20 BP90000002 %s 5.00 EUR/2 EA = 5.00 EUR/2 EA | contract: %s 1 BP90000002 %s 4.50 EUR/2 EA 2026-01-01-2026-12-31 = 4.50 EUR/2 EA",
+				bracket, cabot, best, cabot),
+			"2": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 3.00 USD/1 EA = (no_exchange_rate) | contract: %s 1 BP90000001 %s 60.00 EUR/1 BOX 2026-01-01-2026-12-31 = 3.00 EUR/1 EA",
+				bolt, tyrell, boltContract, tyrell),
+			"3": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 20.00 EUR/1 BOX = 1.00 EUR/1 EA | contract: -", washer, tyrell),
+			"4": fmt.Sprintf("last: %s 1 2026-04-01 BP90000001 %s 0.00 EUR/1 EA = 0.00 EUR/1 EA | contract: -", gear, tyrell),
 			"5": "last: - | contract: -",
 			"6": "last: - | contract: -",
 		}
@@ -199,8 +224,8 @@ func TestRFQReferencePrices(t *testing.T) {
 		}
 	})
 	t.Run("the differences", func(t *testing.T) {
-		want := []string{"BP90000002 1: 0.00/11.11", "BP90000002 2: -/-", "BP90000002 3: -/-", "BP90000002 4: -/-", "BP90000002 5: -/-", "BP90000002 6: -/-",
-			"BP90000001 1: -4.00/6.67", "BP90000001 2: -/-", "BP90000001 3: -/-", "BP90000001 4: -/-", "BP90000001 5: -/-", "BP90000001 6: -/-"}
+		want := []string{"BP90000002 1: 0.00/11.11", "BP90000002 2: -/0.00", "BP90000002 3: 0.00/-", "BP90000002 4: -/-", "BP90000002 5: -/-", "BP90000002 6: -/-",
+			"BP90000001 1: -4.00/6.67", "BP90000001 2: -/10.00", "BP90000001 3: 10.00/-", "BP90000001 4: -/-", "BP90000001 5: -/-", "BP90000001 6: -/-"}
 		if d := differences(t, got); !slices.Equal(d, want) {
 			t.Errorf("got %v, want %v", d, want)
 		}

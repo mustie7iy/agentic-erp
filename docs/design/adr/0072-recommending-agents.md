@@ -557,6 +557,11 @@ A later slice adds its row here and its section under "As built".
   comparison currency. Its check, tools and never list are unchanged: an
   award still names a quotation the comparison ranks, so never one
   without a rate, and every number it states is one it read.
+- Reference prices converted (T82l, ADR-0069 As built T82l): its
+  instructions now name the items' last purchase and contract prices,
+  their `converted` prices or `not_converted_reason`, and the quoted
+  prices' differences in percent, which it may name and which change
+  nothing in the ranking. Check, tools and never list unchanged.
 
 ### T107a, the regulatory agent: a notice read against the configuration
 

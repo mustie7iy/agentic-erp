@@ -73947,22 +73947,27 @@ func (s *Server) handleGetRfqRequest(args [1]string, argsEscaped bool, w http.Re
 // the last purchase price, the item of the material on the legal entity's purchase order with the
 // latest order date up to `as_of` that is released or closed (not an intercompany stock transport
 // order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and
-// the best contract price, the lowest price per unit among the items of the material in the RFQ item's
-// unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's
-// currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against
-// that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without
-// a material. Each quoted price is set against them in percent of the reference price per unit,
-// (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two
-// decimals rounded half away from zero, negative below it
-// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
-// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
-// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
-// caller who may read purchase orders (`procurement.order.read`) and contracts
-// (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and
-// `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The
-// comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each
-// row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`.
-// An RFQ of a legal entity the caller cannot act in is answered as missing (404).
+// the best contract price, among the items of the material on the legal entity's active contracts and
+// scheduling agreements of any supplier, in any currency and unit, valid on `as_of` (the ones a
+// purchase order could be placed against that day), the one with the lowest price of one RFQ item unit
+// in the company's currency (`items[].contract_price`). Since T82l each is also given converted
+// (`converted`): to the RFQ item's unit through the material's units of measure and into the company's
+// currency at the same `average` rate valid on `as_of`, or with the reason it cannot be
+// (`not_converted_reason`: `no_unit_conversion`, `no_exchange_rate`); when no contract price converts,
+// the lowest per unit in the RFQ's currency and the item's unit is shown unconverted. Each is absent
+// when there is none, and for an RFQ item without a material. Each quoted price is set against them in
+// percent of the reference price, both per one unit of the RFQ item, (quoted − reference) × 100 ÷
+// reference, computed exactly and given to two decimals rounded half away from zero, negative below it
+// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`): in the same
+// currency as they are, in different currencies both converted into the company's; none where the
+// reference has no conversion to the item's unit, where the currencies differ and either has no rate,
+// and against a price of zero. The references are shown only to a caller who may read purchase orders
+// (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads
+// require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They
+// change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an
+// RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a
+// page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as
+// missing (404).
 //
 // GET /v1/rfqs/{id}/comparison
 func (s *Server) handleGetRfqComparisonRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

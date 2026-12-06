@@ -14320,7 +14320,7 @@ paths:
       tags:
         - procurement
       summary: Compare an RFQ's quotations
-      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`), each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in either direction, the rate the award's purchase order, dated that day, is converted at for its release approval and the rate its postings find; a quotation in the company's currency is at 1 and shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate, the day it is valid from). A quotation in a currency with no such rate is not converted and not ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only: the last purchase price, the item of the material on the legal entity's purchase order with the latest order date up to `as_of` that is released or closed (not an intercompany stock transport order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when there is none, and for an RFQ item without a material. Each quoted price is set against them in percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) × 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the difference to the last purchase price is given only where its currency is the RFQ's and its unit the RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a caller who may read purchase orders (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
+      description: "The comparison of one RFQ's quotations by price (ADR-0069 §7), computed on each read and stored nowhere: one row per supplier invited, with its quotation's total and its price and amount of each RFQ item. A quotation that prices every RFQ item and is valid on the legal entity's date today in its company's time zone (`as_of`) is ranked by its total, the lowest first; equal totals share a rank and stand in the order the suppliers were invited. After the ranked rows come the quotations that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false, `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`), each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in either direction, the rate the award's purchase order, dated that day, is converted at for its release approval and the rate its postings find; a quotation in the company's currency is at 1 and shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate, the day it is valid from). A quotation in a currency with no such rate is not converted and not ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only: the last purchase price, the item of the material on the legal entity's purchase order with the latest order date up to `as_of` that is released or closed (not an intercompany stock transport order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and the best contract price, among the items of the material on the legal entity's active contracts and scheduling agreements of any supplier, in any currency and unit, valid on `as_of` (the ones a purchase order could be placed against that day), the one with the lowest price of one RFQ item unit in the company's currency (`items[].contract_price`). Since T82l each is also given converted (`converted`): to the RFQ item's unit through the material's units of measure and into the company's currency at the same `average` rate valid on `as_of`, or with the reason it cannot be (`not_converted_reason`: `no_unit_conversion`, `no_exchange_rate`); when no contract price converts, the lowest per unit in the RFQ's currency and the item's unit is shown unconverted. Each is absent when there is none, and for an RFQ item without a material. Each quoted price is set against them in percent of the reference price, both per one unit of the RFQ item, (quoted − reference) × 100 ÷ reference, computed exactly and given to two decimals rounded half away from zero, negative below it (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`): in the same currency as they are, in different currencies both converted into the company's; none where the reference has no conversion to the item's unit, where the currencies differ and either has no rate, and against a price of zero. The references are shown only to a caller who may read purchase orders (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as missing (404)."
       x-permission: procurement.rfq.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -63282,7 +63282,7 @@ components:
           description: "The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for an item without a material, and when `last_purchase_shown` is false."
         contract_price:
           $ref: "#/components/schemas/RfqComparisonContractPrice"
-          description: "The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i); absent when no valid contract prices it, for an item without a material, and when `contract_price_shown` is false."
+          description: "The material's best contract price on `as_of` (T82i, T82l), in any currency and unit, converted; absent when no valid contract prices it in a way it can be compared, for an item without a material, and when `contract_price_shown` is false."
       examples:
         - rfq_item_no: 1
           material_key: CHAIR-ERGO-01
@@ -63318,11 +63318,12 @@ components:
               amount: "400.00"
               currency: EUR
             price_unit: 1
+            unit: EA
             valid_from: "2026-01-01"
             valid_to: "2026-12-31"
     RfqComparisonLastPurchase:
       type: object
-      description: "An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the material on the legal entity's purchase order with the latest order date up to the comparison's `as_of` (then the order created last, then its first such item) that is released or closed; draft, waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In the order's currency and unit, which may differ from the RFQ's."
+      description: "An RFQ item's material's last purchase price in the RFQ's legal entity (T82i): the item of the material on the legal entity's purchase order with the latest order date up to the comparison's `as_of` (then the order created last, then its first such item) that is released or closed; draft, waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In the order's currency and unit, which may differ from the RFQ's; since T82l also converted to the RFQ item's unit and the company's currency (`converted`), or with the reason it is not."
       required:
         - purchase_order_id
         - purchase_order_document_number
@@ -63370,6 +63371,15 @@ components:
         unit:
           type: string
           description: The order item's unit of measure.
+        converted:
+          $ref: "#/components/schemas/RfqComparisonConvertedPrice"
+          description: "The price converted to the RFQ item's unit and the company's currency (T82l); absent when `not_converted_reason` is given."
+        not_converted_reason:
+          type: string
+          description: "Why the price is not converted (T82l): `no_unit_conversion`, its unit and the RFQ item's are not both units of the material; `no_exchange_rate`, its currency has no average rate into the company's on `as_of`. Absent when it is converted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - no_unit_conversion
+            - no_exchange_rate
       additionalProperties: false
       examples:
         - purchase_order_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d62"
@@ -63383,10 +63393,16 @@ components:
             amount: "430.00"
             currency: EUR
           price_unit: 1
-          unit: EA
+          unit: BOX
+          converted:
+            unit_price:
+              amount: "21.50"
+              currency: EUR
+            price_unit: 1
+            unit: EA
     RfqComparisonContractPrice:
       type: object
-      description: "An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then the lowest contract number, then item number). Contracts in another currency or unit are not compared: no amount is converted."
+      description: "An RFQ item's material's best contract price (T82i, T82l): of the items of the material on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in any currency and unit, valid on the comparison's `as_of`, the one with the lowest price of one RFQ item unit converted into the company's currency (`converted`; then the lowest contract number, then item number). When none converts, the one with the lowest price per unit in the RFQ's currency and the item's unit, shown with its `not_converted_reason`; absent when there is neither."
       required:
         - contract_id
         - contract_document_number
@@ -63396,6 +63412,7 @@ components:
         - supplier_name
         - unit_price
         - price_unit
+        - unit
         - valid_from
         - valid_to
       properties:
@@ -63422,11 +63439,14 @@ components:
           description: The business partner's name.
         unit_price:
           $ref: "#/components/schemas/Money"
-          description: "The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency."
+          description: "The contract item's price per `price_unit` of `unit`, in the contract's currency."
         price_unit:
           type: integer
           format: int32
           description: Quantity the unit price refers to.
+        unit:
+          type: string
+          description: "The contract item's unit of measure (T82l)."
         valid_from:
           type: string
           format: date
@@ -63435,6 +63455,15 @@ components:
           type: string
           format: date
           description: The last day the contract is valid.
+        converted:
+          $ref: "#/components/schemas/RfqComparisonConvertedPrice"
+          description: "The price converted to the RFQ item's unit and the company's currency (T82l); absent when `not_converted_reason` is given."
+        not_converted_reason:
+          type: string
+          description: "Why the price is not converted (T82l): `no_unit_conversion`, its unit and the RFQ item's are not both units of the material; `no_exchange_rate`, its currency has no average rate into the company's on `as_of`. Absent when it is converted. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - no_unit_conversion
+            - no_exchange_rate
       additionalProperties: false
       examples:
         - contract_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d63"
@@ -63447,8 +63476,15 @@ components:
             amount: "400.00"
             currency: EUR
           price_unit: 1
+          unit: EA
           valid_from: "2026-01-01"
           valid_to: "2026-12-31"
+          converted:
+            unit_price:
+              amount: "400.00"
+              currency: EUR
+            price_unit: 1
+            unit: EA
     RfqComparisonPrice:
       type: object
       description: "A supplier's price of one RFQ item in the comparison."
@@ -63481,10 +63517,10 @@ components:
           description: "Whether the converted amount is the lowest quoted for the RFQ item among the quotations not expired and with a rate; several quotations at the same amount are all marked."
         last_purchase_difference_percent:
           $ref: "#/components/schemas/Decimal"
-          description: "How far the quoted price per unit is above the item's last purchase price per unit (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's or its unit not the RFQ item's, and where it is zero."
+          description: "How far the quoted price per unit is above the item's last purchase price per unit (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i), both per one unit of the RFQ item, the last purchase price converted to that unit (T82l); in the same currency they are set against each other as they are, in different currencies both converted into the company's currency, exactly. Absent without a last purchase price, where it has no conversion to the item's unit, where the two currencies differ and either has no rate, and where it is zero."
         contract_difference_percent:
           $ref: "#/components/schemas/Decimal"
-          description: "How far the quoted price per unit is above the item's best contract price per unit (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i); absent without a contract price."
+          description: "How far the quoted price per unit is above the item's best contract price per unit (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero, negative below it (T82i), both per one unit of the RFQ item, as `last_purchase_difference_percent` (T82l); absent without a contract price, where it has no conversion to the item's unit, and where the two currencies differ and either has no rate."
       examples:
         - rfq_item_no: 1
           unit_price:
@@ -63607,6 +63643,34 @@ components:
                 amount: "16500.00"
                 currency: EUR
               lowest: true
+    RfqComparisonConvertedPrice:
+      type: object
+      description: "A reference price converted (T82l): to the RFQ item's unit through the material's units of measure, and into the company's currency at the comparison's rate type, the rate valid on `as_of`. The price is converted once, exactly, and rounded half away from zero to the company currency's minor units; the differences in percent are computed from the exact values."
+      required:
+        - unit_price
+        - price_unit
+        - unit
+      properties:
+        unit_price:
+          $ref: "#/components/schemas/Money"
+          description: "The price per `price_unit` of `unit`, in the company's currency (`comparison_currency`)."
+        price_unit:
+          type: integer
+          format: int32
+          description: "Quantity the unit price refers to: the reference's own price unit."
+        unit:
+          type: string
+          description: "The RFQ item's unit of measure."
+        exchange_rate:
+          $ref: "#/components/schemas/RfqComparisonRate"
+          description: "The rate the price is converted at; absent for a price in the company's currency."
+      additionalProperties: false
+      examples:
+        - unit_price:
+            amount: "2.40"
+            currency: CAD
+          price_unit: 1
+          unit: EA
     RfqComparisonRate:
       type: object
       description: "An exchange rate a comparison converts at (T82k): the ledger's latest rate of the type between the two currencies valid on the comparison's `as_of`, in either direction, the reciprocal when only the reverse pair is recorded, as a posting finds it."

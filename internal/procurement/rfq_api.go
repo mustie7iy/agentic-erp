@@ -236,7 +236,7 @@ func comparisonToAPI(c Comparison) *gen.RfqComparison {
 		if low, ok := c.Lowest[it.No]; ok {
 			out.Items[i].LowestAmount.SetTo(apitypes.Money(low, c.Currency, c.Exponent))
 		}
-		referencesToAPI(c, it.No, &out.Items[i])
+		referencesToAPI(c, it.No, it.Unit, &out.Items[i])
 	}
 	for i, row := range c.Rows {
 		out.Suppliers[i] = comparedToAPI(c, row)
@@ -275,10 +275,10 @@ func comparedToAPI(c Comparison, row Compared) gen.RfqComparisonSupplier {
 		if row.Rate != nil {
 			out.Prices[i].ConvertedAmount.SetTo(apitypes.Money(row.Converted[i], c.Currency, c.Exponent))
 		}
-		if d, ok := c.Refs.lastDifference(q.Currency, it); ok {
+		if d, ok := c.Refs.lastDifference(row, i); ok {
 			out.Prices[i].LastPurchaseDifferencePercent.SetTo(gen.Decimal(d))
 		}
-		if d, ok := c.Refs.contractDifference(c.RFQ.Currency, q.Currency, it); ok {
+		if d, ok := c.Refs.contractDifference(row, i); ok {
 			out.Prices[i].ContractDifferencePercent.SetTo(gen.Decimal(d))
 		}
 	}
@@ -291,19 +291,36 @@ func rateToAPI(c ledger.Conversion) gen.RfqComparisonRate {
 }
 
 // referencesToAPI shows the reference prices of RFQ item no of comparison
-// c on its item (T82i): the last purchase price in its order's currency,
-// the contract price in the RFQ's.
-func referencesToAPI(c Comparison, no int32, out *gen.RfqComparisonItem) {
+// c on its item (T82i): each in its document's currency and unit, and
+// converted to the item's unit and the company's currency (T82l).
+func referencesToAPI(c Comparison, no int32, unit string, out *gen.RfqComparisonItem) {
 	if l, ok := c.Refs.Last[no]; ok {
-		out.LastPurchase.SetTo(gen.RfqComparisonLastPurchase{PurchaseOrderID: l.OrderID, PurchaseOrderDocumentNumber: l.OrderNumber, ItemNo: l.ItemNo,
+		v := gen.RfqComparisonLastPurchase{PurchaseOrderID: l.OrderID, PurchaseOrderDocumentNumber: l.OrderNumber, ItemNo: l.ItemNo,
 			OrderDate: l.OrderDate, SupplierID: l.SupplierID, SupplierNumber: l.SupplierNumber, SupplierName: l.SupplierName,
-			UnitPrice: apitypes.Money(l.UnitPrice, l.Currency, l.Exponent), PriceUnit: l.PriceUnit, Unit: l.Unit})
+			UnitPrice: apitypes.Money(l.UnitPrice, l.Currency, l.Exponent), PriceUnit: l.PriceUnit, Unit: l.Unit}
+		v.Converted, v.NotConvertedReason = convertedToAPI(c, l.RefPrice, l.Conv, unit)
+		out.LastPurchase.SetTo(v)
 	}
 	if k, ok := c.Refs.Contract[no]; ok {
-		out.ContractPrice.SetTo(gen.RfqComparisonContractPrice{ContractID: k.ContractID, ContractDocumentNumber: k.ContractNumber, ItemNo: k.ItemNo,
+		v := gen.RfqComparisonContractPrice{ContractID: k.ContractID, ContractDocumentNumber: k.ContractNumber, ItemNo: k.ItemNo,
 			SupplierID: k.SupplierID, SupplierNumber: k.SupplierNumber, SupplierName: k.SupplierName,
-			UnitPrice: apitypes.Money(k.UnitPrice, c.RFQ.Currency, c.RFQ.Exponent), PriceUnit: k.PriceUnit, ValidFrom: k.ValidFrom, ValidTo: k.ValidTo})
+			UnitPrice: apitypes.Money(k.UnitPrice, k.Currency, k.Exponent), PriceUnit: k.PriceUnit, Unit: k.Unit, ValidFrom: k.ValidFrom, ValidTo: k.ValidTo}
+		v.Converted, v.NotConvertedReason = convertedToAPI(c, k.RefPrice, k.Conv, unit)
+		out.ContractPrice.SetTo(v)
 	}
+}
+
+// convertedToAPI shows reference price p converted to RFQ unit `unit` in
+// comparison c's currency, or the reason it is not.
+func convertedToAPI(c Comparison, p RefPrice, conv Converted, unit string) (gen.OptRfqComparisonConvertedPrice, gen.OptString) {
+	if conv.Reason != "" {
+		return gen.OptRfqComparisonConvertedPrice{}, gen.NewOptString(conv.Reason)
+	}
+	v := gen.RfqComparisonConvertedPrice{UnitPrice: apitypes.Money(conv.UnitPrice, c.Currency, c.Exponent), PriceUnit: p.PriceUnit, Unit: unit}
+	if conv.Rate.From != conv.Rate.To {
+		v.ExchangeRate.SetTo(rateToAPI(conv.Rate))
+	}
+	return gen.NewOptRfqComparisonConvertedPrice(v), gen.OptString{}
 }
 
 // GetRfqComparison implements GET /v1/rfqs/{id}/comparison.

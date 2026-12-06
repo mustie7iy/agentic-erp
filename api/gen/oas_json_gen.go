@@ -241015,6 +241015,39 @@ func (s *OptRfqComparisonContractPrice) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes RfqComparisonConvertedPrice as json.
+func (o OptRfqComparisonConvertedPrice) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes RfqComparisonConvertedPrice from json.
+func (o *OptRfqComparisonConvertedPrice) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptRfqComparisonConvertedPrice to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptRfqComparisonConvertedPrice) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptRfqComparisonConvertedPrice) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes RfqComparisonLastPurchase as json.
 func (o OptRfqComparisonLastPurchase) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -310344,6 +310377,10 @@ func (s *RfqComparisonContractPrice) encodeFields(e *jx.Encoder) {
 		e.Int32(s.PriceUnit)
 	}
 	{
+		e.FieldStart("unit")
+		e.Str(s.Unit)
+	}
+	{
 		e.FieldStart("valid_from")
 		json.EncodeDate(e, s.ValidFrom)
 	}
@@ -310351,19 +310388,34 @@ func (s *RfqComparisonContractPrice) encodeFields(e *jx.Encoder) {
 		e.FieldStart("valid_to")
 		json.EncodeDate(e, s.ValidTo)
 	}
+	{
+		if s.Converted.Set {
+			e.FieldStart("converted")
+			s.Converted.Encode(e)
+		}
+	}
+	{
+		if s.NotConvertedReason.Set {
+			e.FieldStart("not_converted_reason")
+			s.NotConvertedReason.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfRfqComparisonContractPrice = [10]string{
-	0: "contract_id",
-	1: "contract_document_number",
-	2: "item_no",
-	3: "supplier_id",
-	4: "supplier_number",
-	5: "supplier_name",
-	6: "unit_price",
-	7: "price_unit",
-	8: "valid_from",
-	9: "valid_to",
+var jsonFieldsNameOfRfqComparisonContractPrice = [13]string{
+	0:  "contract_id",
+	1:  "contract_document_number",
+	2:  "item_no",
+	3:  "supplier_id",
+	4:  "supplier_number",
+	5:  "supplier_name",
+	6:  "unit_price",
+	7:  "price_unit",
+	8:  "unit",
+	9:  "valid_from",
+	10: "valid_to",
+	11: "converted",
+	12: "not_converted_reason",
 }
 
 // Decode decodes RfqComparisonContractPrice from json.
@@ -310469,8 +310521,20 @@ func (s *RfqComparisonContractPrice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"price_unit\"")
 			}
-		case "valid_from":
+		case "unit":
 			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Unit = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unit\"")
+			}
+		case "valid_from":
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.ValidFrom = v
@@ -310482,7 +310546,7 @@ func (s *RfqComparisonContractPrice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"valid_from\"")
 			}
 		case "valid_to":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.ValidTo = v
@@ -310492,6 +310556,26 @@ func (s *RfqComparisonContractPrice) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"valid_to\"")
+			}
+		case "converted":
+			if err := func() error {
+				s.Converted.Reset()
+				if err := s.Converted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"converted\"")
+			}
+		case "not_converted_reason":
+			if err := func() error {
+				s.NotConvertedReason.Reset()
+				if err := s.NotConvertedReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"not_converted_reason\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -310504,7 +310588,7 @@ func (s *RfqComparisonContractPrice) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000011,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -310546,6 +310630,151 @@ func (s *RfqComparisonContractPrice) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *RfqComparisonContractPrice) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *RfqComparisonConvertedPrice) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *RfqComparisonConvertedPrice) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("unit_price")
+		s.UnitPrice.Encode(e)
+	}
+	{
+		e.FieldStart("price_unit")
+		e.Int32(s.PriceUnit)
+	}
+	{
+		e.FieldStart("unit")
+		e.Str(s.Unit)
+	}
+	{
+		if s.ExchangeRate.Set {
+			e.FieldStart("exchange_rate")
+			s.ExchangeRate.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfRfqComparisonConvertedPrice = [4]string{
+	0: "unit_price",
+	1: "price_unit",
+	2: "unit",
+	3: "exchange_rate",
+}
+
+// Decode decodes RfqComparisonConvertedPrice from json.
+func (s *RfqComparisonConvertedPrice) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode RfqComparisonConvertedPrice to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "unit_price":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.UnitPrice.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unit_price\"")
+			}
+		case "price_unit":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int32()
+				s.PriceUnit = int32(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"price_unit\"")
+			}
+		case "unit":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Unit = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unit\"")
+			}
+		case "exchange_rate":
+			if err := func() error {
+				s.ExchangeRate.Reset()
+				if err := s.ExchangeRate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"exchange_rate\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode RfqComparisonConvertedPrice")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfRfqComparisonConvertedPrice) {
+					name = jsonFieldsNameOfRfqComparisonConvertedPrice[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *RfqComparisonConvertedPrice) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *RfqComparisonConvertedPrice) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -310812,19 +311041,33 @@ func (s *RfqComparisonLastPurchase) encodeFields(e *jx.Encoder) {
 		e.FieldStart("unit")
 		e.Str(s.Unit)
 	}
+	{
+		if s.Converted.Set {
+			e.FieldStart("converted")
+			s.Converted.Encode(e)
+		}
+	}
+	{
+		if s.NotConvertedReason.Set {
+			e.FieldStart("not_converted_reason")
+			s.NotConvertedReason.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfRfqComparisonLastPurchase = [10]string{
-	0: "purchase_order_id",
-	1: "purchase_order_document_number",
-	2: "item_no",
-	3: "order_date",
-	4: "supplier_id",
-	5: "supplier_number",
-	6: "supplier_name",
-	7: "unit_price",
-	8: "price_unit",
-	9: "unit",
+var jsonFieldsNameOfRfqComparisonLastPurchase = [12]string{
+	0:  "purchase_order_id",
+	1:  "purchase_order_document_number",
+	2:  "item_no",
+	3:  "order_date",
+	4:  "supplier_id",
+	5:  "supplier_number",
+	6:  "supplier_name",
+	7:  "unit_price",
+	8:  "price_unit",
+	9:  "unit",
+	10: "converted",
+	11: "not_converted_reason",
 }
 
 // Decode decodes RfqComparisonLastPurchase from json.
@@ -310953,6 +311196,26 @@ func (s *RfqComparisonLastPurchase) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"unit\"")
+			}
+		case "converted":
+			if err := func() error {
+				s.Converted.Reset()
+				if err := s.Converted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"converted\"")
+			}
+		case "not_converted_reason":
+			if err := func() error {
+				s.NotConvertedReason.Reset()
+				if err := s.NotConvertedReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"not_converted_reason\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

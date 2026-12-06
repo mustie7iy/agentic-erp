@@ -66,15 +66,19 @@ by the converted figures. A quotation is ranked when it prices every item, is va
 and has a rate into the company's currency; one that leaves items out (complete false, unquoted_item_nos), whose validity
 has passed (expired) or whose currency has no rate (exchange_rate_missing) is not ranked, and a supplier invited may not
 have answered. When you state a total of a quotation in another currency, state it with its currency and its converted
-total with the company's. You may read the RFQ (getRfq), its quotations
+total with the company's. Beside an RFQ item of a material stand its last purchase price and best contract price
+(last_purchase, contract_price), each in its own currency and unit and, converted to the item's unit and the company's
+currency, in converted, or with not_converted_reason; each quoted price's last_purchase_difference_percent and
+contract_difference_percent set it against them. You may name them; they change nothing in the ranking. You may read the
+RFQ (getRfq), its quotations
 (listSupplierQuotations), a supplier (getBusinessPartner) and the company's contracts and purchase orders with a supplier
 (listContracts, listPurchaseOrders with supplier_id).
 
 Then recommend once, on the RFQ. award when a quotation is ranked: the content's first line is "Award: " and that
 quotation's supplier_quotation_id, as the comparison gives it, normally the quotation ranked first; then the reasons: its
 supplier and total, the totals of the other ranked quotations, each item for which another supplier quoted a lower amount
-(the item, that supplier and its amount), and the quotations left out as incomplete, expired or without an exchange rate, and why. no_award when no
-quotation is ranked: say which quotations were left out and why, and which suppliers did not answer. Every amount you state
+(the item, that supplier and its amount), and the quotations left out as incomplete, expired or without an exchange
+rate, and why. no_award when no quotation is ranked: say which quotations were left out and why, and which suppliers did not answer. Every amount you state
 is one the comparison or another tool returned, written exactly as returned: you compute no amount, difference or
 percentage, and a count you made yourself is written in words. The price is what the comparison judges; you may name what
 the contracts and orders show of a supplier, but you do not score suppliers.`

@@ -98515,6 +98515,52 @@ func (o OptRfqComparisonContractPrice) Or(d RfqComparisonContractPrice) RfqCompa
 	return d
 }
 
+// NewOptRfqComparisonConvertedPrice returns new OptRfqComparisonConvertedPrice with value set to v.
+func NewOptRfqComparisonConvertedPrice(v RfqComparisonConvertedPrice) OptRfqComparisonConvertedPrice {
+	return OptRfqComparisonConvertedPrice{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRfqComparisonConvertedPrice is optional RfqComparisonConvertedPrice.
+type OptRfqComparisonConvertedPrice struct {
+	Value RfqComparisonConvertedPrice
+	Set   bool
+}
+
+// IsSet returns true if OptRfqComparisonConvertedPrice was set.
+func (o OptRfqComparisonConvertedPrice) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRfqComparisonConvertedPrice) Reset() {
+	var v RfqComparisonConvertedPrice
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRfqComparisonConvertedPrice) SetTo(v RfqComparisonConvertedPrice) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRfqComparisonConvertedPrice) Get() (v RfqComparisonConvertedPrice, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRfqComparisonConvertedPrice) Or(d RfqComparisonConvertedPrice) RfqComparisonConvertedPrice {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRfqComparisonLastPurchase returns new OptRfqComparisonLastPurchase with value set to v.
 func NewOptRfqComparisonLastPurchase(v RfqComparisonLastPurchase) OptRfqComparisonLastPurchase {
 	return OptRfqComparisonLastPurchase{
@@ -126237,11 +126283,12 @@ func (s *RfqComparison) SetSuppliers(val []RfqComparisonSupplier) {
 
 func (*RfqComparison) getRfqComparisonRes() {}
 
-// An RFQ item's material's best contract price (T82i): of the items of the material in the RFQ item's
-// unit on the RFQ's legal entity's active contracts and scheduling agreements of any supplier, in the
-// RFQ's currency and valid on the comparison's `as_of`, the one with the lowest price per unit (then
-// the lowest contract number, then item number). Contracts in another currency or unit are not
-// compared: no amount is converted.
+// An RFQ item's material's best contract price (T82i, T82l): of the items of the material on the RFQ's
+// legal entity's active contracts and scheduling agreements of any supplier, in any currency and unit,
+// valid on the comparison's `as_of`, the one with the lowest price of one RFQ item unit converted into
+// the company's currency (`converted`; then the lowest contract number, then item number). When none
+// converts, the one with the lowest price per unit in the RFQ's currency and the item's unit, shown
+// with its `not_converted_reason`; absent when there is neither.
 // Ref: #/components/schemas/RfqComparisonContractPrice
 type RfqComparisonContractPrice struct {
 	// The contract or scheduling agreement.
@@ -126256,14 +126303,24 @@ type RfqComparisonContractPrice struct {
 	SupplierNumber string `json:"supplier_number"`
 	// The business partner's name.
 	SupplierName string `json:"supplier_name"`
-	// The contract item's price per `price_unit` of the RFQ item's unit, in the RFQ's currency.
+	// The contract item's price per `price_unit` of `unit`, in the contract's currency.
 	UnitPrice Money `json:"unit_price"`
 	// Quantity the unit price refers to.
 	PriceUnit int32 `json:"price_unit"`
+	// The contract item's unit of measure (T82l).
+	Unit string `json:"unit"`
 	// The first day the contract is valid.
 	ValidFrom time.Time `json:"valid_from"`
 	// The last day the contract is valid.
 	ValidTo time.Time `json:"valid_to"`
+	// The price converted to the RFQ item's unit and the company's currency (T82l); absent when
+	// `not_converted_reason` is given.
+	Converted OptRfqComparisonConvertedPrice `json:"converted"`
+	// Why the price is not converted (T82l): `no_unit_conversion`, its unit and the RFQ item's are not
+	// both units of the material; `no_exchange_rate`, its currency has no average rate into the company's
+	// on `as_of`. Absent when it is converted. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	NotConvertedReason OptString `json:"not_converted_reason"`
 }
 
 // GetContractID returns the value of ContractID.
@@ -126306,6 +126363,11 @@ func (s *RfqComparisonContractPrice) GetPriceUnit() int32 {
 	return s.PriceUnit
 }
 
+// GetUnit returns the value of Unit.
+func (s *RfqComparisonContractPrice) GetUnit() string {
+	return s.Unit
+}
+
 // GetValidFrom returns the value of ValidFrom.
 func (s *RfqComparisonContractPrice) GetValidFrom() time.Time {
 	return s.ValidFrom
@@ -126314,6 +126376,16 @@ func (s *RfqComparisonContractPrice) GetValidFrom() time.Time {
 // GetValidTo returns the value of ValidTo.
 func (s *RfqComparisonContractPrice) GetValidTo() time.Time {
 	return s.ValidTo
+}
+
+// GetConverted returns the value of Converted.
+func (s *RfqComparisonContractPrice) GetConverted() OptRfqComparisonConvertedPrice {
+	return s.Converted
+}
+
+// GetNotConvertedReason returns the value of NotConvertedReason.
+func (s *RfqComparisonContractPrice) GetNotConvertedReason() OptString {
+	return s.NotConvertedReason
 }
 
 // SetContractID sets the value of ContractID.
@@ -126356,6 +126428,11 @@ func (s *RfqComparisonContractPrice) SetPriceUnit(val int32) {
 	s.PriceUnit = val
 }
 
+// SetUnit sets the value of Unit.
+func (s *RfqComparisonContractPrice) SetUnit(val string) {
+	s.Unit = val
+}
+
 // SetValidFrom sets the value of ValidFrom.
 func (s *RfqComparisonContractPrice) SetValidFrom(val time.Time) {
 	s.ValidFrom = val
@@ -126364,6 +126441,72 @@ func (s *RfqComparisonContractPrice) SetValidFrom(val time.Time) {
 // SetValidTo sets the value of ValidTo.
 func (s *RfqComparisonContractPrice) SetValidTo(val time.Time) {
 	s.ValidTo = val
+}
+
+// SetConverted sets the value of Converted.
+func (s *RfqComparisonContractPrice) SetConverted(val OptRfqComparisonConvertedPrice) {
+	s.Converted = val
+}
+
+// SetNotConvertedReason sets the value of NotConvertedReason.
+func (s *RfqComparisonContractPrice) SetNotConvertedReason(val OptString) {
+	s.NotConvertedReason = val
+}
+
+// A reference price converted (T82l): to the RFQ item's unit through the material's units of measure,
+// and into the company's currency at the comparison's rate type, the rate valid on `as_of`. The price
+// is converted once, exactly, and rounded half away from zero to the company currency's minor units;
+// the differences in percent are computed from the exact values.
+// Ref: #/components/schemas/RfqComparisonConvertedPrice
+type RfqComparisonConvertedPrice struct {
+	// The price per `price_unit` of `unit`, in the company's currency (`comparison_currency`).
+	UnitPrice Money `json:"unit_price"`
+	// Quantity the unit price refers to: the reference's own price unit.
+	PriceUnit int32 `json:"price_unit"`
+	// The RFQ item's unit of measure.
+	Unit string `json:"unit"`
+	// The rate the price is converted at; absent for a price in the company's currency.
+	ExchangeRate OptRfqComparisonRate `json:"exchange_rate"`
+}
+
+// GetUnitPrice returns the value of UnitPrice.
+func (s *RfqComparisonConvertedPrice) GetUnitPrice() Money {
+	return s.UnitPrice
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *RfqComparisonConvertedPrice) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetUnit returns the value of Unit.
+func (s *RfqComparisonConvertedPrice) GetUnit() string {
+	return s.Unit
+}
+
+// GetExchangeRate returns the value of ExchangeRate.
+func (s *RfqComparisonConvertedPrice) GetExchangeRate() OptRfqComparisonRate {
+	return s.ExchangeRate
+}
+
+// SetUnitPrice sets the value of UnitPrice.
+func (s *RfqComparisonConvertedPrice) SetUnitPrice(val Money) {
+	s.UnitPrice = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *RfqComparisonConvertedPrice) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetUnit sets the value of Unit.
+func (s *RfqComparisonConvertedPrice) SetUnit(val string) {
+	s.Unit = val
+}
+
+// SetExchangeRate sets the value of ExchangeRate.
+func (s *RfqComparisonConvertedPrice) SetExchangeRate(val OptRfqComparisonRate) {
+	s.ExchangeRate = val
 }
 
 // An item of the RFQ compared, with the lowest amount quoted for it.
@@ -126387,9 +126530,9 @@ type RfqComparisonItem struct {
 	// The material's last purchase price in the legal entity (T82i); absent when it was never ordered, for
 	// an item without a material, and when `last_purchase_shown` is false.
 	LastPurchase OptRfqComparisonLastPurchase `json:"last_purchase"`
-	// The material's best contract price in the RFQ's currency and the item's unit on `as_of` (T82i);
-	// absent when no valid contract prices it, for an item without a material, and when
-	// `contract_price_shown` is false.
+	// The material's best contract price on `as_of` (T82i, T82l), in any currency and unit, converted;
+	// absent when no valid contract prices it in a way it can be compared, for an item without a material,
+	// and when `contract_price_shown` is false.
 	ContractPrice OptRfqComparisonContractPrice `json:"contract_price"`
 }
 
@@ -126477,7 +126620,8 @@ func (s *RfqComparisonItem) SetContractPrice(val OptRfqComparisonContractPrice) 
 // material on the legal entity's purchase order with the latest order date up to the comparison's
 // `as_of` (then the order created last, then its first such item) that is released or closed; draft,
 // waiting, cancelled and intercompany stock transport orders and removed items are not purchases. In
-// the order's currency and unit, which may differ from the RFQ's.
+// the order's currency and unit, which may differ from the RFQ's; since T82l also converted to the RFQ
+// item's unit and the company's currency (`converted`), or with the reason it is not.
 // Ref: #/components/schemas/RfqComparisonLastPurchase
 type RfqComparisonLastPurchase struct {
 	// The purchase order.
@@ -126500,6 +126644,14 @@ type RfqComparisonLastPurchase struct {
 	PriceUnit int32 `json:"price_unit"`
 	// The order item's unit of measure.
 	Unit string `json:"unit"`
+	// The price converted to the RFQ item's unit and the company's currency (T82l); absent when
+	// `not_converted_reason` is given.
+	Converted OptRfqComparisonConvertedPrice `json:"converted"`
+	// Why the price is not converted (T82l): `no_unit_conversion`, its unit and the RFQ item's are not
+	// both units of the material; `no_exchange_rate`, its currency has no average rate into the company's
+	// on `as_of`. Absent when it is converted. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	NotConvertedReason OptString `json:"not_converted_reason"`
 }
 
 // GetPurchaseOrderID returns the value of PurchaseOrderID.
@@ -126552,6 +126704,16 @@ func (s *RfqComparisonLastPurchase) GetUnit() string {
 	return s.Unit
 }
 
+// GetConverted returns the value of Converted.
+func (s *RfqComparisonLastPurchase) GetConverted() OptRfqComparisonConvertedPrice {
+	return s.Converted
+}
+
+// GetNotConvertedReason returns the value of NotConvertedReason.
+func (s *RfqComparisonLastPurchase) GetNotConvertedReason() OptString {
+	return s.NotConvertedReason
+}
+
 // SetPurchaseOrderID sets the value of PurchaseOrderID.
 func (s *RfqComparisonLastPurchase) SetPurchaseOrderID(val uuid.UUID) {
 	s.PurchaseOrderID = val
@@ -126602,6 +126764,16 @@ func (s *RfqComparisonLastPurchase) SetUnit(val string) {
 	s.Unit = val
 }
 
+// SetConverted sets the value of Converted.
+func (s *RfqComparisonLastPurchase) SetConverted(val OptRfqComparisonConvertedPrice) {
+	s.Converted = val
+}
+
+// SetNotConvertedReason sets the value of NotConvertedReason.
+func (s *RfqComparisonLastPurchase) SetNotConvertedReason(val OptString) {
+	s.NotConvertedReason = val
+}
+
 // A supplier's price of one RFQ item in the comparison.
 // Ref: #/components/schemas/RfqComparisonPrice
 type RfqComparisonPrice struct {
@@ -126623,12 +126795,17 @@ type RfqComparisonPrice struct {
 	Lowest bool `json:"lowest"`
 	// How far the quoted price per unit is above the item's last purchase price per unit
 	// (`items[].last_purchase`), in percent of that price, two decimals rounded half away from zero,
-	// negative below it (T82i); absent without a last purchase price, where its currency is not the RFQ's
-	// or its unit not the RFQ item's, and where it is zero.
+	// negative below it (T82i), both per one unit of the RFQ item, the last purchase price converted to
+	// that unit (T82l); in the same currency they are set against each other as they are, in different
+	// currencies both converted into the company's currency, exactly. Absent without a last purchase
+	// price, where it has no conversion to the item's unit, where the two currencies differ and either has
+	// no rate, and where it is zero.
 	LastPurchaseDifferencePercent OptDecimal `json:"last_purchase_difference_percent"`
 	// How far the quoted price per unit is above the item's best contract price per unit
 	// (`items[].contract_price`), in percent of that price, two decimals rounded half away from zero,
-	// negative below it (T82i); absent without a contract price.
+	// negative below it (T82i), both per one unit of the RFQ item, as `last_purchase_difference_percent`
+	// (T82l); absent without a contract price, where it has no conversion to the item's unit, and where
+	// the two currencies differ and either has no rate.
 	ContractDifferencePercent OptDecimal `json:"contract_difference_percent"`
 }
 
