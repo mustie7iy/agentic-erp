@@ -295,11 +295,14 @@ jobs:
         # scripts/ci-shards.sh's short plan (shortsplit): a package whose
         # short run (scripts/ci-short-weights.txt; integration planned at
         # 1300 s) exceeds half the limit runs in parts by test function, its
-        # heaviest tests apart, each a go test of
-        # its own with the same -short -count=1 -timeout 20m, one after
-        # another beside the other packages' one go test as before; no limit
-        # raised, no test left out, and a test in no part or in two fails
-        # `ci-shards.sh check` (the shards job) or the run itself.
+        # heaviest tests apart, each a go test of its own with the same
+        # -short -count=1 -timeout 20m, one after another beside the other
+        # packages' one go test; no limit raised, no test left out, and a
+        # test in no part or in two fails `ci-shards.sh check` (the shards
+        # job) or the run itself. So five test binaries run at a time where
+        # four did (the other packages four at a time, as go test's -p on
+        # the runner's four cores, and the parts' lane), against the same
+        # PostgreSQL service.
         run: ./scripts/ci-shards.sh run short
 
   test:

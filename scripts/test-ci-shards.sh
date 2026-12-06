@@ -255,23 +255,28 @@ for a in "$@"; do
   [ "$prev" = -run ] && [ "$a" = "${FAIL_RUN:-}" ] && exit 1
   prev="$a"
 done
-case " $* " in *" -run "*) ;; *) [ -z "${FAIL_WHOLE:-}" ] || exit 1 ;; esac
+case " $* " in *" -run "*) echo "ok ${!#}" ;; *) [ -z "${FAIL_WHOLE:-}" ] || exit 1 ;; esac
 exit 0
 EOF2
 chmod +x "$work/spbin/go"
 # shortrun runs the short plan with the stand-in go: its exit status, then
 # the go tests it ran, sorted (the pieces run beside the whole packages),
-# then what it said on stderr about failures.
+# then what it said on stderr about failures; what it said on stdout is
+# kept in short-out.
 shortrun() {
   local status=0
   : >"$work/calls"
-  PATH="$work/spbin:$PATH" GO_CALLS="$work/calls" sp run short >/dev/null 2>"$work/short-err" || status=$?
+  PATH="$work/spbin:$PATH" GO_CALLS="$work/calls" sp run short >"$work/short-out" 2>"$work/short-err" || status=$?
   echo "status $status"
   sort "$work/calls"
   grep '^ci-shards' "$work/short-err" || true
 }
 is "the short run: the whole packages in one go test, each piece in its own" "$(shortrun | paste -sd'|' -)" \
   "status 0|test -short -count=1 -timeout 20m -run ^(ExampleE|TestB|TestD)\$ ./internal/sp|test -short -count=1 -timeout 20m -run ^(TestA|TestC)\$ ./internal/sp|test -short -count=1 -timeout 20m -run ^TestHeavy\$ ./internal/sp|test -short -count=1 -timeout 20m ./api"
+# The stand-in go says ok for a piece that passes, as go test does with no
+# test name: each piece is named before it, so its time can be read.
+is "each piece is named before its go test, one after another" "$(shortrun >/dev/null; grep '^ci-shards\|^ok' "$work/short-out" | paste -sd'|' -)" \
+  "ci-shards: short: internal/sp 1/2|ok ./internal/sp|ci-shards: short: internal/sp 2/2|ok ./internal/sp|ci-shards: short: internal/sp TestHeavy|ok ./internal/sp"
 is "a failed part fails the run, is named, and the later pieces still run" "$(FAIL_RUN='^(ExampleE|TestB|TestD)$' shortrun | grep -vF ./api | paste -sd'|' -)" \
   "status 1|test -short -count=1 -timeout 20m -run ^(ExampleE|TestB|TestD)\$ ./internal/sp|test -short -count=1 -timeout 20m -run ^(TestA|TestC)\$ ./internal/sp|test -short -count=1 -timeout 20m -run ^TestHeavy\$ ./internal/sp|ci-shards: short: internal/sp 1/2 failed"
 is "a failed test run apart is named" "$(FAIL_RUN='^TestHeavy$' shortrun | grep '^ci-shards\|^status' | paste -sd'|' -)" \

@@ -361,6 +361,26 @@ verify_tests() {
   fi
 }
 
+# piece_expr DIR PIECE FLAG sets expr, which the caller declares, to the
+# -run expression of one piece of a plan other than a whole package: a
+# part's tests, or a test run alone without its #run suffix. Before a
+# package's first part it asks the test binary, built with go test FLAG,
+# for its tests (verify_tests). It returns 1 when either fails, and leaves
+# expr empty when the part has no test, as then there is nothing to run;
+# a failed verify_tests leaves expr set, so the part still runs.
+piece_expr() {
+  local dir="$1" piece="$2" flag="$3" rc=0
+  expr=""
+  case "$piece" in
+  */*)
+    if [ "${piece%/*}" = 1 ]; then verify_tests "$dir" "${piece#*/}" "$flag" || rc=1; fi
+    expr="$(pattern "$dir" "${piece%/*}" "${piece#*/}")" || return 1
+    ;;
+  *) expr="^${piece%#*}\$" ;;
+  esac
+  return "$rc"
+}
+
 # run_race N runs shard N's pieces: the whole packages together, two at a
 # time, then each other piece on its own. Every piece runs even after one
 # fails, so one job shows every failure of its shard.
@@ -389,27 +409,24 @@ run_race() {
   fi
   while read -r dir piece; do
     count=3
-    case "$piece" in
-    */*)
-      if [ "${piece%/*}" = 1 ]; then verify_tests "$dir" "${piece#*/}" -race || rc=1; fi
-      expr="$(pattern "$dir" "${piece%/*}" "${piece#*/}")" || { rc=1; continue; }
-      ;;
-    *'#once' | *'#'[123]) expr="^${piece%#*}\$" count=1 ;;
-    *) expr="^$piece\$" ;;
-    esac
+    case "$piece" in *'#once' | *'#'[123]) count=1 ;; esac
+    piece_expr "$dir" "$piece" -race || rc=1
+    [ -n "$expr" ] || continue
     go test -race -shuffle=on -count="$count" -timeout 45m -run "$expr" "./$dir" || rc=1
   done < <(awk '$3 != "-" {print $2, $3}' <<<"$mine")
   return "$rc"
 }
 
 # run_short runs the short plan: the whole packages in one go test as the
-# short job always ran the suite (default -p), and beside it, in the
-# background, each other piece in a go test of its own, one after
-# another. Beside, not after: the package split took 934 s of the step's
-# 39 minutes on PR #182 while the other packages ran, so after them it
-# would add some 15 minutes to a job of 51 (limit 90) and leave the
-# runners' minutes otherwise the same. Every piece runs even after one
-# fails, so one run shows every failure, and a failed piece is named.
+# short job always ran the suite (default -p, four on the runner's four
+# cores), and beside it, in the background, each other piece in a go test
+# of its own, one after another; so five test binaries run at a time where
+# four did, against the same PostgreSQL. Beside, not after: the package
+# split took 934 s of the step's 39 minutes on PR #182 while the other
+# packages ran, so after them it would add some 15 minutes to a job of 51
+# (limit 90) and leave the runners' minutes otherwise the same. Every
+# piece runs even after one fails, so one run shows every failure, and
+# each piece is named as it starts and again if it fails.
 run_short() {
   local planned whole=() rc=0 dir lane
   active="$short_weights"
@@ -436,13 +453,11 @@ run_short() {
 short_pieces() {
   local rc=0 dir piece expr
   while read -r dir piece; do
-    case "$piece" in
-    */*)
-      if [ "${piece%/*}" = 1 ]; then verify_tests "$dir" "${piece#*/}" -short || rc=1; fi
-      expr="$(pattern "$dir" "${piece%/*}" "${piece#*/}")" || { rc=1; continue; }
-      ;;
-    *) expr="^$piece\$" ;;
-    esac
+    piece_expr "$dir" "$piece" -short || rc=1
+    [ -n "$expr" ] || continue
+    # Named before it runs, so that a piece that passes is named too: its
+    # `ok` line is the package's first after this one (one piece at a time).
+    echo "ci-shards: short: $dir $piece"
     if ! go test -short -count=1 -timeout 20m -run "$expr" "./$dir"; then
       echo "ci-shards: short: $dir $piece failed" >&2
       rc=1
