@@ -3,6 +3,8 @@ package fixture
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -113,4 +115,25 @@ func jsonOf(tb testing.TB, v any) string {
 		tb.Fatal(fmt.Errorf("fixture: %w", err))
 	}
 	return string(b)
+}
+
+// QuantityRows are an analytics query's rows whose last cell is a
+// quantity, each "cell cell … quantity" with the quantity's trailing
+// zeros cut, rows of nothing left out, sorted: what a stock view holds
+// (ADR-0044 As built V550), comparable with what a test expects whatever
+// order the query answers in.
+func QuantityRows(res map[string]any) []string {
+	var out []string
+	for _, r := range res["rows"].([]any) {
+		var cells []string
+		for _, c := range r.([]any) {
+			cells = append(cells, fmt.Sprint(c.(map[string]any)["value"]))
+		}
+		qty := strings.TrimSuffix(strings.TrimRight(cells[len(cells)-1], "0"), ".")
+		if qty != "0" && qty != "-0" {
+			out = append(out, strings.Join(append(cells[:len(cells)-1], qty), " "))
+		}
+	}
+	slices.Sort(out)
+	return out
 }
