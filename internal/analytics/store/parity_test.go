@@ -54,7 +54,7 @@ var parityPerms = []string{"ledger.entry.post", "ledger.entry.read", "ledger.acc
 	"partner.supplier.read", "tenancy.org.read", "analytics.query.run", "config.change.read", "config.change.propose", "config.change.activate", "platform.operation.read",
 	"cash.forecast.read", "sales.order.read", "sales.billing.read", "procurement.contract.read", "ledger.cost_center.read",
 	"ledger.cost_center.change", "controlling.plan.read", "controlling.plan.write", "ledger.period.read", "materials.material.read", "materials.material.write",
-	"tenancy.org.manage", "inventory.movement.post", "inventory.valuation.read", "inventory.valuation.write"}
+	"tenancy.org.manage", "inventory.movement.post", "inventory.valuation.read", "inventory.valuation.write", "inventory.stock.read"}
 
 // cashPort is the cash context as erp-server wires it into the analytics
 // context, the database path's and the extract's.
@@ -195,6 +195,7 @@ func setupParity(t *testing.T) parity {
 	p.spend(t)
 	p.plans(t)
 	p.stock(t)
+	p.places(t)
 	p.Statement(t, p.DE, fixture.StatementLine{ValueDate: "2026-03-31", Amount: 50000}, fixture.StatementLine{ValueDate: "2026-04-02", Amount: -1500, Rule: "NCHG"},
 		fixture.StatementLine{ValueDate: "2026-07-15", Amount: -20000})
 	p.Statement(t, p.US, fixture.StatementLine{ValueDate: "2026-02-10", Amount: 10000}, fixture.StatementLine{ValueDate: "2026-08-20", Amount: -4500})
@@ -267,7 +268,19 @@ func (p parity) plans(t *testing.T) {
 // stock: in 2000's P1 4 brackets (EA) at a moving price of 2.50 and
 // 1.234567 kilograms of steel at a standard price of 0.10 EUR, worth 0.12;
 // in 1000's plant of the same code 3 bolts (EA) at 1.00 USD (ADR-0044 As
-// built, inventory metrics).
+// built, inventory metrics). Each material is then issued to a cost
+// center, one base unit at 1.00, on 2 March 2026, and the issue reversed
+// on 1 April (V552); the bracket's value is raised by an invoice
+// difference of 1.00 on 2 March and lowered by a price change of 1.00
+// back to 2.50 on 1 April (V549). All of them net to nothing, so the
+// stock now and as at any later day is unchanged, while both paths read
+// the month's issues and consumption and both kinds of revaluation.
+//
+// They are written as rows alone (pgtest.Unguarded): posted through the
+// API, each would post an expense of the day the test runs, which the
+// fiscal years of the tests' expenses do not hold. The issues predate the
+// initial entries, posted on the test's day, so the stock as at a day
+// between is negative: only the net is meant.
 func (p parity) stock(t *testing.T) {
 	t.Helper()
 	de, deStore := p.Plant(t, p.DE, "P1")
@@ -278,6 +291,67 @@ func (p parity) stock(t *testing.T) {
 		Currency: "EUR", Quantity: "1.234567"})
 	p.Stock(t, p.US, us, usStore, fixture.StockItem{Description: "Bolt", Unit: "EA", Group: "FASTENERS", Control: "standard", Price: "1.00",
 		Currency: "USD", Quantity: "3"})
+	pgtest.Unguarded(t, `WITH v AS (
+			SELECT v.tenant_id, v.id, v.legal_entity_id, v.material_id, v.plant_id, s.storage_location_id, v.currency, m.base_uom_code, k.type, k.day, k.sign,
+				md5(v.id::text || k.type)::uuid AS doc
+			FROM inventory.valuation v JOIN inventory.stock s ON s.tenant_id = v.tenant_id AND s.material_id = v.material_id AND s.plant_id = v.plant_id
+			JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+			CROSS JOIN (VALUES ('201', DATE '2026-03-02', -1), ('202', DATE '2026-04-01', 1)) k(type, day, sign)
+			WHERE v.tenant_id = $1),
+		d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type, posting_date, currency,
+				reversal_of_id, created_by)
+			SELECT tenant_id, doc, legal_entity_id, 2026, left(doc::text, 8), type, day, currency,
+				CASE type WHEN '202' THEN md5(id::text || '201')::uuid END, $2 FROM v)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount)
+		SELECT tenant_id, doc, 1, 1, material_id, plant_id, storage_location_id, sign, 1, base_uom_code, sign * 100 FROM v`, p.Tenant.ID, p.Tenant.Human.ID)
+	// The invoice difference takes the bracket's moving price to 2.75, the
+	// price change back to 2.50; neither entry is this test's.
+	pgtest.Unguarded(t, `INSERT INTO inventory.invoice_difference (tenant_id, id, valuation_id, supplier_invoice_id, purchase_order_id, po_item_no, amount,
+			journal_entry_id, journal_entry_year, journal_entry_number, posting_date, created_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.id, $1, $1, 1, 100, $1, 2026, 'KR1', '2026-03-02', $2
+		FROM inventory.valuation v JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+		WHERE v.tenant_id = $1 AND m.description = 'Bracket'`, p.Tenant.ID, p.Tenant.Human.ID)
+	pgtest.Unguarded(t, `INSERT INTO inventory.price_change (tenant_id, id, valuation_id, old_price, new_price, quantity, amount, posting_date,
+			journal_entry_id, journal_entry_year, journal_entry_number, created_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.id, 275, 250, 4, -100, '2026-04-01', $1, 2026, 'PC1', $2
+		FROM inventory.valuation v JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+		WHERE v.tenant_id = $1 AND m.description = 'Bracket'`, p.Tenant.ID, p.Tenant.Human.ID)
+	var revaluations int
+	pgtest.Scan(t, `SELECT (SELECT count(*) FROM inventory.invoice_difference WHERE tenant_id = $1) + (SELECT count(*) FROM inventory.price_change WHERE tenant_id = $1)`,
+		[]any{p.Tenant.ID}, &revaluations)
+	if revaluations != 2 {
+		t.Fatalf("revaluations written: got %d, want 2", revaluations)
+	}
+}
+
+// places moves the stock within its plants (V550), written as documents
+// alone, each netting to nothing in its plant: on 10 March one of each
+// material into quality inspection (322) at its store, the steel's of
+// batch S1; on 20 March one bracket and one bolt into transit to their
+// own plants (351), worth 0.50 and 1.00.
+func (p parity) places(t *testing.T) {
+	t.Helper()
+	pgtest.Unguarded(t, `WITH v AS (
+			SELECT v.tenant_id, v.id, v.legal_entity_id, v.material_id, v.plant_id, s.storage_location_id, v.currency, m.base_uom_code, m.description
+			FROM inventory.valuation v JOIN inventory.stock s ON s.tenant_id = v.tenant_id AND s.material_id = v.material_id AND s.plant_id = v.plant_id
+			JOIN materials.material m ON m.tenant_id = v.tenant_id AND m.id = v.material_id
+			WHERE v.tenant_id = $1),
+		b AS (INSERT INTO inventory.batch (tenant_id, id, material_id, number, manufacture_date, created_by)
+			SELECT tenant_id, md5(id::text || 'S1')::uuid, material_id, 'S1', '2026-01-01', $2 FROM v WHERE description = 'Steel'),
+		k AS (SELECT v.*, k.type, k.day, md5(v.id::text || k.type)::uuid AS doc
+			FROM v CROSS JOIN (VALUES ('322', DATE '2026-03-10'), ('351', DATE '2026-03-20')) k(type, day)
+			WHERE k.type = '322' OR v.description <> 'Steel'),
+		d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type, posting_date, currency,
+				reference, created_by)
+			SELECT tenant_id, doc, legal_entity_id, 2026, left(doc::text, 8), type, day, currency, CASE type WHEN '351' THEN 'TO1' END, $2 FROM k)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount, batch_id, stock_type, in_transit)
+		SELECT k.tenant_id, k.doc, l.no, 1, k.material_id, k.plant_id, k.storage_location_id, l.sign, 1, k.base_uom_code,
+			CASE k.type WHEN '351' THEN l.sign * CASE k.description WHEN 'Bolt' THEN 100 ELSE 50 END ELSE 0 END,
+			CASE k.description WHEN 'Steel' THEN md5(k.id::text || 'S1')::uuid END,
+			CASE WHEN k.type = '322' AND l.no = 2 THEN 'quality_inspection' ELSE 'unrestricted' END, k.type = '351' AND l.no = 2
+		FROM k CROSS JOIN (VALUES (1, -1), (2, 1)) l(no, sign)`, p.Tenant.ID, p.Tenant.Human.ID)
 }
 
 // sales writes the customer's sales documents in both companies (T91a):
@@ -379,13 +453,35 @@ func queries(m *analytics.Model, parallel uuid.UUID) map[string]analytics.Query 
 		if analytics.ReadsPlan(m, met.Name) {
 			out[met.Name+" of FC"] = analytics.Query{Measures: ms, By: dims, PlanCategory: "FC"}
 		}
+		// The stock as at a day before any movement, as at one between the
+		// fixture's issue and invoice difference of 2 March and their
+		// reversal and price change of 1 April, where a path reading a
+		// revaluation by any day but its posting date would differ, and as
+		// at one after all of them (V549).
+		if analytics.ReadsMovements(m, met.Name) {
+			out[met.Name+" as at 2026"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-01-01"}
+			out[met.Name+" as at March"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-03-15"}
+			out[met.Name+" as at 2999"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2999-12-31"}
+		}
+		// The turnover's and the coverage's look-back periods (V553): the
+		// 30 days to 1 April, which open after the issue of 2 March and
+		// close on its reversal; the day of the issue alone.
+		if analytics.ReadsWindow(m, met.Name) {
+			out[met.Name+" over 30 days to 1 April"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-04-01", LookbackDays: 30}
+			out[met.Name+" over 2 March"] = analytics.Query{Measures: ms, By: dims, KeyDate: "2026-03-02", LookbackDays: 1}
+		}
 	}
-	// A plan metric's questions are of plan category PLAN, but FC's.
 	for name, q := range out {
+		// A plan metric's questions are of plan category PLAN, but FC's.
 		if q.PlanCategory == "" && analytics.ReadsPlan(m, q.Measures[0]) {
 			q.PlanCategory = "PLAN"
-			out[name] = q
 		}
+		// A look-back period without a key date ends today, as erp-server
+		// sets it (V553).
+		if q.KeyDate == "" && analytics.QueryReadsWindow(m, q) {
+			q.Today = time.Now().UTC().Format(time.DateOnly)
+		}
+		out[name] = q
 	}
 	return out
 }
@@ -449,10 +545,18 @@ func TestParity(t *testing.T) {
 			switch {
 			case met.Name == "cost_center_actual_amount" || met.Name == "profit_center_actual_amount":
 				want = 1
-			case met.Type == analytics.Quantity:
+			case met.Name == "stock_in_transit_quantity": // a bracket and a bolt
+				by, want = []string{"company", "unit"}, 2
+			case met.Type == analytics.Quantity || met.Name == "range_of_coverage":
 				by, want = []string{"company", "unit"}, 3
 			}
-			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{met.Name}, By: by, PlanCategory: "PLAN"})
+			q := analytics.Query{Measures: []string{met.Name}, By: by, PlanCategory: "PLAN"}
+			if analytics.ReadsWindow(m, met.Name) {
+				// The 30 days to 1 April: the stock at their start after the
+				// issue of 2 March, its reversal within them (V553).
+				q.KeyDate, q.LookbackDays = "2026-04-01", 30
+			}
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{}, q)
 			if err != nil || len(res.Rows) != want {
 				t.Errorf("%s by company: got %v, %v; want a row for each of %d companies", met.Name, res, err, want)
 			}
@@ -479,8 +583,10 @@ func TestParity(t *testing.T) {
 			// The posted documents' items, the credits' negative: 108.00 on
 			// the contract's order; 40.00 less 15.00 and 5.00 off contract.
 			"spend": "128.00", "spend_under_contract": "108.00", "spend_off_contract": "20.00", "off_contract_share": "0.1563",
-			// The bracket's 10.00 and the steel's 0.12.
-			"stock_value": "10.12"} {
+			// The bracket's 10.00 and the steel's 0.12, as at any day after
+			// they were entered (V549), received as their initial entries
+			// (V552).
+			"stock_value": "10.12", "stock_value_as_at": "10.12", "goods_receipt_value": "10.12"} {
 			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, analytics.Query{Measures: []string{metric}})
 			if err != nil {
 				t.Errorf("%s of 2000: got %v, want an answer", metric, err)
@@ -488,6 +594,35 @@ func TestParity(t *testing.T) {
 			}
 			if got := fmt.Sprint(res.Rows); got != "[["+want+"]]" {
 				t.Errorf("%s of 2000: got %s, want [[%s]]", metric, got, want)
+			}
+		}
+		// Where 2000's stock is held (V550): the bracket's 4 less the one in
+		// quality inspection and the one in transit, at no location; the
+		// steel's, of batch S1 the one in quality inspection, which its
+		// unrestricted stock gave.
+		for name, c := range map[string]struct {
+			q    analytics.Query
+			want string
+		}{
+			"by where it is held": {analytics.Query{Measures: []string{"stock_quantity_as_at"},
+				By: []string{"material_description", "storage_location", "batch", "stock_type"}},
+				"[[Bracket   in_transit 1.000000] [Bracket P1S  quality_inspection 1.000000] [Bracket P1S  unrestricted 2.000000] " +
+					"[Steel P1S  unrestricted 1.234567] [Steel P1S S1 quality_inspection 1.000000] [Steel P1S S1 unrestricted -1.000000]]"},
+			// The opening stock is entered on the run's day: as at 15 March
+			// the bracket's issue of 2 March and the move into inspection.
+			"as at 15 March, before the transit": {analytics.Query{Measures: []string{"stock_quantity_as_at"}, By: []string{"material_description", "stock_type"},
+				Where: []analytics.Filter{{Dim: "material_description", Op: "in", Values: []string{"Bracket"}}}, KeyDate: "2026-03-15"},
+				"[[Bracket quality_inspection 1.000000] [Bracket unrestricted -2.000000]]"},
+			"in transit": {analytics.Query{Measures: []string{"stock_in_transit_quantity"}, By: []string{"plant", "material_description"}},
+				"[[P1 Bracket 1.000000]]"},
+		} {
+			res, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, c.q)
+			if err != nil {
+				t.Errorf("%s of 2000: got %v, want an answer", name, err)
+				continue
+			}
+			if got := fmt.Sprint(res.Rows); got != c.want {
+				t.Errorf("%s of 2000: got %s, want %s", name, got, c.want)
 			}
 		}
 		// The Dubai sale's revenue under its emirate, the other sales under
@@ -557,13 +692,15 @@ func TestParity(t *testing.T) {
 			}
 		}
 		// Each material's quantity in its own unit, 2000's two never added.
-		res, err = analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: []string{"stock_quantity", "stock_value"},
-			By: []string{"company", "plant", "material_group"}})
-		if err != nil {
-			t.Fatalf("stock by group: got %v, want an answer", err)
-		}
-		if got, want := fmt.Sprint(res.Rows), "[[1000 P1 FASTENERS 3.000000 3.00] [2000 P1 BRACKETS 4.000000 10.00] [2000 P1 STEEL 1.234567 0.12]]"; got != want {
-			t.Errorf("stock by group: got %s, want %s", got, want)
+		// As at a day after every movement, the stock is the same (V549).
+		for _, measures := range [][]string{{"stock_quantity", "stock_value"}, {"stock_quantity_as_at", "stock_value_as_at"}} {
+			res, err = analytics.Execute(m, dbFacts, analytics.Principal{}, analytics.Query{Measures: measures, By: []string{"company", "plant", "material_group"}})
+			if err != nil {
+				t.Fatalf("%v by group: got %v, want an answer", measures, err)
+			}
+			if got, want := fmt.Sprint(res.Rows), "[[1000 P1 FASTENERS 3.000000 3.00] [2000 P1 BRACKETS 4.000000 10.00] [2000 P1 STEEL 1.234567 0.12]]"; got != want {
+				t.Errorf("%v by group: got %s, want %s", measures, got, want)
+			}
 		}
 		if _, err := analytics.Execute(m, dbFacts, analytics.Principal{Companies: []string{"2000"}}, analytics.Query{Measures: []string{"stock_quantity"}}); err == nil {
 			t.Error("2000's stock quantity in total: got an answer, want EA and KG refused")
@@ -679,6 +816,9 @@ func (p parity) permissions(t *testing.T) {
 		"plans and actuals": `{"measures": ["plan_amount", "plan_variance"], "by": ["company", "cost_center_name", "account"], "plan_category": "PLAN"%s}`,
 		// The stock reads the valuations and the materials' groups.
 		"stock": `{"measures": ["stock_value", "stock_quantity"], "by": ["company", "material", "material_group"]%s}`,
+		// The stock as at a day reads the material documents and the
+		// revaluations (V549).
+		"stock as at": `{"measures": ["stock_value_as_at"], "by": ["company", "material"]%s}`,
 	}
 	// needs are the permissions of those checked each query's reads need.
 	needs := map[string][]string{
@@ -694,10 +834,12 @@ func (p parity) permissions(t *testing.T) {
 		"plans":        {"tenancy.org.read", "controlling.plan.read", "ledger.period.read"},
 		"plans and actuals": {"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.cost_center.read", "controlling.plan.read",
 			"ledger.period.read"},
-		"stock": {"tenancy.org.read", "materials.material.read", "inventory.valuation.read"},
+		"stock":       {"tenancy.org.read", "materials.material.read", "inventory.valuation.read"},
+		"stock as at": {"tenancy.org.read", "materials.material.read", "inventory.stock.read", "inventory.valuation.read"},
 	}
 	for _, perm := range []string{"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "cash.forecast.read", "sales.order.read", "sales.billing.read",
-		"procurement.contract.read", "ledger.cost_center.read", "controlling.plan.read", "ledger.period.read", "materials.material.read", "inventory.valuation.read"} {
+		"procurement.contract.read", "ledger.cost_center.read", "controlling.plan.read", "ledger.period.read", "materials.material.read", "inventory.valuation.read",
+		"inventory.stock.read"} {
 		for how, c := range map[string]struct {
 			as   func(t *testing.T, perm string) pgtest.Actor
 			code string
@@ -841,6 +983,10 @@ func (p parity) isolation(t *testing.T) {
 		// The valuations' values, and their quantities in each unit.
 		"stock_values":     {"1000 300 USD", "2000 1012 EUR"},
 		"stock_quantities": {"1000 3000000 EA", "2000 4000000 EA", "2000 1234567 KG"},
+		// What the documents' lines moved: the valuations' values and
+		// quantities (V549), each issue netted by its reversal (V552).
+		"stock_movement_values":     {"1000 300 USD", "2000 1012 EUR"},
+		"stock_movement_quantities": {"1000 3000000 EA", "2000 4000000 EA", "2000 1234567 KG"},
 	} {
 		t.Run(dataset, func(t *testing.T) { p.isolated(t, key, m, dataset, want) })
 	}

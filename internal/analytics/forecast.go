@@ -79,8 +79,9 @@ func (s ForecastSpec) Check(m *Model) error {
 	case s.Method == SamePeriodLastYear && s.Ahead > g.perYear:
 		return invalid("periods_ahead", fmt.Sprintf("same_period_last_year forecasts at most a year ahead: %d %ss", g.perYear, s.Grain))
 	}
-	if met := m.Metric(s.Metric); met != nil && met.Type == Ratio {
-		return &ForecastError{Code: ForecastRatio, Field: "metric", Detail: s.Metric + " is a ratio: the average of a ratio is not the ratio of its averages, so it is not forecast."}
+	if met := m.Metric(s.Metric); met != nil && !additive(met.Type) {
+		return &ForecastError{Code: ForecastRatio, Field: "metric", Detail: s.Metric + " is a " + string(met.Type) +
+			": the average of a ratio or a number is not the ratio of its averages, so it is not forecast."}
 	}
 	if ReadsPlan(m, s.Metric) {
 		return &ForecastError{Code: ForecastPlan, Field: "metric", Detail: s.Metric + " is read from a plan, which states its periods ahead itself: it is not " +

@@ -31,7 +31,11 @@ type Dimension struct {
 
 // Derived is a metric computed from two others.
 type Derived struct {
-	Op    string `yaml:"op" json:"op"` // subtract | divide | complement (1 less left / right, the quotient rounded to a ratio's digits first)
+	// subtract | divide | complement (1 less left / right, the quotient
+	// rounded to a ratio's digits first) | mean ((left + right) / 2) |
+	// rate (left / right as a number) | days (left / (right / the query's
+	// look-back days): how many days left lasts at right's daily rate).
+	Op    string `yaml:"op" json:"op"`
 	Left  string `yaml:"left" json:"left"`
 	Right string `yaml:"right" json:"right"`
 }
@@ -49,4 +53,9 @@ type Metric struct {
 	Filter      map[string][]string `yaml:"filter,omitempty" json:"filter,omitempty"`
 	Dimensions  []string            `yaml:"dimensions,omitempty" json:"dimensions,omitempty"`
 	Derived     *Derived            `yaml:"derived,omitempty" json:"derived,omitempty"`
+	// Window is how a metric over the stock's movements counts the
+	// query's look-back period (ADR-0044 As built V553): opening, what was
+	// posted before its first day (the stock at its start); period, what
+	// was posted within it. Empty: up to the key date.
+	Window string `yaml:"window,omitempty" json:"window,omitempty"`
 }

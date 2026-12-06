@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
@@ -31,11 +32,29 @@ const (
 // quantityDatasets are the fact tables whose amounts are quantities in a
 // unit (the contract's unit role, TestQuantityDatasets): a sum of one is a
 // quantity metric, and only such a sum is (checkSourceMetric).
-var quantityDatasets = []string{stockQuantities}
+var quantityDatasets = []string{movementQuantities, stockQuantities}
 
 // todayDatasets are the fact tables of the stock as it is now: a metric
 // over them names no date or fiscal period (checkToday).
 var todayDatasets = []string{stockValues, stockQuantities}
+
+// placeDimensions say where a quantity of the stock's movements is held
+// (ADR-0044 As built V550), which no value and no valuation is kept by.
+var placeDimensions = []string{"storage_location", "batch", "stock_type"}
+
+// notHeldBy is why a metric does not break down or filter by d, when d
+// says where stock is held: a value is kept per material and plant (its
+// valuation, SAP MBEW), so a value by storage location, batch or stock
+// type would be invented, and the stock now is read from the valuations
+// too; the movements' quantity is the figure kept there. "" for any other
+// dimension.
+func notHeldBy(d string) string {
+	if !slices.Contains(placeDimensions, d) {
+		return ""
+	}
+	return ": the stock's value is kept per material and plant (its valuation), not by storage location, batch or stock type, " +
+		"and stock_quantity is read from the valuations; stock_quantity_as_at is (the stock now without a key date)"
+}
 
 // valuation is a material's valuation in a plant as the API lists it.
 type valuation struct {
@@ -50,34 +69,48 @@ type valuation struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
-// material is a material as the API lists it: its group, which the
-// valuations do not name.
+// material is a material as the API lists it: its number, default
+// description and group, which the valuations do not name all of.
 type material struct {
-	ID            string
-	MaterialGroup string `json:"material_group"`
+	ID, Number, Description string
+	MaterialGroup           string `json:"material_group"`
 }
 
-// addStock adds every valuation the caller may read to the stock tables
-// it builds, after the materials' groups are read: the API's list holds
-// the valuations of the companies the caller may act in.
-func (s Source) addStock(ctx context.Context, b *factBuilder) error {
-	if !s.builds(stockValues) && !s.builds(stockQuantities) {
+// addInventory adds the stock as it is now and its movements to the
+// tables it builds, after the materials are read once for both: the
+// valuations, then the material documents and the revaluations, as
+// FactDatasets orders their permissions.
+func (s Source) addInventory(ctx context.Context, b *factBuilder) error {
+	if !slices.ContainsFunc([]string{stockValues, stockQuantities, movementValues, movementQuantities}, s.builds) {
 		return nil
 	}
-	materials, err := apitools.List[material](ctx, s.API, "/v1/materials", nil)
+	list, err := apitools.List[material](ctx, s.API, "/v1/materials", nil)
 	if err != nil {
 		return err
 	}
-	groups := make(map[string]string, len(materials))
-	for _, m := range materials {
-		groups[m.ID] = m.MaterialGroup
+	materials := make(map[string]material, len(list))
+	for _, m := range list {
+		materials[m.ID] = m
+	}
+	if err := s.addStock(ctx, b, materials); err != nil {
+		return err
+	}
+	return s.addMovements(ctx, b, materials)
+}
+
+// addStock adds every valuation the caller may read to the stock tables
+// it builds: the API's list holds the valuations of the companies the
+// caller may act in.
+func (s Source) addStock(ctx context.Context, b *factBuilder, materials map[string]material) error {
+	if !s.builds(stockValues) && !s.builds(stockQuantities) {
+		return nil
 	}
 	valuations, err := apitools.List[valuation](ctx, s.API, "/v1/material-valuations", nil)
 	if err != nil {
 		return err
 	}
 	for _, v := range valuations {
-		if err := b.addValuation(s, v, groups[v.MaterialID]); err != nil {
+		if err := b.addValuation(s, v, materials[v.MaterialID].MaterialGroup); err != nil {
 			return fmt.Errorf("material valuation %s: %w", v.ID, err)
 		}
 	}

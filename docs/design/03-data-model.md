@@ -4797,6 +4797,25 @@ millionths of the material's `base_uom_code` (exponent 6). No migration;
 querying them is `analytics.query.run`, `materials.material.read` and
 `inventory.valuation.read`.
 
+V549 copies the stock's movements into the analytical store (ADR-0044 As
+built V549): datasets `stock_movement_values`, one row per
+`inventory.movement` of a valued `inventory.material_document` (one with a
+`currency`) at its `amount`, and one per `inventory.price_change` that
+posted an entry and per `inventory.invoice_difference` at its `amount`
+(line 0), in the valuation's currency, and `stock_movement_quantities`,
+one row per such movement, its `quantity` in millionths of the material's
+`base_uom_code`; each names its company, plant and material as the stock's
+datasets do, dated its `posting_date`. Querying them is
+`analytics.query.run`, `materials.material.read`, `inventory.stock.read`
+and, for the values, `inventory.valuation.read`. V552 adds to both
+`movement_type`, the document's (empty for a revaluation), and
+`movement_kind`, the kind `datasets.MovementKind` gives it (a
+revaluation's `price_change` or `invoice_difference`); no migration.
+V550 adds to `stock_movement_quantities` where each line holds its
+quantity: `storage_location`, its location's code, `batch`, its batch's
+number, and `stock_type`, the line's (S1c3), or `in_transit` at no
+location for a line in transit (ADR-0044 As built V550); no migration.
+
 T91c copies what is open of the sales orders into the analytical store
 (ADR-0044 As built, open orders), storing nothing in PostgreSQL: dataset
 `open_orders`, one row per `sales.sales_order_item` of a confirmed
@@ -7816,6 +7835,16 @@ erDiagram
   item counted as its book names a reason only when its units moved,
   checked at commit (`count_item_reason_exchange`). The down refuses
   while a row exists.
+- V549 (migrations 000578, 000579; ADR-0044 As built V549):
+  `inventory.invoice_difference.posting_date`, the day its journal entry
+  was posted on, which the stock as at a day counts it from; required
+  (`invoice_difference_posting_date`, a check added `NOT VALID` by 000578
+  with the rows of before backfilled from their entries, validated by
+  000579), and filled from the entry by `invoice_difference_dated`, a
+  trigger, for a row the previous release writes without it.
+  `GET /v1/material-revaluations` lists the price changes that revalued
+  stock and the invoice differences by `invoice_difference_by_created_at`
+  and `price_change_by_created_at`.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).

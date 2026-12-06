@@ -143,8 +143,8 @@ func aggregationLevels(dimIdx []int) [][]int {
 func (ev *evidence) addMeasure(r *Result, dimIdx []int, mi int) {
 	ratio := r.Columns[mi].Type == Ratio
 	for _, keep := range aggregationLevels(dimIdx) {
-		if ratio && len(keep) != len(dimIdx) {
-			continue // ratios don't add up
+		if !additive(r.Columns[mi].Type) && len(keep) != len(dimIdx) {
+			continue // ratios and numbers don't add up
 		}
 		points := aggregate(r, keep, mi)
 		for _, p := range points {

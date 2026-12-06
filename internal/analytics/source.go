@@ -21,10 +21,10 @@ type Source struct {
 	API *apitools.Client
 	// Datasets are the fact tables to build (gl_lines, po_lines,
 	// ap_invoices, spend_lines, sales_lines, open_orders, plan_lines,
-	// stock_values, stock_quantities): a query needs
-	// only its metrics', and reads nothing it does not need, so a
-	// permission another fact type needs does not refuse it. Nil builds
-	// every one.
+	// stock_values, stock_quantities, stock_movement_values,
+	// stock_movement_quantities): a query needs only its metrics', and
+	// reads nothing it does not need, so a permission another fact type
+	// needs does not refuse it. Nil builds every one.
 	Datasets []string
 	// Cash reads the cash actuals' shares, the snapshots' lines and the
 	// accuracy's cells as the caller (cash_actuals, cash_snapshots,
@@ -95,6 +95,11 @@ var FactDatasets = []FactDataset{
 	// (ADR-0044 As built, inventory metrics).
 	{stockValues, "materials.material.read"}, {stockValues, "inventory.valuation.read"},
 	{stockQuantities, "materials.material.read"}, {stockQuantities, "inventory.valuation.read"},
+	// The stock's movements are read from the material documents, the
+	// values also from the revaluations, after the materials (ADR-0044 As
+	// built V549).
+	{movementValues, "materials.material.read"}, {movementValues, "inventory.stock.read"}, {movementValues, "inventory.valuation.read"},
+	{movementQuantities, "materials.material.read"}, {movementQuantities, "inventory.stock.read"},
 }
 
 // builds reports whether the source builds a fact table.
@@ -279,10 +284,10 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 			return nil, err
 		}
 	}
-	// The valuations are listed for every company the caller may act in
-	// at once, after each company's other reads, as FactDatasets orders
-	// their permissions.
-	if err := s.addStock(ctx, b); err != nil {
+	// The valuations and the material documents are listed for every
+	// company the caller may act in at once, after each company's other
+	// reads, as FactDatasets orders their permissions.
+	if err := s.addInventory(ctx, b); err != nil {
 		return nil, err
 	}
 	return b.f, nil

@@ -1,0 +1,42 @@
+# Dataset contract (ADR-0044). Additive changes only (a new nullable
+# column); a removed, renamed or retyped column or a changed grain is a new
+# version under ../v2. Columns are what the extractor writes to Parquet;
+# internal/analytics/datasets_test.go checks them against semantic.yaml.
+dataset: stock_movement_quantities
+version: 1
+kind: fact
+grain: One row per line of a material document that moved stock on a material's valuation in a plant (SAP MSEG, ADR-0082 S1d), as /v1/material-documents lists them; quantity_minor is what it moved, positive into the plant's valuated stock and negative out of it, stock in transit to the plant included, in millionths of the material's base unit (exponent 6), dated the day it was posted on.
+# The quantities beside stock_movement_values' values, of the same lines;
+# a revaluation moves no quantity and has no row here. A valuation starts
+# empty, so its quantity as at the end of a day is the sum of the rows
+# posted on or before it (ADR-0044 As built V549). A document posted
+# before materials were valued is in no valuation and has no row.
+load: snapshot
+date: posting_date
+columns:
+  - {name: tenant_id, type: uuid, role: tenant}
+  - {name: document_id, type: uuid, role: id}
+  - {name: line_no, type: int32, role: key}
+  - {name: company, type: string, role: dimension}
+  - {name: plant, type: string, role: dimension}
+  - {name: material, type: string, role: dimension}
+  - {name: material_description, type: string, role: dimension}
+  - {name: material_group, type: string, role: dimension}
+  # The document's movement type and its kind
+  # (datasets.MovementKind): receipts, issues and consumption by period
+  # (ADR-0044 As built V552). A reversal is of its original's kind.
+  - {name: movement_type, type: string, role: dimension}
+  - {name: movement_kind, type: string, role: dimension}
+  # Where the line holds its quantity (datasets.StockPlace; ADR-0044 As
+  # built V550): its storage location's code, empty for a line in transit;
+  # its batch's number, empty for a material not managed in batches; its
+  # stock type, unrestricted, quality_inspection or blocked (S1c3), or
+  # in_transit for a line in transit, which no location holds yet.
+  - {name: storage_location, type: string, role: dimension}
+  - {name: batch, type: string, role: dimension}
+  - {name: stock_type, type: string, role: dimension}
+  - {name: posting_date, type: date, role: date}
+  - {name: quantity_minor, type: int64, role: amount}
+  # The material's base unit of measure (ref.unit_of_measure).
+  - {name: unit, type: string, role: unit}
+  - {name: exponent, type: int32, role: exponent}

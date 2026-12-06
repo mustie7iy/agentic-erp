@@ -7962,6 +7962,19 @@ type Invoker interface {
 	//
 	// GET /v1/material-plans
 	ListMaterialPlans(ctx context.Context, params ListMaterialPlansParams) (ListMaterialPlansRes, error)
+	// ListMaterialRevaluations invokes listMaterialRevaluations operation.
+	//
+	// The changes in value of the valuations of materials in the plants of the companies the caller may
+	// act in that no goods movement made (ADR-0082 §8, ADR-0044 As built V549), in the order they were
+	// made: a price change that revalued stock (`price_change`, SAP MR21, `changeMaterialPrice`; one that
+	// found no stock revalued nothing and is not listed) and the part of a supplier invoice's price
+	// difference a moving-priced stock took (`invoice_difference`, S1e). Each is dated the day its journal
+	// entry was posted on, so a valuation's value as at the end of a day is what its material documents'
+	// lines posted up to and including it moved (`amount`) and what its revaluations posted up to and
+	// including it added. Filtered by material and plant. Sortable by: `created_at`.
+	//
+	// GET /v1/material-revaluations
+	ListMaterialRevaluations(ctx context.Context, params ListMaterialRevaluationsParams) (ListMaterialRevaluationsRes, error)
 	// ListMaterialValuations invokes listMaterialValuations operation.
 	//
 	// The valuations of materials in the plants of the companies the caller may act in (ADR-0082 §8,
@@ -99138,6 +99151,215 @@ func (c *Client) sendListMaterialPlans(ctx context.Context, params ListMaterialP
 
 	stage = "DecodeResponse"
 	result, err := decodeListMaterialPlansResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListMaterialRevaluations invokes listMaterialRevaluations operation.
+//
+// The changes in value of the valuations of materials in the plants of the companies the caller may
+// act in that no goods movement made (ADR-0082 §8, ADR-0044 As built V549), in the order they were
+// made: a price change that revalued stock (`price_change`, SAP MR21, `changeMaterialPrice`; one that
+// found no stock revalued nothing and is not listed) and the part of a supplier invoice's price
+// difference a moving-priced stock took (`invoice_difference`, S1e). Each is dated the day its journal
+// entry was posted on, so a valuation's value as at the end of a day is what its material documents'
+// lines posted up to and including it moved (`amount`) and what its revaluations posted up to and
+// including it added. Filtered by material and plant. Sortable by: `created_at`.
+//
+// GET /v1/material-revaluations
+func (c *Client) ListMaterialRevaluations(ctx context.Context, params ListMaterialRevaluationsParams) (ListMaterialRevaluationsRes, error) {
+	res, err := c.sendListMaterialRevaluations(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListMaterialRevaluations(ctx context.Context, params ListMaterialRevaluationsParams) (res ListMaterialRevaluationsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listMaterialRevaluations"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/material-revaluations"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListMaterialRevaluationsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/material-revaluations"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "material_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "material_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.MaterialID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "plant_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plant_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PlantID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListMaterialRevaluationsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListMaterialRevaluationsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

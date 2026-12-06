@@ -150,6 +150,7 @@ func TestForecastRefusals(t *testing.T) {
 		"13 months a year before": {func(s *ForecastSpec) { s.Method, s.Window, s.Ahead = SamePeriodLastYear, 0, 13 },
 			ForecastInvalid, "periods_ahead"},
 		"a ratio":                   {func(s *ForecastSpec) { s.Metric = "operating_margin" }, ForecastRatio, "metric"},
+		"a number":                  {func(s *ForecastSpec) { s.Metric = "stock_turnover" }, ForecastRatio, "metric"},
 		"a plan":                    {func(s *ForecastSpec) { s.Metric = "plan_amount" }, ForecastPlan, "metric"},
 		"a variance against a plan": {func(s *ForecastSpec) { s.Metric = "profit_center_plan_variance" }, ForecastPlan, "metric"},
 	} {

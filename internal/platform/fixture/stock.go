@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // Valued stock through the API, for the tests of what reads it (the
@@ -20,14 +21,16 @@ var InventoryPermissions = []string{"materials.material.read", "materials.materi
 	"inventory.valuation.read", "inventory.valuation.write"}
 
 // Inventory gives both companies valuation class 3000 with a stock
-// account and an initial entry account (extend for NewWith).
+// account, an initial entry account and a revaluation account, for a
+// price change of stock (extend for NewWith).
 func Inventory(c *config.Config) {
 	for _, code := range []string{"1000", "2000"} {
 		co := c.Company(code)
 		co.ChartOfAccounts = append(co.ChartOfAccounts, config.Account{Number: "150000", Name: "Inventory", Type: config.Asset},
-			config.Account{Number: "391000", Name: "Initial entries of stock", Type: config.Equity})
+			config.Account{Number: "391000", Name: "Initial entries of stock", Type: config.Equity},
+			config.Account{Number: "541000", Name: "Revaluation of stock", Type: config.Expense})
 		co.AccountDetermination.Inventory = append(co.AccountDetermination.Inventory,
-			config.InventoryAccounts{ValuationClass: "3000", Stock: "150000", InitialEntry: "391000"})
+			config.InventoryAccounts{ValuationClass: "3000", Stock: "150000", InitialEntry: "391000", Revaluation: "541000"})
 	}
 }
 
@@ -75,6 +78,32 @@ func (e Env) Stock(tb testing.TB, legalEntity, plant, location uuid.UUID, s Stoc
 	e.Must(201, "POST", "/v1/material-documents", jsonOf(tb, map[string]any{"movement_type": "561", "items": []any{map[string]any{"material_id": id,
 		"plant_id": plant, "storage_location_id": location, "quantity": map[string]any{"value": s.Quantity, "unit": s.Unit}}}}), "")
 	return id, number
+}
+
+// StockVolume writes documents material documents of the legal entity in
+// bulk, for the budget tests of the stock's movements (V549): each of one
+// line of one of the materials at the plant's location, posted on one of
+// the 700 days from 1 January 2025, the odd ones a receipt (501) of 2 at
+// 5.00 EUR, the even ones an issue to a cost center (201) of 1 at 2.50
+// EUR. They are written without the tables' triggers, so no stock or
+// valuation follows them: the stock's movements are read from the
+// documents alone.
+func (e Env) StockVolume(tb testing.TB, legalEntity, plant, location uuid.UUID, materials []string, documents int) {
+	tb.Helper()
+	pgtest.Unguarded(tb, `WITH d AS (INSERT INTO inventory.material_document (tenant_id, id, legal_entity_id, fiscal_year, number, movement_type,
+			posting_date, currency, created_by)
+		SELECT $1::text::uuid, md5($1::text || 'md' || n)::uuid, $2, extract(year FROM DATE '2025-01-01' + n % 700), 'V' || n,
+			CASE n % 2 WHEN 1 THEN '501' ELSE '201' END, DATE '2025-01-01' + n % 700, 'EUR', $3
+		FROM generate_series(1, $4::int) n)
+		INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id, storage_location_id, quantity,
+			entry_quantity, entry_uom_code, amount)
+		SELECT $1::text::uuid, md5($1::text || 'md' || n)::uuid, 1, 1, ($5::uuid[])[n % cardinality($5::uuid[]) + 1], $6, $7,
+			CASE n % 2 WHEN 1 THEN 2 ELSE -1 END, CASE n % 2 WHEN 1 THEN 2 ELSE 1 END, 'EA', CASE n % 2 WHEN 1 THEN 500 ELSE -250 END
+		FROM generate_series(1, $4::int) n`, e.Tenant.ID.String(), legalEntity, e.Tenant.Human.ID, documents, materials, plant, location)
+	// The planner's statistics as autovacuum would leave them after such a
+	// load, so a read is planned for the volume rather than for empty
+	// tables.
+	pgtest.Unguarded(tb, `ANALYZE inventory.material_document, inventory.movement`)
 }
 
 func jsonOf(tb testing.TB, v any) string {
