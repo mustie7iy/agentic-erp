@@ -59,7 +59,9 @@ CREATE TRIGGER unit_of_measure_not_standard BEFORE INSERT ON materials.unit_of_m
 
 -- A unit's code, dimension and decimals stay as created (what documents
 -- in it mean); its name, its external code and whether it is retired
--- change; removed, it changes no more.
+-- change; removed, it changes no more. The column grants hold the
+-- application role; the trigger below holds every role, as the foreign
+-- keys' referenced side did.
 REVOKE UPDATE ON materials.unit_of_measure FROM erp_app;
 GRANT UPDATE (name, external_code, version, updated_at, updated_by, retired_at, retired_by, removed_at, removed_by)
   ON materials.unit_of_measure TO erp_app;
@@ -99,7 +101,8 @@ REVOKE EXECUTE ON FUNCTION materials.unit_known() FROM PUBLIC; -- a trigger's fu
 -- Each foreign key to ref.unit_of_measure becomes a trigger on its column
 -- raising under the foreign key's name (a partitioned table's on the
 -- parent, which its partitions take), named RI_ and that name so it fires
--- first among the table's AFTER triggers, where the foreign key's did.
+-- first among the table's AFTER triggers, where the foreign key's did. It
+-- fires on a change of the row's tenant too: the unit is the tenant's.
 DO $$
 DECLARE
   fk record;
@@ -110,20 +113,28 @@ BEGIN
     ORDER BY c.conrelid::regclass::text, c.conname
   LOOP
     EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', fk.tbl, fk.conname);
-    EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OF %I ON %s FOR EACH ROW WHEN (NEW.%I IS NOT NULL) '
+    EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OF %I, tenant_id ON %s FOR EACH ROW WHEN (NEW.%I IS NOT NULL) '
       'EXECUTE FUNCTION materials.unit_known(%L, %L)', left('RI_' || fk.conname, 63), fk.attname, fk.tbl, fk.attname, fk.conname, fk.attname);
   END LOOP;
 END $$;
 
 -- materials.unit_in_use reports whether a row of the tenant names the unit
 -- in a column materials.unit_known guards, read from the triggers
--- themselves, so a column added later is counted without a list here.
+-- themselves, so a column added later is counted without a list here. It
+-- reads under the session tenant's row-level security, so it answers only
+-- for that tenant: asked for another, or with none set (a migration, an
+-- owner session), it refuses rather than answer "not in use" from rows it
+-- cannot see.
 CREATE FUNCTION materials.unit_in_use(tenant uuid, unit text) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   t record;
   used boolean;
 BEGIN
+  IF tenant IS DISTINCT FROM platform.current_tenant() THEN
+    RAISE EXCEPTION 'units in use are read for the session''s tenant only'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'unit_of_measure_tenant';
+  END IF;
   -- tgargs is NUL-separated; encode(..., 'escape') renders NUL as \000.
   FOR t IN SELECT DISTINCT tr.tgrelid::regclass AS tbl, (string_to_array(encode(tr.tgargs, 'escape'), '\000'))[2] AS col
     FROM pg_trigger tr JOIN pg_class c ON c.oid = tr.tgrelid
@@ -140,16 +151,72 @@ ALTER FUNCTION materials.unit_in_use(uuid, text) OWNER TO erp_owner;
 REVOKE EXECUTE ON FUNCTION materials.unit_in_use(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION materials.unit_in_use(uuid, text) TO erp_app;
 
+-- materials.unit_named refuses a removal or a delete outside READ
+-- COMMITTED: there its read, under the unit's row lock, takes a fresh
+-- snapshot and sees a row naming the unit committed while it waited;
+-- above it the transaction's snapshot would miss that row, which
+-- PostgreSQL's own check catches with a crosscheck snapshot.
+CREATE FUNCTION materials.unit_named(tenant uuid, unit text) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'a unit of measure is removed at READ COMMITTED only' USING ERRCODE = 'serialization_failure';
+  END IF;
+  RETURN materials.unit_in_use(tenant, unit);
+END $$;
+
 -- A unit named anywhere is not removed (retired instead).
 CREATE FUNCTION materials.unit_of_measure_removable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF materials.unit_in_use(NEW.tenant_id, NEW.code) THEN
+  IF materials.unit_named(NEW.tenant_id, NEW.code) THEN
     RAISE EXCEPTION 'unit of measure % is in use', NEW.code USING ERRCODE = 'check_violation', CONSTRAINT = 'unit_of_measure_in_use';
   END IF;
   RETURN NEW;
 END $$;
 CREATE TRIGGER unit_of_measure_removable BEFORE UPDATE OF removed_at ON materials.unit_of_measure
   FOR EACH ROW WHEN (OLD.removed_at IS NULL AND NEW.removed_at IS NOT NULL) EXECUTE FUNCTION materials.unit_of_measure_removable();
+
+-- The referenced side, as a foreign key's (for every role, the owner and
+-- migrations included): a unit's code, tenant, dimension and decimals never
+-- change and a removed unit changes no more; a unit is deleted only while
+-- nothing names it, raising foreign_key_violation as the foreign key's
+-- NO ACTION did, so the tenant's erasure (platform.erase_tenant, which
+-- retries a table refused so) deletes it after the rows naming it.
+CREATE FUNCTION materials.unit_of_measure_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF materials.unit_named(OLD.tenant_id, OLD.code) THEN
+      RAISE EXCEPTION 'unit of measure % is in use', OLD.code USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'unit_of_measure_referenced';
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF OLD.removed_at IS NOT NULL OR (NEW.tenant_id, NEW.code, NEW.dimension, NEW.decimals) IS DISTINCT FROM (OLD.tenant_id, OLD.code, OLD.dimension, OLD.decimals) THEN
+    RAISE EXCEPTION 'a unit''s code, tenant, dimension and decimals stay as created, and a removed unit changes no more'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'unit_of_measure_fixed';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER unit_of_measure_fixed BEFORE UPDATE OR DELETE ON materials.unit_of_measure
+  FOR EACH ROW EXECUTE FUNCTION materials.unit_of_measure_fixed();
+
+-- The standard list's side: a standard unit is never deleted or recoded
+-- (a migration that must retire one drops this trigger knowingly and
+-- moves what names it first), and one added takes no tenant's code. Row
+-- security off: the check reads every tenant's units, so it runs for a
+-- role that bypasses row-level security (a migration) and fails for any
+-- other rather than read only one tenant's.
+CREATE FUNCTION materials.standard_unit_fixed() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET row_security = off AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF EXISTS (SELECT FROM materials.unit_of_measure WHERE code = NEW.code) THEN
+      RAISE EXCEPTION 'unit % is a unit of a tenant''s own', NEW.code USING ERRCODE = 'unique_violation', CONSTRAINT = 'unit_of_measure_not_standard';
+    END IF;
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'standard unit of measure % is not deleted or recoded', OLD.code USING ERRCODE = 'restrict_violation', CONSTRAINT = 'standard_unit_fixed';
+END $$;
+CREATE TRIGGER standard_unit_fixed BEFORE INSERT OR DELETE OR UPDATE OF code ON ref.unit_of_measure
+  FOR EACH ROW EXECUTE FUNCTION materials.standard_unit_fixed();
 
 -- The standard units and the tenant's own, as every context reads the
 -- units it may name (a removed unit is none; a retired one is, flagged):

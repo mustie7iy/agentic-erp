@@ -4847,7 +4847,10 @@ statistical key figures) had a foreign key to the global
   6, bound a quantity in it and a base quantity in a base unit of the
   tenant's (`Material.Convert`, refused as inexact, never rounded: SAP's
   T006-DECAN and ANDEC round, from memory; refusing keeps quantities
-  exact, the guard rail of §5). The standard units keep six. Its optional
+  exact, the guard rail of §5). A quantity that names no material (a
+  plan line's, a statistical key figure's, a journal line's own) is not
+  held to a unit's decimals: only six, as before (a gap reported to the
+  product owner, 2026-12-06). The standard units keep six. Its optional
   `external_code` is its UN/ECE Recommendation 20 code (Recommendation 21's
   package types prefixed X, such as XCT for a carton; UN/CEFACT
   Recommendation No. 20, digitallibrary.un.org/record/635432; the X
@@ -4856,6 +4859,31 @@ statistical key figures) had a foreign key to the global
   yet: the outgoing e-invoice gives every line in C62 (one) and the WMS
   messages carry the ERP's own codes; a format that maps units is a later
   step, which then refuses a unit without one.
+- **The referenced side held as the foreign key held it (decided by
+  default, matfinish 2026-12-06).** A foreign key also refused, for every
+  role, deleting or recoding a row still referenced; the triggers alone
+  did not, so the owner or a migration could orphan a row. Now a
+  tenant's unit is deleted only while nothing names it
+  (`unit_of_measure_referenced`, raised as `foreign_key_violation`, so
+  `platform.erase_tenant`, which retries a table refused so, erases it
+  after the rows naming it); its code, tenant, dimension and decimals
+  never change and a removed unit changes no more
+  (`unit_of_measure_fixed`); a standard unit is never deleted or recoded
+  (`standard_unit_fixed`: a migration retiring one drops that trigger
+  knowingly), and one added takes no tenant's code (read with row
+  security off, so only a role bypassing it, as a migration does, adds
+  one). `unit_known` fires on a change of the row's `tenant_id` too.
+  `unit_in_use` refuses (`insufficient_privilege`) for any tenant but
+  the session's, as its definer reads under the session's row-level
+  security and would otherwise answer "not in use" from rows it cannot
+  see; a removal or delete runs at READ COMMITTED only
+  (`serialization_failure` above it), where its read under the unit's row
+  lock takes a fresh snapshot (PostgreSQL's own check uses a crosscheck
+  snapshot for this). TestTenantUnitColumnsGuarded fails for a text
+  column named like a unit in a tenant's table that carries no
+  `unit_known` trigger, so a future table's author adds it. Cost per row
+  against a foreign key: about 2x its check (7-12 µs against 4 µs per row
+  inserted, measured 2026-12-06), only for a row naming a unit.
 - **Retire, remove, nothing deleted (decided by default).** Code,
   dimension and decimals never change (column grants): what a document in
   the unit means stays. Retired, a unit stays where it is named and no

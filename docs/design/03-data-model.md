@@ -7380,8 +7380,19 @@ erDiagram
   it fires where the foreign key's did,
   `materials.unit_known(constraint, column)` (security definer), which
   takes a standard unit or one of the row's tenant's own not removed and
-  holds it `FOR SHARE`, raising `foreign_key_violation` under the old
-  constraint's name, so the problem mappings stay. The view
+  holds a standard one `FOR KEY SHARE`, as the foreign key did, and a
+  tenant's `FOR SHARE`, so its removal waits for the row naming it,
+  raising `foreign_key_violation` under the old constraint's name, so the
+  problem mappings stay; it fires on a change of the row's tenant too.
+  The referenced side is held for every role, as the foreign key's was:
+  a tenant's unit is deleted only while nothing names it
+  (`unit_of_measure_referenced`, `foreign_key_violation`, which the
+  tenant's erasure retries), its code, tenant, dimension and decimals
+  never change and a removed one changes no more
+  (`unit_of_measure_fixed`); a standard unit is never deleted or recoded
+  (`standard_unit_fixed`) and one added takes no tenant's code. The
+  in-use check (`materials.unit_in_use`) answers for the session's tenant
+  only and a removal or delete runs at READ COMMITTED only. The view
   `ref.unit_of_measure_all` (security invoker) is the standard units and
   the tenant's own not removed, with `standard`, `retired` and the
   tenant's `decimals` and `external_code`; `unit_measure_of_unit` reads a

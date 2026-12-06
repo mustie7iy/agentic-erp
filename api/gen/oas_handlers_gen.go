@@ -37570,11 +37570,13 @@ func (s *Server) handleCreateSupplierQuotationRequest(args [1]string, argsEscape
 // as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
 // of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
 // a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
-// in it may have (0 to 6: a quantity with more is refused where it is entered, as an inexact one is),
-// and its UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a
-// standard code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the
-// warehouse messages carry the units' own codes. The tenant has at most 500 units of its own, removed
-// ones included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
 // asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
 // since is given to no material anew. From then on the unit is named wherever a unit is: a material's
 // base and alternative units with their conversions, its measures (of its dimension), and every

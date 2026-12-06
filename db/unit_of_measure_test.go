@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -129,15 +130,11 @@ func TestTenantUnitNamed(t *testing.T) {
 		}
 	}
 	failsWith(t, asApp(t, tenant, remove("CT12")), "unit of measure CT12 is in use")
-	// The definer function stays under row-level security: another
-	// tenant's unit in use is not seen.
-	var seen bool
-	mustApp(t, other, func(tx pgx.Tx) error {
-		return tx.QueryRow(context.Background(), `SELECT materials.unit_in_use($1, 'CT12')`, tenant).Scan(&seen)
-	})
-	if seen {
-		t.Error("another tenant's unit in use: got seen, want not (row-level security inside the definer)")
-	}
+	// The definer function answers for the session's tenant only: asked
+	// about another tenant's unit it refuses, rather than answer "not in
+	// use" from rows its row-level security hides.
+	failsWith(t, asApp(t, other, func(tx pgx.Tx) error { return exec(tx, `SELECT materials.unit_in_use($1, 'CT12')`, tenant) }),
+		"for the session's tenant only")
 	mustApp(t, tenant, remove("BG"))
 	failsWith(t, asApp(t, tenant, func(tx pgx.Tx) error { return all(tx, materialIn(tenant, id(), "BG")) }), "is not a unit of the tenant")
 	material := id()
@@ -150,6 +147,174 @@ func TestTenantUnitNamed(t *testing.T) {
 	mustApp(t, tenant, func(tx pgx.Tx) error { return all(tx, materialIn(tenant, material, "EA")) })
 	failsWith(t, asApp(t, tenant, measure("CT12")), "a weight is in a unit of mass")
 	mustApp(t, tenant, measure("LB"))
+}
+
+// asAdmin runs fn in a rolled-back transaction as the connecting
+// superuser, bound by no grant or row-level security, as a migration runs,
+// with the tenant set when one is given.
+func asAdmin(t *testing.T, tenant uuid.UUID, fn func(tx pgx.Tx) error) error {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := testDB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // the test reads only the outcome; nothing is kept
+	if tenant != uuid.Nil {
+		if err := exec(tx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return fn(tx)
+}
+
+// TestTenantUnitReferencedSide: what a foreign key's referenced side
+// refused, the triggers refuse for every role, the owner and a migration
+// included: a tenant's unit named anywhere is not deleted, its code,
+// tenant, dimension and decimals never change, a removed one changes no
+// more; a standard unit is never deleted or recoded, and one added takes
+// no tenant's code. A row naming a unit does not move to another tenant.
+// The in-use check refuses without the unit's tenant in the session, and
+// outside READ COMMITTED, where its snapshot could miss a new row.
+func TestTenantUnitReferencedSide(t *testing.T) {
+	need(t)
+	tenant, material := id(), id()
+	mustApp(t, tenant, func(tx pgx.Tx) error {
+		return all(tx, unit(tenant, "CT12"), unit(tenant, "BG"), materialIn(tenant, material, "CT12"),
+			unit(tenant, "GONE"), step(`UPDATE materials.unit_of_measure SET removed_at = now(), removed_by = tenant_id WHERE code = 'GONE'`))
+	})
+	sql := func(q string) func(tx pgx.Tx) error { return func(tx pgx.Tx) error { return exec(tx, q) } }
+	unitSet := func(set, code string) func(tx pgx.Tx) error {
+		return sql(`UPDATE materials.unit_of_measure SET ` + set + ` WHERE code = '` + code + `' AND tenant_id = '` + tenant.String() + `'`)
+	}
+	unitDelete := func(code string) func(tx pgx.Tx) error {
+		return sql(`DELETE FROM materials.unit_of_measure WHERE code = '` + code + `' AND tenant_id = '` + tenant.String() + `'`)
+	}
+	for name, c := range map[string]struct {
+		tenant uuid.UUID // uuid.Nil: none set
+		do     func(tx pgx.Tx) error
+		want   string // "": accepted
+	}{
+		"a unit in use deleted":        {tenant, unitDelete("CT12"), "unit of measure CT12 is in use"},
+		"a unit unused deleted":        {tenant, unitDelete("BG"), ""},
+		"deleted without the tenant":   {uuid.Nil, unitDelete("BG"), "for the session's tenant only"},
+		"removed without the tenant":   {uuid.Nil, unitSet(`removed_at = now(), removed_by = tenant_id`, "CT12"), "for the session's tenant only"},
+		"its code changed":             {tenant, unitSet(`code = 'CT13'`, "CT12"), "stay as created"},
+		"its tenant changed":           {tenant, unitSet(`tenant_id = gen_random_uuid()`, "CT12"), "stay as created"},
+		"its dimension changed":        {tenant, unitSet(`dimension = 'count'`, "CT12"), "stay as created"},
+		"its decimals changed":         {tenant, unitSet(`decimals = 2`, "CT12"), "stay as created"},
+		"a removed unit changed":       {tenant, unitSet(`name = 'Gone'`, "GONE"), "a removed unit changes no more"},
+		"its name changed":             {tenant, unitSet(`name = 'Carton'`, "CT12"), ""},
+		"a standard unit deleted":      {uuid.Nil, sql(`DELETE FROM ref.unit_of_measure WHERE code = 'EA'`), "is not deleted or recoded"},
+		"a standard unit recoded":      {uuid.Nil, sql(`UPDATE ref.unit_of_measure SET code = 'EA2' WHERE code = 'EA'`), "is not deleted or recoded"},
+		"a standard unit of BG added":  {uuid.Nil, sql(`INSERT INTO ref.unit_of_measure (code, name, dimension) VALUES ('BG', 'Bag', 'count')`), "a unit of a tenant's own"},
+		"a standard unit of ZZ9 added": {uuid.Nil, sql(`INSERT INTO ref.unit_of_measure (code, name, dimension) VALUES ('ZZ9', 'Test', 'count')`), ""},
+		"a row moved to a tenant without the unit": {uuid.Nil, func(tx pgx.Tx) error {
+			other := id()
+			return all(tx, step(`SELECT set_config('app.tenant_id', $1, true)`, other.String()),
+				step(`UPDATE materials.material SET tenant_id = $1, version = version + 1 WHERE id = $2`, other, material))
+		}, "is not a unit of the tenant"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := asAdmin(t, c.tenant, c.do)
+			if c.want == "" {
+				if err != nil {
+					t.Errorf("got %v, want it accepted", err)
+				}
+				return
+			}
+			failsWith(t, err, c.want)
+		})
+	}
+	t.Run("removed at repeatable read", func(t *testing.T) {
+		failsWith(t, asAdmin(t, uuid.Nil, func(tx pgx.Tx) error {
+			if err := all(tx, step(`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`), step(`SELECT set_config('app.tenant_id', $1, true)`, tenant.String())); err != nil {
+				return err
+			}
+			return unitSet(`removed_at = now(), removed_by = tenant_id`, "BG")(tx)
+		}), "at READ COMMITTED only")
+	})
+	t.Run("the owner deletes a unit in use", func(t *testing.T) {
+		failsWith(t, asApp(t, tenant, asOwner(unitDelete("CT12"))), "unit of measure CT12 is in use")
+	})
+}
+
+// TestTenantUnitErased: the tenant's erasure deletes its units after the
+// rows naming them, as it did a row referenced by a foreign key (the
+// unit's delete raises foreign_key_violation, which erase_tenant retries).
+func TestTenantUnitErased(t *testing.T) {
+	need(t)
+	tenant := id()
+	mustApp(t, tenant, func(tx pgx.Tx) error { return all(tx, unit(tenant, "CT12"), materialIn(tenant, id(), "CT12")) })
+	var counts map[string]int64
+	if err := testDB.QueryRow(context.Background(), `SELECT platform.erase_tenant($1)`, tenant).Scan(&counts); err != nil {
+		t.Fatal(err)
+	}
+	if got := counts["materials.unit_of_measure"]; got != 1 {
+		t.Errorf("the tenant's units erased: got %d, want 1 (counts %v)", got, counts)
+	}
+}
+
+// TestTenantUnitColumnsGuarded (the rule a future migration meets): every
+// text column naming a unit of measure (named *uom*, *unit* or
+// *unit_code*) in a table of a tenant carries materials.unit_known, unless
+// it is listed here with what holds it instead; a column without either
+// fails here, so its author adds the trigger (as 000572's loop made them).
+func TestTenantUnitColumnsGuarded(t *testing.T) {
+	need(t)
+	heldElsewhere := map[string]string{
+		"mrp.sop_plan_split.uom_code": "sop_plan_split_line_fkey to mrp.sop_plan_line, whose uom_code is guarded",
+	}
+	rows, _ := testDB.Query(context.Background(), `SELECT n.nspname || '.' || c.relname || '.' || a.attname
+		FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'text'::regtype
+		  AND (a.attname ~ '(^|_)uom($|_)' OR a.attname ~ '(^|_)unit(_code)?$')
+		  AND EXISTS (SELECT FROM pg_attribute t WHERE t.attrelid = c.oid AND t.attname = 'tenant_id' AND NOT t.attisdropped)
+		  AND c.oid <> 'materials.unit_of_measure'::regclass
+		  AND NOT EXISTS (SELECT FROM pg_trigger tr WHERE tr.tgrelid = c.oid AND tr.tgfoid = 'materials.unit_known'::regproc
+		    AND (string_to_array(encode(tr.tgargs, 'escape'), '\000'))[2] = a.attname)
+		ORDER BY 1`)
+	bare, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range bare {
+		if heldElsewhere[col] == "" {
+			t.Errorf("%s names a unit of measure without materials.unit_known: got neither the trigger nor a listed reason, want the trigger", col)
+		}
+	}
+}
+
+// TestTenantUnitDownRestoresForeignKeys (000572's down): the foreign keys
+// to ref.unit_of_measure come back exactly as they were before the up, by
+// table, name and definition (actions, match), deferrability and
+// validity, the partitions' included.
+func TestTenantUnitDownRestoresForeignKeys(t *testing.T) {
+	conn := emptyDatabase(t)
+	ctx := context.Background()
+	ms := Migrations()
+	n := slices.IndexFunc(ms, func(m Migration) bool { return m.Name == "000572_tenant_units_of_measure" })
+	if _, err := migrate(ctx, conn, ms[:n]); err != nil {
+		t.Fatal(err)
+	}
+	foreignKeys := func() []string {
+		rows, _ := conn.Query(ctx, `SELECT format('%s %s %s deferrable=%s deferred=%s valid=%s', conrelid::regclass, conname, pg_get_constraintdef(oid),
+			condeferrable, condeferred, convalidated) FROM pg_constraint WHERE contype = 'f' AND confrelid = 'ref.unit_of_measure'::regclass ORDER BY 1`)
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	before := foreignKeys()
+	for _, sql := range []string{ms[n].Up, ms[n].Down} {
+		if _, err := conn.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := foreignKeys(); !slices.Equal(after, before) {
+		t.Errorf("the foreign keys to the standard units after the down: got %v, want %v", after, before)
+	}
 }
 
 // TestTenantUnitTriggers: no foreign key references the standard units any
