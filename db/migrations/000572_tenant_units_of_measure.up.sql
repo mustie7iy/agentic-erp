@@ -155,7 +155,10 @@ GRANT EXECUTE ON FUNCTION materials.unit_in_use(uuid, text) TO erp_app;
 -- COMMITTED: there its read, under the unit's row lock, takes a fresh
 -- snapshot and sees a row naming the unit committed while it waited;
 -- above it the transaction's snapshot would miss that row, which
--- PostgreSQL's own check catches with a crosscheck snapshot.
+-- PostgreSQL's own check catches with a crosscheck snapshot. Left
+-- executable by every role: it runs as its caller (the role writing, or
+-- erase_tenant's owner) and only delegates to unit_in_use, whose grant
+-- and tenant check decide.
 CREATE FUNCTION materials.unit_named(tenant uuid, unit text) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('transaction_isolation') <> 'read committed' THEN
@@ -217,6 +220,18 @@ BEGIN
 END $$;
 CREATE TRIGGER standard_unit_fixed BEFORE INSERT OR DELETE OR UPDATE OF code ON ref.unit_of_measure
   FOR EACH ROW EXECUTE FUNCTION materials.standard_unit_fixed();
+
+-- TRUNCATE fires no row trigger; a foreign key refused it on a referenced
+-- table, so both lists refuse it.
+CREATE FUNCTION materials.unit_of_measure_not_truncated() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION '%.% is not truncated: rows name its units', TG_TABLE_SCHEMA, TG_TABLE_NAME
+    USING ERRCODE = 'restrict_violation', CONSTRAINT = 'unit_of_measure_not_truncated';
+END $$;
+CREATE TRIGGER unit_of_measure_not_truncated BEFORE TRUNCATE ON ref.unit_of_measure
+  FOR EACH STATEMENT EXECUTE FUNCTION materials.unit_of_measure_not_truncated();
+CREATE TRIGGER unit_of_measure_not_truncated BEFORE TRUNCATE ON materials.unit_of_measure
+  FOR EACH STATEMENT EXECUTE FUNCTION materials.unit_of_measure_not_truncated();
 
 -- The standard units and the tenant's own, as every context reads the
 -- units it may name (a removed unit is none; a retired one is, flagged):

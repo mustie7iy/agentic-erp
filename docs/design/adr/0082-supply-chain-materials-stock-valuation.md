@@ -4881,9 +4881,13 @@ statistical key figures) had a foreign key to the global
   lock takes a fresh snapshot (PostgreSQL's own check uses a crosscheck
   snapshot for this). TestTenantUnitColumnsGuarded fails for a text
   column named like a unit in a tenant's table that carries no
-  `unit_known` trigger, so a future table's author adds it. Cost per row
-  against a foreign key: about 2x its check (7-12 µs against 4 µs per row
-  inserted, measured 2026-12-06), only for a row naming a unit.
+  `unit_known` trigger, so a future table's author adds it. Neither list
+  is truncated (`unit_of_measure_not_truncated`), as a referenced table
+  was not. Cost: the check adds about 1.7 to 3 times what the foreign
+  key's added per row naming a unit (inserting 50,000 to 100,000 rows,
+  2026-12-06: about 3-4 µs added by the foreign key, 5-7 µs by the
+  trigger on a standard unit, 9-11 µs on a tenant's); a row naming none
+  pays nothing (the trigger's WHEN).
 - **Retire, remove, nothing deleted (decided by default).** Code,
   dimension and decimals never change (column grants): what a document in
   the unit means stays. Retired, a unit stays where it is named and no

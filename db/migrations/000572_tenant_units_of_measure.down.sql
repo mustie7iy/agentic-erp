@@ -44,10 +44,12 @@ BEGIN
 END $$;
 
 DROP TRIGGER standard_unit_fixed ON ref.unit_of_measure;
+DROP TRIGGER unit_of_measure_not_truncated ON ref.unit_of_measure;
 DROP FUNCTION materials.standard_unit_fixed();
 DROP VIEW ref.unit_of_measure_all;
 DROP TABLE materials.unit_of_measure;
 DROP FUNCTION materials.unit_of_measure_fixed();
+DROP FUNCTION materials.unit_of_measure_not_truncated();
 DROP FUNCTION materials.unit_of_measure_removable();
 DROP FUNCTION materials.unit_named(uuid, text);
 DROP FUNCTION materials.unit_in_use(uuid, text);

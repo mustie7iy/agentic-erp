@@ -208,6 +208,8 @@ func TestTenantUnitReferencedSide(t *testing.T) {
 		"a standard unit deleted":      {uuid.Nil, sql(`DELETE FROM ref.unit_of_measure WHERE code = 'EA'`), "is not deleted or recoded"},
 		"a standard unit recoded":      {uuid.Nil, sql(`UPDATE ref.unit_of_measure SET code = 'EA2' WHERE code = 'EA'`), "is not deleted or recoded"},
 		"a standard unit of BG added":  {uuid.Nil, sql(`INSERT INTO ref.unit_of_measure (code, name, dimension) VALUES ('BG', 'Bag', 'count')`), "a unit of a tenant's own"},
+		"the standard units truncated": {uuid.Nil, sql(`TRUNCATE ref.unit_of_measure CASCADE`), "is not truncated"},
+		"the tenants' units truncated": {uuid.Nil, sql(`TRUNCATE materials.unit_of_measure`), "is not truncated"},
 		"a standard unit of ZZ9 added": {uuid.Nil, sql(`INSERT INTO ref.unit_of_measure (code, name, dimension) VALUES ('ZZ9', 'Test', 'count')`), ""},
 		"a row moved to a tenant without the unit": {uuid.Nil, func(tx pgx.Tx) error {
 			other := id()
