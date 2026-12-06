@@ -160,7 +160,7 @@ func TestMigratedCustomers(t *testing.T) {
 	}
 	e.customerFindings(t, quality(got))
 	expectFields(t, "loaded", report(got)["loaded"].(map[string]any), map[string]any{"customers": 3.0, "customers_of_suppliers": 1.0,
-		"customers_extended": nil, "suppliers": 1.0, "customers_blocked": 1.0})
+		"customers_extended": nil, "suppliers": 1.0, "customers_blocked": 1.0, "dunning_blocks": 1.0, "credit_limits": nil})
 	expectFields(t, "extract", report(got)["extract"].(map[string]any), map[string]any{"kna1": 8.0, "knb1": 8.0, "knvv": 7.0, "knvp": 2.0,
 		"knvk": 1.0, "knbk": 2.0, "knb5": 1.0, "tvko": 1.0, "adr6": 1.0})
 	e.customerMasters(t)
@@ -174,7 +174,7 @@ func TestMigratedCustomers(t *testing.T) {
 	}
 	_, again := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start")
 	expectFields(t, "loaded again", report(again)["loaded"].(map[string]any), map[string]any{"customers": nil, "customers_of_suppliers": nil,
-		"customers_extended": nil, "customers_blocked": nil})
+		"customers_extended": nil, "customers_blocked": nil, "dunning_blocks": nil})
 	_, got = e.act(t, again, "reconcile")
 	if got["status"] != "reconciled" {
 		t.Errorf("reconciled again: got %v (%v)", got["status"], report(got)["diffs"])
@@ -196,7 +196,8 @@ func (e env) customerFindings(t *testing.T, q string) {
 		"warning KNVV " + gesperrt + "/2000/10/00: sales area of company 2000, where the customer is blocked for posting",
 		"warning KNA1 " + kundeEins + `: central order block "01" (KNA1-AUFSD) is not taken over`,
 		"warning KNB1 " + kundeEins + `/2000: payment methods "E" (KNB1-ZWELS) are not taken over`,
-		"warning KNB5 " + kundeEins + `/2000/: dunning block "A" (KNB5-MANSP) is not taken over`,
+		"warning KNB5 " + kundeEins + `/2000/: dunning block "A" (KNB5-MANSP) has no reason in company 2000's configuration (dunning.block_reasons): ` +
+			"the customer is blocked with SAP's key as its reason",
 		"warning KNVV " + kundeEins + `/2000/20/00: WAERS "USD" (KNVV) are not taken over`,
 		"warning KNVV " + kundeEins + `/2000/20/00: payment terms "NT45" (KNVV-ZTERM) are not taken over: the customer takes its company data's, "NT30"`,
 		"warning KNVP " + kundeEins + "/2000/10/00/WE/: partner function WE names customer " + erika,

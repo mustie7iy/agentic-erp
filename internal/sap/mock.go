@@ -129,7 +129,7 @@ const mockDecimals = 2
 var mockCompanies = []T001{
 	{BUKRS: "1000", BUTXT: "Acme Corp US", WAERS: "USD", LAND1: "US", RCOMP: "001000"},
 	{BUKRS: "2000", BUTXT: "Acme GmbH", WAERS: "EUR", LAND1: "DE", RCOMP: "002000"},
-	{BUKRS: "3000", BUTXT: "Maple Industries Canada", WAERS: "CAD", LAND1: "CA", RCOMP: "003000"},
+	{BUKRS: "3000", BUTXT: "Maple Industries Canada", WAERS: "CAD", LAND1: "CA", RCOMP: "003000", KKBER: pilotCredit},
 }
 
 // intercompanyVendor is company 3000's vendor that is a company of the

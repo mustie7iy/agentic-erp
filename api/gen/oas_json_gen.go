@@ -230289,9 +230289,17 @@ func (s *MigrationExtractCounts) encodeFields(e *jx.Encoder) {
 		e.FieldStart("eqbs")
 		e.Int(s.Eqbs)
 	}
+	{
+		e.FieldStart("knkk")
+		e.Int(s.Knkk)
+	}
+	{
+		e.FieldStart("t014")
+		e.Int(s.T014)
+	}
 }
 
-var jsonFieldsNameOfMigrationExtractCounts = [55]string{
+var jsonFieldsNameOfMigrationExtractCounts = [57]string{
 	0:  "t001",
 	1:  "skb1",
 	2:  "lfa1",
@@ -230347,6 +230355,8 @@ var jsonFieldsNameOfMigrationExtractCounts = [55]string{
 	52: "mchb",
 	53: "equi",
 	54: "eqbs",
+	55: "knkk",
+	56: "t014",
 }
 
 // Decode decodes MigrationExtractCounts from json.
@@ -230354,7 +230364,7 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MigrationExtractCounts to nil")
 	}
-	var requiredBitSet [7]uint8
+	var requiredBitSet [8]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -231018,6 +231028,30 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"eqbs\"")
 			}
+		case "knkk":
+			requiredBitSet[6] |= 1 << 7
+			if err := func() error {
+				v, err := d.Int()
+				s.Knkk = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"knkk\"")
+			}
+		case "t014":
+			requiredBitSet[7] |= 1 << 0
+			if err := func() error {
+				v, err := d.Int()
+				s.T014 = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"t014\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -231027,14 +231061,15 @@ func (s *MigrationExtractCounts) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [7]uint8{
+	for i, mask := range [8]uint8{
 		0b11111111,
 		0b11111111,
 		0b11111111,
 		0b11111111,
 		0b11111111,
 		0b11111111,
-		0b01111111,
+		0b11111111,
+		0b00000001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -231279,6 +231314,18 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CreditLimits.Set {
+			e.FieldStart("credit_limits")
+			s.CreditLimits.Encode(e)
+		}
+	}
+	{
+		if s.DunningBlocks.Set {
+			e.FieldStart("dunning_blocks")
+			s.DunningBlocks.Encode(e)
+		}
+	}
+	{
 		if s.PurchaseOrders.Set {
 			e.FieldStart("purchase_orders")
 			s.PurchaseOrders.Encode(e)
@@ -231424,7 +231471,7 @@ func (s *MigrationLoadedCounts) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfMigrationLoadedCounts = [31]string{
+var jsonFieldsNameOfMigrationLoadedCounts = [33]string{
 	0:  "suppliers",
 	1:  "suppliers_extended",
 	2:  "suppliers_blocked",
@@ -231432,30 +231479,32 @@ var jsonFieldsNameOfMigrationLoadedCounts = [31]string{
 	4:  "customers_extended",
 	5:  "customers_of_suppliers",
 	6:  "customers_blocked",
-	7:  "purchase_orders",
-	8:  "goods_receipts",
-	9:  "supplier_invoices",
-	10: "posted_invoices_invoiced",
-	11: "journal_entries",
-	12: "down_payments",
-	13: "clearings",
-	14: "gr_ir_positions",
-	15: "gr_ir_top_ups",
-	16: "segments",
-	17: "profit_centers",
-	18: "profit_centers_extended",
-	19: "cost_centers",
-	20: "hierarchies",
-	21: "hierarchy_nodes",
-	22: "hierarchy_places",
-	23: "plants",
-	24: "storage_locations",
-	25: "materials",
-	26: "materials_extended",
-	27: "material_valuations",
-	28: "initial_entries",
-	29: "batch_stocks",
-	30: "serial_numbers",
+	7:  "credit_limits",
+	8:  "dunning_blocks",
+	9:  "purchase_orders",
+	10: "goods_receipts",
+	11: "supplier_invoices",
+	12: "posted_invoices_invoiced",
+	13: "journal_entries",
+	14: "down_payments",
+	15: "clearings",
+	16: "gr_ir_positions",
+	17: "gr_ir_top_ups",
+	18: "segments",
+	19: "profit_centers",
+	20: "profit_centers_extended",
+	21: "cost_centers",
+	22: "hierarchies",
+	23: "hierarchy_nodes",
+	24: "hierarchy_places",
+	25: "plants",
+	26: "storage_locations",
+	27: "materials",
+	28: "materials_extended",
+	29: "material_valuations",
+	30: "initial_entries",
+	31: "batch_stocks",
+	32: "serial_numbers",
 }
 
 // Decode decodes MigrationLoadedCounts from json.
@@ -231535,6 +231584,26 @@ func (s *MigrationLoadedCounts) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"customers_blocked\"")
+			}
+		case "credit_limits":
+			if err := func() error {
+				s.CreditLimits.Reset()
+				if err := s.CreditLimits.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"credit_limits\"")
+			}
+		case "dunning_blocks":
+			if err := func() error {
+				s.DunningBlocks.Reset()
+				if err := s.DunningBlocks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dunning_blocks\"")
 			}
 		case "purchase_orders":
 			if err := func() error {

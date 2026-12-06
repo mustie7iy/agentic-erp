@@ -28,6 +28,7 @@ func (q *qualityCheck) customers() {
 // suppliers do, and inserts sales data, which nothing else locks.
 func (l *loader) customers(ctx context.Context) error {
 	plan, _ := customersOf(l.ext, l.t) // the quality gate reported the issues
+	l.customerPlan = plan
 	reason := "Migration run " + l.run.ID.String()
 	for _, c := range plan {
 		loaded, earlier := l.refs["KNA1/"+c.kunnr]

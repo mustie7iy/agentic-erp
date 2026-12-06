@@ -2146,3 +2146,126 @@ shows it. docs/migration.md §Customers' open items has the mapping.
   `TestCustomerTerms`, ledger's `TestOpenReceivables`,
   `TestLineTermsKeptOnCustomerItems`. Walkthrough step 3
   (`migrated_customer_items`).
+
+### As built A008: customers' payment terms, credit limits and dunning blocks taken over from SAP (po:2026-12-02)
+
+Acceptance criteria, stated before the code: a migration run over the
+pilot company gives each customer V235 takes over its payment terms
+(through the terms mapping the suppliers use), its credit limit with its
+currency and what else the credit data hold, and its dunning block with
+its reason; what the product cannot hold is reported per record; a
+re-run changes nothing and overwrites nothing a person changed; the
+reconciliation in `getMigrationRun` counts the customers with terms, with
+a limit (and the total per currency) and with a block; the mock extract
+holds the data. A migrated customer's new order is credit-checked against
+the migrated limit, its invoice falls due by the migrated terms, and a
+blocked customer is left out of the dunning proposal. docs/migration.md
+§Customers has the mapping.
+
+- **Payment terms: as V235 built them.** KNB1-ZTERM is the company data's
+  payment terms, which must be configured (the suppliers' rule: the SAP
+  key is the platform's key, `t.terms`, no translation table); a key the
+  configuration lacks holds the customer back with its reason, as today,
+  since a customer's company data cannot be without terms (`payment_term_code`
+  is required) — the brief's "the customer otherwise loads as today".
+  Customer invoices and sales orders take the company data's terms, so a
+  migrated customer's invoice falls due by SAP's terms. KNVV-ZTERM (the
+  sales area's terms) stays a warning when it differs: sales data hold
+  the price group alone. Open point for the SAP specialist: whether the
+  pilot's SD terms should govern orders instead of FI's.
+- **Credit limit from classic credit management** (KNKK per customer and
+  credit control area, T014 the area's currency, T001-KKBER the area of a
+  company code). A platform limit is the customer's in one company, in the
+  company's currency (ADR-0066 §2, product owner 2026-11-12), so a KNKK
+  record becomes a limit only where its area is made up of one company
+  code: the limit there, in T014-WAERS, which must be the company's
+  currency (no conversion, ADR-0066 §2), zero a limit of nothing on
+  credit, NXTRV its `next_review_on`. **Decision: an area spanning
+  several company codes is reported, not loaded** — splitting it is a
+  credit rule nobody approved, and copying it to each company would let
+  the customer owe n times SAP's limit; the person sets one per company
+  (`createCreditLimit`). Reported too: a record of a company the customer
+  is not set up in, a limit checked against another customer's (KNKLI:
+  the platform has no shared limit), the risk category (CTLPC: the credit
+  context holds none) and SAP's block by credit management (CRBLB: the
+  platform blocks orders, not customers). A limit that does not read or
+  is negative, a review date that is no date, a record listed twice, an
+  area no company code names or T014 lacks, and an area T014 lists twice
+  refuse the run (as V007's terms that do not parse).
+- **Active at once** (`credit.Migration.TakeOver`): the limit is inserted
+  as `createCreditLimit` checks it, its create change requested and then
+  applied by the run (`Endpoints.Apply`: active, audited, CreditLimitChanged
+  published), as `partner.Migration` applies a migrated partner's create
+  change (product owner 2026-11-02): the run is the governed act, and a
+  pending limit counts as none (product owner 2026-11-19), so the
+  customers SAP checks would go unchecked until each was approved. **For
+  the product owner (security posture):** this bypasses the second
+  person's approval of a limit for migrated limits only, as it is
+  bypassed for migrated partners; the alternative is pending limits and a
+  controller approving each after cutover.
+- **Dunning block** (`collections.Migration.TakeOver`, `PlaceBlock`'s checks
+  and audit record): a customer blocked in each of its dunning areas of a
+  company code (KNB5-MANSP set on every KNB5 row of the company code) is
+  blocked from dunning in the company as a whole. SAP's block has no end
+  date and a platform block needs one: it ends on `collections.LastKeyDate`
+  (31 December 2100), the latest key date a run may name, so it holds
+  until a person releases it, as SAP's does until removed. Its reason is
+  the company's configured text for SAP's key (new
+  `companies[].dunning.block_reasons`: code of one letter or digit, reason
+  up to 200 characters, tier operational with the rest of dunning), else
+  "Dunning block <key> taken over from SAP (KNB5-MANSP)" and a warning:
+  the reason field holds text, so an unmapped key loads (the brief's
+  rule). A block of some dunning areas alone is a warning per area (the
+  platform blocks a customer in a company as a whole), as is a later
+  area's other key. Item-level blocks: V007 reported none as not taken
+  over (an open item's own dunning block, BSEG-MANSP, is not in the
+  extract), so none are built.
+- **Re-run and a person's changes** (the supplier rule, a later run
+  extends and never overwrites): each limit and block taken over is kept
+  as an external reference, `KNKK/<KUNNR>/<KKBER>` and `KNB5/<KUNNR>/<BUKRS>`;
+  a later run takes over none of them again, whatever a person changed of
+  it since or if a person released the block. A limit a person set on the
+  platform before the run stays and SAP's is not taken over, a load
+  warning (one limit per customer and company).
+- **Reconciliation**, per company: `Customers with payment terms <key>`
+  (SAP's customers taken over by KNB1-ZTERM against the customers set up
+  in the company by their terms); `Credit limits` with `customers with
+  differences` (amount, next review date, and "pending" when a limit
+  waits for approval) and `Credit limits in <currency> total`; `Dunning
+  blocks` with `customers with differences` (the reason of the
+  customer's unreleased block ending on `LastKeyDate`). The limits are
+  read through `credit.Migration.Limits`, wired in `internal/app` as an
+  adapter (`creditMigration`), since credit is a leaf no context imports
+  (ADR-0066 §1).
+- **Contract** (additive): `MigrationExtractCounts` gains `knkk` and
+  `t014`, `MigrationLoadedCounts` `credit_limits` and `dunning_blocks`. No
+  migration, no new operation.
+- **Sources.** SAP's help for credit management (help.sap.com, SAP R/3
+  4.6C, "Credit Control Area", primary): a company code is assigned a
+  credit control area, which "only acts as a default value" for its
+  documents, and a customer's credit is managed per area. Field texts from the ABAP dictionary as leanx.eu shows
+  it (secondary): KNKK "Customer master credit management: Control area
+  data" with KUNNR, KKBER, KLIMK "Customer's credit limit" (CURR 15,2),
+  KNKLI "Customer's account number with credit limit reference", CTLPC
+  "Credit management: Risk category" (check table T691A), CRBLB "Indicator:
+  Blocked by credit management?", NXTRV "Next internal review"; T014
+  "Credit control areas" with WAERS "Currency key"; KNB5 "Customer master
+  (dunning data)" with MABER "Dunning area" and MANSP "Dunning block"
+  (CHAR 1, check table T040S); on S/4HANA FIN-FSCM-CR, UKMBP_CMS_SGM with
+  PARTNER, CREDIT_SGMNT, CREDIT_LIMIT, LIMIT_VALID_DATE, XBLOCKED and
+  UKMBP_CMS with RISK_CLASS, which an extract's converter carries in
+  KNKK's shape (internal/sap/credit.go). From memory, flagged: that
+  T001-KKBER holds a company code's credit control area and one area may
+  serve several company codes; that a KNB5 row
+  with an empty MABER is the company code's dunning data without dunning
+  areas; to confirm on the pilot's system.
+- Tests: `TestMigratedCreditAndDunning` (the three effects: the credit
+  check, the dunning run's blocked items; the terms by
+  `TestMigratedCustomerItems` and the walkthrough), `TestCustomerCreditNotTakenOver`,
+  `TestCustomerCreditQualityGate`, `TestCustomerCreditDatabaseFailures`,
+  `TestMigratedCustomers`, sap's `TestFilterScopeKeepsTheScopesCredit`,
+  config's `TestDunningBlockReasons`. Walkthrough step 3
+  (`migrated_customer_credit`), step 57 (`migrated_customer_dunning`: the
+  invoice due by NT30, the blocked item) and step 68
+  (`migrated_customer_order`: the order blocked against the migrated
+  limit).

@@ -1426,3 +1426,18 @@ specialist list), each listed for the product owner's digest.
 - **Not built (the leaf's remainder).** Strategies and priorities, promises
   in instalments, changed or withdrawn, collection groups and the
   automatic distribution of customers among collectors.
+
+### As built A008: dunning blocks taken over from SAP (po:2026-12-02)
+
+A migration run blocks a customer SAP blocks from dunning (KNB5-MANSP,
+ADR-0063 As built A008) through `collections.Migration.TakeOver`, a
+customer-level block placed as `PlaceBlock` places one (its checks and
+audit record) and ending on `LastKeyDate`, 31 December 2100: SAP's block
+has no end date, so the block holds for every run until a person
+releases it. Its reason is the company's configured text for SAP's key
+(`companies[].dunning.block_reasons`, new: a code of one letter or digit
+and a reason of up to 200 characters, tier operational with the levels),
+else SAP's key in a fixed text, a warning. `collections.Migration.Blocks`
+reads the unreleased customer-level blocks ending on `LastKeyDate` for
+the run's reconciliation. A dunning run leaves the blocked customer's
+items out as `blocked_items` (§T76e), with nothing new in the run.

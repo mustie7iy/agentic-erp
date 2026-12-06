@@ -1177,6 +1177,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A008: the person running the cutover takes the customers' payment terms, credit limits and dunning blocks over from SAP in a migration run: the terms through the suppliers' terms mapping (a key not configured holds the customer back with its reason, as V235), the credit limit of a credit control area made up of one company code active at once in the company's currency with its next review date (KNKK, T014, T001-KKBER), SAP's dunning block as the customer's block in the company until released with the reason the company configures for SAP's key (KNB5-MANSP), what the product cannot hold reported per record, a re-run taking nothing over again and overwriting nothing a person changed, and a reconciliation per company of customers by terms, limits with their total per currency and blocks read through getMigrationRun",
+        "r": "A008 · ADR-0063 As built A008 · docs/migration.md §Customers · no migration, no new operation: MigrationExtractCounts knkk, t014 and MigrationLoadedCounts credit_limits, dunning_blocks · config companies[].dunning.block_reasons · reconciliation checks Customers with payment terms <key>, Credit limits, Credit limits in <currency> total, Dunning blocks, each count with customers with differences · credit.Migration, collections.Migration · mock extract: company 3000's credit control area 3000 in CAD, four KNKK rows, Élise Tremblay's dunning block · TestMigratedCreditAndDunning, TestCustomerCreditNotTakenOver, TestCustomerCreditQualityGate, TestCustomerCreditDatabaseFailures, TestFilterScopeKeepsTheScopesCredit, TestDunningBlockReasons · walkthrough step_migrate (step 3, migrated_customer_credit), step_dunning (step 57, migrated_customer_dunning), step_credit_block (step 68, migrated_customer_order)",
+        "src": "po:2026-12-02 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",

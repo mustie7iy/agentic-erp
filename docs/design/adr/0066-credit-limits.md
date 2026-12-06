@@ -636,3 +636,21 @@ order.
   when an order changes, automatic release when a payment brings the
   customer within the limit, and approval of a release above an amount,
   a security posture and money question for the product owner.
+
+### As built A008: credit limits taken over from SAP (po:2026-12-02)
+
+A migration run sets the credit limits it takes over from SAP's credit
+data (ADR-0063 As built A008) through `credit.Migration.TakeOver`: the
+limit is checked and inserted as `createCreditLimit` does
+(`insertLimit`), its create change requested (`insertChange`) and then
+applied at once by the run (`Apply`), so it is active, audited and
+published as CreditLimitChanged without a second person's approval, as a
+migrated partner's create change is applied (product owner 2026-11-02).
+The run is the governed act; a pending limit would count as none
+(product owner 2026-11-19). `credit.Migration.Limits` reads the customers'
+limits for the run's load and reconciliation; integration reads them
+through an adapter in `internal/app`, since no context imports credit
+(§1). A limit stays in the company's currency (§2): SAP's limit of an
+area in another currency, of an area spanning several company codes, or
+checked against another customer's is reported, not loaded. Open for the
+product owner: the approval bypass for migrated limits (security posture).

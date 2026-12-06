@@ -89331,7 +89331,7 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235).
 	Knb1 int `json:"knb1"`
 	// Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning
-	// blocks, which are reported, not taken over; V235).
+	// blocks, which are taken over as dunning blocks, A008; V235).
 	Knb5 int `json:"knb5"`
 	// Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235).
 	Knvv int `json:"knvv"`
@@ -89363,6 +89363,12 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage
 	// location, batch, special stock; S2g4).
 	Eqbs int `json:"eqbs"`
+	// Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's
+	// company codes, taken over as credit limits; A008).
+	Knkk int `json:"knkk"`
+	// Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of
+	// their credit limits; A008).
+	T014 int `json:"t014"`
 }
 
 // GetT001 returns the value of T001.
@@ -89640,6 +89646,16 @@ func (s *MigrationExtractCounts) GetEqbs() int {
 	return s.Eqbs
 }
 
+// GetKnkk returns the value of Knkk.
+func (s *MigrationExtractCounts) GetKnkk() int {
+	return s.Knkk
+}
+
+// GetT014 returns the value of T014.
+func (s *MigrationExtractCounts) GetT014() int {
+	return s.T014
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -89915,6 +89931,16 @@ func (s *MigrationExtractCounts) SetEqbs(val int) {
 	s.Eqbs = val
 }
 
+// SetKnkk sets the value of Knkk.
+func (s *MigrationExtractCounts) SetKnkk(val int) {
+	s.Knkk = val
+}
+
+// SetT014 sets the value of T014.
+func (s *MigrationExtractCounts) SetT014(val int) {
+	s.T014 = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -90000,6 +90026,12 @@ type MigrationLoadedCounts struct {
 	// Customers this run set up that it blocked for posting, in the company codes SAP blocks them in
 	// (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007).
 	CustomersBlocked OptInt `json:"customers_blocked"`
+	// Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the
+	// company its credit control area is made up of, its create change applied by the run (A008).
+	CreditLimits OptInt `json:"credit_limits"`
+	// Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases
+	// the block (A008).
+	DunningBlocks OptInt `json:"dunning_blocks"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -90116,6 +90148,16 @@ func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
 // GetCustomersBlocked returns the value of CustomersBlocked.
 func (s *MigrationLoadedCounts) GetCustomersBlocked() OptInt {
 	return s.CustomersBlocked
+}
+
+// GetCreditLimits returns the value of CreditLimits.
+func (s *MigrationLoadedCounts) GetCreditLimits() OptInt {
+	return s.CreditLimits
+}
+
+// GetDunningBlocks returns the value of DunningBlocks.
+func (s *MigrationLoadedCounts) GetDunningBlocks() OptInt {
+	return s.DunningBlocks
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -90271,6 +90313,16 @@ func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
 // SetCustomersBlocked sets the value of CustomersBlocked.
 func (s *MigrationLoadedCounts) SetCustomersBlocked(val OptInt) {
 	s.CustomersBlocked = val
+}
+
+// SetCreditLimits sets the value of CreditLimits.
+func (s *MigrationLoadedCounts) SetCreditLimits(val OptInt) {
+	s.CreditLimits = val
+}
+
+// SetDunningBlocks sets the value of DunningBlocks.
+func (s *MigrationLoadedCounts) SetDunningBlocks(val OptInt) {
+	s.DunningBlocks = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.

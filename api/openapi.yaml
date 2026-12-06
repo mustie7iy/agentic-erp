@@ -45171,10 +45171,23 @@ paths:
         # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required and
         # procurement.not_stock_item are a goods receipt's refusals of the batches and serial numbers it names, which
         # TestProblemCodes lists as a run loads receipts through the receipt's code; a loaded receipt names none, so it is not
-        # expected to reach them.
+        # expected to reach them. The collections. and credit. codes are the checks of a dunning block and a credit limit the
+        # run takes over (A008), which TestProblemCodes lists as it places blocks through PlaceBlock and sets limits through
+        # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
+        # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
+        # credit.invalid_status or credit.invalid_validity.
+        - collections.invalid_block_end
+        - collections.item_not_open
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - credit.change_pending
+        - credit.currency_mismatch
+        - credit.customer_not_set_up
+        - credit.invalid_amount
+        - credit.invalid_status
+        - credit.invalid_validity
+        - credit.limit_exists
         - integration.connector_disabled
         - integration.invalid_settings
         - integration.invalid_status
@@ -85548,6 +85561,8 @@ components:
         - mchb
         - equi
         - eqbs
+        - knkk
+        - t014
       properties:
         t001:
           type: integer
@@ -85724,7 +85739,7 @@ components:
         knb5:
           type: integer
           minimum: 0
-          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are reported, not taken over; V235)."
+          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are taken over as dunning blocks, A008; V235)."
         knvv:
           type: integer
           minimum: 0
@@ -85769,6 +85784,14 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage location, batch, special stock; S2g4)."
+        knkk:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's company codes, taken over as credit limits; A008)."
+        t014:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of their credit limits; A008)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -85801,6 +85824,14 @@ components:
           type: integer
           minimum: 1
           description: "Customers this run set up that it blocked for posting, in the company codes SAP blocks them in (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007)."
+        credit_limits:
+          type: integer
+          minimum: 1
+          description: "Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the company its credit control area is made up of, its create change applied by the run (A008)."
+        dunning_blocks:
+          type: integer
+          minimum: 1
+          description: "Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases the block (A008)."
         purchase_orders:
           type: integer
           minimum: 1

@@ -35,6 +35,8 @@ type LoadedCounts struct {
 	CustomersExtended      int `json:"customers_extended,omitempty"`
 	CustomersOfSuppliers   int `json:"customers_of_suppliers,omitempty"`
 	CustomersBlocked       int `json:"customers_blocked,omitempty"`
+	CreditLimits           int `json:"credit_limits,omitempty"`
+	DunningBlocks          int `json:"dunning_blocks,omitempty"`
 	PurchaseOrders         int `json:"purchase_orders,omitempty"`
 	GoodsReceipts          int `json:"goods_receipts,omitempty"`
 	SupplierInvoices       int `json:"supplier_invoices,omitempty"`
@@ -102,14 +104,16 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 		Setnode: c["SETNODE"], Setleaf: c["SETLEAF"], Mara: c["MARA"], Makt: c["MAKT"], Marm: c["MARM"], Marc: c["MARC"], Mard: c["MARD"],
 		Mbew: c["MBEW"], T001w: c["T001W"], T001l: c["T001L"], Kna1: c["KNA1"], Knb1: c["KNB1"], Knb5: c["KNB5"], Knvv: c["KNVV"],
 		Knvp: c["KNVP"], Knvk: c["KNVK"], Knbk: c["KNBK"], Tvko: c["TVKO"], Adr6: c["ADR6"],
-		Mch1: c["MCH1"], Mcha: c["MCHA"], Mchb: c["MCHB"], Equi: c["EQUI"], Eqbs: c["EQBS"]}
+		Mch1: c["MCH1"], Mcha: c["MCHA"], Mchb: c["MCHB"], Equi: c["EQUI"], Eqbs: c["EQBS"],
+		Knkk: c["KNKK"], T014: c["T014"]}
 }
 
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 	return gen.MigrationLoadedCounts{Suppliers: count(l.Suppliers), SuppliersExtended: count(l.SuppliersExtended),
 		SuppliersBlocked: count(l.SuppliersBlocked), Customers: count(l.Customers), CustomersExtended: count(l.CustomersExtended),
 		CustomersBlocked:     count(l.CustomersBlocked),
-		CustomersOfSuppliers: count(l.CustomersOfSuppliers), PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
+		CustomersOfSuppliers: count(l.CustomersOfSuppliers), CreditLimits: count(l.CreditLimits), DunningBlocks: count(l.DunningBlocks),
+		PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
 		SupplierInvoices: count(l.SupplierInvoices), PostedInvoicesInvoiced: count(l.PostedInvoicesInvoiced),
 		JournalEntries: count(l.JournalEntries), DownPayments: count(l.DownPayments), Clearings: count(l.Clearings),
 		GrIrPositions: count(l.GRIRPositions), GrIrTopUps: count(l.GRIRTopUps), Segments: count(l.Segments), ProfitCenters: count(l.ProfitCenters),
