@@ -1996,6 +1996,183 @@ types beside supplements and returns.
   the fair. STAND is created, not released, and has no costs, so the
   settlement steps and `step_close` pass it over.
 
+### T60s: receiver shares from actual values (migrations 000565, 000566)
+An item of the leaf "later: allocation cycle variants" ("shares from
+actual or plan values": the actual half, product owner's approved list
+2026-12-02, V141; plan-depth-3 §T60s). SAP S/4HANA is the reference: a
+cycle segment's receiver tracing factor may be "variable portions",
+the receivers' own values (for example their posted costs on cost
+elements the segment selects), and the sender's amount is shared in
+proportion to them; a segment says whether actual or plan values are
+read (SAP Help, "Allocation Segment" and "Creating a Receiver Tracing
+Factor for a Segment", S/4HANA on-premise,
+https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/b6995ca88c524372b0609345b693f8d5/6cbbd953189a424de10000000a174cb4.html
+and .../8abbd953189a424de10000000a174cb4.html; the pages were read
+through a search index, their body did not render: the selection of
+cost elements by a cost element group and the scaling of negative
+tracing factors are stated from memory, for the specialist).
+- **Table** (000565, validated by 000566): `share_basis`
+  `actual_values`, and `controlling.allocation_cycle.basis_account_ids`,
+  1 to 20 ledger accounts without a null, exactly on that basis
+  (`allocation_cycle_basis_accounts`), kept by the identity trigger. The
+  receivers hold no share (000385's `allocation_receiver_shares_by_basis`
+  covers the new basis unchanged). Schema tests:
+  `db/allocation_actual_test.go`.
+- **API** (additive): `POST /v1/allocation-cycles` takes `share_basis`
+  `actual_values` and `basis_account_ids`; 422
+  `controlling.allocation_cycle_invalid` on `basis_account_ids`
+  (`required`, `not_allowed`, `mixed`) and `basis_account_ids[i]`
+  (`unknown`, `not_cost_or_revenue`, `duplicate`). The cycle,
+  its audit record and `AllocationCycleChanged` .v2 show `basis_accounts`
+  with their numbers (.v1 stays for cycles by fixed percentages).
+  `AllocationRunResult.base_values` gives each receiver's value, in the
+  cycle's order, with the company's currency. New problems on `:run`:
+  409 `controlling.allocation_actual_base_negative` and
+  `controlling.allocation_actual_base_zero`.
+- **A run** reads, after the sender's costs and only when there is
+  something to charge (as by key figure), the receivers' actuals of the
+  period from the ledger's port (`CostCenterActuals`, the cost center
+  report's figures, paged by the same `centerActuals` the sender's costs
+  now use) and adds up each receiver's amounts on the basis accounts
+  with `money.Sum`; on revenue accounts the credit counts positive. The
+  weights are value over total, exact, split by the existing `split`
+  (`money.Allocate`), so the shares add up to each amount to the minor
+  unit. The values are read before the run posts: the run's own lines
+  are not part of them. No new money rule.
+- **Decided by default:**
+  1. The basis is a list of accounts, not a group: the product has no
+     account or cost element group; up to 20 cover a cost or revenue
+     range in practice (SAP's cost element group, from memory).
+  2. Primary cost accounts or revenue accounts, not both in one cycle:
+     a debit and a credit do not add up to one meaningful value.
+     Secondary cost elements are not a basis (they hold allocations,
+     whose base would then depend on the order of runs).
+  3. A receiver's negative value refuses the run (as key figures do,
+     T60j default 3) rather than being scaled (SAP offers scaling of
+     negative tracing factors, from memory; listed for the specialist);
+     values adding up to zero refuse it with their own code.
+  4. The values are shown on the run's result and audit record, not
+     kept on the run (as key figure values, T60j).
+  5. An account's activity is not checked: an inactive account still
+     holds the period's postings.
+  6. `ledger.CostAccount` gains `Revenue` (internal/ledger/
+     assignmentbalances.go), which the cycle reads its accounts' kind
+     from.
+- **Walkthrough**: `step_distribution` extended (`actual_value_shares`).
+
+### T60t: cycles with several senders and segments (migrations 000567-000569)
+An item of the leaf "later: allocation cycle variants" ("several senders
+and segments", product owner's approved list 2026-12-02, V144;
+plan-depth-3 §T60t). SAP S/4HANA is the reference: an allocation cycle
+holds segments, each with its own senders, receivers and receiver
+tracing factor, processed in the cycle's order in one run; a segment
+may name several senders, and a sender of one segment may be a receiver
+of another (SAP Help, "Allocation Segment", cited for T60s; that a cost
+center sends in one segment of a cycle is stated from memory, for the
+specialist). Iterative cycles, which repeat until the sent amounts
+settle, stay in the placeholder.
+- **Table** (000567, validated by 000569; 000568 builds
+  `allocation_receiver_segment_once` concurrently): the cycle's own
+  sender, receivers and basis are segment 1. `controlling.allocation_segment`
+  (segment 2 to 20, its basis with its key figure or basis accounts under
+  the cycle's checks) and `controlling.allocation_sender` (a further
+  sender with its segment and place, from 2 in segment 1;
+  `allocation_sender_once` per cycle) are new, insert-only, RLS;
+  `allocation_receiver.segment` (default 1) with its place across the
+  cycle up to 2000, a center once per segment
+  (`allocation_receiver_segment_once` replaces `allocation_receiver_once`,
+  which 000569 drops once 000568 has built the new key, so a receiver is
+  held unique at every step of the release; batch 112F's integration
+  moved the drop there from 000567, expand before contract, 06 §6.4).
+  000569's down removes the cycles of several senders or segments, with
+  their runs and the runs' reversals (the entries stay in the journal),
+  before it puts `allocation_receiver_once` back
+  (`TestAllocationSegmentsRevert`).
+  The deferred rule (`allocation_shares_whole`) holds 000387's checks per
+  segment and besides: every segment has a sender and a receiver, the
+  segments are numbered without a gap, every sender and receiver is of a
+  segment the cycle has, no receiver sends in its own segment, the
+  cycle's sender is not named again, and a segment by fixed amounts has
+  one sender on an assessment. It checks a cycle once per transaction (a
+  transaction-local mark naming the transaction and the statement, so a
+  check fired early by SET CONSTRAINTS IMMEDIATE does not stand in for
+  the one at commit): every row written of a
+  cycle fires it at commit, and a cycle of 20 segments with 2,000
+  receivers and their senders took 25 s checking it whole each time,
+  1 s with the mark. Schema tests: `db/allocation_segment_test.go`.
+- **Rolling release** (000567): the previous version would run such a
+  cycle as its first sender and segment alone, and would neither hold nor
+  check for an assessment a cycle naming its sender as a further sender.
+  A run now names how many senders it took (`allocation_run.sender_count`,
+  1 to 2000, validated by 000569), which the previous version does not
+  write; a run without it of a cycle with a further sender or segment, or
+  of a cycle whose sender is a further sender of a cycle, is refused
+  (`allocation_run_senders_known`, a trigger), so that version's run rolls
+  back with its entry: it fails closed until the update completes.
+- **API** (additive, no operation added): `AllocationCycleCreate` takes
+  `additional_sender_cost_center_ids` (the first segment's) and
+  `segments` (up to 19, each `sender_cost_center_ids`, `share_basis`,
+  `statistical_key_figure_id`, `basis_account_ids`, `receivers`; the
+  receiver item became the named schema `AllocationReceiverCreate`,
+  the same JSON). Each segment is checked as the first and named by its
+  path; new field codes `sends_twice` and `one_sender`. The cycle shows
+  `senders` (always) and `segments`; `GET /v1/allocation-cycles?
+  sender_cost_center_id=` finds a cycle by any of its senders.
+  `base_values` items carry their `segment`. `AllocationCycleChanged`
+  .v2 carries `senders` and `segments` for such a cycle, which has no
+  .v1. A run keeps its shape: `sender_cost_center_id` is the cycle's own
+  sender, `amount` the sum of what each sender charged (a later sender's
+  part including what earlier segments of a distribution gave it, so a
+  cost sent on counts again) and `account_count` the sum over the
+  senders; the run's schema and `AllocationRunPosted`/`Reversed` .v1 say
+  so, which their fields allowed before (one sender charged its costs),
+  rather than a .v2 of the run's events: the entry's lines show each
+  sender's part.
+- **A run** reads every non-fixed-amount sender's primary costs once
+  (one `CostCenterActuals` read for them all), then takes the segments
+  in order, each sender in its order: its costs as an in-memory book
+  holds them, split by its segment's weights (taken once per segment,
+  only when a sender has something to charge) with the existing line
+  builders. A distribution's lines are booked as they are made, so a
+  later sender sends what the earlier segments left it, received shares
+  included; an assessment's charges are on the secondary account and are
+  not sent on. All lines go into one entry and one run (amount the sum of
+  the senders' totals, `account_count` the sum of their accounts), which
+  the existing reversal takes back whole. Locks: `heldCycle` holds every
+  cycle naming any of the cycle's senders, in any segment, FOR UPDATE in
+  id order; `senderAssessed` looks at every sender. No new money rule.
+  Every sender and receiver is checked valid on the posting date in one
+  read (`ledger.AssignmentBalances.CostCentersValidOn`, batch 112F's
+  integration: a cycle of 20 segments names up to about 3,900 centers,
+  which took one read each before), the first in the cycle's order named.
+- **Beside the period lock and parallel ledgers** (batch 112F's
+  integration): a run into a period closed or locked is refused with
+  409 `ledger.period_not_open` and records nothing
+  (`TestSegmentRunPeriodNotOpen`); a company keeping a parallel ledger
+  gets the run's one posting in each ledger, the same lines, the costs
+  read from the leading ledger as every cycle's are
+  (`TestSegmentRunInParallelLedgers`).
+- **Decided by default:**
+  1. The cycle row stays segment 1, so every cycle before reads unchanged
+     and the contract change is additive; segments are numbered from 2.
+  2. Kind and assessment account are the cycle's, not a segment's (SAP
+     keeps the assessment cost element per segment; one account per
+     cycle keeps T60g's rule and the run's entry simple; listed for the
+     specialist).
+  3. A cost center sends in one segment of a cycle, once
+     (`sends_twice`); it may receive in several.
+  4. Key figure and actual values of a later segment are read before the
+     run, as T60s: what earlier segments of the same run moved is not part
+     of them.
+  5. A segment by fixed amounts has one sender (`one_sender`): its
+     amounts are a charge, not a share of several senders' costs.
+  6. A run's `base_values` name their segment; the key figure values in
+     the audit record too.
+- **Walkthrough**: `step_distribution` extended (`segment_shares`):
+  `PROGRAMME` pools both projects' costs on CC-1700 and sends the pool
+  back 70/30 in its second segment, one entry; a sender named in two
+  segments is refused.
+
 ### T56k2: an order named by a cost object custom field (ADR-0046, no migration)
 - A purchase order's or supplier invoice's custom field of `x-cost-object:
   internal_order` names an order (PO 2026-11-30, question 9). The ledger

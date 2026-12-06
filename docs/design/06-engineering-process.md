@@ -273,14 +273,17 @@ larger or self-hosted ones:
   rest queue). The shards are
   computed, never listed (`scripts/ci-shards.sh`, the `shards` job): the
   packages come from `go list`, each weighted by the seconds one race run
-  of it took on a runner (`scripts/ci-shard-weights.txt`, main's run
-  43361715812 and PR #121's run 43451866743; a package without a weight
-  counts as 10 s and is tested all the same); a package whose three runs
-  exceed 1200 s is split by test function, the functions sorted and dealt
-  in turn, and the pieces are dealt, heaviest first, to the lightest of as
-  many shards as keep each near 25 minutes. A test function too long to
-  share a part has a weight line of its own and runs apart from its
-  package's other tests; when its three runs exceed 1200 s they are three
+  of it took on a runner (`scripts/ci-shard-weights.txt`, refreshed from
+  main's run 47586507405 and PR #182's run 47633903149 on 2026-12-06; a
+  package without a weight counts as 10 s and is tested all the same); a
+  package whose three runs exceed 1500 s is split by test function, the
+  functions sorted and dealt in turn, and the pieces are dealt, heaviest
+  first, to the lightest of as many shards as keep each at 21 to 33
+  minutes of tests, a job of 25 to 37 minutes (`ci-shards.sh`'s SPLIT and
+  CAP). A test function too long to share a part, or so heavy that the
+  part dealt it would take twice the others, has a weight line of its own
+  and runs apart from its package's other tests; when its three runs
+  exceed 1500 s they are three
   pieces of one shuffled run each, in three shards. That is the
   walkthrough (`cmd/erp`'s `TestWalkthrough`): with 78 steps a run took
   some 13 minutes, and its three runs in one `go test` passed the
@@ -311,7 +314,11 @@ larger or self-hosted ones:
   three times, holds `make ci-local`'s whole-suite run to the same, and
   holds the weekly shuffle job to the shards (no `go test` of its own). A
   walkthrough against race-built binaries is a tracker leaf of its own,
-  waiting for the product owner. 21 race shards on 2026-11-30 where the
+  waiting for the product owner. 25 race shards on 2026-12-06, after the
+  weights a month old had drifted until shards took 15 to 48 minutes and
+  two of PR #182's were stopped at 60 with no test failed (behind
+  `internal/integration`'s parts); about as many job-minutes as the 21
+  before, and no package tested less. 21 race shards on 2026-11-30 where the
   three runs made 23. 13 race shards on 2026-11-13, with
   `internal/integration`, `internal/web`, `internal/ledger` and
   `internal/web/ui` in two parts each, `cmd/erp`'s other tests in one

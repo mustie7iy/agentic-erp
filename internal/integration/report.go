@@ -31,6 +31,10 @@ type LoadedCounts struct {
 	Suppliers              int `json:"suppliers,omitempty"`
 	SuppliersExtended      int `json:"suppliers_extended,omitempty"`
 	SuppliersBlocked       int `json:"suppliers_blocked,omitempty"`
+	Customers              int `json:"customers,omitempty"`
+	CustomersExtended      int `json:"customers_extended,omitempty"`
+	CustomersOfSuppliers   int `json:"customers_of_suppliers,omitempty"`
+	CustomersBlocked       int `json:"customers_blocked,omitempty"`
 	PurchaseOrders         int `json:"purchase_orders,omitempty"`
 	GoodsReceipts          int `json:"goods_receipts,omitempty"`
 	SupplierInvoices       int `json:"supplier_invoices,omitempty"`
@@ -53,6 +57,8 @@ type LoadedCounts struct {
 	MaterialsExtended      int `json:"materials_extended,omitempty"`
 	MaterialValuations     int `json:"material_valuations,omitempty"`
 	InitialEntries         int `json:"initial_entries,omitempty"`
+	BatchStocks            int `json:"batch_stocks,omitempty"`
+	SerialNumbers          int `json:"serial_numbers,omitempty"`
 }
 
 // reportToAPI is the report as the contract declares it. The lists of a
@@ -94,19 +100,24 @@ func extractToAPI(c map[string]int) gen.MigrationExtractCounts {
 		AgrUsers: c["AGR_USERS"], Csks: c["CSKS"], Cskt: c["CSKT"], Cepc: c["CEPC"], Cepct: c["CEPCT"], CepcBukrs: c["CEPC_BUKRS"],
 		FaglSegm: c["FAGL_SEGM"], FaglSegmt: c["FAGL_SEGMT"], Tka01: c["TKA01"], Setheader: c["SETHEADER"], Setheadert: c["SETHEADERT"],
 		Setnode: c["SETNODE"], Setleaf: c["SETLEAF"], Mara: c["MARA"], Makt: c["MAKT"], Marm: c["MARM"], Marc: c["MARC"], Mard: c["MARD"],
-		Mbew: c["MBEW"], T001w: c["T001W"], T001l: c["T001L"]}
+		Mbew: c["MBEW"], T001w: c["T001W"], T001l: c["T001L"], Kna1: c["KNA1"], Knb1: c["KNB1"], Knb5: c["KNB5"], Knvv: c["KNVV"],
+		Knvp: c["KNVP"], Knvk: c["KNVK"], Knbk: c["KNBK"], Tvko: c["TVKO"], Adr6: c["ADR6"],
+		Mch1: c["MCH1"], Mcha: c["MCHA"], Mchb: c["MCHB"], Equi: c["EQUI"], Eqbs: c["EQBS"]}
 }
 
 func loadedToAPI(l LoadedCounts) gen.MigrationLoadedCounts {
 	return gen.MigrationLoadedCounts{Suppliers: count(l.Suppliers), SuppliersExtended: count(l.SuppliersExtended),
-		SuppliersBlocked: count(l.SuppliersBlocked), PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
+		SuppliersBlocked: count(l.SuppliersBlocked), Customers: count(l.Customers), CustomersExtended: count(l.CustomersExtended),
+		CustomersBlocked:     count(l.CustomersBlocked),
+		CustomersOfSuppliers: count(l.CustomersOfSuppliers), PurchaseOrders: count(l.PurchaseOrders), GoodsReceipts: count(l.GoodsReceipts),
 		SupplierInvoices: count(l.SupplierInvoices), PostedInvoicesInvoiced: count(l.PostedInvoicesInvoiced),
 		JournalEntries: count(l.JournalEntries), DownPayments: count(l.DownPayments), Clearings: count(l.Clearings),
 		GrIrPositions: count(l.GRIRPositions), GrIrTopUps: count(l.GRIRTopUps), Segments: count(l.Segments), ProfitCenters: count(l.ProfitCenters),
 		ProfitCentersExtended: count(l.ProfitCentersExtended), CostCenters: count(l.CostCenters), Hierarchies: count(l.Hierarchies),
 		HierarchyNodes: count(l.HierarchyNodes), HierarchyPlaces: count(l.HierarchyPlaces), Plants: count(l.Plants), StorageLocations: count(l.StorageLocations),
 		Materials: count(l.Materials), MaterialsExtended: count(l.MaterialsExtended), MaterialValuations: count(l.MaterialValuations),
-		InitialEntries: count(l.InitialEntries)}
+		InitialEntries: count(l.InitialEntries), BatchStocks: count(l.BatchStocks),
+		SerialNumbers: count(l.SerialNumbers)}
 }
 
 // count is a loaded count as the contract has it: absent when nothing of

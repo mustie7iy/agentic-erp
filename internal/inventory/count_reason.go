@@ -54,27 +54,63 @@ func differenceType(book string, counted *big.Rat) string {
 	return ""
 }
 
-// countReason checks the reason an item's count names (field in the
-// request): none on a count equal to the book (422
-// inventory.reason_without_difference), and otherwise as a goods movement
-// of the difference's type checks it (movementReason). A missing reason
-// the type requires is refused naming the item and its difference, which
-// a count's user knows, rather than only the movement type.
-func countReason(field string, d CountDocument, it CountItem, counted *big.Rat, code *string, inv config.Inventory) error {
-	mt := differenceType(it.Book, counted)
-	switch {
-	case mt != "" && code == nil && inv.ReasonRequired(mt):
-		return problem.Invalid("inventory.movement_reason_required", field, fmt.Sprintf("Item %d of count document %s differs from its book "+
-			"(movement type %s), which requires a reason, given as %s (inventory.movement_types[].reason_required of the configuration).",
-			it.ItemNo, d.Number, mt, field))
-	case mt != "":
-		return movementReason(mt, field, code, inv)
+// countTypes are the movement types an item's count posts: its
+// difference's, none when it equals the book; of a serial-managed
+// material's item, those of the units it moves (S2c6): 701 when it found
+// units besides the book, 702 when it did not find some of the book's,
+// both when it exchanged units though its quantity matches.
+func countTypes(it CountItem, counted *big.Rat, serial bool, gone, found int) []string {
+	if !serial {
+		if mt := differenceType(it.Book, counted); mt != "" {
+			return []string{mt}
+		}
+		return nil
 	}
-	if code != nil {
+	var out []string
+	if found > 0 {
+		out = append(out, countGain)
+	}
+	if gone > 0 {
+		out = append(out, countLoss)
+	}
+	return out
+}
+
+// countReason checks the reason an item's count names (field in the
+// request) against the movement types its count posts (countTypes): none
+// when it posts none (422 inventory.reason_without_difference); one when
+// a type requires it, refused naming the item, which a count's user
+// knows, rather than only the movement type; and a reason of a type it
+// posts, of each that requires one (as a goods movement of that type
+// checks it, movementReason). Each line posted carries it where it is a
+// reason of the line's type (serialLines).
+func countReason(field string, d CountDocument, it CountItem, types []string, code *string, inv config.Inventory) error {
+	switch {
+	case len(types) == 0 && code != nil:
 		return problem.Invalid("inventory.reason_without_difference", field, fmt.Sprintf("Item %d of count document %s is counted as its book "+
 			"quantity, so no difference is posted and it names no reason.", it.ItemNo, d.Number))
+	case code == nil:
+		if i := slices.IndexFunc(types, inv.ReasonRequired); i >= 0 {
+			return problem.Invalid("inventory.movement_reason_required", field, fmt.Sprintf("Item %d of count document %s differs from its book "+
+				"(movement type %s), which requires a reason, given as %s (inventory.movement_types[].reason_required of the configuration).",
+				it.ItemNo, d.Number, types[i], field))
+		}
+		return nil
+	case !slices.ContainsFunc(types, func(mt string) bool { return reasonOf(mt, *code, inv) }):
+		return movementReason(types[0], field, code, inv)
+	}
+	for _, mt := range types {
+		if inv.ReasonRequired(mt) && !reasonOf(mt, *code, inv) {
+			return movementReason(mt, field, code, inv)
+		}
 	}
 	return nil
+}
+
+// reasonOf says whether code is one of the movement type's reasons.
+func reasonOf(movementType, code string, inv config.Inventory) bool {
+	_, ok := inv.MovementReason(movementType, code)
+	return ok
 }
 
 // requiredReasons refuses the posting of a count whose difference has no
@@ -113,8 +149,20 @@ func namesReason(ds []CountDocument) bool {
 // item with the book quantity names. A reason is never removed from the
 // configuration once activated (config.MovementReasonTransitions), and the
 // count's difference has the type it was checked against, so it is found.
+// A serial-managed material's item names a reason of any type its units
+// move by (S2c6), which may be neither its difference's nor, when its
+// quantity matches, any: it is described as the loss's, or else the
+// gain's.
 func countReasonDescription(book, counted, code string, inv config.Inventory) string {
-	r, _ := inv.MovementReason(differenceType(book, money.ParseRat(counted)), code) // found: see above
+	mt := differenceType(book, money.ParseRat(counted))
+	switch {
+	case reasonOf(mt, code, inv):
+	case reasonOf(countLoss, code, inv):
+		mt = countLoss
+	default:
+		mt = countGain
+	}
+	r, _ := inv.MovementReason(mt, code) // found: see above
 	return r.Description
 }
 
@@ -162,7 +210,9 @@ func postingReasons(d *CountDocument, reasons []DifferenceReason, r refs) ([]rea
 		}
 		seen[rs.ItemNo] = true
 		it, code := &d.Items[k], rs.ReasonCode
-		if err := countReason(at+"reason_code", *d, *it, money.ParseRat(*it.Counted), &code, r.reasons); err != nil {
+		gone, found := movedUnits(it.Serials)
+		types := countTypes(*it, money.ParseRat(*it.Counted), r.materials[it.MaterialID].SerialManaged, gone, found)
+		if err := countReason(at+"reason_code", *d, *it, types, &code, r.reasons); err != nil {
 			return nil, err
 		}
 		if it.ReasonCode != nil && *it.ReasonCode == code {

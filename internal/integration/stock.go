@@ -38,14 +38,19 @@ type sapStock struct {
 	quantity                     *big.Rat
 	value                        money.Minor
 	locations                    []sapStockAt
+	// batches are a batch-managed material's batches by number (S2f5).
+	batches map[string]sapBatch
 }
 
 // sapStockAt is a storage location's unrestricted stock (MARD LABST), a
 // plain decimal in the base unit, and for a moving price what it is
-// worth: the valuation's value shared out by quantity.
+// worth: the valuation's value shared out by quantity. A batch-managed
+// material's is its batches' stock there (lots, S2f5), each with its
+// share.
 type sapStockAt struct {
 	lgort, quantity string
 	amount          money.Minor
+	lots            []sapLot
 }
 
 func (s sapStock) key() string { return s.bwkey + "/" + s.matnr }
@@ -130,7 +135,7 @@ func (sp *stockPlan) valuation(r sap.MBEW) {
 		}
 		return
 	}
-	s, reasons := sp.stockOf(r, p)
+	s, reasons := sp.stockOf(r, p, m)
 	if len(reasons) > 0 {
 		sp.add(SevError, "MBEW", key, "the stock cannot be taken over: %s", strings.Join(reasons, "; "))
 		return
@@ -148,8 +153,8 @@ func stocked(mtype string) bool { return mtype != "non_stock" && mtype != "servi
 // currency and not negative, a standard price above zero, and a stock
 // that is the sum of the plant's storage locations' unrestricted stock
 // (locations).
-func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant) (sapStock, []string) {
-	s := sapStock{matnr: r.MATNR, werks: p.werks, bwkey: r.BWKEY, company: p.company, class: r.BKLAS}
+func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant, m sapMaterial) (sapStock, []string) {
+	s := sapStock{matnr: r.MATNR, werks: p.werks, bwkey: r.BWKEY, company: p.company, class: r.BKLAS, batches: m.batches}
 	var reasons []string
 	why := func(format string, args ...any) { reasons = append(reasons, fmt.Sprintf(format, args...)) }
 	if r.BWTAR != "" {
@@ -179,7 +184,7 @@ func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant) (sapStock, []string) {
 	if s.value, err = sp.t.amount(r.SALK3, cur); err != nil || s.value < 0 {
 		why("value %q is not an amount of zero or more in %s", r.SALK3, cur)
 	}
-	reasons = append(reasons, sp.locations(&s, r)...)
+	reasons = append(reasons, sp.locations(&s, r, m.lots)...)
 	return s, reasons
 }
 
@@ -188,8 +193,9 @@ func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant) (sapStock, []string) {
 // LABST, none of which held at a storage location flagged for deletion,
 // and a value only with stock; at a moving price each location is worth
 // its share of the value by quantity (money.Allocate), so the shares add
-// up to SALK3.
-func (sp *stockPlan) locations(s *sapStock, r sap.MBEW) []string {
+// up to SALK3. A batch-managed material's location holds its batches'
+// stock there (lots), which the material plan checked adds up to it.
+func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot) []string {
 	if money.QuantityOrZero(r.LBKUM) != nil {
 		return []string{fmt.Sprintf("stock %q is not a plain quantity", r.LBKUM)}
 	}
@@ -207,7 +213,8 @@ func (sp *stockPlan) locations(s *sapStock, r sap.MBEW) []string {
 			reasons = append(reasons, fmt.Sprintf("storage location %s, flagged for deletion (MARD LVORM), holds stock %s", d.LGORT, q))
 		default:
 			sum.Add(sum, money.ParseRat(q))
-			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(money.ParseRat(q))})
+			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(money.ParseRat(q)),
+				lots: slices.Clone(lots[s.werks+"/"+d.LGORT])})
 		}
 	}
 	switch {
@@ -223,21 +230,33 @@ func (sp *stockPlan) locations(s *sapStock, r sap.MBEW) []string {
 }
 
 // shares gives each storage location of a moving-priced stock its share
-// of the value by quantity.
+// of the value by quantity, or of a batch-managed material each batch
+// there (the initial entry's items).
 func (sp *stockPlan) shares(s *sapStock) []string {
 	if s.control != inventory.MovingAverage || len(s.locations) == 0 {
 		return nil
 	}
-	exact := make([]*big.Rat, len(s.locations))
-	for i, l := range s.locations {
-		exact[i] = new(big.Rat).Quo(new(big.Rat).Mul(new(big.Rat).SetInt64(int64(s.value)), money.ParseRat(l.quantity)), s.quantity)
+	var parts []*money.Minor
+	var exact []*big.Rat
+	share := func(quantity string, to *money.Minor) {
+		exact = append(exact, new(big.Rat).Quo(new(big.Rat).Mul(new(big.Rat).SetInt64(int64(s.value)), money.ParseRat(quantity)), s.quantity))
+		parts = append(parts, to)
+	}
+	for i := range s.locations {
+		at := &s.locations[i]
+		if len(at.lots) == 0 {
+			share(at.quantity, &at.amount)
+		}
+		for j := range at.lots {
+			share(at.lots[j].quantity, &at.lots[j].amount)
+		}
 	}
 	amounts, err := money.Allocate(exact)
 	if err != nil {
 		return []string{fmt.Sprintf("its value cannot be shared out by quantity: %v", err)}
 	}
-	for i := range s.locations {
-		s.locations[i].amount = amounts[i]
+	for i, a := range amounts {
+		*parts[i] = a
 	}
 	return nil
 }

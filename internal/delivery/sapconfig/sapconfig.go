@@ -496,8 +496,10 @@ func (g *gen) canadianAccount(o objRef, path string, b sap.T012K, hb *config.Hou
 	hb.InstitutionNumber, hb.TransitNumber = institution, transit
 }
 
-// chartOfAccounts is the company's G/L accounts; an account whose type the
-// options cannot tell is left out with a note.
+// chartOfAccounts is the company's G/L accounts, SAP's vendor and customer
+// reconciliation accounts (SKB1-MITKZ K, D) flagged as such (the latter
+// since V235, which migrates customers onto them); an account whose type
+// the options cannot tell is left out with a note.
 func (g *gen) chartOfAccounts(p, company string) []config.Account {
 	var out []config.Account
 	for _, a := range g.e.SKB1 {
@@ -511,7 +513,8 @@ func (g *gen) chartOfAccounts(p, company string) []config.Account {
 			g.leaveOut(o, p+".chart_of_accounts["+num+"]", err.Error())
 			continue
 		}
-		out = append(out, config.Account{Number: num, Name: a.TXT50, Type: typ, VendorReconciliation: a.MITKZ == "K"})
+		out = append(out, config.Account{Number: num, Name: a.TXT50, Type: typ, VendorReconciliation: a.MITKZ == "K",
+			CustomerReconciliation: a.MITKZ == "D"})
 	}
 	return out
 }

@@ -453,6 +453,26 @@ settings cannot simply overwrite their document.
   the keys. A company upgrading gains the accounts and keys unless it
   named the key itself (a conflict note). The walkthrough's step 2
   applies Canada 2026.13 and step 41 UAE 2026.10.
+- **As built (customer down payments, V005, po:2026-12-02): UAE
+  2026.11** is 2026.10 plus account `2400` "Down payments received from
+  customers", a liability that reconciles customers, as
+  `customer_down_payment`; the number range `customer_down_payment` (AD);
+  and the tax setting `down_payments` (`config.DownPaymentTax`): an
+  advance bears its output tax when it is received, citing Federal
+  Decree-Law No. 8 of 2017 Art. 25(7) and 26(1)(c) and the Executive
+  Regulation Art. 19 (ADR-0037 As built V005), `pending_sign_off: true`.
+  The rule is tax content, so 2026.11 carries **no sign-off**
+  (`packs/ae/TAX-PENDING-V005.md`): production applies 2026.10 until the
+  tax specialist signs it; a signed pack may hold no pending down payment
+  rule (`countrypack.Validate`). Only `pack.yaml`, `accounts.yaml`,
+  `numbering.yaml` and `tax.yaml` differ (`TestUAEPack2026_11`).
+  **Decided by default**: Canada gets no version: under ETA s.168(9) a
+  deposit is no consideration until applied, and the pilot company in
+  Canada takes no advances (the product owner's answer of 2026-12-02
+  names the UAE company); a Canadian company without the rule may name a
+  code or not. The walkthrough's step 41 lists 2026.11 unsigned and keeps
+  the pilot on 2026.10; step 156 adds the pack's account, range and rule
+  to the UAE company by a governed change.
 - **As built (keys a configuration stops naming, batch 93; tracker leaf
   src review:batch92).** `ledger.Setup` only inserted and updated the
   account determination keys a document names, so a company whose

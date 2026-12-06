@@ -1157,6 +1157,20 @@
        },
        {
         "s": "D",
+        "t": "V007: the person running the cutover takes the customers' invoices, credit memos and payments open at cutover over from SAP in a migration run, each a customer open item on the customer V235 took over with SAP's reference, SAP's posting date as posting and document date (as a vendor document's, no BLDAT in the extract), its amounts in document and company currency and its due date from SAP's baseline date and terms (a cash discount and a dunning level reported), a payment SAP did not clear open beside its invoice, no tax posted again, items of customers held back or left out and special G/L items refused naming the line, a customer blocked for posting blocked after its items load, a re-run changing nothing, and a reconciliation per company, currency and customer read through getMigrationRun",
+        "r": "V007 · ADR-0063 As built V007 · docs/migration.md §Customers' open items · no migration, no new operation: the Diff key's description · ACDOCA-KUNNR · reconciliation checks Open receivables, Open receivable items, Open receivables in <currency>, each with customers with differences · ledger.Reports.OpenReceivables, OpenForeignReceivables (without special G/L items: TestMigratedCustomerAdvance) · ledger.PostingLine.Terms (keepLineTerms) · ACDOCA ZFBDT, ZTERM, ZBD1T-ZBD3T, ZBD1P, ZBD2P, REBZG, MANST, MADAT · mock extract: company 3000's customer documents of June · TestMigratedCustomerItems, TestMigratedCustomerItemsInBalances, TestCustomerItemQualityGate, TestCustomerItemDatabaseFailures, TestCustomerTerms, TestOpenReceivables, TestLineTermsKeptOnCustomerItems · walkthrough step_migrate (step 3, migrated_customer_items, customer_special_item_refused, the delta run's customer payments)",
+        "src": "po:2026-12-02",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "An AR accountant requests a customer's down payment, receives it from a bank receipt as the customer's special G/L item A with its output tax (the UAE: VAT when received), and clears it against the final invoice whole or in part, the tax taken back so the return reports it once; each step reversed",
+        "r": "V005 · db/migrations/000562-000564 · POST /v1/customer-down-payments, GET /v1/customer-down-payments, GET /v1/customer-down-payments/{id}, :receive, :cancel, :reverse, :clear, :reverseClearing · CustomerDownPaymentChanged · ledger.Postings.ReceiveDownPayment, ClearCustomerDownPayment · UAE pack 2026.11 (unsigned, packs/ae/TAX-PENDING-V005.md) · walkthrough step 156 · ADR-0037, ADR-0063 and ADR-0048 As built V005",
+        "src": "po:2026-12-02 · adr:ADR-0037",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
         "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
         "src": "split:T75b · adr:ADR-0063",
@@ -1164,7 +1178,7 @@
        },
        {
         "s": "T",
-        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, down payments received, attachments and custom fields, sending e-invoices, taking customer open items over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -3111,8 +3125,22 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "V029 UAE e-invoice lines that are exempt, out of scope or reverse-charged: exempt (E) and out-of-scope (O) lines and their subtotals without a rate, an exempt line with its exemption reason code (IBT-186, DL8.46.1-4 of the AE-Exempt list, IBR-167-AE) from its tax code's configured exemption_reason, every subtotal but S at zero VAT, one subtotal per category; refused before sending with their own rules: an exempt line without its reason (einvoicing.pint_ae.exemption_reason), a 380/381 of E and O lines only (einvoicing.pint_ae.type_categories, IBR-151-AE), a reverse-charge line, whose BTAE-09 and IBT-157 the ERP does not hold (einvoicing.pint_ae.reverse_charge; the UAE pack has no output reverse-charge code); received E and O lines read without a rate; zero-rated unchanged; walkthrough step_einvoice_send (einvoice_categories)",
+          "r": "config.TaxCode.ExemptionReason · einvoicing.ExemptionReasons · einvoicing.Check (exemption_reason, type_categories, vat_breakdown) · einvoicing.unrendered (reverse_charge) · app.exemptionReasons · TestCategories · TestRenderExemptAndOutOfScope · walkthrough step_einvoice_send · ADR-0061 As built V029 · OpenPeppol PINT AE Billing 1.0.4 · Federal Decree-Law No. 8 of 2017 Art. 46, 48, 65",
+          "src": "po:2026-12-02 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "V022 UAE e-invoices for exports and out-of-scope supplies: a customer document to a buyer whose address is outside the UAE is an export: BTAE-02's exports flag (00000001), the buyer's electronic address 0235:9900000099 (a buyer not on Peppol, BIS §1.5.3, IBR-149-AE), no buyer TRN (IBR-135-AE), its address line 1, city and subdivision (IBR-144-AE), and the goods delivered to the buyer's address (IBG-13, IBR-152-AE; einvoicing.pint_ae.delivery); one of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE, IBR-122-AE, IBR-157-AE), which stays invalid naming the buyer's legal registration the ERP does not hold (IBT-047, IBR-136-AE); the e-invoice records its transaction type (migrations 000570, 000571); received 480 and 81 and the deliver-to address read; walkthrough step_einvoice_send (einvoice_export)",
+          "r": "einvoicing.buildDocument (addressed) · einvoicing.Check (type_code, transaction_type, buyer, delivery, type_categories) · einvoicing.unrendered (IBT-047) · OutgoingEInvoice.transaction_type · einvoicing.outgoing_einvoice.transaction_type · TestExport · TestCommercial · TestRenderExport · TestRenderCommercial · walkthrough step_einvoice_send · ADR-0061 As built V022 · OpenPeppol PINT AE Billing 1.0.4 · Federal Decree-Law No. 8 of 2017 Art. 45, 65",
+          "src": "po:2026-12-02 · adr:ADR-0061",
+          "c": []
+         },
+         {
           "s": "T",
-          "t": "Later: self-billing (389, 261), out-of-scope and export types (480, 81), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: E/O/AE lines (IBT-120/121) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2; non-AED documents' BTAE-08/10 built in batch 88)",
+          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022)",
           "r": "coordinator plan einvoicing-evatra Later",
           "src": "po:2026-11-19",
           "c": []
@@ -4230,9 +4258,23 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller runs a cycle whose receivers' shares are their actual costs or revenue of the period on accounts the cycle names; a receiver's negative value or values adding up to nothing refuse the run",
+        "r": "T60s · docs/design/plan-depth-3.md §T60s · migrations 000565-000566 · internal/controlling/allocation.go, allocationrun.go · ledger.CostAccount.Revenue · AllocationRunResult.base_values · ADR-0064 As built T60s · scripts/walkthrough.sh step_distribution (actual_value_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller runs a cycle with several senders and segments in one entry, each segment with its own senders, receivers and share basis, a sender of an earlier segment receiving in a later one",
+        "r": "T60t · docs/design/plan-depth-3.md §T60t · migrations 000567-000569 · internal/controlling/allocationsegment.go, allocation.go, allocationrun.go · AllocationCycleCreate.segments, additional_sender_cost_center_ids · ADR-0064 As built T60t · scripts/walkthrough.sh step_distribution (segment_shares)",
+        "src": "po:2026-12-02 · adr:ADR-0064",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: allocation cycle variants: shares from actual or plan values, fixed portions, fixed key figure values carried forward, several senders and segments, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later",
+        "t": "later: allocation cycle variants: shares from plan values, fixed portions, fixed key figure values carried forward, iterative cycles, simulating a run, plan allocations, overhead rates and activity allocation, receivers other than cost centers, fixed amounts on a distribution, reversing into a later period (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "docs/design/plan-breadth-week1.md §T60g, Later · docs/design/plan-depth-3.md §alloc, Later, §T60s, §T60t",
         "src": "po:2026-11-10 · design:07 §7.6 · adr:ADR-0050",
         "c": []
        }
@@ -5446,8 +5488,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V235: the person running the cutover takes the pilot company's customers over from SAP's customer master (KNA1, KNB1, KNVV by TVKO) in a migration run: each customer active at once with its company data and sales data, a customer that is a vendor too joined to that supplier as one partner with both roles, a customer the platform cannot hold held back with its reason while the rest load, every value not held reported against its record, a re-run changing nothing, and a reconciliation per company by SAP customer number read through getMigrationRun",
+        "r": "V235 · ADR-0063 As built V235 · docs/migration.md §Customers · no migration, no new operation: MigrationExtractCounts kna1, knb1, knb5, knvv, knvp, knvk, knbk, tvko, adr6 and MigrationLoadedCounts customers, customers_extended, customers_of_suppliers · reconciliation checks Customers, Customers: customers with differences · partner.Migration.AddCustomerCompanies, partner.Suppliers.CollectionAccounts, sales.SalesDataMigration · sapconfig: SKB1-MITKZ D a customer reconciliation account · mock extract: company 3000's six customers · TestMigratedCustomers, TestMigratedCustomerDifferences, TestCustomerQualityGate, TestMigratedCustomerWarnings, TestCustomerDatabaseFailures, TestMigrationAddCustomerCompanies · walkthrough step_migrate (step 3, migrated_customers)",
+        "src": "po:2026-12-02 · design:03 §3.6",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data, taking customers over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []
@@ -6405,8 +6454,22 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "S2f5 A batch-managed material's stock is taken over from SAP by batch: a material SAP manages in batches (MARA or MARC XCHPF) loads batch-managed, its stock's initial entry (561) names each batch at each storage location (MCHB), created with SAP's date of manufacture and expiry date (MCHA, MCH1), each worth its share of SAP's value at a moving price; a material whose batches the platform cannot hold (not adding up to the storage location's stock, no master, no date of manufacture, restricted) is held back with its reason and the rest loads; the reconciliation compares each batch's stock, and a second run takes nothing over again",
+      "r": "S2f5 · docs/design/plan-supply-chain.md §S2f5 · ADR-0082 As built S2f5 · docs/migration.md \"Stock and values\" · sap.MCH1, MCHA, MCHB, MARA/MARC XCHPF · inventory.TakeOverItem.Batch, HeldStock.Batches · checks Batch stock, Batch stock: batches with differences · counts batch_stocks, extract mch1, mcha, mchb · TestBatchStockPlan, TestBatchesHeldBack, TestMigratedBatchStock, TestBatchStockDifferences, TestTakeOverBatches · walkthrough step_migrate (step 3, migrated_batches)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "S2c5 A batch-managed material is counted by batch: the count document has an item per batch with unrestricted stock at the storage location, frozen at its quantity (none in stock refused, at most 100 items); a batch found on the shelf is entered by material and batch number and added as an item of book zero, an unknown batch refused (a count creates none); the differences post per batch (701/702 naming it), valued at the material's price at the plant; one open count per batch; a recount document takes a material's batches together and keeps them",
+      "r": "S2c5 · V397 · docs/design/plan-supply-chain.md §S2c5 · ADR-0082 As built S2c5 · db/migrations/000572 · inventory.count_item.batch_id, .added · PhysicalInventoryItem batch_id, batch_number, added · PhysicalInventoryCountInput material_id, batch_number · internal/inventory count_batch.go · TestCountByBatch, TestCountByBatchRefused, TestBatchRecountDocument, TestCountByBatchFailures, TestCountBatchRules, TestCountBatchPairedAsOwner, TestCountBatchDownRefused · walkthrough step_batches (batch_count, step 149)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4)",
+      "t": "later: batch variants: a batch split in a stock transport order's item (one batch per item until then), a WMS-reported goods receipt or goods issue (refused for a batch-managed material until then), batches named at picking, internal batch numbers, batch dates changed, batch status, a minimum remaining shelf life per customer, a shelf life check at goods receipt, stock by batch as at a date, transfer to another batch (309), classification, batch determination (FEFO), where-used lists and recall (after the plan's slices; product owner 2026-11-17; an expired batch's check at goods issue split off as S2f3, batches in stock transport orders as S2f4, the SAP stock take-over as S2f5, counts as S2c5)",
       "r": "docs/design/plan-supply-chain.md §S2f, Later",
       "src": "baseline",
       "c": []
@@ -6427,6 +6490,20 @@
      },
      {
       "s": "D",
+      "t": "S2g4 A serial-managed material's stock is taken over from SAP unit by unit: a material with a serial number profile at its plants (MARC SERNP) loads serial-managed, and its stock's initial entry (561) names each unit in stock at its storage location (EQUI, EQBS), and of its batch there for a material in batches too, the unit's history starting with the take-over; a material whose units do not count its stock there, or whose serial numbers the platform cannot hold, is held back with its reason and the rest loads; units in special stock are left out, a warning; the reconciliation compares each unit and where it is, and a second run takes nothing over again",
+      "r": "S2g4 · docs/design/plan-supply-chain.md §S2g4 · ADR-0082 As built S2g4 · docs/migration.md \"Stock and values\" · sap.EQUI, EQBS, MARC SERNP · inventory.TakeOverItem.SerialNumbers, PrepareTakeOver, HeldStock.Serials · checks Serial numbers, Serial numbers: serial numbers with differences · counts serial_numbers, extract equi, eqbs · TestSerialStockPlan, TestSerialsInBatches, TestSerialsHeldBack, TestMigratedSerialNumbers, TestSerialNumberDifferences, TestTakeOverSerials, TestPrepareTakeOver, TestTrackedTakeOverRefused, TestPrepareTrackedFailure · walkthrough step_migrate (step 3, migrated_serials)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "S2c6 A serial-managed material is counted by serial number: its count item lists the units in stock at the storage location as its book; the count names each unit found (an unknown serial number, one in stock at another location or in transit, and one repeated refused); posting takes the units not found out of stock (702) and puts those found besides the book into it (701), each line naming its units, even when the quantity matches; the item's reason is checked against both movement types it posts (the reason rule of 000518 widened for units exchanged); a recount counts the units again and a recount document lists the book's units",
+      "r": "S2c6 · V412 · docs/design/plan-supply-chain.md §S2c6 · ADR-0082 As built S2c6 · db/migrations/000573 · inventory.count_serial · PhysicalInventoryItem serial_numbers (PhysicalInventorySerialNumber) · PhysicalInventoryCountInput serial_numbers · PhysicalInventoryRecountRequestedV1 items[].serial_numbers · internal/inventory count_serial.go · TestCountBySerial, TestCountBySerialInTransit, TestSerialRecount, TestCountBySerialRefused, TestCountBySerialFailures, TestSerialExchangeReasons, TestSerialGainReason, TestSerialMovedBeforePosting, TestCountSerialRules, TestCountSerialDownRefused · walkthrough step_serial_numbers (serial_count, step 151)",
+      "src": "po:2026-12-02 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "S2g3 A stock transport order carries serial numbers: its goods issue, within a company (351) and between companies (643), names the serial number of each unit of a serial-managed material, each in stock at the supplying location; the units are then in transit by that goods issue, in no stock, and no movement but its receipt moves them; the goods receipt names units the issue put in transit (an intercompany one partially, naming which, read by the receiving company on the order's items) and takes them into the receiving location; the intercompany receipt's reversal (102) puts them back in transit; a serial number's history shows the transfer with who posted it",
       "r": "S2g3 · docs/design/plan-supply-chain.md §S2g, S2g3 · ADR-0082 As built S2g3 · db/migrations/000559 · inventory.serial.in_transit and transit_document_id, inventory.movement_serial.via_transit and transit_document_id · serial_numbers on the optional body of POST /v1/stock-transport-orders/{id}:postGoodsIssue and :postGoodsReceipt and on postIntercompanyGoodsIssue's items · in_transit on GET /v1/serial-numbers, in_transit, posted_by and posted_by_name on its history, serial_numbers_in_transit on a purchase order's items · procurement.serial_not_issued, inventory.serial_in_transit, inventory.serial_not_in_transit · TestTransitSerialRules, TestStockTransportSerials, TestIntercompanySerials, TestSerialsOfAnotherTransit · walkthrough step_serial_numbers (step 151, serial_transport)",
       "src": "po:2026-11-17 · adr:ADR-0082",
@@ -6434,7 +6511,7 @@
      },
      {
       "s": "T",
-      "t": "later: serial number variants: counts, the SAP stock take-over and a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3)",
+      "t": "later: serial number variants: a WMS-reported goods receipt or goods issue (refused for a serial-managed material until then), serial numbers named at picking, serial number profiles per plant and other serial number usages, serial numbers in maintenance and service, serialization at delivery only (after the plan's slices; product owner 2026-11-17; serial numbers in stock transport orders split off as S2g3, the SAP stock take-over as S2g4, counts as S2c6)",
       "r": "docs/design/plan-supply-chain.md §S2g, Later",
       "src": "baseline",
       "c": []
@@ -14063,6 +14140,13 @@
       "t": "Pin images carrying glibc 2.41-12+deb13u5 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libc6/libc-bin entries; by 2026-11-29 (CVE-2026-19499 and CVE-2026-5435, High, in glibc 2.41-12+deb13u4; accepted by the product owner on 2026-11-22 until then because neither image has a build carrying Debian's fix). erp-analytics's half done on 2026-11-23: its base pinned to cc-debian13:nonroot sha256:532c7a94... (libc6 2.41-12+deb13u5); the libc6/libc-bin entries stay for PgBouncer, which carries both at 2.41-12+deb13u4",
       "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built · done 2026-11-29 (batch 101F): PgBouncer pinned to 1.26.1-202611251233-trixie sha256:a27b752f..., the entries removed (.grype.yaml ignore: [])",
       "src": "po:2026-11-22",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Pin images carrying OpenSSL 3.5.10-1~deb13u1 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libssl3t64, openssl and openssl-provider-legacy entries; by 2026-12-12 (CVE-2026-124709, CVE-2026-107494, CVE-2026-95692, CVE-2026-107496, CVE-2026-121482, CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and CVE-2026-107493, High, in OpenSSL 3.5.9-1~deb13u1 of cc-debian13:nonroot sha256:29ee7076... and PgBouncer 1.26.1-202611251233-trixie sha256:a27b752f...; accepted by the product owner on 2026-12-05 until then because no fixed upstream build is published; main's full run of 2026-12-05 failed on them)",
+      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built · ADR-0044",
+      "src": "po:2026-12-05",
       "c": []
      },
      {

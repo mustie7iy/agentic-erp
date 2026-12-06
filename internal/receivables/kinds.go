@@ -96,6 +96,10 @@ func documentKind(ctx context.Context, tx pgx.Tx, in Input) (string, error) {
 // returns the invoice, nil for a memo naming none, which has no limit,
 // and for an invoice.
 //
+// Customer down payments cleared against the invoice count as credited
+// too (V005, invoiceTaken): a clearing takes back the down payment's tax
+// as a memo does the invoice's.
+//
 // The invoice's row is read FOR UPDATE (ADR-0008), so another credit memo
 // naming it waits for this posting to commit and then counts this one:
 // the sum read here holds until then. The memo's own row is locked before
@@ -115,8 +119,7 @@ func creditedInvoice(ctx context.Context, tx pgx.Tx, v Invoice) (*Invoice, error
 		return nil, fmt.Errorf("receivables: lock invoice %s that %s credits: %w", *v.ReferenceInvoiceID, v.DocumentNumber, err)
 	}
 	var credited money.Minor
-	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(gross_amount), 0)::bigint FROM receivables.customer_invoice
-		WHERE reference_invoice_id = $1 AND status = 'posted' AND kind = 'credit_memo'`, ref.ID).Scan(&credited); err != nil {
+	if err := tx.QueryRow(ctx, invoiceTaken, ref.ID).Scan(&credited); err != nil {
 		return nil, fmt.Errorf("receivables: read the credits posted against invoice %s: %w", ref.ID, err)
 	}
 	if v.Gross <= ref.Gross-credited {

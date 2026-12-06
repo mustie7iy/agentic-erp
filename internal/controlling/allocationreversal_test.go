@@ -328,7 +328,7 @@ func TestAllocationRunReversalDatabaseFailures(t *testing.T) {
 		"create a cycle by fixed amounts": func(ctx context.Context) error {
 			_, err := h.CreateAllocationCycle(ctx, &gen.AllocationCycleCreate{LegalEntityID: p.DE, Code: "MADE", Name: "M", Kind: "assessment",
 				AssessmentAccountID: gen.NewOptUUID(p.assessed), ShareBasis: gen.NewOptString("fixed_amounts"), SenderCostCenterID: p.c.Admin,
-				Receivers: []gen.AllocationCycleCreateReceiversItem{{CostCenterID: p.c.Sales, Amount: gen.NewOptMoney(gen.Money{Amount: "1.00", Currency: "EUR"})}}},
+				Receivers: []gen.AllocationReceiverCreate{{CostCenterID: p.c.Sales, Amount: gen.NewOptMoney(gen.Money{Amount: "1.00", Currency: "EUR"})}}},
 				gen.CreateAllocationCycleParams{})
 			return err
 		},

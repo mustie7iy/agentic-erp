@@ -48,6 +48,12 @@ func (t target) cutoverDays(companies []sap.LFB1) []time.Time {
 	for _, c := range companies {
 		codes = append(codes, c.BUKRS)
 	}
+	return t.daysOf(codes)
+}
+
+// daysOf are the run's days of the company codes, each once, in order;
+// of every company of the run when codes is empty.
+func (t target) daysOf(codes []string) []time.Time {
 	if len(codes) == 0 {
 		codes = sortedKeys(t.days)
 	}

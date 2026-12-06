@@ -79,8 +79,8 @@ func (v *validator) fxValuationAccount(ap string, co *Company, f FXValuationAcco
 	case a == nil:
 		v.err(ap, "account %s is not in the chart of accounts", f.Account)
 		return
-	case f.Account == co.AccountDetermination.DownPayment:
-		v.err(ap, "account %s is the down payment account; special G/L items are not revalued", f.Account)
+	case f.Account == co.AccountDetermination.DownPayment || f.Account == co.AccountDetermination.CustomerDownPayment:
+		v.err(ap, "account %s is a down payment account; special G/L items are not revalued", f.Account)
 	case !recon && !a.RevalueForeignCurrency:
 		v.err(ap, "account %s is neither a supplier or customer reconciliation account nor revalue_foreign_currency", f.Account)
 	}

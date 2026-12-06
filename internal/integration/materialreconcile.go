@@ -156,6 +156,19 @@ func materialText(mtype, group string, base materialUnitText, status string, des
 	return strings.Join(parts, "; ")
 }
 
+// tracking is a material's type as a difference shows it, with "in
+// batches" for a batch-managed material (S2f5) and "with serial numbers"
+// for a serial-managed one (S2g4).
+func tracking(mtype string, batches, serials bool) string {
+	if batches {
+		mtype += " in batches"
+	}
+	if serials {
+		mtype += " with serial numbers"
+	}
+	return mtype
+}
+
 // materialUnitText is a material's base unit with its measures.
 type materialUnitText struct {
 	code     string
@@ -188,7 +201,7 @@ func sapMaterialText(m sapMaterial, company map[string]bool) (string, bool) {
 		}
 	}
 	descriptions := append([]materials.Description{{Language: m.language, Text: m.description}}, m.descriptions...)
-	return materialText(m.mtype, m.group, materialUnitText{m.baseUnit, m.baseMeasures}, materials.Active, descriptions, plants, m.units),
+	return materialText(tracking(m.mtype, m.batched, m.serial), m.group, materialUnitText{m.baseUnit, m.baseMeasures}, materials.Active, descriptions, plants, m.units),
 		len(plants) > 0
 }
 
@@ -210,6 +223,6 @@ func (st *materialStates) materialText(m materials.Material, le uuid.UUID) (stri
 	for i, u := range m.Units {
 		units[i] = materials.UnitInput{Code: u.Code, Numerator: u.Numerator, Denominator: u.Denominator, Measures: u.Measures}
 	}
-	return materialText(m.Type, m.Group, materialUnitText{m.BaseUnit, m.BaseMeasures}, m.Status, m.AllDescriptions(), plants, units),
+	return materialText(tracking(m.Type, m.BatchManaged, m.SerialManaged), m.Group, materialUnitText{m.BaseUnit, m.BaseMeasures}, m.Status, m.AllDescriptions(), plants, units),
 		len(plants) > 0
 }

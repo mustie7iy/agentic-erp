@@ -508,6 +508,14 @@ type Handler interface {
 	//
 	// POST /v1/contracts/{id}:cancel
 	CancelContract(ctx context.Context, params CancelContractParams) (CancelContractRes, error)
+	// CancelCustomerDownPayment implements cancelCustomerDownPayment operation.
+	//
+	// Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
+	// (409 `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published
+	// as CustomerDownPaymentChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments/{id}:cancel
+	CancelCustomerDownPayment(ctx context.Context, req *ReasonInput, params CancelCustomerDownPaymentParams) (CancelCustomerDownPaymentRes, error)
 	// CancelDownPaymentRequest implements cancelDownPaymentRequest operation.
 	//
 	// Cancels an open down payment request (status `cancelled`), which a payment run then no longer pays.
@@ -920,6 +928,31 @@ type Handler interface {
 	//
 	// POST /v1/year-closes/{id}/tasks/{code}:check
 	CheckYearCloseTask(ctx context.Context, params CheckYearCloseTaskParams) (CheckYearCloseTaskRes, error)
+	// ClearCustomerDownPayment implements clearCustomerDownPayment operation.
+	//
+	// Clears the received down payment, whole or in part, against a posted invoice of its company and
+	// customer in its currency (422 `receivables.not_the_customers_invoice`) (V005; SAP F-39, from memory;
+	// ADR-0037 As built V005). One entry, document type `AB`, `source_context` `receivables`, debits the
+	// open special G/L item A at its booked amounts and clears it, credits what stays open of it as a new
+	// special item (its line 2), debits back the output tax the cleared part bore, on the down payment's
+	// tax code and emirate, and credits the customer's ordinary account with the part cleared, tax
+	// included, under the invoice's payment terms: an open item that nets against the invoice when the
+	// customer pays the rest. The tax taken back is the tax left in proportion to what is left, rounded
+	// half away from zero, and all the tax left when the clearing takes the rest, so the parts add up to
+	// the down payment's tax; the invoice charges the whole supply's tax, so the tax return reports it
+	// once. Every amount is at the down payment's booked rate: the entry has no exchange difference, and
+	// it posts in every ledger the down payment posted in. `amount`, tax included, defaults to what is
+	// left of the down payment or what the invoice can still take, whichever is less (422
+	// `receivables.clearing_exceeds_down_payment`, `receivables.clearing_exceeds_invoice`). The posting
+	// date is the request's, else the company's today, on or after the invoice's (422
+	// `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
+	// becomes `cleared` when nothing of it is left. Requires status `received` (409
+	// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
+	// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments/{id}:clear
+	ClearCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentClear, params ClearCustomerDownPaymentParams) (ClearCustomerDownPaymentRes, error)
 	// ClearSupplierInvoiceDownPayments implements clearSupplierInvoiceDownPayments operation.
 	//
 	// Clears paid down payment requests of the invoice's supplier against the posted invoice (SAP F-54;
@@ -1367,7 +1400,27 @@ type Handler interface {
 	// zero (`receivers[i].amount`, `required`; `receivers[i].amount.currency` or `.amount`, `invalid`) and
 	// no percentage, another basis names no amount (`not_allowed`), amounts whose total no amount can hold
 	// are refused (`receivers`, `too_large`), and a distribution by fixed amounts is refused
-	// (`share_basis`, `not_allowed`). A legal entity the caller cannot act in is answered as missing (422
+	// (`share_basis`, `not_allowed`). The shares may come from actual values (`share_basis`
+	// `actual_values`, T60s): the receivers' postings of the period run on the accounts the cycle names,
+	// `basis_account_ids` (1 to 20 accounts of the legal entity, each once, all primary cost accounts or
+	// all revenue accounts), the receivers naming no percentage and no amount; refused besides: the
+	// accounts missing with `actual_values` (`basis_account_ids`, `required`) or named with another basis
+	// (`not_allowed`), an account that is no account of the legal entity (`basis_account_ids[i]`,
+	// `unknown`), one that is neither a primary cost nor a revenue account (`not_cost_or_revenue`) or
+	// named twice (`duplicate`), and cost and revenue accounts together (`basis_account_ids`, `mixed`).
+	// Several senders and segments (T60t): the first segment is the cycle's own sender, receivers and
+	// share basis, and may name further senders, `additional_sender_cost_center_ids`; `segments` adds up
+	// to 19 further segments, run after the first in their order, each with its own senders
+	// (`sender_cost_center_ids`), receivers and share basis (with its key figure or basis accounts),
+	// checked as the first's are and named by their path (`segments[i].receivers[j].percentage`,
+	// `segments[i].sender_cost_center_ids[j]`); the kind and the assessment account are the cycle's.
+	// Refused besides: a further sender that is not an active cost center of the legal entity (`unknown`,
+	// `not_in_company`, `not_active`) or that sends in the cycle already, in its segment or another
+	// (`sends_twice`: a cost center sends in one segment of a cycle, once); a receiver that is a sender of
+	// its own segment (`is_sender`); a segment by fixed amounts with more than one sender
+	// (`sender_cost_center_ids` or `additional_sender_cost_center_ids`, `one_sender`). A sender of an
+	// earlier segment may receive in a later one, and a receiver of an earlier segment send in a later
+	// one. A legal entity the caller cannot act in is answered as missing (422
 	// `request.reference_not_found`). A cycle is not changed in this version. Created directly by
 	// permission, with no approval request. Audited, and published as AllocationCycleChanged. Agents may
 	// not create one.
@@ -2022,6 +2075,26 @@ type Handler interface {
 	//
 	// POST /v1/customer-contacts
 	CreateCustomerContact(ctx context.Context, req *CustomerContactCreate, params CreateCustomerContactParams) (CreateCustomerContactRes, error)
+	// CreateCustomerDownPayment implements createCustomerDownPayment operation.
+	//
+	// Requests a down payment from a customer (V005; SAP F-37, from memory): an advance the customer is to
+	// pay before the final invoice, a receivables document that posts nothing (status `requested`) until a
+	// receipt is applied as it (`receiveCustomerDownPayment`). The customer is one that may be posted in
+	// the company (422 `receivables.customer_not_usable`). The amount, tax included, is more than zero in
+	// its currency's digits. Its tax follows the company's rule for down payments, which its country pack
+	// brings (`companies[].tax_settings.down_payments`): where the country taxes an advance when it is
+	// received (`tax_at_receipt` true: the UAE, Decree-Law Art. 25(7) and Executive Regulation Art. 19),
+	// an output tax code is required (422 `receivables.down_payment_tax_required`); where it taxes it with
+	// the final invoice, none is named (422 `receivables.down_payment_tax_not_charged`); without a rule
+	// the code is optional. The code is an output tax code of the company on the due date with one fully
+	// recoverable component (422 `receivables.unknown_tax_code`, `receivables.tax_code_components`), with
+	// the emirate its component levies (`tax_jurisdiction`, as an invoice item's); the tax the amount
+	// includes is amount × rate / (100 + rate), rounded half away from zero, shown as `tax_amount`. The
+	// number is from the company's `customer_down_payment` number range of the due date's fiscal year.
+	// Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments
+	CreateCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentCreate, params CreateCustomerDownPaymentParams) (CreateCustomerDownPaymentRes, error)
 	// CreateCustomerInvoice implements createCustomerInvoice operation.
 	//
 	// Enters a customer invoice without a sales order (ADR-0063 §2-§4, T75a): the accounting record of
@@ -2122,7 +2195,8 @@ type Handler interface {
 	// `inventory.indicator_invalid`); the material one a count document takes: the tenant's (422
 	// `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`), kept in stock (422
 	// `inventory.material_not_stocked`), extended to the plant (422 `inventory.plant_not_extended`),
-	// neither batch-managed (422 `inventory.batch_not_supported`) nor serial-managed (422
+	// neither batch-managed (422 `inventory.batch_not_supported`: a count document counts its batches,
+	// S2c5, but cycle counting by batch is not built) nor serial-managed (422
 	// `inventory.serial_not_supported`), which counts do not take yet. A material has one active indicator
 	// at a plant (409 `inventory.cycle_count_material_exists`; `updateCycleCountMaterial` changes it), and
 	// may be given one again once it is taken off (`removeCycleCountMaterial`). Audited. A retry with the
@@ -2929,22 +3003,35 @@ type Handler interface {
 	// credit memo request's that of its customer credit memo. The document carries the seller (the
 	// company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint
 	// `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the
-	// invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it), each item as
-	// a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on
-	// the invoice date (its tax date), the VAT per category and the totals, the VAT total in AED as the
-	// posting converted it when the document is not in AED, and the transaction type flags BTAE-02 all
-	// unset (none of the special cases is rendered). Mandatory terms the ERP does not render yet keep a
-	// document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and
-	// amount in AED on a document not in AED (BTAE-08, BTAE-10), and the exemption reason of an E, O or AE
-	// line (IBT-120, IBT-121). Before anything is kept the document is checked against the mandatory
-	// fields (`problems`): one that fails any is recorded `invalid`, its problems listed and no XML kept,
-	// and may be rendered again once the master data is corrected; one that passes is `valid`, its XML
-	// kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the
-	// legal original, final: a second render answers it unchanged. Each render that records or changes the
-	// e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered;
-	// nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed
-	// (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the
-	// document's state, not the request's. A debit memo is not rendered (422
+	// invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer
+	// whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the
+	// endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the
+	// goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a
+	// line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the
+	// invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the
+	// exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT
+	// AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and
+	// O without a rate) and the totals, the VAT total in AED as the posting converted it when the document
+	// is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last,
+	// exports, set for an export (the other special cases are not rendered). A document of exempt and
+	// out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the
+	// buyer's legal registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept
+	// invalid (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet
+	// keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT
+	// and amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE
+	// exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the
+	// lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the
+	// render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods
+	// (BTAE-09) and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`),
+	// keep it invalid too (ADR-0061 As built V029). Before anything is kept the document is checked
+	// against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems
+	// listed and no XML kept, and may be rendered again once the master data is corrected; one that passes
+	// is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer
+	// document as the legal original, final: a second render answers it unchanged. Each render that
+	// records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes
+	// OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first
+	// recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the
+	// outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422
 	// `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax
 	// specialist). A customer document of a company the caller may not act in, or none, is refused as not
 	// found (422 `request.reference_not_found`); one not posted is refused (409
@@ -3019,10 +3106,16 @@ type Handler interface {
 	// posts it). The document is dated the company's date today in its time zone and numbered from its
 	// `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
 	// `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key`
-	// answers the document created. Human-only (`x-agent: false`). A batch-managed material is refused
-	// (422 `inventory.batch_not_supported`): a count by batch is not built yet (S2f); a serial-managed
-	// material too (422 `inventory.serial_not_supported`): a count by serial number is not built yet
-	// (S2g).
+	// answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by
+	// batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches
+	// with unrestricted stock at the storage location, in batch number order, its book quantity the
+	// batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
+	// `inventory.no_batch_stock`), and so is a document of more than 100 items (422
+	// `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
+	// serial numbers of a count item, from memory): its item lists the units in stock at the storage
+	// location, by serial number (`serial_numbers`, `book` true), its book quantity their number; one
+	// managed both in batches and by serial number is refused (422 `inventory.serial_not_supported`), as
+	// no serial number names its batch.
 	//
 	// POST /v1/physical-inventory-documents
 	CreatePhysicalInventoryDocument(ctx context.Context, req *PhysicalInventoryDocumentCreate, params CreatePhysicalInventoryDocumentParams) (CreatePhysicalInventoryDocumentRes, error)
@@ -3048,10 +3141,13 @@ type Handler interface {
 	// recounted and posted as any count document, by the same rules (approval above the company's
 	// tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
 	// document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
-	// (409 `inventory.count_invalid_status`). One of a company the caller may not act in is not found
-	// (404). Audited on both documents, each naming the other, and published as
-	// PhysicalInventoryRecountRequested naming the recount document. The `ETag` is the new document's; the
-	// first's version moves by one. Human-only (`x-agent: false`).
+	// (409 `inventory.count_invalid_status`). The items of a batch-managed material's batches (S2c5) are
+	// handed over together, the batches the count added among them, as the posting block is the material's
+	// at the storage location (422 `inventory.batches_together`, naming an item left); the recount
+	// document's items keep their batches. One of a company the caller may not act in is not found (404).
+	// Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested
+	// naming the recount document. The `ETag` is the new document's; the first's version moves by one.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/physical-inventory-documents/{id}:createRecountDocument
 	CreatePhysicalInventoryRecountDocument(ctx context.Context, req *PhysicalInventoryRecount, params CreatePhysicalInventoryRecountDocumentParams) (CreatePhysicalInventoryRecountDocumentRes, error)
@@ -3921,8 +4017,13 @@ type Handler interface {
 	// (409 `inventory.item_under_recount`, S2d5). An item is counted once (409 `inventory.item_counted`)
 	// until it is sent for a recount (`recountPhysicalInventoryItems`, S2d2), which keeps its count as an
 	// earlier count; its recount is entered here as its first count was. A material blocked since is still
-	// counted. Items may be entered in several calls; once every item is counted the document is
-	// `counted`, its differences ready to post (S2d). A document no longer `counting` takes no count (409
+	// counted. A batch of a batch-managed material found at the storage location that the document has no
+	// item of (S2c5; SAP MI04's new item for a batch, from memory) is entered by its material and number
+	// instead of an item (`material_id`, `batch_number`): the count adds it as an item of book quantity
+	// zero (`added`), numbered after the last, when the batch is one of the material's (422
+	// `inventory.batch_invalid`: a count creates no batch), and counts it as any item. Items may be
+	// entered in several calls; once every item is counted the document is `counted`, its differences
+	// ready to post (S2d). A document no longer `counting` takes no count (409
 	// `inventory.count_invalid_status`); one of a company the caller may not act in is not found (404).
 	// Audited. Human-only (`x-agent: false`).
 	//
@@ -5053,6 +5154,12 @@ type Handler interface {
 	//
 	// GET /v1/customer-contacts/{id}
 	GetCustomerContact(ctx context.Context, params GetCustomerContactParams) (GetCustomerContactRes, error)
+	// GetCustomerDownPayment implements getCustomerDownPayment operation.
+	//
+	// Returns one customer down payment. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/customer-down-payments/{id}
+	GetCustomerDownPayment(ctx context.Context, params GetCustomerDownPaymentParams) (GetCustomerDownPaymentRes, error)
 	// GetCustomerInvoice implements getCustomerInvoice operation.
 	//
 	// One customer invoice (ADR-0063 §2, T75a) with its company's code and name, its customer's number
@@ -7243,6 +7350,14 @@ type Handler interface {
 	//
 	// GET /v1/customer-contacts
 	ListCustomerContacts(ctx context.Context, params ListCustomerContactsParams) (ListCustomerContactsRes, error)
+	// ListCustomerDownPayments implements listCustomerDownPayments operation.
+	//
+	// The down payments requested of and received from customers in the companies the caller may act in
+	// (V005; ADR-0063 As built V005), each as `getCustomerDownPayment` gives it. Filtered by company,
+	// customer and status. Sortable by: `due_date`.
+	//
+	// GET /v1/customer-down-payments
+	ListCustomerDownPayments(ctx context.Context, params ListCustomerDownPaymentsParams) (ListCustomerDownPaymentsRes, error)
 	// ListCustomerInvoices implements listCustomerInvoices operation.
 	//
 	// The customer invoices of the companies the caller may act in (ADR-0063 §2, T75a), the credit memos
@@ -7899,12 +8014,13 @@ type Handler interface {
 	//
 	// Uncleared lines on supplier and customer reconciliation accounts. An item posted with payment terms
 	// (T36b) is due on their `net_due_date`, and earns a discount until each tier's `until`; an item
-	// without terms (posted before T36, manually, migrated) has no due date in this list, a supplier's and
-	// a customer's alike: the list shows the items as they were posted. The AR aging, a dunning run and
-	// the collection worklist take a customer item without terms as due on its document date
-	// (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every item
-	// the filters select, not only the page's, summed per local currency by how many days past its net due
-	// date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
+	// without terms (posted before T36, manually, migrated without them) has no due date in this list; a
+	// customer item migrated from SAP has the terms SAP gave it, due on SAP's net due date (V007), a
+	// supplier's and a customer's alike: the list shows the items as they were posted. The AR aging, a
+	// dunning run and the collection worklist take a customer item without terms as due on its document
+	// date (`GET /v1/receivables-aging`). With `aging_key_date` the first page also carries `aging`: every
+	// item the filters select, not only the page's, summed per local currency by how many days past its
+	// net due date it is on the key date (ADR-0052 G4). Sortable by: `posting_date`.
 	//
 	// GET /v1/open-items
 	ListOpenItems(ctx context.Context, params ListOpenItemsParams) (ListOpenItemsRes, error)
@@ -9081,18 +9197,20 @@ type Handler interface {
 	// from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that
 	// invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from
 	// its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross
-	// amounts of the posted credit memos naming that invoice, with its own `gross_amount`, do not exceed
+	// amounts of the posted credit memos naming that invoice and of the customer down payments cleared
+	// against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed
 	// that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's
-	// `credit_limit` giving the invoice, its gross amount, the amount already credited and the amount
-	// refused. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is
-	// credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit
-	// memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two
-	// credit memos posted at once that together exceed it one is refused. A debit memo (`kind`
-	// `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items'
-	// accounts and output tax at its own date's rates, with the entry's document type `DD` (number range
-	// `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the
-	// customer's open item, with the term entered with it, else the customer's in the company, counted
-	// from its own date. Human-only (`x-agent: false`).
+	// `credit_limit` giving the invoice, its gross amount, the amount already credited (the clearings
+	// included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The
+	// limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited
+	// too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming
+	// no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit
+	// memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`,
+	// T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output
+	// tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422
+	// `config.no_number_range` in a company without it): its debit line is the customer's open item, with
+	// the term entered with it, else the customer's in the company, counted from its own date. Human-only
+	// (`x-agent: false`).
 	//
 	// POST /v1/customer-invoices/{id}:post
 	PostCustomerInvoice(ctx context.Context, req OptCustomerInvoicePost, params PostCustomerInvoiceParams) (PostCustomerInvoiceRes, error)
@@ -9753,6 +9871,31 @@ type Handler interface {
 	//
 	// POST /v1/memo-records/{id}:realise
 	RealiseMemoRecord(ctx context.Context, req OptMemoRecordRealise, params RealiseMemoRecordParams) (RealiseMemoRecordRes, error)
+	// ReceiveCustomerDownPayment implements receiveCustomerDownPayment operation.
+	//
+	// Applies a receipt as the requested down payment (V005; SAP F-29, from memory; ADR-0037 As built
+	// V005). The receipt is the journal entry a bank statement line matched as incoming posted, waiting on
+	// an incoming payments clearing account of the company's house banks (`listUnappliedReceipts`; 422
+	// `receivables.receipt_not_open`, 409 `receivables.receipt_already_applied`), in the down payment's
+	// currency (422 `receivables.currency_mismatch`) and of its amount: one receipt pays one down payment
+	// whole (422 `receivables.receipt_amount_mismatch`). One entry, document type `DZ`, `source_context`
+	// `receivables`, offsets the receipt and clears it, and credits the customer's special G/L item A on
+	// the company's `customer_down_payment` account (an alternative customer reconciliation account, a
+	// liability; 422 `ledger.no_customer_down_payment_account` without it) net of tax, with the tax code
+	// and emirate, and the output tax the amount includes on the code's account: tax charged when the
+	// advance is received, which the tax return reports in the entry's period (the UAE's VAT 201 in Box 1
+	// by emirate). Every line is at the receipt's booked rate, so the entry has no exchange difference,
+	// and it posts in every ledger the receipt posted in. The down payment is never an ordinary payment on
+	// account: it is shown among the customer's open items as a special G/L item and in the aging, but
+	// incoming payments and manual clearings refuse it (409 `ledger.special_gl_item`), dunning and the
+	// liquidity forecast leave it out. The posting date is the request's, else the company's today, in an
+	// open period (409 `ledger.period_not_open`) and on or after the receipt's (422
+	// `ledger.clearing_before_item`). Requires status `requested` (409 `receivables.invalid_status`);
+	// `If-Match` is the down payment's version. Audited and published as CustomerDownPaymentChanged and
+	// the ledger's events. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments/{id}:receive
+	ReceiveCustomerDownPayment(ctx context.Context, req *CustomerDownPaymentReceive, params ReceiveCustomerDownPaymentParams) (ReceiveCustomerDownPaymentRes, error)
 	// ReconcileMigrationRun implements reconcileMigrationRun operation.
 	//
 	// Compares migrated totals with the source system and writes the report; status becomes `reconciled`
@@ -10501,6 +10644,33 @@ type Handler interface {
 	//
 	// POST /v1/asset-transfers/{id}:reverse
 	ReverseAssetTransfer(ctx context.Context, req *AssetTransferReverse, params ReverseAssetTransferParams) (ReverseAssetTransferRes, error)
+	// ReverseCustomerDownPayment implements reverseCustomerDownPayment operation.
+	//
+	// Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the
+	// clearing of its receipt is reset, so the receipt waits on the house bank's incoming payments
+	// clearing account again (`listUnappliedReceipts`), and its entry is reversed in every ledger dated
+	// the entry's own posting date, its output tax with it, so that period must still be open (409
+	// `ledger.period_not_open`). Nothing the entry posted may have been cleared since (409
+	// `ledger.clearing_lines_cleared`). Requires status `received` (409 `receivables.invalid_status`) and
+	// no clearing against an invoice in force (409 `receivables.down_payment_cleared`: reverse them first,
+	// `:reverseClearing`); `If-Match` is the down payment's version. Audited and published as
+	// CustomerDownPaymentChanged and the ledger's ClearingReset. Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments/{id}:reverse
+	ReverseCustomerDownPayment(ctx context.Context, req *ReasonInput, params ReverseCustomerDownPaymentParams) (ReverseCustomerDownPaymentRes, error)
+	// ReverseCustomerDownPaymentClearing implements reverseCustomerDownPaymentClearing operation.
+	//
+	// Reverses the down payment's latest clearing in force (409 `receivables.no_clearing` without one)
+	// (V005; ADR-0037 As built V005): the clearing's entry is reversed on its own posting date, its tax
+	// with it, and the special item it cleared is open again; the down payment is `received`. Refused
+	// while what the clearing posted was cleared since, such as its credit by the customer's payment (409
+	// `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
+	// `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
+	// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/customer-down-payments/{id}:reverseClearing
+	ReverseCustomerDownPaymentClearing(ctx context.Context, params ReverseCustomerDownPaymentClearingParams) (ReverseCustomerDownPaymentClearingRes, error)
 	// ReverseCustomerInvoice implements reverseCustomerInvoice operation.
 	//
 	// Reverses a posted customer credit memo or debit memo, once (ADR-0063 As built T75k): the ledger
@@ -10782,6 +10952,14 @@ type Handler interface {
 	// receiver whose value is negative refuses the run (409 `controlling.allocation_key_figure_negative`,
 	// naming it) and receivers whose values add up to nothing refuse it (409
 	// `controlling.allocation_key_figure_missing`), each before anything is posted; the values used are in
+	// the run's audit record. With `share_basis` `actual_values` (T60s) the shares are the receivers'
+	// actual values of the period run on the cycle's `basis_account_ids`, as the cost center report shows
+	// them in the leading ledger (a cost account's debit, a revenue account's credit, counted positive),
+	// over their total, split and rounded the same way; read before anything is posted, they are the
+	// values before the run's own entry; a receiver without postings on the accounts takes nothing, a
+	// receiver whose value is negative refuses the run (409 `controlling.allocation_actual_base_negative`,
+	// naming it) and values that add up to nothing refuse it (409
+	// `controlling.allocation_actual_base_zero`); the values used are on the result (`base_values`) and in
 	// the run's audit record. With `share_basis` `fixed_amounts` (an assessment) the run reads no costs:
 	// its entry credits the sender with the receivers' amounts' total and debits each receiver with its
 	// amount on the assessment account, whatever the sender's costs, even when it has none
@@ -10792,8 +10970,17 @@ type Handler interface {
 	// (`POST /v1/allocation-runs/{id}:reverse`, T60k). `If-Match` is the cycle's version. Every cycle of
 	// the sender is held under a row lock while one of them runs, so two runs of a cycle for one period
 	// never both post, and two cycles of one sender run at once follow one another: the second moves what
-	// the first left. Once a cycle of the sender was run as an assessment for a period, no cycle of that
-	// sender is run for the period again while that run is in force (409
+	// the first left. A cycle with several senders or segments (T60t) is run as one: its segments in their
+	// order, each sender's costs split by its segment's receivers and share basis, all in the one entry,
+	// which balances per account (a distribution) or on the assessment account (an assessment); a sender
+	// of a later segment sends its primary costs as the earlier segments left them, the shares a
+	// distribution gave it included (an assessment's charges are on the secondary account and are not sent
+	// on); a segment's actual values or key figure values are read before anything is posted; every cycle
+	// naming any of its senders is held, so the runs of cycles sharing a sender follow one another; the
+	// run's `amount` is what all its senders charged and `account_count` the number of sender accounts
+	// charged; a segment by fixed amounts charges its amounts whatever the costs. Each sender is refused
+	// as an assessed sender is. Once a cycle of the sender was run as an assessment for a period, no cycle
+	// of that sender is run for the period again while that run is in force (409
 	// `controlling.allocation_sender_assessed`, naming the assessment's cycle and entry): the sender's
 	// primary costs are still on their accounts, and another run would charge them a second time. Refused
 	// besides: a fiscal year not set up (422 `ledger.no_fiscal_period`) or a period that is no regular

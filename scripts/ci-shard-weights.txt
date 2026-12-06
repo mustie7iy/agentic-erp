@@ -1,158 +1,107 @@
 # Seconds one race run of a package took on a GitHub-hosted runner (4 vCPU,
-# 16 GB), two packages at a time: the race shards of main's full run
-# 43361715812 (2026-11-13, after batch 70) and of PR #121's run 43451866743
-# (batch 71), the larger of the two: a package's `ok … <seconds>` line is
-# its three runs, so divided by three, and a split package's parts are
-# added up. Only packages of 20 s or more are listed; scripts/ci-shards.sh
-# counts any other as 10 s. The figures only balance the shards (a package
-# without one is still tested), so they need refreshing only when a shard
-# runs long: take the package's time from the shard's log, divide a
-# three-run time by three, and raise its line. A package whose three runs
-# exceed 1200 s is split by test function.
+# 16 GB), two packages at a time, for the packages that take 20 s or more;
+# scripts/ci-shards.sh counts any other as 10 s. A package's `ok … <seconds>`
+# line in a race shard's log is its three runs, so divided by three; a split
+# package's parts are added up. The figures only balance the shards (a
+# package without one is still tested), so they need refreshing when a
+# shard runs long: take the package's time from the shard's log, divide a
+# three-run time by three, and change its line. A package whose three runs
+# exceed SPLIT (1500 s) is split by test function.
+#
+# Refreshed 2026-12-06 (raceshards), every line: the shards had drifted
+# from 15 to 48 minutes on plans of equal cost, and race (6) and race (7)
+# of PR #182's run 47633903149 were cancelled at their 60 minutes with no
+# test failed, behind internal/integration's parts 2/3 and 3/3 (still
+# running after 43 and 40 minutes; 728 and 741 s on main). Each figure is
+# the larger of main's full run 47586507405 (after batch 112F) and that
+# run of PR #182 (batch 112S, which adds tests to internal/inventory,
+# internal/integration, internal/ledger and internal/sap), each time first
+# divided by its runner's speed: a runner is slow or fast for every
+# package it runs (PR #182's race (6) and race (8) took 1.4 times their
+# packages' usual seconds, main's race (19) 0.7), so a shard's figures are
+# divided by the median of its packages' ratio to their usual time when
+# that is outside 0.87-1.15.
 #
 # A line of three fields gives one run of a test function on its own, which
 # the plan then runs apart from its package's other tests (ci-shards.sh's
-# header). cmd/erp's TestWalkthrough: PR #121's part holding it and
-# TestEndToEnd timed out at 2103 s, the walkthrough 326 s into the third
-# run, so the first two runs took at most 1776 s, some 890 s a run, of
-# which the part's other tests take some 145 s (main's part holding them,
-# 434 s for three runs): about 745 s a run, raised to 800 because each run
-# apart builds the binaries afresh, as only the first of three did. The
-# package's other tests take some 150 s a run (that 145 s and the PR's other
-# part, 10.5 s for three runs), so cmd/erp is 950 in all.
-1980 cmd/erp
-1450 internal/integration
-514 internal/web
-421 internal/web/ui
-420 internal/ledger
-388 internal/cash
-495 internal/assets
-364 internal/web/e2e
-692 internal/payments
-478 internal/payables
-428 internal/procurement
-336 internal/sales
-299 internal/closing
-167 internal/workflows
-316 internal/analytics/store
-124 internal/configuration
-120 internal/consolidation
-205 api
-172 db
-102 internal/analytics/extract
-217 internal/provisioning
-86 internal/layout
-218 internal/controlling
-116 internal/drverify
-82 internal/taxfiling
-291 internal/receivables
-61 cmd/erp-server
-71 internal/partner
-46 internal/platform/redact
-44 internal/offboarding
-44 internal/app
-57 internal/grc
-196 internal/collections
-30 internal/nfr
-23 internal/credit
-61 internal/analytics/endpoint
-20 internal/controlplane
+# header).
+#
+# cmd/erp: the walkthrough's one run (ONCE) took 1687 to 2493 s in the
+# three runs of 5 and 6 December. Its weight only has to keep its piece a
+# shard of its own (half as much again, 2400, is above CAP, 2300); a
+# higher figure would only add an empty shard to the plan's count. The
+# package's other tests took 1869 s for three runs as one part (623 a
+# run, rounded up to 624 as every line here is), so cmd/erp is 1600 + 624.
 1600 cmd/erp TestWalkthrough
-# internal/integration: PR #135's run 44665181443 (batch 84, S2p's tests)
-# timed part 1/2 out at 2103 s for three runs with
-# TestMigratedStockDatabaseFailures 321 s into a run, and part 2/2 took
-# 1188 s: at least 3291 s for three runs as parts, some 1100 s a run, raised
-# to 1150. The test takes 291 s alone under -race on a 10-core laptop, so
-# some 600 s a run on a 4-vCPU runner: run apart, its three runs (1800 s,
-# above SPLIT) are three pieces.
-600 internal/integration TestMigratedStockDatabaseFailures
-# internal/procurement and internal/sales (batch 85, S2h's stock transport
-# orders and the emirate on sales items): one local race run of the batch,
-# two packages at a time beside other lanes, took 361 s and 315 s, against
-# 617 s for internal/web and 514 s for internal/ledger, weighted 514 and
-# 407 from GitHub: 1.2 and 1.26 times a runner's time, so about 300 s and
-# 260 s a run (sales 270 since batch 87, below); the S2h lane measured procurement at 533 s a run under a
-# heavier load, so it is raised to 400 (three runs 1200 s, not split).
-# internal/inventory and internal/einvoicing (batch 86, S2f's batches and
-# S2j's availability; E3/E4 sending and T65d's entering): one local race
-# run of the batch, two packages at a time, took 221 s and 169 s, against
-# 623 s for internal/web (weighted 514), so some 1.2 times a runner's:
-# about 185 s and 140 s a run, no longer below the 20 s that leaves a
-# package at 10 s. internal/integration (1282 s, about 1070 s a run) and
-# internal/sales (315 s) stayed within their weights.
-# internal/inventory, internal/einvoicing, internal/sales and the new
-# internal/mrp (batch 87, S2g's serial numbers, T65e's credit notes, the
-# plant required, S2k's planning): one local race run of the batch, two
-# packages at a time, took 246 s, 179 s, 323 s and 36 s, against 623 s
-# for internal/web (weighted 514), so some 1.2 times a runner's: about
-# 205 s, 150 s, 270 s and 30 s a run.
-# internal/inventory, internal/einvoicing and internal/payables (batch 88,
-# S2i1's intercompany issue, the e-invoices not in AED and the memos
-# citing several invoices): one local race run of the batch, two packages
-# at a time, took 254 s, 189 s and 399 s, against 619 s for internal/web
-# (weighted 514), so some 1.2 times a runner's: about 210 s, 160 s and
-# 335 s a run. internal/procurement (363 s) stayed within its 400; the new
-# internal/countagent and internal/replenishmentagent (5 s and 6 s) are
-# below 20 s and counted as 10 s.
-# internal/receivables, internal/ledger, internal/payables and
-# internal/einvoicing (batch 89, the UAE customer's cash discount, its tax
-# correction shared with T36d, the volume discount without an order): one
-# local race run of the batch, two packages at a time, took 192 s, 528 s,
-# 433 s and 211 s, against 647 s for internal/web (weighted 514), so about
-# 152 s, 420 s, 344 s and 168 s a run. internal/config (9 s) and the new
-# internal/demandagent (5 s) are below 20 s and counted as 10 s.
-516 internal/inventory
-283 internal/einvoicing
-116 internal/mrp
-# internal/receivables, internal/collections, internal/mrp,
-# internal/inventory, internal/partner, internal/app and db (batch 90, bad
-# debt relief, the S&OP review, intercompany billing, the WMS connector):
-# one local race run of the batch, two packages at a time, took 216 s,
-# 171 s, 63 s, 308 s, 95 s, 59 s and 161 s, against 688 s for internal/web
-# (weighted 514), so about 161 s, 128 s, 47 s, 230 s, 71 s, 44 s and 121 s
-# a run; internal/shipping (70 s, about 52 s) is listed too.
-# internal/integration (1399 s, about 1046 s a run with its split test),
-# internal/procurement (383 s) and internal/sales (343 s) stayed within
-# their weights.
-199 internal/shipping
-# internal/receivables, internal/payables, internal/procurement,
-# internal/sales and internal/inventory (batch 91, bad debt relief charged
-# again, the intercompany supplier invoice, the WMS receipts): one local
-# race run of the batch, two packages at a time, took 357 s, 433 s, 525 s,
-# 412 s and 307 s, against 631 s for internal/web (weighted 514), so about
-# 291 s, 353 s, 428 s, 336 s and 250 s a run. internal/integration
-# (1334 s, about 1087 s a run with its split test), internal/collections
-# (137 s), internal/mrp (57 s), internal/app (39 s) and db (100 s) stayed
-# within their weights.
-# PR #157's run 46191667623 (batch 100S, the walkthrough at 167 steps): the
-# walkthrough's runs apart took 1497, 1830 and 2041 s, and race shard 4 was
-# cancelled at its 60 minutes with the fourth 30 minutes in, behind api
-# (616 s for three runs), internal/analytics/store (947 s) and
-# internal/records (320 s). TestWalkthrough is raised from 800 to 1400 (a
-# piece run apart costs half as much again: 2100 s), api from 119 to 205,
-# internal/analytics/store from 130 to 316, and internal/records is listed.
-107 internal/records
-# PR #157's second run 46211319126 (17 shards): with TestWalkthrough at 1400
-# the plan counted cmd/erp's other tests at 950 - 1400, the least a part can
-# cost, and they took 1696 s for three runs on their own (TestEvalSuites has
-# grown with every agent), so shard 8 was cancelled at its 60 minutes behind
-# them. cmd/erp is the walkthrough's 1400 and the others' 380 (1696 / 4.5: a
-# part's three runs cost half as much again). internal/integration's two
-# parts took 2047 and 1775 s: 1450 with the 600 of the test run alone. Every
-# other package whose three runs took more than 1.3 times its planned cost in
-# that run is raised or listed at a third of the time measured.
+2224 cmd/erp
+# internal/integration: PR #182's tests, one race run of the package alone
+# on a 10-core laptop (2530 s; TestMigratedStockDatabaseFailures 335 s
+# there, 280 to 331 s on runners, so about a runner's time), as GitHub's
+# logs cannot give them: its parts were cancelled. Main's own tests took
+# 1805, 728 and 741 s for three runs in three parts: part 1/3 held
+# TestDatabaseFailures (202 s a run) and TestGRIRDatabaseFailures (182 s),
+# which now run apart like TestMigratedStockDatabaseFailures. PR #182 adds
+# TestCustomerItemDatabaseFailures (492 s) and TestCustomerDatabaseFailures
+# (444 s), which `check` refuses to name in a tree without them
+# (raceshards, from main); PR #182 brings them and their lines, so they
+# run apart too.
+2530 internal/integration
+492 internal/integration TestCustomerItemDatabaseFailures
+444 internal/integration TestCustomerDatabaseFailures
+335 internal/integration TestMigratedStockDatabaseFailures
+205 internal/integration TestDatabaseFailures
+185 internal/integration TestGRIRDatabaseFailures
+# Every other package of 20 s or more a run, by the rule above.
+789 internal/inventory
+623 internal/web
+611 internal/ledger
+513 internal/procurement
+474 internal/sales
+460 internal/assets
+447 internal/payments
+419 internal/web/ui
+411 internal/cash
+404 internal/controlling
+402 internal/web/e2e
+390 internal/payables
+376 internal/receivables
+350 internal/analytics/store
+338 internal/shipping
+284 internal/workflows
+254 internal/einvoicing
+222 api
+210 internal/mrp
+199 internal/closing
+192 internal/taxfiling
+174 internal/collections
+168 internal/provisioning
+138 internal/consolidation
+138 db
+132 internal/partner
+130 internal/analytics/reports
+103 internal/analytics/extract
+101 internal/drverify
+99 internal/materials
+97 internal/revenue
+97 internal/records
+90 internal/layout
+88 internal/configuration
+81 internal/grc
+78 internal/offboarding
+77 cmd/erp-server
 62 internal/analytics/watchers
-133 internal/analytics/reports
-86 internal/revenue
-52 internal/materials
-# PR #158's run 46238355165 (22 shards): one of the walkthrough's three runs
-# apart was stopped by go test's 35 minutes (2100 s; the other two shards
-# holding one took 41 and 43 minutes in all), behind 9 minutes of other
-# packages on the same shard. TestWalkthrough is raised from 1400 to 1600 (a
-# piece run apart costs half as much again: 2400 s, a shard of its own), and
-# cmd/erp with it to 1980 (the others' 380 unchanged); the limit of each go
-# test is 45 minutes (scripts/ci-shards.sh).
-# 2026-11-30 (product owner): the walkthrough runs once, not three times
-# (scripts/ci-shards.sh's ONCE). Its 1600 stays the measured one run: the
-# plan costs its one piece half as much again, 2400 s, a shard of its own,
-# where its three pieces took three such shards.
+46 internal/audit
+45 internal/credit
+45 internal/analytics/endpoint
+39 internal/nfr
+35 internal/app
+31 internal/platform/redact
+29 internal/leases
+29 internal/agents
+29 internal/accessagent
+27 internal/approvals
+26 internal/identity
+25 internal/countrypack
+25 internal/controllingagent
+24 internal/closeagent
+21 internal/tenancy

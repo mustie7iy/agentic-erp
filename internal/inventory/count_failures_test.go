@@ -67,7 +67,7 @@ func TestCountDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"enter a count": func(ctx context.Context) error {
-			_, err := h.EnterPhysicalInventoryCount(ctx, &gen.PhysicalInventoryCountEntry{Items: []gen.PhysicalInventoryCountInput{{ItemNo: 1,
+			_, err := h.EnterPhysicalInventoryCount(ctx, &gen.PhysicalInventoryCountEntry{Items: []gen.PhysicalInventoryCountInput{{ItemNo: gen.NewOptInt32(1),
 				Quantity: gen.Quantity{Value: "9", Unit: "EA"}}}}, gen.EnterPhysicalInventoryCountParams{ID: id, IfMatch: tag})
 			return err
 		},

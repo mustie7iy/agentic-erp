@@ -10,3 +10,12 @@ func SetMaxABCLines(tb testing.TB, n int) {
 	maxABCLines = n
 	tb.Cleanup(func() { maxABCLines = old })
 }
+
+// SetMaxCountItems lowers the most items a count document has for the
+// test, restoring it after.
+func SetMaxCountItems(tb testing.TB, n int) {
+	tb.Helper()
+	old := maxCountItems
+	maxCountItems = n
+	tb.Cleanup(func() { maxCountItems = old })
+}

@@ -326,7 +326,7 @@ func (Reports) EntryTotals(ctx context.Context, legalEntity uuid.UUID, fiscalYea
 // special G/L items (down payments), which OpenDownPayments sums: like a
 // payment run, the open payables do not net them (ADR-0037, T72c).
 func (Reports) OpenPayables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]money.Minor, error) {
-	sums, _, err := openSupplierItems(ctx, legalEntity, fiscalYear, false)
+	sums, _, err := openPartnerItems(ctx, legalEntity, fiscalYear, supplierItems, false)
 	return sums, err
 }
 
@@ -334,7 +334,7 @@ func (Reports) OpenPayables(ctx context.Context, legalEntity uuid.UUID, fiscalYe
 // migrated clearing the platform did not record leaves both of its items
 // open, which the sums net away and the counts show (review:batch22).
 func (Reports) OpenPayableItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]int, error) {
-	_, counts, err := openSupplierItems(ctx, legalEntity, fiscalYear, false)
+	_, counts, err := openPartnerItems(ctx, legalEntity, fiscalYear, supplierItems, false)
 	return counts, err
 }
 
@@ -342,7 +342,7 @@ func (Reports) OpenPayableItems(ctx context.Context, legalEntity uuid.UUID, fisc
 // A) of the fiscal year in local currency per partner, in the leading
 // ledger.
 func (Reports) OpenDownPayments(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]money.Minor, error) {
-	sums, _, err := openSupplierItems(ctx, legalEntity, fiscalYear, true)
+	sums, _, err := openPartnerItems(ctx, legalEntity, fiscalYear, supplierItems, true)
 	return sums, err
 }
 
@@ -416,6 +416,41 @@ func (Reports) BalancesByTradingPartner(ctx context.Context, legalEntity uuid.UU
 // loaded in their document currency (ADR-0005 As built), which the local
 // currency controls cannot tell from items loaded in the wrong amount.
 func (Reports) OpenForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error) {
+	return openForeignItems(ctx, legalEntity, fiscalYear, supplierItems, true)
+}
+
+// OpenReceivables sums and counts the legal entity's open customer items
+// of the fiscal year in local currency per partner, in the leading
+// ledger, without the special G/L items, as OpenPayables and
+// OpenPayableItems sum and count the supplier items: what a migration run
+// loaded of SAP's open customer items, which it reconciles with SAP's
+// (V007; ADR-0063 As built V007).
+func (Reports) OpenReceivables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]money.Minor, map[uuid.UUID]int, error) {
+	return openPartnerItems(ctx, legalEntity, fiscalYear, customerItems, false)
+}
+
+// OpenForeignReceivables sums the legal entity's open customer items of
+// the fiscal year posted in a currency other than its local one, in their
+// transaction currency per partner and currency, as OpenForeignItems sums
+// the supplier items (V007), but without the special G/L items, as
+// OpenReceivables: a run takes no customer's special G/L item over (a
+// down payment received is the platform's own, V005), so SAP's side of
+// the reconciliation holds none.
+func (Reports) OpenForeignReceivables(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16) (map[uuid.UUID]map[string]money.Minor, error) {
+	return openForeignItems(ctx, legalEntity, fiscalYear, customerItems, false)
+}
+
+// The reconciliation kinds of the accounts whose open items the
+// migration's reads sum (openPartnerItems, openForeignItems).
+const (
+	supplierItems = "supplier"
+	customerItems = "customer"
+)
+
+// openForeignItems sums the open items on reconciliation accounts of the
+// kind posted in a foreign currency, per partner and currency, the
+// special G/L items with them when withSpecial, else without.
+func openForeignItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, kind string, withSpecial bool) (map[uuid.UUID]map[string]money.Minor, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -424,11 +459,11 @@ func (Reports) OpenForeignItems(ctx context.Context, legalEntity uuid.UUID, fisc
 		JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.fiscal_year = l.fiscal_year AND e.id = l.journal_entry_id
 			AND e.currency_tc <> e.currency_lc
 		JOIN ledger.ledger g ON g.tenant_id = l.tenant_id AND g.id = l.ledger_id AND g.is_leading
-		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = 'supplier'
-		WHERE l.legal_entity_id = $1 AND l.fiscal_year = $2
+		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = $3
+		WHERE l.legal_entity_id = $1 AND l.fiscal_year = $2 AND ($4 OR l.special_gl IS NULL)
 			AND NOT EXISTS (SELECT FROM ledger.clearing_item c WHERE c.tenant_id = l.tenant_id AND c.fiscal_year = l.fiscal_year
 				AND c.journal_entry_id = l.journal_entry_id AND c.line_no = l.line_no)
-		GROUP BY l.partner_id, e.currency_tc`, legalEntity, fiscalYear)
+		GROUP BY l.partner_id, e.currency_tc`, legalEntity, fiscalYear, kind, withSpecial)
 	out := map[uuid.UUID]map[string]money.Minor{}
 	var partner uuid.UUID
 	var currency string
@@ -441,7 +476,7 @@ func (Reports) OpenForeignItems(ctx context.Context, legalEntity uuid.UUID, fisc
 		return nil
 	})
 	if err != nil {
-		return out, fmt.Errorf("ledger: open foreign-currency supplier items of %s %d: %w", legalEntity, fiscalYear, err)
+		return out, fmt.Errorf("ledger: open foreign-currency %s items of %s %d: %w", kind, legalEntity, fiscalYear, err)
 	}
 	return out, nil
 }
@@ -525,27 +560,28 @@ func (Reports) OpenGRIR(ctx context.Context, legalEntity uuid.UUID, orders []uui
 	return out, nil
 }
 
-// openSupplierItems sums and counts open supplier items per partner: the
-// special G/L items, or the ordinary ones.
-func openSupplierItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, special bool) (map[uuid.UUID]money.Minor, map[uuid.UUID]int, error) {
+// openPartnerItems sums and counts the open items on reconciliation
+// accounts of the kind per partner: the special G/L items, or the
+// ordinary ones.
+func openPartnerItems(ctx context.Context, legalEntity uuid.UUID, fiscalYear int16, kind string, special bool) (map[uuid.UUID]money.Minor, map[uuid.UUID]int, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	rows, _ := tx.Query(ctx, `SELECT l.partner_id, sum(l.amount_lc), count(*) FROM ledger.journal_line l
 		JOIN ledger.ledger g ON g.tenant_id = l.tenant_id AND g.id = l.ledger_id AND g.is_leading
-		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = 'supplier'
+		JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id AND a.reconciliation_kind = $4
 		WHERE l.legal_entity_id = $1 AND l.fiscal_year = $2 AND (l.special_gl IS NOT NULL) = $3
 			AND NOT EXISTS (SELECT FROM ledger.clearing_item c WHERE c.tenant_id = l.tenant_id AND c.fiscal_year = l.fiscal_year
 				AND c.journal_entry_id = l.journal_entry_id AND c.line_no = l.line_no)
-		GROUP BY l.partner_id`, legalEntity, fiscalYear, special)
+		GROUP BY l.partner_id`, legalEntity, fiscalYear, special, kind)
 	sums, counts := map[uuid.UUID]money.Minor{}, map[uuid.UUID]int{}
 	var partner uuid.UUID
 	var sum money.Minor
 	var n int
 	_, err = pgx.ForEachRow(rows, []any{&partner, &sum, &n}, func() error { sums[partner], counts[partner] = sum, n; return nil })
 	if err != nil {
-		return sums, counts, fmt.Errorf("ledger: open supplier items of %s %d: %w", legalEntity, fiscalYear, err)
+		return sums, counts, fmt.Errorf("ledger: open %s items of %s %d: %w", kind, legalEntity, fiscalYear, err)
 	}
 	return sums, counts, nil
 }

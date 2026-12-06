@@ -3,6 +3,7 @@ package einvoicing
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
@@ -33,9 +34,9 @@ type Refusal struct{ Code, Detail string }
 
 // Received reads a received document as PINT AE and checks what ADR-0061
 // §5 asks of it without master data, in this order: well-formed XML with
-// no DTD or entity (unreadable); a UBL Invoice of type 380 or CreditNote
-// of type 381 following PINT AE (unsupported_document); every field the
-// ERP reads present and well-formed (missing_field, naming each by its
+// no DTD or entity (unreadable); a UBL Invoice of type 380 or 480 or a
+// CreditNote of type 381 or 81 following PINT AE (unsupported_document);
+// every field the ERP reads present and well-formed (missing_field, naming each by its
 // business term, C3, C5); no amount with more decimals than its currency's
 // minor unit (amount_precision); and the arithmetic that involves no tax
 // rule (totals_inconsistent). Whether it is addressed to the company is
@@ -66,19 +67,21 @@ func Received(content []byte, exponent func(string) (int, bool)) (Document, *Ref
 	return d, inconsistent(d)
 }
 
-// supported refuses a document that is not a PINT AE tax invoice (380, a
-// UBL Invoice) or tax credit note (381, a UBL CreditNote) (§5 C4).
+// supported refuses a document that is not a PINT AE invoice (a UBL
+// Invoice: a tax invoice 380 or a commercial invoice 480) or credit note (a
+// UBL CreditNote: a tax credit note 381 or a commercial one 81) (§5 C4, As
+// built V022).
 func (u ublDocument) supported() *Refusal {
 	typeCode := map[string]string{nsInvoice + " Invoice": u.InvoiceType, nsCreditNote + " CreditNote": u.CreditNoteType}
 	code, ok := typeCode[u.XMLName.Space+" "+u.XMLName.Local]
-	want := map[string]string{"Invoice": TypeTaxInvoice, "CreditNote": TypeTaxCreditNote}[u.XMLName.Local]
+	want := typeCodes[map[string]string{"Invoice": KindTaxInvoice, "CreditNote": KindTaxCreditNote}[u.XMLName.Local]]
 	switch {
 	case !ok:
 		return &Refusal{Code: RefusedUnsupported, Detail: fmt.Sprintf("The document is a %q of namespace %q, not a UBL 2.1 Invoice or CreditNote.",
 			clip(u.XMLName.Local), clip(u.XMLName.Space))}
-	case code != "" && code != want:
-		return &Refusal{Code: RefusedUnsupported, Detail: fmt.Sprintf("Its type code (IBT-003) is %q: only tax invoices (380) and tax credit notes "+
-			"(381) are read.", clip(code))}
+	case code != "" && !slices.Contains(want, code):
+		return &Refusal{Code: RefusedUnsupported, Detail: fmt.Sprintf("Its type code (IBT-003) is %q: only invoices (380, 480) and credit notes "+
+			"(381, 81) are read.", clip(code))}
 	case u.Customization != "" && u.Customization != PINTAECustomization:
 		return &Refusal{Code: RefusedUnsupported, Detail: fmt.Sprintf("It follows %q (IBT-024), not PINT AE (%s).", clip(u.Customization), PINTAECustomization)}
 	}
@@ -164,7 +167,7 @@ func (u ublDocument) missingTotals() []string {
 				need(s.Taxable.Value != "", at+"IBT-116 (its taxable amount)")
 				need(s.Tax.Value != "", at+"IBT-117 (its VAT)")
 				need(s.Category != "", at+"IBT-118 (its category)")
-				need(decimal(s.Percent), at+"IBT-119 (its rate)")
+				need(rated(s.Category, s.Percent), at+"IBT-119 (its rate)")
 			}
 		case accountingCurrency:
 			aed = tt.Amount.Value != ""
@@ -193,13 +196,22 @@ func (l ublLine) missing(at string) []string {
 		{l.Name != "", "IBT-153 (the item's name)"}, {l.Description != "", "IBT-154 (the item's description)"},
 		{decimal(q.Value), "IBT-129 (the quantity)"}, {q.Unit != "", "IBT-130 (the unit)"},
 		{l.Net.Value != "", "IBT-131 (the net amount)"}, {l.Category != "", "IBT-151 (the VAT category)"},
-		{decimal(l.Percent), "IBT-152 (the VAT rate)"},
+		{rated(l.Category, l.Percent), "IBT-152 (the VAT rate)"},
 	} {
 		if !f.ok {
 			out = append(out, at+f.term)
 		}
 	}
 	return out
+}
+
+// rated says whether a line's or subtotal's rate is as its category
+// needs it read: a decimal, or none for an exempt (E) or out-of-scope (O)
+// category, which states no rate (ALIGNED-IBRP-E-05, -O-05, IBR-119-AE,
+// IBR-121-AE, ALIGNED-IBRP-O-11-AE; PINT AE Billing 1.0.4). Whether a rate
+// fits its category is the outgoing rules' (Check), not the reading's.
+func rated(category, percent string) bool {
+	return decimal(percent) || (percent == "" && rateless(category))
 }
 
 // decimal says whether s is an XML Schema decimal (a sign, digits, a

@@ -23,7 +23,8 @@ func addressesOf(e *sap.Extract) addresses {
 	return out
 }
 
-// current is the central address a vendor master names (LFA1-ADRNR), in
+// current is the central address a vendor or customer master names
+// (LFA1-ADRNR, KNA1-ADRNR), in
 // its international version (NATION blank) valid on the cutover date
 // (DATE_FROM to DATE_TO, both included, an initial one open-ended;
 // po:2026-11-09, A1): days, the run's day in the time zones of the
@@ -32,12 +33,12 @@ func addressesOf(e *sap.Extract) addresses {
 // vendor names an address the extract holds no such row of, or several:
 // also when the companies' days differ and SAP's address changes between
 // them, which no one day decides.
-func (as addresses) current(v sap.LFA1, days []time.Time) (a sap.ADRC, ok bool, why string) {
-	if v.ADRNR == "" {
+func (as addresses) current(adrnr string, days []time.Time) (a sap.ADRC, ok bool, why string) {
+	if adrnr == "" {
 		return a, false, ""
 	}
 	var found []sap.ADRC
-	for _, r := range as[v.ADRNR] {
+	for _, r := range as[adrnr] {
 		from, to := sapDay(r.DATE_FROM, "00010101"), sapDay(r.DATE_TO, "99991231")
 		if r.NATION == "" && slices.ContainsFunc(days, func(d time.Time) bool { on := d.Format("20060102"); return from <= on && on <= to }) {
 			found = append(found, r)
@@ -45,11 +46,11 @@ func (as addresses) current(v sap.LFA1, days []time.Time) (a sap.ADRC, ok bool, 
 	}
 	switch len(found) {
 	case 0:
-		return a, false, fmt.Sprintf("no central address (ADRC %s) valid on %s", v.ADRNR, daysText(days))
+		return a, false, fmt.Sprintf("no central address (ADRC %s) valid on %s", adrnr, daysText(days))
 	case 1:
 		return found[0], true, ""
 	}
-	return a, false, fmt.Sprintf("%d central addresses (ADRC %s) valid on %s", len(found), v.ADRNR, daysText(days))
+	return a, false, fmt.Sprintf("%d central addresses (ADRC %s) valid on %s", len(found), adrnr, daysText(days))
 }
 
 // sapDay is an SAP date as YYYYMMDD, or open when it is initial (blank
@@ -76,7 +77,14 @@ func sapDay(d, open string) string {
 // address, and the quality gate warns of it; nothing fails the run. A
 // blank house number is normal: many systems keep it in the street.
 func vendorAddress(v sap.LFA1, as addresses, days []time.Time, validFrom time.Time) (a partner.AddressInput, ok bool, why string) {
-	r, ok, why := as.current(v, days)
+	return centralAddress(v.ADRNR, v.LAND1, as, days, validFrom)
+}
+
+// centralAddress is the legal address a master's central address (adrnr)
+// gives its partner, as vendorAddress says, the master's country (land1)
+// when ADRC has none: a vendor's, or a customer's (KNA1-ADRNR, V235).
+func centralAddress(adrnr, land1 string, as addresses, days []time.Time, validFrom time.Time) (a partner.AddressInput, ok bool, why string) {
+	r, ok, why := as.current(adrnr, days)
 	if !ok {
 		return a, false, why
 	}
@@ -100,7 +108,7 @@ func vendorAddress(v sap.LFA1, as addresses, days []time.Time, validFrom time.Ti
 			return a, false, f.name + " longer than an address holds"
 		}
 	}
-	a = partner.AddressInput{Purpose: "legal", Line1: street, City: city, CountryCode: cmp.Or(strings.TrimSpace(r.COUNTRY), v.LAND1),
+	a = partner.AddressInput{Purpose: "legal", Line1: street, City: city, CountryCode: cmp.Or(strings.TrimSpace(r.COUNTRY), land1),
 		ValidFrom: partner.Date{Time: validFrom}}
 	a.Line2, a.PostalCode, a.Region = optional(more), optional(postal), optional(region)
 	return a, true, ""

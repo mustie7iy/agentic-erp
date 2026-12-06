@@ -239,7 +239,7 @@ func (e *Endpoints) CreateCycleMaterial(ctx context.Context, in CycleMaterialInp
 	if err != nil {
 		return CycleMaterial{}, err
 	}
-	if err := r.countable(in.MaterialID, ind.PlantID, "material_id"); err != nil {
+	if err := r.cycleCountable(in.MaterialID, ind.PlantID, "material_id"); err != nil {
 		return CycleMaterial{}, err
 	}
 	return giveIndicator(ctx, tx, p, ind, r.materials[in.MaterialID], r.units[ind.PlantID], nil)

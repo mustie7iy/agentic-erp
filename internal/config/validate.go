@@ -522,6 +522,11 @@ var (
 	bankTransactionCode = regexp.MustCompile(`^[A-Za-z0-9]{1,35}$`)
 )
 
+// ValidPaymentTermKey reports whether key is a payment terms key as the
+// configuration and the API hold them: one to ten capital letters,
+// digits, underscores or slashes (an item's terms carry it, V007).
+func ValidPaymentTermKey(key string) bool { return termRe.MatchString(key) }
+
 // ValidTransactionCode reports whether code is a bank transaction code as
 // statements carry them (ADR-0047): ISO 20022 domain, family and
 // sub-family joined by dashes (PMNT-CCRD-CHRG), a SWIFT MT940 transaction
@@ -653,7 +658,7 @@ func (v *validator) chartOfAccounts(p string, co *Company) {
 			}
 		}
 		v.assetReconciliation(ap, &a)
-		v.customerReconciliation(ap, &a)
+		v.customerReconciliation(ap, co, &a)
 	}
 	if len(co.ChartOfAccounts) == 0 {
 		v.err(p+".chart_of_accounts", "chart of accounts is empty")
@@ -746,17 +751,34 @@ func (v *validator) account(path string, co *Company, number string, want Accoun
 	}
 }
 
+// customerDownPaymentAccount checks the customer down payment account
+// (ADR-0037 As built V005): in the chart, a liability, and a customer
+// reconciliation account, whose lines are the customers' special G/L
+// items.
+func (v *validator) customerDownPaymentAccount(path string, co *Company, number string) {
+	a := co.Account(number)
+	switch {
+	case a == nil:
+		v.err(path, "account %s is not in the chart of accounts", number)
+	case a.Type != Liability:
+		v.err(path, "account %s is %s, expected liability", number, a.Type)
+	case !a.CustomerReconciliation:
+		v.err(path, "account %s is not a customer reconciliation account", number)
+	}
+}
+
 // customerReconciliation checks an account flagged
 // customer_reconciliation (T74a): an asset, receivables being one, that
 // reconciles nothing else. Its lines are a customer's open items, so it
 // is not revalued as a balance either (fxValuation refuses the flag).
-func (v *validator) customerReconciliation(ap string, a *Account) {
+func (v *validator) customerReconciliation(ap string, co *Company, a *Account) {
 	if !a.CustomerReconciliation {
 		return
 	}
+	downPayment := a.Number == co.AccountDetermination.CustomerDownPayment && a.Type == Liability // advances from customers (ADR-0037 As built V005)
 	switch {
-	case a.Type != Asset:
-		v.err(ap+".customer_reconciliation", "a customer reconciliation account is an asset account")
+	case a.Type != Asset && !downPayment:
+		v.err(ap+".customer_reconciliation", "a customer reconciliation account is an asset account, or the company's customer down payment account, a liability")
 	case a.VendorReconciliation || a.AssetReconciliation:
 		v.err(ap+".customer_reconciliation", "an account reconciles suppliers, customers or assets, one of them")
 	}
@@ -806,6 +828,9 @@ func (v *validator) accountDetermination(p string, co *Company) {
 	}
 	if ad.DownPayment != "" {
 		check("down_payment", ad.DownPayment, Asset, true)
+	}
+	if ad.CustomerDownPayment != "" {
+		v.customerDownPaymentAccount(p+".account_determination.customer_down_payment", co, ad.CustomerDownPayment)
 	}
 	if ad.ContractAsset != "" {
 		check("contract_asset", ad.ContractAsset, Asset, false)
