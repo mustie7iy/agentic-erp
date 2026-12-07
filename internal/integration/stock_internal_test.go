@@ -121,6 +121,8 @@ func TestStockQualityGate(t *testing.T) {
 		{"stock", ok, []sap.MBEW{moving("P1", "1e2", "250.00")}, nil, `stock "1e2" is not a plain quantity`},
 		{"storage location stock", map[string]string{"P1/S1": "-1"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
 			`the stock "-1" at storage location S1 (MARD LABST) is not a plain quantity`},
+		{"storage location stock with a comma", map[string]string{"P1/S1": "1,5"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
+			`the stock "1,5" at storage location S1 (MARD LABST) is not a plain quantity`},
 		{"sum", map[string]string{"P1/S1": "90"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
 			"its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 90"},
 		{"deleted location", ok, []sap.MBEW{moving("P1", "100", "250.00")}, func(x *sap.Extract) { x.MARD[0].LVORM = sap.Deleted },
