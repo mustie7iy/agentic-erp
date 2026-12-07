@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -17,7 +18,7 @@ func TestPlantsOfUnknownPlant(t *testing.T) {
 	x := &sap.Extract{T001W: []sap.T001W{{WERKS: "P1", NAME1: "One", BUKRS: "2000"}}, T001L: []sap.T001L{{WERKS: "P9", LGORT: "S9", LGOBE: "Nowhere"}},
 		MARA: []sap.MARA{{MATNR: "M-1", MTART: "ROH", MATKL: "STEEL", MEINS: "KG"}}, MARC: []sap.MARC{{MATNR: "M-1", WERKS: "P9"}}}
 	plants, issues := plantsOf(x)
-	_, more := materialsOf(x, target{units: map[string]string{"KG": "mass"}}, plants)
+	_, more := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
 	var got []string
 	for _, i := range append(issues, more...) {
 		got = append(got, i.Severity+" "+i.Table+" "+i.Key+": "+i.Message)
@@ -75,11 +76,55 @@ func TestMaterialTypeAndGroupConfigured(t *testing.T) {
 		{"loaded before the lists", lists, "M-1 M-2 M-3", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			tg := target{units: map[string]string{"KG": "mass"}, materials: c.lists}
+			tg := target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}, materials: c.lists}
 			if c.name == "loaded before the lists" {
 				tg.migrated = map[string]bool{"M-2": true, "M-3": true}
 			}
 			mats, issues := materialsOf(x, tg, plants)
+			var loaded, got []string
+			for _, m := range mats {
+				loaded = append(loaded, m.number)
+			}
+			for _, i := range issues {
+				got = append(got, i.Severity+" "+i.Table+" "+i.Key+": "+i.Message)
+			}
+			if strings.Join(loaded, " ") != c.loaded {
+				t.Errorf("loaded: got %v, want %s", loaded, c.loaded)
+			}
+			if !slices.Equal(got, c.heldBack) {
+				t.Errorf("issues: got %v, want %v", got, c.heldBack)
+			}
+		})
+	}
+}
+
+// TestMaterialUnitsOfTheTenant: a material's base and alternative units
+// may be the tenant's own (ADR-0082 As built V336), a unit of none
+// included; one the tenant retired holds back a material no earlier run
+// loaded, as the materials context refuses a retired unit given anew, and
+// not one an earlier run loaded, which keeps its units.
+func TestMaterialUnitsOfTheTenant(t *testing.T) {
+	units := map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}, "CT12": {Code: "CT12"}, "OLD": {Code: "OLD", Retired: true}}
+	x := &sap.Extract{T001W: []sap.T001W{{WERKS: "P1", NAME1: "One", BUKRS: "2000"}},
+		MARA: []sap.MARA{{MATNR: "M-1", MTART: "ROH", MATKL: "STEEL", MEINS: "CT12"}, {MATNR: "M-2", MTART: "ROH", MATKL: "STEEL", MEINS: "OLD"},
+			{MATNR: "M-3", MTART: "ROH", MATKL: "STEEL", MEINS: "KG"}},
+		MARM: []sap.MARM{{MATNR: "M-3", MEINH: "OLD", UMREZ: "12", UMREN: "1"}},
+		MAKT: []sap.MAKT{{MATNR: "M-1", SPRAS: "E", MAKTX: "Box"}, {MATNR: "M-2", SPRAS: "E", MAKTX: "Old"}, {MATNR: "M-3", SPRAS: "E", MAKTX: "Sheet"}},
+		MARC: []sap.MARC{{MATNR: "M-1", WERKS: "P1"}, {MATNR: "M-2", WERKS: "P1"}, {MATNR: "M-3", WERKS: "P1"}}}
+	plants, _ := plantsOf(x)
+	for _, c := range []struct {
+		name     string
+		migrated map[string]bool
+		loaded   string
+		heldBack []string
+	}{
+		{"new materials", nil, "M-1", []string{
+			`warning MARA M-2: held back: base unit "OLD" is retired by the tenant`,
+			`warning MARA M-3: held back: alternative unit "OLD" is retired by the tenant`}},
+		{"loaded by an earlier run", map[string]bool{"M-2": true, "M-3": true}, "M-1 M-2 M-3", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mats, issues := materialsOf(x, target{units: units, migrated: c.migrated}, plants)
 			var loaded, got []string
 			for _, m := range mats {
 				loaded = append(loaded, m.number)

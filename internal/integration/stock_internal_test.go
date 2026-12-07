@@ -13,6 +13,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
@@ -47,7 +48,7 @@ func moving(area, stock, value string) sap.MBEW {
 // stocks plans the extract's stock against its plants and materials.
 func stocks(x *sap.Extract) ([]sapStock, []string) {
 	plants, _ := plantsOf(x)
-	mats, _ := materialsOf(x, target{units: map[string]string{"KG": "mass"}}, plants)
+	mats, _ := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
 	got, issues := stocksOf(x, stockTarget(), plants, mats)
 	var out []string
 	for _, i := range issues {
@@ -192,7 +193,7 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tg := stockTarget()
-			tg.units = map[string]string{"KG": "mass"}
+			tg.units = map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}
 			e := tg.entities["2000"]
 			e.ID = company
 			tg.entities["2000"] = e

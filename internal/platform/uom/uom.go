@@ -3,7 +3,7 @@
 // ADR-0003 for the tenant's, read under row-level security through the
 // security-invoker view ref.unit_of_measure_all). Every context that
 // checks a unit code reads it here, so a tenant's unit is taken alike in
-// materials, sales and controlling.
+// materials, sales, controlling and the SAP material load.
 package uom
 
 import (

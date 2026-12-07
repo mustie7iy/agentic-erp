@@ -164,8 +164,8 @@ func TestMigratedMaterials(t *testing.T) {
 	q := quality(got)
 	for _, want := range []string{
 		`warning MAKT M-2: no description in English; it loads described "Material M-2", in language D`,
-		`warning MARA M-3: held back: base unit "ST" is no unit of measure of the platform`,
-		`warning MARA M-4: held back: the conversion of BOX, 0/1 base units, is not whole numbers from 1 to 1,000,000; alternative unit "CAR" is no unit of measure of the platform`,
+		`warning MARA M-3: held back: base unit "ST" is no unit of measure of the platform nor of the tenant's own`,
+		`warning MARA M-4: held back: the conversion of BOX, 0/1 base units, is not whole numbers from 1 to 1,000,000; alternative unit "CAR" is no unit of measure of the platform nor of the tenant's own`,
 		`warning MARA M-5: held back: material type "ZZZ" is none of ROH, HALB, FERT, HAWA, NLAG and DIEN, which the platform's types are; material group "lower" is not 1 to 9 capitals, digits, - or _`,
 		`warning MARA M-6: flagged for deletion in SAP (LVORM); not migrated`,
 		`warning MARD M-2/P1/S1: flagged for deletion at the storage location (LVORM); the material is not kept there`,

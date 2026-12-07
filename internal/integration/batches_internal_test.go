@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -26,7 +27,7 @@ func batchExtract() *sap.Extract {
 // answering both plans' issues.
 func planned(x *sap.Extract) ([]sapStock, []string) {
 	plants, _ := plantsOf(x)
-	mats, issues := materialsOf(x, target{units: map[string]string{"KG": "mass"}}, plants)
+	mats, issues := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
 	got, more := stocksOf(x, stockTarget(), plants, mats)
 	var out []string
 	for _, i := range append(issues, more...) {
@@ -59,7 +60,7 @@ func lotsText(s sapStock) string {
 func TestBatchStockPlan(t *testing.T) {
 	x := batchExtract()
 	plants, _ := plantsOf(x)
-	mats, issues := materialsOf(x, target{units: map[string]string{"KG": "mass"}}, plants)
+	mats, issues := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
 	if len(issues) != 0 {
 		t.Fatalf("material issues: got %v, want none", issues)
 	}

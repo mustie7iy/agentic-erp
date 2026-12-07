@@ -5168,9 +5168,14 @@ statistical key figures) had a foreign key to the global
   `internal/platform/uom` (`Lookup`), over the view
   `ref.unit_of_measure_all` (security invoker: the standard units and the
   tenant's own not removed, retired ones flagged): materials, sales and
-  controlling now do; integration's WMS master data reads the standard
-  list alone (in flight in another lane: a tenant's unit there is a later
-  step, through the same lookup).
+  controlling now do, and so does the SAP material load (batch 114 S
+  integration, decided by default: `knownUnits` reads the units the
+  extract's MARA and MARM name through `uom.Lookup`, so a material in a
+  tenant's unit loads with its stock, batches and serial numbers; a
+  unit the tenant retired holds back a material no earlier run loaded,
+  "retired by the tenant", as the materials context refuses a retired
+  unit given anew, and not one an earlier run loaded;
+  TestMaterialUnitsOfTheTenant, TestMigratedBatchMaterialInTenantUnit).
 - **The dependency direction (decided by default).** Ledger,
   procurement, payables, sales, inventory, shipping, controlling and mrp
   tables now depend on two database objects of the materials schema, the

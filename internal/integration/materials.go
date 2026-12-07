@@ -14,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/langtag"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -102,17 +103,23 @@ type sapMaterialPlant struct {
 	locations []string
 }
 
-// knownUnits reads the platform's units of measure (ref.unit_of_measure)
-// with their kinds (mass, volume, length, …), which a material's base and
-// alternative units, and its measures' units, must be.
-func knownUnits(ctx context.Context, tx pgx.Tx) (map[string]string, error) {
-	rows, _ := tx.Query(ctx, `SELECT code, dimension FROM ref.unit_of_measure`)
-	out := map[string]string{}
-	var code, dimension string
-	if _, err := pgx.ForEachRow(rows, []any{&code, &dimension}, func() error {
-		out[code] = dimension
-		return nil
-	}); err != nil {
+// knownUnits reads the units of measure the extract's materials name
+// (their base and alternative units and their measures' units) that the
+// tenant may name, by code: the platform's standard units and the
+// tenant's own (ADR-0082 As built V336), through the lookup every context
+// checks a unit with, each with its kind (mass, volume, length, …; ""
+// for a tenant's unit of none) and whether the tenant retired it.
+func knownUnits(ctx context.Context, tx pgx.Tx, e *sap.Extract) (map[string]uom.Unit, error) {
+	var codes []string
+	for _, r := range e.MARA {
+		codes = append(codes, r.MEINS, r.GEWEI, r.VOLEH)
+	}
+	for _, r := range e.MARM {
+		codes = append(codes, r.MEINH, r.GEWEI, r.VOLEH, r.MEABM)
+	}
+	slices.Sort(codes)
+	out, err := uom.Lookup(ctx, tx, slices.Compact(codes))
+	if err != nil {
 		return nil, fmt.Errorf("integration: read the units of measure: %w", err)
 	}
 	return out, nil
@@ -175,9 +182,9 @@ func orgUnitIssues(table, key, code, name, what string, add func(table, key, for
 // materialPlan reads the extract's materials against its plants: the
 // materials the load creates, in number order, and what it finds.
 type materialPlan struct {
-	units     map[string]string // the platform's units of measure, with their kinds
-	lists     config.Materials  // the configured material types and groups
-	migrated  map[string]bool   // the MATNRs an earlier run loaded
+	units     map[string]uom.Unit // the units of measure the tenant may name, by code (knownUnits)
+	lists     config.Materials    // the configured material types and groups
+	migrated  map[string]bool     // the MATNRs an earlier run loaded
 	plants    map[string]sapPlant
 	texts     map[string][]sapText
 	marm      map[string][]sap.MARM
@@ -396,19 +403,23 @@ func (mp *materialPlan) materialPlants(matnr string) []sapMaterialPlant {
 
 // materialUnits are the material's alternative units in code order, and
 // the reasons it is held back for its units: a base or alternative unit
-// that is no unit of measure of the platform, a unit listed twice, the
-// base unit's own row other than 1/1, or a conversion that is not whole
-// numbers from 1 to 1,000,000 (ADR-0082 §5: exact, never rounded).
+// that is no unit of measure of the platform nor of the tenant's own, or
+// one the tenant retired given to a material no earlier run loaded (as
+// the materials context refuses a retired unit given anew: ADR-0082 As
+// built V336), a unit listed twice, the base unit's own row other than
+// 1/1, or a conversion that is not whole numbers from 1 to 1,000,000
+// (ADR-0082 §5: exact, never rounded).
 func (mp *materialPlan) materialUnits(r sap.MARA) ([]materials.UnitInput, []string) {
 	var reasons []string
-	if mp.units[r.MEINS] == "" {
-		reasons = append(reasons, fmt.Sprintf("base unit %q is no unit of measure of the platform", r.MEINS))
+	if why := mp.unitRefused(r.MATNR, r.MEINS); why != "" {
+		reasons = append(reasons, fmt.Sprintf("base unit %q is %s", r.MEINS, why))
 	}
 	rows := slices.SortedFunc(slices.Values(mp.marm[r.MATNR]), func(a, b sap.MARM) int { return cmp.Compare(a.MEINH, b.MEINH) })
 	var out []materials.UnitInput
 	for i, u := range rows {
 		num, numOK := factor(u.UMREZ)
 		den, denOK := factor(u.UMREN)
+		refused := mp.unitRefused(r.MATNR, u.MEINH)
 		switch {
 		case i > 0 && rows[i-1].MEINH == u.MEINH:
 			reasons = append(reasons, fmt.Sprintf("unit %q is listed twice (MARM)", u.MEINH))
@@ -416,8 +427,8 @@ func (mp *materialPlan) materialUnits(r sap.MARA) ([]materials.UnitInput, []stri
 			if num != 1 || den != 1 {
 				reasons = append(reasons, fmt.Sprintf("the base unit's own conversion is %s/%s, not 1/1", u.UMREZ, u.UMREN))
 			}
-		case mp.units[u.MEINH] == "":
-			reasons = append(reasons, fmt.Sprintf("alternative unit %q is no unit of measure of the platform", u.MEINH))
+		case refused != "":
+			reasons = append(reasons, fmt.Sprintf("alternative unit %q is %s", u.MEINH, refused))
 		case !numOK || !denOK:
 			reasons = append(reasons, fmt.Sprintf("the conversion of %s, %s/%s base units, is not whole numbers from 1 to 1,000,000", u.MEINH, u.UMREZ, u.UMREN))
 		default:
@@ -427,6 +438,21 @@ func (mp *materialPlan) materialUnits(r sap.MARA) ([]materials.UnitInput, []stri
 		}
 	}
 	return out, reasons
+}
+
+// unitRefused is why the material cannot be given the unit, "" when it
+// can: a code the tenant may not name, or a unit the tenant retired when
+// no earlier run loaded the material (one that did keeps its units, as a
+// material's change keeping a retired unit is accepted).
+func (mp *materialPlan) unitRefused(matnr, code string) string {
+	u, ok := mp.units[code]
+	switch {
+	case !ok:
+		return "no unit of measure of the platform nor of the tenant's own"
+	case u.Retired && !mp.migrated[matnr]:
+		return "retired by the tenant"
+	}
+	return ""
 }
 
 // wholeNumber is a numerator or denominator as an extract writes one:

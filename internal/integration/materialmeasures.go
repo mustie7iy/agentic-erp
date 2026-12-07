@@ -120,7 +120,7 @@ func (mp *materialPlan) measureKind(table, key string, k *measureKind) bool {
 	switch {
 	case !given:
 		return false
-	case mp.units[k.unit] != k.dimension:
+	case mp.units[k.unit].Dimension != k.dimension:
 		mp.add(SevWarning, table, key, "%s left out: unit %q is no unit of %s of the platform", k.name, k.unit, k.dimension)
 		return false
 	}
