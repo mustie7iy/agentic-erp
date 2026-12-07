@@ -21,12 +21,18 @@ import (
 // down payment and receives it; its credit exposure is checked against
 // the limit taken over, active at once, and counts the advance as one
 // more open item, a credit that lowers the exposure by the gross amount
-// received (ADR-0063 As built A011, batch 113 F): company 2000 charges no
-// VAT on an advance at receipt, so the gross is the 50.00 received.
+// received (ADR-0063 As built A011, batch 113 F): the advance of 59.50
+// with output tax A1 at 19%, 9.50 of it tax, lowers the exposure by the
+// 59.50, not by its net 50.00.
 func TestMigratedLimitWithAdvance(t *testing.T) {
 	e := customerSetupWith(t, func(doc *config.Config) {
 		withAdvances(doc)
 		creditConfig(doc)
+		de := doc.Company("2000")
+		de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "230000", Name: "Output tax", Type: config.Liability})
+		de.TaxCodes = append(de.TaxCodes, config.TaxCode{Code: "A1", Description: "Output tax, standard rate", Direction: config.TaxOutput,
+			Components: []config.TaxComponent{{Key: "vat", AccountKey: config.KeyOutput, Account: "230000",
+				Rates: []config.TaxRate{{RatePercent: "19", ValidFrom: "2026-01-01"}}}}})
 	}, slices.Concat(creditPerms, []string{"receivables.down_payment.request", "receivables.payment.apply", "receivables.invoice.read"})...)
 	write(t, e.dir, "credit.json", withCredit())
 	conn := e.connector(t, "credit.json")
@@ -41,8 +47,11 @@ func TestMigratedLimitWithAdvance(t *testing.T) {
 	}
 	before := exposure()
 	dp, _ := e.Must(201, "POST", "/v1/customer-down-payments", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, `+
-		`"amount": {"amount": "50.00", "currency": "EUR"}, "due_date": "2026-04-15"}`, e.DE, customer), "")
-	receipt := e.bankReceipt(t, 5000, time.Date(2026, 4, 10, 0, 0, 0, 0, time.UTC))
+		`"amount": {"amount": "59.50", "currency": "EUR"}, "due_date": "2026-04-15", "tax_code": "A1"}`, e.DE, customer), "")
+	if got := moneyField(t, dp, "tax_amount"); got.Cmp(big.NewRat(950, 100)) != 0 {
+		t.Fatalf("the advance's tax: got %s, want 9.50", got.FloatString(2))
+	}
+	receipt := e.bankReceipt(t, 5950, time.Date(2026, 4, 10, 0, 0, 0, 0, time.UTC))
 	received, _ := e.Must(200, "POST", fmt.Sprintf("/v1/customer-down-payments/%s:receive", dp["id"]),
 		fmt.Sprintf(`{"receipt_journal_entry_id": %q, "posting_date": "2026-04-10"}`, receipt), fmt.Sprintf(`"%v"`, dp["version"]))
 	if received["status"] != "received" {
@@ -54,8 +63,8 @@ func TestMigratedLimitWithAdvance(t *testing.T) {
 	if got := moneyField(t, after, "limit"); got.Cmp(big.NewRat(1500, 1)) != 0 {
 		t.Errorf("the limit: got %s, want the 1500.00 EUR taken over", got.FloatString(2))
 	}
-	if got, want := moneyField(t, after, "exposure"), new(big.Rat).Sub(moneyField(t, before, "exposure"), big.NewRat(50, 1)); got.Cmp(want) != 0 {
-		t.Errorf("the exposure: got %s, want %s, lowered by the 50.00 received", got.FloatString(2), want.FloatString(2))
+	if got, want := moneyField(t, after, "exposure"), new(big.Rat).Sub(moneyField(t, before, "exposure"), big.NewRat(5950, 100)); got.Cmp(want) != 0 {
+		t.Errorf("the exposure: got %s, want %s, lowered by the 59.50 received, tax included", got.FloatString(2), want.FloatString(2))
 	}
 	limit, exp := moneyField(t, after, "limit"), moneyField(t, after, "exposure")
 	if got, want := moneyField(t, after, "available"), new(big.Rat).Sub(limit, exp); got.Cmp(want) != 0 {

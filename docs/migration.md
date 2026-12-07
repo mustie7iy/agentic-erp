@@ -638,7 +638,10 @@ file extract carries them; the OData source has no mapping for them yet.
   is not taken over; a UAE commercial invoice or credit note to such a
   customer is refused naming it until a partner change records it.
 - **Again.** A later run extends a customer an earlier one loaded to the
-  company codes and sales data it adds, and changes nothing else; a run
+  company codes and sales data it adds and takes over the credit limits
+  and dunning blocks not yet taken over (a customer under a legal hold
+  or with a legal registration included, which stay as they are), and
+  changes nothing else; a run
   of the same extract loads none (`customers`, `customers_extended` and
   `customers_of_suppliers` of the report's `loaded` absent). A credit
   limit or dunning block an earlier run took over is not taken over
