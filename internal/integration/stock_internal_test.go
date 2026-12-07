@@ -223,23 +223,27 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 // whole stock; a stock in parts of a carton at a storage location, or of
 // a batch there whose location's stock is whole, is refused in the plan,
 // as the initial entry would refuse it at load (materials.Material.Convert).
+// A whole stock of fourteen digits in a standard unit of six decimals
+// (KG) is taken over, however large.
 func TestStockInTenantUnitDecimals(t *testing.T) {
-	inCartons := func(x *sap.Extract) *sap.Extract {
-		x.MARA[0].MEINS, x.MARM[0].MEINH = "CT", "CT"
+	in := func(unit string, x *sap.Extract) *sap.Extract {
+		x.MARA[0].MEINS, x.MARM[0].MEINH = unit, unit
 		return x
 	}
 	inParts := batchExtract()
 	inParts.MCHB[0].CLABS, inParts.MCHB[1].CLABS = "39.5", "20.5"
 	for name, c := range map[string]struct {
+		unit string
 		x    *sap.Extract
 		want string
 	}{
-		"whole":             {stockExtract(map[string]string{"P1/S1": "60", "P1/S2": "40", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), ""},
-		"a location's part": {stockExtract(map[string]string{"P1/S1": "59.5", "P1/S2": "40.5", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), "the stock 59.5 at storage location S1 has more decimals than its unit allows (0)"},
-		"a batch's part":    {inParts, "the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},
+		"fourteen digits":   {"KG", stockExtract(map[string]string{"P1/S1": "10000000000000", "P1/S2": "0", "P2/S3": "0", "NL": "0"}, moving("P1", "10000000000000", "250.01")), ""},
+		"whole":             {"CT", stockExtract(map[string]string{"P1/S1": "60", "P1/S2": "40", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), ""},
+		"a location's part": {"CT", stockExtract(map[string]string{"P1/S1": "59.5", "P1/S2": "40.5", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), "the stock 59.5 at storage location S1 has more decimals than its unit allows (0)"},
+		"a batch's part":    {"CT", inParts, "the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			x := inCartons(c.x)
+			x := in(c.unit, c.x)
 			tg := stockTarget()
 			tg.units = kgOnly()
 			tg.units["CT"] = uom.Unit{Code: "CT"}

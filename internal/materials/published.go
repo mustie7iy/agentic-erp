@@ -124,8 +124,8 @@ func (m Material) Convert(quantity *big.Rat, unit string) (*big.Rat, error) {
 		return nil, err
 	}
 	base := new(big.Rat).Mul(quantity, f)
-	if money.PositiveQuantity(base.FloatString(money.QuantityDecimals)) != nil || !exact(base, m.decimals(m.BaseUnit)) ||
-		!exact(quantity, m.decimals(unit)) {
+	if money.PositiveQuantity(base.FloatString(money.QuantityDecimals)) != nil || !money.HasDecimals(base, int(m.decimals(m.BaseUnit))) ||
+		!money.HasDecimals(quantity, int(m.decimals(unit))) {
 		return nil, fmt.Errorf("materials: %s %s of material %s in %s: %w", quantity.FloatString(money.QuantityDecimals), unit, m.Number, m.BaseUnit,
 			ErrInexact)
 	}
@@ -138,11 +138,4 @@ func (m Material) decimals(unit string) int16 {
 		return d
 	}
 	return money.QuantityDecimals
-}
-
-// exact reports whether r has at most places decimals: its denominator
-// divides 10^places.
-func exact(r *big.Rat, places int16) bool {
-	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(places)), nil)
-	return new(big.Int).Mod(scale, r.Denom()).Sign() == 0
 }

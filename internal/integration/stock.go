@@ -307,11 +307,11 @@ func (q *qualityCheck) stock() {
 // there ("39.5 of batch B1"), that has more than places decimals; ""
 // when none has.
 func inexact(q string, lots []sapLot, places int) string {
-	if _, err := money.ParseDecimal(q, places); err != nil {
+	if !money.HasDecimals(money.ParseRat(q), places) {
 		return q
 	}
 	for _, l := range lots {
-		if _, err := money.ParseDecimal(l.quantity, places); err != nil {
+		if !money.HasDecimals(money.ParseRat(l.quantity), places) {
 			return l.quantity + " of batch " + l.batch
 		}
 	}
