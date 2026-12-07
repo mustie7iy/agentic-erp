@@ -533,7 +533,10 @@ jobs:
     runs-on: ubuntu-latest
     # A shard is planned at 25 to 37 minutes with its set-up, a runner 1.45
     # times slower than usual near 52 at most; the walkthrough's shard, its
-    # one run alone, took up to 47 (main's run 47586507405). Each go test in it (the whole
+    # one run alone, took up to 47 (main's run 47586507405), and on PR #186
+    # its go test was stopped at 45, before `erp call` decoded the contract
+    # from its JSON form (walkrace; the run took 976 s on a laptop after,
+    # where the script alone took 1579 before). Each go test in it (the whole
     # packages together, then each other piece: a part of a split package, a
     # test run alone, one of three runs of a test run alone, or the
     # walkthrough's one run, since 2026-11-30 its only one) has -timeout
