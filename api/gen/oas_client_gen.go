@@ -301,24 +301,30 @@ type Invoker interface {
 	//
 	// Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 	// each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-	// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-	// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-	// and year on every center it names: their earlier lines in the year, in every period and on every
-	// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-	// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-	// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-	// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-	// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-	// a center, account and period at most once in the batch. A batch whose lines are valid but would
-	// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-	// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-	// errors): each line planning the center in such a period, and, for a current line of the center in
-	// such a period that the batch would mark replaced, the batch's first line on the center, both as
-	// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-	// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-	// applied to the category, legal entity and year with the same lines changes nothing, publishes
-	// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-	// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+	// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+	// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+	// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+	// center leave it out, and a period close's variances against the plan sum such lines with
+	// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+	// every center it names: their earlier lines in the year, in every period and on every account, are
+	// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+	// a line without a center likewise replaces every earlier line without a center; other centers' plans
+	// stay. Every line is checked first; if any is wrong nothing is written and the 422
+	// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+	// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+	// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+	// on both a cost center and a profit center is refused, and a center (or none), account and period at
+	// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+	// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+	// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+	// center in such a period, and, for a current line of the center in such a period that the batch would
+	// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+	// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+	// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+	// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+	// (`replayed`), even after later batches; the key with other lines is refused (409
+	// `controlling.plan_batch_reused`). A locked category is refused (409
 	// `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 	// may not upload a plan.
 	//
@@ -6826,6 +6832,29 @@ type Invoker interface {
 	//
 	// POST /v1/e-invoices/{id}:link
 	LinkEInvoice(ctx context.Context, request *EInvoiceLink, params LinkEInvoiceParams) (LinkEInvoiceRes, error)
+	// ListAccountPlanComparison invokes listAccountPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+	// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+	// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+	// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+	// and both versions are in the legal entity's local currency, debit positive. One row per account and
+	// period with a current plan line without a center in either version (no center's line is in it, as no
+	// line without a center is in the comparisons by cost center or profit center): its amount in each
+	// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+	// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+	// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+	// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+	// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+	// the difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+	// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+	// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+	// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+	// are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/account-plan-comparison
+	ListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (ListAccountPlanComparisonRes, error)
 	// ListAccounts invokes listAccounts operation.
 	//
 	// General ledger accounts. Sortable by: `number`.
@@ -8307,8 +8336,9 @@ type Invoker interface {
 	ListPlanCategories(ctx context.Context, params ListPlanCategoriesParams) (ListPlanCategoriesRes, error)
 	// ListPlanLines invokes listPlanLines operation.
 	//
-	// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-	// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+	// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+	// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+	// caller cannot act in has none. Sortable by: `fiscal_period`.
 	//
 	// GET /v1/plan-lines
 	ListPlanLines(ctx context.Context, params ListPlanLinesParams) (ListPlanLinesRes, error)
@@ -12378,6 +12408,35 @@ type Invoker interface {
 	//
 	// POST /v1/memo-record-uploads
 	UploadMemoRecords(ctx context.Context, request *MemoRecordUploadMultipart, params UploadMemoRecordsParams) (UploadMemoRecordsRes, error)
+	// UploadPlanLines invokes uploadPlanLines operation.
+	//
+	// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+	// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+	// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+	// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+	// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+	// account's number), `amount` (a signed decimal, a point before at most the local currency's
+	// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+	// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+	// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+	// another column is refused. Every row is checked first, and every finding is reported at once: if any
+	// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+	// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+	// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+	// not an active cost center of the legal entity, a profit center code that is not an active one
+	// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+	// more decimals than the currency has, both centers on a row, and a center (or none), account and
+	// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+	// are valid but would change a cost center's plan in a period locked for planning is refused as
+	// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+	// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+	// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+	// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+	// may not load a plan.
+	//
+	// POST /v1/plan-uploads
+	UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error)
 	// VerifyAuditChain invokes verifyAuditChain operation.
 	//
 	// Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the
@@ -15436,24 +15495,30 @@ func (c *Client) sendApplyIncomingPaymentOnAccount(ctx context.Context, request 
 //
 // Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 // each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-// and year on every center it names: their earlier lines in the year, in every period and on every
-// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-// a center, account and period at most once in the batch. A batch whose lines are valid but would
-// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-// errors): each line planning the center in such a period, and, for a current line of the center in
-// such a period that the batch would mark replaced, the batch's first line on the center, both as
-// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-// applied to the category, legal entity and year with the same lines changes nothing, publishes
-// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+// center leave it out, and a period close's variances against the plan sum such lines with
+// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+// every center it names: their earlier lines in the year, in every period and on every account, are
+// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+// a line without a center likewise replaces every earlier line without a center; other centers' plans
+// stay. Every line is checked first; if any is wrong nothing is written and the 422
+// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+// on both a cost center and a profit center is refused, and a center (or none), account and period at
+// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+// center in such a period, and, for a current line of the center in such a period that the batch would
+// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+// (`replayed`), even after later batches; the key with other lines is refused (409
+// `controlling.plan_batch_reused`). A locked category is refused (409
 // `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 // may not upload a plan.
 //
@@ -72895,6 +72960,281 @@ func (c *Client) sendLinkEInvoice(ctx context.Context, request *EInvoiceLink, pa
 	return result, nil
 }
 
+// ListAccountPlanComparison invokes listAccountPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+// and both versions are in the legal entity's local currency, debit positive. One row per account and
+// period with a current plan line without a center in either version (no center's line is in it, as no
+// line without a center is in the comparisons by cost center or profit center): its amount in each
+// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+// the difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+// are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/account-plan-comparison
+func (c *Client) ListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (ListAccountPlanComparisonRes, error) {
+	res, err := c.sendListAccountPlanComparison(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (res ListAccountPlanComparisonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAccountPlanComparison"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/account-plan-comparison"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAccountPlanComparisonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/account-plan-comparison"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ComparePlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "account_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "account_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.AccountID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListAccountPlanComparisonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAccountPlanComparisonResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListAccounts invokes listAccounts operation.
 //
 // General ledger accounts. Sortable by: `number`.
@@ -105555,8 +105895,9 @@ func (c *Client) sendListPlanCategories(ctx context.Context, params ListPlanCate
 
 // ListPlanLines invokes listPlanLines operation.
 //
-// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+// caller cannot act in has none. Sortable by: `fiscal_period`.
 //
 // GET /v1/plan-lines
 func (c *Client) ListPlanLines(ctx context.Context, params ListPlanLinesParams) (ListPlanLinesRes, error) {
@@ -149991,6 +150332,159 @@ func (c *Client) sendUploadMemoRecords(ctx context.Context, request *MemoRecordU
 
 	stage = "DecodeResponse"
 	result, err := decodeUploadMemoRecordsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UploadPlanLines invokes uploadPlanLines operation.
+//
+// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+// account's number), `amount` (a signed decimal, a point before at most the local currency's
+// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+// another column is refused. Every row is checked first, and every finding is reported at once: if any
+// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+// not an active cost center of the legal entity, a profit center code that is not an active one
+// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+// more decimals than the currency has, both centers on a row, and a center (or none), account and
+// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+// are valid but would change a cost center's plan in a period locked for planning is refused as
+// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+// may not load a plan.
+//
+// POST /v1/plan-uploads
+func (c *Client) UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error) {
+	res, err := c.sendUploadPlanLines(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (res UploadPlanLinesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadPlanLines"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/plan-uploads"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UploadPlanLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/plan-uploads"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUploadPlanLinesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UploadPlanLinesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUploadPlanLinesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

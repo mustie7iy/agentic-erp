@@ -4454,8 +4454,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller plans an account for the company as a whole, without a cost or profit center (revenue, or any profit and loss account), sees the line in no center's plan against actual or comparison, compares two versions' lines without a center by account and period, and reads them in the period close's variances against the plan (plan_centers account)",
+        "r": "T93c · V169 · migrations 000581-000582 (plan_line_at_most_one_center) · internal/controlling/batches.go, batchstore.go, plans.go, plancompare.go · GET /v1/account-plan-comparison (listAccountPlanComparison) · PlanBatchApplied.account_plan · CloseVariance plan_centers account (internal/config/close.go, internal/closing) · analytics center_kind account (internal/analytics/plan.go, extract/plans.go) · TestPlanWithoutACenter, TestPlanCopyWithoutACenter, TestAccountPlanComparison, TestVariancesAgainstThePlan, TestPlanLineWithoutACenter · ADR-0050 §8 As built V169 · ADR-0058 §9 · 03-data-model §3.19 · 04-api-design · walkthrough step_plan_version (plan_without_center)",
+        "src": "po:2026-12-02 · adr:ADR-0050",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller loads a plan version from a CSV file a planning tool or a spreadsheet wrote (accounts by number, centers by code, the account's plan without a center), every wrong field of the file named at once by its line, the file loaded as one batch, and the same file again changing nothing",
+        "r": "T93d · V175 · POST /v1/plan-uploads (uploadPlanLines, x-agent false) · internal/controlling/planupload.go · internal/platform/csvupload (the cash memo upload's reader, shared) · ledger.AssignmentBalances.PlanCodes · controlling.plan_upload_invalid · TestUploadPlanLines, TestUploadPlanLinesRefusals · ADR-0050 §8 As built V175 · 04-api-design · walkthrough step_plan_version (plan_from_file)",
+        "src": "po:2026-12-02 · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: planning version variants: top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

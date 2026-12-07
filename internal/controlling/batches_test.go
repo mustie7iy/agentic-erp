@@ -100,8 +100,6 @@ func TestPlanBatchRefusals(t *testing.T) {
 	}{
 		"both centers": {p.batchBody(cat, "k", fmt.Sprintf(`{"cost_center_id": %q, "profit_center_id": %q, "account_id": %q, "fiscal_period": 1,
 			"amount": {"amount": "1.00", "currency": "EUR"}}`, p.c.Admin, p.c.Profit, p.office)), "lines[0].cost_center_id"},
-		"no center": {p.batchBody(cat, "k", fmt.Sprintf(`{"account_id": %q, "fiscal_period": 1, "amount": {"amount": "1.00", "currency": "EUR"}}`, p.office)),
-			"lines[0].cost_center_id"},
 		"another currency":                {p.batchBody(cat, "k", strings.Replace(ok, "EUR", "USD", 1)), "lines[0].amount.currency"},
 		"too many decimals":               {p.batchBody(cat, "k", line(p.c.Admin, p.office, 1, "1.005")), "lines[0].amount.amount"},
 		"a quantity that is not positive": {p.batchBody(cat, "k", withQty("0", "H")), "lines[0].quantity.value"},

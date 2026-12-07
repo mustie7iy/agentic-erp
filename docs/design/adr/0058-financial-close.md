@@ -493,9 +493,11 @@ currency:
 - **Bases**: `prior_period`, the previous regular period (period 12 of the
   previous fiscal year for period 1); `prior_year`, the same period of the
   previous fiscal year; `plan`, the configured plan category's amounts for
-  the period, summed over its cost center lines (`plan_centers: cost`) or
-  its profit center lines (`profit`) through `closing.Plans`, since a
-  category may plan both and summing both would count one amount twice. A
+  the period, summed over its cost center lines (`plan_centers: cost`),
+  its profit center lines (`profit`) or, since V169, its lines without a
+  center (`account`, ADR-0050 §8) through `closing.Plans`, one kind only,
+  since a category may plan an amount in more than one and summing them
+  would count it twice. A
   basis not configured for the company is 422 `closing.basis_not_configured`.
   A comparison period the company has no fiscal period for (a first year)
   compares as zero.
@@ -1488,7 +1490,7 @@ owner to overrule:
   required, more than zero, in the company's currency's digits;
   `threshold_percent` optional, more than zero, at most two decimals (the
   report's percents have two); `plan_category` (a category code) and
-  `plan_centers` (`cost` or `profit`) required with the basis `plan` and
+  `plan_centers` (`cost`, `profit` or, since V169, `account`) required with the basis `plan` and
   refused without it. No variance section: every basis is
   `closing.basis_not_configured`.
 - A basis the company does not configure, one this build does not know

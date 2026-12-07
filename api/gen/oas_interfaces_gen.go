@@ -1553,6 +1553,10 @@ type LinkEInvoiceRes interface {
 	linkEInvoiceRes()
 }
 
+type ListAccountPlanComparisonRes interface {
+	listAccountPlanComparisonRes()
+}
+
 type ListAccountsRes interface {
 	listAccountsRes()
 }
@@ -3055,6 +3059,10 @@ type UpdateYearCloseTaskRes interface {
 
 type UploadMemoRecordsRes interface {
 	uploadMemoRecordsRes()
+}
+
+type UploadPlanLinesRes interface {
+	uploadPlanLinesRes()
 }
 
 type VerifyAuditChainRes interface {

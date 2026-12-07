@@ -101,7 +101,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000571 and 000570 (exports and commercial e-invoices), batch
 // 113F's of 000574 (legal holds), 000575 (partners' legal
 // registrations) and 000577 (items' goods types and GTINs) and batch
-// 114F's of 000580 (a lease contract corrected) revert what
+// 114F's of 000580 (a lease contract corrected) and of 000582 and 000581
+// (plan lines without a center) revert what
 // their ups added, so that each up applies again after its down (06 §6.4:
 // a down reverts its up, and TestMigrationsRevertCleanly, reverting the
 // whole chain, would not see one that left its columns behind).
@@ -188,6 +189,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000575_partner_legal_registration"}, "partner", "legal_registration", "type", ""},
 		{[]string{"000577_customer_invoice_item_reverse_charge"}, "receivables", "customer_invoice_item", "goods_type", ""},
 		{[]string{"000580_lease_contract_correction"}, "leases", "payment", "revision", ""},
+		{names: []string{"000582_validate_plan_line_account_level", "000581_plan_line_account_level"}, schema: "controlling", table: "plan_line",
+			column: "cost_center_id", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'controlling.plan_line'::regclass
+				AND conname = 'plan_line_at_most_one_center')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

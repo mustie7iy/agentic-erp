@@ -590,6 +590,214 @@ func (s *AccountPage) SetTotalEstimate(val OptInt64) {
 
 func (*AccountPage) listAccountsRes() {}
 
+// A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8,
+// As built T93b and V169), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/AccountPlanComparison
+type AccountPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *AccountPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *AccountPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *AccountPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *AccountPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *AccountPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *AccountPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *AccountPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *AccountPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *AccountPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *AccountPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *AccountPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *AccountPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *AccountPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *AccountPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *AccountPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *AccountPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *AccountPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *AccountPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *AccountPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *AccountPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *AccountPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *AccountPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *AccountPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *AccountPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared on accounts without a center (V169), the first with the
+// totals.
+// Ref: #/components/schemas/AccountPlanComparisonPage
+type AccountPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []AccountPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *AccountPlanComparisonPage) GetItems() []AccountPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *AccountPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *AccountPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *AccountPlanComparisonPage) SetItems(val []AccountPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *AccountPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *AccountPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*AccountPlanComparisonPage) listAccountPlanComparisonRes() {}
+
 // A document an accrual proposal rests on, as it was when cited (its number does not change).
 // Ref: #/components/schemas/AccrualEvidence
 type AccrualEvidence struct {
@@ -31202,6 +31410,7 @@ func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
+func (*ConflictHeaders) uploadPlanLinesRes()                             {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
@@ -80695,6 +80904,18 @@ func (s *LiquidityForecastVarianceSnapshot) SetConfigVersion(val int32) {
 	s.ConfigVersion = val
 }
 
+type ListAccountPlanComparisonBadRequest Problem
+
+func (*ListAccountPlanComparisonBadRequest) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonForbidden Problem
+
+func (*ListAccountPlanComparisonForbidden) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonUnprocessableEntity Problem
+
+func (*ListAccountPlanComparisonUnprocessableEntity) listAccountPlanComparisonRes() {}
+
 type ListAccountsBadRequest Problem
 
 func (*ListAccountsBadRequest) listAccountsRes() {}
@@ -108159,9 +108380,9 @@ type PeriodCloseVariancePage struct {
 	PlanCategoryCode OptString `json:"plan_category_code"`
 	// The plan category's name; present for `plan` only.
 	PlanCategoryName OptString `json:"plan_category_name"`
-	// Which of the category's plan lines are summed, those on cost centers or those on profit centers;
-	// present for `plan` only. Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// Which of the category's plan lines are summed, those on cost centers, those on profit centers or
+	// those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
 	PlanCenters OptString `json:"plan_centers"`
 	// The company's amount threshold: a variance of at least this much, either way, requires a comment.
 	ThresholdAmount Money `json:"threshold_amount"`
@@ -110652,9 +110873,10 @@ func (s *PlanBatchHeaders) SetResponse(val PlanBatch) {
 
 func (*PlanBatchHeaders) applyPlanBatchRes()   {}
 func (*PlanBatchHeaders) copyPlanCategoryRes() {}
+func (*PlanBatchHeaders) uploadPlanLinesRes()  {}
 
-// A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an
-// account in a period.
+// A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the
+// account's plan of the legal entity as a whole, V169), and an account in a period.
 // Ref: #/components/schemas/PlanBatchLine
 type PlanBatchLine struct {
 	// The cost center; an active one of the legal entity.
@@ -111169,8 +111391,8 @@ func (s *PlanComparisonTotals) SetAccounts(val []PlanComparisonAccountTotal) {
 	s.Accounts = val
 }
 
-// A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and
-// an account in a period.
+// A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or
+// neither (V169: the account's plan of the legal entity as a whole) and an account in a period.
 // Ref: #/components/schemas/PlanLine
 type PlanLine struct {
 	// Identifier (UUIDv7).
@@ -111446,6 +111668,72 @@ func (s *PlanLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*PlanLinePage) listPlanLinesRes() {}
+
+// A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key.
+// Ref: #/components/schemas/PlanUpload
+type PlanUploadMultipart struct {
+	// The plan category.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The client's key of the batch, once per category, legal entity and year: the same key and rows again
+	// change nothing.
+	BatchKey string `json:"batch_key"`
+	// The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row.
+	File string `json:"file"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *PlanUploadMultipart) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *PlanUploadMultipart) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *PlanUploadMultipart) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBatchKey returns the value of BatchKey.
+func (s *PlanUploadMultipart) GetBatchKey() string {
+	return s.BatchKey
+}
+
+// GetFile returns the value of File.
+func (s *PlanUploadMultipart) GetFile() string {
+	return s.File
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *PlanUploadMultipart) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *PlanUploadMultipart) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *PlanUploadMultipart) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBatchKey sets the value of BatchKey.
+func (s *PlanUploadMultipart) SetBatchKey(val string) {
+	s.BatchKey = val
+}
+
+// SetFile sets the value of File.
+func (s *PlanUploadMultipart) SetFile(val string) {
+	s.File = val
+}
 
 // An existing business partner a new one may duplicate (T89a).
 // Ref: #/components/schemas/PossibleDuplicate
@@ -136367,6 +136655,7 @@ func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) updateYearCloseTaskRes()                   {}
 func (*ServiceUnavailableHeaders) uploadMemoRecordsRes()                     {}
+func (*ServiceUnavailableHeaders) uploadPlanLinesRes()                       {}
 func (*ServiceUnavailableHeaders) verifyAuditChainRes()                      {}
 func (*ServiceUnavailableHeaders) withdrawChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) withdrawTaxReturnRes()                     {}
@@ -145035,6 +145324,7 @@ func (*TooManyRequestsHeaders) holdSupplierInvoiceRes()                         
 func (*TooManyRequestsHeaders) impairAssetRes()                                 {}
 func (*TooManyRequestsHeaders) importBankStatementsRes()                        {}
 func (*TooManyRequestsHeaders) linkEInvoiceRes()                                {}
+func (*TooManyRequestsHeaders) listAccountPlanComparisonRes()                   {}
 func (*TooManyRequestsHeaders) listAccountsRes()                                {}
 func (*TooManyRequestsHeaders) listAccrualProposalsRes()                        {}
 func (*TooManyRequestsHeaders) listAgentSessionsRes()                           {}
@@ -145411,6 +145701,7 @@ func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
+func (*TooManyRequestsHeaders) uploadPlanLinesRes()                             {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
@@ -146110,6 +146401,7 @@ func (*UnauthorizedHeaders) holdSupplierInvoiceRes()                         {}
 func (*UnauthorizedHeaders) impairAssetRes()                                 {}
 func (*UnauthorizedHeaders) importBankStatementsRes()                        {}
 func (*UnauthorizedHeaders) linkEInvoiceRes()                                {}
+func (*UnauthorizedHeaders) listAccountPlanComparisonRes()                   {}
 func (*UnauthorizedHeaders) listAccountsRes()                                {}
 func (*UnauthorizedHeaders) listAccrualProposalsRes()                        {}
 func (*UnauthorizedHeaders) listAgentSessionsRes()                           {}
@@ -146486,6 +146778,7 @@ func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
+func (*UnauthorizedHeaders) uploadPlanLinesRes()                             {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
@@ -149060,6 +149353,22 @@ func (*UploadMemoRecordsPreconditionRequired) uploadMemoRecordsRes() {}
 type UploadMemoRecordsUnprocessableEntity Problem
 
 func (*UploadMemoRecordsUnprocessableEntity) uploadMemoRecordsRes() {}
+
+type UploadPlanLinesBadRequest Problem
+
+func (*UploadPlanLinesBadRequest) uploadPlanLinesRes() {}
+
+type UploadPlanLinesForbidden Problem
+
+func (*UploadPlanLinesForbidden) uploadPlanLinesRes() {}
+
+type UploadPlanLinesPreconditionRequired Problem
+
+func (*UploadPlanLinesPreconditionRequired) uploadPlanLinesRes() {}
+
+type UploadPlanLinesUnprocessableEntity Problem
+
+func (*UploadPlanLinesUnprocessableEntity) uploadPlanLinesRes() {}
 
 // A journal entry a variance comment cites, as it was when cited (a posted entry does not change).
 // Ref: #/components/schemas/VarianceCitation

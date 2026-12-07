@@ -166,6 +166,7 @@ type Ledger interface {
 	Margin(ctx context.Context, q ledger.MarginQuery) (ledger.Margin, error)
 	CenterNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.CenterName, error)
 	AccountNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.AccountRef, error)
+	PlanCodes(ctx context.Context, le uuid.UUID, accounts, costCenters, profitCenters []string) (ledger.PlanCodes, error)
 }
 
 // Postings is what controlling posts its entries through (ledger.Postings,
