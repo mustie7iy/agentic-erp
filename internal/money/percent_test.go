@@ -2,6 +2,7 @@ package money
 
 import (
 	"math"
+	"math/big"
 	"testing"
 )
 
@@ -83,11 +84,11 @@ func TestPercentOfSigns(t *testing.T) {
 	}
 }
 
-// TestPriceDifferencePercent: a price against a reference price per their
-// own quantities, above and below it, equal per unit though stated per
+// TestDifferencePercent: a price against a reference price per their own
+// quantities, above and below it, equal per unit though stated per
 // different quantities, halves away from zero, and the extremes of int64
 // and of a price unit without overflow.
-func TestPriceDifferencePercent(t *testing.T) {
+func TestDifferencePercent(t *testing.T) {
 	cases := map[string]struct {
 		price  Minor
 		per    int64
@@ -105,8 +106,8 @@ func TestPriceDifferencePercent(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if got := PriceDifferencePercent(c.price, c.per, c.ref, c.refPer); got != c.want {
-				t.Errorf("PriceDifferencePercent(%d, %d, %d, %d): got %s, want %s", c.price, c.per, c.ref, c.refPer, got, c.want)
+			if got := DifferencePercent(big.NewRat(int64(c.price), c.per), big.NewRat(int64(c.ref), c.refPer)); got != c.want {
+				t.Errorf("DifferencePercent(%d/%d, %d/%d): got %s, want %s", c.price, c.per, c.ref, c.refPer, got, c.want)
 			}
 		})
 	}

@@ -1875,6 +1875,7 @@ erDiagram
     uuid supplier_id
     text supplier_reference
     date valid_until
+    char currency "null: the RFQ's (000572)"
     text status "recorded | awarded | not_awarded"
     int version }
   supplier_quotation_item { uuid supplier_quotation_id PK
@@ -2155,8 +2156,11 @@ once per supplier (`supplier_quotation_once`, 409
 last day it is valid; only a published RFQ takes one (trigger
 `supplier_quotation_of_published`). `supplier_quotation_item` prices one
 item of that RFQ, once per quotation, at a price above zero in minor units
-of the RFQ's currency per `price_unit` of the RFQ item's unit; a quotation
-may leave RFQ items out. Neither table is changed or deleted. The
+of the quotation's currency per `price_unit` of the RFQ item's unit; a
+quotation may leave RFQ items out. Its `currency` (migration 000572, T82k)
+is the one the supplier quoted in, set when it is recorded and never
+changed (a foreign key to `ref.currency`; no UPDATE granted on it); null,
+on a quotation recorded before or by the previous release, is the RFQ's. Neither table is changed or deleted. The
 quotation's total, the sum of quantity × unit price ÷ price unit over its
 items, is computed on read from its prices and the RFQ's quantities, which
 never change.

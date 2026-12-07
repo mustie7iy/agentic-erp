@@ -3247,7 +3247,8 @@ components:
       summary: "A buyer recorded an invited supplier's quotation for a request for quotation."
       description: |
         Emitted by `rfqs/{id}/quotations` (POST), ADR-0069 §7: the supplier's
-        one quotation for the RFQ, with its total in the RFQ's currency and
+        one quotation for the RFQ, with its total in the quotation's currency
+        (the RFQ's unless the supplier quoted in another, T82k) and
         whether it prices every item. The supplier is named by id and
         number, never by name (a partner may be a person; product owner,
         2026-11-05). Subject is the supplier quotation id.
@@ -9618,7 +9619,7 @@ components:
         supplier_number: {"type": "string", "description": "The business partner's number."}
         supplier_reference: {"type": "string", "description": "The supplier's own reference of its quotation."}
         valid_until: {"$ref": "#/components/schemas/Date", "description": "The last day the quotation is valid."}
-        total: {"$ref": "#/components/schemas/Money", "description": "The sum of the quoted items' values, in the RFQ's currency."}
+        total: {"$ref": "#/components/schemas/Money", "description": "The sum of the quoted items' values, in the quotation's currency (T82k)."}
         complete: {"type": "boolean", "description": "Whether the quotation prices every item of the RFQ."}
         item_count: {"type": "integer", "description": "The RFQ items the quotation prices."}
     RfqAwardedV1:
@@ -9637,7 +9638,7 @@ components:
         contract_document_number: {"type": "string", "description": "The contract's document number."}
         valid_from: {"$ref": "#/components/schemas/Date", "description": "The first day the contract is valid."}
         valid_to: {"$ref": "#/components/schemas/Date", "description": "The last day the contract is valid."}
-        total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the contract's target value, in the RFQ's currency."}
+        total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the contract's target value, in the quotation's currency, the contract's (T82k)."}
         reason: {"type": "string", "description": "The reason recorded with the award (T82f): required when the quotation was not ranked first; absent when none was given. Added within v1."}
     RfqAwardWithdrawnV1:
       type: object
@@ -9675,7 +9676,7 @@ components:
         order_date: {"$ref": "#/components/schemas/Date", "description": "The order's date: the legal entity's date today when it was awarded."}
         requisition_id: {"$ref": "#/components/schemas/Uuid", "description": "`procurement.requisition.id`: the requisition the RFQ was created from, which the order names and which is `ordered` now; absent for an RFQ with its own items."}
         requisition_document_number: {"type": "string", "description": "That requisition's document number; absent with it."}
-        total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the order's value, in the RFQ's currency."}
+        total: {"$ref": "#/components/schemas/Money", "description": "The quotation's total, the order's value, in the quotation's currency, the order's (T82k)."}
         reason: {"type": "string", "description": "The reason recorded with the award: required when the quotation was not ranked first; absent when none was given."}
     ScheduleLineChangedV1:
       type: object

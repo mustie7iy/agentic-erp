@@ -546,6 +546,22 @@ A later slice adds its row here and its section under "As built".
   nothing (the RFQ stays published at its version), and `step_rfq_award`
   awards the quotation the agent recommended, as before.
 - No migration, no new operation, permission, event or problem code.
+- Quotations in another currency (T82k, ADR-0069 As built T82k): the
+  comparison it reads ranks by totals converted into the company's
+  currency and leaves a quotation without a rate unranked. Its
+  instructions now explain the quotation's `currency`,
+  `comparison_currency`, `converted_total`, `converted_amount`,
+  `exchange_rate` and `exchange_rate_missing`, ask for a foreign total to
+  be stated with its currency and for a quotation left out without a
+  rate to be named with the reason; the run's prompt names the
+  comparison currency. Its check, tools and never list are unchanged: an
+  award still names a quotation the comparison ranks, so never one
+  without a rate, and every number it states is one it read.
+- Reference prices converted (T82l, ADR-0069 As built T82l): its
+  instructions now name the items' last purchase and contract prices,
+  their `converted` prices or `not_converted_reason`, and the quoted
+  prices' differences in percent, which it may name and which change
+  nothing in the ranking. Check, tools and never list unchanged.
 
 ### T107a, the regulatory agent: a notice read against the configuration
 
