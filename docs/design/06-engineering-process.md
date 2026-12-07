@@ -328,7 +328,22 @@ larger or self-hosted ones:
   in pieces is in no piece or in two, or a test the weights run alone is
   not in the package, and the shard that runs a package's first part asks
   the compiled test binary for its tests (`go test -list`) and fails on
-  one no piece runs. The coverage shards
+  one no piece runs. The `short` job's suite runs by the same script's
+  short plan (`ci-shards.sh run short`, 2026-12-06): a package whose one
+  short-mode run took more than half of go test's 20-minute limit
+  (`scripts/ci-short-weights.txt`) is split by test function as the race
+  plan splits, into parts of at most that half, each a
+  `go test -short -count=1 -timeout 20m -run` of its own, one after
+  another beside the other packages' one `go test` as before; `check`
+  fails on a piece planned over the half, and on a test in no part or in
+  two. That is `internal/integration`, 934 s on PR #182 and 1206 and
+  1207 s, over the limit with no test failed, on slow runners on PR #184
+  (run 47691434030 and its re-run): its five database-failure tests apart
+  and its other tests in two parts, seven `go test`s; and `internal/ledger`
+  (665 s on PR #185), in two parts after them. The job then runs five test
+  binaries at a time, not four, so its PostgreSQL service has
+  `max_connections` 400 where the other jobs have 300 (PR #185 ran out at
+  300). No time limit was raised. The coverage shards
   hand their profiles (reduced to one line per block) to the gate through
   the run's own cache entries, named by the run, since the workflows pin
   the cache action and no artifact action; the gate names the profiles
