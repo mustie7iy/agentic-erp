@@ -12,7 +12,7 @@ import (
 )
 
 // A tenant's own units of measure (V336, migration
-// 000572_tenant_units_of_measure; ADR-0082 As built V336): a unit of the
+// 000584_tenant_units_of_measure; ADR-0082 As built V336): a unit of the
 // standard list's form that no standard unit has, named, of a dimension
 // or none, with its decimals and its UN/ECE code; every column that named
 // a standard unit by a foreign key names one of the tenant's own too, by
@@ -261,7 +261,7 @@ func TestTenantUnitErased(t *testing.T) {
 // text column naming a unit of measure (named *uom*, *unit* or
 // *unit_code*) in a table of a tenant carries materials.unit_known, unless
 // it is listed here with what holds it instead; a column without either
-// fails here, so its author adds the trigger (as 000572's loop made them).
+// fails here, so its author adds the trigger (as 000584's loop made them).
 func TestTenantUnitColumnsGuarded(t *testing.T) {
 	need(t)
 	heldElsewhere := map[string]string{
@@ -287,7 +287,7 @@ func TestTenantUnitColumnsGuarded(t *testing.T) {
 	}
 }
 
-// TestTenantUnitDownRestoresForeignKeys (000572's down): the foreign keys
+// TestTenantUnitDownRestoresForeignKeys (000584's down): the foreign keys
 // to ref.unit_of_measure come back exactly as they were before the up, by
 // table, name and definition (actions, match), deferrability and
 // validity, the partitions' included.
@@ -295,7 +295,7 @@ func TestTenantUnitDownRestoresForeignKeys(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
 	ms := Migrations()
-	n := slices.IndexFunc(ms, func(m Migration) bool { return m.Name == "000572_tenant_units_of_measure" })
+	n := slices.IndexFunc(ms, func(m Migration) bool { return m.Name == "000584_tenant_units_of_measure" })
 	if _, err := migrate(ctx, conn, ms[:n]); err != nil {
 		t.Fatal(err)
 	}
@@ -356,12 +356,12 @@ func TestTenantUnitTriggers(t *testing.T) {
 	}
 }
 
-// TestTenantUnitRevert (000572's down): the revert is refused while a
+// TestTenantUnitRevert (000584's down): the revert is refused while a
 // tenant has a unit of its own, which the foreign keys it restores would
 // not accept.
 func TestTenantUnitRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000572_tenant_units_of_measure").Down
+	down := migrationNamed(t, "000584_tenant_units_of_measure").Down
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
 	if err != nil {
@@ -371,7 +371,7 @@ func TestTenantUnitRevert(t *testing.T) {
 	if err := all(tx, unit(id(), "CT12")); err != nil {
 		t.Fatal(err)
 	}
-	failsWith(t, exec(tx, down), "000572 is not reverted")
+	failsWith(t, exec(tx, down), "000584 is not reverted")
 }
 
 // appTx begins a transaction as the application role for the tenant on

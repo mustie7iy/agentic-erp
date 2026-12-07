@@ -8,7 +8,7 @@ import (
 )
 
 // A supplier quotation in its own currency (T82k, migration
-// 000572_supplier_quotation_currency): the currency is a known one, set
+// 000583_supplier_quotation_currency): the currency is a known one, set
 // when the quotation is recorded and never changed; null is the RFQ's.
 
 const quotationInCurrencySQL = `INSERT INTO procurement.supplier_quotation (tenant_id, id, rfq_id, supplier_id, supplier_reference, valid_until, currency,
@@ -40,13 +40,13 @@ func TestSupplierQuotationCurrency(t *testing.T) {
 	})
 }
 
-// TestSupplierQuotationCurrencyRevert (000572's down): the revert is
+// TestSupplierQuotationCurrencyRevert (000583's down): the revert is
 // refused while a quotation is in another currency than its RFQ's, which
 // the previous version would read as priced in the RFQ's; one in the
 // RFQ's own currency does not stop it.
 func TestSupplierQuotationCurrencyRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000572_supplier_quotation_currency").Down
+	down := migrationNamed(t, "000583_supplier_quotation_currency").Down
 	for name, c := range map[string]struct {
 		currency string
 		refused  bool
@@ -69,7 +69,7 @@ func TestSupplierQuotationCurrencyRevert(t *testing.T) {
 			}
 			err = exec(tx, down)
 			if c.refused {
-				failsWith(t, err, "000572 cannot be reverted")
+				failsWith(t, err, "000583 cannot be reverted")
 			} else if err != nil {
 				t.Errorf("the revert: got %v, want none", err)
 			}
@@ -77,7 +77,7 @@ func TestSupplierQuotationCurrencyRevert(t *testing.T) {
 	}
 }
 
-// TestRFQAwardInQuotationCurrency (000572's check_rfq): an RFQ in EUR is
+// TestRFQAwardInQuotationCurrency (000583's check_rfq): an RFQ in EUR is
 // awarded to a quotation in USD and a contract in USD, never to a
 // contract in the RFQ's currency.
 func TestRFQAwardInQuotationCurrency(t *testing.T) {

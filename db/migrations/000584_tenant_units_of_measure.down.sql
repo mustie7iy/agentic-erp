@@ -1,11 +1,11 @@
--- Reverts 000572: refused while a tenant has a unit of its own, which the
+-- Reverts 000584: refused while a tenant has a unit of its own, which the
 -- foreign keys to ref.unit_of_measure restored here would not accept (06
 -- §6.4: a down migration loses no data).
 SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM materials.unit_of_measure) THEN
-    RAISE EXCEPTION 'tenants have units of measure of their own; 000572 is not reverted'
+    RAISE EXCEPTION 'tenants have units of measure of their own; 000584 is not reverted'
       USING ERRCODE = 'object_in_use', CONSTRAINT = 'unit_of_measure_down';
   END IF;
 END $$;

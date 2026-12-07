@@ -5134,7 +5134,7 @@ statistical key figures) had a foreign key to the global
 `ref.unit_of_measure`, which a tenant's row cannot be in.
 
 - **Where a tenant's unit lives (decided by default).**
-  `materials.unit_of_measure` (migration 000572), tenant-scoped under
+  `materials.unit_of_measure` (migration 000584), tenant-scoped under
   row-level security, beside the standard list, which stays global and
   unchanged. SAP keeps units in T006, maintained per client in CUNI, with
   an ISO code (T006-ISOCODE) per unit (from memory). The materials

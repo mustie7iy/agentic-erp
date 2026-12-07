@@ -7,7 +7,7 @@ DO $$
 BEGIN
   IF EXISTS (SELECT FROM procurement.supplier_quotation q JOIN procurement.rfq r ON r.tenant_id = q.tenant_id AND r.id = q.rfq_id
              WHERE q.currency <> r.currency) THEN
-    RAISE EXCEPTION 'supplier quotations in another currency than their RFQ''s exist: 000572 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'supplier quotations in another currency than their RFQ''s exist: 000583 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 -- check_rfq as 000561 left it.

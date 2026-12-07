@@ -398,7 +398,7 @@ new use, and removed only while nothing names it.
   unknown-unit problem mapping by constraint name.
 - **Adds:** `materials.unit_of_measure`, `materials.unit_known`,
   `materials.unit_in_use`, view `ref.unit_of_measure_all` (migration
-  000572); `internal/platform/uom` (`Lookup`, every context's unit
+  000584); `internal/platform/uom` (`Lookup`, every context's unit
   check); operations `listUnitsOfMeasure`, `createUnitOfMeasure`,
   `getUnitOfMeasure`, `updateUnitOfMeasure`, `removeUnitOfMeasure`;
   problem codes `materials.unit_taken`, `materials.unit_in_use`,

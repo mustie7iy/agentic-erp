@@ -100,8 +100,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // senders and segments; 000568's index goes with the column it names) and
 // of 000571 and 000570 (exports and commercial e-invoices), batch
 // 113S's of 000579 and 000578 (an invoice difference's posting date),
-// bidcurrency's of 000572 (a quotation's own currency) and matstatus's of
-// 000572 (the tenant's own units of measure; its foreign keys' exact
+// bidcurrency's of 000583 (a quotation's own currency) and matstatus's of
+// 000584 (the tenant's own units of measure; its foreign keys' exact
 // return is TestTenantUnitDownRestoresForeignKeys's) revert what their
 // ups added, so that each up applies again after its down (06 §6.4: a
 // down reverts its up, and TestMigrationsRevertCleanly, reverting the
@@ -186,8 +186,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000569_allocation_segments_validate", "000567_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 		{[]string{"000571_validate_outgoing_einvoice_export", "000570_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},
 		{[]string{"000579_validate_invoice_difference_posting_date", "000578_invoice_difference_posting_date"}, "inventory", "invoice_difference", "posting_date", ""},
-		{[]string{"000572_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
-		{[]string{"000572_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
+		{[]string{"000583_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
+		{[]string{"000584_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

@@ -885,7 +885,7 @@ order (deletion indicator) and chooses another quotation.
   `rfq_id` (the link is kept once, on the RFQ, which now holds it in
   `withdrawn_awards`).
 
-### T82k Quotations in another currency (migration 000572_supplier_quotation_currency)
+### T82k Quotations in another currency (migration 000583_supplier_quotation_currency)
 
 The item "quotations in another currency" of the "later: RFQ variants"
 leaf (`plan-breadth-week2.md` §T82b, Later), approved as V196 (product

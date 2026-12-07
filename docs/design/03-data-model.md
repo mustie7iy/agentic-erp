@@ -1875,7 +1875,7 @@ erDiagram
     uuid supplier_id
     text supplier_reference
     date valid_until
-    char currency "null: the RFQ's (000572)"
+    char currency "null: the RFQ's (000583)"
     text status "recorded | awarded | not_awarded"
     int version }
   supplier_quotation_item { uuid supplier_quotation_id PK
@@ -2157,7 +2157,7 @@ last day it is valid; only a published RFQ takes one (trigger
 `supplier_quotation_of_published`). `supplier_quotation_item` prices one
 item of that RFQ, once per quotation, at a price above zero in minor units
 of the quotation's currency per `price_unit` of the RFQ item's unit; a
-quotation may leave RFQ items out. Its `currency` (migration 000572, T82k)
+quotation may leave RFQ items out. Its `currency` (migration 000583, T82k)
 is the one the supplier quoted in, set when it is recorded and never
 changed (a foreign key to `ref.currency`; no UPDATE granted on it); null,
 on a quotation recorded before or by the previous release, is the RFQ's. Neither table is changed or deleted. The
@@ -7382,7 +7382,7 @@ erDiagram
   materials' default descriptions and `material_description_text_similar`
   on their further descriptions by language, not removed. The down
   refuses while a change requires a confirmation.
-- `materials.unit_of_measure` (V336, migration 000572): a unit of
+- `materials.unit_of_measure` (V336, migration 000584): a unit of
   measure of the tenant's own beyond the standard list (SAP T006 kept in
   CUNI, from memory), by `code` once in the tenant
   (`unit_of_measure_code_once`) and `id` (`unit_of_measure_id_once`): a

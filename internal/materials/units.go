@@ -24,7 +24,7 @@ import (
 // maintained in CUNI with its ISO code, from memory): beside the
 // platform's standard units (ref.unit_of_measure), a tenant adds units of
 // its own, such as a carton of twelve, which materials and documents then
-// name as they name a standard one (migration 000572: the foreign keys to
+// name as they name a standard one (migration 000584: the foreign keys to
 // the standard units became materials.unit_known, which takes the
 // tenant's too). A unit is changed in its name, its external code and
 // whether it is retired; it is removed only while nothing names it

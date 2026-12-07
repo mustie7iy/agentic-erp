@@ -58,7 +58,7 @@ type Quotation struct {
 }
 
 // quotationSelect reads a quotation's currency as recorded, or its RFQ's
-// for one recorded before quotations had their own (000572).
+// for one recorded before quotations had their own (000583).
 const quotationSelect = `SELECT q.id, q.rfq_id, q.supplier_id, q.supplier_reference, q.valid_until, qc.code, qc.exponent, q.status, q.version, q.created_at, q.created_by,
 		q.updated_at, q.updated_by,
 		coalesce((SELECT json_agg(json_build_object('rfq_item_no', i.rfq_item_no, 'unit_price', i.unit_price, 'price_unit', i.price_unit)
