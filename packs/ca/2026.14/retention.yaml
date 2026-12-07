@@ -1,0 +1,19 @@
+# Retention periods (V493, ADR-0079 §2): how long Canadian law requires a
+# business to keep the records of a year, as the default of a company's
+# retention rule. Applying the pack takes a period where the company has
+# no rule of its own for the kind; one it set itself is kept. Unsigned:
+# packs/ca/LEGAL-PENDING-V493.md lists what waits for the legal
+# specialist. Personal data has no period here: its deletion runs only
+# under a rule the tenant set (ADR-0079 §5).
+#
+# journal_entry: six years after the fiscal year ends, the period of the
+# Income Tax Act s. 230(4)(b), (4.1) and the Excise Tax Act s. 286(3),
+# both read on 2026-12-03. A longer period may apply to a corporation's
+# general ledger (Income Tax Regulations s. 5800(1)(a): two years after
+# dissolution) and to records under objection or appeal (Income Tax Act
+# s. 230(6)); both are questions for the specialist. The rule decides only
+# which years may be archived, and archiving deletes nothing.
+retention:
+  - kind: journal_entry
+    years: 6
+    source: "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b) and (4.1); Excise Tax Act, R.S.C. 1985, c. E-15, s. 286(3): six years from the end of the year the records relate to"

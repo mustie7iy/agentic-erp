@@ -96,7 +96,7 @@ func (p Postings) ClearCustomerDownPayment(ctx context.Context, in CustomerDownP
 	if err := checkCustomerClearing(in, items); err != nil {
 		return ClearedDownPayment{}, err
 	}
-	left, err := taxLeft(ctx, tx, in)
+	left, err := taxLeft(ctx, tx, in.Received, in.Cleared)
 	if err != nil {
 		return ClearedDownPayment{}, err
 	}
@@ -190,14 +190,35 @@ func checkCustomerClearing(in CustomerDownPaymentClearing, items []item) error {
 	return nil
 }
 
+// DownPaymentTaxLeft is what is left of a customer down payment's output
+// tax in the company's currency as booked, positive: the tax item of the
+// entry that received it, received, less what the clearings in force,
+// whose entries cleared names (LineNo unused), took back of it; zero for
+// one received without a tax code. The credit exposure counts a received
+// advance at the gross amount received with it (ADR-0063 As built A011),
+// from the computation a clearing takes the tax back by (taxLeft). The
+// entries are the caller's to name: their tax items never change, so the
+// answer depends on nothing else. Company access is the caller's to
+// check, as it holds the down payment that names the entries; the
+// tenant's is the transaction's (row-level security).
+func (TaxItems) DownPaymentTaxLeft(ctx context.Context, received ItemRef, cleared []ItemRef) (money.Minor, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return 0, err
+	}
+	left, err := taxLeft(ctx, tx, received, cleared)
+	return left.lc, err
+}
+
 // taxLeft reads the down payment's tax item from the entry that received
 // it (one: its code has a single component, ReceiveDownPayment; codes of
-// several would need one row each here), less what the earlier clearings took back of its base and tax: a
+// several would need one row each here), less what the clearings in force,
+// cleared, took back of its base and tax: a
 // zero-rated or exempt down payment, or one whose tax rounded to nothing,
 // has an item with a base and no tax line, and its base is taken back too.
-func taxLeft(ctx context.Context, tx pgx.Tx, in CustomerDownPaymentClearing) (downPaymentTaxLeft, error) {
-	years, entries := []int16{in.Received.FiscalYear}, []uuid.UUID{in.Received.EntryID}
-	for _, c := range in.Cleared {
+func taxLeft(ctx context.Context, tx pgx.Tx, received ItemRef, cleared []ItemRef) (downPaymentTaxLeft, error) {
+	years, entries := []int16{received.FiscalYear}, []uuid.UUID{received.EntryID}
+	for _, c := range cleared {
 		years, entries = append(years, c.FiscalYear), append(entries, c.EntryID)
 	}
 	var left downPaymentTaxLeft
@@ -207,13 +228,13 @@ func taxLeft(ctx context.Context, tx pgx.Tx, in CustomerDownPaymentClearing) (do
 			 AND l.special_gl IS NULL),
 			(SELECT min(r.item_no) FROM ledger.tax_item r WHERE r.fiscal_year = $4 AND r.journal_entry_id = $3)
 		FROM ledger.tax_item i WHERE (i.fiscal_year, i.journal_entry_id) IN (SELECT * FROM unnest($1::smallint[], $2::uuid[]))
-		GROUP BY i.account_id, i.code, i.jurisdiction`, years, entries, in.Received.EntryID, in.Received.FiscalYear).Scan(
+		GROUP BY i.account_id, i.code, i.jurisdiction`, years, entries, received.EntryID, received.FiscalYear).Scan(
 		&left.account, &left.code, &left.region, &left.baseTC, &left.baseLC, &left.tc, &left.lc, &left.gc, &left.itemNo)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return downPaymentTaxLeft{}, nil // received without a tax code
 	case err != nil:
-		return downPaymentTaxLeft{}, fmt.Errorf("ledger: the tax left of down payment entry %s: %w", in.Received.EntryID, err)
+		return downPaymentTaxLeft{}, fmt.Errorf("ledger: the tax left of down payment entry %s: %w", received.EntryID, err)
 	}
 	left.exists = true
 	return left, nil

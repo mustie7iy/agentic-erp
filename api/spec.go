@@ -16,6 +16,9 @@ import (
 //go:embed openapi.yaml
 var openapiYAML []byte
 
+//go:embed gen/openapi.json
+var openapiJSON []byte
+
 //go:embed control.yaml
 var controlYAML []byte
 
@@ -292,6 +295,15 @@ func must(ops map[string]Operation, err error) map[string]Operation {
 // Spec is the embedded contract, for clients that build on it (the agent
 // tools are generated from its operations).
 func Spec() []byte { return openapiYAML }
+
+// SpecJSON is the embedded contract as JSON (gen/openapi.json, which make
+// generate writes from openapi.yaml with cmd/specjson; TestSpecJSON keeps
+// the two one document). It decodes about five times faster than the
+// YAML (31 against 147 ms on a laptop; an `erp call` process 40 against
+// 160 ms): `erp call`, a process of its own for every call, decodes the
+// contract each time, and the walkthrough's six thousand calls spent two
+// thirds of its time doing so (walkrace).
+func SpecJSON() []byte { return openapiJSON }
 
 // ControlSpec is the embedded control-plane contract (control.yaml): the
 // operators' API for tenants, served on the admin listener by hand-written

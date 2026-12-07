@@ -47,6 +47,9 @@ func TestSealOpenAndFingerprint(t *testing.T) {
 	if got := Last4("de89 3704 0044 0532 0130 00"); got != "3000" {
 		t.Errorf("Last4 of an IBAN: got %q, want %q", got, "3000")
 	}
+	if got := Last4("رخصة 123"); got != "ة123" {
+		t.Errorf("Last4 of a value in Arabic script: got %q, want %q (four characters, not four bytes)", got, "ة123")
+	}
 	if got := Last4("ab1"); got != "AB1" {
 		t.Errorf("Last4 of a short value: got %q, want %q", got, "AB1")
 	}

@@ -98,7 +98,8 @@ full run on `main`, 1 by default): the scaled budgets catch a regression, the
 consistency checks still gate, and the budgets at scale 1 are for a
 cell-sized environment, which the largest tenant's peak needs anyway. Both
 workflows raise the service container's `max_connections` to 300 before
-the suites run, as the local database has.
+the suites run, as the local database has; the pull request's short job to
+400, as it runs five test binaries at a time, not four (ci.yml).
 
 ## Model and SAP stand-ins
 

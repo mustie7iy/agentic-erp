@@ -39,6 +39,8 @@
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
 #   WALKTHROUGH_UNTIL     stop after this step (its function name, e.g. step_migrate);
 #                         the summary says how many of the story's steps ran
+#   WALKTHROUGH_TIMES     a file to append each step's time to: its name, milliseconds,
+#                         erp calls and their milliseconds (TestWalkthrough sets it)
 #
 # Needs jq, which reads the ids out of the answers, curl and PostgreSQL
 # (make db-up). Every run provisions a tenant of its own; tenants are
@@ -114,6 +116,10 @@ WMS_PID=''
 VAULT_PID=''
 
 cleanup() {
+  # A run stopped before its end (a check, a signal: TestWalkthrough's
+  # SIGTERM before go test's -timeout) names the last step that began,
+  # whose heading may be far above the output's last lines (walkrace).
+  if [ "$ON_EXIT_DONE" != 1 ] && [ -n "$CURRENT" ]; then echo "walkthrough: stopped in $CURRENT" >&2; fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$MODEL_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
@@ -180,6 +186,20 @@ month_end() {
 
 STEPS=() RESULTS=()
 CURRENT=''
+# CALLS and CALL_US count the current step's erp calls and their
+# microseconds (api), which timed records. Times are bash 5's
+# EPOCHREALTIME in microseconds, its radix character (a comma in some
+# locales) dropped.
+CALLS=0 CALL_US=0
+
+# timed STEP T0 appends to WALKTHROUGH_TIMES, when set, a line of the
+# step's milliseconds since T0, the erp calls it made and their
+# milliseconds: where the walkthrough's time goes (TestWalkthrough logs
+# the slowest steps; walkrace).
+timed() {
+  [ -n "${WALKTHROUGH_TIMES:-}" ] || return 0
+  printf '%s %d %d %d\n' "$1" "$(((${EPOCHREALTIME//[!0-9]/} - $2) / 1000))" "$CALLS" "$((CALL_US / 1000))" >>"$WALKTHROUGH_TIMES"
+}
 
 heading() {
   CURRENT="$1"
@@ -336,7 +356,9 @@ api() {
   local want=$1 filter=$2 out status
   shift 2
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
+  local c0=${EPOCHREALTIME//[!0-9]/}
   out=$("$ERP" call "$@" 2>"$WORK/stderr" || true) # 4xx answers exit 1: the status is checked below
+  CALLS=$((CALLS + 1)) CALL_US=$((CALL_US + ${EPOCHREALTIME//[!0-9]/} - c0))
   # The first line is the status and the ETag, the rest the answer.
   status=${out%%$'\n'*}
   case "$out" in *$'\n'*) printf '%s\n' "${out#*$'\n'}" >"$WORK/last.json" ;; *) : >"$WORK/last.json" ;; esac
@@ -706,7 +728,7 @@ latest_pack() {
 # releasing payments and deciding approvals, which the approver roles hold,
 # and the few duties later steps give to roles of their own (signing a
 # control off is a control owner's, step 76).
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
+STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete records.legal_hold.manage identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -5433,10 +5455,12 @@ step_uae() {
   say "accounts and their account determination keys, 6800 for the cash discounts customers take (cash_discount_granted,"
   say "SAP SKT, step 156) and 4830 for supplier rebates (supplier_rebate, step 144), under the same sign-off (batch 92, by"
   say "default). 2026.11 adds customer down payments (step 156): the account 2400, the AD number range and the rule that an"
-  say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist and the pilot"
-  say "company stays on 2026.10."
+  say "advance bears its VAT when received; that rule is tax content, so 2026.11 waits for the tax specialist. 2026.12 adds"
+  say "the period UAE law keeps journal entries for (step 90), which waits for a legal specialist; the pilot company stays"
+  say "on 2026.10. 2026.13 adds DRS, the supplier's code of a supply under the domestic reverse charge, unsigned until"
+  say "the tax adviser signs (A004, packs/ae/TAX-PENDING-A004.md)."
   api 200 '.items[] | select(.country == "AE") | "pack \(.country) \(.version): \(.contents.accounts) accounts, \(.contents.tax_codes) tax codes, \(.contents.holidays) holidays, \(.contents.number_ranges) number ranges; signed off: \(.signed_off)"' listCountryPacks
-  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false"
+  expect "the UAE packs" "$(field '[.items[] | select(.country == "AE") | "\(.version) \(.contents.tax_codes) \(.signed_off)"] | join(", ")')" "2026.1 9 false, 2026.2 9 false, 2026.3 9 false, 2026.4 9 true, 2026.5 9 true, 2026.6 9 true, 2026.7 9 true, 2026.8 9 true, 2026.9 9 true, 2026.10 9 true, 2026.11 9 false, 2026.12 9 false, 2026.13 10 false"
   expect "UAE 2026.10's sign-off" "$(field '.items[] | select(.country == "AE" and .version == "2026.10") | "\(.sign_off.tax_specialist) \(.sign_off.date)"')" \
     "Musto Ibrahim 2026-11-09"
   say "Ada creates the UAE company's legal entity, Maple Gulf Trading ($AE, in AED), and activates it."
@@ -10205,7 +10229,7 @@ step_risks() {
 # 2026-11-13): replayed, approved by the process owner and the
 # controller, then activated.
 retention_rule() {
-  local years=$1 title=$2 kind=${3:-journal_entry} base cr request
+  local years=$1 title=$2 kind=${3:-journal_entry} base
   as ada
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
@@ -10214,7 +10238,16 @@ retention_rule() {
     proposed: (.items[0].document | .companies |= map(if .code == $cc then .retention = ([(.retention // [])[] | select(.kind != $kind)] + [{kind: $kind, years: $years}]) else . end))}' \
     "$WORK/last.json" >"$WORK/retention.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @retention.json
-  cr=$(field .id)
+  retention_govern "$(field .id)" "$title" "$kind"
+}
+
+# retention_govern CR TITLE KIND has Ada submit the change request CR of
+# a retention rule (tier 3), evidence it, have the process owner and the
+# controller approve it, and activate it.
+retention_govern() {
+  local cr=$1 title=$2 kind=$3 request
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 3
   QUIET=1 api 201 '' createRegressionSuite -body "{\"name\": \"Before $title\", \"window_days\": 366}"
@@ -10289,9 +10322,155 @@ retention_archive() {
   refused 422 records.year_not_past_retention createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $YEAR}"
 }
 
+# retention_pack is V493 (ADR-0079 §2): Canada 2026.14 suggests the
+# period Canadian law requires for journal entries, six years, with the
+# sections it rests on, unsigned until a legal specialist confirms it.
+# Ada applies it to Maple, which has no rule of its own, through its
+# change request (tier 3); the status shows the period and its source.
+# The rules Ada sets next replace it (retention_rule).
+retention_pack() {
+  local cr
+  say "Canada 2026.14 suggests the period Canadian law requires for journal entries, with the law it rests on; no"
+  say "legal specialist has confirmed it yet (packs/ca/LEGAL-PENDING-V493.md), so it is not signed off:"
+  api 200 '.items[] | select((.retention | length) > 0) | "pack \(.country) \(.version), signed off \(.signed_off):", (.retention[] | "  \(.kind): \(.years) years, \(.source)")' \
+    listCountryPacks -p country=CA
+  expect "Canada 2026.14's period" "$(field '.items[] | select(.version == "2026.14") | "\(.retention[0].kind) \(.retention[0].years) \(.contents.retention_rules) \(.signed_off)"')" \
+    "journal_entry 6 1 false"
+  as ada
+  say "Ada applies 2026.14 to $CC, which has no rule of its own, so the merge takes the pack's period. Outside production an"
+  say "unsigned pack is applied with a note; a retention rule is tier 3, so the change is governed as every rule is:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"CA\", \"version\": \"2026.14\", \"company\": \"$CC\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.14 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  retention_govern "$cr" "Canada pack 2026.14: retention of journal entries" journal_entry
+  as rhea
+  api 200 '"retention of \(.document_kind): \(.retention_years) years, under \(.source)"' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the pack's period, with its source" "$(field '"\(.retention_years) \(.source | startswith("Income Tax Act"))"')" "6 true"
+}
+
+# retention_hold is V494 (ADR-0079 §13): Ada gives Rhea the records
+# administrator's role, which places and releases legal holds. Rhea holds
+# the prior year for a tax audit: its archiving run is refused and the
+# retention status shows the hold; she releases it with a reason, and the
+# year is archived (retention_archive).
+retention_hold() {
+  local role rhea hold tag
+  as ada
+  say "Ada gives Rhea the records administrator's role: placing and releasing legal holds (ADR-0079 §13)."
+  QUIET=1 api 201 '' createRole -body '{"code": "records_administrator", "name": "Records administrator"}'
+  role=$(field .id)
+  grant "$role" records.legal_hold.manage
+  rhea=$(awk -F'\t' '$2 == "Rhea Records Administrator" { print $1 }' "$WORK/names")
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rhea\", \"role_id\": \"$role\"}"
+  as rhea
+  say "The tax authority audits $PREV. Rhea places a legal hold on the year: while it stands, nothing of it is archived:"
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $PREV, \"reason\": \"Tax audit of $PREV opened by the authority\"}"
+  hold=$(field .id) tag=$ETAG
+  expect "the hold, by whom" "$(field '"\(.status) \(.created_by_name)"')" "active Rhea Records Administrator"
+  refused 409 records.legal_hold createArchivingRun -body "{\"legal_entity_id\": \"$LE\", \"document_kind\": \"journal_entry\", \"fiscal_year\": $PREV}"
+  api 200 '(.years[] | select(.fiscal_year == '"$PREV"') | "  \(.fiscal_year): past retention \(.past_retention), legal hold \(.legal_hold)")' \
+    getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
+  expect "the prior year held" "$(field "[.years[] | select(.fiscal_year == $PREV) | .legal_hold] | first")" true
+  QUIET=1 api 200 '' listLegalHolds -p status=active -p "fiscal_year=$PREV"
+  expect "the active holds of the year" "$(field '[.items[].id] | join(" ")')" "$hold"
+  say "The audit closes. Releasing the hold is its own action, with a reason, at the version read:"
+  api 200 '"legal hold: \(.status) by \(.released_by_name), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" \
+    -body '{"reason": "Tax audit closed without findings"}'
+  expect "the hold released" "$(field '"\(.status) \(.version)"')" "released 2"
+  refused 409 records.legal_hold_released releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Again"}'
+}
+
+# operator runs erp tenants as Olga, the platform's operator, keeping the
+# answer in last.json; a refusal fails the walkthrough unless WANT names
+# it ("409 tenancy.legal_hold"), when its message is kept in last.err.
+operator() {
+  local want=$1 status=0
+  shift
+  show erp tenants "${@//"$WORK"\//}"
+  ERP_OPERATOR_TOKEN=$(cat "$WORK/tokens/olga") "$ERP" tenants "$@" >"$WORK/last.out" 2>"$WORK/last.err" || status=$? # a refusal: checked below
+  if [ "$status" = 0 ]; then
+    [ -z "$want" ] || fail "erp tenants $1 answered, not $want"
+    mv "$WORK/last.out" "$WORK/last.json"
+    return 0
+  fi
+  if [ -z "$want" ] || ! grep -q "$want" "$WORK/last.err"; then
+    fail "erp tenants $1 failed: $(cat "$WORK/last.err")"
+  fi
+}
+
+# leaving_tenant NAME SUBJECT PERSON: Olga sets up a tenant from Maple's
+# configuration whose administrator is PERSON (SUBJECT), signed in; the
+# tenant's id is left in LEAVING, its company's in LEAVING_LE.
+leaving_tenant() {
+  operator '' create -name "$1" -region ca-central -currency CAD -admin-subject "$2" -admin-name "$3" -config "$WORK/config.yaml"
+  excerpt '"  tenant \(.name): \(.status), company '"$CC"' is legal entity \(.provisioned.legal_entities["'"$CC"'"])"'
+  LEAVING=$(field .id) LEAVING_LE=$(field ".provisioned.legal_entities[\"$CC\"]")
+  "$ERP" token -tenant "$LEAVING" -subject "$2" >"$WORK/tokens/$2" 2>"$WORK/stderr" || fail "no token for $2 ($(cat "$WORK/stderr"))"
+  printf '%s' "$3" >"$WORK/tokens/$2.name"
+}
+
+# exported waits until the offboarding worker (a round a minute) has
+# exported every tenant named.
+exported() {
+  local id i
+  for id in "$@"; do
+    for i in $(seq 1 360); do
+      ERP_OPERATOR_TOKEN=$(cat "$WORK/tokens/olga") "$ERP" tenants get -id "$id" >"$WORK/last.json" 2>"$WORK/stderr" || fail "erp tenants get: $(cat "$WORK/stderr")"
+      [ "$(field '.offboarding.exported_at // ""')" = "" ] || continue 2
+      sleep 0.5
+    done
+    fail "tenant $id is not exported after three minutes"
+  done
+}
+
+# retention_offboarding is A007 and A010 (ADR-0079 §13, ADR-0021 As
+# built A007, A010): a company leaves the platform. Olga, the operator,
+# sets it up as a tenant of its own; Owen, its administrator, places a
+# legal hold on its year. Olga's offboarding is refused while the hold
+# stands, naming one hold and nothing of it, since once offboarded Owen
+# could no longer release it; the tenant stays active. Owen releases the
+# hold; Olga offboards the tenant, the server's worker exports it, and her
+# early erasure goes through. Its people can no longer sign in.
+retention_offboarding() {
+  local leaving le hold
+  "$ERP" token -subject olga >"$WORK/tokens/olga" 2>"$WORK/stderr" || fail "no operator token ($(cat "$WORK/stderr"))"
+  printf 'Olga Operator' >"$WORK/tokens/olga.name"
+  say "A company leaves the platform. Olga, the operator, set it up as a tenant of its own (here from Maple's"
+  say "configuration); a tenant is not offboarded while a legal hold of it stands (ADR-0079 §13):"
+  leaving_tenant "Leaving Co" owen "Owen Outgoing"
+  leaving=$LEAVING le=$LEAVING_LE
+  as owen
+  api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
+    -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le\", \"fiscal_year\": $YEAR, \"reason\": \"Litigation with a former employee\"}"
+  hold=$(field .id)
+  say "Olga's offboarding is refused while the hold stands, naming how many holds stand and nothing of them:"
+  say "once offboarded, Owen could no longer sign in to release it. The tenant stays active:"
+  operator "409 tenancy.legal_hold" offboard -id "$leaving"
+  printf '     refused: %s\n' "$(sed 's/^error: //' "$WORK/last.err")"
+  grep -q "1 active legal hold; it is not offboarded" "$WORK/last.err" || fail "the refusal does not name one active hold: $(cat "$WORK/last.err")"
+  if grep -q "Litigation" "$WORK/last.err"; then fail "the refusal names the hold's reason: $(cat "$WORK/last.err")"; fi
+  operator '' get -id "$leaving"
+  excerpt '"  \(.name): \(.status), version \(.version)"'
+  expect "the tenant kept active" "$(field .status)" active
+  say "Owen releases the hold; Olga offboards the tenant, and the server's worker exports it to locked object storage:"
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$ETAG" -body '{"reason": "Litigation settled"}'
+  operator '' offboard -id "$leaving"
+  excerpt '"  \(.name): \(.status)"'
+  exported "$leaving"
+  say "She erases it before its grace period ends: no hold stands, so it goes:"
+  operator '' erase -id "$leaving"
+  excerpt '"  erased at \(.erasure.erased_at): \(.erasure.rows | [.[]] | add) rows, \(.erasure.objects) objects deleted, \(.erasure.kept) kept"'
+  expect "the tenant erased" "$(field '.offboarding.erased_at != null')" true
+  as owen
+  refused 403 tenancy.tenant_inactive listLegalHolds
+}
+
 # step_retention is T99a (ADR-0079 §2-§4): Maple keeps no retention
-# rule, since none is shipped or defaulted for any jurisdiction, so
-# nothing of it is past retention. Ada sets a rule of ten years for
+# rule, so nothing of it is past retention. V493: Canada 2026.14's period
+# of six years, with its legal source, is applied to Maple
+# (retention_pack). Ada sets a rule of ten years for
 # journal entries through a governed change; Rhea, the records
 # administrator, reads that the migrated prior year is kept until ten
 # years after its last day. A rule of zero years, activated the same
@@ -10301,29 +10480,33 @@ retention_archive() {
 # its journal entries to an archive file in object storage with a
 # manifest, and the file she downloads has one line per entry of the
 # year, as the ledger lists them, and the run's SHA-256. Nothing is
-# deleted.
+# deleted. V494 (ADR-0079 §13): before it is archived, a legal hold on
+# the year stops its archiving until Rhea releases it (retention_hold).
+# A007, A010: a tenant is not offboarded, nor erased, while a legal hold
+# of it stands (retention_offboarding).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: a retention rule for journal entries set through a governed change; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; the prior year archived to object storage with its manifest"
+  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant's offboarding refused while a legal hold of it stands, then offboarded and erased once it is released"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
   person rhea "Rhea Records Administrator" finance_staff
   as rhea
-  say "No retention period of any jurisdiction is shipped (ADR-0079 §2): without a rule, nothing is past retention."
+  say "Maple has no retention rule yet (ADR-0079 §2): without a rule, nothing is past retention."
   api 200 '"retention of \(.document_kind) in \(.company_code) \(.company_name): rule \(.has_rule), \(.past_retention_count) of \(.year_count) year(s) past retention"' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the status without a rule" "$(field '"\(.has_rule) \(.past_retention_count) \(has("retention_years"))"')" "false 0 false"
   prev_end=$(field "[.years[] | select(.fiscal_year == $PREV) | .end_date] | first // \"\"")
   [ -n "$prev_end" ] || fail "$PREV is not set up for $CC (step_year_end)"
-  say "Rhea asks Ada for Maple's rule: journal entries are kept ten years after their fiscal year ends. Retention"
-  say "rules are the tenant's configuration and change only through a change request and its approval:"
+  retention_pack
+  say "Rhea asks Ada for a longer rule of Maple's own: journal entries are kept ten years after their fiscal year"
+  say "ends. Retention rules are the tenant's configuration and change only through a change request and its approval:"
   retention_rule 10 "Retention of journal entries: ten years"
   as rhea
   api 200 '"retention of \(.document_kind), \(.retention_years) years, as of \(.as_of) (configuration version \(.configuration_version)):", (.years[] | "  \(.fiscal_year): \(.start_date) to \(.end_date), kept until \(.retention_ends), past retention \(.past_retention)")' \
     getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=journal_entry
   expect "the migrated prior year under ten years" "$(field "[.years[] | select(.fiscal_year == $PREV) | \"\(.end_date) \(.retention_ends) \(.past_retention)\"] | first")" \
     "$prev_end $((PREV + 10))${prev_end:4} false"
-  expect "nothing past retention" "$(field '"\(.retention_years) \(.past_retention_count)"')" "10 0"
+  expect "nothing past retention, the rule Maple's own" "$(field '"\(.retention_years) \(.past_retention_count) \(has("source"))"')" "10 0 false"
   say "A rule of zero years keeps a document only until its fiscal year ends. Activated the same way, it puts the"
   say "ended prior year past retention; the current year is within it until its last day:"
   retention_rule 0 "Retention of journal entries: until the fiscal year ends"
@@ -10334,11 +10517,13 @@ step_retention() {
     "$(field "[.years[] | select(.fiscal_year == $PREV or .fiscal_year == $YEAR) | \"\(.fiscal_year) \(.retention_ends == .end_date) \(.past_retention)\"] | join(\", \")")" \
     "$PREV true true, $YEAR true false"
   expect "the totals" "$(field '"\(.past_retention_count) \(.year_count == (.years | length))"')" "$(field '[.years[] | select(.past_retention)] | length') true"
+  retention_hold
   retention_archive
   say "Personal data has no rule, so none of it is past retention, and a kind of the first version's list only is read:"
   QUIET=1 api 200 '' getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=personal_data
   expect "personal data without a rule" "$(field '"\(.has_rule) \(.past_retention_count)"')" "false 0"
   refused 422 request.validation_failed getRetentionStatus -p "legal_entity_id=$LE" -p document_kind=invoice
+  retention_offboarding
   passed
 }
 
@@ -10350,9 +10535,9 @@ step_retention() {
 # read counts rows and returns no name, address or account. Closed to
 # agents. T100b and T100c (ADR-0079 §11-§12): a consultant's personal
 # data is blocked and read masked (privacy_block), then blanked by a
-# deletion run (privacy_delete).
+# deletion run (privacy_delete), once a legal hold on her is released.
 step_privacy() {
-  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, then blanked by a deletion run"
+  heading "Step 91 — The personal data inventory: the columns holding personal data with their purpose, and where the supplier Tyrell's data is held, counted without being shown; a consultant's personal data blocked, read masked, held from deletion by a legal hold, then blanked by a deletion run once it is released"
   local want got
   as ada
   say "Ada adds Petra, the privacy officer, to the team:"
@@ -10398,7 +10583,10 @@ wait_deletion() {
 # privacy_delete is T100c (ADR-0079 §12): without a retention rule for
 # personal data nothing is eligible; Ada sets Maple's rule of zero years
 # through a governed change, and Petra's preview lists Ivy, blocked since
-# privacy_block. Her deletion run is blanked by the server's deleter: Ivy's
+# privacy_block. V494 (ADR-0079 §13): Petra places a legal hold on Ivy
+# for a fee dispute; the preview marks her held, and a run skips her as
+# held. Once the hold is released, a second run is blanked by the server's
+# deleter: Ivy's
 # name, address and bank account read [deleted], the account is ended, her
 # reversed invoice still reads and the ledger names her by number; the
 # block can no longer be lifted.
@@ -10407,7 +10595,7 @@ privacy_delete() {
   as ada
   QUIET=1 api 200 '' listRoles -p page_size=100
   role=$(field '.items[] | select(.code == "privacy_officer") | .id')
-  grant "$role" records.privacy.delete
+  grant "$role" records.privacy.delete records.legal_hold.manage
   as petra
   say "Petra previews a deletion run. Maple keeps no retention rule for personal data, so nothing is eligible:"
   api 200 '"\(.count) subject(s) eligible"' getPersonalDataDeletionPreview
@@ -10419,7 +10607,8 @@ privacy_delete() {
   api 200 '"\(.count) subject(s) eligible under configuration version \(.configuration_version)", (.items[] | "  \(.partner_number), blocked \(.personal_data_blocked_at), rule of \(.retention_years) years, ended \(.retention_ends)")' \
     getPersonalDataDeletionPreview
   expect "Ivy eligible, by number" "$(field "[.items[] | select(.partner_id == \"$IVY\") | has(\"name\")] | join(\" \")")" false
-  say "She starts the run; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
+  privacy_hold
+  say "She starts the run again; the server's deleter blanks each subject in a transaction of its own (ADR-0079 §12):"
   api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
   run=$(field .id)
   wait_deletion "$run"
@@ -10441,6 +10630,31 @@ privacy_delete() {
   say "Deletion cannot be undone: the block of her personal data can no longer be lifted."
   QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
   refused 409 partner.personal_data_deleted unblockPersonalData -p "id=$IVY" -if-match "$ETAG" -body '{"reason": "Lift the block"}'
+}
+
+# privacy_hold is V494 (ADR-0079 §13): Ivy disputes her consultancy fee,
+# so Petra places a legal hold on her: the preview marks her held, and a
+# deletion run takes her and skips her as held, never silently. Petra
+# releases the hold when the dispute is settled.
+privacy_hold() {
+  local hold tag run
+  say "Ivy disputes her fee. Petra places a legal hold on her: while it stands, her personal data is not deleted:"
+  api 201 '"legal hold on \(.scope) \(.partner_number): \(.status), \(.reason)"' createLegalHold \
+    -body "{\"scope\": \"business_partner\", \"partner_id\": \"$IVY\", \"reason\": \"Fee dispute raised by the consultant\"}"
+  hold=$(field .id) tag=$ETAG
+  api 200 '"\(.count) subject(s) eligible, \(.held_count) under legal hold", (.items[] | "  \(.partner_number): legal hold \(.legal_hold)")' getPersonalDataDeletionPreview
+  expect "Ivy held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | .legal_hold] | first") $(field '.held_count >= 1')" "true true"
+  say "A run takes her and skips her as held, reporting why:"
+  api 201 '"deletion run: \(.status), \(.subject_count) subject(s)"' createPersonalDataDeletionRun -body '{"reason": "Retention of personal data ended"}'
+  run=$(field .id)
+  wait_deletion "$run"
+  api 200 '.items[] | "  \(.partner_number) \(.status)\(if .skip_reason then " (\(.skip_reason))" else "" end)"' listPersonalDataDeletionSubjects -p "id=$run"
+  expect "Ivy skipped as held" "$(field "[.items[] | select(.partner_id == \"$IVY\") | \"\(.status) \(.skip_reason)\"] | first")" "skipped legal_hold"
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$IVY"
+  expect "her name kept" "$(field .name)" "Ivy Moreau"
+  say "The dispute is settled. Petra releases the hold, with a reason:"
+  api 200 '"legal hold: \(.status), \(.release_reason)"' releaseLegalHold -p "id=$hold" -if-match "$tag" -body '{"reason": "Fee dispute settled"}'
+  expect "the hold released" "$(field .status)" released
 }
 
 # privacy_block is T100b (ADR-0079 §11): Ada gives Petra the privacy
@@ -18692,15 +18906,19 @@ evatra_volume_discount() {
 # reconciliation account and its postal address in Dubai; Ruth creates a
 # UAE customer with its TRN and its legal address in Dubai, approved by
 # Carla; she posts a customer invoice of a standard-rated item in Dubai and
-# a zero-rated one and renders it: a valid tax invoice 380, every mandatory
-# field checked, its XML kept and downloaded, the seller's and buyer's TRNs,
-# endpoints and emirates in it; rendering it again answers it unchanged.
+# a zero-rated one and renders it: invalid while the company's legal
+# registration is not configured (IBT-030, A001); Ada configures it, a
+# tier-2 change Priya approves, and rendered again it is a valid tax
+# invoice 380, every rule of PINT AE 1.0.4 checked, its XML kept and
+# downloaded, the seller's and buyer's TRNs, endpoints and emirates and the
+# seller's legal registration in it; rendering it again answers it
+# unchanged.
 # She posts a credit memo crediting part of it: without its reason
 # (BTAE-03) it is refused; with one it is a valid tax credit note 381
 # naming the invoice. Both are listed for the company. Nothing is sent
 # (E3).
 step_einvoice_render() {
-  heading "Step 145 — PINT AE e-invoices rendered: a UAE customer invoice as a valid tax invoice 380 with the parties' TRNs, endpoints and emirates and its VAT by category; a credit memo as a tax credit note 381 with its reason; the XML kept, read back and listed"
+  heading "Step 145 — PINT AE e-invoices rendered: a UAE customer invoice invalid without the company's legal registration, then a valid tax invoice 380 with the parties' TRNs, endpoints and emirates, the seller's legal registration and its VAT by category; a credit memo as a tax credit note 381 with its reason; the XML kept, read back and listed"
   local ae base cr customer recon sales body invoice number rendered memo note sum
   as ada
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -18737,15 +18955,42 @@ step_einvoice_render() {
   number=$(field .document_number)
   api 200 '"customer invoice \(.document_number): \(.status) on \(.posting_date)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   say "She renders it as its e-invoice: PINT AE (urn:peppol:pint:billing-1@ae-1), UBL 2.1, a tax invoice 380. Every"
-  say "mandatory field is checked before anything is kept (ADR-0061 §5's rules); it is valid, and its XML is kept"
-  say "write-once under its SHA-256:"
+  say "rule of PINT AE Billing 1.0.4 is checked before anything is kept (ADR-0061 As built A001). The company's legal"
+  say "registration is not configured, and a UAE seller names it (IBT-030, IBR-150-AE), so the e-invoice is invalid,"
+  say "naming it, with no XML to send:"
   local shown='"e-invoice \(.type_code) \(.kind) of \(.customer_invoice_number), \(.company_code) to \(.customer_number) \(.customer_name): \(.status), \(.problems | length) problems, gross \(.gross_amount.amount) \(.gross_amount.currency), \(.specification)"'
-  api 201 "$shown" createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
-  expect "the e-invoice" "$(field '"\(.status) \(.kind) \(.type_code) \(.customer_invoice_number) \(.problems | length) \(.gross_amount.amount)"')" "valid invoice 380 $number 0 12500.00"
+  api 201 "$shown"', (.problems[] | "  \(.rule) (\(.term)): \(.message)")' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the e-invoice without the legal registration" "$(field '"\(.status) \(.sha256) \([.problems[] | "\(.rule) \(.term)"] | join(" "))"')" \
+    "invalid null einvoicing.pint_ae.seller_legal_registration IBT-030"
   rendered=$(field .id)
+  refused 409 einvoicing.document_invalid getOutgoingEInvoiceContent -p "id=$rendered"
+  as ada
+  say "Ada configures the company's legal registration, its trade licence (illustrative) and the authority that issued"
+  say "it (BTAE-15 TL, BTAE-12). It posts nothing, so the change is tier 2, approved by the process owner:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Legal registration of $AE\", rationale: \"PINT AE: the seller's legal registration (IBT-030, A001)\", base_version: $base,
+    proposed: (.items[0].document | (.companies[] | select(.code == \"$AE\")).legal_registration = {\"type\": \"TL\", \"identifier\": \"DED-1234567\",
+      \"authority\": \"Dubai Department of Economy and Tourism\"})}" "$WORK/last.json" >"$WORK/einvoice-legal.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @einvoice-legal.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the legal registration's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Trade licence checked against the certificate"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the legal registration's change" "$(field .status)" active
+  as ruth
+  say "Ruth renders it again: the same e-invoice, now valid, its XML kept write-once under its SHA-256:"
+  api 200 "$shown"', "  version \(.version)"' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the e-invoice" "$(field '"\(.id) \(.version) \(.status) \(.kind) \(.type_code) \(.customer_invoice_number) \(.problems | length) \(.gross_amount.amount)"')" \
+    "$rendered 2 valid invoice 380 $number 0 12500.00"
   sum=$(field .sha256)
   say "Ruth downloads the XML, its SHA-256 the one recorded: the seller's TRN and endpoint (0235 and the TRN's first ten"
-  say "digits), the buyer's, both emirates as PINT AE codes (DXB), and the VAT by category, S at 5% and Z at 0%:"
+  say "digits), its legal registration with its type and authority, the buyer's TRN and endpoint, both emirates as PINT AE"
+  say "codes (DXB), the VAT by category, S at 5% and Z at 0%, the document's unique identifier (BTAE-07), the house bank's"
+  say "IBAN to pay into (IBT-084) and each line's price per base quantity (IBT-149):"
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-$number.xml"
   expect "the XML's SHA-256" "$(shasum -a 256 "$WORK/einvoice-$number.xml" | cut -d' ' -f1)" "$sum"
   local xml
@@ -18753,12 +18998,15 @@ step_einvoice_render() {
   for want in '<cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>' '<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>' \
     '<cbc:EndpointID schemeID="0235">1001234567</cbc:EndpointID>' '<cbc:EndpointID schemeID="0235">1009876543</cbc:EndpointID>' \
     '<cbc:CompanyID>100123456789003</cbc:CompanyID>' '<cbc:CompanyID>100987654300003</cbc:CompanyID>' '<cbc:CountrySubentity>DXB</cbc:CountrySubentity>' \
+    '<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-1234567</cbc:CompanyID>' \
+    "<cbc:UUID>$invoice</cbc:UUID>" '<cac:PayeeFinancialAccount><cbc:ID>GB33BUKB20201555555555</cbc:ID></cac:PayeeFinancialAccount>' \
+    '<cbc:BaseQuantity unitCode="C62">1</cbc:BaseQuantity>' \
     '<cbc:TaxAmount currencyID="AED">500.00</cbc:TaxAmount>' '<cbc:ID>S</cbc:ID><cbc:Percent>5</cbc:Percent>' '<cbc:ID>Z</cbc:ID><cbc:Percent>0</cbc:Percent>'; do
     case "$xml" in *"$want"*) say "  $want" ;; *) fail "the e-invoice's XML lacks $want" ;; esac
   done
   say "Rendering it again answers it unchanged: a valid e-invoice is the legal document and final."
   api 200 '"e-invoice \(.customer_invoice_number): \(.status), version \(.version)"' createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
-  expect "rendered again" "$(field '"\(.id) \(.version) \(.sha256)"')" "$rendered 1 $sum"
+  expect "rendered again" "$(field '"\(.id) \(.version) \(.sha256)"')" "$rendered 2 $sum"
   say "The chairs' price is reduced by AED 1,000.00 after delivery: Ruth posts a credit memo naming the invoice. Its"
   say "tax credit note needs its reason (BTAE-03), so without one it is refused:"
   body="{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs, price reduced\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
@@ -18766,10 +19014,15 @@ step_einvoice_render() {
   memo=$(field .id)
   api 200 '"\(.kind) \(.document_number): \(.status)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   refused 422 einvoicing.credit_note_reason createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$memo\"}"
-  say "With the reason, its code illustrative (PINT AE's code list for it is a question for the tax specialist), it is a"
-  say "valid tax credit note 381 naming the invoice it corrects (IBT-025):"
-  api 201 "$shown"', "  reason \(.credit_note_reason.code): \(.credit_note_reason.text), crediting \(.reference_invoice_number)"' createOutgoingEInvoice \
+  say "A reason code outside PINT AE's list (IBR-001-AE: DL8.61.1.A-E, the Decree-Law's Art. 61(1) cases, or VD) keeps it"
+  say "invalid, naming the rule:"
+  api 201 "$shown"', (.problems[] | "  \(.rule) (\(.term)): \(.message)")' createOutgoingEInvoice \
     -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"CR-01\", \"text\": \"Price reduced after delivery\"}}"
+  expect "the credit note with an unknown reason code" "$(field '"\(.status) \([.problems[] | "\(.rule) \(.term)"] | join(" "))"')" \
+    "invalid einvoicing.pint_ae.credit_reason BTAE-03"
+  say "With DL8.61.1.C, the consideration altered, it is a valid tax credit note 381 naming the invoice it corrects (IBT-025):"
+  api 200 "$shown"', "  reason \(.credit_note_reason.code): \(.credit_note_reason.text), crediting \(.reference_invoice_number)"' createOutgoingEInvoice \
+    -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"DL8.61.1.C\", \"text\": \"Price reduced after delivery\"}}"
   expect "the credit note" "$(field '"\(.status) \(.kind) \(.type_code) \(.reference_invoice_number) \(.gross_amount.amount)"')" "valid credit_note 381 $number 1050.00"
   note=$(field .id)
   api 200 '' getOutgoingEInvoiceContent -p "id=$note" -out "$WORK/einvoice-note.xml"
@@ -18810,7 +19063,7 @@ step_einvoice_render() {
 # 480 refused.
 # People only: agents never send, retry or withdraw (x-agent: false).
 step_einvoice_send() {
-  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, a commercial invoice 480 refused"
+  heading "Step 146 — PINT AE e-invoices sent through Evatra: the tax invoice submitted and COMPLETED, the credit note sent again after SENDING_FAILED and PERMANENT_FAILED on the worklist; the documents not transmitted within 14 business days; the invoice rejected on a fatal rule, its tax data document failed, sent again and withdrawn; the credit note sent again corrects the invoice, which names it; exempt lines (V029): invalid without the exemption reason, valid with it, sent and accepted; an export (V022) sent and accepted, commercial documents 480 and 81 refused without the buyer's legal registration, then sent with it (A002); a domestic reverse-charge supply (DRS, unsigned pack 2026.13) refused without its goods type, then sent valid (A004)"
   local ae connector invoice note number notenum sent sum op
   as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
@@ -18896,6 +19149,7 @@ step_einvoice_send() {
   einvoice_render_usd "$ae"
   einvoice_categories "$ae" "$connector"
   einvoice_export "$ae" "$connector"
+  einvoice_reverse_charge "$ae" "$connector"
   passed
 }
 
@@ -18907,9 +19161,8 @@ step_einvoice_send() {
 # sending it is refused. Ada gives E0 the reason of bare land (DL8.46.3)
 # through a governed change (tier 3); rendered again, it is valid with a
 # subtotal per category, sent, and accepted by the buyer's access point
-# (the stand-in's script). No out-of-scope (OS) item is invoiced: step
-# 167's FTA audit file refuses a line whose code Appendix 3 does not
-# cover (tax.audit_file_tax_code_unmapped); the tests cover O lines.
+# (the stand-in's script). An out-of-scope (OS) item is invoiced in step
+# 167, whose FTA audit file lists it (A003).
 einvoice_categories() {
   local ae=$1 connector=$2 customer sales invoice number rendered xml base cr request
   as ruth
@@ -18980,10 +19233,12 @@ einvoice_categories() {
 # of BTAE-02 (00000001), the predefined electronic address of a buyer not
 # on Peppol (0235:9900000099), no buyer TRN, the goods delivered to the
 # buyer's address; it is valid, sent and accepted. An invoice of
-# exempt items only to Desert Rose Retail is a commercial invoice 480, which names the buyer's legal registration (IBT-047, IBR-136-AE)
-# the ERP does not hold: it stays invalid, and sending it is refused.
+# exempt items only to Desert Rose Retail is a commercial invoice 480,
+# which names the buyer's legal registration (IBT-047, IBR-136-AE), and
+# so is a credit note of part of it, a commercial credit note 81
+# (einvoice_buyer_legal, A002).
 einvoice_export() {
-  local ae=$1 connector=$2 recon sales customer invoice number rendered xml commercial
+  local ae=$1 connector=$2 recon sales customer invoice number rendered xml
   as ruth
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   recon=$(field '.items[] | select(.number == "1200") | .id')
@@ -19018,22 +19273,165 @@ einvoice_export() {
   api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
   wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
   api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
+  einvoice_buyer_legal "$ae" "$connector" "$sales"
+}
+
+# einvoice_buyer_legal is A002 (ADR-0061 As built A002; po:2026-12-03):
+# an invoice to Desert Rose Retail of exempt items only (E0) is a
+# commercial invoice 480 and a credit note of part of it a commercial
+# credit note 81 (IBR-151-AE), each naming the buyer's legal registration
+# (IBT-047, IBR-136-AE): while Desert Rose holds none both are invalid,
+# their problem naming the partner and the missing field, and sending is
+# refused. Ruth records its trade licence as its legal registration
+# (type TL, BTAE-16, with its issuing authority, BTAE-11), Carla approves
+# the change, and the partner's read shows the licence's last four
+# characters only. Rendered again, both are valid, their XML naming the
+# licence with its type and authority, and both are sent and accepted.
+einvoice_buyer_legal() {
+  local ae=$1 connector=$2 sales=$3 customer invoice number memo notenum commercial note doc xml want reason
+  as ruth
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
   customer=$(field '.items[0].id')
   say "An invoice to Desert Rose Retail of exempt items only (E0, a second plot of bare land) is no tax invoice but a"
-  say "commercial invoice 480 (PINT AE IBR-151-AE), which names the buyer's legal registration (IBT-047), not held:"
+  say "commercial invoice 480 (PINT AE IBR-151-AE), which names the buyer's legal registration (IBT-047), not held yet:"
   api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Plot 9, bare land\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"700.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
   invoice=$(field .id)
+  number=$(field .document_number)
   api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
   api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
     createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
   expect "the commercial invoice" "$(field '"\(.status) \(.type_code) \([.problems[] | "\(.rule) \(.term)"] | join(", "))"')" \
-    "invalid 480 einvoicing.pint_ae.not_rendered IBT-047"
+    "invalid 480 einvoicing.pint_ae.buyer_legal_registration IBT-047"
+  case "$(field '.problems[0].message')" in *"business partner "*"'s legal_registration"*) ;; *) fail "the problem does not name the partner and its legal_registration" ;; esac
   commercial=$(field .id)
   say "Sending it is refused until it is valid:"
   QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$commercial"
   refused 409 einvoicing.document_invalid sendOutgoingEInvoice -p "id=$commercial" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  say "Part of the plot's price is credited; the credit note of exempt items only is a commercial credit note 81:"
+  api 201 '"\(.kind) \(.document_number) crediting \(.reference_invoice_number): net \(.net_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Plot 9, price reduced\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"100.00\", \"currency\": \"AED\"}, \"tax_code\": \"E0\"}]}"
+  memo=$(field .id)
+  notenum=$(field .document_number)
+  api 200 '"customer credit memo \(.document_number): \(.status)"' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status)", (.problems[] | "  \(.rule) \(.term): \(.message)")' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$memo\", \"credit_note_reason\": {\"code\": \"DL8.61.1.C\", \"text\": \"Price reduced after survey\"}}"
+  expect "the commercial credit note" "$(field '"\(.status) \(.type_code) \([.problems[] | "\(.rule) \(.term)"] | join(", "))"')" \
+    "invalid 81 einvoicing.pint_ae.buyer_legal_registration IBT-047"
+  note=$(field .id)
+  say "Ruth records Desert Rose Retail's trade licence as its legal registration (type TL, its issuing authority named;"
+  say "an illustrative number); Carla, who approves customer master data, approves the change:"
+  api 201 '"partner change \(.number): \(.status)"' createPartnerChange -body "{\"partner_id\": \"$customer\", \"kind\": \"update\", \"reason\": \"Trade licence confirmed on the licence certificate\", \"payload\": {\"legal_registration\": {\"type\": \"TL\", \"identifier\": \"DED-778811\", \"authority\": \"Dubai Department of Economy and Tourism\"}}}"
+  approve carla "$(field .workflow_request_id)" "Licence checked against the register"
+  as ruth
+  say "The partner shows the licence's type, authority and last four characters, never the number itself:"
+  api 200 '"business partner \(.number): legal registration \(.legal_registration.type) …\(.legal_registration.identifier_last4), \(.legal_registration.authority)"' \
+    getBusinessPartner -p "id=$customer"
+  expect "the partner's legal registration" "$(field '"\(.legal_registration.type) \(.legal_registration.identifier_last4)"')" "TL 8811"
+  want='<cbc:CompanyID schemeAgencyID="TL" schemeAgencyName="Dubai Department of Economy and Tourism">DED-778811</cbc:CompanyID>'
+  for doc in "480 $commercial $invoice $number" "81 $note $memo $notenum"; do
+    set -- $doc # type code, e-invoice, customer document, its number
+    reason='' # a credit note names its reason (BTAE-03)
+    if [ "$1" = 81 ]; then reason=', "credit_note_reason": {"code": "DL8.61.1.C", "text": "Price reduced after survey"}'; fi
+    say "Rendered again, the $1 is valid and names the buyer's licence (IBT-047, BTAE-16, BTAE-11):"
+    api 200 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' \
+      createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$3\"$reason}"
+    expect "the $1 rendered again" "$(field '"\(.id) \(.status) \(.type_code)"')" "$2 valid $1"
+    api 200 '' getOutgoingEInvoiceContent -p "id=$2" -out "$WORK/einvoice-buyer-legal.xml"
+    xml=$(cat "$WORK/einvoice-buyer-legal.xml")
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the $1's XML lacks $want" ;; esac
+    say "Ruth sends it; the buyer's access point accepts it (the stand-in's script):"
+    jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$4.delivery"
+    QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$2"
+    api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$2" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+    wait_einvoice "$2" '.transmission.delivery_outcome' accepted
+    api 200 '"e-invoice \(.type_code) \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' \
+      getOutgoingEInvoice -p "id=$2"
+  done
+}
+
+# einvoice_reverse_charge is A004 (ADR-0061 and ADR-0049 As built A004;
+# po:2026-12-03): Ada adds DRS, UAE pack 2026.13's code of a supply under
+# the domestic reverse charge, to the company through a governed change,
+# as the code is used before the tax adviser signs the pack (applying the
+# unsigned pack is refused in production; the story's company stays on
+# 2026.10). Ruth invoices Desert Rose Retail, a registrant, mobile
+# phones under DRS: without the type of goods (BTAE-09) the invoice is
+# refused naming the field; with it and the phones' GTIN (IBT-157) it
+# posts no VAT. Its e-invoice is a valid tax invoice: the AE line at 0
+# with its GTIN and nature code, its subtotal of no VAT stating that the
+# recipient accounts for it (Executive Regulation Art. 59(1)(l)); sent and
+# accepted. The supplier reports the supply on no box of the VAT 201
+# (VATP047 p. 4): its draft is computed only for an ended period, so the
+# Go test TestUAEReverseChargeSupply shows the boxes.
+einvoice_reverse_charge() {
+  local ae=$1 connector=$2 customer sales base cr request invoice number rendered xml want items
+  as ada
+  say "Ada adds DRS, UAE pack 2026.13's output code of a domestic reverse-charge supply (Art. 48(3), 48(8) of the VAT"
+  say "Decree-Law; Cabinet Decisions 91/2023, 127/2024, 153/2025): no VAT charged, the recipient accounting for it. The"
+  say "pack is unsigned until the tax adviser signs (packs/ae/TAX-PENDING-A004.md), so it is not applied; the code goes"
+  say "through a governed change:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg co "$AE" --argjson base "$base" '{title: "Reverse-charge supply code DRS (UAE pack 2026.13)",
+    rationale: "Phones sold to registrants under Cabinet Decision 91/2023 (A004); the pack awaits the tax adviser",
+    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code == $co then .tax_codes += [{code: "DRS",
+      description: "Domestic reverse charge supply, the recipient accounts for the VAT (Art. 48(3), 48(8))", direction: "output",
+      kind: "reverse_charge", category: "AE", components: [{key: "vat", jurisdiction: "AE", account_key: "output", account: "2300",
+      rates: [{rate_percent: "0", valid_from: "2026-01-01"}]}]}] else . end))}' "$WORK/last.json" >"$WORK/drs.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @drs.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before DRS", "window_days": 366}'
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Phones to registrants only, declarations on file"
+  approve carla "$request" "Cabinet Decision 91/2023, electronic devices"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  items="{\"description\": \"Mobile phones, 40 units\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"40000.00\", \"currency\": \"AED\"}, \"tax_code\": \"DRS\""
+  say "Ruth invoices Desert Rose Retail, a registrant, mobile phones under DRS; without the type of goods its e-invoice"
+  say "states (BTAE-09), the invoice is refused, naming the field:"
+  refused 422 receivables.reverse_charge_goods_type createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [$items, \"gtin\": \"4006381333931\"}]}"
+  expect "the field named" "$(field '.errors[0].field')" "items[0].goods_type"
+  say "With the type, electronic devices (DL8.48.8.2), and the phones' GTIN (IBT-157), it posts with no VAT:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)", (.items[] | "  item \(.item_no) \(.tax_code): goods \(.goods_type), GTIN \(.gtin)")' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [$items, \"goods_type\": \"DL8.48.8.2\", \"gtin\": \"4006381333931\"}]}"
+  expect "the invoice's tax" "$(field '"\(.tax_amount.amount) \(.items[0].goods_type) \(.items[0].gtin)"')" "0.00 DL8.48.8.2 4006381333931"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  say "Its e-invoice is a valid tax invoice: the AE line at 0 with the GTIN and the nature code, its subtotal of no VAT"
+  say "stating that the recipient accounts for it (Executive Regulation Art. 59(1)(l)):"
+  api 201 '"e-invoice \(.type_code) of \(.customer_invoice_number): \(.status), \(.problems | length) problems"' \
+    createOutgoingEInvoice -body "{\"customer_invoice_id\": \"$invoice\"}"
+  expect "the reverse-charge e-invoice" "$(field '"\(.status) \(.type_code)"')" "valid 380"
+  rendered=$(field .id)
+  api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-reverse-charge.xml"
+  xml=$(cat "$WORK/einvoice-reverse-charge.xml")
+  for want in '<cac:StandardItemIdentification><cbc:ID schemeID="0160">4006381333931</cbc:ID></cac:StandardItemIdentification><cac:CommodityClassification><cbc:NatureCode>DL8.48.8.2</cbc:NatureCode></cac:CommodityClassification><cac:ClassifiedTaxCategory><cbc:ID>AE</cbc:ID><cbc:Percent>0</cbc:Percent>' \
+    '<cbc:TaxableAmount currencyID="AED">40000.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="AED">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>AE</cbc:ID><cbc:Percent>0</cbc:Percent><cbc:TaxExemptionReason>Reverse charge: the recipient is required to account for the VAT under Article 48 of Federal Decree-Law No. 8 of 2017</cbc:TaxExemptionReason>'; do
+    case "$xml" in *"$want"*) say "  $want" ;; *) fail "the reverse-charge e-invoice's XML lacks $want" ;; esac
+  done
+  say "Maple Gulf reports the supply on no box of its VAT 201 (the FTA's VATP047 p. 4: the supplier does not report it;"
+  say "Desert Rose accounts for the VAT in its box 3); Ruth sends it, and the buyer's access point accepts it (the"
+  say "stand-in's script):"
+  jq -n '{responses: [{status: "ACCEPTANCE"}]}' >"$WORK/provider/evatra-sent/$number.delivery"
+  QUIET=1 api 200 '' getOutgoingEInvoice -p "id=$rendered"
+  api 202 '"operation \(.kind): \(.status)"' sendOutgoingEInvoice -p "id=$rendered" -if-match "$ETAG" -body "{\"connector_id\": \"$connector\", \"business_type\": \"B2B\"}"
+  wait_einvoice "$rendered" '.transmission.delivery_outcome' accepted
+  api 200 '"e-invoice \(.customer_invoice_number): \(.transmission.status), delivery \(.transmission.delivery_status) (\(.transmission.delivery_outcome))"' getOutgoingEInvoice -p "id=$rendered"
 }
 
 # einvoice_corrected is review:batch86's part of step_einvoice_send (ADR-0061
@@ -19078,8 +19476,9 @@ einvoice_render_usd() {
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
   sales=$(field '.items[] | select(.number == "4000") | .id')
   say "Desert Rose Retail also buys in US dollars (step 43 recorded the rate). Ruth invoices it USD 1,000.00 of office"
-  say "chairs, standard-rated in Dubai, posts it and renders its e-invoice: in"
-  say "another currency than AED, each line states its VAT in AED and its amount in AED, so it is valid:"
+  say "chairs, standard-rated in Dubai, posts it and renders its e-invoice: in another currency than AED, each line"
+  say "states its VAT in AED and its amount in AED, and the document the posting's exchange rate (BTAE-04) and its total"
+  say "with VAT in AED (BTAE-20), so it is valid:"
   api 201 '"customer invoice \(.document_number): gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"USD\", \"items\": [{\"description\": \"Office chairs\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.00\", \"currency\": \"USD\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
   invoice=$(field .id)
@@ -19091,8 +19490,9 @@ einvoice_render_usd() {
   api 200 '' getOutgoingEInvoiceContent -p "id=$rendered" -out "$WORK/einvoice-usd.xml"
   xml=$(cat "$WORK/einvoice-usd.xml")
   for want in '<cbc:TaxCurrencyCode>AED</cbc:TaxCurrencyCode>' '<cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal>' \
-    '<cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal><cac:Item>' \
-    '<cac:ItemPriceExtension><cbc:Amount currencyID="AED">3856.13</cbc:Amount></cac:ItemPriceExtension>'; do
+    '<cbc:DocumentTypeCode>aedtotal-incl-vat</cbc:DocumentTypeCode><cbc:DocumentDescription>3856.13</cbc:DocumentDescription>' \
+    '<cbc:SourceCurrencyCode>USD</cbc:SourceCurrencyCode><cbc:TargetCurrencyCode>AED</cbc:TargetCurrencyCode><cbc:CalculationRate>3.6725</cbc:CalculationRate>' \
+    '<cac:ItemPriceExtension><cbc:Amount currencyID="AED">3856.13</cbc:Amount><cac:TaxTotal><cbc:TaxAmount currencyID="AED">183.63</cbc:TaxAmount></cac:TaxTotal></cac:ItemPriceExtension>'; do
     case "$xml" in *"$want"*) say "  $want" ;; *) fail "the dollar e-invoice's XML lacks $want" ;; esac
   done
 }
@@ -21135,6 +21535,15 @@ step_uae_cash_discount() {
   passed
 }
 
+# exposure_is reads the customer's credit exposure in the company and
+# expects it at CENTS (A011: an advance at the gross amount received).
+exposure_is() {
+  local le=$1 customer=$2 cents=$3 what=$4
+  api 200 '"credit exposure \(.exposure.amount) \(.exposure.currency): open items \(.open_items.amount) from \(.open_item_count) item(s), open orders \(.open_orders.amount)"' \
+    getCreditExposure -p "legal_entity_id=$le" -p "customer_id=$customer"
+  expect "$what" "$(field .exposure.amount)" "$(amount "$cents")"
+}
+
 # uae_down_payment is the second part of step 156, a customer's advance
 # (V005; ADR-0037 and ADR-0063 As built V005): Ada gives Maple Gulf
 # Trading what UAE pack 2026.11 brings, the account 2400 for down
@@ -21149,9 +21558,13 @@ step_uae_cash_discount() {
 # of VAT and the rest, 6,300.00 with 300.00: the VAT on 2300 is the
 # invoice's 1,000.00 once (TestUAEDownPaymentClearing proves the VAT 201's
 # boxes, which a quarter not ended does not compute), and Oasis owes the
-# invoice less the advance.
+# invoice less the advance. Oasis's credit exposure counts the advance at
+# the gross amount received, 10,500.00, not the 10,000.00 its item is
+# booked at (A011; ADR-0063 As built A011): 10,500.00 below what it was
+# before once received, and 10,500.00 above it, the invoice less the
+# advance, from the invoice on, whatever is cleared or reset (exposure_is).
 uae_down_payment() {
-  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e
+  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e before
   as ada
   say "Oasis orders an office fit-out and pays an advance first. In the UAE an advance is consideration received: its VAT"
   say "is due when it is received (Federal Decree-Law No. 8 of 2017 Art. 25(7), Executive Regulation Art. 19), and the"
@@ -21171,6 +21584,9 @@ uae_down_payment() {
   governed "$(field .id)" "the UAE company's down payments"
   advance=$(company_account "$ae" 2400)
   as ruth
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$ae" -p "customer_id=$customer"
+  before=$(cents "$(field .exposure.amount)")
+  say "Oasis's credit exposure in Maple Gulf Trading before the advance: $(amount "$before") AED."
   say "Ruth requests the advance of Oasis: AED 10,500.00 for the fit-out in Dubai, VAT included at 5% (S5):"
   api 201 '"customer down payment \(.document_number): \(.amount.amount) \(.amount.currency), VAT \(.tax_amount.amount) (\(.tax_code) \(.tax_jurisdiction)), \(.status)"' \
     createCustomerDownPayment -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"amount\": {\"amount\": \"10500.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\", \"due_date\": \"$TODAY\", \"reference\": \"Fit-out advance\"}"
@@ -21201,11 +21617,16 @@ uae_down_payment() {
   api 200 '.items[] | "open item \(.document_number): \(.amount.amount) \(.amount.currency)\(if .special_gl then ", special G/L \(.special_gl)" else "" end)"' \
     listOpenItems -p "legal_entity_id=$ae" -p "partner_id=$customer" -p page_size=100
   expect "Oasis's open items" "$(field '[.items[] | "\(.amount.amount) \(.special_gl)"] | join(", ")')" "-10000.00 A"
+  say "Its credit exposure counts the advance at the gross amount received, 10,500.00, the cash Oasis paid (the product"
+  say "owner, 2026-12-05), not the 10,000.00 the item is booked at: the VAT its receipt charged is added until a clearing"
+  say "takes it, with the part cleared, to Oasis's ordinary credit:"
+  exposure_is "$ae" "$customer" "$((before - 1050000))" "the exposure with the advance received"
   say "The fit-out is done. Ruth invoices it, AED 20,000.00 and 1,000.00 of VAT, the whole supply's:"
   api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount), gross \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
     -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office fit-out\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"20000.00\", \"currency\": \"AED\"}, \"tax_code\": \"S5\", \"tax_jurisdiction\": \"AE-DU\"}]}"
   invoice=$(field .id)
   api 200 '"customer invoice \(.document_number): \(.status), journal entry \(.journal_entry_number)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with the invoice: 21,000.00 less the advance's 10,500.00"
   say "She clears the advance against the invoice in two parts. The first, AED 4,200.00, takes back the VAT left in"
   say "proportion, 500.00 × 4,200.00 / 10,500.00 = 200.00; one AB entry debits the special item, credits what stays open"
   say "of it, debits 2300 and credits Oasis's ordinary account with 4,200.00 under the invoice's terms:"
@@ -21214,6 +21635,10 @@ uae_down_payment() {
     clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"amount\": {\"amount\": \"4200.00\", \"currency\": \"AED\"}, \"posting_date\": \"$TODAY\"}"
   first=$(field '.clearings[0].journal_entry_id')
   expect "the first part" "$(field '"\(.status) \(.clearings[0].tax_amount.amount) \(.left_amount.amount) \(.left_tax_amount.amount)"')" "received 200.00 6300.00 300.00"
+  say "The exposure does not move: 4,200.00 is Oasis's ordinary credit now, and the 6,000.00 left on the special item"
+  say "counts with its 300.00 of VAT, 6,300.00:"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with a part cleared"
+  QUIET=1 api 200 '' getCustomerDownPayment -p "id=$dp" # the down payment's version for the next If-Match
   say "Then the rest, with no amount: 6,300.00, and all the VAT left, 300.00. The advance is cleared:"
   api 200 '"customer down payment \(.document_number): \(.status)", (.clearings[] | "  cleared \(.amount.amount) against \(.customer_invoice_number), VAT \(.tax_amount.amount), entry \(.journal_entry_number)")' \
     clearCustomerDownPayment -p "id=$dp" -if-match "$ETAG" -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
@@ -21227,6 +21652,7 @@ uae_down_payment() {
     -body "{\"customer_invoice_id\": \"$invoice\", \"posting_date\": \"$TODAY\"}"
   last=$(field '.clearings[2].journal_entry_id')
   expect "the rest again" "$(field '"\(.status) \(.clearings[2].amount.amount) \(.clearings[2].tax_amount.amount)"')" "cleared 6300.00 300.00"
+  exposure_is "$ae" "$customer" "$((before + 1050000))" "the exposure with the advance cleared, as before the gross rule"
   say "The VAT on 2300 of the entries in force: 500.00 at receipt, 1,000.00 with the invoice, 200.00 and 300.00 taken back,"
   say "so the supply's VAT counts once, 1,000.00 (the VAT 201's boxes: TestUAEDownPaymentClearing):"
   QUIET=1 api 200 '' getCustomerInvoice -p "id=$invoice"
@@ -22490,13 +22916,28 @@ step_rfq_reference_prices() {
 # registration, from its first period to today, as the FTA's Requirements
 # Document for Tax Accounting Software (October 2017) lays it out in its
 # Appendix 5; the server's writer writes it once to object storage; she
-# downloads it, its hash the file's; the tax agent is refused.
+# downloads it, its hash the file's; the tax agent is refused. Before it,
+# Ruth invoices an out-of-scope supply (OS), which the file lists with the
+# product's own code OS (Appendix 3, p. 20; ADR-0061 As built A003) and
+# counts in its totals, which reconcile with the general ledger.
 step_tax_audit_file() {
-  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file and downloads it; an agent is refused"
-  local ae registration from file body sha
-  as carla
+  heading "Step 167 — The FTA VAT Audit File: Carla generates the UAE company's audit file, an out-of-scope line in it, and downloads it; an agent is refused"
+  local ae registration from file body sha customer sales invoice number
+  as ruth
   QUIET=1 api 200 '' listLegalEntities -p page_size=100
   ae=$(field '.items[] | select(.code == "'"$AE"'") | .id')
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
+  customer=$(field '.items[0].id')
+  QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
+  sales=$(field '.items[] | select(.number == "4000") | .id')
+  say "Ruth invoices Desert Rose Retail office chairs sold within a designated zone, coded out of scope (OS, the UAE"
+  say "pack's code for supplies such as goods within or between designated zones), and posts it:"
+  api 201 '"customer invoice \(.document_number): net \(.net_amount.amount), tax \(.tax_amount.amount) \(.currency)"' createCustomerInvoice \
+    -body "{\"legal_entity_id\": \"$ae\", \"customer_id\": \"$customer\", \"invoice_date\": \"$TODAY\", \"currency\": \"AED\", \"items\": [{\"description\": \"Office chairs within the designated zone\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1500.00\", \"currency\": \"AED\"}, \"tax_code\": \"OS\"}]}"
+  invoice=$(field .id)
+  number=$(field .document_number)
+  api 200 '"customer invoice \(.document_number): \(.status)"' postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  as carla
   QUIET=1 api 200 '' listTaxRegistrations -p "legal_entity_id=$ae" -p authority=FTA
   registration=$(field '.items[0].id')
   from=$(uae_first)
@@ -22527,6 +22968,25 @@ step_tax_audit_file() {
   awk -F, 'NF == 15 && $5 ~ /^GOI-100[34]$/' "$WORK/faf.txt" | cut -d, -f1,5,10-13 | sed 's/^/  /'
   expect "GOI-1004's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1004"' "$WORK/faf.txt" | cut -d, -f10-13)" "1000.00,50.00,SR,XXX"
   expect "GOI-1003's line" "$(awk -F, 'NF == 15 && $5 == "GOI-1003"' "$WORK/faf.txt" | cut -d, -f10-13)" "2000.00,100.00,RC,XXX"
+  say "Ruth's out-of-scope line is listed with OS, the product's own code for out of scope, which Appendix 3 lets a vendor"
+  say "use when it names it (p. 20; the contract does): its value in AED, VAT 0.00:"
+  # the customer table's rows: 15 fields, InvoiceNo the 5th
+  awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f1,5,8-11 | sed 's/^/  /'
+  expect "the out-of-scope line" "$(awk -F, -v n="$number" 'NF == 15 && $5 == n' "$WORK/faf.txt" | cut -d, -f9-11)" "1500.00,0.00,OS"
+  say "The supply listing's totals row adds up every row, out-of-scope ones included, and the line reconciles with the"
+  say "general ledger: the invoice's credit to sales revenue (4000) is its value:"
+  # sums in fils of the customer table's rows (between its header and its
+  # totals row's) against the totals row; a file without either is refused
+  expect "SupplyTotalAED and VATTotalAED against the listing's rows" "$(awk -F, '
+    /^Customer Name,/ { on = 1; next }
+    /^SupplyTotalAED,/ { on = 0; getline; total = $1 " " $2; next }
+    on { v += fils($9); t += fils($10); n++ }
+    function fils(x,  p) { p = index(x, "."); return (substr(x, 1, p - 1) substr(x, p + 1)) + 0 }
+    END { if (n == 0 || total == "") { printf "no listing or no totals row"; exit }
+      printf "%s %s", (v == fils(substr(total, 1, index(total, " ") - 1)) ? "equal" : "unequal"), (t == fils(substr(total, index(total, " ") + 1)) ? "equal" : "unequal") }' "$WORK/faf.txt")" \
+    "equal equal"
+  expect "the invoice's credit to 4000 in the general ledger" \
+    "$(awk -F, -v n="$number" 'NF == 11 && $7 == n && $2 == "4000" {print $10}' "$WORK/faf.txt")" "1500.00"
   expect "the general ledger's totals, in AED, balanced" \
     "$(grep -A1 '^TotalDebit,' "$WORK/faf.txt" | tail -1 | awk -F, '{print ($1 == $2) ? "balanced " $4 : "unbalanced"}')" "balanced AED"
   say "The file exports the books in bulk with suppliers' and customers' names and TRNs: people only. The tax agent's"
@@ -24740,11 +25200,13 @@ main() {
   stop_unseen
   start
   if [ -e "$WORK/failed" ]; then exit 1; fi
-  local s stopped='' before
+  local s stopped='' before t0
   for s in $STORY; do
     CURRENT=$s before=${#STEPS[@]}
+    t0=${EPOCHREALTIME//[!0-9]/} CALLS=0 CALL_US=0
     "$s"
     ran "$s" "$before"
+    timed "$s" "$t0"
     if [ "${WALKTHROUGH_UNTIL:-}" = "$s" ]; then
       stopped=$s
       break

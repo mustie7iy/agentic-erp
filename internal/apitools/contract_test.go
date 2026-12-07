@@ -3,12 +3,24 @@ package apitools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"gopkg.in/yaml.v3"
 )
+
+// load is a contract written for a test, in YAML as api/openapi.yaml is.
+func load(src []byte) (contract, error) {
+	var spec map[string]any
+	if err := yaml.Unmarshal(src, &spec); err != nil {
+		return contract{}, fmt.Errorf("apitools: contract: %w", err)
+	}
+	return contract{spec: spec}, nil
+}
 
 func TestContractEdges(t *testing.T) {
 	if _, err := load([]byte("paths: [")); err == nil {

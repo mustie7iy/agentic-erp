@@ -65,6 +65,9 @@ func (e *Endpoints) calculate(ctx context.Context, le tenancy.Entity, currency s
 		if err := jurisdiction(i, it, code); err != nil {
 			return calculated{}, err
 		}
+		if err := reverseChargeGoods(i, it, code); err != nil {
+			return calculated{}, err
+		}
 		if it.TaxCode == nil {
 			continue
 		}

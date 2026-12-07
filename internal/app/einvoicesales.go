@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/einvoicing"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
@@ -30,7 +32,7 @@ type einvoiceSales struct{ keys *fieldcrypt.Keyring }
 
 // uaeAuthority is the authority of the registration a UAE tax invoice
 // names (the UAE pack's FTA registration, T61g).
-const uaeAuthority, uaeTaxScheme = "FTA", "AE_TRN"
+const uaeAuthority = "FTA"
 
 // Issued lists the company's posted invoices and credit memos dated in
 // the period (receivables' published IssuedInvoices).
@@ -67,6 +69,11 @@ func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale,
 		if out.LocalTax, out.LocalCodes, err = localTax(ctx, *v.EntryID); err != nil {
 			return einvoicing.Sale{}, false, err
 		}
+		entry, err := ledger.GetEntry(ctx, *v.EntryID)
+		if err != nil {
+			return einvoicing.Sale{}, false, fmt.Errorf("app: e-invoice sale %s: entry %s: %w", id, *v.EntryID, err)
+		}
+		out.Rate = entry.RateTCLC // BTAE-04 of a document not in AED (ADR-0061 As built A001)
 	}
 	return out, true, nil
 }
@@ -86,6 +93,9 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 		l := einvoicing.SaleLine{No: it.ItemNo, Net: it.Net, Tax: it.Tax}
 		if it.Description != nil {
 			l.Description = *it.Description
+		}
+		if it.GoodsType != nil && it.GTIN != nil { // both or neither (customer_invoice_item_reverse_charge)
+			l.GoodsType, l.GTIN = *it.GoodsType, *it.GTIN
 		}
 		if it.TaxCode != nil {
 			c, ok := codes[*it.TaxCode]
@@ -159,20 +169,32 @@ func (s einvoiceSales) Seller(ctx context.Context, company uuid.UUID, day time.T
 	if err != nil {
 		return einvoicing.Seller{}, err
 	}
-	if co := doc.Company(le.Code); co != nil && co.PostalAddress != nil {
-		a := co.PostalAddress
-		out.Address = &einvoicing.Address{Line1: a.Line1, Line2: a.Line2, City: a.City, PostalCode: a.PostalCode, Subentity: a.Region, Country: a.CountryCode}
+	if co := doc.Company(le.Code); co != nil {
+		if a := co.PostalAddress; a != nil {
+			out.Address = &einvoicing.Address{Line1: a.Line1, Line2: a.Line2, City: a.City, PostalCode: a.PostalCode, Subentity: a.Region, Country: a.CountryCode}
+		}
+		out.Legal = legalOf(co.LegalRegistration)
+		out.Account = co.HouseBank.IBAN // IBT-084: customers pay the main house bank (ADR-0061 As built A001)
 	}
 	out.TRN, out.Member, _, err = taxfiling.InvoiceNumbers{Keys: s.keys}.Number(ctx, company, uaeAuthority, day) // none: TRN "", which the rules name
 	return out, err
 }
 
+// legalOf is the company's or a customer's legal registration as an
+// e-invoice names it (ADR-0061 As built A001, A002); nil for none.
+func legalOf(r *config.LegalRegistration) *einvoicing.Legal {
+	if r == nil {
+		return nil
+	}
+	return &einvoicing.Legal{ID: r.Identifier, Type: r.Type, Agency: r.Agency()}
+}
+
 func (s einvoiceSales) Buyer(ctx context.Context, customer uuid.UUID, day time.Time) (einvoicing.Buyer, bool, error) {
-	p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, customer, uaeTaxScheme, day)
+	p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, customer, partner.UAETaxRegistration, day)
 	if err != nil || !ok {
 		return einvoicing.Buyer{}, false, err
 	}
-	out := einvoicing.Buyer{Number: p.Number, Name: p.Name, TRN: p.TaxID, Blocked: p.Blocked}
+	out := einvoicing.Buyer{Number: p.Number, Name: p.Name, TRN: p.TaxID, Legal: legalOf(p.Legal), Blocked: p.Blocked}
 	if a := p.Address; a != nil {
 		out.Address = &einvoicing.Address{Line1: a.Line1, Line2: deref(a.Line2), City: a.City, PostalCode: deref(a.PostalCode),
 			Subentity: deref(a.Region), Country: a.CountryCode}

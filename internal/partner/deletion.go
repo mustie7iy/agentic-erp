@@ -143,7 +143,9 @@ func blockSkip(deleted bool, at *time.Time, blockedAt time.Time) string {
 }
 
 // blankRows blanks the partner's own rows: its names, addresses, bank
-// accounts (ended too) and tax identifiers.
+// accounts (ended too), tax identifiers and legal registration's
+// identifier (its type, authority and passport country are kept: no
+// personal data of themselves, as an address's country is not).
 func (y Privacy) blankRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `UPDATE partner.business_partner SET name = $2, legal_name = CASE WHEN legal_name IS NOT NULL THEN $2 END,
 			personal_data_deleted_at = now(), version = version + 1, updated_by = $3 WHERE id = $1`, id, DeletedText, p.ID); err != nil {
@@ -181,6 +183,10 @@ func (y Privacy) blankRows(ctx context.Context, tx pgx.Tx, p reqctx.Principal, i
 		WHERE partner_id = $1`,
 		id, cipher, print, DeletedLast4); err != nil {
 		return fmt.Errorf("partner: blank the tax identifiers of business partner %s: %w", id, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE partner.legal_registration SET identifier_cipher = $2, identifier_last4 = $3, version = version + 1, updated_by = $4
+		WHERE partner_id = $1`, id, cipher, DeletedLast4, p.ID); err != nil {
+		return fmt.Errorf("partner: blank the legal registration of business partner %s: %w", id, err)
 	}
 	return nil
 }

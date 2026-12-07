@@ -50,10 +50,20 @@ func TestLinesInAED(t *testing.T) {
 		t.Errorf("line 1 in AED: got %s, want 36725 771225", w)
 	}
 	in := string(RenderPINTAE(d))
-	if _, refusal := Received([]byte(strings.Replace(in, `<cac:TaxTotal><cbc:TaxAmount currencyID="AED">367.25</cbc:TaxAmount></cac:TaxTotal><cac:Item>`,
-		`<cac:TaxTotal><cbc:TaxAmount currencyID="USD">367.25</cbc:TaxAmount></cac:TaxTotal><cac:Item>`, 1)), currency.SeededExponent); refusal == nil ||
+	const specPath = `<cac:TaxTotal><cbc:TaxAmount currencyID="AED">367.25</cbc:TaxAmount></cac:TaxTotal></cac:ItemPriceExtension>`
+	if !strings.Contains(in, specPath) {
+		t.Fatalf("BTAE-08 is not at cac:ItemPriceExtension/cac:TaxTotal/cbc:TaxAmount (PINT AE 1.0.4's syntax binding):\n%s", in)
+	}
+	if _, refusal := Received([]byte(strings.Replace(in, specPath, strings.Replace(specPath, "AED", "USD", 1), 1)), currency.SeededExponent); refusal == nil ||
 		!strings.Contains(refusal.Detail, "BTAE-08") {
 		t.Errorf("BTAE-08 in USD: got %v, want a malformed BTAE-08", refusal)
+	}
+	// A document stating BTAE-08 at the line's own cac:TaxTotal, where the
+	// ERP rendered it before A001, is still read (ADR-0061 As built A001).
+	legacy := strings.Replace(in, specPath, `</cac:ItemPriceExtension>`, 1)
+	legacy = strings.Replace(legacy, `<cac:Item>`, `<cac:TaxTotal><cbc:TaxAmount currencyID="AED">367.25</cbc:TaxAmount></cac:TaxTotal><cac:Item>`, 1)
+	if old, refusal := Received([]byte(legacy), currency.SeededExponent); refusal != nil || old.Lines[0].AccountingTax == nil || *old.Lines[0].AccountingTax != 36725 {
+		t.Errorf("BTAE-08 at the line's cac:TaxTotal: got %v (%v), want 367.25 AED read", old.Lines[0].AccountingTax, refusal)
 	}
 	for name, c := range map[string]struct {
 		change func(*Document)

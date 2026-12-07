@@ -21,7 +21,8 @@ import (
 // an amount against its limit (ADR-0066 §3-§4, T77a, T77b). Every amount
 // is minor units of the company's currency, whose minor-unit digits are
 // Exponent. Owed is what the customer's Items open items add up to as
-// booked, credits netted; Ordered is what its Orders confirmed sales
+// booked, credits netted, a received advance at the gross amount received
+// (owed); Ordered is what its Orders confirmed sales
 // orders not yet billed come to, net plus output tax; Total is the two
 // together, the exposure. Day is the company's day the limit's validity
 // is judged on (T77c). Limit is the customer's limit in effect on Day
@@ -49,8 +50,9 @@ type Exposure struct {
 }
 
 // ExposureOf computes a customer's exposure in a company the caller may
-// act in, from the ledger's open customer items and the sales context's
-// confirmed orders not yet billed as they are now, and checks the
+// act in, from the ledger's open customer items, the tax receivables'
+// received advances still hold and the sales context's confirmed orders
+// not yet billed as they are now, and checks the
 // amount, when one is given, against the customer's limit valid on the
 // company's day (T77c): one valid on another day is not compared. It
 // stores nothing, changes nothing and blocks nothing. Any business
@@ -181,9 +183,8 @@ func (e *Endpoints) Check(ctx context.Context, legalEntity, customer uuid.UUID, 
 }
 
 // measure gives the exposure its two parts and their sum: what the
-// customer's confirmed orders not yet billed come to, and what it owes,
-// the sum of its open items in the company's currency as booked, credits
-// netted. The orders are read first: an invoice posted for an order
+// customer's confirmed orders not yet billed come to, and what it owes
+// (owed). The orders are read first: an invoice posted for an order
 // between the two reads is then counted in both, never in neither (the
 // read of GET /v1/credit-exposure is a snapshot, and sees one state).
 func (e *Endpoints) measure(ctx context.Context, x *Exposure, legalEntity, customer uuid.UUID) error {
@@ -191,22 +192,47 @@ func (e *Endpoints) measure(ctx context.Context, x *Exposure, legalEntity, custo
 	if x.Orders, x.Ordered, err = e.Orders.OpenOrders(ctx, legalEntity, customer); err != nil {
 		return fmt.Errorf("credit: open orders of customer %s in legal entity %s: %w", customer, legalEntity, err)
 	}
-	open, err := e.OpenItems.Receivable(ctx, legalEntity, []uuid.UUID{customer})
-	if err != nil {
-		return fmt.Errorf("credit: open items of customer %s in legal entity %s: %w", customer, legalEntity, err)
+	if x.Items, x.Owed, err = e.owed(ctx, legalEntity, customer); err != nil {
+		return err
 	}
-	booked := make([]money.Minor, len(open))
-	for i, it := range open {
-		booked[i] = it.AmountLC
-	}
-	if x.Owed, err = money.Sum(booked...); err != nil { // money.Sum's only error is the range
-		return errTooLarge()
-	}
-	x.Items = int32(len(open))
 	if x.Total, err = money.Sum(x.Owed, x.Ordered); err != nil {
 		return errTooLarge()
 	}
 	return nil
+}
+
+// owed is how many open items the customer has in the company and what it
+// owes there: its open items in the company's currency as booked, credits
+// netted, a received advance at the gross amount received (the product
+// owner, 2026-12-05; ADR-0063 As built A011): its special G/L item, booked
+// net of the output tax its receipt charged, and the tax left of it, which
+// a clearing moves to the ordinary credit of the part cleared, so the sum
+// is the same before and after. The advances' tax is read after the open
+// items and counted only beside the special item it is keyed by among
+// them: an advance received, cleared, reset or reversed between the two
+// reads counts as its item was read, net of its tax, never its tax alone
+// nor twice.
+func (e *Endpoints) owed(ctx context.Context, legalEntity, customer uuid.UUID) (int32, money.Minor, error) {
+	open, err := e.OpenItems.Receivable(ctx, legalEntity, []uuid.UUID{customer})
+	if err != nil {
+		return 0, 0, fmt.Errorf("credit: open items of customer %s in legal entity %s: %w", customer, legalEntity, err)
+	}
+	tax, err := e.Advances.AdvanceTax(ctx, legalEntity, customer)
+	if err != nil {
+		return 0, 0, fmt.Errorf("credit: advances of customer %s in legal entity %s: %w", customer, legalEntity, err)
+	}
+	booked := make([]money.Minor, 0, len(open)+len(tax))
+	for _, it := range open {
+		booked = append(booked, it.AmountLC)
+		if t, ok := tax[it.ItemRef]; ok {
+			booked = append(booked, -t) // the advance is a credit: its tax lowers what is owed with it
+		}
+	}
+	owed, err := money.Sum(booked...)
+	if err != nil { // money.Sum's only error is the range
+		return 0, 0, errTooLarge()
+	}
+	return int32(len(open)), owed, nil
 }
 
 // check compares the exposure, and the amount asked about, with the

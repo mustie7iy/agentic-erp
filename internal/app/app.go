@@ -592,7 +592,7 @@ func salesAndCredit(cfg Config) (*sales.Endpoints, *credit.Endpoints) {
 		Settings: configuration.Settings{}, Rates: ledger.Rates{LegalEntities: tenancy.Directory{}}, People: LedgerPeople{},
 		Uploads: uploads(cfg), OrderExtractor: cfg.OrderExtractor, Finder: partner.Payees{Keys: cfg.FieldKeys}, Materials: materials.Materials{}, Stock: Inventory(cfg),
 		LeadTimes: mrp.Plans{}, Intercompany: salesIntercompany{}, Returns: salesReturns{Inventory(cfg)}, Now: cfg.Now}
-	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Customers: partner.Customers{},
+	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Advances: Receivables(cfg), Customers: partner.Customers{},
 		Partners: partner.Payees{}, Orders: s, Settings: configuration.Settings{}, Requests: opener(), Now: cfg.Now}
 	s.Credit = salesCredit{credit: c}
 	return s, c
@@ -668,17 +668,20 @@ func ProcessMining(cfg Config) *processmining.Endpoints {
 // Records is the records management context as the API wires it
 // (ADR-0079 §1): a leaf that reads tenancy's legal entities, the active
 // configuration and the ledger's fiscal calendar and journal through its
-// ports, writes archive files to the object store (T99b), and blanks
-// blocked partners' personal data through the partner context's (T100c).
+// ports, writes archive files to the object store (T99b), blanks
+// blocked partners' personal data through the partner context's (T100c),
+// and names the partners legal holds cover through it (V494).
 func Records(cfg Config) *records.Endpoints {
 	return &records.Endpoints{LegalEntities: tenancy.Directory{}, Settings: configuration.Settings{}, Calendar: calendar(), Journal: ledger.Archive{},
-		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
+		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}},
+		Partners: partner.Payees{}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
 }
 
 // Credit is the credit management context as the API wires it (ADR-0066
-// §1): a leaf that reads the ledger's customer open items, the partner
-// context's customers and names, the sales context's open orders and
-// tenancy through its ports (salesAndCredit).
+// §1): a leaf that reads the ledger's customer open items, the tax
+// receivables' received advances hold (ADR-0063 As built A011), the
+// partner context's customers and names, the sales context's open orders
+// and tenancy through its ports (salesAndCredit).
 func Credit(cfg Config) *credit.Endpoints {
 	_, c := salesAndCredit(cfg)
 	return c

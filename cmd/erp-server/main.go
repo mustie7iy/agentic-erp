@@ -490,7 +490,7 @@ func (s *server) openObjects(ctx context.Context) error {
 	// Offboarded tenants are exported and erased by a worker, where there
 	// is a store for the exports; the control plane erases on request.
 	if s.store != nil {
-		s.offboarder = &offboarding.Worker{Pool: s.pool, Store: s.store, AppRole: s.cfg.AppRole, WorkerRole: s.cfg.WorkerRole, Interval: offboardInterval,
+		s.offboarder = &offboarding.Worker{Pool: s.pool, Store: s.store, Holds: records.TenantHolds{}, AppRole: s.cfg.AppRole, WorkerRole: s.cfg.WorkerRole, Interval: offboardInterval,
 			Grace: s.cfg.OffboardGrace, Retention: s.cfg.Objects.Retention, Log: s.log}
 	}
 	return nil
@@ -552,7 +552,7 @@ func (s *server) controlPlane(ctx context.Context) error {
 	service := &controlplane.Service{Pool: s.pool, AppRole: s.cfg.AppRole, ControlRole: s.cfg.ControlRole, Pages: s.pages,
 		Keys: s.keys, Provisioner: &provisioning.Provisioner{Pool: s.pool, AppRole: s.cfg.AppRole, Keys: s.keys, Issuers: s.cfg.TenantIssuers(), Configuration: app.Configuration(app.Config{FieldKeys: s.keys}),
 			Production: s.cfg.Environment == config.Production, Discover: s.providers.Probe, Claim: s.claim()},
-		Offboarding: s.offboarder, Directory: s.sync, Production: s.cfg.Environment == config.Production, Discover: s.providers.Probe}
+		Offboarding: s.offboarder, Holds: records.TenantHolds{}, Directory: s.sync, Production: s.cfg.Environment == config.Production, Discover: s.providers.Probe}
 	s.control = controlplane.Handler(service, operators, s.log)
 	s.log.Info("control plane served on the admin listener", "path", controlplane.Base, "operator_issuers", len(s.cfg.OperatorIssuers), "dev_issuer", s.cfg.DevIssuer)
 	return nil

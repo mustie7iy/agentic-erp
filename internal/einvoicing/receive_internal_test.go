@@ -13,7 +13,7 @@ func creditNote(t *testing.T) Document {
 	t.Helper()
 	credit := sale()
 	credit.Kind, credit.Currency, credit.ReferenceNumber = saleCreditMemo, "AED", ptr("CI099999")
-	d, _ := buildDocument(credit, seller(), buyer(), &Reason{Code: "CR-01", Text: "Price reduced"})
+	d, _ := buildDocument(credit, seller(), buyer(), &Reason{Code: "DL8.61.1.C", Text: "Price reduced"})
 	return d
 }
 
@@ -112,6 +112,33 @@ func TestReceivedRefusals(t *testing.T) {
 			}
 			if refusal.Code != c.code || !strings.Contains(refusal.Detail, c.detail) {
 				t.Errorf("got %s %q, want %s naming %q", refusal.Code, refusal.Detail, c.code, c.detail)
+			}
+		})
+	}
+}
+
+// TestReceivedLenientTerms: a supplier's total in AED (BTAE-20) or price
+// details (IBT-147, IBT-148) the ERP cannot read do not refuse its
+// document, which is read without them (ADR-0061 As built A001).
+func TestReceivedLenientTerms(t *testing.T) {
+	invoice := string(RenderPINTAE(valid(t)))
+	for name, c := range map[string]struct{ from, to string }{
+		"BTAE-20 with thousands separators": {"<cbc:DocumentDescription>11384.75<", "<cbc:DocumentDescription>11,384.75<"},
+		"BTAE-20 of three decimals":         {"<cbc:DocumentDescription>11384.75<", "<cbc:DocumentDescription>11384.750<"},
+		"a gross price of four decimals":    {`<cbc:BaseAmount currencyID="USD">2000.00<`, `<cbc:BaseAmount currencyID="USD">2000.0001<`},
+		"a discount not a decimal":          {`<cbc:Amount currencyID="USD">0.00<`, `<cbc:Amount currencyID="USD">none<`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			content := strings.Replace(invoice, c.from, c.to, 1)
+			if content == invoice {
+				t.Fatal("the case changed nothing")
+			}
+			got, refusal := Received([]byte(content), currency.SeededExponent)
+			if refusal != nil {
+				t.Fatalf("got %s %q, want it accepted", refusal.Code, refusal.Detail)
+			}
+			if got.Number != "CI100001" {
+				t.Errorf("its number: got %q, want CI100001", got.Number)
 			}
 		})
 	}

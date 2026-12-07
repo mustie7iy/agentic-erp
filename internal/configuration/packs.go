@@ -61,7 +61,12 @@ func packToAPI(lib *countrypack.Library, p *countrypack.Pack) gen.CountryPack {
 	out := gen.CountryPack{Country: m.Country, Version: m.Version, Name: m.Name, ValidFrom: from, Hash: lib.Hash(p), SignedOff: p.SignedOff(),
 		Sources: make([]gen.CountryPackSource, 0, len(m.Sources)),
 		Contents: gen.CountryPackContents{Accounts: int32(len(p.Accounts.Accounts)), TaxCodes: int32(len(p.Tax.TaxCodes)),
-			Holidays: int32(len(p.Calendar.Holidays)), NumberRanges: int32(len(p.Numbering.NumberRanges)), PaymentTerms: int32(len(p.Payments.PaymentTerms))}}
+			Holidays: int32(len(p.Calendar.Holidays)), NumberRanges: int32(len(p.Numbering.NumberRanges)), PaymentTerms: int32(len(p.Payments.PaymentTerms)),
+			RetentionRules: int32(len(p.Retention.Rules))},
+		Retention: make([]gen.CountryPackRetention, 0, len(p.Retention.Rules))}
+	for _, r := range p.Retention.Rules {
+		out.Retention = append(out.Retention, gen.CountryPackRetention{Kind: r.Kind, Years: int32(*r.Years), Source: r.Source}) // a loaded pack's years are set (Validate)
+	}
 	if p.SignedOff() {
 		out.SignOff.SetTo(gen.CountryPackSignOff{TaxSpecialist: m.SignOff.TaxSpecialist, Date: m.SignOff.Date})
 	}

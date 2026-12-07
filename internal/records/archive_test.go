@@ -43,10 +43,11 @@ type archiveEnv struct {
 }
 
 // setupArchive posts the entries and, unless open, closes 2026 in every
-// ledger of company 2000.
-func setupArchive(t *testing.T, open bool) archiveEnv {
+// ledger of company 2000; its person holds the permissions given besides
+// running archiving.
+func setupArchive(t *testing.T, open bool, permissions ...string) archiveEnv {
 	t.Helper()
-	e := archiveEnv{Env: setup(t, years(0), "records.archive.run", "ledger.entry.read"), objects: blobstore.Dir{Root: t.TempDir()}}
+	e := archiveEnv{Env: setup(t, years(0), append([]string{"records.archive.run", "ledger.entry.read"}, permissions...)...), objects: blobstore.Dir{Root: t.TempDir()}}
 	day, _ := time.Parse(time.DateOnly, archiveDay) // the constant parses
 	day = day.Add(12 * time.Hour)
 	e.now = &day

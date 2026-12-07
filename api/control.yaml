@@ -227,7 +227,7 @@ paths:
       tags:
         - tenants
       summary: Offboard a tenant
-      description: "Moves an active or suspended tenant to `offboarded`, the final status: its requests are refused for good. The offboarding worker then exports the tenant's data to locked object storage and, after the grace period (`ERP_OFFBOARD_GRACE`), erases it from the cell; `offboarding` on the tenant shows how far that got, and `:erase` does it earlier. An offboarded tenant cannot be resumed."
+      description: "Moves an active or suspended tenant to `offboarded`, the final status: its requests are refused for good. The offboarding worker then exports the tenant's data to locked object storage and, after the grace period (`ERP_OFFBOARD_GRACE`), erases it from the cell; `offboarding` on the tenant shows how far that got, and `:erase` does it earlier. An offboarded tenant cannot be resumed. 409 `tenancy.legal_hold` while any legal hold of the tenant stands (ADR-0079 §13), since an offboarded tenant could no longer release it: its detail says how many, never their reasons or what they cover, the tenant keeps its status and version and the refusal is recorded in the tenant's audit trail; the tenant releases its holds (a suspended one once resumed) and is offboarded then. There is no override."
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
@@ -259,7 +259,7 @@ paths:
       tags:
         - tenants
       summary: Erase an offboarded tenant's data now
-      description: "Erases the data of an offboarded tenant whose export is complete, before its grace period ends (the offboarding worker erases it after `offboarding.erase_after` otherwise): every row of the tenant but its audit trail, and every object of the tenant but the locked ones (its exports, its audit anchors). The tenant row stays, with `offboarding.erased_at`; the audit trail records the erasure as the operator. 409 `tenancy.invalid_transition` unless the tenant is offboarded and exported, or when it was erased before; 503 while the server has no object storage."
+      description: "Erases the data of an offboarded tenant whose export is complete, before its grace period ends (the offboarding worker erases it after `offboarding.erase_after` otherwise): every row of the tenant but its audit trail, and every object of the tenant but the locked ones (its exports, its audit anchors). The tenant row stays, with `offboarding.erased_at`; the audit trail records the erasure as the operator. 409 `tenancy.invalid_transition` unless the tenant is offboarded and exported, or when it was erased before; 409 `tenancy.legal_hold` while any legal hold of the tenant stands (ADR-0079 §13): its detail says how many, never their reasons or what they cover, nothing is deleted and the refusal is recorded in the tenant's audit trail; the worker's erasure after `offboarding.erase_after` waits the same way, retried every round. 503 while the server has no object storage."
       parameters:
         - $ref: "#/components/parameters/Id"
         - $ref: "#/components/parameters/IfMatch"
@@ -1979,7 +1979,7 @@ components:
             instance: "/control/v1/tenants/01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
             trace_id: "4bf92f3577b34da6a3ce929d0e0e4736"
     Conflict:
-      description: "The tenant is not in a status the transition applies to (`tenancy.invalid_transition`), a provisioning request with the same `Idempotency-Key` is running (`request.idempotency_key_in_use`, with `Retry-After`), or the configuration sets a key a running replica's version does not know (`config.replica_lacks_key`, with `errors`)."
+      description: "The tenant is not in a status the transition applies to (`tenancy.invalid_transition`), a provisioning request with the same `Idempotency-Key` is running (`request.idempotency_key_in_use`, with `Retry-After`), the configuration sets a key a running replica's version does not know (`config.replica_lacks_key`, with `errors`), or an offboarding or an erasure is refused while legal holds of the tenant stand (`tenancy.legal_hold`)."
       content:
         application/problem+json:
           schema:

@@ -65,6 +65,7 @@ const (
 func init() {
 	fieldcrypt.Register(fieldcrypt.Column{Table: "partner.bank_account", Keys: []string{"id"}, Cipher: "account_cipher", Fingerprint: "account_fingerprint"})
 	fieldcrypt.Register(fieldcrypt.Column{Table: "partner.tax_identifier", Keys: []string{"partner_id", "scheme"}, Cipher: "value_cipher", Fingerprint: "value_fingerprint", Versioned: true})
+	fieldcrypt.Register(fieldcrypt.Column{Table: "partner.legal_registration", Keys: []string{"partner_id"}, Cipher: "identifier_cipher", Versioned: true})
 	problem.RegisterConstraint("partner_change_one_pending", func() *problem.Problem {
 		return problem.Conflict("partner.change_pending", "The partner already has a pending change of this kind; it must be decided first.")
 	})
@@ -270,6 +271,9 @@ type Partner struct {
 	CustomerCompanies []CustomerCompany // ordered by legal entity id (T74a)
 	Addresses         []Address
 	TaxIdentifiers    []TaxIdentifier
+	// LegalRegistration is the partner's legal registration, masked
+	// (ADR-0061 As built A002), or nil.
+	LegalRegistration *LegalRegistration
 	// GroupCompanyID is the legal entity of the tenant the partner is, when
 	// it is one of the group's companies: the trading partner the ledger
 	// derives for lines naming the partner (ADR-0059 §4, T68c).
@@ -306,14 +310,16 @@ const partnerSelect = `SELECT p.id, p.number, p.kind, p.name, p.legal_name, p.co
 		coalesce((SELECT json_agg(json_build_object('legal_entity_id', c.legal_entity_id, 'reconciliation_account_id', c.reconciliation_account_id,
 			'payment_term_code', c.payment_term_code, 'is_posting_blocked', c.is_posting_blocked) ORDER BY c.legal_entity_id)
 			FROM partner.customer_company c WHERE c.tenant_id = p.tenant_id AND c.partner_id = p.id), '[]'),
-		p.personal_data_blocked_at, p.personal_data_deleted_at
+		p.personal_data_blocked_at, p.personal_data_deleted_at,
+		(SELECT json_build_object('type', l.type, 'identifier_last4', l.identifier_last4, 'authority', l.authority, 'passport_country', l.passport_country)
+			FROM partner.legal_registration l WHERE l.tenant_id = p.tenant_id AND l.partner_id = p.id)
 	FROM partner.business_partner p`
 
 func scanPartner(row pgx.Row) (Partner, error) {
 	var p Partner
 	err := row.Scan(&p.ID, &p.Number, &p.Kind, &p.Name, &p.LegalName, &p.CountryCode, &p.Language, &p.Status, &p.Extensions, &p.ExtensionsSchema,
 		&p.Version, &p.CreatedAt, &p.CreatedBy, &p.UpdatedAt, &p.UpdatedBy, &p.Roles, &p.SupplierCompanies, &p.Addresses, &p.TaxIdentifiers,
-		&p.GroupCompanyID, &p.CustomerCompanies, &p.PersonalDataBlockedAt, &p.PersonalDataDeletedAt)
+		&p.GroupCompanyID, &p.CustomerCompanies, &p.PersonalDataBlockedAt, &p.PersonalDataDeletedAt, &p.LegalRegistration)
 	return p, errs.Wrapf(err, "scan business partner")
 }
 
