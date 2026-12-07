@@ -3558,6 +3558,34 @@ T73h3's behaviour and 04 §4.4:
   ADR-0038 ("a payment's bank details only with partner.supplier.read");
   the workspace's found payment already shows its account only when given.
 
+## The product owner's try-out (2026-12-02, product owner 2026-12-02)
+
+The product owner asked for the workspace on his own Mac, in a browser,
+on the walkthrough's data (docs/try-it.md). Decided by default, with
+nothing relaxed: `make try-it` (scripts/try-it.sh) tells the walkthrough's
+story against an erp-server that has a global directory as in production
+(ERP_DIRECTORY_URL, ERP_CELL_*), then, through the control plane as an
+operator does for a real provider (ADR-0031), registers a sign-in
+stand-in as the story's tenant's identity provider with erp-web's client
+(`registerIdentityProvider` with `web_client`, private_key_jwt) and binds
+the story's people to it (`bindPrincipal`). erp-server projects the client
+into the directory; erp-web, with ERP_ENV=development, a TLS certificate
+made on the Mac and that directory for its sessions, signs people in
+through it. The stand-in, `internal/platform/authn/authntest/signinstub`,
+is the tests' identity provider (authntest, given `Handler` so a program
+serves it on a listener of its own) with a page where the person picks
+one of the story's people, without a password: test support, built by no
+image, listening on and sending people back to loopback addresses only.
+erp-router is not run: with one cell the API answers erp-web directly, as
+in the end-to-end tests. Production is unchanged: ERP_ENV=production
+refuses an http issuer, and the stand-in is never deployed.
+scripts/try-it.sh itself refuses to start, open the workspace or reset
+when ERP_ENV names any environment but development, when DATABASE_URL
+names another machine, and for TRY_IT_DB postgres or template*
+(scripts/test-try-it.sh); the stand-in's page allows its form to lead to
+the workspace's callback (form-action, which browsers apply to the
+redirect too) (tryitship, 2026-12-05).
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

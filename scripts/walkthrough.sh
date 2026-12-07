@@ -26,6 +26,8 @@
 # says none failed only when every step of the story ran.
 #
 #   WALKTHROUGH_PAUSE=1   wait for Enter after each step
+#   WALKTHROUGH_PAUSE_AT  wait for Enter after these steps alone (function names,
+#                         space-separated: scripts/try-it.sh's tour stops)
 #   WALKTHROUGH_API_ADDR, WALKTHROUGH_ADMIN_ADDR   listeners (127.0.0.1:18080, 127.0.0.1:19090)
 #   WALKTHROUGH_MODEL_ADDR   the model stand-in's listener (127.0.0.1:18081)
 #   WALKTHROUGH_SFTP_ADDR    the treasury system's SFTP stand-in's listener (127.0.0.1:18022)
@@ -37,6 +39,9 @@
 #   WALKTHROUGH_DIR       work directory (default: a temporary one, removed after)
 #   WALKTHROUGH_BIN       directory with erp and erp-server already built (default: build them)
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
+#   WALKTHROUGH_THEN      with WALKTHROUGH_KEEP=1, a command started once the story has
+#                         ended, given the tenant's id, and stopped with the server
+#                         (scripts/try-it.sh's web workspace)
 #   WALKTHROUGH_UNTIL     stop after this step (its function name, e.g. step_migrate);
 #                         the summary says how many of the story's steps ran
 #   WALKTHROUGH_TIMES     a file to append each step's time to: its name, milliseconds,
@@ -72,6 +77,7 @@ PROVIDER_ADDR="${WALKTHROUGH_PROVIDER_ADDR:-127.0.0.1:18444}"
 WMS_ADDR="${WALKTHROUGH_WMS_ADDR:-127.0.0.1:18445}"
 VAULT_ADDR="${WALKTHROUGH_VAULT_ADDR:-127.0.0.1:18200}"
 PAUSE="${WALKTHROUGH_PAUSE:-0}"
+PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=walkthrough/dates.sh
 . "$ROOT/scripts/walkthrough/dates.sh"
 # shellcheck source=lib/on-exit.sh
@@ -114,12 +120,17 @@ HOOK_PID=''
 PROVIDER_PID=''
 WMS_PID=''
 VAULT_PID=''
+THEN_PID=''
 
 cleanup() {
   # A run stopped before its end (a check, a signal: TestWalkthrough's
   # SIGTERM before go test's -timeout) names the last step that began,
   # whose heading may be far above the output's last lines (walkrace).
   if [ "$ON_EXIT_DONE" != 1 ] && [ -n "$CURRENT" ]; then echo "walkthrough: stopped in $CURRENT" >&2; fi
+  if [ -n "$THEN_PID" ]; then
+    kill "$THEN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
+    wait "$THEN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
+  fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$MODEL_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
@@ -186,6 +197,7 @@ month_end() {
 
 STEPS=() RESULTS=()
 CURRENT=''
+STEP_FN='' # the running step's function name (main), which WALKTHROUGH_PAUSE_AT names; heading sets CURRENT to its text
 # CALLS and CALL_US count the current step's erp calls and their
 # microseconds (api), which timed records. Times are bash 5's
 # EPOCHREALTIME in microseconds, its radix character (a comma in some
@@ -237,7 +249,7 @@ skipped() {
 }
 
 pause() {
-  if [ "$PAUSE" = 1 ]; then
+  if [ "$PAUSE" = 1 ] || { [ -n "$PAUSE_AT" ] && [ -n "$STEP_FN" ] && [[ " $PAUSE_AT " == *" $STEP_FN "* ]]; }; then
     read -r -p "   (Enter for the next step) " _ </dev/tty
   fi
 }
@@ -24862,7 +24874,7 @@ main() {
   if [ -e "$WORK/failed" ]; then exit 1; fi
   local s stopped='' before t0
   for s in $STORY; do
-    CURRENT=$s before=${#STEPS[@]}
+    CURRENT=$s STEP_FN=$s before=${#STEPS[@]}
     t0=${EPOCHREALTIME//[!0-9]/} CALLS=0 CALL_US=0
     "$s"
     ran "$s" "$before"
@@ -24880,6 +24892,10 @@ main() {
     say "  export ERP_API_URL=$ERP_API_URL ERP_ADMIN_URL=$ERP_ADMIN_URL"
     say "  export ERP_TOKEN=\$(cat $WORK/tokens/carla)   # or ada, ben, alex, priya, sam, tom, tara"
     say "  $ERP call listSupplierInvoices"
+    if [ -n "${WALKTHROUGH_THEN:-}" ]; then
+      "$WALKTHROUGH_THEN" "$TENANT" &
+      THEN_PID=$!
+    fi
     wait "$SERVER_PID" || true # the server killed: the run ends as its summary did; Ctrl-C ends it non-zero after cleanup
   fi
 }

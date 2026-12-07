@@ -1,4 +1,4 @@
-.PHONY: temporal-checks generate run-server build images images-reproducible image-scan test-image-scripts signing-roundtrip test-release-scripts lint lint-all test test-short ci-local ci-local-light db-up test-db coverage fuzz perf load soak resilience failover restore-drill demo walkthrough clean
+.PHONY: temporal-checks generate run-server build images images-reproducible image-scan test-image-scripts signing-roundtrip test-release-scripts lint lint-all test test-short ci-local ci-local-light db-up test-db coverage fuzz perf load soak resilience failover restore-drill demo walkthrough try-it clean
 
 build:
 	go build -o bin/erp ./cmd/erp
@@ -188,6 +188,13 @@ demo:
 # `make db-up` and jq.
 walkthrough:
 	DATABASE_URL="$(DATABASE_URL)" ./scripts/walkthrough.sh
+
+# The product owner's try-out (docs/try-it.md): the walkthrough on its own
+# databases (tryit, tryit_directory, made afresh) and ports (39180-39193),
+# then the web workspace on its data at https://127.0.0.1:39192/login/maple;
+# `scripts/try-it.sh stop` ends it.
+try-it:
+	DATABASE_URL="$(DATABASE_URL)" ./scripts/try-it.sh
 
 clean:
 	rm -rf bin data dist
