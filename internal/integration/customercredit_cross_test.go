@@ -4,22 +4,25 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // TestMigratedLimitWithAdvance (batch 113 S, A008 x V005 of batch 112 F):
 // a customer whose credit limit a run took over from SAP is asked for a
 // down payment and receives it; its credit exposure is checked against
 // the limit taken over, active at once, and counts the advance as one
-// more open item, a credit that lowers the exposure. The test pins no
-// figure of the advance in the exposure, only that the exposure and the
-// limit agree with what the exposure itself reads, so the rule by which
-// the advance counts (ADR-0066, ADR-0063 As built V005) stays the
-// exposure's own.
+// more open item, a credit that lowers the exposure by the gross amount
+// received (ADR-0063 As built A011, batch 113 F): company 2000 charges no
+// VAT on an advance at receipt, so the gross is the 50.00 received.
 func TestMigratedLimitWithAdvance(t *testing.T) {
 	e := customerSetupWith(t, func(doc *config.Config) {
 		withAdvances(doc)
@@ -51,8 +54,8 @@ func TestMigratedLimitWithAdvance(t *testing.T) {
 	if got := moneyField(t, after, "limit"); got.Cmp(big.NewRat(1500, 1)) != 0 {
 		t.Errorf("the limit: got %s, want the 1500.00 EUR taken over", got.FloatString(2))
 	}
-	if got, was := moneyField(t, after, "exposure"), moneyField(t, before, "exposure"); got.Cmp(was) >= 0 {
-		t.Errorf("the exposure: got %s, want it below %s, the advance a credit", got.FloatString(2), was.FloatString(2))
+	if got, want := moneyField(t, after, "exposure"), new(big.Rat).Sub(moneyField(t, before, "exposure"), big.NewRat(50, 1)); got.Cmp(want) != 0 {
+		t.Errorf("the exposure: got %s, want %s, lowered by the 50.00 received", got.FloatString(2), want.FloatString(2))
 	}
 	limit, exp := moneyField(t, after, "limit"), moneyField(t, after, "exposure")
 	if got, want := moneyField(t, after, "available"), new(big.Rat).Sub(limit, exp); got.Cmp(want) != 0 {
@@ -75,4 +78,59 @@ func moneyField(t *testing.T, m map[string]any, name string) *big.Rat {
 		t.Fatalf("%s: got %v: %v", name, f["amount"], err)
 	}
 	return r
+}
+
+// TestTermsTakeOverBesideHoldAndRegistration (batch 113 S, A008 x V494
+// and A002 of batch 113 F): customers a first run took over without
+// their credit and dunning data are put under a legal hold (Kunde Eins)
+// and given a legal registration (Gesperrt KG, as the partner API writes
+// it); a later run takes their credit limit and dunning block over, and
+// leaves the hold active and the registration and the partners as they
+// were: a hold keeps the partner from deletion, not from new limits or
+// blocks, and the take-over writes no partner data.
+func TestTermsTakeOverBesideHoldAndRegistration(t *testing.T) {
+	e := customerSetupWith(t, creditConfig, slices.Concat(creditPerms, []string{"records.legal_hold.manage", "records.retention.read"})...)
+	first := withCredit()
+	first.KNKK, first.KNB5 = nil, nil
+	write(t, e.dir, "credit.json", first)
+	conn := e.connector(t, "credit.json")
+	if _, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start"); got["status"] != "loaded" {
+		t.Fatalf("status: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	kunde, gesperrt := e.partnerByName(t, "Kunde Eins"), e.partnerByName(t, "Gesperrt KG")
+	tag := func(p map[string]any) string {
+		t.Helper()
+		_, tag := e.Must(200, "GET", fmt.Sprintf("/v1/business-partners/%s", p["id"]), "", "")
+		return tag
+	}
+	tags := []string{tag(kunde), tag(gesperrt)}
+	hold, _ := e.Must(201, "POST", "/v1/legal-holds", fmt.Sprintf(`{"scope": "business_partner", "partner_id": %q, "reason": "Dispute over the 2025 invoices"}`,
+		kunde["id"]), "")
+	gid := uuid.MustParse(gesperrt["id"].(string))
+	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, created_by, updated_by)
+		VALUES ($1, $2, 'EID', $3, '67-1', $4, $4)`, e.Tenant.ID, gid, apitest.Seal(t, e.Tenant.ID, "784-1980-1234567-1"), e.Tenant.Human.ID)
+	write(t, e.dir, "credit.json", withCredit())
+	if _, got := e.act(t, e.run(t, conn, "documents", false, e.DE.String()), "start"); got["status"] != "loaded" {
+		t.Fatalf("the later run: got %v (%v %v), want loaded", got["status"], quality(got), loadIssues(got))
+	}
+	if g, w := strings.Join(e.creditLimits(t), "; "), "Kunde Eins 1500.00 active 2026-12-31; Tiny GmbH 0.00 active <nil>"; g != w {
+		t.Errorf("credit limits: got %s, want %s", g, w)
+	}
+	if blocks, _ := e.dunningBlocks(t); strings.Join(blocks, "; ") != "Gesperrt KG Disputed in SAP 2100-12-31; Kunde Eins Disputed in SAP 2100-12-31" {
+		t.Errorf("dunning blocks: got %s, want Gesperrt KG's and Kunde Eins's", strings.Join(blocks, "; "))
+	}
+	if got, _ := e.Must(200, "GET", fmt.Sprintf("/v1/legal-holds/%s", hold["id"]), "", ""); got["status"] != "active" {
+		t.Errorf("the hold: got %v, want active", got["status"])
+	}
+	var kind, last4 string
+	var version int
+	pgtest.Scan(t, `SELECT type, identifier_last4, version FROM partner.legal_registration WHERE partner_id = $1`, []any{gid}, &kind, &last4, &version)
+	if got, want := fmt.Sprint(kind, " ", last4, " ", version), "EID 67-1 1"; got != want {
+		t.Errorf("the registration: got %s, want %s, as recorded", got, want)
+	}
+	for i, p := range []map[string]any{kunde, gesperrt} {
+		if got := tag(p); got != tags[i] {
+			t.Errorf("%v's version: got %s, want %s, unchanged", p["name"], got, tags[i])
+		}
+	}
 }
