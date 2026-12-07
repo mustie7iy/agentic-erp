@@ -22664,7 +22664,7 @@ step_rfq_reference_prices() {
   api 200 '"RFQ \(.document_number): \(.status) to purchase order \(.purchase_order_document_number)"' awardRfq -p "id=$rfq" -if-match "$ETAG" \
     -body "{\"quotation_id\": \"$dp\", \"award_to\": \"purchase_order\"}"
   order=$(field .purchase_order_id)
-  api 200 '"purchase order \(.document_number) of \(.supplier_number): \(.status), \(.currency), total \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) \(.unit_price.currency)")' \
+  api 200 '"purchase order \(.document_number) of '"$DP_NAME"': \(.status), \(.currency), total \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) \(.unit_price.currency)")' \
     getPurchaseOrder -p "id=$order"
   expect "the award's purchase order in US dollars" "$(field '"\(.status) \(.supplier_id) \(.currency) \(.total_amount.amount) \(.total_amount.currency) \(.items[0].quantity.value) \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"')" \
     "draft $DP_SUPPLIER USD 320.00 USD 200 1.60 USD"
