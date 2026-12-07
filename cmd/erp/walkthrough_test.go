@@ -414,7 +414,8 @@ func TestWalkthroughExitStatus(t *testing.T) {
 		ok                bool
 		want, unwanted    string
 	}{
-		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed."},
+		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed.", unwanted: "stopped in"},
+		"a signal stops a step":                    {two: `kill -TERM $$; passed`, want: "walkthrough: stopped in Step 2", unwanted: "none failed"},
 		"a step skips":                             {two: `skipped "not built"`, ok: true, want: "2 steps passed, 1 skipped, none failed."},
 		"an unbound variable":                      {two: `echo "$CA_PACK_NOT_SET"; passed`, unwanted: "none failed"},
 		"an unbound variable at start":             {start: `echo "$CA_PACK_NOT_SET"`, two: `passed`, unwanted: "Step 1"},

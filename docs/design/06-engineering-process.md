@@ -320,7 +320,7 @@ larger or self-hosted ones:
   each step's time and `erp` calls (`WALKTHROUGH_TIMES`) and logs the
   slowest and the last it finished, and stops the script with SIGTERM a
   minute before go test's `-timeout`; a script stopped before its end
-  prints the step it was in (`stopped in …`), which the timeout's panic
+  prints the last step that began (`stopped in …`), which the timeout's panic
   did not. `erp call` decodes the contract from its JSON form
   (`api/gen/openapi.json`, written by `make generate` with
   `cmd/specjson`; `TestSpecJSON` holds it to `openapi.yaml`'s
