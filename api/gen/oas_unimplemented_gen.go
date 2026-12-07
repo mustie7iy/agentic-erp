@@ -169,7 +169,9 @@ func (UnimplementedHandler) AcknowledgeMetricAlert(ctx context.Context, params A
 // the keys of a valuation class whose stock account, or the key's own account, has postings: a
 // reversal of the class's material documents determines its accounts again, so their removal is
 // refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`,
-// ADR-0048 As built batch 93); the class's other accounts may change.
+// ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE
+// company's output reverse-charge code is made again, in the activation's transaction: 409
+// `config.reverse_charge_not_signed_off` (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:activate
 func (UnimplementedHandler) ActivateChangeRequest(ctx context.Context, params ActivateChangeRequestParams) (r ActivateChangeRequestRes, _ error) {
@@ -13760,7 +13762,13 @@ func (UnimplementedHandler) StartMrpRun(ctx context.Context, req *MrpRunStart, p
 // is a 422 `config.validation_failed` whose field errors name each refused field and code it
 // `invalid`, unless the rule names its reason: a tax registration number of the wrong form is
 // `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4
-// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10).
+// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE
+// company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the
+// proposal adds, or a code it turns into one, is refused unless the country pack version the company
+// adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned
+// version carrying one counts, as applying it is allowed there): 409
+// `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a
+// code the base version holds already is left as it is (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:submit
 func (UnimplementedHandler) SubmitChangeRequest(ctx context.Context, params SubmitChangeRequestParams) (r SubmitChangeRequestRes, _ error) {

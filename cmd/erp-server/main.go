@@ -36,6 +36,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/cash"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/controlplane"
+	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/directory"
 	"github.com/mustie7iy/agentic-erp/internal/einvoicing"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
@@ -200,11 +201,18 @@ func (s *server) launch(ctx context.Context, started func(api, admin net.Listene
 	return s.serve(ctx, cancel, started)
 }
 
-// prepare checks the object store, migrates the schema, requires the
-// tenants' identity providers and builds the verifier, in that order. The
-// object store is checked first: a misconfigured cell is refused before it
-// migrates anything.
+// prepare loads the country packs, checks the object store, migrates the
+// schema, requires the tenants' identity providers and builds the
+// verifier, in that order. The packs and the object store are checked
+// first: a misconfigured cell is refused before it migrates anything.
 func (s *server) prepare(ctx context.Context) error {
+	// Loaded once, for the API and provisioning alike: a UAE company's
+	// reverse-charge code waits for a signed pack (A012).
+	packs, err := app.LoadCountryPacks(nil, s.cfg.PacksDir, s.log) // the image's, and ERP_PACKS_DIR's outside production
+	if err != nil {
+		return err
+	}
+	s.packs = packs
 	if err := s.openObjects(ctx); err != nil {
 		return err
 	}
@@ -278,6 +286,7 @@ type server struct {
 	wms          *egress.Client  // calls warehouse systems (wmsClient)
 	apiCfg       app.Config
 	apiHandler   http.Handler
+	packs        *countrypack.Library // the country packs, loaded once for the API and provisioning (prepare)
 	simulator    *configuration.SimulationWorker
 	registry     *configuration.Replica // records this replica and the configuration keys it knows
 
@@ -549,10 +558,12 @@ func (s *server) controlPlane(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	production := s.cfg.Environment == config.Production
+	deps := app.Configuration(app.Config{FieldKeys: s.keys, PackLibrary: s.packs, RefuseUnsignedPacks: production})
 	service := &controlplane.Service{Pool: s.pool, AppRole: s.cfg.AppRole, ControlRole: s.cfg.ControlRole, Pages: s.pages,
-		Keys: s.keys, Provisioner: &provisioning.Provisioner{Pool: s.pool, AppRole: s.cfg.AppRole, Keys: s.keys, Issuers: s.cfg.TenantIssuers(), Configuration: app.Configuration(app.Config{FieldKeys: s.keys}),
-			Production: s.cfg.Environment == config.Production, Discover: s.providers.Probe, Claim: s.claim()},
-		Offboarding: s.offboarder, Holds: records.TenantHolds{}, Directory: s.sync, Production: s.cfg.Environment == config.Production, Discover: s.providers.Probe}
+		Keys: s.keys, Provisioner: &provisioning.Provisioner{Pool: s.pool, AppRole: s.cfg.AppRole, Keys: s.keys, Issuers: s.cfg.TenantIssuers(), Configuration: deps,
+			Production: production, Discover: s.providers.Probe, Claim: s.claim()},
+		Offboarding: s.offboarder, Holds: records.TenantHolds{}, Directory: s.sync, Production: production, Discover: s.providers.Probe}
 	s.control = controlplane.Handler(service, operators, s.log)
 	s.log.Info("control plane served on the admin listener", "path", controlplane.Base, "operator_issuers", len(s.cfg.OperatorIssuers), "dev_issuer", s.cfg.DevIssuer)
 	return nil
@@ -684,7 +695,7 @@ func (s *server) newAPI() error {
 		Metrics: s.metrics, Tracer: s.tp, Meter: otel.GetMeterProvider(), Now: time.Now,
 		RequireBoundAgents: cfg.Environment == config.Production, EvalCell: cfg.EvalCell,
 		RefuseEBICS: cfg.Environment == config.Production, RefuseUnsignedPacks: cfg.Environment == config.Production,
-		UnreleasedPacks: cfg.PacksDir,             // config.Load refuses it in production
+		PackLibrary:     s.packs,                  // loaded in prepare, shared with provisioning (controlPlane)
 		WebhookReceiver: cfg.Walkthrough.Receiver, // config.Load refuses it outside development
 		Loopback:        &httpapi.Loopback{},      // shared with the report scheduler (startAnalytics)
 	}

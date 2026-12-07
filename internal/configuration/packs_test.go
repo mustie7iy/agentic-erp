@@ -288,7 +288,7 @@ func TestApplyCountryPackDatabaseFailures(t *testing.T) {
 			gen.ApplyCountryPackParams{})
 		return err
 	})
-	if _, err := configuration.ApplyCountryPack(context.Background(), deps(), h.Packs, configuration.PackApplication{}); err == nil {
+	if _, err := configuration.ApplyCountryPack(context.Background(), h.Dependencies, configuration.PackApplication{}); err == nil {
 		t.Error("apply outside a request: got nil, want an error")
 	}
 	// The contract bounds the page size before the handler sees it.

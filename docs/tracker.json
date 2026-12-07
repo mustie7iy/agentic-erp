@@ -3174,6 +3174,13 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "A012 an output reverse-charge tax code a tenant adds to a UAE company is refused until a signed UAE pack carries it (product owner 2026-12-06): a configuration that adds one to a company of country AE, or turns a code into one, is refused unless the UAE pack version the company adopted carries such a code and is signed off (outside production an unsigned one carrying it counts, by the same switch as applying it); 409 config.reverse_charge_not_signed_off naming the code, the company and the reason; checked on submission and again on activation in its transaction, audited on the change request; a tenant's first configuration (provisioning) too; a code held before stays; no tax rule, pack or migration; walkthrough step_einvoice_send (einvoice_reverse_charge): the governed change adding DRS on the signed 2026.10 refused, 2026.13 applied instead",
+          "r": "configuration.Dependencies.checkReverseCharge · configuration.Dependencies.Packs · config.ReverseChargeSupply · countrypack.Pack.CarriesReverseChargeSupply · app.LoadCountryPacks · TestReverseChargeCodeOnASignedPackWithoutOne · TestReverseChargeCodeFromThePack · TestReverseChargeCodeCheckedOnActivation · TestReverseChargeCodeOnBootstrap · TestReverseChargeRefusedWithoutAUAEPack · walkthrough step_einvoice_send · ADR-0049 As built A012",
+          "src": "po:2026-12-06 · adr:ADR-0049",
+          "c": []
+         },
+         {
           "s": "T",
           "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of billing documents (customer invoices' built by A004, unsigned until the tax adviser signs) (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022; BTAE-20 built by A001; the buyer's legal registration built by A002, its takeover from SAP not)",
           "r": "coordinator plan einvoicing-evatra Later",

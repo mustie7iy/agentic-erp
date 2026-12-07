@@ -164,6 +164,13 @@ func (p *Pack) Dir() string { return strings.ToLower(p.Manifest.Country) + "/" +
 // pilot requires.
 func (p *Pack) SignedOff() bool { return p.Manifest.signedOff() }
 
+// CarriesReverseChargeSupply reports whether the pack holds an output
+// reverse-charge code (config.ReverseChargeSupply; ADR-0049 As built
+// A004, A012): only a company on such a version may add one.
+func (p *Pack) CarriesReverseChargeSupply() bool {
+	return slices.ContainsFunc(p.Tax.TaxCodes, func(c config.TaxCode) bool { return config.ReverseChargeSupply(c.Direction, c.Kind) })
+}
+
 func (m *Manifest) signedOff() bool {
 	return m.SignOff != nil && strings.TrimSpace(m.SignOff.TaxSpecialist) != ""
 }

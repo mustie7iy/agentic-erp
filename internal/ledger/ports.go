@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -732,9 +733,9 @@ type TaxCode struct {
 
 // ReverseChargeSupply reports whether the code is a supplier's of a
 // supply under the reverse charge, whose recipient accounts for the tax
-// (an output code of kind reverse_charge; ADR-0049 As built A004).
+// (config.ReverseChargeSupply, the one test; ADR-0049 As built A004).
 func (t TaxCode) ReverseChargeSupply() bool {
-	return t.Direction == "output" && t.Kind == "reverse_charge"
+	return config.ReverseChargeSupply(t.Direction, t.Kind)
 }
 
 // TaxComponent is a component of a tax code with its rate on the date.
