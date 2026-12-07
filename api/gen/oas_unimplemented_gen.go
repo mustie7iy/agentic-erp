@@ -6457,6 +6457,44 @@ func (UnimplementedHandler) GetLeaseContract(ctx context.Context, params GetLeas
 	return r, ht.ErrNotImplemented
 }
 
+// GetLeaseLiabilitySplit implements getLeaseLiabilitySplit operation.
+//
+// The lease liability of a company's active lease contracts at a key date, each split into the part
+// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+// credited to the lease liability account, plus the interest of its schedule lines whose interval
+// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+// month's end reaches the same month's end a year later, any other the same day a year later);
+// `current` is the liability less it: the principal of the payments due within the twelve months, the
+// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+// date; one whose liability is zero and whose interest is all posted has no line.
+// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+// the account (positive), or posted early (negative), and anything else posted there; zero when every
+// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+// balance agree.
+//
+// GET /v1/lease-liability-split
+func (UnimplementedHandler) GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (r GetLeaseLiabilitySplitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetLeaseRun implements getLeaseRun operation.
 //
 // One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting
@@ -14246,6 +14284,39 @@ func (UnimplementedHandler) UpdateInternalOrderBudget(ctx context.Context, req *
 //
 // PATCH /v1/internal-orders/{id}/settlement-rule
 func (UnimplementedHandler) UpdateInternalOrderSettlementRule(ctx context.Context, req *InternalOrderSettlementRuleUpdate, params UpdateInternalOrderSettlementRuleParams) (r UpdateInternalOrderSettlementRuleRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateLeaseContract implements updateLeaseContract operation.
+//
+// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+// frequency and timing, the discount rate and the cost center, which must be in force on the
+// commencement date after the correction. When a field the payments follow from changes (commencement
+// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+// contract (its activation and runs posted from its figures) takes only the fields that change no
+// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+// center of the company in force on the company's date today), which the next lease runs post the
+// expenses on; what was posted stays as it was. `reason` is then required (422
+// `leases.reason_required`), and a reason of white space alone is refused (422
+// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+// payment, frequency, timing or discount rate) on an active contract is refused (409
+// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+// after posting is not settled by the design and waits for the product owner; a change of the lease's
+// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+// contract's `version` moves; the correction is audited with each field before and after and the
+// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/lease-contracts/{id}
+func (UnimplementedHandler) UpdateLeaseContract(ctx context.Context, req *LeaseContractUpdate, params UpdateLeaseContractParams) (r UpdateLeaseContractRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

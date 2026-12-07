@@ -1189,6 +1189,10 @@ type GetLeaseContractRes interface {
 	getLeaseContractRes()
 }
 
+type GetLeaseLiabilitySplitRes interface {
+	getLeaseLiabilitySplitRes()
+}
+
 type GetLeaseRunRes interface {
 	getLeaseRunRes()
 }
@@ -2963,6 +2967,10 @@ type UpdateInternalOrderBudgetRes interface {
 
 type UpdateInternalOrderSettlementRuleRes interface {
 	updateInternalOrderSettlementRuleRes()
+}
+
+type UpdateLeaseContractRes interface {
+	updateLeaseContractRes()
 }
 
 type UpdateLegalEntityRes interface {

@@ -273,6 +273,58 @@ func TestAccountBalances(t *testing.T) {
 	apitest.EveryFailure(t, e.ten, e.ten.Human, "balances", call)
 }
 
+// TestLedgerBalance: an account's balance in one ledger the legal entity
+// keeps (the leading one by default) is every line posted to it on or
+// before the date, in local currency, debit positive; a ledger the legal
+// entity does not keep, or an unknown account, is not ok (ADR-0073 §11,
+// V103).
+func TestLedgerBalance(t *testing.T) {
+	e := setup(t)
+	bank, revenue := e.account(t, "2000", "100000"), e.account(t, "2000", "400000")
+	e.rate(t, "USD", "EUR", "2026-01-01", "0.5")
+	e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-01-02", "EUR", line{bank, "7.00", ""}, line{revenue, "-7.00", ""}), "")
+	e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-03-15", "EUR", line{bank, "100.00", ""}, line{revenue, "-100.00", ""}), "")
+	e.Must(201, "POST", "/v1/journal-entries", entry(e.de, "2026-03-16", "USD", line{revenue, "10.00", ""}, line{bank, "-10.00", ""}), "")
+	var leading uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM ledger.ledger WHERE tenant_id = $1 AND is_leading`, []any{e.ten.ID}, &leading)
+	a, account := ledger.Accounts{}, uuid.MustParse(bank)
+	other := uuid.New()
+	for name, c := range map[string]struct {
+		ledger  *uuid.UUID
+		account uuid.UUID
+		date    string
+		want    string
+	}{
+		"the leading ledger by default, in local currency": {nil, account, "2026-03-31", "0L 100000 Bank - Operating 10200 true"},
+		"the leading ledger named, on a line's date":       {&leading, account, "2026-03-15", "0L 100000 Bank - Operating 10700 true"},
+		"before every line":                                {nil, account, "2026-01-01", "0L 100000 Bank - Operating 0 true"},
+		"a ledger the legal entity does not keep":          {&other, account, "2026-03-31", "   0 false"},
+		"an unknown account":                               {nil, other, "2026-03-31", "   0 false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got string
+			if err := apitest.InRequest(t, e.ten, e.ten.Human, func(ctx context.Context) error {
+				b, ok, err := a.LedgerBalance(ctx, e.de, c.ledger, c.account, date(c.date))
+				got = fmt.Sprint(b.Ledger.Code, " ", b.Account.Number, " ", b.Account.Name, " ", int64(b.Balance), " ", ok)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+	call := func(ctx context.Context) error {
+		_, _, err := a.LedgerBalance(ctx, e.de, nil, account, date("2026-03-31"))
+		return err
+	}
+	if call(context.Background()) == nil {
+		t.Error("outside a unit of work: got no error, want one")
+	}
+	apitest.EveryFailure(t, e.ten, e.ten.Human, "ledger balance", call)
+}
+
 // TestReversalBelongsToTheOwner: an entry another context posted for one of
 // its documents is reversed by that context, never through the ledger's
 // :reverse, which would leave the document standing over a reversed entry

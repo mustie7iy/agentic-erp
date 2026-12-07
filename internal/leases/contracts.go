@@ -27,7 +27,8 @@ import (
 // Exponent; AnnualRate is the annual discount rate in percent as the
 // database prints it, without trailing zeros. PaymentCount and Total are
 // the number and sum of its payments; Payments are the payments by
-// number, nil where a list read them without. Liability, RightOfUse and the entry are
+// number, nil where a list read them without, of PaymentsRevision, the
+// revision of its payments it reads. Liability, RightOfUse and the entry are
 // what its activation measured and posted, nil while it is a draft.
 type Contract struct {
 	ID               uuid.UUID
@@ -52,6 +53,7 @@ type Contract struct {
 	EntryID          *uuid.UUID
 	EntryYear        *int16
 	EntryNumber      *string
+	PaymentsRevision int32
 	Version          int32
 	CreatedAt        time.Time
 	CreatedBy        uuid.UUID
@@ -73,12 +75,14 @@ func (c Contract) Terms() Terms {
 }
 
 // contractColumns read a contract with the number and sum of its
-// payments; a select adds its payments or none.
+// payments, those of its current revision (a draft's correction writes
+// them again, ADR-0073 §10); a select adds its payments or none.
 const contractColumns = `k.id, k.document_number, k.legal_entity_id, k.lessor_id, k.commencement_date, k.term_months, k.payment_amount,
 		k.currency, c.exponent, k.payment_frequency, k.payment_timing, trim_scale(k.annual_rate)::text, k.cost_center_id, k.status,
-		(SELECT count(*) FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id)::int,
-		(SELECT coalesce(sum(p.amount), 0) FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id)::bigint,
-		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
+		(SELECT count(*) FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::int,
+		(SELECT coalesce(sum(p.amount), 0) FROM leases.payment p
+			WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::bigint,
+		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.payments_revision, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
 
 // contractSelect reads contracts with their payments by number. The
 // payments come from a subquery, not a join, and a due date is written as
@@ -87,7 +91,7 @@ const contractColumns = `k.id, k.document_number, k.legal_entity_id, k.lessor_id
 const contractSelect = `SELECT ` + contractColumns + `,
 		coalesce((SELECT json_agg(json_build_object('payment_no', p.payment_no, 'due_date', to_char(p.due_date, 'YYYY-MM-DD"T00:00:00Z"'),
 				'amount', p.amount) ORDER BY p.payment_no)
-			FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id), '[]')
+			FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision), '[]')
 	FROM leases.contract k JOIN ref.currency c ON c.code = k.currency`
 
 // listSelect reads contracts without their payments: a page of them would
@@ -98,7 +102,7 @@ func scanContract(row pgx.Row) (Contract, error) {
 	var c Contract
 	err := row.Scan(&c.ID, &c.DocumentNumber, &c.LegalEntityID, &c.LessorID, &c.CommencementDate, &c.TermMonths, &c.PaymentAmount, &c.Currency,
 		&c.Exponent, &c.Frequency, &c.Timing, &c.AnnualRate, &c.CostCenterID, &c.Status, &c.PaymentCount, &c.Total, &c.Liability, &c.RightOfUse, &c.EntryID,
-		&c.EntryYear, &c.EntryNumber, &c.Version, &c.CreatedAt,
+		&c.EntryYear, &c.EntryNumber, &c.PaymentsRevision, &c.Version, &c.CreatedAt,
 		&c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy, &c.Payments)
 	return c, errs.Wrapf(err, "scan lease contract")
 }
@@ -234,8 +238,9 @@ func (e *Endpoints) lessor(ctx context.Context, id, le uuid.UUID) error {
 }
 
 // costCenter requires an active cost center of the company in force on
-// the commencement date (422 leases.cost_center_invalid).
-func (e *Endpoints) costCenter(ctx context.Context, id, le uuid.UUID, day time.Time) error {
+// the day, which when names, such as "the commencement date" (422
+// leases.cost_center_invalid).
+func (e *Endpoints) costCenter(ctx context.Context, id, le uuid.UUID, day time.Time, when string) error {
 	refs, err := e.CostCenters.CostCenterRefs(ctx, []uuid.UUID{id})
 	if err != nil {
 		return fmt.Errorf("leases: cost center %s: %w", id, err)
@@ -248,7 +253,7 @@ func (e *Endpoints) costCenter(ctx context.Context, id, le uuid.UUID, day time.T
 	}
 	if !valid {
 		return problem.Invalid("leases.cost_center_invalid", "cost_center_id",
-			"No active cost center of the company with this id is in force on the commencement date, "+day.Format(time.DateOnly)+".")
+			"No active cost center of the company with this id is in force on "+when+", "+day.Format(time.DateOnly)+".")
 	}
 	return nil
 }
@@ -314,7 +319,7 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Contract, error) {
 	if err := e.lessor(ctx, in.LessorID, le.ID); err != nil {
 		return Contract{}, err
 	}
-	if err := e.costCenter(ctx, in.CostCenterID, le.ID, in.Commencement); err != nil {
+	if err := e.costCenter(ctx, in.CostCenterID, le.ID, in.Commencement, onCommencement); err != nil {
 		return Contract{}, err
 	}
 	number, err := e.number(ctx, le)
@@ -329,7 +334,7 @@ func (e *Endpoints) Create(ctx context.Context, in Input) (Contract, error) {
 	if err != nil {
 		return Contract{}, err
 	}
-	return c, record(ctx, "leases.contract.create", c, le, names[in.LessorID].Number, nil)
+	return c, record(ctx, "leases.contract.create", c, le, names[in.LessorID].Number, nil, change{})
 }
 
 // insert writes the draft contract and its payments, and reads it back.
@@ -343,14 +348,22 @@ func insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in Input, le ten
 		in.CostCenterID, Draft, p.ID); err != nil {
 		return Contract{}, fmt.Errorf("leases: insert contract %s: %w", number, err)
 	}
+	if err := insertPayments(ctx, tx, p.TenantID, id, number, 1, payments); err != nil {
+		return Contract{}, err
+	}
+	return load(ctx, tx, id)
+}
+
+// insertPayments writes the payments of the contract's revision.
+func insertPayments(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, number string, revision int32, payments []Payment) error {
 	numbers, dates, amounts := make([]int32, len(payments)), make([]time.Time, len(payments)), make([]int64, len(payments))
 	for i, pay := range payments {
 		numbers[i], dates[i], amounts[i] = pay.No, pay.Due, int64(pay.Amount)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO leases.payment (tenant_id, contract_id, payment_no, due_date, amount)
-		SELECT $1, $2, x.no, x.due, x.amount FROM unnest($3::int[], $4::date[], $5::bigint[]) AS x (no, due, amount)`,
-		p.TenantID, id, numbers, dates, amounts); err != nil {
-		return Contract{}, fmt.Errorf("leases: insert the payments of contract %s: %w", number, err)
+	if _, err := tx.Exec(ctx, `INSERT INTO leases.payment (tenant_id, contract_id, revision, payment_no, due_date, amount)
+		SELECT $1, $2, $3, x.no, x.due, x.amount FROM unnest($4::int[], $5::date[], $6::bigint[]) AS x (no, due, amount)`,
+		tenant, id, revision, numbers, dates, amounts); err != nil {
+		return fmt.Errorf("leases: insert the payments of contract %s: %w", number, err)
 	}
-	return load(ctx, tx, id)
+	return nil
 }

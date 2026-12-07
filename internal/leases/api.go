@@ -3,6 +3,7 @@ package leases
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -137,7 +138,28 @@ func (e *Endpoints) ActivateLeaseContract(ctx context.Context, params gen.Activa
 	if err != nil {
 		return nil, err
 	}
-	return &gen.ActivateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+	return &gen.UpdateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
+}
+
+// UpdateLeaseContract implements PATCH /v1/lease-contracts/{id}: a
+// contract entered wrong corrected (ADR-0073 §10).
+func (e *Endpoints) UpdateLeaseContract(ctx context.Context, req *gen.LeaseContractUpdate, params gen.UpdateLeaseContractParams) (gen.UpdateLeaseContractRes, error) {
+	corr := Correction{LessorID: apitypes.Ptr[uuid.UUID](req.LessorID), CostCenterID: apitypes.Ptr[uuid.UUID](req.CostCenterID),
+		Commencement: apitypes.Ptr[time.Time](req.CommencementDate), TermMonths: apitypes.Ptr[int32](req.TermMonths),
+		Frequency: apitypes.Ptr[string](req.PaymentFrequency), Timing: apitypes.Ptr[string](req.PaymentTiming),
+		Rate: apitypes.Ptr[string](req.AnnualDiscountRatePercent), Reason: apitypes.Ptr[string](req.Reason)}
+	if m, ok := req.PaymentAmount.Get(); ok {
+		corr.Payment = &Amount{Value: m.Amount, Currency: m.Currency}
+	}
+	c, err := e.Correct(ctx, params.ID, etag.IfMatch(params.IfMatch), corr)
+	if err != nil {
+		return nil, err
+	}
+	out, err := e.answer(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UpdateLeaseContractOKHeaders{ETag: gen.NewOptString(etag.Format(c.Version)), Response: out}, nil
 }
 
 // GetLeaseSchedule implements GET /v1/lease-contracts/{id}/schedule: a
@@ -218,4 +240,53 @@ func (e *Endpoints) ListLeaseContracts(ctx context.Context, params gen.ListLease
 		return nil, err
 	}
 	return &gen.LeaseContractPage{Items: items, NextPageToken: next}, nil
+}
+
+// GetLeaseLiabilitySplit implements GET /v1/lease-liability-split: the
+// lease liability at a key date split into current and non-current, by
+// contract, reconciled to the lease liability account (ADR-0073 §11).
+func (e *Endpoints) GetLeaseLiabilitySplit(ctx context.Context, params gen.GetLeaseLiabilitySplitParams) (gen.GetLeaseLiabilitySplitRes, error) {
+	s, err := e.LiabilitySplit(ctx, params.LegalEntityID, apitypes.Ptr[uuid.UUID](params.LedgerID), params.KeyDate)
+	if err != nil {
+		return nil, err
+	}
+	companies, lessors, centers := make([]uuid.UUID, len(s.Lines)), make([]uuid.UUID, len(s.Lines)), make([]uuid.UUID, len(s.Lines))
+	for i, l := range s.Lines {
+		companies[i], lessors[i], centers[i] = s.Company.ID, l.LessorID, l.CostCenterID
+	}
+	refs, err := e.referencesOf(ctx, companies, lessors, centers)
+	if err != nil {
+		return nil, err
+	}
+	return splitAPI(s, refs), nil
+}
+
+// splitAPI is a split as the API gives it, every amount in the company's
+// local currency, with what it names by id.
+func splitAPI(s Split, refs references) *gen.LeaseLiabilitySplit {
+	m := func(a money.Minor) gen.Money { return apitypes.Money(a, s.Company.LocalCurrency, s.Exponent) }
+	out := &gen.LeaseLiabilitySplit{
+		LegalEntityID: s.Company.ID, CompanyCode: s.Company.Code, CompanyName: s.Company.Name,
+		LedgerID: s.Ledger.ID, LedgerCode: s.Ledger.Code, LedgerName: s.Ledger.Name,
+		KeyDate: s.KeyDate, CurrentUntil: s.Until, Currency: s.Company.LocalCurrency,
+		Items: make([]gen.LeaseLiabilitySplitItem, len(s.Lines)),
+		Totals: gen.LeaseLiabilitySplitTotals{
+			Liability: m(s.Liability), Current: m(s.Current), NonCurrent: m(s.NonCurrent), InterestNotPosted: m(s.InterestNotPosted),
+		},
+		Reconciliation: gen.LeaseLiabilityReconciliation{
+			AccountID: s.Account.ID, AccountNumber: s.Account.Number, AccountName: s.Account.Name,
+			AccountBalance: m(s.AccountBalance), PostedLiability: m(s.PostedLiability), Difference: m(s.Difference),
+		},
+	}
+	for i, l := range s.Lines {
+		lessor := refs.lessors[l.LessorID]
+		out.Items[i] = gen.LeaseLiabilitySplitItem{
+			LeaseContractID: l.ContractID, DocumentNumber: l.DocumentNumber,
+			LessorID: l.LessorID, LessorNumber: lessor.Number, LessorName: lessor.Name,
+			CostCenterID: l.CostCenterID, CostCenterCode: refs.costCenters[l.CostCenterID].Code,
+			CommencementDate: l.Terms.Commencement, EndDate: l.Terms.End(),
+			Liability: m(l.Liability), Current: m(l.Current), NonCurrent: m(l.NonCurrent), InterestNotPosted: m(l.InterestNotPosted),
+		}
+	}
+	return out
 }

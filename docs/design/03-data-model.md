@@ -7085,7 +7085,9 @@ written at creation. A draft posts nothing. T88b (migrations 000327,
 000328) activates a contract, which posts the right-of-use asset against
 the lease liability and stores its schedule. T88c (migrations 000332,
 000333) keeps the lease runs, which post the stored lines' interest and
-depreciation per company and period.
+depreciation per company and period. V092 (migration 000580) corrects a
+contract entered wrong: a draft's terms, its payments written again as
+a new revision, and an active contract's lessor and cost center.
 
 ```mermaid
 erDiagram
@@ -7110,9 +7112,11 @@ erDiagram
     bigint lease_liability "at commencement, once active"
     bigint right_of_use_amount "once active, not below the liability"
     uuid journal_entry_id "ledger: the activation's entry"
+    int payments_revision "the payments it reads, from 1"
     int version }
   payment { int payment_no PK
     uuid contract_id FK
+    int revision PK "a draft's current one when written"
     date due_date "one a day"
     bigint amount "above 0" }
   schedule_line { int line_no PK
@@ -7163,15 +7167,23 @@ erDiagram
   and not below the liability, `contract_right_of_use_amount_check`,
   `contract_right_of_use_covers_liability`) and the journal entry its
   activation posted, by id, year and number
-  (`contract_activation_check`); it is fixed
-  (`lease_contract_fixed_once_active`, a trigger). The list reads the
+  (`contract_activation_check`); it changes its lessor and cost center
+  alone (`lease_contract_fixed_once_active`, a trigger, V092). It reads
+  the payments of `payments_revision`, 1 or more
+  (`contract_payments_revision_check`), which a correction of a draft's
+  terms moves on (V092). The list reads the
   tenant's contracts by number (`contract_by_number`) and a lessor's
   (`contract_by_lessor`), and a run a company's active contracts
   (`contract_by_company`, T88c). The application creates contracts, may set
-  their status, version, `updated_by` and what activation writes, and
-  deletes none.
+  their status, version, `updated_by`, what activation writes and the
+  terms a correction writes (V092), and deletes none; a contract's
+  number and company are never changed.
 - `leases.payment`: the contract's payments (`payment_contract_fkey`),
-  numbered 1 to 600 (`payment_no_check`) in date order, one a day
+  by revision: written for a draft and its current revision alone
+  (`lease_payment_of_current_draft`, a trigger, V092), so a superseded
+  revision is kept and an active contract's payments are those it was
+  measured from; within a revision numbered 1 to 600
+  (`payment_no_check`, `payment_pkey`) in date order, one a day
   (`payment_date_once`), each above zero (`payment_amount_positive`);
   insert-only (no version, so no update grant, and no delete).
 - `leases.schedule_line` (T88b): an active contract's schedule as its
