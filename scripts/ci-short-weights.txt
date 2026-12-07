@@ -23,7 +23,7 @@
 # makes two parts of 333 s, which run in the parts' lane after
 # integration's (the plan lists the pieces by package): the lane is then
 # some 36 minutes of tests (1522 + 666 s), under the whole packages' (on
-# #185 49 minutes with ledger, at least 42 without: 9992 s on four
+# #185 49 minutes with ledger, at least 41.6 without: 9992 s on four
 # cores), so the job's time stays theirs, and five binaries at most run
 # at a time.
 # integration was planned at 1300 s before (PR #184's slow runner stopped

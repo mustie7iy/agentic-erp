@@ -343,7 +343,7 @@ larger or self-hosted ones:
   (665 s on PR #185), in two parts after them. The job then runs five test
   binaries at a time, not four, so its PostgreSQL service has
   `max_connections` 400 where the other jobs have 300 (PR #185 ran out at
-  300). No limit was raised. The coverage shards
+  300). No time limit was raised. The coverage shards
   hand their profiles (reduced to one line per block) to the gate through
   the run's own cache entries, named by the run, since the workflows pin
   the cache action and no artifact action; the gate names the profiles
