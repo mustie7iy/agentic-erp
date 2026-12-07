@@ -5177,8 +5177,11 @@ statistical key figures) had a foreign key to the global
   unit given anew, and not one an earlier run loaded; a stock at a
   storage location, or of a batch there, with more decimals than the
   material's base unit allows is refused in the plan, as the initial
-  entry would refuse it at load; TestMaterialUnitsOfTheTenant,
-  TestStockInTenantUnitDecimals, TestMigratedBatchMaterialInTenantUnit).
+  entry would refuse it at load: the check reads a quantity only after
+  the plain-quantity check the stock and batch plans always made, so a
+  quantity that is no plain one is reported as before, whatever the
+  unit; TestMaterialUnitsOfTheTenant, TestStockInTenantUnitDecimals,
+  TestStockMalformedQuantities, TestMigratedBatchMaterialInTenantUnit).
   As the functions read a tenant's units under its row-level security, a
   write naming one from a session without the tenant set (a future data
   migration, a test fixture: `fixture.Env.TenantUnit`) is refused as "not

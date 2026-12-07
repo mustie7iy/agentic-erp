@@ -217,19 +217,20 @@ func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot
 	rows := slices.SortedFunc(slices.Values(sp.mard[r.MATNR+"/"+s.werks]), func(a, b sap.MARD) int { return cmp.Compare(a.LGORT, b.LGORT) })
 	for _, d := range rows {
 		q := cmp.Or(strings.TrimSpace(d.LABST), "0")
-		part := inexact(q, lots[s.werks+"/"+d.LGORT], places)
-		switch {
-		case money.QuantityOrZero(q) != nil:
+		if money.QuantityOrZero(q) != nil {
 			reasons = append(reasons, fmt.Sprintf("the stock %q at storage location %s (MARD LABST) is not a plain quantity", d.LABST, d.LGORT))
-		case money.ParseRat(q).Sign() == 0:
+			continue
+		}
+		qty, at := money.ParseRat(q), lots[s.werks+"/"+d.LGORT] // a plain quantity, which ParseRat reads: QuantityOrZero above
+		switch part := inexact(qty, at, places); {
+		case qty.Sign() == 0:
 		case part != "":
 			reasons = append(reasons, fmt.Sprintf("the stock %s at storage location %s has more decimals than its unit allows (%d)", part, d.LGORT, places))
 		case d.LVORM == sap.Deleted:
 			reasons = append(reasons, fmt.Sprintf("storage location %s, flagged for deletion (MARD LVORM), holds stock %s", d.LGORT, q))
 		default:
-			sum.Add(sum, money.ParseRat(q))
-			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(money.ParseRat(q)),
-				lots: slices.Clone(lots[s.werks+"/"+d.LGORT])})
+			sum.Add(sum, qty)
+			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(qty), lots: slices.Clone(at)})
 		}
 	}
 	switch {
@@ -303,16 +304,14 @@ func (q *qualityCheck) stock() {
 	q.out = append(q.out, issues...)
 }
 
-// inexact is a location's stock q, or the stock of one of its batches
-// there ("39.5 of batch B1"), that has more than places decimals; ""
-// when none has.
-func inexact(q string, lots []sapLot, places int) string {
-	r := money.ParseRat(q)
-	if r == nil { // not a plain quantity: locations reports it as such first
-		return ""
-	}
-	if !money.HasDecimals(r, places) {
-		return q
+// inexact is a location's stock q, a plain quantity locations has read,
+// or the stock of one of its batches there ("39.5 of batch B1", which
+// the material plan read as a plain quantity: materialPlan.lot), that has
+// more than places decimals; "" when none has. A batch's stock that were
+// no number would be refused too (money.HasDecimals), never passed.
+func inexact(q *big.Rat, lots []sapLot, places int) string {
+	if !money.HasDecimals(q, places) {
+		return money.PlainQuantity(q)
 	}
 	for _, l := range lots {
 		if !money.HasDecimals(money.ParseRat(l.quantity), places) {
