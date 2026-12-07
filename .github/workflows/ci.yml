@@ -237,15 +237,24 @@ jobs:
         run: |
           ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
-        # As in the test job: the suites' parallel pools exceed the default 100.
+        # As in the test job: the suites' parallel pools exceed the default
+        # 100. 400 here, where the other jobs have 300 for four test
+        # binaries at a time (go test's -p on the runner's four cores):
+        # since shortsplit this job runs five (the parts' lane beside the
+        # four), and PR #185's short job ran out at 300 ("too many clients
+        # already", internal/integration and internal/cash). 300 / 4 = 75 a
+        # binary, times 5 is 375, rounded up to 400. Memory allows it: the
+        # public repository's runner has 16 GB, shared_buffers stays at
+        # 128 MB, and a backend's own memory is a few MB, so 400 of them at
+        # 10 MB would be 4 GB.
         run: |
-          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 300"
+          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 400"
           docker restart $(docker ps -q --filter ancestor=postgres:17)
           for i in $(seq 1 60); do
-            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 300 && exit 0
+            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 400 && exit 0
             sleep 1
           done
-          echo "the database did not come back with max_connections = 300" >&2; exit 1
+          echo "the database did not come back with max_connections = 400" >&2; exit 1
       - name: Format
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: Vet
@@ -293,16 +302,17 @@ jobs:
         # 47691434030 and its re-run, no test failed), and it grows with
         # every SAP take-over slice. So the suite runs by
         # scripts/ci-shards.sh's short plan (shortsplit): a package whose
-        # short run (scripts/ci-short-weights.txt; integration planned at
-        # 1300 s) exceeds half the limit runs in parts by test function, its
-        # heaviest tests apart, each a go test of its own with the same
+        # short run (scripts/ci-short-weights.txt: integration and, since PR
+        # #185, ledger) exceeds half the limit runs in parts by test
+        # function, its heaviest tests apart, each a go test of its own with the same
         # -short -count=1 -timeout 20m, one after another beside the other
         # packages' one go test; no limit raised, no test left out, and a
         # test in no part or in two fails `ci-shards.sh check` (the shards
         # job) or the run itself. So five test binaries run at a time where
         # four did (the other packages four at a time, as go test's -p on
         # the runner's four cores, and the parts' lane), against the same
-        # PostgreSQL service.
+        # PostgreSQL service, whose connection limit is raised to match
+        # (above).
         run: ./scripts/ci-shards.sh run short
 
   test:

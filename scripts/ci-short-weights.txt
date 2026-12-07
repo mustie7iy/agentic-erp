@@ -11,40 +11,40 @@
 # line of three fields gives one run of a test function on its own, which
 # the plan then runs apart from its package's other tests.
 #
-# From PR #182's short job (run 47669245984, job 146144556494, 2026-12-06),
-# on a runner of usual speed, except internal/integration: 934 s there, but
-# PR #184's short job stopped it at the limit twice (1206 and 1207 s, run
-# 47691434030 and its re-run, no test failed), so it is planned at 1300 s,
-# a slow runner's time with margin (coordinator 2026-12-06). Its five
-# database-failure tests run apart: dealt by name with the others they
-# would gather in one part, which moves with every test added. PR #182's
-# log, taken before the split, does not time single tests, so the lines
-# are each piece's share of one local run of the plan's go tests
-# (shortsplit, 10-core laptop, 527.2 s in all: the other tests 244.3,
-# TestCustomerItemDatabaseFailures 77.8, TestCustomerDatabaseFailures
-# 65.4, TestMigratedStockDatabaseFailures 61.0, TestGRIRDatabaseFailures
-# 41.2, TestDatabaseFailures 37.5) times 1300, rounded up: the other
-# tests' 603 s are two parts. Since the split each piece has its own `ok`
-# line, the package's first after the `ci-shards: short: <dir> <piece>`
-# line that names it. The package's 1303 is the sum of its rounded lines.
+# internal/integration and internal/ledger from shortsplit's own short job
+# (PR #185, run 47723966827, 2026-12-07), five test binaries at a time:
+# each piece's `ok` line, the package's first after the `ci-shards: short:
+# <dir> <piece>` line that names it, rounded up; part 2/2's 397 is its
+# whole run, as go test runs the part's other tests after a failed one.
+# integration's five database-failure tests run apart: dealt by name with
+# the others they would gather in one part, which moves with every test
+# added. Its 1522 is the sum of its rounded pieces (the other tests' 693 s
+# are two parts). ledger took 665.3 s, over SHORT_SPLIT, so its one line
+# makes two parts of 333 s, which run in the parts' lane after
+# integration's (the plan lists the pieces by package): the lane is then
+# some 36 minutes of tests (1522 + 666 s), under the whole packages' (on
+# #185 49 minutes with ledger, at least 42 without: 9992 s on four
+# cores), so the job's time stays theirs, and five binaries at most run
+# at a time.
+# integration was planned at 1300 s before (PR #184's slow runner stopped
+# its one go test at the 1200 s limit, 1206 and 1207 s, run 47691434030).
 #
-# The other lines are not split; they show how near SHORT_SPLIT each
-# package is. internal/ledger is the nearest, 555 s on #182, before a
-# fifth test binary ran beside it, and with it on a slow runner it may
-# pass 600 s. That is a planning margin, not the limit: `check` fails on
-# planned seconds, these lines, never on measured ones, and go test stops
-# a package only at 1200 s, 2.2 times 555, where PR #184's slow runner
-# took integration 1.3 times #182's time. So its line is to be refreshed
-# from shortsplit's own pull-request short job (ledger's `ok` line), and
-# a figure over 600 then splits it with this one line changed, which
-# `check` proves.
-1303 internal/integration
-192 internal/integration TestCustomerItemDatabaseFailures
-162 internal/integration TestCustomerDatabaseFailures
-151 internal/integration TestMigratedStockDatabaseFailures
-102 internal/integration TestGRIRDatabaseFailures
-93 internal/integration TestDatabaseFailures
-555 internal/ledger
+# The other lines are PR #182's (run 47669245984, 2026-12-06), four
+# binaries at a time; they show how near SHORT_SPLIT each package is. On
+# #185, beside the parts' lane and short of connections, they took more:
+# cmd/erp 852 s, inventory 603, assets 543, controlling 485, payments
+# 472. Those are not applied here: split, cmd/erp and inventory would add
+# 1455 s to the lane, some 61 minutes in all, longer than the whole
+# packages' and past 70 of the job's 90; the next run's times decide.
+# `check` fails on planned seconds, these lines, never on measured ones;
+# go test stops a package only at 1200 s.
+1522 internal/integration
+232 internal/integration TestCustomerItemDatabaseFailures
+199 internal/integration TestCustomerDatabaseFailures
+172 internal/integration TestMigratedStockDatabaseFailures
+119 internal/integration TestGRIRDatabaseFailures
+107 internal/integration TestDatabaseFailures
+666 internal/ledger
 463 internal/inventory
 396 internal/payments
 348 internal/assets
