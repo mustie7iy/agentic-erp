@@ -25,9 +25,10 @@ import (
 )
 
 // reverseChargePacks are the UAE packs the guard of A012 reads: 2026.10
-// (signed off, no reverse-charge code), 2026.13 (DRS, unsigned) and, for
-// these tests alone, 2026.14: 2026.13 signed off, the version the tax
-// adviser's sign-off will one day release.
+// (signed off, no reverse-charge code), 2026.11 (2026.10 with customer
+// down payments, V005, unsigned, no reverse-charge code), 2026.13 (DRS,
+// unsigned) and, for these tests alone, 2026.14: 2026.13 signed off, the
+// version the tax adviser's sign-off will one day release.
 func reverseChargePacks(t *testing.T) fstest.MapFS {
 	t.Helper()
 	dir := t.TempDir()
@@ -52,6 +53,7 @@ func reverseChargePacks(t *testing.T) fstest.MapFS {
 	}
 	same := func(_ string, b []byte) []byte { return b }
 	copyPack("2026.10", "2026.10", same)
+	copyPack("2026.11", "2026.11", same)
 	copyPack("2026.13", "2026.13", same)
 	copyPack("2026.13", "2026.14", func(name string, b []byte) []byte {
 		switch name {
@@ -66,9 +68,10 @@ func reverseChargePacks(t *testing.T) fstest.MapFS {
 	return apitest.Packs(t, dir)
 }
 
-// rcEnv is a tenant whose company 1000 is a UAE company (AED) on the
-// signed UAE pack 2026.10, bootstrapped outside production, and an API
-// serving reverseChargePacks, refusing unsigned packs when production.
+// rcEnv is a tenant whose company 1000 is a UAE company (AED) on a UAE
+// pack version (newRCEnv: the signed 2026.10), bootstrapped outside
+// production, and an API serving reverseChargePacks, refusing unsigned
+// packs when production.
 type rcEnv struct {
 	env
 	lib *countrypack.Library
@@ -76,6 +79,13 @@ type rcEnv struct {
 }
 
 func newRCEnv(t *testing.T, production bool) rcEnv {
+	t.Helper()
+	return newRCEnvOn(t, production, "2026.10")
+}
+
+// newRCEnvOn is newRCEnv's tenant with company 1000 on the UAE version
+// given.
+func newRCEnvOn(t *testing.T, production bool, version string) rcEnv {
 	t.Helper()
 	ten := pgtest.NewTenant(t, perms...)
 	ten.AllCompanies(t, ten.Human)
@@ -89,7 +99,7 @@ func newRCEnv(t *testing.T, production bool) rcEnv {
 	pgtest.Exec(t, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
 		VALUES ($1, $2, '1000', 'Maple Gulf Trading', 'AE', 'AED', gen_random_uuid(), 'active', $3, $3),
 		($1, gen_random_uuid(), '2000', 'Acme GmbH', 'DE', 'EUR', gen_random_uuid(), 'active', $3, $3)`, ten.ID, e.le, ten.Human.ID)
-	doc := e.adopted(t, "2026.10")
+	doc := e.adopted(t, version)
 	for _, r := range doc.RoleNames() {
 		pgtest.Exec(t, `INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, gen_random_uuid(), $2, $2, 'active', $3, $3)`,
 			ten.ID, r, ten.Human.ID)

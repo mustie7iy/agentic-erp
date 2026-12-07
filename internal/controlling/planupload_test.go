@@ -1,14 +1,9 @@
 package controlling_test
 
 import (
-	"bytes"
 	"fmt"
-	"mime/multipart"
-	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 )
 
 // Loading a plan from a file (V175; ADR-0050 §8 As built "Load a plan
@@ -18,20 +13,7 @@ import (
 // the key and returns the status and body.
 func (p plan) upload(t *testing.T, category, key, file string) (int, map[string]any) {
 	t.Helper()
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	for _, f := range [][2]string{{"plan_category_id", category}, {"legal_entity_id", p.DE.String()}, {"fiscal_year", "2026"}, {"batch_key", key},
-		{"file", file}} {
-		if err := w.WriteField(f[0], f[1]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	r := p.API.Do(apitest.Req{Method: "POST", Path: "/v1/plan-uploads", Body: body.String(), Tenant: p.Tenant.ID, As: p.Client.As, Key: apitest.NewKey(),
-		Header: http.Header{"Content-Type": {w.FormDataContentType()}}})
-	return r.Code, apitest.JSON(t, r)
+	return p.UploadPlan(t, category, p.DE, 2026, key, file)
 }
 
 // uploaded loads the file and returns the batch.

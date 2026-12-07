@@ -1,12 +1,17 @@
 package fixture
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
+	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -47,4 +52,25 @@ func (e Env) Plan(tb testing.TB, code string, legalEntity uuid.UUID, year int, k
 	e.Must(200, "POST", "/v1/plan-batches", fmt.Sprintf(`{"plan_category_id": %q, "legal_entity_id": %q, "fiscal_year": %d, "batch_key": %q, "lines": [%s]}`,
 		id, legalEntity, year, key, strings.Join(lines, ", ")), "")
 	return uuid.MustParse(id)
+}
+
+// UploadPlan posts the CSV file as the legal entity's plan of the year in
+// the category under the key (POST /v1/plan-uploads, ADR-0050 §8 As built
+// V175) and returns the status and body.
+func (e Env) UploadPlan(tb testing.TB, category string, legalEntity uuid.UUID, year int, key, file string) (int, map[string]any) {
+	tb.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for _, f := range [][2]string{{"plan_category_id", category}, {"legal_entity_id", legalEntity.String()}, {"fiscal_year", strconv.Itoa(year)},
+		{"batch_key", key}, {"file", file}} {
+		if err := w.WriteField(f[0], f[1]); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		tb.Fatal(err)
+	}
+	r := e.API.Do(apitest.Req{Method: "POST", Path: "/v1/plan-uploads", Body: body.String(), Tenant: e.Tenant.ID, As: e.Client.As, Key: apitest.NewKey(),
+		Header: http.Header{"Content-Type": {w.FormDataContentType()}}})
+	return r.Code, apitest.JSON(tb, r)
 }
