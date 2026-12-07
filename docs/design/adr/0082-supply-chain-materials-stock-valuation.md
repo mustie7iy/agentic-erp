@@ -5174,8 +5174,15 @@ statistical key figures) had a foreign key to the global
   tenant's unit loads with its stock, batches and serial numbers; a
   unit the tenant retired holds back a material no earlier run loaded,
   "retired by the tenant", as the materials context refuses a retired
-  unit given anew, and not one an earlier run loaded;
-  TestMaterialUnitsOfTheTenant, TestMigratedBatchMaterialInTenantUnit).
+  unit given anew, and not one an earlier run loaded; a stock at a
+  storage location, or of a batch there, with more decimals than the
+  material's base unit allows is refused in the plan, as the initial
+  entry would refuse it at load; TestMaterialUnitsOfTheTenant,
+  TestStockInTenantUnitDecimals, TestMigratedBatchMaterialInTenantUnit).
+  As the functions read a tenant's units under its row-level security, a
+  write naming one from a session without the tenant set (a future data
+  migration, a test fixture: `fixture.Env.TenantUnit`) is refused as "not
+  a unit of the tenant": such a write sets each tenant's session first.
 - **The dependency direction (decided by default).** Ledger,
   procurement, payables, sales, inventory, shipping, controlling and mrp
   tables now depend on two database objects of the materials schema, the

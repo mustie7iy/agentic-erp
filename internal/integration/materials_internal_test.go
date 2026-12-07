@@ -18,7 +18,7 @@ func TestPlantsOfUnknownPlant(t *testing.T) {
 	x := &sap.Extract{T001W: []sap.T001W{{WERKS: "P1", NAME1: "One", BUKRS: "2000"}}, T001L: []sap.T001L{{WERKS: "P9", LGORT: "S9", LGOBE: "Nowhere"}},
 		MARA: []sap.MARA{{MATNR: "M-1", MTART: "ROH", MATKL: "STEEL", MEINS: "KG"}}, MARC: []sap.MARC{{MATNR: "M-1", WERKS: "P9"}}}
 	plants, issues := plantsOf(x)
-	_, more := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
+	_, more := materialsOf(x, target{units: kgOnly()}, plants)
 	var got []string
 	for _, i := range append(issues, more...) {
 		got = append(got, i.Severity+" "+i.Table+" "+i.Key+": "+i.Message)
@@ -76,7 +76,7 @@ func TestMaterialTypeAndGroupConfigured(t *testing.T) {
 		{"loaded before the lists", lists, "M-1 M-2 M-3", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			tg := target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}, materials: c.lists}
+			tg := target{units: kgOnly(), materials: c.lists}
 			if c.name == "loaded before the lists" {
 				tg.migrated = map[string]bool{"M-2": true, "M-3": true}
 			}

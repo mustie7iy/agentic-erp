@@ -48,7 +48,7 @@ func moving(area, stock, value string) sap.MBEW {
 // stocks plans the extract's stock against its plants and materials.
 func stocks(x *sap.Extract) ([]sapStock, []string) {
 	plants, _ := plantsOf(x)
-	mats, _ := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
+	mats, _ := materialsOf(x, target{units: kgOnly()}, plants)
 	got, issues := stocksOf(x, stockTarget(), plants, mats)
 	var out []string
 	for _, i := range issues {
@@ -193,7 +193,7 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tg := stockTarget()
-			tg.units = map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}
+			tg.units = kgOnly()
 			e := tg.entities["2000"]
 			e.ID = company
 			tg.entities["2000"] = e
@@ -213,6 +213,48 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 			}
 			if !in.Day.Equal(c.want) {
 				t.Errorf("the take-over's day: got %v, want %v", in.Day, c.want)
+			}
+		})
+	}
+}
+
+// TestStockInTenantUnitDecimals (batch 114 S: V336 x S2p, S2f5): a
+// material in a tenant's unit of no decimals (a carton, CT) takes over a
+// whole stock; a stock in parts of a carton at a storage location, or of
+// a batch there whose location's stock is whole, is refused in the plan,
+// as the initial entry would refuse it at load (materials.Material.Convert).
+func TestStockInTenantUnitDecimals(t *testing.T) {
+	inCartons := func(x *sap.Extract) *sap.Extract {
+		x.MARA[0].MEINS, x.MARM[0].MEINH = "CT", "CT"
+		return x
+	}
+	inParts := batchExtract()
+	inParts.MCHB[0].CLABS, inParts.MCHB[1].CLABS = "39.5", "20.5"
+	for name, c := range map[string]struct {
+		x    *sap.Extract
+		want string
+	}{
+		"whole":             {stockExtract(map[string]string{"P1/S1": "60", "P1/S2": "40", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), ""},
+		"a location's part": {stockExtract(map[string]string{"P1/S1": "59.5", "P1/S2": "40.5", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), "the stock 59.5 at storage location S1 has more decimals than its unit allows (0)"},
+		"a batch's part":    {inParts, "the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := inCartons(c.x)
+			tg := stockTarget()
+			tg.units = kgOnly()
+			tg.units["CT"] = uom.Unit{Code: "CT"}
+			plants, _ := plantsOf(x)
+			mats, issues := materialsOf(x, tg, plants)
+			if len(issues) != 0 {
+				t.Fatalf("material issues: got %v, want none", issues)
+			}
+			_, more := stocksOf(x, tg, plants, mats)
+			var got []string
+			for _, i := range more {
+				got = append(got, i.Message)
+			}
+			if text := strings.Join(got, "; "); c.want == "" && text != "" || c.want != "" && !strings.Contains(text, c.want) {
+				t.Errorf("issues: got %q, want %q", text, c.want)
 			}
 		})
 	}

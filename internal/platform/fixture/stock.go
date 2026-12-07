@@ -140,3 +140,17 @@ func QuantityRows(res map[string]any) []string {
 	slices.Sort(out)
 	return out
 }
+
+// TenantUnit adds the tenant's own unit code, counted whole and of no
+// dimension (a carton), and gives material it as an alternative unit of
+// numerator base units (ADR-0082 As built V336). Both are written in the
+// tenant's session, as the API writes them: materials.unit_known reads a
+// tenant's units under row-level security, so a write naming one outside
+// it is refused.
+func (e Env) TenantUnit(tb testing.TB, code string, material uuid.UUID, numerator int32) {
+	tb.Helper()
+	pgtest.Exec(tb, `INSERT INTO materials.unit_of_measure (tenant_id, id, code, name, decimals, created_by, updated_by)
+		SELECT $1, gen_random_uuid(), $2, $2, 0, $3, $3 FROM `+asTenant, e.Tenant.ID, code, e.Tenant.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO materials.unit_conversion (tenant_id, material_id, uom_code, numerator, denominator, created_by)
+		SELECT $1, $2, $3, $4, 1, $5 FROM `+asTenant, e.Tenant.ID, material, code, numerator, e.Tenant.Human.ID)
+}

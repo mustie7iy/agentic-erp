@@ -39,7 +39,7 @@ func TestLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]uom.Unit{"EA": {"EA", "count", false}, "KG": {"KG", "mass", false}, "CT12": {"CT12", "", false}, "LB": {"LB", "mass", true}}
+	want := map[string]uom.Unit{"EA": {"EA", "count", false, 6}, "KG": {"KG", "mass", false, 6}, "CT12": {"CT12", "", false, 0}, "LB": {"LB", "mass", true, 0}}
 	if len(got) != len(want) {
 		t.Errorf("units found: got %v, want %v", got, want)
 	}

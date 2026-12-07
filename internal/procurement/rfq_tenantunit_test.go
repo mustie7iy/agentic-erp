@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/google/uuid"
 )
 
 // TestRFQReferencesInTenantUnit (batch 114 S: T82l x V336): an RFQ item
@@ -19,14 +19,7 @@ func TestRFQReferencesInTenantUnit(t *testing.T) {
 	e.nameSuppliers(t)
 	e.rates(t)
 	bracket := e.material(t, "MA-CNV-T", "active")
-	// The unit and the bracket's conversion to it are written in the
-	// tenant's session, as the API writes them: materials.unit_known
-	// reads a tenant's units under row-level security.
-	pgtest.Exec(t, `WITH s AS (SELECT set_config('app.tenant_id', $1::text, true)),
-		u AS (INSERT INTO materials.unit_of_measure (tenant_id, id, code, name, decimals, created_by, updated_by)
-			SELECT $1::uuid, gen_random_uuid(), 'CT12', 'Carton of 12', 0, $3, $3 FROM s)
-		INSERT INTO materials.unit_conversion (tenant_id, material_id, uom_code, numerator, denominator, created_by)
-		SELECT $1::uuid, $2::uuid, 'CT12', 12, 1, $3 FROM s`, e.Tenant.ID, bracket, e.Tenant.Human.ID)
+	e.TenantUnit(t, "CT12", uuid.MustParse(bracket), 12)
 	_, contract := e.refContract(t, e.Vendor, "USD", bracket, "EA", "2.00", 1)
 	r, _ := e.Must(201, "POST", "/v1/rfqs", e.rfqBody("2026-07-31", items(e.rfqOfMaterial(bracket, "10 CT12", "")), e.Vendor), "")
 	path := "/v1/rfqs/" + id(r)

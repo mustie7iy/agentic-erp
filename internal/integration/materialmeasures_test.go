@@ -56,9 +56,9 @@ func TestMigratedMeasures(t *testing.T) {
 	for _, want := range []string{
 		`warning MARA M-1/KG: the volume is left out: "0.000127" is no quantity above zero of up to ten digits and three decimals`,
 		`warning MARA M-2/EA: the net weight 19 KG is more than the gross weight 18; the weights are left out`,
-		`warning MARA M-2/EA: the volume is left out: unit "M" is no unit of volume of the platform`,
+		`warning MARA M-2/EA: the volume is left out: unit "M" is no unit of volume of the platform nor of the tenant's own`,
 		`warning MARM M-2/BOX: EAN/UPC "10036000291458" is no GTIN (8, 12, 13 or 14 digits ending in their GS1 check digit); it is left out`,
-		`warning MARM M-2/BOX: the dimensions are left out: unit "CM" is no unit of length of the platform`,
+		`warning MARM M-2/BOX: the dimensions are left out: unit "CM" is no unit of length of the platform nor of the tenant's own`,
 		`warning MARA M-1/KG: EAN/UPC 4006381333931 is another unit's too; it is left out of both`,
 		`warning MARA M-2/EA: EAN/UPC 4006381333931 is another unit's too; it is left out of both`,
 	} {

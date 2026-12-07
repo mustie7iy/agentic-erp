@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
-	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -226,7 +225,7 @@ func TestPrepareTrackedFailure(t *testing.T) {
 	x := serialExtract()
 	loaded := refs{"MARA/M-1": uuid.New(), "T001W/P1": uuid.New(), "T001W/P2": uuid.New(), "T001L/P1/S1": uuid.New(), "T001L/P1/S2": uuid.New()}
 	tg := stockTarget()
-	tg.units = map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}
+	tg.units = kgOnly()
 	l := &loader{e: &Endpoints{Stock: failingPreparation{}}, ext: x, t: tg, refs: loaded, tx: savepointTx{}}
 	if err := l.lockStock(context.Background()); err == nil || !strings.Contains(err.Error(), "connection lost") {
 		t.Errorf("lockStock: got %v, want the preparation's failure", err)

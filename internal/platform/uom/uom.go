@@ -11,6 +11,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mustie7iy/agentic-erp/internal/money"
 )
 
 // Querier is what Lookup reads with: a request's transaction.
@@ -26,15 +28,19 @@ type Unit struct {
 	// Retired is a tenant's unit retired from new use: named where it is,
 	// given to no material anew.
 	Retired bool
+	// Decimals are the decimals a material's quantity in it may have: a
+	// tenant's unit's own, six for a standard unit (money.QuantityDecimals).
+	Decimals int
 }
 
 // Lookup reads the units among codes the tenant may name, by code; a code
 // it may not name is absent.
 func Lookup(ctx context.Context, q Querier, codes []string) (map[string]Unit, error) {
-	rows, _ := q.Query(ctx, `SELECT code, coalesce(dimension, ''), retired FROM ref.unit_of_measure_all WHERE code = ANY($1)`, codes)
+	rows, _ := q.Query(ctx, `SELECT code, coalesce(dimension, ''), retired, coalesce(decimals, $2) FROM ref.unit_of_measure_all WHERE code = ANY($1)`,
+		codes, money.QuantityDecimals)
 	out := map[string]Unit{}
 	var u Unit
-	if _, err := pgx.ForEachRow(rows, []any{&u.Code, &u.Dimension, &u.Retired}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&u.Code, &u.Dimension, &u.Retired, &u.Decimals}, func() error {
 		out[u.Code] = u
 		return nil
 	}); err != nil {

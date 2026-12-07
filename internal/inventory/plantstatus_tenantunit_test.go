@@ -3,6 +3,8 @@ package inventory_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -15,13 +17,7 @@ import (
 // cartons are posted, the stock kept in the base unit.
 func TestPlantStatusTenantUnit(t *testing.T) {
 	e := setupConfigured(t, withMovementStatuses, countPerms...)
-	// Written in the tenant's session, as the API writes them:
-	// materials.unit_known reads a tenant's units under row-level security.
-	pgtest.Exec(t, `WITH s AS (SELECT set_config('app.tenant_id', $1::text, true)),
-		u AS (INSERT INTO materials.unit_of_measure (tenant_id, id, code, name, decimals, created_by, updated_by)
-			SELECT $1::uuid, gen_random_uuid(), 'CT12', 'Carton of 12', 0, $3::uuid, $3::uuid FROM s)
-		INSERT INTO materials.unit_conversion (tenant_id, material_id, uom_code, numerator, denominator, created_by)
-		SELECT $1::uuid, $2::uuid, 'CT12', 12, 1, $3::uuid FROM s`, e.Tenant.ID, e.bracket, e.Tenant.Human.ID)
+	e.TenantUnit(t, "CT12", uuid.MustParse(e.bracket), 12)
 	e.post(t, "561", e.item("2", "CT12", nil), e.item("1", "EA", nil))
 	before := e.post(t, "561", e.item("1", "CT12", nil))
 	plantStatus(t, e.bracket, e.p1, "NM", "")
@@ -53,16 +49,12 @@ func TestPlantStatusTenantUnit(t *testing.T) {
 
 // TestTenantUnitErasedWithBatchCounts (batch 114 S: V336 x S2c5): the
 // tenant's erasure deletes a unit of its own after the rows naming it, a
-// count of a batch-managed material entered in it (batch 112 S's
-// count_item.batch_id) and the movements its difference posted among
-// them, as it erased a row referenced by a foreign key.
+// count of a batch-managed material entered in it among them (batch
+// 112 S's count_item.batch_id), as it erased a row referenced by a
+// foreign key.
 func TestTenantUnitErasedWithBatchCounts(t *testing.T) {
 	e := batchCountSetup(t)
-	pgtest.Exec(t, `WITH s AS (SELECT set_config('app.tenant_id', $1::text, true)),
-		u AS (INSERT INTO materials.unit_of_measure (tenant_id, id, code, name, decimals, created_by, updated_by)
-			SELECT $1::uuid, gen_random_uuid(), 'CT12', 'Carton of 12', 0, $3::uuid, $3::uuid FROM s)
-		INSERT INTO materials.unit_conversion (tenant_id, material_id, uom_code, numerator, denominator, created_by)
-		SELECT $1::uuid, $2::uuid, 'CT12', 12, 1, $3::uuid FROM s`, e.Tenant.ID, e.sealant, e.Tenant.Human.ID)
+	e.TenantUnit(t, "CT12", uuid.MustParse(e.sealant), 12)
 	id := e.count(t, e.sealant)["id"].(string)
 	inCartons := countOf(1, "", "", "1")
 	inCartons["quantity"].(map[string]any)["unit"] = "CT12"

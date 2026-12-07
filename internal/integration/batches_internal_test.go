@@ -23,11 +23,17 @@ func batchExtract() *sap.Extract {
 	return x
 }
 
+// kgOnly are the units the tests' materials name: the standard KG, of
+// mass, in six decimals as every standard unit.
+func kgOnly() map[string]uom.Unit {
+	return map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass", Decimals: 6}}
+}
+
 // planned plans the extract's material master and stock as stocks does,
 // answering both plans' issues.
 func planned(x *sap.Extract) ([]sapStock, []string) {
 	plants, _ := plantsOf(x)
-	mats, issues := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
+	mats, issues := materialsOf(x, target{units: kgOnly()}, plants)
 	got, more := stocksOf(x, stockTarget(), plants, mats)
 	var out []string
 	for _, i := range append(issues, more...) {
@@ -60,7 +66,7 @@ func lotsText(s sapStock) string {
 func TestBatchStockPlan(t *testing.T) {
 	x := batchExtract()
 	plants, _ := plantsOf(x)
-	mats, issues := materialsOf(x, target{units: map[string]uom.Unit{"KG": {Code: "KG", Dimension: "mass"}}}, plants)
+	mats, issues := materialsOf(x, target{units: kgOnly()}, plants)
 	if len(issues) != 0 {
 		t.Fatalf("material issues: got %v, want none", issues)
 	}

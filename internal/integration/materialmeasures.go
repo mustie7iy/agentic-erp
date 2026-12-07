@@ -62,7 +62,8 @@ type measureKind struct {
 }
 
 // measures are a unit's measures from its SAP fields: each kind with its
-// values, in a unit of the platform of that kind, and the EAN a GTIN;
+// values, in a unit of that kind the tenant may name (the platform's or
+// its own), and the EAN a GTIN;
 // what is not is left out with a warning, of the table given (MARA for
 // the base unit, MARM for an alternative unit).
 func (mp *materialPlan) measures(table, matnr, unit string, f unitFields) materials.Measures {
@@ -121,7 +122,7 @@ func (mp *materialPlan) measureKind(table, key string, k *measureKind) bool {
 	case !given:
 		return false
 	case mp.units[k.unit].Dimension != k.dimension:
-		mp.add(SevWarning, table, key, "%s left out: unit %q is no unit of %s of the platform", k.name, k.unit, k.dimension)
+		mp.add(SevWarning, table, key, "%s left out: unit %q is no unit of %s of the platform nor of the tenant's own", k.name, k.unit, k.dimension)
 		return false
 	}
 	return true
