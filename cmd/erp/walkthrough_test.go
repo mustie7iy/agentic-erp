@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -28,20 +31,40 @@ func TestWalkthrough(t *testing.T) {
 		t.Skip("the walkthrough builds the binaries and tells the whole story; it runs without -short")
 	}
 	db := pgtest.EmptyDatabase(t)
-	bin := t.TempDir()
-	for _, cmd := range []string{"erp", "erp-server"} {
-		build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, cmd), "../"+cmd)
-		if out, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("go build %s: %v\n%s", cmd, err, out)
-		}
+	bin, times := t.TempDir(), filepath.Join(t.TempDir(), "times")
+	// Every binary the script runs, in one go build, which compiles their
+	// packages in parallel: the script would build the stand-ins one by
+	// one, and a race job builds them cold (walkrace).
+	build := exec.CommandContext(t.Context(), "go", append([]string{"build", "-o", bin + string(filepath.Separator)}, walkthroughBinaries...)...)
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	run := exec.CommandContext(t.Context(), "bash", "../../scripts/walkthrough.sh")
+	// Stopped a minute before go test's -timeout would stop the whole
+	// binary, the script says which step it was in (its cleanup's
+	// "stopped in"), and the log its slowest and last finished steps: the
+	// timeout's panic prints none of them (PR #186, walkrace).
+	ctx := t.Context()
+	if deadline, ok := t.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-time.Minute))
+		defer cancel()
+	}
+	run := exec.CommandContext(ctx, "bash", "../../scripts/walkthrough.sh")
+	// SIGTERM, not exec's default kill, which would end bash without its
+	// EXIT trap and leave the server and the stand-ins running, holding
+	// their ports and database connections while pgtest cleans up; the
+	// trap stops them. WaitDelay bounds a foreground child of bash (a
+	// poll's sleep) that still holds the output pipe.
+	run.Cancel = func() error { return run.Process.Signal(syscall.SIGTERM) }
+	run.WaitDelay = 30 * time.Second
 	// Every listener the walkthrough starts gets a free port: other lanes
 	// run make walkthrough on its default ports on the same machine
 	// (ci:batch56, the SFTP stand-in's 127.0.0.1:18022 taken). The last
 	// value of a variable wins: a developer's own walkthrough settings
 	// (keep the server, stop early, a work directory) do not apply.
-	env := []string{"DATABASE_URL=" + db, "WALKTHROUGH_PAUSE=0", "WALKTHROUGH_BIN=" + bin, "WALKTHROUGH_KEEP=0", "WALKTHROUGH_UNTIL=", "WALKTHROUGH_DIR="}
+	env := []string{"DATABASE_URL=" + db, "WALKTHROUGH_PAUSE=0", "WALKTHROUGH_BIN=" + bin, "WALKTHROUGH_KEEP=0", "WALKTHROUGH_UNTIL=", "WALKTHROUGH_DIR=",
+		"WALKTHROUGH_TIMES=" + times}
 	addrs := freeAddrs(t, len(walkthroughListeners))
 	for i, name := range walkthroughListeners {
 		env = append(env, name+"="+addrs[i])
@@ -49,16 +72,18 @@ func TestWalkthrough(t *testing.T) {
 	run.Env = append(os.Environ(), env...)
 	start := time.Now()
 	out, err := run.CombinedOutput()
+	t.Logf("the slowest steps (seconds, erp calls, seconds in them):\n%s", slowest(t, times, 15))
 	if err != nil {
 		t.Fatalf("walkthrough: %v after %s\n%s", err, time.Since(start).Round(time.Second), failure(string(out)))
 	}
 	for _, want := range []string{"Step 15 — GR/IR maintenance", "Step 16 — SAP's open down payment", "Step 17 — The audit trail", "Step 18 — A scanned invoice above the request limit is captured by upload",
 		"Step 19 — Asset accounting", "Step 20 — The asset master", "Step 21 — The liquidity forecast by liquidity item", "Step 22 — Asset acquisitions", "Step 23 — The liquidity forecast opened, converted and drilled down",
-		"Step 24 — Asset corrections", "Step 25 — Depreciation schedule and preview", "Step 26 — Snapshots of the liquidity forecast", "Step 27 — Cash actuals", "Step 28 — Forecast variance", "Step 29 — The depreciation run", "Step 30 — Variance comments", "Step 31 — Asset retirements", "Step 32 — Asset transfers", "Step 33 — Purchase orders", "Step 34 — The asset history sheet", "Step 35 — The treasury connector", "verified true, a changed body refused true", "Step 36 — The group liquidity forecast", "Step 37 — Cash actuals in analytics", "Step 38 — The forecast in analytics", "Step 39 — The forecast agent", "Step 40 — Group reporting", "Step 43 — E-invoices fetched", "a redelivery with other bytes recorded as its change once", "Step 44 — A change in estimate", "closing rate 1.4, 0 period rates; net book value 0.00 -> 0.00, exchange differences 0.00 and 0.00", "Step 45 — Held for sale", "Step 46 — An asset bought on an order at its full cost", "the clearing shows the asset clearing account 1690", "Step 47 — A customer with its data in a company", "Step 48 — Customer invoices", "Step 49 — Internal orders", "internal order FAIR-", "Step 50 — An order's budget", "budget 5000.00, actual 1500.00, remaining 3500.00 CAD", "Step 51 — An order's settlement", "settled up to", "1500.00 CAD to CC-1100 on 1 account", "nothing to settle", "Step 52 — A distribution cycle", "999.99 CAD from CC-1200 on 1 account", "599.99 on cost center CC-1100", "400.00 on cost center CC-1300", "Step 53 — An assessment cycle", "1000.01 CAD from CC-1400, the costs of 1 account", "6990 Assessed facility costs 700.01 on cost center CC-1100", "6990 Assessed facility costs 300.00 on cost center CC-1300", "receiver CC-1100 (order version", "on order FAIR-", "totals: debit 1500.00, credit 0.00, balance 1500.00 CAD", "Step 54 — Incoming payments", "Step 55 — Customer credit memos", "Step 56 — AR aging", "Step 57 — Dunning", "Step 58 — The collection worklist", "Step 59 — Credit limits", "Step 60 — Sourcing", "Step 61 — Catalog items", "catalog item CHAIR-ERGO of ", "CHAIR-ERGO at 450.00 CAD, total 900.00 CAD", "2 EA of CHAIR-ERGO at 450.00 CAD, sent back as read", "Step 62 — Quotations", "Step 63 — Sales orders", "delivery 2 of sales order SO", "Step 64 — Billing documents", "Step 65 — Sales prices", "250 EA at 1174.99 per 100 (price_list) = 2937.48", "K007 Customer discount: 5 percent = -146.87 CAD", "Step 76 — Controls", "control PAY-01, Payments, owned by Tara Treasury Manager: continuous, automated, active", "Step 77 — The control matrix", "link of PAY-01 to the permission payments.run.release (Release payment runs): holds true", "Step 70 — Sales metrics", "They agree: ", "Step 71 — Spend", "nothing under contract.", "Step 72 — The credit scoring agent", "recommendations made 1, refused 1.", "Step 73 — The access agent", "Remove: tax.return.prepare", "Step 78 — The margin report", "cost of sales accounts: 5000", "PC-MTL: revenue ", "Step 79 — A planning version", "copied from PLAN at 105 percent.", "The governed metric expenses by cost center agrees with the report: CC-1100 ", "The governed metric expenses by hierarchy node agrees with the report: ADMIN ", "The governed metrics agree with the report row for row: CC-1100 ", "Step 80 — Drill-through", "journal entries make up month ", "Step 81 — A follow-up question in the same analysis", "and by supplier? -> ", "The agent answers the plan variance of the category the question named: ", "Step 82 — Recognition schedule and run", "1260 Contract assets: 5000.00 CAD", "obligation 1 Machined bracket M8, point_in_time: allocated 1446.43 = recognized 1446.43 + planned 0.00 + not yet scheduled 0.00", "Step 83 — The access agent: a role analysed", "Step 84 — The access agent: an access review prepared", "Step 85 — Credit memo requests", "Step 86 — Credit memo posted", "Final step — Financial close", "none failed", "posted as customer invoice CI", "Step 66 — Award", "Step 67 — Revenue contracts", "obligation 2 Support for the fiscal year: order value 1200.00, stand-alone selling price 1300.00, allocated 1253.57 CAD", "obligation 2 (order item 2) SUPPORT-1Y Support for the fiscal year: point_in_time, order value 1200.00, stand-alone selling price 1200.00 CAD", "Step 68 — Order credit blocks", "net 5000.00 CAD, credit block blocked", "credit block released by Ruth Receivables at ", "Step 69 — Scheduling agreements", "Step 74 — Returns orders", "billed 120 EA, returned 20 EA", "Step 75 — Return receipts", "returned 20 EA, received 20, still expected 0", "250 EA at 11.00 per 1 (manual), net 2750.00", "award on rfq ", "Step 87 — The regulatory agent", "Paths: companies[1000].tax_codes[V0]", "ready_to_submit on change_request ", "Step 88 — The support agent", "replies refused 1.", "Step 89 — The risk register", "Step 90 — Retention rules", "past retention true, archived true", "Step 91 — The personal data inventory", "risk Supplier bank details changed by fraud: closed, Bank details changes need the vendor master approver", "Step 92 — A saved report", `Ran "Revenue by company" in erp-server`, ": succeeded, as Carla Controller", "shared Revenue of every company with Vera Viewer: active", "Vera sees ", "share with Vera Viewer: ended", "Step 93 — Forecast of a governed metric", "each period is the average of the last", "Step 94 — Metric watchers", "Step 95 — Dispute cases", "raised false: alert ", "Step 96 — Lease contracts", "36 payments, 180000.00 CAD in all", "totals: payments 180000.00, interest ", "1 contracts read, 1 posted; interest ", "Northwind Traders: tax_registration_number", "Step 97 — Expense reports", "Step 98 — Net revenue by profitability segment", "gross 315.00, tax 15.00, net 300.00 CAD", "Step 99 — Order capture", "found by customer_number", "Step 100 — The collections agent", "Step 101 — The purchase-to-pay event log", "Step 102 — The integration agent", "on webhook_subscription", "Step 103 — An agent host uses the API through erp mcp", "Step 104 — The savings opportunity agent", "bring_under_contract on business_partner ", "Step 105 — The control monitoring agent", "(ORG-01): Broken links: ", "Step 106 — The risk agent", "Step 107 — The planning agent", "plan_proposal on plan_category", "Step 108 — The enablement agent", "Step 109 — Partial payments", "Step 110 — Payments on account", "left 80.00 on account", "residual 400.00 (disputed: The second day of consulting is disputed.) on line 3", "Step 111 — Dunning charges and interest", "Step 112 — Dunning blocks", "Step 118 — Promises to pay", "Step 119 — Contacts with customers", "process_document on config_version ", "Description written to purchase_to_pay.md.", "(Duplicate payments to suppliers): Rate inherent: likelihood 2, impact 4", "Step 113 — Sales orders changed and cancelled", "item 1: 40 > 50 EA, 15.00 > 14.00, 600.00 > 700.00", "Step 114 — Billing documents cancelled", "Step 115 — An RFQ from a requisition", "Step 116 — One receipt for several customers", "Northwind Logistics: 300.00", "Step 117 — Undoing an application", "reset, version 2, reversed by entry ", "Step 120 — A revenue contract follows its sales order", "Step 121 — Sales order items added and removed", "Step 122 — The material master", "alternative unit BOX (Box): 20 base units per 1", "Step 123 — Material governance", "possible duplicate MA", "Step 124 — Valuation", "Step 125 — Goods movements", "line 1: MA", "reverses MD", "stock 1000 EA worth 550.00 CAD", "(551 Scrapping): -2 EA, reason 0001 Damaged", "(552) reverses MD", ", own reason 0010 Usable after all, line reason 0001 Damaged", "materials, each in its own unit, never added across units.", "Step 130 — Goods receipt into stock", "(101 Goods receipt for a purchase order), reference ", "(122 Return delivery to the supplier), reference ", "item 1: 20 EA, over 10%, under 5%", "item 1: 19 received, 0 open, delivered completely true", "item 1: 10 EA into quality_inspection", "Step 126 — Customer debit memos", "Step 127 — Credit and debit memos reversed", "Step 128 — Scales on price records", "K007 Customer discount: 2 percent, scale level 1 from 1000.00 CAD = -72.00", "Step 129 — Prices per customer price group", "PR00 Price: 11.75 per 1, found by price_group 01 Wholesale = 1175.00", "Step 131 — Credit limit validity and reviews", "Step 132 — Approval of credit limit changes", "Step 133 — AR aging as at a key date", "Step 134 — AR aging by profit center or segment", "PC-MTL Montreal office: 1 items, 200.00 CAD", "Step 135 — Items by material", "Step 136 — A receipt in another currency than the items", "Step 137 — Payment-difference reasons from configuration", "Step 138 — Dunning charges and interest posted, and a confirmed run cancelled", "Step 139 — A dispute case over several invoices", "Step 140 — Resolving an accepted dispute case", "Step 141 — Physical inventory", "pending_approval: 60.02 CAD", "Step 142 — Outbound delivery and picking", "Step 143 — Goods issue", "item 1: issued 10, received 9 EA, 1 short", "Step 144 — E-invoices received through Evatra", "Step 145 — PINT AE e-invoices rendered", "Step 146 — PINT AE e-invoices sent through Evatra", "Step 147 — Stock transport order", "Step 148 — A UAE sales order billed under S5", "Step 149 — Batches", "Step 150 — Available-to-promise", "Step 151 — Serial numbers", "Step 152 — Material requirements planning", "the nut's weekly lots: 30 EA by ", "Step 153 — The replenishment agent", "order on requisition ", "Step 154 — The count planning agent", "Step 155 — Intercompany stock transport order", "count_proposal on plant ", "Step 156 — A cash discount a UAE customer takes", "Step 157 — Bad debt relief", "Step 158 — The demand forecasting agent", "demand_forecast on material ", "Step 159 — S&OP review", "Step 160 — WMS connector", ", sent after 1 attempt", "outbound inbound_receipt ", "goods_receipt WMS-GR-1: posted, ", "Step 161 — TMS connector", "outbound transport_request ", "shipment TMS-SH-1: recorded, ", "shipment SH-20261123-01 by NLX, freight 185.40 CAD", "Step 162 — Trade compliance connector", "trade compliance pending", "GTS-SC-2: recorded", "trade compliance blocked, reason SPL-HIT", "trade compliance released by Carla Controller", "Step 166 — Customer returns into stock", "(653 Customer return into stock), reference RO", ": goods_issue_reversed on ", "(602 Reversal of a goods issue for a delivery) of MD", "batch CO-2611 of ", "serial numbers TW-5001, TW-5002", "Step 163 — Cost object custom fields", "benefiting_cost_center (cost_center), benefiting_profit_center (profit_center)", "benefiting_internal_order (internal_order)", "benefiting internal order ", "Step 164 — The controlling agent", "50 confirmed, 30 of it on the lead time until ", "line 2: 4 EA on ", "4 of it for ", "line 1 3 EA from batch CO-2611", "(602): serial numbers TW-5001", "reason Northwind takes the 2 on next week's truck; 0 EA open, goods issue none",
+		"Step 24 — Asset corrections", "Step 25 — Depreciation schedule and preview", "Step 26 — Snapshots of the liquidity forecast", "Step 27 — Cash actuals", "Step 28 — Forecast variance", "Step 29 — The depreciation run", "Step 30 — Variance comments", "Step 31 — Asset retirements", "Step 32 — Asset transfers", "Step 33 — Purchase orders", "Step 34 — The asset history sheet", "Step 35 — The treasury connector", "verified true, a changed body refused true", "Step 36 — The group liquidity forecast", "Step 37 — Cash actuals in analytics", "Step 38 — The forecast in analytics", "Step 39 — The forecast agent", "Step 40 — Group reporting", "Step 43 — E-invoices fetched", "a redelivery with other bytes recorded as its change once", "Step 44 — A change in estimate", "closing rate 1.4, 0 period rates; net book value 0.00 -> 0.00, exchange differences 0.00 and 0.00", "Step 45 — Held for sale", "Step 46 — An asset bought on an order at its full cost", "the clearing shows the asset clearing account 1690", "Step 47 — A customer with its data in a company", "Step 48 — Customer invoices", "Step 49 — Internal orders", "internal order FAIR-", "Step 50 — An order's budget", "budget 5000.00, actual 1500.00, remaining 3500.00 CAD", "Step 51 — An order's settlement", "settled up to", "1500.00 CAD to CC-1100 on 1 account", "nothing to settle", "Step 52 — A distribution cycle", "999.99 CAD from CC-1200 on 1 account", "599.99 on cost center CC-1100", "400.00 on cost center CC-1300", "Step 53 — An assessment cycle", "1000.01 CAD from CC-1400, the costs of 1 account", "6990 Assessed facility costs 700.01 on cost center CC-1100", "6990 Assessed facility costs 300.00 on cost center CC-1300", "receiver CC-1100 (order version", "on order FAIR-", "totals: debit 1500.00, credit 0.00, balance 1500.00 CAD", "Step 54 — Incoming payments", "Step 55 — Customer credit memos", "Step 56 — AR aging", "Step 57 — Dunning", "Step 58 — The collection worklist", "Step 59 — Credit limits", "Step 60 — Sourcing", "Step 61 — Catalog items", "catalog item CHAIR-ERGO of ", "CHAIR-ERGO at 450.00 CAD, total 900.00 CAD", "2 EA of CHAIR-ERGO at 450.00 CAD, sent back as read", "Step 62 — Quotations", "Step 63 — Sales orders", "delivery 2 of sales order SO", "Step 64 — Billing documents", "Step 65 — Sales prices", "250 EA at 1174.99 per 100 (price_list) = 2937.48", "K007 Customer discount: 5 percent = -146.87 CAD", "Step 76 — Controls", "control PAY-01, Payments, owned by Tara Treasury Manager: continuous, automated, active", "Step 77 — The control matrix", "link of PAY-01 to the permission payments.run.release (Release payment runs): holds true", "Step 70 — Sales metrics", "They agree: ", "Step 71 — Spend", "nothing under contract.", "Step 72 — The credit scoring agent", "recommendations made 1, refused 1.", "Step 73 — The access agent", "Remove: tax.return.prepare", "Step 78 — The margin report", "cost of sales accounts: 5000", "PC-MTL: revenue ", "Step 79 — A planning version", "copied from PLAN at 105 percent.", "The governed metric expenses by cost center agrees with the report: CC-1100 ", "The governed metric expenses by hierarchy node agrees with the report: ADMIN ", "The governed metrics agree with the report row for row: CC-1100 ", "Step 80 — Drill-through", "journal entries make up month ", "Step 81 — A follow-up question in the same analysis", "and by supplier? -> ", "The agent answers the plan variance of the category the question named: ", "Step 82 — Recognition schedule and run", "1260 Contract assets: 5000.00 CAD", "obligation 1 Machined bracket M8, point_in_time: allocated 1446.43 = recognized 1446.43 + planned 0.00 + not yet scheduled 0.00", "Step 83 — The access agent: a role analysed", "Step 84 — The access agent: an access review prepared", "Step 85 — Credit memo requests", "Step 86 — Credit memo posted", "Final step — Financial close", "none failed", "posted as customer invoice CI", "Step 66 — Award", "Step 67 — Revenue contracts", "obligation 2 Support for the fiscal year: order value 1200.00, stand-alone selling price 1300.00, allocated 1253.57 CAD", "obligation 2 (order item 2) SUPPORT-1Y Support for the fiscal year: point_in_time, order value 1200.00, stand-alone selling price 1200.00 CAD", "Step 68 — Order credit blocks", "net 5000.00 CAD, credit block blocked", "credit block released by Ruth Receivables at ", "Step 69 — Scheduling agreements", "Step 74 — Returns orders", "billed 120 EA, returned 20 EA", "Step 75 — Return receipts", "returned 20 EA, received 20, still expected 0", "250 EA at 11.00 per 1 (manual), net 2750.00", "award on rfq ", "Step 87 — The regulatory agent", "Paths: companies[1000].tax_codes[V0]", "ready_to_submit on change_request ", "Step 88 — The support agent", "replies refused 1.", "Step 89 — The risk register", "Step 90 — Retention rules", "past retention true, archived true", "Step 91 — The personal data inventory", "risk Supplier bank details changed by fraud: closed, Bank details changes need the vendor master approver", "Step 92 — A saved report", `Ran "Revenue by company" in erp-server`, ": succeeded, as Carla Controller", "shared Revenue of every company with Vera Viewer: active", "Vera sees ", "share with Vera Viewer: ended", "Step 93 — Forecast of a governed metric", "each period is the average of the last", "Step 94 — Metric watchers", "Step 95 — Dispute cases", "raised false: alert ", "Step 96 — Lease contracts", "36 payments, 180000.00 CAD in all", "totals: payments 180000.00, interest ", "1 contracts read, 1 posted; interest ", "Northwind Traders: tax_registration_number", "Step 97 — Expense reports", "Step 98 — Net revenue by profitability segment", "gross 315.00, tax 15.00, net 300.00 CAD", "Step 99 — Order capture", "found by customer_number", "Step 100 — The collections agent", "Step 101 — The purchase-to-pay event log", "Step 102 — The integration agent", "on webhook_subscription", "Step 103 — An agent host uses the API through erp mcp", "Step 104 — The savings opportunity agent", "bring_under_contract on business_partner ", "Step 105 — The control monitoring agent", "(ORG-01): Broken links: ", "Step 106 — The risk agent", "Step 107 — The planning agent", "plan_proposal on plan_category", "Step 108 — The enablement agent", "Step 109 — Partial payments", "Step 110 — Payments on account", "left 80.00 on account", "residual 400.00 (disputed: The second day of consulting is disputed.) on line 3", "Step 111 — Dunning charges and interest", "Step 112 — Dunning blocks", "Step 118 — Promises to pay", "Step 119 — Contacts with customers", "process_document on config_version ", "Description written to purchase_to_pay.md.", "(Duplicate payments to suppliers): Rate inherent: likelihood 2, impact 4", "Step 113 — Sales orders changed and cancelled", "item 1: 40 > 50 EA, 15.00 > 14.00, 600.00 > 700.00", "Step 114 — Billing documents cancelled", "Step 115 — An RFQ from a requisition", "Step 116 — One receipt for several customers", "Northwind Logistics: 300.00", "Step 117 — Undoing an application", "reset, version 2, reversed by entry ", "Step 120 — A revenue contract follows its sales order", "Step 121 — Sales order items added and removed", "Step 122 — The material master", "alternative unit BOX (Box): 20 base units per 1", "Step 123 — Material governance", "possible duplicate MA", "Step 124 — Valuation", "Step 125 — Goods movements", "line 1: MA", "reverses MD", "stock 1000 EA worth 550.00 CAD", "(551 Scrapping): -2 EA, reason 0001 Damaged", "(552) reverses MD", ", own reason 0010 Usable after all, line reason 0001 Damaged", "materials, each in its own unit, never added across units.", "Step 130 — Goods receipt into stock", "(101 Goods receipt for a purchase order), reference ", "(122 Return delivery to the supplier), reference ", "item 1: 20 EA, over 10%, under 5%", "item 1: 19 received, 0 open, delivered completely true", "item 1: 10 EA into quality_inspection", "Step 126 — Customer debit memos", "Step 127 — Credit and debit memos reversed", "Step 128 — Scales on price records", "K007 Customer discount: 2 percent, scale level 1 from 1000.00 CAD = -72.00", "Step 129 — Prices per customer price group", "PR00 Price: 11.75 per 1, found by price_group 01 Wholesale = 1175.00", "Step 131 — Credit limit validity and reviews", "Step 132 — Approval of credit limit changes", "Step 133 — AR aging as at a key date", "Step 134 — AR aging by profit center or segment", "PC-MTL Montreal office: 1 items, 200.00 CAD", "Step 135 — Items by material", "Step 136 — A receipt in another currency than the items", "Step 137 — Payment-difference reasons from configuration", "Step 138 — Dunning charges and interest posted, and a confirmed run cancelled", "Step 139 — A dispute case over several invoices", "Step 140 — Resolving an accepted dispute case", "Step 141 — Physical inventory", "pending_approval: 60.02 CAD", "Step 142 — Outbound delivery and picking", "Step 143 — Goods issue", "item 1: issued 10, received 9 EA, 1 short", "Step 144 — E-invoices received through Evatra", "Step 145 — PINT AE e-invoices rendered", "Step 146 — PINT AE e-invoices sent through Evatra", "legal registration TL …8811, Dubai Department of Economy and Tourism", "Step 147 — Stock transport order", "Step 148 — A UAE sales order billed under S5", "Step 149 — Batches", "Step 150 — Available-to-promise", "Step 151 — Serial numbers", "Step 152 — Material requirements planning", "the nut's weekly lots: 30 EA by ", "Step 153 — The replenishment agent", "order on requisition ", "Step 154 — The count planning agent", "Step 155 — Intercompany stock transport order", "count_proposal on plant ", "Step 156 — A cash discount a UAE customer takes", "Step 157 — Bad debt relief", "Step 158 — The demand forecasting agent", "demand_forecast on material ", "Step 159 — S&OP review", "Step 160 — WMS connector", ", sent after 1 attempt", "outbound inbound_receipt ", "goods_receipt WMS-GR-1: posted, ", "Step 161 — TMS connector", "outbound transport_request ", "shipment TMS-SH-1: recorded, ", "shipment SH-20261123-01 by NLX, freight 185.40 CAD", "Step 162 — Trade compliance connector", "trade compliance pending", "GTS-SC-2: recorded", "trade compliance blocked, reason SPL-HIT", "trade compliance released by Carla Controller", "Step 166 — Customer returns into stock", "(653 Customer return into stock), reference RO", ": goods_issue_reversed on ", "(602 Reversal of a goods issue for a delivery) of MD", "batch CO-2611 of ", "serial numbers TW-5001, TW-5002", "Step 163 — Cost object custom fields", "benefiting_cost_center (cost_center), benefiting_profit_center (profit_center)", "benefiting_internal_order (internal_order)", "benefiting internal order ", "Step 164 — The controlling agent", "50 confirmed, 30 of it on the lead time until ", "line 2: 4 EA on ", "4 of it for ", "line 1 3 EA from batch CO-2611", "(602): serial numbers TW-5001", "reason Northwind takes the 2 on next week's truck; 0 EA open, goods issue none",
 		"Step 165 — Receipts from customers in the liquidity forecast", "receivable_blocked counted false 800.00 CAD", "partial goods issue 1 on ", "1 partial goods issue before",
 		"line 2 -10000.00 AED S5 in AE-DU", "line 1 500.00 AED IM5, declared base 10000.00 AED (10000.00 AED)", "AE-DU: 10000.00 AED", "cleared by 0199999970 of ", "refused: 403 ledger.proposal_decided_by_person", "term exceptions: 0 ",
-		"Step 167 — The FTA VAT Audit File", "GOI-1003,2000.00,100.00,RC,XXX", "Step 169 — Open orders and backlog", "  TRAINING-KIT  62.50 CAD  -", "the nut's dating: planned delivery 8 days, order by ",
-		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin"} {
+		"Step 167 — The FTA VAT Audit File", "GOI-1003,2000.00,100.00,RC,XXX", "Office chairs within the designated zone,1500.00,0.00,OS", "Step 169 — Open orders and backlog", "  TRAINING-KIT  62.50 CAD  -", "the nut's dating: planned delivery 8 days, order by ",
+		"ordered, the promise kept, lines ", "(701): line 1 reason FOUND Found in another bin",
+		"refused: 409 tenancy.legal_hold: The tenant has 1 active legal hold; it is not offboarded while any legal hold stands."} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}
@@ -229,6 +254,81 @@ func firstBusinessDay(t *testing.T, doc *config.Config, day string, lags []int) 
 	return ""
 }
 
+// walkthroughBinaries are the packages of every binary the walkthrough
+// runs: erp, erp-server and the stand-ins, which the script builds itself
+// when WALKTHROUGH_BIN lacks one. TestWalkthroughBinaries keeps the
+// stand-ins equal to those the script names.
+var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/einvoicing/einvoicetest/providerstub",
+	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/natsbus/natstest/natsstub",
+	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
+	"./internal/platform/webhook/webhooktest/webhookstub"}
+
+// TestWalkthroughBinaries: TestWalkthrough builds every binary the
+// script would build, so a new stand-in cannot fall back to the script's
+// build, one by one inside the walkthrough's time. Every `go build` of
+// the script names its package, or is stub's, `"./$2"`, whose packages
+// are the second words of the `stub NAME PKG` calls; a build in another
+// form fails here rather than go unseen.
+func TestWalkthroughBinaries(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/walkthrough.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(b)
+	var named []string
+	builds := regexp.MustCompile(`go build -o \S+ (\./[A-Za-z0-9_/.-]+|"\./\$2")`).FindAllStringSubmatch(script, -1)
+	if got := strings.Count(script, "go build"); got != len(builds) {
+		t.Fatalf("go builds in scripts/walkthrough.sh: got %d, want each of them a `go build -o OUT ./PKG` or stub's (%d are)", got, len(builds))
+	}
+	for _, m := range builds {
+		if m[1] != `"./$2"` {
+			named = append(named, m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`\bstub [a-z]+ ([^\s"#;)]+)`).FindAllStringSubmatch(script, -1) {
+		named = append(named, "./"+strings.TrimPrefix(m[1], "./"))
+	}
+	slices.Sort(named)
+	if want := slices.Sorted(slices.Values(walkthroughBinaries)); !slices.Equal(slices.Compact(named), want) {
+		t.Errorf("binaries scripts/walkthrough.sh runs: got %v, want %v (TestWalkthrough's walkthroughBinaries)", named, want)
+	}
+}
+
+// slowest is the n slowest steps of a walkthrough's WALKTHROUGH_TIMES
+// file, one a line: its seconds, its erp calls and their seconds.
+func slowest(t *testing.T, path string, n int) string {
+	t.Helper()
+	b, err := os.ReadFile(path) // #nosec G304 -- the test's own file
+	if err != nil {
+		return "none recorded: " + err.Error()
+	}
+	type step struct {
+		name         string
+		ms, calls, c int
+	}
+	var steps []step
+	total := 0
+	for line := range strings.Lines(string(b)) {
+		var s step
+		if _, err := fmt.Sscan(line, &s.name, &s.ms, &s.calls, &s.c); err != nil {
+			t.Errorf("WALKTHROUGH_TIMES line %q: %v", line, err)
+			continue
+		}
+		steps = append(steps, s)
+		total += s.ms
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "  %d steps, %.0f s", len(steps), float64(total)/1000)
+	if len(steps) > 0 {
+		fmt.Fprintf(&out, ", the last finished %s", steps[len(steps)-1].name)
+	}
+	slices.SortFunc(steps, func(a, b step) int { return b.ms - a.ms })
+	for _, s := range steps[:min(n, len(steps))] {
+		fmt.Fprintf(&out, "\n  %-32s %6.1f %5d %6.1f", s.name, float64(s.ms)/1000, s.calls, float64(s.c)/1000)
+	}
+	return out.String()
+}
+
 // walkthroughListeners are the variables naming every address
 // scripts/walkthrough.sh listens on (its header lists them with their
 // defaults); TestWalkthroughListeners keeps them equal to the
@@ -315,7 +415,8 @@ func TestWalkthroughExitStatus(t *testing.T) {
 		ok                bool
 		want, unwanted    string
 	}{
-		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed."},
+		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed.", unwanted: "stopped in"},
+		"a signal stops a step":                    {two: `kill -TERM $$; passed`, want: "walkthrough: stopped in Step 2", unwanted: "none failed"},
 		"a step skips":                             {two: `skipped "not built"`, ok: true, want: "2 steps passed, 1 skipped, none failed."},
 		"an unbound variable":                      {two: `echo "$CA_PACK_NOT_SET"; passed`, unwanted: "none failed"},
 		"an unbound variable at start":             {start: `echo "$CA_PACK_NOT_SET"`, two: `passed`, unwanted: "Step 1"},

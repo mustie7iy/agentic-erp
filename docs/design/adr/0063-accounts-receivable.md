@@ -1800,15 +1800,18 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   so an advance received lowers the customer's credit exposure and shows
   as a credit in the aging until it is cleared: money the company holds
   against the customer's orders (SAP lets a special G/L indicator count
-  towards the credit limit; here every advance does). Dunning proposes
+  towards the credit limit; here every advance does). The exposure counts
+  it at the gross amount received since As built A011; the aging shows
+  the item as booked. Dunning proposes
   only debit items, so it never duns an advance; it does not net the
   clearing's credit against the invoice either, as it does not net a
   credit memo (pre-existing, `internal/collections/propose.go`).
 - **Batch 112F's integration checks**: `TestDownPaymentInExposureAndDunning`
-  (the exposure counts the advance as the special item is booked, net of
+  (the exposure counted the advance as the special item is booked, net of
   the VAT the receipt charged, 10,000.00 of 10,500.00 received, until a
-  clearing makes it the ordinary credit of the part cleared with its tax;
-  a dunning run duns the invoice and not the advance) and
+  clearing made it the ordinary credit of the part cleared with its tax,
+  a question for the product owner, answered in As built A011: now
+  10,500.00; a dunning run duns the invoice and not the advance) and
   `TestDownPaymentOfZeroRatedAndExemptSupplies` (an advance on Z0 or E0
   charges no VAT and its clearing takes back its base alone, so the VAT
   201 counts the supply once, and the invoice's tax, which its e-invoice
@@ -1819,8 +1822,83 @@ payment (ADR-0037 As built V005 for the postings and the tax rules):
   `TestDownPaymentOnTheAccountStatement` (the advance a line with special
   indicator `A`, open until the clearing; the clearing's `AB` entry closes
   it with its own special line and leaves the ordinary credit open; the
-  closing balance is the exposure's at each step, -10,000.00 then
-  10,500.00, and the statement adds up).
+  closing balance is the items as booked, -10,000.00 then 10,500.00, and
+  the statement adds up; since As built A011 the exposure reads -10,500.00
+  while the advance is open and the same 10,500.00 once it is cleared).
+
+### As built A011: an advance in the credit exposure at the gross amount received (po:2026-12-05)
+
+Batch 112F's integration asked the product owner whether the credit
+exposure should count a received advance net of the output tax its
+receipt charged (10,000.00 of AED 10,500.00 received with 500.00 of VAT,
+as the special G/L item A is booked) or at the gross amount received. He
+decided on 2026-12-05 (approved item A011): **gross, the cash the customer
+paid**. Built exactly that; no other money rule changed, no migration.
+
+- **One computation.** `credit.Endpoints.owed` (`internal/credit/exposure.go`),
+  which `measure` uses for every reader of the exposure, adds to each
+  open special item of the customer the output tax its advance still
+  holds: `receivables.Endpoints.AdvanceTax` names, for each of the
+  customer's down payments `received` (received and not cleared whole),
+  the special item it has open (`openItem`: the receiving DZ entry's line
+  2, or what the latest clearing in force left) and the tax left,
+  `ledger.TaxItems.DownPaymentTaxLeft`, which is the clearing's own
+  `taxLeft`: the receiving entry's tax item less the tax items of the
+  clearings in force, in the company's currency as booked. So the special
+  item with its tax left is the gross amount received less what was
+  cleared, and a clearing moves exactly that part, tax included, to the
+  ordinary credit: the exposure is the same before and after a clearing in
+  part, after a clearing whole it is what it was before this rule, and a
+  clearing reset or the receipt reversed restores what was there. A port
+  `credit.Advances` wired in `internal/app` (credit stays a leaf; no
+  import changes).
+- **Every reader** goes through `measure`: `GET /v1/credit-exposure`
+  (`open_items` and `exposure`; `open_item_count` unchanged), the check
+  when a sales order is confirmed and when a change raises its value
+  (`credit.Endpoints.Check`, which records the exposure on the block and
+  its event and audit record), the credit agent's read and the
+  recommendation built from it. The credit-blocked worklist shows the
+  order's value the block recorded, no exposure. Analytics has no
+  exposure metric. Readers of the customer's items, not of the exposure,
+  show the special item as booked, net of its tax, unchanged: the open
+  item list, the AR aging, the account statement (its closing balance is
+  the items', -10,000.00 while the exposure reads -10,500.00, then both
+  10,500.00 once cleared) and dunning, which never duns an advance.
+- **`open_items` counts it, not only `exposure`**, so `exposure` stays
+  `open_items` plus `open_orders`; while a taxed advance is open
+  `open_items` is no longer the sum of `GET /v1/open-items`' `amount_lc`,
+  which the contract's description says (a description change only).
+- **Two reads, one state.** The tax is read after the open items and
+  added only beside the special item it is keyed by among them: an
+  advance received, cleared, reset or reversed between the two reads
+  counts as its item was read, net of its tax at worst, never its tax
+  alone nor twice; the tax left is a function of the entries named, whose
+  tax items never change. No lock is added (reads only).
+- **Countries and currencies.** An advance on which the country's rule
+  charges no tax at receipt (Canada's deposit, ETA s.168(9) noted in
+  ADR-0037), and a zero-rated or exempt one, has no tax left: gross equals
+  base, unchanged. An advance in another currency counts at the company's
+  currency its receipt was booked at, the tax at the receipt's rate and a
+  clearing's share at that rate, as an invoice in another currency counts
+  as booked; nothing is revalued.
+- **Not counted (decided by default):** a special item A posted otherwise
+  than by a receivables down payment (a manual entry on the account) has
+  no down payment and counts as booked; none is posted that way by the
+  product.
+- **Tests:** receivables' `TestDownPaymentExposureAtGross` (the table:
+  requested 0.00, received -10,500.00, the invoice 10,500.00, cleared in
+  part, cleared whole, each clearing reset, the receipt reversed 21,000.00;
+  without tax at receipt and zero-rated -10,000.00; USD 1,050.00 at 3.6725
+  -3,856.13, cleared in part 3,856.12), `TestDownPaymentInExposureAndDunning`,
+  `TestAdvanceTaxFailures`; ledger's `TestClearCustomerDownPayment`
+  (`DownPaymentTaxLeft` at each step, EUR and USD). Walkthrough step 156:
+  Oasis's exposure before the advance, -10,500.00 below it once received,
+  and 10,500.00 above it after the invoice, each clearing and the reset.
+- SAP counts a down payment's special G/L item towards the credit
+  exposure when its special G/L indicator is marked relevant to the credit
+  limit, and posts that item gross with the tax on a clearing account
+  (from memory, not checked against a source: the specialist list); the
+  product's item is booked net, so the tax is added at the read.
 
 ### T75p The customer account statement (migration 000554)
 An item of "later: customer open item variants" (plan-breadth-week1.md
@@ -1981,7 +2059,12 @@ shows all of it. docs/migration.md §Customers has the mapping.
 - **Not taken over, reported**: dunning blocks (the platform's need an
   end date), payment methods, central and sales-area blocks, currency,
   Incoterms, sales-area payment terms, partner functions, contact persons,
-  e-mail addresses, further bank accounts; credit limits (not in V235).
+  e-mail addresses, further bank accounts; credit limits (not in V235);
+  the legal registration (A002, `partner.legal_registration`), which KNA1
+  holds in no standard field: a UAE commercial invoice or credit note
+  (480, 81) to such a customer is refused naming it
+  (`einvoicing.pint_ae.buyer_legal_registration`) until it is recorded by
+  a partner change (batch 113F's integration).
 - **Personal data**: a natural person (KNA1-STKZN) is a partner of kind
   person, under the existing treatment of partners' personal data (ADR-0079);
   contact persons are not loaded. No new posture.

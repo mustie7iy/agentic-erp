@@ -1,0 +1,52 @@
+# Canada (ADR-0048, V493). 2026.14 is 2026.13 plus retention.yaml: the
+# period Canadian law requires a business to keep its books and records,
+# as the default of the companies' retention rule for journal entries
+# (ADR-0079 §2, product owner's list of 2026-12-02). Every other file is
+# 2026.13's byte for byte. It carries no sign_off: no legal specialist
+# has confirmed the period (packs/ca/LEGAL-PENDING-V493.md), so production
+# refuses to apply it and 2026.13 stays the latest signed-off version. The
+# two sources added last were read on 2026-12-03 from the consolidated
+# Acts (current to 2026-11-12).
+# The FPZ-500 for a Quebec registrant is not in the pack (its own tracker
+# leaf).
+country: CA
+version: "2026.14"
+name: Canada
+valid_from: 2026-01-01
+sources:
+  - title: "Canada Revenue Agency: Instructions for preparing a GST/HST return (the lines 101 to 115, 205 and 405), as ADR-0049 cites it from its proposal of 2026-10-20; not fetched again in T61j"
+    url: https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/calculate-prepare-report/instructions-preparing-return.html
+    retrieved: 2026-10-20
+  - title: "Input Tax Credit Information (GST/HST) Regulations, SOR/91-45, s. 3: the information a document must show, by its total (under $100; $100 to under $500; $500 or more)"
+    url: https://laws-lois.justice.gc.ca/eng/regulations/SOR-91-45/section-3.html
+    retrieved: 2026-11-01
+  - title: "IFRS Foundation: IAS 7 Statement of Cash Flows (cash flows classified into operating, investing and financing activities)"
+    url: https://www.ifrs.org/issued-standards/list-of-standards/ias-7-statement-of-cash-flows/
+    retrieved: 2026-10-21
+  - title: "Canada Revenue Agency: GST/HST calculator (and rates), current and previous periods"
+    url: https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate/calculator.html
+    retrieved: 2026-10-20
+  - title: "Canada Revenue Agency: GST/HST Info Sheet GI-190, New Brunswick and Newfoundland and Labrador HST rate increases (July 1, 2016)"
+    url: https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/gi-190/new-brunswick-newfoundland-labrador-hst-rate-increases-sales-rentals-new-housing.html
+    retrieved: 2026-10-20
+  - title: "Government of British Columbia: B.C. provincial sales tax (PST), general rate 7%"
+    url: https://www2.gov.bc.ca/gov/content/taxes/sales-taxes/pst
+    retrieved: 2026-10-20
+  - title: "Manitoba Finance: Retail Sales Tax, general rate 7%"
+    url: https://gov.mb.ca/finance/taxation/taxes/retail.html
+    retrieved: 2026-10-20
+  - title: "Government of Saskatchewan: Provincial Sales Tax, 6%"
+    url: https://sets.saskatchewan.ca/rptp/portal/footer/taxinformation/provincial-sales-tax/
+    retrieved: 2026-10-20
+  - title: "Revenu Québec: Calculating the Taxes (GST 5%, QST 9.975%)"
+    url: https://www.revenuquebec.ca/en/businesses/consumption-taxes/gsthst-and-qst/collecting-gst-and-qst/calculating-the-taxes/
+    retrieved: 2026-10-20
+  - title: "Canada Labour Code, R.S.C. 1985, c. L-2, s. 166: general holidays"
+    url: https://laws-lois.justice.gc.ca/eng/acts/L-2/section-166.html
+    retrieved: 2026-10-20
+  - title: "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b) and (4.1): records and books of account kept six years from the end of the last taxation year they relate to, electronic ones in an electronically readable format"
+    url: https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-230.html
+    retrieved: 2026-12-03
+  - title: "Excise Tax Act, R.S.C. 1985, c. E-15, s. 286(3): GST/HST records kept six years after the end of the year they relate to"
+    url: https://laws-lois.justice.gc.ca/eng/acts/E-15/section-286.html
+    retrieved: 2026-12-03

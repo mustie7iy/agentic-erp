@@ -777,11 +777,14 @@ The product owner's answer of 1 December 2026 to T98d's question.
   expand copies the permission to every role holding the write,
   compliance roles included: a role's purpose is not recorded, so the
   migration cannot tell an owner's role from a compliance officer's;
-  the contract half is the tenant's (`endRolePermission`). (2) No new
+  the contract half is the tenant's (`endRolePermission`). Product
+  owner, 2026-12-04: accepted; the permission stays on the compliance
+  roles that received it by the copy. (2) No new
   segregation-of-duties rule is seeded (rules are the tenant's,
   ADR-0010); only the tenant's own rules on the write are carried over,
   as above, unlike 000394, which carried none (a gap listed for the
-  coordinator, review:T98e). (3) The copied grants write no audit record and
+  coordinator, review:T98e; the product owner, 2026-12-04: closed by
+  migration 000576, ADR-0067 As built A006). (3) The copied grants write no audit record and
   publish no event, as no permission seed has. (4) A control's owner is
   still any active person (§2): holding the permission is not required
   of an owner when one is named (`authz.AssignableWith` not applied),

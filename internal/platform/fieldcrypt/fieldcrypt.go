@@ -88,11 +88,13 @@ func (k *Keys) Fingerprint(tenant uuid.UUID, value string) string {
 }
 
 // Last4 is the masked form shown to clients: the last up to four characters
-// of the normalized value.
+// of the normalized value, counted in runes so that a value in another
+// script (a licence number in Arabic, A002) is never cut inside a
+// character into invalid UTF-8, which the database refuses.
 func Last4(value string) string {
-	v := Normalize(value)
+	v := []rune(Normalize(value))
 	if len(v) > 4 {
 		v = v[len(v)-4:]
 	}
-	return v
+	return string(v)
 }

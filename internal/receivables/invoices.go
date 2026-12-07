@@ -31,7 +31,11 @@ type ItemInput struct {
 	TaxCode     *string
 	// TaxJurisdiction is the subdivision the item's tax is levied in (the
 	// emirate, AE-DU), with a code that levies its lines' subdivision.
-	TaxJurisdiction              *string
+	TaxJurisdiction *string
+	// GoodsType and GTIN are the type of goods (BTAE-09) and the item's
+	// GTIN (IBT-157) of a supply under the domestic reverse charge, with a
+	// reverse-charge supply code only (reverseChargeGoods).
+	GoodsType, GTIN              *string
 	CostCenterID, ProfitCenterID *uuid.UUID
 	// Tax is the item's tax as a context that enters a credit memo in
 	// process gives it (sales' credit memo request, T85d): its share of
@@ -144,18 +148,18 @@ func insertItems(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID, item
 	n := len(items)
 	nos, descriptions, accounts, nets := make([]int32, n), make([]*string, n), make([]uuid.UUID, n), make([]money.Minor, n)
 	codes, taxes, costCenters, profitCenters := make([]*string, n), make([]money.Minor, n), make([]*uuid.UUID, n), make([]*uuid.UUID, n)
-	jurisdictions := make([]*string, n)
+	jurisdictions, goods, gtins := make([]*string, n), make([]*string, n), make([]*string, n)
 	for i, it := range items {
 		nos[i], descriptions[i], accounts[i], nets[i] = it.ItemNo, it.Description, it.AccountID, it.Net
 		codes[i], taxes[i], costCenters[i], profitCenters[i] = it.TaxCode, it.Tax, it.CostCenterID, it.ProfitCenterID
-		jurisdictions[i] = it.TaxJurisdiction
+		jurisdictions[i], goods[i], gtins[i] = it.TaxJurisdiction, it.GoodsType, it.GTIN
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_invoice_item (tenant_id, customer_invoice_id, item_no, description, account_id,
-			net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction)
-		SELECT $1, $2, n, d, ac, na, tc, ta, cc, pc, tj
-		FROM unnest($3::int[], $4::text[], $5::uuid[], $6::bigint[], $7::text[], $8::bigint[], $9::uuid[], $10::uuid[], $11::text[])
-			AS x(n, d, ac, na, tc, ta, cc, pc, tj)`,
-		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions); err != nil {
+			net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction, goods_type, gtin)
+		SELECT $1, $2, n, d, ac, na, tc, ta, cc, pc, tj, gt, gi
+		FROM unnest($3::int[], $4::text[], $5::uuid[], $6::bigint[], $7::text[], $8::bigint[], $9::uuid[], $10::uuid[], $11::text[], $12::text[],
+			$13::text[]) AS x(n, d, ac, na, tc, ta, cc, pc, tj, gt, gi)`,
+		tenant, invoice, nos, descriptions, accounts, nets, codes, taxes, costCenters, profitCenters, jurisdictions, goods, gtins); err != nil {
 		return fmt.Errorf("receivables: write items of customer invoice %s: %w", invoice, err)
 	}
 	return nil
@@ -323,7 +327,7 @@ func (e *Endpoints) item(ctx context.Context, le tenancy.Entity, code string, ex
 		return Item{}, problem.Invalid("receivables.account_not_postable", field+".account_id", "The account cannot be posted in this legal entity.")
 	}
 	return Item{ItemNo: int32(i + 1), Description: it.Description, AccountID: it.AccountID, Net: net, TaxCode: it.TaxCode,
-		TaxJurisdiction: it.TaxJurisdiction, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID}, nil
+		TaxJurisdiction: it.TaxJurisdiction, GoodsType: it.GoodsType, GTIN: it.GTIN, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID}, nil
 }
 
 // assignments checks the items' centers against the ledger as the posting

@@ -40,6 +40,7 @@ func RenderPINTAE(d Document) []byte {
 	w.text("cbc:ProfileID", d.Profile)
 	w.text("cbc:ProfileExecutionID", d.TransactionType)
 	w.text("cbc:ID", d.Number)
+	w.optional("cbc:UUID", d.UUID)
 	w.text("cbc:IssueDate", d.IssueDate.Format(time.DateOnly))
 	if d.DueDate != nil && d.Kind == KindTaxInvoice {
 		w.text("cbc:DueDate", d.DueDate.Format(time.DateOnly))
@@ -53,7 +54,19 @@ func RenderPINTAE(d Document) []byte {
 	w.delivery(d.Delivery)
 	w.open("cac:PaymentMeans")
 	w.text("cbc:PaymentMeansCode", d.PaymentMeans)
+	if d.PaymentAccount != "" {
+		w.open("cac:PayeeFinancialAccount")
+		w.text("cbc:ID", d.PaymentAccount)
+		w.close("cac:PayeeFinancialAccount")
+	}
 	w.close("cac:PaymentMeans")
+	if x := d.Exchange; x != nil {
+		w.open("cac:TaxExchangeRate")
+		w.text("cbc:SourceCurrencyCode", x.Source)
+		w.text("cbc:TargetCurrencyCode", x.Target)
+		w.text("cbc:CalculationRate", x.Rate)
+		w.close("cac:TaxExchangeRate")
+	}
 	w.taxTotals(d)
 	w.totals(d)
 	for _, l := range d.Lines {
@@ -102,6 +115,18 @@ func (w *ublWriter) text(tag, value string, attrs ...string) {
 	w.close(tag)
 }
 
+// present is the attribute pairs whose value is given: an empty attribute
+// would be an empty field (IBR-079).
+func present(pairs ...string) []string {
+	var out []string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			out = append(out, pairs[i], pairs[i+1])
+		}
+	}
+	return out
+}
+
 // optional writes the element only when it has a value.
 func (w *ublWriter) optional(tag, value string) {
 	if value != "" {
@@ -131,13 +156,17 @@ func (w *ublWriter) party(tag string, p Party) {
 	}
 	w.open("cac:PartyLegalEntity")
 	w.text("cbc:RegistrationName", p.Name)
+	if l := p.Legal; l != nil {
+		w.text("cbc:CompanyID", l.ID, present("schemeAgencyID", l.Type, "schemeAgencyName", l.Agency)...)
+	}
 	w.close("cac:PartyLegalEntity")
 	w.close("cac:Party")
 	w.close(tag)
 }
 
-// references writes a credit note's reason (BTAE-03) and the preceding
-// invoices the document cites (IBG-03).
+// references writes a credit note's reason (BTAE-03), the preceding
+// invoices the document cites (IBG-03) and the total with VAT in AED
+// (BTAE-20), in UBL's order.
 func (w *ublWriter) references(d Document) {
 	if d.Reason != nil {
 		w.open("cac:DiscrepancyResponse")
@@ -155,7 +184,19 @@ func (w *ublWriter) references(d Document) {
 		w.close("cac:InvoiceDocumentReference")
 		w.close("cac:BillingReference")
 	}
+	if d.AccountingTotal != nil {
+		w.open("cac:AdditionalDocumentReference")
+		w.text("cbc:ID", accountingCurrency)
+		w.text("cbc:DocumentTypeCode", aedTotal)
+		w.text("cbc:DocumentDescription", d.AccountingTotal.Plain(aedExponent))
+		w.close("cac:AdditionalDocumentReference")
+	}
 }
+
+// aedTotal is the document type code of the additional document reference
+// that states the total with VAT in AED (BTAE-20; its cbc:ID the currency
+// code AED), as PINT AE Billing 1.0.4's syntax binding names it.
+const aedTotal = "aedtotal-incl-vat"
 
 // delivery writes the deliver-to address (IBG-13, IBG-15), if any.
 func (w *ublWriter) delivery(a *Address) {
@@ -193,12 +234,15 @@ func (w *ublWriter) taxScheme() {
 // taxCategory writes a category with its rate (IBT-118/IBT-119, or a
 // line's IBT-151/IBT-152 under tag), none for a category without one (E
 // and O: ALIGNED-IBRP-E-05, -O-05, IBR-121-AE, ALIGNED-IBRP-O-11-AE), and
-// a line's exemption reason code (IBT-186, IBR-167-AE) in UBL's order.
-func (w *ublWriter) taxCategory(tag, category, percent, exemption string) {
+// a line's exemption reason code (IBT-186, IBR-167-AE) and a subtotal's
+// exemption reason text (IBT-120, a reverse-charge subtotal's statement)
+// in UBL's order.
+func (w *ublWriter) taxCategory(tag, category, percent, exemption, reason string) {
 	w.open(tag)
 	w.text("cbc:ID", category)
 	w.optional("cbc:Percent", percent)
 	w.optional("cbc:TaxExemptionReasonCode", exemption)
+	w.optional("cbc:TaxExemptionReason", reason)
 	w.taxScheme()
 	w.close(tag)
 }
@@ -210,7 +254,7 @@ func (w *ublWriter) taxTotals(d Document) {
 		w.open("cac:TaxSubtotal")
 		w.amount("cbc:TaxableAmount", s.Taxable, d.Currency)
 		w.amount("cbc:TaxAmount", s.Tax, d.Currency)
-		w.taxCategory("cac:TaxCategory", s.Category, s.Percent, "")
+		w.taxCategory("cac:TaxCategory", s.Category, s.Percent, "", s.ExemptionText)
 		w.close("cac:TaxSubtotal")
 	}
 	w.close("cac:TaxTotal")
@@ -235,23 +279,70 @@ func (w *ublWriter) line(tag, quantityTag, currency string, l Line) {
 	w.text("cbc:ID", l.ID)
 	w.text(quantityTag, l.Quantity, "unitCode", l.Unit)
 	w.amount("cbc:LineExtensionAmount", l.Net, currency)
+	w.open("cac:Item")
+	w.text("cbc:Description", l.Description)
+	w.text("cbc:Name", l.Name)
+	w.item(l)
+	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode, "")
+	w.close("cac:Item")
+	w.price(l, currency)
+	w.lineInAED(l)
+	w.close(tag)
+}
+
+// item writes what identifies a reverse-charge line's item, in UBL's
+// order after its name: its standard identifier (IBT-157) with its scheme
+// and its type of goods (BTAE-09) as the commodity classification's
+// nature code (PINT AE's binding; ADR-0061 As built A004). A line stating
+// neither writes nothing.
+func (w *ublWriter) item(l Line) {
+	if l.StandardID != "" {
+		w.open("cac:StandardItemIdentification")
+		w.text("cbc:ID", l.StandardID, present("schemeID", l.StandardScheme)...)
+		w.close("cac:StandardItemIdentification")
+	}
+	if l.GoodsType != "" {
+		w.open("cac:CommodityClassification")
+		w.text("cbc:NatureCode", l.GoodsType)
+		w.close("cac:CommodityClassification")
+	}
+}
+
+// price writes the line's price details (IBG-29): the net price (IBT-146),
+// the quantity it is for (IBT-149, IBT-150) and the price discount
+// (IBT-147) with the gross price (IBT-148) it is taken from, in UBL's
+// order (IBR-126-AE).
+func (w *ublWriter) price(l Line, currency string) {
+	w.open("cac:Price")
+	w.amount("cbc:PriceAmount", l.Price, currency)
+	if l.BaseQuantity != "" {
+		w.text("cbc:BaseQuantity", l.BaseQuantity, present("unitCode", l.BaseUnit)...)
+	}
+	if l.GrossPrice != nil {
+		w.open("cac:AllowanceCharge")
+		w.text("cbc:ChargeIndicator", "false") // IBR-083: a price states a discount, never a charge
+		w.amount("cbc:Amount", l.PriceDiscount, currency)
+		w.amount("cbc:BaseAmount", *l.GrossPrice, currency)
+		w.close("cac:AllowanceCharge")
+	}
+	w.close("cac:Price")
+}
+
+// lineInAED writes the line's amount with VAT in AED (BTAE-10) and its VAT
+// in AED (BTAE-08) where PINT AE Billing 1.0.4's syntax binding places
+// them: cac:ItemPriceExtension's cbc:Amount and cac:TaxTotal/cbc:TaxAmount.
+func (w *ublWriter) lineInAED(l Line) {
+	if l.AccountingAmount == nil && l.AccountingTax == nil {
+		return
+	}
+	w.open("cac:ItemPriceExtension")
+	if l.AccountingAmount != nil {
+		w.aed("cbc:Amount", *l.AccountingAmount)
+	}
 	if l.AccountingTax != nil {
 		w.open("cac:TaxTotal")
 		w.aed("cbc:TaxAmount", *l.AccountingTax)
 		w.close("cac:TaxTotal")
 	}
-	w.open("cac:Item")
-	w.text("cbc:Description", l.Description)
-	w.text("cbc:Name", l.Name)
-	w.taxCategory("cac:ClassifiedTaxCategory", l.Category, l.Percent, l.ExemptionCode)
-	w.close("cac:Item")
-	w.open("cac:Price")
-	w.amount("cbc:PriceAmount", l.Price, currency)
-	w.close("cac:Price")
-	if l.AccountingAmount != nil {
-		w.open("cac:ItemPriceExtension")
-		w.aed("cbc:Amount", *l.AccountingAmount)
-		w.close("cac:ItemPriceExtension")
-	}
-	w.close(tag)
+	w.close("cac:ItemPriceExtension")
 }

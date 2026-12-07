@@ -6,7 +6,8 @@ management context and the slices T99a, T99b and T100a to T100c
 (`docs/design/plan-breadth-week3.md`, Lane C), each of which records what
 it built under "As built". T99a builds §1 to §4; §5 states the security
 posture the product owner gave, which the later slices build to; T99b
-builds §6 to §8, T100a §9 and §10, T100b §11, T100c §12.
+builds §6 to §8, T100a §9 and §10, T100b §11, T100c §12; V494 (product
+owner, 2026-12-02) adds §13, and V493 the packs' periods of §2.
 
 ## Context
 
@@ -83,10 +84,19 @@ asks for: a rule posts nothing, but it decides which years a later run
 may archive or erase, and an erasure cannot be undone (product owner,
 2026-11-13, security posture; T99a first built tier 2). The
 rules change only through a change request and its approval, as every
-setting does. No rule is shipped or defaulted for any jurisdiction, in
-the product or in a country pack (the product owner's answer to
-question 3, 2026-11-12): a company without a rule for a kind has nothing
-of that kind past retention.
+setting does. No rule was shipped for any jurisdiction in the first
+version (the product owner's answer to question 3, 2026-11-12). V493
+(product owner's list, 2026-12-02) supersedes that for country packs: a
+pack may suggest a period per kind with the law it rests on
+(`retention.yaml`, each rule's `source`), shipped unsigned until a legal
+specialist confirms it, and applying the pack through its change request
+takes the period as the company's rule where the company has none of its
+own for the kind; one it set itself is kept, with a note for the
+reviewers (ADR-0048's three-way merge). The rule then changes as any
+rule does, longer or shorter, at tier 3. Nothing is defaulted outside a
+pack's application: a company without a rule for a kind has nothing of
+that kind past retention. No pack suggests a period for `personal_data`,
+whose deletion runs only under a rule the tenant set (§5).
 
 ### 3. The retention status
 
@@ -407,6 +417,43 @@ invoices and other documents keep the partner's id and read it by number
 (the ledger's `expand=partners` gives `[deleted]`); no audit event is
 touched, so the audit schema and `audit.event_immutable` do not change.
 
+### 13. Legal holds (V494)
+
+A legal hold stops the deletion and the archiving of what it covers while
+it stands (product owner's list of good-to-have items, 2026-12-02, V494).
+It covers the narrowest set a run already selects, so that a run can
+tell what it may not touch without a new kind of selection:
+
+- `business_partner`: a partner, the unit a deletion run selects (§12).
+  The deletion run takes a held partner and skips it with the skip reason
+  `legal_hold`, audited as every skip is, so a hold is never silent: the
+  preview marks the partner (`legal_hold`) and counts it (`held_count`).
+  Placing one needs access to all companies, as a deletion run does.
+- `fiscal_year`: a company's fiscal year, the unit an archiving run
+  selects (§6). Requesting a run for a held year is refused (409
+  `records.legal_hold`); a run queued before the hold fails at the
+  archiver with that code, and another may be asked for once the hold is
+  released. The retention status marks the year (`legal_hold`). Placing
+  one needs access to the company; the year must be set up in its
+  calendar.
+
+A hold has a reason, who placed it and when; it is released once, by a
+person, with a reason, at the version read (`If-Match`), and its scope,
+target and reason never change (`legal_hold_released_once`, column
+grants). Placing and releasing need `records.legal_hold.manage`, the one
+new permission, and are human-only, as are reading holds
+(`records.retention.read`), since a reason may name a dispute. Placing a
+hold locks the pending deletion subjects or the queued archiving runs it
+covers, and the workers read holds after taking their own locks, so a run
+never acts on something a committed hold covers. A partner's hold does
+not stop archiving, which deletes nothing; a document-level hold is not
+built, since no run selects documents one by one. Audit events are never
+deleted (`audit.event_immutable`), so no hold covers them. A leaving
+tenant's erasure at offboarding (ADR-0021) is refused while any hold of
+the tenant stands (product owner 2026-12-04, A007; As built A007), and so
+is the tenant's offboarding itself, after which no hold could be released
+(product owner 2026-12-05, A010; As built A010).
+
 ## Alternatives
 
 - **Retention per document type or per account.** SAP's retention is per
@@ -521,12 +568,92 @@ touched, so the audit schema and `audit.event_immutable` do not change.
     and access to all companies, and are human-only; a run needs a
     reason, kept in its audit record.
 
+## Defaults chosen in V493 (for the product owner's digest)
+
+27. The packs suggest a period for journal entries only: Canada six
+    years (Income Tax Act s. 230(4)(b), (4.1); Excise Tax Act s. 286(3)),
+    the UAE seven (Corporate Tax Decree-Law Article 56(1), the longest
+    general period, which applies notwithstanding the Tax Procedures
+    Law's five); none for personal data.
+28. A pack's period becomes a company's rule only when the pack is
+    applied through its change request, where the company has no rule of
+    its own for the kind, and carries its source; nothing is read from a
+    pack at run time.
+29. Canada 2026.14 and UAE 2026.12 ship unsigned (LEGAL-PENDING-V493.md
+    in each pack directory); 2026.13 and 2026.10 stay the latest signed
+    versions.
+
+## Defaults chosen in V494 (for the product owner's digest)
+
+24. A hold covers a partner or a company's fiscal year, the units the
+    deletion and the archiving runs select; a partner's hold does not stop
+    archiving, and no hold covers a single document.
+25. A held partner is taken by a deletion run and skipped as
+    `legal_hold`; a held year is refused archiving (409), and a run
+    queued before the hold fails at the archiver.
+26. Reading holds needs `records.retention.read`; placing and releasing
+    need `records.legal_hold.manage`; all three are human-only, and a
+    partner's hold needs access to all companies.
+
+## Defaults chosen in A007 (for the product owner's digest)
+
+30. The erasure is refused with its own problem, 409
+    `tenancy.legal_hold`, whose detail names how many holds stand and
+    nothing of what they cover or why; the refusal is audited
+    (`tenancy.tenant.erase`, outcome `refused`) and publishes no event.
+31. The worker's erasure of a held tenant waits as any failed erasure
+    did (ADR-0021: tried again every round), while the round goes on
+    with the other tenants; its refusal is audited once while the
+    tenant's latest audit entry is that refusal for as many holds, an
+    operator's at every request.
+32. A restored cell's erasure again (ADR-0040) is refused the same way
+    and listed among the reconciliation's problems.
+
+## Defaults chosen in A010 (for the product owner's digest)
+
+33. Offboarding refused while a hold stands answers with the erasure's
+    problem code, 409 `tenancy.legal_hold`, not a new one: the same
+    condition, the same remedy (release the holds), one code for the
+    operator's tooling.
+34. A restored cell's offboarding again (ADR-0040) is refused the same
+    way and listed among the reconciliation's problems; the restored
+    tenant keeps the status the restore gave it. Its hold (one released
+    after the restore point comes back active) cannot be released through
+    the API either, since the directory keeps the tenant `offboarded` and
+    the router refuses its requests: the reconciliation reports it on
+    every run, and resolving it is by hand (ADR-0021 As built A010).
+35. A hold whose placing waited for an offboarding that then committed
+    is refused 403 `tenancy.tenant_inactive`, the door's answer to an
+    offboarded tenant's requests; a suspension meanwhile does not refuse
+    it.
+
 ## Questions
 
 None for the product owner from T99a: questions 2 and 3 of the plan were
 answered on 2026-11-12. Which periods Canadian and UAE law require stays a
 question for the legal specialists before any period is shipped (plan,
 "Later").
+
+From V493: the periods wait for a legal specialist (the questions in
+`packs/ca/LEGAL-PENDING-V493.md` and `packs/ae/LEGAL-PENDING-V493.md`),
+among them whether a Canadian corporation's general ledger must be kept
+until two years after its dissolution (Income Tax Regulations
+s. 5800(1)(a)), which a period in whole years cannot state.
+
+From V494: a tenant's erasure at offboarding (ADR-0021) did not wait for
+a legal hold. Answered by the product owner on 2026-12-04 (A007, "proceed
+as recommended"): the erasure is refused while a hold stands, with no
+override (As built A007).
+
+From A007, for the product owner (security posture): an offboarded
+tenant's requests are refused at the door (ADR-0015), so a hold that
+stands when the tenant is offboarded can no longer be released through
+the API, and the tenant then waits unerased with no end. Who may release
+it then (the tenant's records administrator through a reopened door, an
+operator, or nobody, the hold outliving the tenant's other data) is
+not decided here. Answered by the product owner on 2026-12-05 (A010,
+option (a)): the tenant's offboarding is refused while a hold stands; no
+operator power to release a tenant's hold and no override (As built A010).
 
 ## As built
 
@@ -692,3 +819,114 @@ question for the legal specialists before any period is shipped (plan,
   manifest names them, so an auditor checks each part and the whole);
   the format stays `agentic-erp.records.journal_entry.v1`, a manifest of a
   file in parts adding `parts`.
+
+### A010 Offboarding refused while a hold stands (no migration)
+
+- The product owner's answer of 2026-12-05 to A007's question (option
+  (a), security posture): a tenant is not offboarded while any legal hold
+  of it stands, so none is left that nobody can release. No operator
+  power to release a tenant's hold and no override are built.
+- `controlplane.Service.Transition`, the only writer of the status
+  `offboarded` (the operator's `:offboard`, `erp tenants offboard`, a
+  restored cell's offboarding again), counts the active holds through
+  `records.TenantHolds` (port `offboarding.Holds`) in its own
+  transaction, after the status check and before the change: 409
+  `tenancy.legal_hold` naming how many holds stand, audited as
+  `tenancy.tenant.offboard` refused; nothing else changes. A control
+  plane without the reader wired refuses to offboard.
+- `PlaceHold` checks, after taking the hold lock shared, that the tenant
+  was not offboarded while it waited (403 `tenancy.tenant_inactive`).
+- The erasure's refusal (A007) stays the backstop for a tenant offboarded
+  with a standing hold, which the product can no longer produce and of
+  which main had none on 2026-12-05 (no holds there yet);
+  resolving one is by hand and not built (ADR-0021 As built A010).
+- API: the description of `offboardTenant` and of the Conflict response
+  (api/control.yaml); no new operation, code or migration.
+- Tests: `TestOffboardingRefusedWhileHeld`, `TestOffboardingHeldFailures`
+  (controlplane), `TestLegalHoldAfterTheOffboarding` (records), the held
+  tenant offboarded again in `TestReconcileDirectory` (drverify);
+  walkthrough `step_retention` (retention_offboarding: a hold placed,
+  the offboarding refused, the hold released, the tenant offboarded,
+  exported and erased).
+- Decided by default: 33 to 35 above.
+
+### A007 A leaving tenant's erasure refused while a hold stands (no migration)
+
+- The product owner's answer of 2026-12-04 to V494's question: erasure
+  is refused while a hold stands. No override ("erase anyway") is built,
+  deliberately: one would be the product owner's decision; nor holds that
+  outlive the tenant or a partial erasure around held data.
+- `records.TenantHolds.Active` counts the tenant's active holds in the
+  caller's transaction (the application role in the tenant's scope:
+  row-level security on, no new grant) after taking the tenant's advisory
+  lock `records.legal_hold` exclusively; `PlaceHold` takes it shared
+  before it writes. A hold being placed when the erasure counts commits
+  first and is counted; one placed after waits until the erasure ends.
+  The offboarding worker reads it through its port `offboarding.Holds`,
+  which the composition root wires (records is a leaf).
+- The erasure itself (ADR-0021 As built A007) counts in the transaction
+  that deletes the objects and the rows, before either.
+- API: 409 `tenancy.legal_hold` on `eraseTenant` (api/control.yaml); no
+  new operation.
+- Tests: `TestErasureRefusedWhileHeld` (operator twice, the worker's
+  rounds twice, a hold released, every hold released),
+  `TestErasureHeldFailures` (offboarding), `TestLegalHoldBeforeTheErasure`
+  (both orders), `TestTenantHoldsFailures` (records), the hold placed
+  between the read and the erasure in
+  `TestTenantsLifecycleThroughTheControlPlane` (controlplane), a held
+  tenant in `TestReconcileDirectory` (drverify); walkthrough
+  `step_retention` (retention_offboarding: two leaving tenants, one hold
+  released and erased, one held and refused).
+- Decided by default: 30 to 32 above.
+
+### V494 Legal holds (migration 000574)
+
+- Migration 000574: `records.legal_hold` (scope `business_partner` with
+  partner id and number, or `fiscal_year` with company and year,
+  `legal_hold_target_check`; reason; release with when, by whom and why
+  together, `legal_hold_released_check`; released once,
+  `legal_hold_released_once`; the application updates only the release
+  columns, and deletes none); `legal_hold` added to
+  `deletion_run_subject_skip_reason_check`; the permission
+  `records.legal_hold.manage`. The down refuses while any hold, active or
+  released, or a subject skipped for one exists (`legal_holds_kept`,
+  review round 1) (`db/legal_hold_test.go`).
+- API: `GET/POST /v1/legal-holds`, `GET /v1/legal-holds/{id}`,
+  `POST /v1/legal-holds/{id}:release` (four operations, human-only);
+  `legal_hold` on `RetentionYear` and `PersonalDataDeletionSubject`,
+  `held_count` on `PersonalDataDeletionPreview`, `records.legal_hold` on
+  `createArchivingRun` and as an archiving run's `failure_code`.
+- Code: `internal/records/legalhold.go`, `legalhold_api.go`; the
+  deleter's `blank`, the archiver's and `archivable`'s `yearHeld`; the
+  port `Partners` (`partner.Payees`) names a held partner.
+- Tests: `TestLegalHolds`, `TestLegalHoldRefusals`,
+  `TestLegalHoldStopsArchiving`, `TestLegalHoldStopsDeletion`,
+  `TestLegalHoldBeforeTheDeleter`, `TestLegalHoldBeforeTheArchiver`,
+  `TestLegalHoldDatabaseFailures`; walkthrough `step_retention`
+  (retention_hold) and `privacy_delete`.
+- Decided by default: 24 to 26 above.
+
+### V493 Retention periods in the country packs (no migration)
+
+- `config.RetentionRule.source` (optional, more than white space, at
+  most 1,000 characters; `config.CheckRetentionRules`, shared with the
+  packs); a change of it is tier 3 as the rule is.
+- `countrypack`: the optional file `retention.yaml` (`Pack.Retention`),
+  each period checked as a rule is and refused without its source or
+  for personal data (review round 1);
+  `Apply` merges the periods into `companies[].retention[]` by kind
+  (`merge3`), the merged rules owning their years (`ownYears`).
+- Packs `ca/2026.14` (6 years) and `ae/2026.12` (7 years; 2026.11 is
+  V005's, batch 113F's integration): the previous version plus
+  `retention.yaml` and the sources, unsigned;
+  `LEGAL-PENDING-V493.md` beside each country's versions.
+- API: `retention` and `contents.retention_rules` on `CountryPack`
+  (`CountryPackRetention`), `source` on `RetentionStatus`; no new
+  operation.
+- Tests: `TestRetentionPacks`, `TestRetentionApplied`,
+  `TestRetentionValidated` (countrypack), `TestCountryPackRetention`
+  (configuration), `TestRetentionStatusSource` (records),
+  `TestRetentionRuleString` and the source cases of
+  `TestRetentionRulesValid` (config); walkthrough `step_retention`
+  (retention_pack) and `step_uae`.
+- Decided by default: 27 to 29 above.

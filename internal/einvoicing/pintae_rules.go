@@ -2,6 +2,7 @@ package einvoicing
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,6 +77,9 @@ var rules = []rule{
 	}},
 	{"einvoicing.pint_ae.type_code", "IBT-003", typeCode},
 	{"einvoicing.pint_ae.number", "IBT-001", func(d Document) []string { return required(d.Number, "the document number") }},
+	{"einvoicing.pint_ae.uuid", "BTAE-07", uuidRule},
+	{"einvoicing.pint_ae.currency_decimals", "IBT-005", currencyDecimals},
+	{"einvoicing.pint_ae.due_date", "IBT-009", dueDate},
 	{"einvoicing.pint_ae.transaction_type", "BTAE-02", func(d Document) []string {
 		switch {
 		case !flagsForm.MatchString(d.TransactionType):
@@ -86,19 +90,25 @@ var rules = []rule{
 		return nil
 	}},
 	{"einvoicing.pint_ae.tax_currency", "IBT-006", taxCurrency},
-	{"einvoicing.pint_ae.credited_invoice", "IBT-025", func(d Document) []string {
-		if d.Kind == KindTaxCreditNote && !d.volumeDiscount() { // IBR-055-AE: a volume discount (VD) may name none
-			return required(d.Reference, "the invoice the credit note corrects")
-		}
-		return nil
-	}},
+	{"einvoicing.pint_ae.exchange_rate", "BTAE-04", exchangeRate},
+	{"einvoicing.pint_ae.aed_total", "BTAE-20", accountingTotalRule},
+	{"einvoicing.pint_ae.credited_invoice", "IBT-025", creditedInvoice},
 	{"einvoicing.pint_ae.credit_reason", "BTAE-03", creditReason},
 	{"einvoicing.pint_ae.seller", "IBG-04", func(d Document) []string { return party(d.Seller, "the seller's", true) }},
+	{"einvoicing.pint_ae.seller_legal_registration", "IBT-030", sellerLegalRegistration},
 	{"einvoicing.pint_ae.buyer", "IBG-07", buyerParty},
+	{"einvoicing.pint_ae.buyer_legal_registration", "IBT-047", buyerLegalRegistration},
 	{"einvoicing.pint_ae.delivery", "IBG-13", delivery},
 	{"einvoicing.pint_ae.payment_means", "IBT-081", func(d Document) []string { return required(d.PaymentMeans, "the payment means") }},
+	{"einvoicing.pint_ae.payment_account", "IBT-084", paymentAccount},
 	{"einvoicing.pint_ae.lines", "IBG-25", lines},
+	{"einvoicing.pint_ae.price", "IBG-29", prices},
+	{"einvoicing.pint_ae.line_aed", "BTAE-08", lineVATInAED},
+	{"einvoicing.pint_ae.line_aed", "BTAE-10", lineAmountInAED},
 	{"einvoicing.pint_ae.exemption_reason", "IBT-186", exemptionReasons},
+	{"einvoicing.pint_ae.reverse_charge", "BTAE-09", reverseChargeGoods},
+	{"einvoicing.pint_ae.reverse_charge", "IBT-157", reverseChargeItem},
+	{"einvoicing.pint_ae.reverse_charge", "IBT-048", reverseChargeBuyer},
 	{"einvoicing.pint_ae.type_categories", "IBT-151", typeCategories},
 	{"einvoicing.pint_ae.totals", "IBG-22", totals},
 	{"einvoicing.pint_ae.vat_breakdown", "IBG-23", breakdown},
@@ -160,6 +170,21 @@ func creditReason(d Document) []string {
 	if d.Reason == nil || d.Reason.Code == "" || d.Reason.Text == "" {
 		return []string{"the credit note's reason, its code and words, is missing"}
 	}
+	return creditReasonCode(d.Reason)
+}
+
+// creditedInvoice checks the preceding invoice a credit note names
+// (IBR-055-AE): one, unless its reason is a volume discount (VD), which
+// names none.
+func creditedInvoice(d Document) []string {
+	switch {
+	case d.Kind != KindTaxCreditNote:
+		return nil
+	case !d.volumeDiscount():
+		return required(d.Reference, "the invoice the credit note corrects")
+	case d.Reference != "" || len(d.Cited) > 0:
+		return []string{"a credit note for a volume discount (VD) names no preceding invoice (IBR-055-AE)"}
+	}
 	return nil
 }
 
@@ -170,8 +195,11 @@ func creditReason(d Document) []string {
 func party(p Party, whose string, seller bool) []string {
 	var out []string
 	out = append(out, required(p.Name, whose+" name")...)
-	if !trnForm.MatchString(p.TRN) {
+	switch {
+	case !trnForm.MatchString(p.TRN):
 		out = append(out, whose+" TRN is missing or not 15 digits")
+	case !aeTRN.MatchString(p.TRN):
+		out = append(out, whose+" TRN does not start with 1 and end with 03 (IBR-132-AE)")
 	}
 	switch {
 	case !endpoint(p):
@@ -202,10 +230,10 @@ func street(a Address, whose string) []string {
 // buyerParty checks the buyer: party's checks in the UAE; abroad, an
 // export (BTAE-02's exports flag; As built V022), foreignBuyer's.
 func buyerParty(d Document) []string {
-	if !d.exports() {
-		return party(d.Buyer, "the buyer's", false)
+	if d.exports() {
+		return foreignBuyer(d.Buyer)
 	}
-	return foreignBuyer(d.Buyer)
+	return party(d.Buyer, "the buyer's", false)
 }
 
 // foreignBuyer checks an export's buyer: its name, an electronic address
@@ -271,7 +299,7 @@ func lines(d Document) []string {
 		if !slices.Contains(Categories, l.Category) {
 			out = append(out, at+"its VAT category is "+quoted(l.Category)+", not one of S, Z, E, O, AE")
 		} else if !fits(l.Category, l.Percent) {
-			out = append(out, at+"its VAT rate "+quoted(l.Percent)+" does not fit category "+l.Category)
+			out = append(out, at+"its VAT rate "+quoted(l.Percent)+" does not fit category "+l.Category+" ("+rateRule(l.Category)+")")
 		}
 		if l.Net < 0 || l.Price < 0 {
 			out = append(out, at+"an amount is below zero")
@@ -280,8 +308,16 @@ func lines(d Document) []string {
 	return out
 }
 
+// rateRule names the rule a line's rate breaks for its category.
+func rateRule(category string) string {
+	if category == "S" {
+		return "IBR-190-AE: standard-rated at 5"
+	}
+	return aligned(category, "05")
+}
+
 // fits reports whether a rate fits its category: none for E and O
-// (ALIGNED-IBRP-E-05, -O-05); a plain decimal above zero for S, zero for Z
+// (ALIGNED-IBRP-E-05, -O-05); 5 for S (IBR-190-AE), zero for Z
 // (ALIGNED-IBRP-Z-05) and not below zero for AE, whose line states the
 // rate the recipient accounts for (ALIGNED-IBRP-AE-05-AE).
 func fits(category, percent string) bool {
@@ -293,7 +329,7 @@ func fits(category, percent string) bool {
 	case err != nil:
 		return false
 	case category == "S":
-		return r.Sign() > 0
+		return r.Cmp(standardRate) == 0
 	case category == "Z":
 		return r.Sign() == 0
 	}
@@ -355,9 +391,9 @@ func totals(d Document) []string {
 }
 
 // breakdown checks the VAT per category and rate: one subtotal for each
-// category and rate the lines name, its taxable amount theirs, and the
-// subtotals' VAT the document's. Whether each subtotal's VAT is the rate's
-// is not checked here (ADR-0061 §5: P5 at posting, rounding to confirm).
+// category and rate the lines name, its taxable amount theirs, a
+// standard-rated one's VAT its taxable amount at its rate within 0.02
+// (ALIGNED-IBRP-S-09), and the subtotals' VAT the document's.
 func breakdown(d Document) []string {
 	taxable := map[[2]string][]money.Minor{}
 	for _, l := range d.Lines {
@@ -371,15 +407,19 @@ func breakdown(d Document) []string {
 		want, ok := taxable[k]
 		got, err := money.Sum(want...)
 		if !ok || err != nil || got != s.Taxable {
-			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts", s.Category, s.Percent)}
+			return []string{fmt.Sprintf("the subtotal of category %s at %s is not its lines' net amounts (%s)", s.Category, s.Percent, aligned(s.Category, "08"))}
 		}
-		if s.Category != "S" && s.Tax != 0 { // ALIGNED-IBRP-Z-09, -E-09, -O-09, -AE-09-AE
-			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does", s.Category)}
+		if s.Category != "S" && s.Tax != 0 {
+			return []string{fmt.Sprintf("the subtotal of category %s states VAT, which only a standard-rated subtotal does (%s)", s.Category, aligned(s.Category, "09"))}
+		}
+		if s.Category == "S" && !standardSubtotal(s, d.Exponent) {
+			return []string{fmt.Sprintf("the standard-rated subtotal's VAT is not its taxable amount at %s%% within 0.02 (ALIGNED-IBRP-S-09)", s.Percent)}
 		}
 		delete(taxable, k)
 	}
 	if len(taxable) > 0 {
-		return []string{"a category and rate of the lines has no subtotal"}
+		k := slices.MinFunc(slices.Collect(maps.Keys(taxable)), func(a, b [2]string) int { return strings.Compare(a[0]+" "+a[1], b[0]+" "+b[1]) })
+		return []string{fmt.Sprintf("the lines of category %s at %s have no subtotal (%s)", k[0], k[1], aligned(k[0], "01"))}
 	}
 	if total, err := money.Sum(taxes...); err != nil || total != d.Tax {
 		return []string{"the subtotals' VAT does not add up to the document's"}

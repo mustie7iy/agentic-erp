@@ -239,15 +239,27 @@ jobs:
         run: |
           ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
       - name: Raise the database connection limit
-        # As in the test job: the suites' parallel pools exceed the default 100.
+        # As in the test job: the suites' parallel pools exceed the default
+        # 100. 400 here, where the other jobs have 300 for four test
+        # binaries at a time (go test's -p on the runner's four cores):
+        # since shortsplit this job runs five (the parts' lane beside the
+        # four), and PR #185's short job ran out at 300 ("too many clients
+        # already", internal/integration and internal/cash). 300 / 4 = 75 a
+        # binary, times 5 is 375, rounded up to 400. Memory allows it: the
+        # public repository's runner has 16 GB, shared_buffers stays at
+        # 128 MB, and a backend's own memory is a few MB, so 400 of them at
+        # 10 MB would be 4 GB. The container's /dev/shm stays docker's
+        # 64 MB: #185's run, at 300, logged no "could not resize shared
+        # memory segment"; if a run at 400 does, the service needs
+        # --shm-size.
         run: |
-          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 300"
+          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 400"
           docker restart $(docker ps -q --filter ancestor=postgres:17)
           for i in $(seq 1 60); do
-            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 300 && exit 0
+            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 400 && exit 0
             sleep 1
           done
-          echo "the database did not come back with max_connections = 300" >&2; exit 1
+          echo "the database did not come back with max_connections = 400" >&2; exit 1
       - name: Format
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: Vet
@@ -290,8 +302,23 @@ jobs:
         # ran (scripts/ci-local.sh) and main's manual run runs. The package
         # limit is 20 minutes, not go test's default 10: internal/integration
         # alone took 537 s after batch 83 and over 600 s after batch 84's SAP
-        # stock tests (PR #135); splitting it is backlogged.
-        run: go test -short -count=1 -timeout 20m ./...
+        # stock tests (PR #135). It took 934 s on PR #182 and hit the 20
+        # minutes on slow runners on PR #184 (1206 and 1207 s, run
+        # 47691434030 and its re-run, no test failed), and it grows with
+        # every SAP take-over slice. So the suite runs by
+        # scripts/ci-shards.sh's short plan (shortsplit): a package whose
+        # short run (scripts/ci-short-weights.txt: integration and, since PR
+        # #185, ledger) exceeds half the limit runs in parts by test
+        # function, its heaviest tests apart, each a go test of its own with the same
+        # -short -count=1 -timeout 20m, one after another beside the other
+        # packages' one go test; no time limit raised, no test left out, and a
+        # test in no part or in two fails `ci-shards.sh check` (the shards
+        # job) or the run itself. So five test binaries run at a time where
+        # four did (the other packages four at a time, as go test's -p on
+        # the runner's four cores, and the parts' lane), against the same
+        # PostgreSQL service, whose connection limit is raised to match
+        # (above).
+        run: ./scripts/ci-shards.sh run short
 
   test:
     needs: changes
@@ -508,7 +535,10 @@ jobs:
     runs-on: ubuntu-latest
     # A shard is planned at 25 to 37 minutes with its set-up, a runner 1.45
     # times slower than usual near 52 at most; the walkthrough's shard, its
-    # one run alone, took up to 47 (main's run 47586507405). Each go test in it (the whole
+    # one run alone, took up to 47 (main's run 47586507405), and on PR #186
+    # its go test was stopped at 45, before `erp call` decoded the contract
+    # from its JSON form (walkrace; the run took 976 s on a laptop after,
+    # where the script alone took 1579 before). Each go test in it (the whole
     # packages together, then each other piece: a part of a split package, a
     # test run alone, one of three runs of a test run alone, or the
     # walkthrough's one run, since 2026-11-30 its only one) has -timeout

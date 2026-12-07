@@ -15,10 +15,10 @@
 // T77d, changes.go).
 //
 // The context is a leaf (ADR-0066 §1): it reads the ledger's customer
-// open items, the partner context's customers, the sales context's open
-// orders, tenancy and the configuration's company day through the ports
-// below, opens approval requests, posts nothing, and no context imports
-// it.
+// open items, the output tax receivables' received advances still hold,
+// the partner context's customers, the sales context's open orders,
+// tenancy and the configuration's company day through the ports below,
+// opens approval requests, posts nothing, and no context imports it.
 package credit
 
 import (
@@ -66,6 +66,16 @@ type OpenItems interface {
 	Receivable(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) ([]ledger.ReceivableItem, error)
 }
 
+// Advances reads what output tax the customer's received advances
+// (customer down payments) in a company still hold, in the company's
+// currency as booked, keyed by the special G/L item each has open
+// (receivables context, ADR-0063 As built A011): the exposure counts an
+// advance at the gross amount received, its special item, booked net of
+// that tax, and the tax. Company access is the caller's to check.
+type Advances interface {
+	AdvanceTax(ctx context.Context, legalEntity, customer uuid.UUID) (map[ledger.ItemRef]money.Minor, error)
+}
+
 // Customers says what a business partner is as a customer of a legal
 // entity: whether it plays the role and has customer data there (partner
 // context, T74a).
@@ -98,6 +108,7 @@ type Endpoints struct {
 	Pages         *pagination.Codec
 	LegalEntities LegalEntities
 	OpenItems     OpenItems
+	Advances      Advances
 	Customers     Customers
 	Partners      Partners
 	Orders        OpenOrders

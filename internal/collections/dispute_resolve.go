@@ -327,8 +327,9 @@ func (e *Endpoints) creditMemo(ctx context.Context, c Case, it CaseItem, inv rec
 // the items by their gross amounts, and each item's share over its net
 // amount and its tax by theirs (money.Allocate, so each level adds up
 // exactly), the tax given as the share of what the item bore, rounded
-// once per memo (ADR-0049 §8; ADR-0065 As built T86d). An item whose share
-// is zero is left out.
+// once per memo (ADR-0049 §8; ADR-0065 As built T86d), with its tax code,
+// jurisdiction and, under the reverse charge, its goods type and GTIN
+// (ADR-0061 As built A004). An item whose share is zero is left out.
 func creditedItems(inv receivables.Invoice, accepted money.Minor) []receivables.ItemInput {
 	grosses := make([]*big.Rat, len(inv.Items))
 	for i, it := range inv.Items {
@@ -345,7 +346,7 @@ func creditedItems(inv receivables.Invoice, accepted money.Minor) []receivables.
 		tax := parts[1]
 		out = append(out, receivables.ItemInput{Description: it.Description, AccountID: it.AccountID,
 			Net: receivables.Amount{Value: parts[0].Plain(inv.Exponent), Currency: inv.Currency}, TaxCode: it.TaxCode, TaxJurisdiction: it.TaxJurisdiction,
-			CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID, Tax: &tax})
+			GoodsType: it.GoodsType, GTIN: it.GTIN, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID, Tax: &tax})
 	}
 	return out
 }

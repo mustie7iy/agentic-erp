@@ -24,6 +24,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 )
 
 func TestMain(m *testing.M) { pgtest.Main(m) }
@@ -74,7 +75,7 @@ func round(t *testing.T, w *offboarding.Worker, what string, wantExported, wantE
 
 func worker(t *testing.T, pool *database.Pool, store blobstore.Store, clock *time.Time) *offboarding.Worker {
 	t.Helper()
-	return &offboarding.Worker{Pool: pool, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour, Retention: 24 * time.Hour,
+	return &offboarding.Worker{Pool: pool, Holds: records.TenantHolds{}, Store: store, AppRole: "erp_app", WorkerRole: "erp_worker", Grace: time.Hour, Retention: 24 * time.Hour,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return *clock }}
 }
 
@@ -453,7 +454,7 @@ type failuresScenario struct {
 func (sc *failuresScenario) withoutAWorkingStoreNothingIsExported(t *testing.T) {
 	var err error
 	// Without a store, or with one that fails, nothing is exported and the tenant stays unexported.
-	bare := &offboarding.Worker{Pool: sc.pool, AppRole: "erp_app", WorkerRole: "erp_worker", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	bare := &offboarding.Worker{Pool: sc.pool, Holds: records.TenantHolds{}, AppRole: "erp_app", WorkerRole: "erp_worker", Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if _, err := bare.Export(sc.ctx, sc.tenant); problem.From(err).Status != 503 {
 		t.Fatalf("without a store: %v", err)
 	}
@@ -609,17 +610,11 @@ func (sc *failuresScenario) erasureStoreFailures(t *testing.T) {
 // eraseBeginFailing is the step "erase begin failing" of TestOffboardingFailures.
 func (sc *failuresScenario) eraseBeginFailing(t *testing.T) {
 	var err error
-	// Each database statement of an erasure failing in turn is reported; a store without an eraser keeps its objects.
+	// The erasure's one transaction failing to begin is reported; a store without an eraser keeps its objects.
 	sc.plain = worker(t, sc.pool, plainStore{sc.store}, sc.clock)
-	for k := 1; k <= 2; k++ {
-		if !t.Run(fmt.Sprintf("erase begin %d failing", k), func(t *testing.T) {
-			sc.plain.Begin = beginFailing(sc.pool, k)
-			_, err := sc.plain.Erase(sc.ctx, sc.tenant, offboarding.Actor, nil)
-			pgtest.WantErr(t, err, "pool down")
-		}) {
-			t.FailNow()
-		}
-	}
+	sc.plain.Begin = beginFailing(sc.pool, 1)
+	_, err = sc.plain.Erase(sc.ctx, sc.tenant, offboarding.Actor, nil)
+	pgtest.WantErr(t, err, "pool down")
 	// A round whose erasure fails reports it.
 	_, _, err = sc.broken.RunOnce(sc.ctx)
 	pgtest.WantErr(t, err, "erasing tenant")
@@ -627,12 +622,12 @@ func (sc *failuresScenario) eraseBeginFailing(t *testing.T) {
 
 // eraseCommitsAndTakeover is the step "erase commits and takeover" of TestOffboardingFailures.
 func (sc *failuresScenario) eraseCommitsAndTakeover(t *testing.T) {
-	// The commit failing (the first transaction only reads), and a tenant erased by another round between the transactions.
-	sc.plain.Begin = brokenCommitAt(sc.pool, 2)
+	// The commit failing, and a tenant erased by another round before the transaction.
+	sc.plain.Begin = brokenCommitAt(sc.pool, 1)
 	if _, err := sc.plain.Erase(sc.ctx, sc.tenant, offboarding.Actor, nil); !errors.Is(err, pgtest.ErrInjected) {
 		t.Fatalf("erase commit failing: got %v, want %v", err, pgtest.ErrInjected)
 	}
-	sc.plain.Begin = interfering(sc.pool, 2, func() {
+	sc.plain.Begin = interfering(sc.pool, 1, func() {
 		pgtest.Exec(t, `UPDATE tenancy.tenant SET erased_at = now(), version = version + 1 WHERE id = $1`, sc.tenant)
 	})
 	if _, err := sc.plain.Erase(sc.ctx, sc.tenant, offboarding.Actor, nil); problem.From(err).Code != "tenancy.invalid_transition" {

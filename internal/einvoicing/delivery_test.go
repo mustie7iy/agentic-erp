@@ -98,7 +98,7 @@ func TestDeliveryStatus(t *testing.T) {
 
 	memo := s.posted(t, s.customer, fmt.Sprintf(`"kind": "credit_memo", "reference_invoice_id": %q, `, s.invoice["customer_invoice_id"]), "AED",
 		s.item("10000.00", "AED", "S5@AE-DU"))
-	note := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "CR-01", "text": "Rejected by the buyer"}}`, memo))
+	note := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q, "credit_note_reason": {"code": "DL8.61.1.A", "text": "Rejected by the buyer"}}`, memo))
 	noteID := note["id"].(string)
 	noteOp := s.send(t, noteID, s.connector)
 	s.advance(t, noteID, noteOp)

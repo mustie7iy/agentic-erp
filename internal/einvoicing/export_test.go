@@ -2,9 +2,11 @@ package einvoicing_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -47,13 +49,26 @@ func TestRenderExport(t *testing.T) {
 	check(t, "the flags OutgoingEInvoiceRendered and its audit record carry", words(event, audit), "00000001 00000001")
 }
 
-// TestRenderCommercial (V022): an invoice of out-of-scope items only is a
-// commercial invoice 480, invalid naming the buyer's legal registration
-// (IBT-047, IBR-136-AE), which the ERP does not hold.
+// TestRenderCommercial (V022, A002): an invoice of out-of-scope items only
+// is a commercial invoice 480, invalid naming the customer and its
+// missing legal registration (IBT-047, IBR-136-AE); once the customer has
+// one, rendered again it is valid and names it, here a passport with its
+// issuing country, opened from its sealed row.
 func TestRenderCommercial(t *testing.T) {
 	s := uaeSetup(t, dubai)
 	invoice := s.posted(t, s.customer, "", "AED", s.item("500.00", "AED", "OS"))
 	got := s.render(t, 201, fmt.Sprintf(`{"customer_invoice_id": %q}`, invoice))
 	check(t, "status, type code, flags, problems", words(got["status"], got["kind"], got["type_code"], got["transaction_type"], rulesOf(got)),
-		"invalid invoice 480 00000000 einvoicing.pint_ae.not_rendered IBT-047")
+		"invalid invoice 480 00000000 einvoicing.pint_ae.buyer_legal_registration IBT-047")
+	problems, _ := got["problems"].([]any)
+	first, _ := problems[0].(map[string]any)
+	if msg, _ := first["message"].(string); !strings.Contains(msg, "business partner BP80000001's legal_registration") {
+		t.Errorf("the problem: got %q, want it to name business partner BP80000001 and legal_registration", msg)
+	}
+	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, passport_country, created_by, updated_by)
+		VALUES ($1, $2, 'PAS', $3, '4567', 'IN', $4, $4)`, s.f.Tenant.ID, s.customer, apitest.Seal(t, s.f.Tenant.ID, "N1234567"), s.f.Tenant.Human.ID)
+	got = s.render(t, 200, fmt.Sprintf(`{"customer_invoice_id": %q}`, invoice))
+	check(t, "rendered again", words(got["status"], got["type_code"]), "valid 480")
+	d := s.content(t, got["id"].(string))
+	check(t, "the buyer's legal registration", fmt.Sprint(d.Buyer.Legal), "&{N1234567 PAS IN}")
 }

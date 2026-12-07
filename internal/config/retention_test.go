@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,8 +25,9 @@ func withRetention(t *testing.T) *Config {
 	return c
 }
 
-// TestRetentionRulesValid: a rule per kind with 0 to 99 years validates,
-// as a company without any does; each rule refuses its own field.
+// TestRetentionRulesValid: a rule per kind with 0 to 99 years, and a
+// source of up to 1,000 characters or none, validates, as a company
+// without any does; each rule refuses its own field.
 func TestRetentionRulesValid(t *testing.T) {
 	if fs := Validate(withRetention(t), currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("two rules: got %v, want no errors", fs)
@@ -34,7 +36,8 @@ func TestRetentionRulesValid(t *testing.T) {
 		t.Fatalf("no rules: got %v, want no errors", fs)
 	}
 	zero := fixture(t)
-	zero.Company("1000").Retention = []RetentionRule{{Kind: RetentionJournalEntry, Years: years(0)}, {Kind: RetentionPersonalData, Years: years(99)}}
+	zero.Company("1000").Retention = []RetentionRule{{Kind: RetentionJournalEntry, Years: years(0), Source: strings.Repeat("s", 1000)},
+		{Kind: RetentionPersonalData, Years: years(99)}}
 	if fs := Validate(zero, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("0 and 99 years: got %v, want no errors", fs)
 	}
@@ -50,6 +53,9 @@ func TestRetentionRulesValid(t *testing.T) {
 		{"no years", []RetentionRule{{Kind: RetentionJournalEntry}}, at + "[journal_entry].years", "from 0 to 99"},
 		{"years below zero", []RetentionRule{{Kind: RetentionJournalEntry, Years: years(-1)}}, at + "[journal_entry].years", "from 0 to 99"},
 		{"100 years", []RetentionRule{{Kind: RetentionPersonalData, Years: years(100)}}, at + "[personal_data].years", "from 0 to 99"},
+		{"a blank source", []RetentionRule{{Kind: RetentionJournalEntry, Years: years(6), Source: " "}}, at + "[journal_entry].source", "more than white space"},
+		{"a source of 1,001 characters", []RetentionRule{{Kind: RetentionJournalEntry, Years: years(6), Source: strings.Repeat("s", 1001)}},
+			at + "[journal_entry].source", "at most 1000 characters"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,6 +161,24 @@ func TestRetentionTier(t *testing.T) {
 			}
 			if got := strings.Join(paths, " "); got != tc.wantPaths {
 				t.Errorf("changes: got %s, want %s", got, tc.wantPaths)
+			}
+		})
+	}
+}
+
+// TestRetentionRuleString: a rule reads with its years, or none, in the
+// notes a pack's merge writes, never as a pointer.
+func TestRetentionRuleString(t *testing.T) {
+	for _, tc := range []struct {
+		rule RetentionRule
+		want string
+	}{
+		{RetentionRule{Kind: RetentionJournalEntry, Years: years(6), Source: "ITA s. 230(4)(b)"}, "{Kind:journal_entry Years:6 Source:ITA s. 230(4)(b)}"},
+		{RetentionRule{Kind: RetentionPersonalData}, "{Kind:personal_data Years:none Source:}"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			if got := fmt.Sprintf("%+v", tc.rule); got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
 			}
 		})
 	}

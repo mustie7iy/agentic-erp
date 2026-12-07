@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 )
 
@@ -91,27 +92,45 @@ func outOfScope(kind string) Sale {
 	return s
 }
 
-// TestCommercial (V022): a customer document of exempt and out-of-scope
-// lines only is a commercial invoice 480 or credit note 81, which names
-// the buyer's legal registration the ERP does not hold (IBR-136-AE), so it
-// stays invalid; otherwise it passes the rules, renders and parses back.
+// registered is buyer with a trade licence, the legal registration a
+// commercial document names (As built A002).
+func registered() Buyer {
+	b := buyer()
+	b.Legal = &Legal{ID: "DED-7654321", Type: "TL", Agency: "Dubai Department of Economy and Tourism"}
+	return b
+}
+
+// TestCommercial (V022, A002): a customer document of exempt and
+// out-of-scope lines only is a commercial invoice 480 or credit note 81,
+// which names the buyer's legal registration (IBR-136-AE): without it the
+// rules name the customer and the field, so it stays invalid; with it it
+// passes the rules, renders the registration with its type and authority
+// and parses back.
 func TestCommercial(t *testing.T) {
 	for _, c := range []struct{ kind, want string }{{saleInvoice, TypeCommercialInvoice}, {saleCreditMemo, TypeCommercialCreditNote}} {
 		t.Run(c.want, func(t *testing.T) {
 			s := outOfScope(c.kind)
 			var reason *Reason
 			if c.kind == saleCreditMemo {
-				s.ReferenceNumber, s.DueDate, reason = ptr("CI100001"), nil, &Reason{Code: "CR-01", Text: "Returned"}
+				s.ReferenceNumber, s.DueDate, reason = ptr("CI100001"), nil, &Reason{Code: "DL8.61.1.D", Text: "Returned"}
 			}
 			d, found := buildDocument(s, seller(), buyer(), reason)
-			if len(found) != 1 {
-				t.Fatalf("findings: got %v, want the one naming IBT-047", found)
+			if len(found) > 0 {
+				t.Fatalf("findings: got %v, want none", found)
 			}
-			if got := words(d.TypeCode, len(found), found[0].Rule, found[0].Term); got != c.want+" 1 einvoicing.pint_ae.not_rendered IBT-047" {
-				t.Fatalf("got %s, want %s 1 einvoicing.pint_ae.not_rendered IBT-047", got, c.want)
+			f := Check(d)
+			if got, want := words(d.TypeCode, len(f)), c.want+" 1"; got != want {
+				t.Fatalf("type code and findings: got %s %v, want %s", got, f, want)
 			}
+			if got, want := words(f[0].Rule, f[0].Term), "einvoicing.pint_ae.buyer_legal_registration IBT-047"; got != want {
+				t.Errorf("finding: got %s, want %s", got, want)
+			}
+			if !strings.Contains(f[0].Message, "business partner BP1's legal_registration") {
+				t.Errorf("finding: got %q, want it to name business partner BP1 and legal_registration", f[0].Message)
+			}
+			d, _ = buildDocument(s, seller(), registered(), reason)
 			if f := Check(d); len(f) > 0 {
-				t.Fatalf("Check: got %v, want none", f)
+				t.Fatalf("Check with the registration: got %v, want none", f)
 			}
 			content := roundTrip(t, d)
 			if _, r := Received([]byte(content), currency.SeededExponent); r != nil {
@@ -120,8 +139,19 @@ func TestCommercial(t *testing.T) {
 			if !strings.Contains(content, "TypeCode>"+c.want+"</") {
 				t.Errorf("the XML lacks type code %s", c.want)
 			}
+			want := `<cac:PartyLegalEntity><cbc:RegistrationName>Desert Rose</cbc:RegistrationName><cbc:CompanyID schemeAgencyID="TL" ` +
+				`schemeAgencyName="Dubai Department of Economy and Tourism">DED-7654321</cbc:CompanyID></cac:PartyLegalEntity>`
+			if !strings.Contains(content, want) {
+				t.Errorf("the XML lacks the buyer's registration %s", want)
+			}
 		})
 	}
+	t.Run("a tax invoice names no buyer's registration", func(t *testing.T) {
+		d, _ := buildDocument(sale(), seller(), registered(), nil)
+		if got := words(d.TypeCode, d.Buyer.Legal == nil); got != "380 true" {
+			t.Errorf("got %s, want 380 true (only a 480 or 81 needs it, IBR-136-AE)", got)
+		}
+	})
 	t.Run("a zero-rated line makes it a tax invoice", func(t *testing.T) {
 		s := outOfScope(saleInvoice)
 		s.Lines = append(s.Lines, SaleLine{No: 6, Description: "Export freight", Net: 1000, TaxCode: "Z0", Category: "Z", Percent: "0.000000"})
@@ -131,8 +161,9 @@ func TestCommercial(t *testing.T) {
 		}
 	})
 	t.Run("a commercial invoice with a zero-rated line passes", func(t *testing.T) {
-		d, _ := buildDocument(outOfScope(saleInvoice), seller(), buyer(), nil)
-		d.Lines[0].Category, d.Lines[0].Percent, d.Lines[0].ExemptionCode = "Z", "0", ""
+		d, _ := buildDocument(outOfScope(saleInvoice), seller(), registered(), nil)
+		zero := money.Minor(0)
+		d.Lines[0].Category, d.Lines[0].Percent, d.Lines[0].ExemptionCode, d.Lines[0].AccountingTax = "Z", "0", "", &zero // a zero-rated line's VAT in AED (IBR-165-AE)
 		d.Subtotals = []Subtotal{{Category: "Z", Percent: "0", Taxable: 30000}, {Category: "E", Taxable: 20000}, {Category: "O", Taxable: 10000}}
 		if f := Check(d); len(f) > 0 {
 			t.Errorf("Check: got %v, want none (IBR-122-AE allows E, O and Z)", f)

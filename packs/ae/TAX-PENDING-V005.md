@@ -5,8 +5,10 @@ payments received from customers* as `customer_down_payment`, the number
 range `customer_down_payment` (AD) and `tax_settings.down_payments`. The
 rule is tax content, so 2026.11 carries no `sign_off` and production refuses
 to apply it until the tax specialist confirms what this file lists; the
-confirmation is a later version (2026.11 plus `sign_off`, or with what the
-specialist corrects).
+confirmation is a later version carrying `sign_off`: the newest UAE
+version then (2026.12 adds V493's retention period, which waits for a
+legal specialist: LEGAL-PENDING-V493.md), or with what the specialist
+corrects.
 
 What the ERP does, and the text it rests on (read 2026-12-03 in the
 Ministry of Finance's consolidation of the Decree-Law, an unofficial
