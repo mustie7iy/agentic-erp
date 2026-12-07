@@ -65,14 +65,15 @@ func (e *Endpoints) references(ctx context.Context, ms []Material) (references, 
 	return refs, nil
 }
 
-// unitNames are the units of measure's names by code: the reference
-// table is a handful of rows, read whole once per response.
+// unitNames are the units of measure's names by code: the standard units
+// and the tenant's own, at most a few hundred rows, read whole once per
+// response.
 func unitNames(ctx context.Context) (map[string]string, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT code, name FROM ref.unit_of_measure`)
+	rows, _ := tx.Query(ctx, `SELECT code, name FROM ref.unit_of_measure_all`)
 	out := map[string]string{}
 	var code, name string
 	if _, err := pgx.ForEachRow(rows, []any{&code, &name}, func() error {

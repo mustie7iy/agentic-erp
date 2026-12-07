@@ -65,7 +65,8 @@ func (m Material) UnitRefusal(quantity, unit string, err error) string {
 		what = quantity + " " + unit
 	}
 	if errors.Is(err, ErrInexact) {
-		return what + " does not convert exactly to material " + m.Number + "'s base unit " + m.BaseUnit + " in six decimals."
+		return what + " does not convert exactly to material " + m.Number + "'s base unit " + m.BaseUnit + " in six decimals, or has more decimals " +
+			"than its unit or the base unit has."
 	}
 	return what + " is no unit of material " + m.Number + " (its base unit " + m.BaseUnit + " or an alternative unit)."
 }

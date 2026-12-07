@@ -11,7 +11,8 @@ import (
 // built S1a5; SAP's plant-specific material status, MARC-MMSTA, and its
 // per-function messages in T141, from memory): its code, its description
 // and, per function, what it does to a new document of the material at
-// the plant: BlockRefuse refuses it, "" lets it through. Warnings are
+// the plant, or to a goods movement of it there (As built V330):
+// BlockRefuse refuses it, "" lets it through. Warnings are
 // Later, so a status refuses or leaves a function alone.
 type PlantStatus struct {
 	Code        string `yaml:"code" json:"code"`
@@ -25,6 +26,12 @@ type PlantStatus struct {
 	// Planning is what it does to the planning run of the plant: a
 	// refused material is left out of the run.
 	Planning string `yaml:"planning,omitempty" json:"planning,omitempty"`
+	// GoodsMovements is what it does to a goods movement of the material
+	// at the plant from the status's valid-from day (As built V330; SAP
+	// T141-DBEST, inventory management's message): a refused movement is
+	// not posted, whichever document posts it, but for a reversal and a
+	// count's differences.
+	GoodsMovements string `yaml:"goods_movements,omitempty" json:"goods_movements,omitempty"`
 }
 
 // BlockRefuse is a plant status's refusal of a function.
@@ -35,6 +42,9 @@ const (
 	FunctionPurchasing = "purchasing"
 	FunctionSales      = "sales"
 	FunctionPlanning   = "planning"
+	// FunctionGoodsMovements is a goods movement at the plant (As built
+	// V330).
+	FunctionGoodsMovements = "goods_movements"
 )
 
 // MaxPlantStatuses bounds the plant statuses: the document is read whole
@@ -51,15 +61,21 @@ func (s PlantStatus) Blocks(function string) bool {
 		return s.Sales == BlockRefuse
 	case FunctionPlanning:
 		return s.Planning == BlockRefuse
+	case FunctionGoodsMovements:
+		return s.GoodsMovements == BlockRefuse
 	}
 	return false
 }
+
+// functions are the functions a plant status may block, in the
+// contract's order.
+var functions = []string{FunctionPurchasing, FunctionSales, FunctionPlanning, FunctionGoodsMovements}
 
 // Blocked are the functions the status refuses, in the order of the
 // Function constants.
 func (s PlantStatus) Blocked() []string {
 	out := []string{}
-	for _, f := range []string{FunctionPurchasing, FunctionSales, FunctionPlanning} {
+	for _, f := range functions {
 		if s.Blocks(f) {
 			out = append(out, f)
 		}
@@ -98,7 +114,8 @@ func (v *validator) plantStatuses(c *Config) {
 		if strings.TrimSpace(s.Description) == "" || utf8.RuneCountInString(s.Description) > 60 {
 			v.err(p+".description", "is required, at most 60 characters")
 		}
-		for _, f := range []struct{ name, value string }{{FunctionPurchasing, s.Purchasing}, {FunctionSales, s.Sales}, {FunctionPlanning, s.Planning}} {
+		for _, f := range []struct{ name, value string }{{FunctionPurchasing, s.Purchasing}, {FunctionSales, s.Sales}, {FunctionPlanning, s.Planning},
+			{FunctionGoodsMovements, s.GoodsMovements}} {
 			if f.value != "" && f.value != BlockRefuse {
 				v.err(p+"."+f.name, "must be refuse or absent")
 			}

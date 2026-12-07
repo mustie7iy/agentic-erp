@@ -285,7 +285,7 @@ func requestedUnits(ctx context.Context, tx pgx.Tx, m Material, ch Change) (Requ
 	req := Requested{Description: ch.Description, Descriptions: ch.Descriptions, Group: ch.Group, Status: ch.Status, BaseMeasures: ch.BaseMeasures}
 	var units []UnitInput
 	if ch.Units != nil {
-		if err := checkUnits(ctx, tx, m.BaseUnit, *ch.Units); err != nil {
+		if err := checkUnits(ctx, tx, m.BaseUnit, *ch.Units, m.unitCodes()); err != nil {
 			return Requested{}, err
 		}
 		units, req.Units = *ch.Units, &[]RequestedUnit{}
@@ -415,6 +415,9 @@ func replaceUnits(ctx context.Context, tx pgx.Tx, p reqctx.Principal, m Material
 	if req.Units == nil && req.BaseMeasures == nil {
 		return nil
 	}
+	if err := unitsStillUsable(ctx, tx, m, req); err != nil {
+		return err
+	}
 	if err := lockGTINs(ctx, tx, append(m.gtins(req.BaseMeasures != nil, req.Units != nil), req.gtins()...)); err != nil {
 		return err
 	}
@@ -463,4 +466,40 @@ func replacePlants(ctx context.Context, tx pgx.Tx, p reqctx.Principal, m Materia
 		return fmt.Errorf("materials: remove plants of material %s: %w", m.Number, err)
 	}
 	return writePlants(ctx, tx, p, m.ID, given, companies)
+}
+
+// unitsStillUsable checks again, as a pending change is applied, the units
+// it asks for (As built V336): a unit of the tenant's removed since it was
+// requested is unknown (422 materials.unknown_unit), and one retired since
+// is given anew to no material (422 materials.unit_retired) unless the
+// material already has it; a measure's unit need only still be known.
+func unitsStillUsable(ctx context.Context, tx pgx.Tx, m Material, req Requested) error {
+	var measures []Measures
+	var fields []string
+	if req.BaseMeasures != nil {
+		measures, fields = append(measures, *req.BaseMeasures), append(fields, "base_unit_measures")
+	}
+	if req.Units != nil {
+		units := make([]UnitInput, len(*req.Units))
+		for i, u := range *req.Units {
+			units[i] = UnitInput(u)
+			measures, fields = append(measures, u.Measures), append(fields, fmt.Sprintf("alternative_units[%d].measures", i))
+		}
+		if err := checkUnits(ctx, tx, m.BaseUnit, units, m.unitCodes()); err != nil {
+			return err
+		}
+	}
+	var codes, named []string
+	for i, ms := range measures {
+		for _, u := range []struct{ code, field string }{{ms.WeightUnit, "weight_unit"}, {ms.VolumeUnit, "volume_unit"},
+			{ms.DimensionUnit, "dimension_unit"}} {
+			if u.code != "" {
+				codes, named = append(codes, u.code), append(named, fields[i]+"."+u.field)
+			}
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	return knownUnits(ctx, tx, codes, named, codes)
 }

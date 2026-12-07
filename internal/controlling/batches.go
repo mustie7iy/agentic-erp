@@ -22,6 +22,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -257,12 +258,11 @@ func knownUnits(ctx context.Context, tx pgx.Tx, in []gen.PlanBatchLine) (map[str
 	if len(named) == 0 {
 		return out, nil
 	}
-	rows, _ := tx.Query(ctx, `SELECT code FROM ref.unit_of_measure WHERE code = ANY($1)`, named)
-	codes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	units, err := uom.Lookup(ctx, tx, named)
 	if err != nil {
-		return nil, fmt.Errorf("controlling: units of measure: %w", err)
+		return nil, fmt.Errorf("controlling: %w", err)
 	}
-	for _, c := range codes {
+	for c := range units {
 		out[c] = true
 	}
 	return out, nil

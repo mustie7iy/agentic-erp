@@ -1270,7 +1270,10 @@ type Invoker interface {
 	// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 	// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/returns-orders/{id}/receipts
 	ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error)
@@ -2876,7 +2879,10 @@ type Invoker interface {
 	// account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 	// refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 	// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-	// posted. Human-only (`x-agent: false`).
+	// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+	// is in force on the posting date and refuses goods movements is refused, naming the material, the
+	// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+	// and a count's differences are posted whatever the status.
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, request *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
@@ -3780,6 +3786,26 @@ type Invoker interface {
 	//
 	// POST /v1/rfqs/{id}/quotations
 	CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error)
+	// CreateUnitOfMeasure invokes createUnitOfMeasure operation.
+	//
+	// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+	// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+	// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+	// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+	// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+	// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+	// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+	// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+	// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+	// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+	// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+	// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+	// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+	// base and alternative units with their conversions, its measures (of its dimension), and every
+	// document's quantities. Audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure
+	CreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (CreateUnitOfMeasureRes, error)
 	// CreateUpload invokes createUpload operation.
 	//
 	// Starts an upload of a document too large for a request body (04 §4.11): the answer names a `url` to
@@ -6593,6 +6619,13 @@ type Invoker interface {
 	//
 	// GET /v1/tax-registrations/{id}/draft-return
 	GetTaxReturnDraft(ctx context.Context, params GetTaxReturnDraftParams) (GetTaxReturnDraftRes, error)
+	// GetUnitOfMeasure invokes getUnitOfMeasure operation.
+	//
+	// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+	// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+	//
+	// GET /v1/units-of-measure/{id}
+	GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (GetUnitOfMeasureRes, error)
 	// GetUpload invokes getUpload operation.
 	//
 	// Returns one upload: `open` until bytes arrive through this API (`received`) or the upload is
@@ -8744,6 +8777,16 @@ type Invoker interface {
 	//
 	// GET /v1/unapplied-receipts
 	ListUnappliedReceipts(ctx context.Context, params ListUnappliedReceiptsParams) (ListUnappliedReceiptsRes, error)
+	// ListUnitsOfMeasure invokes listUnitsOfMeasure operation.
+	//
+	// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+	// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+	// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+	// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+	// The tenant has at most 500 units of its own, so the list is answered whole.
+	//
+	// GET /v1/units-of-measure
+	ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error)
 	// ListVarianceComments invokes listVarianceComments operation.
 	//
 	// The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -9339,7 +9382,10 @@ type Invoker interface {
 	// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 	// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 	// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-	// of the stock type it went into.
+	// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/goods-receipts
 	PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error)
@@ -9378,7 +9424,10 @@ type Invoker interface {
 	// at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 	// supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 	PostIntercompanyGoodsIssue(ctx context.Context, request *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (PostIntercompanyGoodsIssueRes, error)
@@ -9472,7 +9521,11 @@ type Invoker interface {
 	// item and they did not take, which is what an item's entries add up to, and gives back to the order
 	// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 	// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+	// material whose status at a plant the movement moves it at is in force on the posting date and
+	// refuses goods movements is refused, naming the material, the plant and the status (422
+	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+	// are posted whatever the status.
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
@@ -9505,7 +9558,10 @@ type Invoker interface {
 	// SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 	// delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 	// warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-	// the goods issue's permission.
+	// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
@@ -9615,7 +9671,10 @@ type Invoker interface {
 	// (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 	// this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 	// and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-	// as it left it. Human-only (`x-agent: false`).
+	// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+	// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+	// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+	// reversal and a count's differences are posted whatever the status.
 	//
 	// POST /v1/stock-transport-orders/{id}:postGoodsIssue
 	PostStockTransportGoodsIssue(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (PostStockTransportGoodsIssueRes, error)
@@ -9645,7 +9704,10 @@ type Invoker interface {
 	// transit and are in stock at the receiving storage location, each serial number's history showing the
 	// issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 	// Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-	// the order as it left it. Human-only (`x-agent: false`).
+	// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+	// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+	// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+	// V330); a reversal and a count's differences are posted whatever the status.
 	//
 	// POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 	PostStockTransportGoodsReceipt(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (PostStockTransportGoodsReceiptRes, error)
@@ -10353,6 +10415,16 @@ type Invoker interface {
 	//
 	// POST /v1/reports/{id}:remove
 	RemoveReport(ctx context.Context, params RemoveReportParams) (RemoveReportRes, error)
+	// RemoveUnitOfMeasure invokes removeUnitOfMeasure operation.
+	//
+	// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+	// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+	// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+	// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+	// removal is kept and audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure/{id}:remove
+	RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (RemoveUnitOfMeasureRes, error)
 	// RenameHierarchyNode invokes renameHierarchyNode operation.
 	//
 	// Renames the node; its code is fixed. Opens a pending center change (`GET /v1/center-changes/{id}`)
@@ -12192,6 +12264,18 @@ type Invoker interface {
 	//
 	// PATCH /v1/supplier-invoices/{id}
 	UpdateSupplierInvoice(ctx context.Context, request *SupplierInvoiceUpdate, params UpdateSupplierInvoiceParams) (UpdateSupplierInvoiceRes, error)
+	// UpdateUnitOfMeasure invokes updateUnitOfMeasure operation.
+	//
+	// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+	// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+	// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+	// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+	// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+	// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/units-of-measure/{id}
+	UpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (UpdateUnitOfMeasureRes, error)
 	// UpdateWebhookSubscription invokes updateWebhookSubscription operation.
 	//
 	// Changes a subscription's URL, description or event types, checked as on create; a deleted
@@ -23942,7 +24026,10 @@ func (c *Client) sendConfirmOutboundDeliveryProofOfDelivery(ctx context.Context,
 // `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 // unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (c *Client) ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error) {
@@ -33017,7 +33104,10 @@ func (c *Client) sendCreateMaterial(ctx context.Context, request *MaterialCreate
 // account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 // refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 // published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-// posted. Human-only (`x-agent: false`).
+// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+// is in force on the posting date and refuses goods movements is refused, naming the material, the
+// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+// and a count's differences are posted whatever the status.
 //
 // POST /v1/material-documents
 func (c *Client) CreateMaterialDocument(ctx context.Context, request *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error) {
@@ -39762,6 +39852,150 @@ func (c *Client) sendCreateSupplierQuotation(ctx context.Context, request *Suppl
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateSupplierQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateUnitOfMeasure invokes createUnitOfMeasure operation.
+//
+// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+// base and alternative units with their conversions, its measures (of its dimension), and every
+// document's quantities. Audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure
+func (c *Client) CreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (CreateUnitOfMeasureRes, error) {
+	res, err := c.sendCreateUnitOfMeasure(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (res CreateUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/units-of-measure"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateUnitOfMeasureRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -70735,6 +70969,138 @@ func (c *Client) sendGetTaxReturnDraft(ctx context.Context, params GetTaxReturnD
 
 	stage = "DecodeResponse"
 	result, err := decodeGetTaxReturnDraftResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetUnitOfMeasure invokes getUnitOfMeasure operation.
+//
+// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+//
+// GET /v1/units-of-measure/{id}
+func (c *Client) GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (GetUnitOfMeasureRes, error) {
+	res, err := c.sendGetUnitOfMeasure(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (res GetUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -117094,6 +117460,123 @@ func (c *Client) sendListUnappliedReceipts(ctx context.Context, params ListUnapp
 	return result, nil
 }
 
+// ListUnitsOfMeasure invokes listUnitsOfMeasure operation.
+//
+// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+// The tenant has at most 500 units of its own, so the list is answered whole.
+//
+// GET /v1/units-of-measure
+func (c *Client) ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error) {
+	res, err := c.sendListUnitsOfMeasure(ctx)
+	return res, err
+}
+
+func (c *Client) sendListUnitsOfMeasure(ctx context.Context) (res ListUnitsOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listUnitsOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListUnitsOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/units-of-measure"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListUnitsOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListUnitsOfMeasureResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListVarianceComments invokes listVarianceComments operation.
 //
 // The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -122459,7 +122942,10 @@ func (c *Client) sendPostExpenseReport(ctx context.Context, request OptExpenseRe
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 // `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into.
+// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (c *Client) PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error) {
@@ -122622,7 +123108,10 @@ func (c *Client) sendPostGoodsReceipt(ctx context.Context, request *GoodsReceipt
 // at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 // supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (c *Client) PostIntercompanyGoodsIssue(ctx context.Context, request *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (PostIntercompanyGoodsIssueRes, error) {
@@ -122994,7 +123483,11 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 // issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+// material whose status at a plant the movement moves it at is in force on the posting date and
+// refuses goods movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -123181,7 +123674,10 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 // SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 // delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 // warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-// the goods issue's permission.
+// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
@@ -123874,7 +124370,10 @@ func (c *Client) sendPostRevaluationRun(ctx context.Context, request *Revaluatio
 // (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 // this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 // and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-// as it left it. Human-only (`x-agent: false`).
+// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+// reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (c *Client) PostStockTransportGoodsIssue(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (PostStockTransportGoodsIssueRes, error) {
@@ -124058,7 +124557,10 @@ func (c *Client) sendPostStockTransportGoodsIssue(ctx context.Context, request O
 // transit and are in stock at the receiving storage location, each serial number's history showing the
 // issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-// the order as it left it. Human-only (`x-agent: false`).
+// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (c *Client) PostStockTransportGoodsReceipt(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (PostStockTransportGoodsReceiptRes, error) {
@@ -131399,6 +131901,167 @@ func (c *Client) sendRemoveReport(ctx context.Context, params RemoveReportParams
 
 	stage = "DecodeResponse"
 	result, err := decodeRemoveReportResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveUnitOfMeasure invokes removeUnitOfMeasure operation.
+//
+// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+// removal is kept and audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure/{id}:remove
+func (c *Client) RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (RemoveUnitOfMeasureRes, error) {
+	res, err := c.sendRemoveUnitOfMeasure(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (res RemoveUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}:remove"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":remove"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RemoveUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -148451,6 +149114,171 @@ func (c *Client) sendUpdateSupplierInvoice(ctx context.Context, request *Supplie
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateSupplierInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateUnitOfMeasure invokes updateUnitOfMeasure operation.
+//
+// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/units-of-measure/{id}
+func (c *Client) UpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (UpdateUnitOfMeasureRes, error) {
+	res, err := c.sendUpdateUnitOfMeasure(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (res UpdateUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateUnitOfMeasureRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

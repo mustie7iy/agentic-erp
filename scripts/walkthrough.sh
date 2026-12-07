@@ -15487,7 +15487,8 @@ step_material() {
       material_groups: ([\"BRACKETS\", \"FASTENERS\", \"FURNITURE\", \"GAUGES\", \"LATCHES\", \"NUTS\", \"OILS\", \"SEALANTS\", \"SEALS\",
         \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))})),
       plant_statuses: [{code: \"NP\", description: \"Not purchased at the plant\", purchasing: \"refuse\"},
-        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
+        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"},
+        {code: \"NM\", description: \"Not moved at the plant\", goods_movements: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @material_lists.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -15825,7 +15826,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -15887,6 +15888,8 @@ step_goods_movements() {
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
   stock_types
+  material_movement_status "$cc"
+  tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -15904,6 +15907,116 @@ step_goods_movements() {
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
   stock_analytics
   passed
+}
+
+# tenant_units is V336 (ADR-0082 As built V336), part of step 125: Mira
+# adds Maple's own unit CT12, a carton of twelve counted whole, with its
+# UN/ECE Recommendation 20 code XCT, which the list then gives beside the
+# standard units; she gives the bracket the carton as an alternative unit
+# and Priya approves. Wade issues a carton (12 EA) to maintenance; half a
+# carton is refused, as the carton is counted whole; the carton comes
+# back and he reverses the issue, the stock as before. The carton is
+# named, so Mira cannot remove it; she retires it, the bracket keeping it.
+tenant_units() {
+  local cc=$1 material=$MATERIAL unit doc issue
+  as mira
+  say "Maple's brackets also come in cartons of twelve, a unit not on the platform's standard list. Mira adds Maple's own"
+  say "unit CT12, counted whole, with its UN/ECE Recommendation 20 code XCT (As built V336; SAP's T006 kept in CUNI, from"
+  say "memory):"
+  api 201 '"unit \(.code) \(.name): \(.decimals) decimals, external code \(.external_code)"' createUnitOfMeasure \
+    -body '{"code": "CT12", "name": "Carton of 12", "decimals": 0, "external_code": "XCT"}'
+  unit=$(field .id)
+  api 200 '"Maple'"'"'s own: \([.items[] | select(.standard | not) | .code] | join(", ")), beside \([.items[] | select(.standard)] | length) standard units"' listUnitsOfMeasure
+  expect "Maple's own units" "$(field '[.items[] | select(.standard | not) | .code] | join(",")')" "CT12"
+  say "Mira gives the bracket the carton as an alternative unit, 12 EA each, and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  jq '{alternative_units: ([.alternative_units[] | {unit, numerator, denominator,
+      measures: (.measures // {} | with_entries(select(.key | endswith("_name") | not)))}]
+    + [{unit: "CT12", numerator: 12, denominator: 1}]), reason: "Sold by the carton"}' "$WORK/last.json" >"$WORK/carton.json"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" -body @carton.json
+  approve priya "$(material_request "$material")" "Cartons of twelve."
+  as mira
+  api 200 '.alternative_units[] | "  alternative unit \(.unit) (\(.unit_name)): \(.numerator)/\(.denominator)"' getMaterial -p "id=$material"
+  expect "the bracket's carton" "$(field '[.alternative_units[] | select(.unit == "CT12") | "\(.unit_name) \(.numerator)/\(.denominator)"] | join(",")')" \
+    "Carton of 12 12/1"
+  as wade
+  issue="{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$material\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"QTY\", \"unit\": \"CT12\"}, \"cost_center_id\": \"$cc\"}]}"
+  say "Wade issues a carton to maintenance; the stock goes down by 12 EA:"
+  api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit)"' createMaterialDocument -body "${issue/QTY/1}"
+  doc=$(field .id)
+  expect "the main store after a carton" "$(stock_at "$MAIN_STORE")" "176 EA"
+  say "Half a carton is refused: a carton is counted whole, and nothing is rounded:"
+  refused 422 inventory.inexact_quantity createMaterialDocument -body "${issue/QTY/0.5}"
+  say "The carton comes back unopened; Wade reverses the issue:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
+  as mira
+  say "Maple stops buying cartons. The bracket and two documents name CT12, so Mira cannot remove it:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  refused 409 materials.unit_in_use removeUnitOfMeasure -p "id=$unit" -if-match "$ETAG"
+  say "She retires it instead: the bracket keeps its carton, and no material is given it anew:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  api 200 '"unit \(.code): retired \(.retired), version \(.version)"' updateUnitOfMeasure -p "id=$unit" -if-match "$ETAG" -body '{"retired": true}'
+  expect "the carton retired" "$(field .retired)" "true"
+  as wade
+}
+
+# material_movement_status is V330 (ADR-0082 As built V330), part of step
+# 125: Mira gives the bracket the status NM at the Toronto plant from
+# tomorrow, which refuses goods movements there, and Priya approves; Wade
+# issues one bracket to the cost center today, before the status's day.
+# Mira brings the status forward to today and Priya approves: Wade's next
+# issue is refused naming the material, the plant and the status, while
+# the issue posted before is still reversed (a reversal is posted
+# whatever the status). Mira lifts the status, Priya approves, and the
+# stock is as before.
+material_movement_status() {
+  local cc=$1 material=$MATERIAL stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" issue doc tomorrow
+  tomorrow=$(date_add "$TODAY" 1)
+  as mira
+  say "The bracket is to be relabelled in Toronto from tomorrow, and nothing of it may move there meanwhile. Mira gives it"
+  say "the status NM at the plant from $tomorrow, which refuses goods movements (As built V330; SAP's T141 inventory"
+  say "management message, from memory), and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NM\", \"status_valid_from\": \"$tomorrow\"}], \"reason\": \"Relabelling\"}"
+  approve priya "$(material_request "$material")" "Relabelling from tomorrow."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): status \(.status.code) refusing \(.status.blocks | join(", ")) from \(.status.valid_from)"' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto" "$(field '.plants[0].status | "\(.code) \(.blocks | join(",")) \(.valid_from)"')" "NM goods_movements $tomorrow"
+  issue="{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$material\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  as wade
+  say "Today is before the status's day: Wade still issues a bracket to maintenance:"
+  api 201 '"material document \(.number) (\(.movement_type)) on \(.posting_date): \(.lines[0].quantity.value) \(.lines[0].quantity.unit)"' createMaterialDocument -body "$issue"
+  doc=$(field .id)
+  as mira
+  say "The relabelling starts today after all; Mira brings the status forward, sending it without a day, and Priya"
+  say "approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NM\"}], \"reason\": \"Relabelling starts today\"}"
+  approve priya "$(material_request "$material")" "Relabelling today."
+  as wade
+  say "Wade's next issue is refused, naming the bracket, the plant and its status:"
+  refused 422 inventory.material_blocked_at_plant createMaterialDocument -body "$issue"
+  case "$(field .detail)" in *"status NM (Not moved at the plant) at plant P100"*) ;; *) fail "the refusal's detail: got $(field .detail)" ;; esac
+  say "The bracket issued this morning comes back unused; its reversal (202) is posted whatever the status, so stock is"
+  say "always corrected:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  as mira
+  say "The brackets are relabelled; Mira lifts the status and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": null}], \"reason\": \"Relabelled\"}"
+  approve priya "$(material_request "$material")" "Relabelled."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto lifted" "$(field '.plants[0].status.code // "none"')" "none"
+  as wade
 }
 
 # movement_reasons is S1c2 (ADR-0082 As built S1c2), part of step 125:

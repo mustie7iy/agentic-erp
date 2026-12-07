@@ -685,6 +685,10 @@ type CreateSupplierQuotationRes interface {
 	createSupplierQuotationRes()
 }
 
+type CreateUnitOfMeasureRes interface {
+	createUnitOfMeasureRes()
+}
+
 type CreateUploadRes interface {
 	createUploadRes()
 }
@@ -1501,6 +1505,10 @@ type GetTaxReturnRes interface {
 	getTaxReturnRes()
 }
 
+type GetUnitOfMeasureRes interface {
+	getUnitOfMeasureRes()
+}
+
 type GetUploadRes interface {
 	getUploadRes()
 }
@@ -2297,6 +2305,10 @@ type ListUnappliedReceiptsRes interface {
 	listUnappliedReceiptsRes()
 }
 
+type ListUnitsOfMeasureRes interface {
+	listUnitsOfMeasureRes()
+}
+
 type ListVarianceCommentsRes interface {
 	listVarianceCommentsRes()
 }
@@ -2623,6 +2635,10 @@ type RemoveMetricWatcherRes interface {
 
 type RemoveReportRes interface {
 	removeReportRes()
+}
+
+type RemoveUnitOfMeasureRes interface {
+	removeUnitOfMeasureRes()
 }
 
 type RenameHierarchyNodeRes interface {
@@ -3023,6 +3039,10 @@ type UpdateSopPlanRes interface {
 
 type UpdateSupplierInvoiceRes interface {
 	updateSupplierInvoiceRes()
+}
+
+type UpdateUnitOfMeasureRes interface {
+	updateUnitOfMeasureRes()
 }
 
 type UpdateWebhookSubscriptionRes interface {

@@ -1455,7 +1455,10 @@ func (UnimplementedHandler) ConfirmOutboundDeliveryProofOfDelivery(ctx context.C
 // `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 // unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (UnimplementedHandler) ConfirmReturnReceipt(ctx context.Context, req *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (r ConfirmReturnReceiptRes, _ error) {
@@ -3235,7 +3238,10 @@ func (UnimplementedHandler) CreateMaterial(ctx context.Context, req *MaterialCre
 // account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 // refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 // published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-// posted. Human-only (`x-agent: false`).
+// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+// is in force on the posting date and refuses goods movements is refused, naming the material, the
+// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+// and a count's differences are posted whatever the status.
 //
 // POST /v1/material-documents
 func (UnimplementedHandler) CreateMaterialDocument(ctx context.Context, req *MaterialDocumentCreate, params CreateMaterialDocumentParams) (r CreateMaterialDocumentRes, _ error) {
@@ -4274,6 +4280,29 @@ func (UnimplementedHandler) CreateSupplierInvoice(ctx context.Context, req *Supp
 //
 // POST /v1/rfqs/{id}/quotations
 func (UnimplementedHandler) CreateSupplierQuotation(ctx context.Context, req *SupplierQuotationCreate, params CreateSupplierQuotationParams) (r CreateSupplierQuotationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// CreateUnitOfMeasure implements createUnitOfMeasure operation.
+//
+// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+// base and alternative units with their conversions, its measures (of its dimension), and every
+// document's quantities. Audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure
+func (UnimplementedHandler) CreateUnitOfMeasure(ctx context.Context, req *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (r CreateUnitOfMeasureRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -7702,6 +7731,16 @@ func (UnimplementedHandler) GetTaxReturnDraft(ctx context.Context, params GetTax
 	return r, ht.ErrNotImplemented
 }
 
+// GetUnitOfMeasure implements getUnitOfMeasure operation.
+//
+// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+//
+// GET /v1/units-of-measure/{id}
+func (UnimplementedHandler) GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (r GetUnitOfMeasureRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetUpload implements getUpload operation.
 //
 // Returns one upload: `open` until bytes arrive through this API (`received`) or the upload is
@@ -10450,6 +10489,19 @@ func (UnimplementedHandler) ListUnappliedReceipts(ctx context.Context, params Li
 	return r, ht.ErrNotImplemented
 }
 
+// ListUnitsOfMeasure implements listUnitsOfMeasure operation.
+//
+// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+// The tenant has at most 500 units of its own, so the list is answered whole.
+//
+// GET /v1/units-of-measure
+func (UnimplementedHandler) ListUnitsOfMeasure(ctx context.Context) (r ListUnitsOfMeasureRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListVarianceComments implements listVarianceComments operation.
 //
 // The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -11132,7 +11184,10 @@ func (UnimplementedHandler) PostExpenseReport(ctx context.Context, req OptExpens
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 // `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into.
+// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsReceiptCreate, params PostGoodsReceiptParams) (r PostGoodsReceiptRes, _ error) {
@@ -11174,7 +11229,10 @@ func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsRece
 // at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 // supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (UnimplementedHandler) PostIntercompanyGoodsIssue(ctx context.Context, req *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (r PostIntercompanyGoodsIssueRes, _ error) {
@@ -11274,7 +11332,11 @@ func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *JournalEn
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 // issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+// material whose status at a plant the movement moves it at is in force on the posting date and
+// refuses goods movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, req OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (r PostOutboundDeliveryGoodsIssueRes, _ error) {
@@ -11310,7 +11372,10 @@ func (UnimplementedHandler) PostOutboundDeliveryGoodsIssue(ctx context.Context, 
 // SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 // delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 // warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-// the goods issue's permission.
+// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (UnimplementedHandler) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, req *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (r PostOutboundDeliveryPartialGoodsIssueRes, _ error) {
@@ -11432,7 +11497,10 @@ func (UnimplementedHandler) PostRevaluationRun(ctx context.Context, req *Revalua
 // (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 // this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 // and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-// as it left it. Human-only (`x-agent: false`).
+// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+// reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, req OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (r PostStockTransportGoodsIssueRes, _ error) {
@@ -11465,7 +11533,10 @@ func (UnimplementedHandler) PostStockTransportGoodsIssue(ctx context.Context, re
 // transit and are in stock at the receiving storage location, each serial number's history showing the
 // issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-// the order as it left it. Human-only (`x-agent: false`).
+// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (UnimplementedHandler) PostStockTransportGoodsReceipt(ctx context.Context, req OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (r PostStockTransportGoodsReceiptRes, _ error) {
@@ -12302,6 +12373,19 @@ func (UnimplementedHandler) RemoveMetricWatcher(ctx context.Context, params Remo
 //
 // POST /v1/reports/{id}:remove
 func (UnimplementedHandler) RemoveReport(ctx context.Context, params RemoveReportParams) (r RemoveReportRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RemoveUnitOfMeasure implements removeUnitOfMeasure operation.
+//
+// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+// removal is kept and audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure/{id}:remove
+func (UnimplementedHandler) RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (r RemoveUnitOfMeasureRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -14441,6 +14525,21 @@ func (UnimplementedHandler) UpdateSopPlan(ctx context.Context, req *SopPlanUpdat
 //
 // PATCH /v1/supplier-invoices/{id}
 func (UnimplementedHandler) UpdateSupplierInvoice(ctx context.Context, req *SupplierInvoiceUpdate, params UpdateSupplierInvoiceParams) (r UpdateSupplierInvoiceRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UpdateUnitOfMeasure implements updateUnitOfMeasure operation.
+//
+// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/units-of-measure/{id}
+func (UnimplementedHandler) UpdateUnitOfMeasure(ctx context.Context, req *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (r UpdateUnitOfMeasureRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

@@ -30964,6 +30964,7 @@ func (*ConflictHeaders) createStatisticalKeyFigureRes()                  {}
 func (*ConflictHeaders) createStockTransportOrderRes()                   {}
 func (*ConflictHeaders) createSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) createSupplierQuotationRes()                     {}
+func (*ConflictHeaders) createUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) createUploadRes()                                {}
 func (*ConflictHeaders) createVarianceCommentRes()                       {}
 func (*ConflictHeaders) createWebhookSubscriptionRes()                   {}
@@ -31153,6 +31154,7 @@ func (*ConflictHeaders) removeCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) removeHierarchyNodeRes()                         {}
 func (*ConflictHeaders) removeMetricWatcherRes()                         {}
 func (*ConflictHeaders) removeReportRes()                                {}
+func (*ConflictHeaders) removeUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) renameHierarchyNodeRes()                         {}
 func (*ConflictHeaders) renewContractRes()                               {}
 func (*ConflictHeaders) reopenCloseTaskRes()                             {}
@@ -31252,6 +31254,7 @@ func (*ConflictHeaders) updateRoleRes()                                  {}
 func (*ConflictHeaders) updateSegmentRes()                               {}
 func (*ConflictHeaders) updateSopPlanRes()                               {}
 func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
+func (*ConflictHeaders) updateUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
@@ -40855,6 +40858,22 @@ func (*CreateSupplierQuotationPreconditionRequired) createSupplierQuotationRes()
 type CreateSupplierQuotationUnprocessableEntity Problem
 
 func (*CreateSupplierQuotationUnprocessableEntity) createSupplierQuotationRes() {}
+
+type CreateUnitOfMeasureBadRequest Problem
+
+func (*CreateUnitOfMeasureBadRequest) createUnitOfMeasureRes() {}
+
+type CreateUnitOfMeasureForbidden Problem
+
+func (*CreateUnitOfMeasureForbidden) createUnitOfMeasureRes() {}
+
+type CreateUnitOfMeasurePreconditionRequired Problem
+
+func (*CreateUnitOfMeasurePreconditionRequired) createUnitOfMeasureRes() {}
+
+type CreateUnitOfMeasureUnprocessableEntity Problem
+
+func (*CreateUnitOfMeasureUnprocessableEntity) createUnitOfMeasureRes() {}
 
 type CreateUploadBadRequest Problem
 
@@ -64324,6 +64343,46 @@ func (s *GetTaxReturnOKHeaders) SetResponse(val TaxReturn) {
 
 func (*GetTaxReturnOKHeaders) getTaxReturnRes() {}
 
+type GetUnitOfMeasureBadRequest Problem
+
+func (*GetUnitOfMeasureBadRequest) getUnitOfMeasureRes() {}
+
+type GetUnitOfMeasureForbidden Problem
+
+func (*GetUnitOfMeasureForbidden) getUnitOfMeasureRes() {}
+
+type GetUnitOfMeasureNotFound Problem
+
+func (*GetUnitOfMeasureNotFound) getUnitOfMeasureRes() {}
+
+// GetUnitOfMeasureOKHeaders wraps UnitOfMeasure with response headers.
+type GetUnitOfMeasureOKHeaders struct {
+	ETag     OptString
+	Response UnitOfMeasure
+}
+
+// GetETag returns the value of ETag.
+func (s *GetUnitOfMeasureOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetUnitOfMeasureOKHeaders) GetResponse() UnitOfMeasure {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetUnitOfMeasureOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetUnitOfMeasureOKHeaders) SetResponse(val UnitOfMeasure) {
+	s.Response = val
+}
+
+func (*GetUnitOfMeasureOKHeaders) getUnitOfMeasureRes() {}
+
 type GetUploadBadRequest Problem
 
 func (*GetUploadBadRequest) getUploadRes() {}
@@ -81335,6 +81394,14 @@ type ListUnappliedReceiptsUnprocessableEntity Problem
 
 func (*ListUnappliedReceiptsUnprocessableEntity) listUnappliedReceiptsRes() {}
 
+type ListUnitsOfMeasureBadRequest Problem
+
+func (*ListUnitsOfMeasureBadRequest) listUnitsOfMeasureRes() {}
+
+type ListUnitsOfMeasureForbidden Problem
+
+func (*ListUnitsOfMeasureForbidden) listUnitsOfMeasureRes() {}
+
 type ListVarianceCommentsBadRequest Problem
 
 func (*ListVarianceCommentsBadRequest) listVarianceCommentsRes() {}
@@ -85499,8 +85566,10 @@ func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
 // per-function messages): one of the configuration's plant statuses, in force from `valid_from` (the
 // plant company's day; at once when absent), refusing what `blocks` names of the material at the
 // plant: a new purchase order item (`purchasing`), a new sales order item delivered from the plant
-// (`sales`), the plant's planning run planning it (`planning`). Documents made before keep the
-// material.
+// (`sales`), the plant's planning run planning it (`planning`), a goods movement of it there posted on
+// that day or later, whichever document posts it, but for a reversal and a count's differences
+// (`goods_movements`, As built V330). Documents made before keep the material, though a status
+// refusing goods movements refuses their receipts and issues too.
 // Ref: #/components/schemas/MaterialPlantStatus
 type MaterialPlantStatus struct {
 	// The status's code.
@@ -85509,8 +85578,8 @@ type MaterialPlantStatus struct {
 	Description string `json:"description"`
 	// The day it is in force from; absent: at once.
 	ValidFrom OptDate `json:"valid_from"`
-	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`; empty
-	// when it refuses nothing. Open enumeration: values may be added within /v1.
+	// What the status refuses, as the active configuration says: `purchasing`, `sales`, `planning`,
+	// `goods_movements`; empty when it refuses nothing. Open enumeration: values may be added within /v1.
 	Blocks []string `json:"blocks"`
 }
 
@@ -119402,6 +119471,54 @@ type RemoveReportPreconditionRequired Problem
 
 func (*RemoveReportPreconditionRequired) removeReportRes() {}
 
+type RemoveUnitOfMeasureBadRequest Problem
+
+func (*RemoveUnitOfMeasureBadRequest) removeUnitOfMeasureRes() {}
+
+type RemoveUnitOfMeasureForbidden Problem
+
+func (*RemoveUnitOfMeasureForbidden) removeUnitOfMeasureRes() {}
+
+type RemoveUnitOfMeasureNotFound Problem
+
+func (*RemoveUnitOfMeasureNotFound) removeUnitOfMeasureRes() {}
+
+// RemoveUnitOfMeasureOKHeaders wraps UnitOfMeasure with response headers.
+type RemoveUnitOfMeasureOKHeaders struct {
+	IdempotentReplayed OptBool
+	Response           UnitOfMeasure
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *RemoveUnitOfMeasureOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *RemoveUnitOfMeasureOKHeaders) GetResponse() UnitOfMeasure {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *RemoveUnitOfMeasureOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *RemoveUnitOfMeasureOKHeaders) SetResponse(val UnitOfMeasure) {
+	s.Response = val
+}
+
+func (*RemoveUnitOfMeasureOKHeaders) removeUnitOfMeasureRes() {}
+
+type RemoveUnitOfMeasurePreconditionFailed Problem
+
+func (*RemoveUnitOfMeasurePreconditionFailed) removeUnitOfMeasureRes() {}
+
+type RemoveUnitOfMeasurePreconditionRequired Problem
+
+func (*RemoveUnitOfMeasurePreconditionRequired) removeUnitOfMeasureRes() {}
+
 type RenameHierarchyNodeBadRequest Problem
 
 func (*RenameHierarchyNodeBadRequest) renameHierarchyNodeRes() {}
@@ -144094,6 +144211,7 @@ func (*TooManyRequestsHeaders) createStatisticalKeyFigureRes()                  
 func (*TooManyRequestsHeaders) createStockTransportOrderRes()                   {}
 func (*TooManyRequestsHeaders) createSupplierInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) createSupplierQuotationRes()                     {}
+func (*TooManyRequestsHeaders) createUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) createUploadRes()                                {}
 func (*TooManyRequestsHeaders) createVarianceCommentRes()                       {}
 func (*TooManyRequestsHeaders) createWebhookSubscriptionRes()                   {}
@@ -144298,6 +144416,7 @@ func (*TooManyRequestsHeaders) getTaxAuditFileContentRes()                      
 func (*TooManyRequestsHeaders) getTaxAuditFileRes()                             {}
 func (*TooManyRequestsHeaders) getTaxReturnDraftRes()                           {}
 func (*TooManyRequestsHeaders) getTaxReturnRes()                                {}
+func (*TooManyRequestsHeaders) getUnitOfMeasureRes()                            {}
 func (*TooManyRequestsHeaders) getUploadRes()                                   {}
 func (*TooManyRequestsHeaders) getVarianceCommentRes()                          {}
 func (*TooManyRequestsHeaders) getWebhookDeliveryRes()                          {}
@@ -144497,6 +144616,7 @@ func (*TooManyRequestsHeaders) listTaxRegistrationsRes()                        
 func (*TooManyRequestsHeaders) listTaxReturnDraftItemsRes()                     {}
 func (*TooManyRequestsHeaders) listTaxReturnsRes()                              {}
 func (*TooManyRequestsHeaders) listUnappliedReceiptsRes()                       {}
+func (*TooManyRequestsHeaders) listUnitsOfMeasureRes()                          {}
 func (*TooManyRequestsHeaders) listVarianceCommentsRes()                        {}
 func (*TooManyRequestsHeaders) listWMSMessagesRes()                             {}
 func (*TooManyRequestsHeaders) listWebhookDeliveriesRes()                       {}
@@ -144579,6 +144699,7 @@ func (*TooManyRequestsHeaders) removeCycleCountMaterialRes()                    
 func (*TooManyRequestsHeaders) removeHierarchyNodeRes()                         {}
 func (*TooManyRequestsHeaders) removeMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) removeReportRes()                                {}
+func (*TooManyRequestsHeaders) removeUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) renameHierarchyNodeRes()                         {}
 func (*TooManyRequestsHeaders) renewContractRes()                               {}
 func (*TooManyRequestsHeaders) reopenCloseTaskRes()                             {}
@@ -144679,6 +144800,7 @@ func (*TooManyRequestsHeaders) updateRoleRes()                                  
 func (*TooManyRequestsHeaders) updateSegmentRes()                               {}
 func (*TooManyRequestsHeaders) updateSopPlanRes()                               {}
 func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) updateUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
@@ -145164,6 +145286,7 @@ func (*UnauthorizedHeaders) createStatisticalKeyFigureRes()                  {}
 func (*UnauthorizedHeaders) createStockTransportOrderRes()                   {}
 func (*UnauthorizedHeaders) createSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) createSupplierQuotationRes()                     {}
+func (*UnauthorizedHeaders) createUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) createUploadRes()                                {}
 func (*UnauthorizedHeaders) createVarianceCommentRes()                       {}
 func (*UnauthorizedHeaders) createWebhookSubscriptionRes()                   {}
@@ -145368,6 +145491,7 @@ func (*UnauthorizedHeaders) getTaxAuditFileContentRes()                      {}
 func (*UnauthorizedHeaders) getTaxAuditFileRes()                             {}
 func (*UnauthorizedHeaders) getTaxReturnDraftRes()                           {}
 func (*UnauthorizedHeaders) getTaxReturnRes()                                {}
+func (*UnauthorizedHeaders) getUnitOfMeasureRes()                            {}
 func (*UnauthorizedHeaders) getUploadRes()                                   {}
 func (*UnauthorizedHeaders) getVarianceCommentRes()                          {}
 func (*UnauthorizedHeaders) getWebhookDeliveryRes()                          {}
@@ -145567,6 +145691,7 @@ func (*UnauthorizedHeaders) listTaxRegistrationsRes()                        {}
 func (*UnauthorizedHeaders) listTaxReturnDraftItemsRes()                     {}
 func (*UnauthorizedHeaders) listTaxReturnsRes()                              {}
 func (*UnauthorizedHeaders) listUnappliedReceiptsRes()                       {}
+func (*UnauthorizedHeaders) listUnitsOfMeasureRes()                          {}
 func (*UnauthorizedHeaders) listVarianceCommentsRes()                        {}
 func (*UnauthorizedHeaders) listWMSMessagesRes()                             {}
 func (*UnauthorizedHeaders) listWebhookDeliveriesRes()                       {}
@@ -145649,6 +145774,7 @@ func (*UnauthorizedHeaders) removeCycleCountMaterialRes()                    {}
 func (*UnauthorizedHeaders) removeHierarchyNodeRes()                         {}
 func (*UnauthorizedHeaders) removeMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) removeReportRes()                                {}
+func (*UnauthorizedHeaders) removeUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) renameHierarchyNodeRes()                         {}
 func (*UnauthorizedHeaders) renewContractRes()                               {}
 func (*UnauthorizedHeaders) reopenCloseTaskRes()                             {}
@@ -145749,6 +145875,7 @@ func (*UnauthorizedHeaders) updateRoleRes()                                  {}
 func (*UnauthorizedHeaders) updateSegmentRes()                               {}
 func (*UnauthorizedHeaders) updateSopPlanRes()                               {}
 func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
+func (*UnauthorizedHeaders) updateUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
@@ -145855,6 +145982,326 @@ func (*UnblockPersonalDataPreconditionRequired) unblockPersonalDataRes() {}
 type UnblockPersonalDataUnprocessableEntity Problem
 
 func (*UnblockPersonalDataUnprocessableEntity) unblockPersonalDataRes() {}
+
+// A unit of measure (ADR-0082 As built V336): a standard one (`standard`, the platform's, the same for
+// every tenant; no id, version, decimals or external code) or one of the tenant's own.
+// Ref: #/components/schemas/UnitOfMeasure
+type UnitOfMeasure struct {
+	// A unit of the tenant's own: its id (`getUnitOfMeasure`); absent for a standard unit.
+	ID OptUUID `json:"id"`
+	// The unit's code, which materials and documents name it by.
+	Code string `json:"code"`
+	// Its name.
+	Name string `json:"name"`
+	// What it measures: `count`, `mass`, `length`, `area`, `volume`, `time`, `energy`; absent for none (a
+	// tenant's packaging unit). Open enumeration: values may be added within /v1.
+	Dimension OptString `json:"dimension"`
+	// A unit of the tenant's own: the decimals a quantity in it may have, at most six; absent for a
+	// standard unit (six, as every quantity).
+	Decimals OptInt32 `json:"decimals"`
+	// A unit of the tenant's own: its UN/ECE Recommendation 20 code, kept for an external format that
+	// needs a standard code; absent when it has none.
+	ExternalCode OptString `json:"external_code"`
+	// A standard unit of the platform's.
+	Standard bool `json:"standard"`
+	// Retired from new use: what names it keeps it; no material is given it anew.
+	Retired bool `json:"retired"`
+	// A unit of the tenant's own: its version, moving with every change (`ETag`).
+	Version OptInt32 `json:"version"`
+	// A unit of the tenant's own: when it was added.
+	CreatedAt OptDateTime `json:"created_at"`
+	// A unit of the tenant's own: when it was last changed.
+	UpdatedAt OptDateTime `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *UnitOfMeasure) GetID() OptUUID {
+	return s.ID
+}
+
+// GetCode returns the value of Code.
+func (s *UnitOfMeasure) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *UnitOfMeasure) GetName() string {
+	return s.Name
+}
+
+// GetDimension returns the value of Dimension.
+func (s *UnitOfMeasure) GetDimension() OptString {
+	return s.Dimension
+}
+
+// GetDecimals returns the value of Decimals.
+func (s *UnitOfMeasure) GetDecimals() OptInt32 {
+	return s.Decimals
+}
+
+// GetExternalCode returns the value of ExternalCode.
+func (s *UnitOfMeasure) GetExternalCode() OptString {
+	return s.ExternalCode
+}
+
+// GetStandard returns the value of Standard.
+func (s *UnitOfMeasure) GetStandard() bool {
+	return s.Standard
+}
+
+// GetRetired returns the value of Retired.
+func (s *UnitOfMeasure) GetRetired() bool {
+	return s.Retired
+}
+
+// GetVersion returns the value of Version.
+func (s *UnitOfMeasure) GetVersion() OptInt32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *UnitOfMeasure) GetCreatedAt() OptDateTime {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *UnitOfMeasure) GetUpdatedAt() OptDateTime {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *UnitOfMeasure) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetCode sets the value of Code.
+func (s *UnitOfMeasure) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *UnitOfMeasure) SetName(val string) {
+	s.Name = val
+}
+
+// SetDimension sets the value of Dimension.
+func (s *UnitOfMeasure) SetDimension(val OptString) {
+	s.Dimension = val
+}
+
+// SetDecimals sets the value of Decimals.
+func (s *UnitOfMeasure) SetDecimals(val OptInt32) {
+	s.Decimals = val
+}
+
+// SetExternalCode sets the value of ExternalCode.
+func (s *UnitOfMeasure) SetExternalCode(val OptString) {
+	s.ExternalCode = val
+}
+
+// SetStandard sets the value of Standard.
+func (s *UnitOfMeasure) SetStandard(val bool) {
+	s.Standard = val
+}
+
+// SetRetired sets the value of Retired.
+func (s *UnitOfMeasure) SetRetired(val bool) {
+	s.Retired = val
+}
+
+// SetVersion sets the value of Version.
+func (s *UnitOfMeasure) SetVersion(val OptInt32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *UnitOfMeasure) SetCreatedAt(val OptDateTime) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *UnitOfMeasure) SetUpdatedAt(val OptDateTime) {
+	s.UpdatedAt = val
+}
+
+// A unit of measure of the tenant's own to add.
+// Ref: #/components/schemas/UnitOfMeasureCreate
+type UnitOfMeasureCreate struct {
+	// 1 to 6 capital letters or digits, a code no standard unit has.
+	Code string `json:"code"`
+	// Its name.
+	Name string `json:"name"`
+	// What it measures: `count`, `mass`, `length`, `area`, `volume`, `time` or `energy` (422
+	// `materials.unknown_dimension` for another); absent for none, as a carton or a pallet counted on its
+	// own. Open enumeration: values may be added within /v1.
+	Dimension OptString `json:"dimension"`
+	// The decimals a quantity in it may have.
+	Decimals int32 `json:"decimals"`
+	// Its UN/ECE Recommendation 20 code, kept for an external format that needs a standard code (`XCT` for
+	// a carton, `XBX` for a box: Recommendation 21's package types, prefixed X, as Recommendation 20 takes
+	// them).
+	ExternalCode OptString `json:"external_code"`
+}
+
+// GetCode returns the value of Code.
+func (s *UnitOfMeasureCreate) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *UnitOfMeasureCreate) GetName() string {
+	return s.Name
+}
+
+// GetDimension returns the value of Dimension.
+func (s *UnitOfMeasureCreate) GetDimension() OptString {
+	return s.Dimension
+}
+
+// GetDecimals returns the value of Decimals.
+func (s *UnitOfMeasureCreate) GetDecimals() int32 {
+	return s.Decimals
+}
+
+// GetExternalCode returns the value of ExternalCode.
+func (s *UnitOfMeasureCreate) GetExternalCode() OptString {
+	return s.ExternalCode
+}
+
+// SetCode sets the value of Code.
+func (s *UnitOfMeasureCreate) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *UnitOfMeasureCreate) SetName(val string) {
+	s.Name = val
+}
+
+// SetDimension sets the value of Dimension.
+func (s *UnitOfMeasureCreate) SetDimension(val OptString) {
+	s.Dimension = val
+}
+
+// SetDecimals sets the value of Decimals.
+func (s *UnitOfMeasureCreate) SetDecimals(val int32) {
+	s.Decimals = val
+}
+
+// SetExternalCode sets the value of ExternalCode.
+func (s *UnitOfMeasureCreate) SetExternalCode(val OptString) {
+	s.ExternalCode = val
+}
+
+// UnitOfMeasureHeaders wraps UnitOfMeasure with response headers.
+type UnitOfMeasureHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           UnitOfMeasure
+}
+
+// GetETag returns the value of ETag.
+func (s *UnitOfMeasureHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UnitOfMeasureHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *UnitOfMeasureHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *UnitOfMeasureHeaders) GetResponse() UnitOfMeasure {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UnitOfMeasureHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UnitOfMeasureHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *UnitOfMeasureHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UnitOfMeasureHeaders) SetResponse(val UnitOfMeasure) {
+	s.Response = val
+}
+
+func (*UnitOfMeasureHeaders) createUnitOfMeasureRes() {}
+
+// The units of measure, answered whole.
+// Ref: #/components/schemas/UnitOfMeasureList
+type UnitOfMeasureList struct {
+	// The standard units by code, then the tenant's own by code.
+	Items []UnitOfMeasure `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *UnitOfMeasureList) GetItems() []UnitOfMeasure {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *UnitOfMeasureList) SetItems(val []UnitOfMeasure) {
+	s.Items = val
+}
+
+func (*UnitOfMeasureList) listUnitsOfMeasureRes() {}
+
+// Merge patch for a unit of the tenant's own: only what is given changes.
+// Ref: #/components/schemas/UnitOfMeasureUpdate
+type UnitOfMeasureUpdate struct {
+	// Its new name.
+	Name OptString `json:"name"`
+	// Its UN/ECE Recommendation 20 code; null: none.
+	ExternalCode OptNilString `json:"external_code"`
+	// Retired from new use (true) or taken back into use (false).
+	Retired OptBool `json:"retired"`
+}
+
+// GetName returns the value of Name.
+func (s *UnitOfMeasureUpdate) GetName() OptString {
+	return s.Name
+}
+
+// GetExternalCode returns the value of ExternalCode.
+func (s *UnitOfMeasureUpdate) GetExternalCode() OptNilString {
+	return s.ExternalCode
+}
+
+// GetRetired returns the value of Retired.
+func (s *UnitOfMeasureUpdate) GetRetired() OptBool {
+	return s.Retired
+}
+
+// SetName sets the value of Name.
+func (s *UnitOfMeasureUpdate) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetExternalCode sets the value of ExternalCode.
+func (s *UnitOfMeasureUpdate) SetExternalCode(val OptNilString) {
+	s.ExternalCode = val
+}
+
+// SetRetired sets the value of Retired.
+func (s *UnitOfMeasureUpdate) SetRetired(val OptBool) {
+	s.Retired = val
+}
 
 type UnlockFiscalPeriodBadRequest Problem
 
@@ -147866,6 +148313,69 @@ func (*UpdateSupplierInvoicePreconditionRequired) updateSupplierInvoiceRes() {}
 type UpdateSupplierInvoiceUnprocessableEntity Problem
 
 func (*UpdateSupplierInvoiceUnprocessableEntity) updateSupplierInvoiceRes() {}
+
+type UpdateUnitOfMeasureBadRequest Problem
+
+func (*UpdateUnitOfMeasureBadRequest) updateUnitOfMeasureRes() {}
+
+type UpdateUnitOfMeasureForbidden Problem
+
+func (*UpdateUnitOfMeasureForbidden) updateUnitOfMeasureRes() {}
+
+type UpdateUnitOfMeasureNotFound Problem
+
+func (*UpdateUnitOfMeasureNotFound) updateUnitOfMeasureRes() {}
+
+// UpdateUnitOfMeasureOKHeaders wraps UnitOfMeasure with response headers.
+type UpdateUnitOfMeasureOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           UnitOfMeasure
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateUnitOfMeasureOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateUnitOfMeasureOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateUnitOfMeasureOKHeaders) GetResponse() UnitOfMeasure {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateUnitOfMeasureOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateUnitOfMeasureOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateUnitOfMeasureOKHeaders) SetResponse(val UnitOfMeasure) {
+	s.Response = val
+}
+
+func (*UpdateUnitOfMeasureOKHeaders) updateUnitOfMeasureRes() {}
+
+type UpdateUnitOfMeasurePreconditionFailed Problem
+
+func (*UpdateUnitOfMeasurePreconditionFailed) updateUnitOfMeasureRes() {}
+
+type UpdateUnitOfMeasurePreconditionRequired Problem
+
+func (*UpdateUnitOfMeasurePreconditionRequired) updateUnitOfMeasureRes() {}
+
+type UpdateUnitOfMeasureUnprocessableEntity Problem
+
+func (*UpdateUnitOfMeasureUnprocessableEntity) updateUnitOfMeasureRes() {}
 
 type UpdateWebhookSubscriptionBadRequest Problem
 
