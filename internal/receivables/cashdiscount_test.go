@@ -97,11 +97,17 @@ func uaeEnv(t *testing.T, extend func(*config.Company)) discountEnv {
 // uaeEnvWith is uaeEnv whose extend changes the document too.
 func uaeEnvWith(t *testing.T, extend func(*config.Company, *config.Config)) discountEnv {
 	t.Helper()
+	return uaeEnvOn(t, "2026.9", extend)
+}
+
+// uaeEnvOn is uaeEnvWith on the codes and VAT 201 of the UAE pack's
+// version; extend may be nil.
+func uaeEnvOn(t *testing.T, version string, extend func(*config.Company, *config.Config)) discountEnv {
+	t.Helper()
 	lib, err := countrypack.LoadAll(packs.FS)
 	if err != nil {
 		t.Fatalf("LoadAll(packs.FS): %v", err)
 	}
-	const version = "2026.9"
 	ae := lib.Get("AE", version)
 	if ae == nil {
 		t.Fatalf("Get(AE, %s): got nil, want the UAE pack", version)
@@ -120,7 +126,9 @@ func uaeEnvWith(t *testing.T, extend func(*config.Company, *config.Config)) disc
 		c.TaxRegistrations = []config.TaxRegistration{{Code: "VAT", Authority: "FTA", Number: "100000000000003", ReturnType: "VAT201",
 			Frequency: config.TaxQuarterly, FirstPeriodStart: "2026-01-01"}}
 		doc.Packs = append(doc.Packs, config.PackAdoption{Company: uaeCompany.Code, Country: "AE", Version: version, AppliedOn: "2026-01-01"})
-		extend(c, doc)
+		if extend != nil {
+			extend(c, doc)
+		}
 	})
 }
 
@@ -138,8 +146,18 @@ func (e discountEnv) item(amount, code, emirate string) string {
 // the day and returns it.
 func (e discountEnv) invoiced(t *testing.T, day string, items ...string) map[string]any {
 	t.Helper()
-	return e.post(t, e.entered(t, fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": %q, "currency": %q, "items": [%s]}`,
-		e.le, e.customer, day, e.currency, strings.Join(items, ", "))), day)
+	return e.post(t, e.entered(t, e.document("", day, items...)), day)
+}
+
+// document is the JSON of a customer document of the kind ("" an invoice)
+// to the customer, dated on the day in the company's currency.
+func (e discountEnv) document(kind, day string, items ...string) string {
+	k := ""
+	if kind != "" {
+		k = fmt.Sprintf(`"kind": %q, `, kind)
+	}
+	return fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, %s"invoice_date": %q, "currency": %q, "items": [%s]}`,
+		e.le, e.customer, k, day, e.currency, strings.Join(items, ", "))
 }
 
 // receipt posts a statement line of the company's house bank MAIN, as

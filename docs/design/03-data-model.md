@@ -519,6 +519,15 @@ the buyer's address and as the address to deliver to, no order item
 naming one of its own; without it the document says that none is
 configured (product owner 2026-11-04, ADR-0054 As built).
 
+A company's legal registration is its `companies[].legal_registration`
+(`type`: TL a trade licence, EID an Emirates ID, PAS a passport, CD a
+cabinet decision; `identifier`; `authority`, required for a trade
+licence and refused for a passport; `passport_country`, ISO 3166, a
+passport's alone). It is optional, and a change is tier 2: it posts
+nothing. A UAE e-invoice names it as the seller's legal registration
+(PINT AE IBT-030 with BTAE-15 and BTAE-12 or BTAE-18); without it the
+e-invoice is kept invalid naming it (ADR-0061 As built A001).
+
 The document's money amounts are in the company's currency: the
 requisition approval thresholds (`purchasing.requisition_approval[].up_to`,
 in the currency of the requisition's company), the order release
@@ -548,7 +557,7 @@ a company without levels has no dunning, §3.27; the revenue accounts a
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
-account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; none shipped, and a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
+account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; an optional `source`, the law a country pack's period rests on, more than white space and at most 1,000 characters, V493: a pack's `retention.yaml` suggests periods that applying it takes where the company has no rule of its own for the kind; a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
 document's `companies[].currency`, and documents are converted into the
 legal entity's `local_currency`; the two are one currency because a
 configuration whose company currency differs from its legal entity's local
@@ -611,6 +620,7 @@ erDiagram
   business_partner ||--o{ address : has
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
+  business_partner ||--o| legal_registration : "registered by"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -654,6 +664,12 @@ erDiagram
     text scheme PK "e.g. EU_VAT, US_EIN"
     bytea value_cipher
     text value_fingerprint }
+  legal_registration { uuid partner_id PK
+    text type "TL | EID | PAS | CD | CL; A002"
+    bytea identifier_cipher
+    text identifier_last4
+    text authority "a trade licence's"
+    text passport_country "a passport's" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -667,6 +683,21 @@ erDiagram
     smallint discount2_days "tier 2"
     numeric discount2_pct }
 ```
+
+`partner.legal_registration` (A002, ADR-0061 As built A002, migration
+000575) is a partner's legal registration, one at most, which its UAE
+commercial invoices and credit notes (480, 81) name as the buyer's
+(PINT AE IBT-047 with its type BTAE-16, a trade licence's authority
+BTAE-11, a passport's issuing country BTAE-19). It is set at creation or
+by an approved update change, replaced (its `version` raised) and never
+removed. The identifier is sealed as a tax identifier is (ADR-0018), its
+last four characters kept to show; a deletion run seals the marker in its
+place. The database holds a type of the five, last characters of 1 to 4,
+an authority of 1 to 200 characters, a passport's country of two
+capitals, and by type: a trade licence names its authority, a passport
+its country and no authority, no other type a country
+(`legal_registration_by_type`). The application checks the rest
+(`config.LegalRegistration.Check`, the company's own check).
 
 `business_partner.group_company_id` (T68c, ADR-0059 §4, migration 000222)
 is the tenant's legal entity a partner is, when it is one of the group's
@@ -5032,6 +5063,8 @@ erDiagram
     bigint net_amount "above 0"
     text tax_code "output code, optional"
     text tax_jurisdiction "ISO 3166-2, where the code levies its lines' subdivision"
+    text goods_type "BTAE-09, a reverse-charge supply's"
+    text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
     uuid profit_center_id }
@@ -5123,7 +5156,11 @@ erDiagram
   `customer_invoice_item_tax_needs_code`); the subdivision its tax is
   levied in (000303: the emirate, `AE-DU`), only under a tax code and in
   the form of an ISO 3166-2 subdivision
-  (`customer_invoice_item_tax_jurisdiction`); insert-only
+  (`customer_invoice_item_tax_jurisdiction`); a reverse-charge supply's
+  type of goods and GTIN (000577, A004), both or neither, only under a
+  tax code charging no tax (`customer_invoice_item_reverse_charge`), of
+  AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
+  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
   (`platform.forbid_mutation`). The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
@@ -6541,7 +6578,8 @@ erDiagram
   `.write` and `.post` (posting comes with T79b); `sales.price.read` and
   `.write`; `sales.customer_sales_data.read` and `.write` (migration
   000394, product owner 2026-11-18: the customers' sales data, apart from
-  the prices); `sales.return.read`, `.write` and `.confirm` (T85a) and
+  the prices; migration 000576 copies the segregation-of-duties rules on
+  the price permissions to them, A006); `sales.return.read`, `.write` and `.confirm` (T85a) and
   `.receive` (T85b).
 
 ## 3.30 Revenue recognition (`revenue`)
@@ -6940,14 +6978,15 @@ erDiagram
 ## 3.32 Records management (`records`)
 
 ADR-0079, T99a (migration 000316), T99b (migration 000317), T100c
-(migration 000337). A leaf: it reads tenancy's legal entities, the
+(migration 000337), V494 (migration 000574). A leaf: it reads tenancy's legal entities, the
 configuration's retention rules (`companies[].retention[]`, described with
 the configuration document above), the ledger's fiscal years and journal
 and the partner context's blocked personal data through its ports. The retention
 status is computed on read from the fiscal periods' dates
 (`ledger.fiscal_period`, through `ledger.Calendar.Years`), the rule's years
 and the completed archiving runs (`archived`). The schema `records` holds
-the archiving runs and the context's outbox and inbox.
+the archiving runs, the deletion runs, the legal holds and the context's
+outbox and inbox.
 
 ```
 records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_year, retention_years, config_version,
@@ -6955,6 +6994,8 @@ records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_ye
                         debit_total, currency, failure_code, completed_at, requested_by, created_at, updated_at, version, parts)
 records.deletion_run   (tenant_id, id, config_version, status, subject_count, failure_code, completed_at, requested_by,
                         created_at, updated_at, version)
+records.legal_hold     (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
+                        released_at, released_by, release_reason, version, created_at, created_by, updated_at, updated_by)
 ```
 
 - An archiving run (ADR-0079 §6, T99b) archives one company's documents of
@@ -7011,10 +7052,27 @@ records.deletion_run   (tenant_id, id, config_version, status, subject_count, fa
   skipped before), either its last change
   (`deletion_run_subject_settled_fixed`); the application writes only the
   settling columns and deletes nothing. The deleter reads the pending
-  subjects by `deletion_run_subject_pending`.
+  subjects by `deletion_run_subject_pending`. A subject skipped for a
+  legal hold has the reason `legal_hold` (000574).
+- A legal hold (ADR-0079 §13, V494, migration 000574) covers a partner
+  (`business_partner`, its id and number, 1 to 40 characters) or a
+  company's fiscal year (`fiscal_year`, 1900 to 9999), never both
+  (`legal_hold_target_check`), with a reason (not blank, at most 2,000
+  characters). It is released once: when, by whom and why (not blank, at
+  most 2,000 characters) are set together (`legal_hold_released_check`)
+  and never changed again, for the owner too (trigger
+  `legal_hold_released_once`); the application may update only the
+  release columns and deletes none. The runs read the active holds by
+  `legal_hold_partner_active` and `legal_hold_year_active`; the list by
+  `legal_hold_by_created_at`. While any hold of the tenant is active its
+  offboarding (A010) and its erasure at offboarding (A007, ADR-0021 As
+  built) are refused: placing a hold takes the tenant's advisory lock
+  `records.legal_hold` shared and then refuses an offboarded tenant, the
+  offboarding's and the erasure's counts of the active holds take it
+  exclusively.
 - Permissions `records.retention.read`, `records.archive.run`,
   `records.privacy.read` (migration 000318), `records.privacy.delete`
-  (migration 000337).
+  (migration 000337), `records.legal_hold.manage` (migration 000574).
 
 ## 3.33 Lease accounting (`leases`)
 

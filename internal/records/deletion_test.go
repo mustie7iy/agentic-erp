@@ -35,19 +35,19 @@ const blockedOn = "2026-01-10T12:00:00Z"
 
 // deletionEnv is a tenant whose companies keep personal data for the
 // years given (absent: no rule), and the day its endpoints and deleter
-// run on.
+// run on. Its person holds the permissions given besides deleting.
 type deletionEnv struct {
 	fixture.Env
 	now *time.Time
 }
 
-func setupDeletion(t *testing.T, rules map[string]int) deletionEnv {
+func setupDeletion(t *testing.T, rules map[string]int, permissions ...string) deletionEnv {
 	t.Helper()
 	env := fixture.NewWith(t, nil, func(c *config.Config) {
 		for code, y := range rules {
 			c.Company(code).Retention = []config.RetentionRule{{Kind: config.RetentionPersonalData, Years: years(y)}}
 		}
-	}, "records.privacy.delete", "partner.supplier.read")
+	}, append([]string{"records.privacy.delete", "partner.supplier.read"}, permissions...)...)
 	now, _ := time.Parse(time.RFC3339, blockedOn) // the constant parses
 	return deletionEnv{Env: env, now: &now}
 }

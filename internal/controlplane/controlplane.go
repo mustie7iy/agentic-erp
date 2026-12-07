@@ -7,7 +7,9 @@
 // (erp_control: BYPASSRLS, read-only). A status change runs in the tenant's
 // own scope as the application role, so the tenant's audit trail records it
 // (actor kind system, an id derived from the operator) and the outbox
-// publishes TenantStatusChanged like any other change.
+// publishes TenantStatusChanged like any other change. A tenant is not
+// offboarded while a legal hold of it stands (ADR-0079 §13, ADR-0021 As
+// built A010).
 package controlplane
 
 import (
@@ -126,6 +128,7 @@ type Service struct {
 	Provisioner *provisioning.Provisioner
 	Keys        *fieldcrypt.Keyring // rotates tenant keys; nil: rotation answers 503
 	Offboarding *offboarding.Worker // erases exported tenants on request; nil: erasure answers 503
+	Holds       offboarding.Holds   // the tenant's legal holds (records.TenantHolds), which refuse its offboarding; nil: no tenant is offboarded
 	Directory   *directory.Sync     // records tenants in the global directory after a change; nil: a single cell
 	Pages       *pagination.Codec
 	Production  bool // ERP_ENV=production: identity providers' issuers are https (ADR-0031)
@@ -370,7 +373,8 @@ type transition struct {
 // Transitions are the custom methods on a tenant: suspend (active →
 // suspended), resume (suspended → active) and offboard (active or suspended
 // → offboarded, final). A suspended or offboarded tenant's requests are
-// refused at the door (403 tenancy.tenant_inactive).
+// refused at the door (403 tenancy.tenant_inactive). Offboarding is
+// refused while a legal hold of the tenant stands (unheld).
 var Transitions = map[string]transition{
 	"suspend":  {from: []string{Active}, to: Suspended},
 	"resume":   {from: []string{Suspended}, to: Active},
@@ -378,7 +382,9 @@ var Transitions = map[string]transition{
 }
 
 // Transition applies the custom method verb to the tenant, guarded by
-// If-Match, and records it in the tenant's audit trail and outbox.
+// If-Match, and records it in the tenant's audit trail and outbox. Every
+// entry that offboards a tenant comes here: the operator's :offboard and
+// a restored cell's offboarding again (drverify).
 func (s *Service) Transition(ctx context.Context, op Operator, id uuid.UUID, verb, ifMatch string) (Tenant, error) {
 	tr, ok := Transitions[verb]
 	if !ok {
@@ -399,6 +405,9 @@ func (s *Service) Transition(ctx context.Context, op Operator, id uuid.UUID, ver
 	if !slices.Contains(tr.from, r.Status) {
 		return Tenant{}, problem.Conflict("tenancy.invalid_transition",
 			fmt.Sprintf("The tenant is %s; %s applies to %s tenants.", r.Status, verb, strings.Join(tr.from, " or ")))
+	}
+	if err := s.unheld(ctx, tx, op, r, tr); err != nil {
+		return Tenant{}, err
 	}
 	previous := r.Status
 	if err := database.SetActor(ctx, tx, op.ID); err != nil {
@@ -426,6 +435,39 @@ func (s *Service) Transition(ctx context.Context, op Operator, id uuid.UUID, ver
 	}
 	s.register(ctx, t)
 	return t, nil
+}
+
+// unheld refuses to offboard the tenant r while legal holds of it stand
+// (A010, product owner 2026-12-05; ADR-0079 §13): once offboarded, the
+// tenant's requests are refused at the door, so a hold standing then could
+// never be released and would stop its erasure for good. The holds are
+// counted in tx, the transition's own transaction of the application role
+// in the tenant's scope, through the records context's published read,
+// which holds them against one placed meanwhile until tx ends; a hold
+// placed after the count waits, and finds the tenant offboarded
+// (records.PlaceHold). The refusal names how many holds stand, nothing of
+// them, and is recorded in the tenant's audit trail, committing tx, which
+// has changed nothing else. Other transitions pass.
+func (s *Service) unheld(ctx context.Context, tx pgx.Tx, op Operator, r tenancy.Tenant, tr transition) error {
+	if tr.to != Offboarded {
+		return nil
+	}
+	if s.Holds == nil {
+		return fmt.Errorf("controlplane: offboard tenant %s: no reader of its legal holds is wired, so it is not offboarded", r.ID)
+	}
+	held, err := s.Holds.Active(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("controlplane: legal holds of tenant %s: %w", r.ID, err)
+	}
+	if held == 0 {
+		return nil
+	}
+	actor := reqctx.Principal{ID: op.ID, Kind: reqctx.KindSystem, TenantID: r.ID}
+	if err := offboarding.RecordHeld(ctx, tx, actor, reqctx.TraceID(ctx), s.now(), "tenancy.tenant.offboard", held,
+		map[string]any{"status": r.Status, "operator": op.ID, "issuer": op.Issuer}); err != nil {
+		return err
+	}
+	return offboarding.HeldRefusal(held, "it is not offboarded")
 }
 
 // RotateKey gives the tenant a new field-encryption key and re-seals its

@@ -142,7 +142,7 @@ func entryOf(year *int16, id *uuid.UUID) ledger.EntryRef {
 func (s auditSources) Parties(ctx context.Context, ids []uuid.UUID, day time.Time) (map[uuid.UUID]taxfiling.AuditParty, error) {
 	out := make(map[uuid.UUID]taxfiling.AuditParty, len(ids))
 	for _, id := range ids {
-		p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, id, uaeTaxScheme, day)
+		p, ok, err := partner.InvoiceParties{Keys: s.keys}.Party(ctx, id, partner.UAETaxRegistration, day)
 		if err != nil {
 			return nil, err
 		}

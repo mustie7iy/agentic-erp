@@ -226,7 +226,7 @@ func (p Partner) maskable() bool {
 
 // masked is the partner with its personal data masked: its names, its
 // addresses' lines, city, postal code and region, and its tax
-// identifiers' last four characters.
+// identifiers' and legal registration's last four characters.
 func masked(p Partner) Partner {
 	p.Name = MaskedText
 	if p.LegalName != nil {
@@ -245,6 +245,9 @@ func masked(p Partner) Partner {
 		taxes[i] = t
 	}
 	p.TaxIdentifiers = taxes
+	if l := p.LegalRegistration; l != nil {
+		p.LegalRegistration = &LegalRegistration{Type: l.Type, IdentifierLast4: MaskedLast4, Authority: l.Authority, PassportCountry: l.PassportCountry}
+	}
 	return p
 }
 
@@ -266,9 +269,10 @@ func maskedBank(b BankAccount) BankAccount {
 }
 
 // personalKeys are the keys of a change's payload that hold personal
-// data: names, addresses and bank details.
+// data: names, addresses, bank details and identifiers.
 var personalKeys = map[string]bool{"name": true, "legal_name": true, "line1": true, "line2": true, "city": true, "postal_code": true, "region": true,
-	"holder_name": true, "account_last4": true, "value_last4": true, "bic": true, "institution_number": true, "transit_number": true}
+	"holder_name": true, "account_last4": true, "value_last4": true, "bic": true, "institution_number": true, "transit_number": true,
+	"identifier_last4": true}
 
 // maskedPayload is a change's payload with every string value under a
 // personal key masked.

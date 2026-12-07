@@ -49,7 +49,7 @@ func TestDatabaseFailures(t *testing.T) {
 		"supplier_companies": [{"legal_entity_id": %q, "reconciliation_account_id": %q, "payment_term_code": "NT60"}],
 		"addresses": [{"purpose": "legal", "line1": "L", "city": "C", "country_code": "DE", "valid_from": %q}],
 		"tax_identifiers": [{"scheme": "EU_VAT", "value": "DE1"}], "extensions": {"segment": "x"}, "group_company_id": %q,
-		"customer_companies": [%s]}`, e.le, e.recon, e.date(0), e.le, e.customerData(ar, "NT30", `, "is_posting_blocked": true`))), "")
+		"customer_companies": [%s], "legal_registration": {"type": "TL", "identifier": "DED-1", "authority": "DET"}}`, e.le, e.recon, e.date(0), e.le, e.customerData(ar, "NT30", `, "is_posting_blocked": true`))), "")
 	pgtest.Exec(t, `UPDATE partner.business_partner SET group_company_id = $2, version = version + 1 WHERE id = $1`, id(a), e.le) // named on reads
 	_, aTag := e.Must(200, "GET", "/v1/business-partners/"+id(a)+"/bank-accounts/"+bankOf(a).String(), "", "")
 	bankEnd, _ := e.Must(200, "POST", "/v1/business-partners/"+id(a)+"/bank-accounts/"+bankOf(a).String()+":end",
@@ -87,7 +87,8 @@ func TestDatabaseFailures(t *testing.T) {
 		TaxIdentifiers: []gen.TaxIdentifierInput{{Scheme: "EU_VAT", Value: "DE123456789"}},
 		BankAccounts: []gen.BankAccountInput{{AccountNumber: iban, AccountScheme: "iban", BankCountryCode: "DE", HolderName: "N", ValidFrom: e.day,
 			Bic: gen.NewOptString("COBADEFFXXX")}},
-		Extensions: gen.NewOptExtensions(gen.Extensions{"segment": []byte(`"x"`)}), GroupCompanyID: gen.NewOptUUID(e.le), ConfirmDuplicate: gen.NewOptBool(true)}
+		Extensions: gen.NewOptExtensions(gen.Extensions{"segment": []byte(`"x"`)}), GroupCompanyID: gen.NewOptUUID(e.le), ConfirmDuplicate: gen.NewOptBool(true),
+		LegalRegistration: gen.NewOptPartnerLegalRegistrationInput(gen.PartnerLegalRegistrationInput{Type: "PAS", Identifier: "N1", PassportCountry: gen.NewOptString("IN")})}
 	calls := map[string]func(ctx context.Context) error{
 		"payment accounts": func(ctx context.Context) error {
 			_, err := partner.Suppliers{Settings: configuration.Settings{}}.PaymentAccounts(ctx, []uuid.UUID{u(a)})
@@ -127,7 +128,8 @@ func TestDatabaseFailures(t *testing.T) {
 				CustomerCompanies: []gen.CustomerCompanyInput{{LegalEntityID: e.le, ReconciliationAccountID: ar, PaymentTermCode: "NT60", IsPostingBlocked: gen.NewOptBool(true)}},
 				SupplierCompanies: []gen.SupplierCompanyInput{{LegalEntityID: e.le, ReconciliationAccountID: e.recon, PaymentTermCode: "NT60"}},
 				Addresses:         []gen.Address{{Purpose: "legal", Line1: "L", City: "C", CountryCode: "DE", ValidFrom: e.day}},
-				TaxIdentifiers:    []gen.TaxIdentifierInput{{Scheme: "EU_VAT", Value: "DE2"}}, GroupCompanyID: gen.NewOptNilUUID(e.le)}}, gen.CreatePartnerChangeParams{})
+				TaxIdentifiers:    []gen.TaxIdentifierInput{{Scheme: "EU_VAT", Value: "DE2"}}, GroupCompanyID: gen.NewOptNilUUID(e.le),
+				LegalRegistration: gen.NewOptPartnerLegalRegistrationInput(gen.PartnerLegalRegistrationInput{Type: "EID", Identifier: "784"})}}, gen.CreatePartnerChangeParams{})
 			return err
 		},
 		"get change": func(ctx context.Context) error {
@@ -210,6 +212,13 @@ func TestDatabaseFailures(t *testing.T) {
 	}
 	calls["cancel"] = func(ctx context.Context) error {
 		_, err := partner.CancelChange(ctx, u(create))
+		return err
+	}
+	// c holds a legal registration, which a tax invoice opens (A002).
+	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, created_by, updated_by)
+		VALUES ($1, $2, 'EID', $3, '4567', $4, $4)`, e.ten.ID, id(c), apitest.Seal(t, e.ten.ID, "784-4567"), e.ten.Human.ID)
+	calls["invoice party"] = func(ctx context.Context) error {
+		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, u(c), "AE_TRN", e.day)
 		return err
 	}
 	calls["find customers"] = func(ctx context.Context) error {

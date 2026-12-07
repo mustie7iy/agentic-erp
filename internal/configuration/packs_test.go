@@ -315,3 +315,33 @@ func TestApplyCountryPackSignOffInProduction(t *testing.T) {
 	e.Problem(409, "config.pack_not_signed_off", "POST", "/v1/country-pack-applications", apply("2026.2", "1000"), "")
 	e.Must(201, "POST", "/v1/country-pack-applications", apply("2026.1", "1000"), "")
 }
+
+// TestCountryPackRetention (V493, ADR-0079 §2): the image's Canada 2026.14
+// and UAE 2026.12 list their retention period for journal entries with
+// its legal source, unsigned, and UAE 2026.13 (A004) keeps it; a pack
+// without periods lists none, signed or not (UAE 2026.11, V005).
+func TestCountryPackRetention(t *testing.T) {
+	e := setup(t, false)
+	page, _ := e.Must(200, "GET", "/v1/country-packs?page_size=100", "", "")
+	got := map[string]string{}
+	for _, it := range apitest.List(t, page, "items") {
+		p := it.(map[string]any)
+		var rules []string
+		for _, r := range apitest.List(t, p, "retention") {
+			r := r.(map[string]any)
+			rules = append(rules, fmt.Sprintf("%v %v %v", r["kind"], r["years"], strings.Contains(r["source"].(string), "Act") || strings.Contains(r["source"].(string), "Law")))
+		}
+		got[fmt.Sprint(p["country"], " ", p["version"])] = fmt.Sprint(rules, " ", apitest.Object(t, p, "contents")["retention_rules"], " ", p["signed_off"])
+	}
+	for pack, want := range map[string]string{
+		"CA 2026.14": "[journal_entry 6 true] 1 false",
+		"AE 2026.12": "[journal_entry 7 true] 1 false",
+		"AE 2026.13": "[journal_entry 7 true] 1 false",
+		"CA 2026.13": "[] 0 true",
+		"AE 2026.11": "[] 0 false",
+	} {
+		if got[pack] != want {
+			t.Errorf("%s: got %s, want %s", pack, got[pack], want)
+		}
+	}
+}

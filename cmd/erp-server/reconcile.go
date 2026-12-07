@@ -18,6 +18,7 @@ import (
 	platformconfig "github.com/mustie7iy/agentic-erp/internal/platform/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/telemetry"
+	"github.com/mustie7iy/agentic-erp/internal/records"
 )
 
 // reconcileCmd brings a restored cell in line with the object store and
@@ -72,8 +73,8 @@ func reconcile(ctx context.Context, cfg platformconfig.Config, stderr io.Writer)
 		Store:    store, Cell: cfg.Cell,
 		// No directory on the control plane: the directory is the record
 		// here, and the cell's sync writes it once the cell runs.
-		Control: &controlplane.Service{Pool: pool, AppRole: cfg.AppRole, ControlRole: cfg.ControlRole},
-		Offboarding: &offboarding.Worker{Pool: pool, Store: store, AppRole: cfg.AppRole, WorkerRole: cfg.WorkerRole,
+		Control: &controlplane.Service{Pool: pool, AppRole: cfg.AppRole, ControlRole: cfg.ControlRole, Holds: records.TenantHolds{}},
+		Offboarding: &offboarding.Worker{Pool: pool, Store: store, Holds: records.TenantHolds{}, AppRole: cfg.AppRole, WorkerRole: cfg.WorkerRole,
 			Grace: cfg.OffboardGrace, Retention: cfg.Objects.Retention, Log: log},
 		// The analytical stores the restore left ahead of the database
 		// are rebuilt (ADR-0044): their watermarks name transactions the

@@ -92,7 +92,7 @@ func (e *Endpoints) RequestRun(ctx context.Context, legalEntity uuid.UUID, kind 
 	if r, found, err := e.existing(ctx, tx, legalEntity, kind, year); err != nil || found {
 		return r, false, err
 	}
-	s, err := e.archivable(ctx, legalEntity, kind, year)
+	s, err := e.archivable(ctx, tx, legalEntity, kind, year)
 	if err != nil {
 		return Run{}, false, err
 	}
@@ -143,9 +143,9 @@ func (e *Endpoints) existing(ctx context.Context, tx pgx.Tx, legalEntity uuid.UU
 
 // archivable is the company's retention status of the kind once the
 // fiscal year may be archived: the kind is one the first version
-// archives, the year is past retention and closed, and the server can
-// write the file.
-func (e *Endpoints) archivable(ctx context.Context, legalEntity uuid.UUID, kind string, year int16) (Status, error) {
+// archives, the year is past retention, closed and under no active legal
+// hold, and the server can write the file.
+func (e *Endpoints) archivable(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID, kind string, year int16) (Status, error) {
 	if kind != config.RetentionJournalEntry {
 		return Status{}, problem.Unprocessable("request.validation_failed", "The request is not valid: the first version archives journal_entry.",
 			problem.FieldError{Field: "document_kind", Code: "invalid", Message: "journal_entry"})
@@ -168,7 +168,7 @@ func (e *Endpoints) archivable(ctx context.Context, legalEntity uuid.UUID, kind 
 	if !closed {
 		return Status{}, yearNotClosed(s.Company.Code, year)
 	}
-	return s, nil
+	return s, yearHeld(ctx, tx, s.Company.Code, legalEntity, year)
 }
 
 // pastRetention tells whether the status lists the fiscal year past

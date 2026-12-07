@@ -114,3 +114,97 @@ verified (ADR-0030). They are skipped like the outboxes.
   shorter than `ERP_OFFBOARD_GRACE`, so an export stays locked at least until
   the tenant is erased. The S3 test double is versioned as the bucket is: a
   DELETE writes a delete marker and keeps the version, locked or not.
+
+## As built (2026-12-04, A007: legal holds)
+
+- **The erasure is refused while a legal hold of the tenant stands**
+  (product owner 2026-12-04, A007; ADR-0079 §13). Every entry that starts
+  or continues it goes through `Worker.Erase`: the operator's `:erase`,
+  the worker's round after `erase_after`, a retry after a crash (a new
+  round) and a restored cell's erasure again (ADR-0040). The refusal is
+  409 `tenancy.legal_hold`, its detail naming how many holds stand and
+  never their reasons or what they cover; it is audited
+  (`tenancy.tenant.erase`, outcome `refused`, with `active_legal_holds`
+  and the operator or the restore's reason) in a transaction that has
+  deleted nothing, and publishes no event.
+- **One transaction now erases**, of the application role in the
+  tenant's scope, the path the export reads the tenant's data by: it
+  counts the active holds through the records context's published read
+  (`offboarding.Holds`, `records.TenantHolds`), taking the tenant's
+  advisory lock `records.legal_hold` exclusively, then checks the tenant
+  erasable, deletes its objects, deletes its rows as the worker role
+  (`database.Rescope`) and records the erasure as the application role,
+  and commits. A hold placed between the request and the deletion is
+  counted, or, placed after the count, waits for the erasure to end.
+  Before, a read-only check ran as the worker role, the objects went, and
+  a second transaction erased the rows: a hold committed between them
+  would have found the objects gone. The objects are deleted with the
+  transaction open, as the export stores its parts with its read-only
+  transaction open; a store failing still stops the erasure before any
+  row goes.
+- **The worker waits, as for any refused erasure.** A held tenant is
+  tried again every round, and the round goes on with the other tenants
+  (before, the first failure ended the round). Its refusal is audited
+  once while the tenant's latest audit entry is the worker's refusal for
+  as many holds, so a round a minute does not fill the trail; an
+  operator's refusal, a request of its own, is audited each time.
+  Releasing the last hold lets the next round, or `:erase`, erase the
+  tenant by the normal path; nothing else starts it.
+- **Not built, deliberately:** an operator's override ("erase anyway"),
+  which would be the product owner's decision; holds that outlive the
+  tenant; a partial erasure around held data.
+- **Open (product owner, security posture):** an offboarded tenant's
+  requests are refused at the door, so a hold standing when the tenant is
+  offboarded cannot be released through the API afterwards, and the
+  tenant waits unerased (ADR-0079 Questions). Answered on 2026-12-05:
+  As built A010.
+
+## As built (2026-12-05, A010: offboarding refused while a legal hold stands)
+
+- **A tenant is not offboarded while a legal hold of it stands**
+  (product owner 2026-12-05, A010, option (a) of A007's question,
+  security posture), so no hold is left that nobody can release: once
+  offboarded, the tenant's requests are refused at the door and its
+  records administrator could no longer release it. Every entry that
+  offboards a tenant goes through `controlplane.Service.Transition`: the
+  operator's `POST /control/v1/tenants/{id}:offboard` (and `erp tenants
+  offboard`, its client; the evaluation harness's throwaway tenants
+  through it too) and a restored cell's offboarding again (drverify,
+  ADR-0040), which lists the refusal among the reconciliation's problems
+  and leaves the restored tenant in the status the restore left it.
+  Nothing else writes the status `offboarded`. Such a tenant (say, a hold
+  released after the restore point and active again by the restore) stays
+  active in its cell while the global directory keeps it `offboarded`
+  (its sync never moves an entry back from `offboarded`) and the router
+  refuses its requests, so the hold cannot be released through the API
+  either; the reconciliation reports it on every run, and resolving it
+  is by hand, outside the product: not built.
+- **In the transition's own transaction** (the application role in the
+  tenant's scope, the tenant row locked), after the status check and
+  before the status changes, the active holds are counted through the
+  records context's published read (`records.TenantHolds`, through the
+  port `offboarding.Holds`, which the composition root wires into the
+  control plane as into the worker): no new grant, row-level security on.
+  The count takes the tenant's advisory lock `records.legal_hold`
+  exclusively; a hold being placed commits first and is counted. A hold
+  whose placing waited for the lock finds the tenant offboarded and is
+  refused as the door refuses an offboarded tenant's requests (403
+  `tenancy.tenant_inactive`; `records.PlaceHold`), so none commits under
+  an offboarding that counted none. A suspension meanwhile does not
+  refuse it, as it refuses no request already past the door.
+- **The refusal** is 409 `tenancy.legal_hold`, the code of the erasure's
+  refusal, its detail naming how many holds stand and nothing of them;
+  the tenant keeps its status and version, no event is published, and it
+  is audited (`tenancy.tenant.offboard`, outcome `refused`, with
+  `active_legal_holds`, the status kept and the operator) in a
+  transaction that has changed nothing else. A suspended tenant's
+  administrators cannot release its holds until the operator resumes it:
+  resume, release, offboard.
+- **No operator power to release a tenant's hold and no override** are
+  built (product owner 2026-12-05). The erasure's refusal (A007) stays as
+  the backstop. A tenant offboarded with a standing hold cannot arise
+  from the product with this check, and none exists on main on
+  2026-12-05, which has no legal holds yet (V494 is not there); were one
+  found (a restore, a hand edit of the database), its
+  erasure is refused every round and by `:erase` while the hold stands,
+  and resolving it is by hand, outside the product: not built.

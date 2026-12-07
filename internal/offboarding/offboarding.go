@@ -5,7 +5,8 @@
 // the erasure is the tenant row (that the tenant existed, and what became
 // of its data) and the audit schema (what happened, hash-chained and
 // anchored); everything else of the tenant is gone from the cell and lives
-// on in the export only.
+// on in the export only. A tenant's erasure is refused while a legal hold
+// of it stands (ADR-0079 §13, A007).
 package offboarding
 
 import (
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -38,10 +40,19 @@ import (
 // holder.
 var Actor = uuid.NewSHA1(uuid.NameSpaceURL, []byte("urn:agentic-erp:offboarding"))
 
+// Holds counts the tenant's active legal holds (records context,
+// records.TenantHolds) in tx, a transaction of the application role in the
+// tenant's scope, and holds them against a hold placed meanwhile until tx
+// ends.
+type Holds interface {
+	Active(ctx context.Context, tx pgx.Tx) (int, error)
+}
+
 // Worker exports and erases offboarded tenants.
 type Worker struct {
 	Pool       *database.Pool
 	Store      blobstore.Store // where exports go and the tenant's objects are; nil: the worker does nothing
+	Holds      Holds           // the tenant's legal holds, which refuse its erasure; nil: no tenant is erased
 	AppRole    string          // erp_app: reads and records in the tenant's scope
 	WorkerRole string          // erp_worker: finds tenants across the cell, runs the erasure
 	Interval   time.Duration   // between rounds; default 1 minute
@@ -100,7 +111,9 @@ type exportedTable struct {
 }
 
 // RunOnce does one round: exports the tenants offboarded and not yet
-// exported, then erases those whose grace period has ended.
+// exported, then erases those whose grace period has ended. A tenant whose
+// erasure is refused while legal holds of it stand waits: the round goes
+// on with the others, and the next one tries it again.
 func (w *Worker) RunOnce(ctx context.Context) (exported, erased int, err error) {
 	toExport, toErase, err := w.pending(ctx)
 	if err != nil {
@@ -113,10 +126,12 @@ func (w *Worker) RunOnce(ctx context.Context) (exported, erased int, err error) 
 		exported++
 	}
 	for _, t := range toErase {
-		if _, err := w.Erase(ctx, t, Actor, nil); err != nil {
+		switch _, err := w.Erase(ctx, t, Actor, nil); {
+		case err == nil:
+			erased++
+		case problem.From(err).Code != LegalHoldCode: // a held tenant's refusal Erase has recorded
 			return exported, erased, fmt.Errorf("erasing tenant %s: %w", t, err)
 		}
-		erased++
 	}
 	return exported, erased, nil
 }
@@ -396,37 +411,120 @@ func (w *Worker) put(ctx context.Context, key string, content []byte, opts blobs
 // erased; the actor is the worker or the operator who asked, with detail
 // for the audit entry.
 //
-// The rows go in the transaction that records the erasure, so the counts
-// it records are those deleted: a round that deleted rows and failed to
-// record them would leave the next round nothing to count. The objects go
-// first, so a store that fails stops the erasure before any row goes; the
-// objects counted are those the round that completes the erasure deleted
-// and kept, since an object store records nothing for an earlier round.
+// The erasure is one transaction of the application role in the tenant's
+// scope, the path an export reads the tenant's data by (row-level security
+// stays on). It first counts the tenant's active legal holds, holding them
+// against one placed meanwhile until it ends, and is refused while any
+// stands (A007, ADR-0079 §13): refuseHeld records the refusal and nothing
+// is deleted. Then the objects go, so a store that fails stops the erasure
+// before any row goes, and the rows go in the transaction that records
+// the erasure, so the counts it records are those deleted: a round that
+// deleted rows and failed to record them would leave the next round
+// nothing to count. The objects counted are those the round that
+// completes the erasure deleted and kept, since an object store records
+// nothing for an earlier round.
 func (w *Worker) Erase(ctx context.Context, tenant, actor uuid.UUID, detail map[string]any) (Erasure, error) {
-	if err := w.checkErasable(ctx, tenant); err != nil {
+	if w.Holds == nil {
+		return Erasure{}, fmt.Errorf("offboarding: erase tenant %s: no reader of its legal holds is wired, so it is not erased", tenant)
+	}
+	tx, err := w.begin(ctx, database.Scope{Role: w.AppRole, TenantID: tenant})
+	if err != nil {
 		return Erasure{}, err
 	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	held, err := w.Holds.Active(ctx, tx)
+	if err != nil {
+		return Erasure{}, fmt.Errorf("offboarding: legal holds of tenant %s: %w", tenant, err)
+	}
+	ref, err := erasable(ctx, tx, tenant)
+	if err != nil {
+		return Erasure{}, err
+	}
+	if held > 0 {
+		return Erasure{}, refuseHeld(ctx, tx, tenant, actor, detail, held, w.now())
+	}
 	er := Erasure{ErasedAt: w.now()}
-	var err error
 	if er.Objects, er.Kept, err = w.eraseObjects(ctx, tenant); err != nil {
 		return Erasure{}, err
 	}
-	if er.Rows, err = w.eraseRows(ctx, tenant, actor, detail, er); err != nil {
+	if er.Rows, err = w.eraseRows(ctx, tx, tenant, actor, detail, ref, er); err != nil {
 		return Erasure{}, err
 	}
 	return er, nil
 }
 
-// checkErasable refuses a tenant that is not exported or already erased,
-// before any of its objects goes.
-func (w *Worker) checkErasable(ctx context.Context, tenant uuid.UUID) error {
-	tx, err := w.begin(ctx, database.Scope{Role: w.WorkerRole, ReadOnly: true})
-	if err != nil {
+// LegalHoldCode is the problem code of a step of a tenant's offboarding
+// refused while legal holds of the tenant stand (409): its erasure here,
+// and the control plane's offboarding itself (A010).
+const LegalHoldCode = "tenancy.legal_hold"
+
+// HeldRefusal is the problem refusing a step of a tenant's offboarding
+// while held active legal holds of it stand; refused says what does not
+// happen. It names how many holds stand, never their reasons or what they
+// cover: a reason may name a dispute, and a hold's partner a person.
+func HeldRefusal(held int, refused string) *problem.Problem {
+	holds := "1 active legal hold"
+	if held > 1 {
+		holds = strconv.Itoa(held) + " active legal holds"
+	}
+	return problem.Conflict(LegalHoldCode, "The tenant has "+holds+"; "+refused+" while any legal hold stands.")
+}
+
+// RecordHeld records in the tenant's audit trail that action on it was
+// refused while held active legal holds stood, as actor with detail
+// (how many holds stand added, nothing of them), and commits tx, which
+// has changed nothing else.
+func RecordHeld(ctx context.Context, tx pgx.Tx, actor reqctx.Principal, trace string, now time.Time, action string, held int, detail map[string]any) error {
+	if err := database.SetActor(ctx, tx, actor.ID); err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	_, err = erasable(ctx, tx, tenant)
-	return err
+	entry := map[string]any{"source": "problem", "code": LegalHoldCode, "active_legal_holds": held}
+	maps.Copy(entry, detail)
+	if err := audit.Write(ctx, tx, actor, trace, now, audit.Entry{Action: action, ObjectType: "tenancy.tenant", ObjectID: actor.TenantID,
+		Outcome: "refused", Detail: entry}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("offboarding: commit the refused %s of tenant %s: %w", action, actor.TenantID, err)
+	}
+	return nil
+}
+
+// refuseHeld refuses the erasure of a tenant with held active legal holds
+// and records the refusal in the tenant's audit trail, committing tx,
+// which has deleted nothing. The worker tries again every round, so its
+// refusal is recorded once while the tenant's trail records nothing after
+// it (refusedAlready); an operator's or a restore's, each a request of
+// its own, every time.
+func refuseHeld(ctx context.Context, tx pgx.Tx, tenant, actor uuid.UUID, detail map[string]any, held int, now time.Time) error {
+	refusal := HeldRefusal(held, "its data is not erased")
+	if actor == Actor {
+		switch again, err := refusedAlready(ctx, tx, tenant, held); {
+		case err != nil:
+			return err
+		case again:
+			return refusal
+		}
+	}
+	principal := reqctx.Principal{ID: actor, Kind: reqctx.KindSystem, TenantID: tenant}
+	if err := RecordHeld(ctx, tx, principal, "", now, "tenancy.tenant.erase", held, detail); err != nil {
+		return err
+	}
+	return refusal
+}
+
+// refusedAlready tells whether the tenant's latest audit entry is the
+// worker's refusal of its erasure for as many holds.
+func refusedAlready(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, held int) (bool, error) {
+	var again bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM audit.chain_head h
+		JOIN audit.audit_event e ON e.tenant_id = h.tenant_id AND e.seq = h.seq
+		WHERE h.tenant_id = $1 AND e.action = 'tenancy.tenant.erase' AND e.outcome = 'refused' AND e.actor_id = $2
+			AND e.detail ->> 'active_legal_holds' = $3)`, tenant, Actor, strconv.Itoa(held)).Scan(&again)
+	if err != nil {
+		return false, fmt.Errorf("offboarding: read the latest audit entry of tenant %s: %w", tenant, err)
+	}
+	return again, nil
 }
 
 // erasable reads the tenant's lifecycle and returns its export's
@@ -448,18 +546,11 @@ func erasable(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, error) 
 	return *t.ExportRef, nil // set with exported_at
 }
 
-// eraseRows deletes the rows of an exported tenant that has not been
-// erased as the worker and records the erasure as the application in the
-// tenant's scope, in one transaction, and returns the rows deleted per
-// table.
-func (w *Worker) eraseRows(ctx context.Context, tenant, actor uuid.UUID, detail map[string]any, er Erasure) (map[string]int64, error) {
-	tx, err := w.begin(ctx, database.Scope{Role: w.WorkerRole})
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
-	ref, err := erasable(ctx, tx, tenant)
-	if err != nil {
+// eraseRows deletes the rows of the tenant as the worker, the role that
+// may run the erasure, and records the erasure as the application in the
+// tenant's scope, committing tx, and returns the rows deleted per table.
+func (w *Worker) eraseRows(ctx context.Context, tx pgx.Tx, tenant, actor uuid.UUID, detail map[string]any, ref string, er Erasure) (map[string]int64, error) {
+	if err := database.Rescope(ctx, tx, database.Scope{Role: w.WorkerRole}); err != nil {
 		return nil, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT platform.erase_tenant($1)`, tenant).Scan(&er.Rows); err != nil {

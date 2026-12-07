@@ -10,12 +10,16 @@ import (
 // GetPersonalDataDeletionPreview implements GET
 // /v1/personal-data-deletion-preview.
 func (e *Endpoints) GetPersonalDataDeletionPreview(ctx context.Context, params gen.GetPersonalDataDeletionPreviewParams) (gen.GetPersonalDataDeletionPreviewRes, error) {
-	items, count, version, next, err := e.Preview(ctx, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
+	items, count, held, version, next, err := e.Preview(ctx, apitypes.Page(params.OrderBy, params.PageSize, params.PageToken))
 	if err != nil {
 		return nil, err
 	}
-	return &gen.PersonalDataDeletionPreview{ConfigurationVersion: version, Count: int32(count), Items: subjectsToAPI(items), // #nosec G115 -- a tenant's partners
-		NextPageToken: apitypes.OptText(next)}, nil
+	out := &gen.PersonalDataDeletionPreview{ConfigurationVersion: version, Count: int32(count), HeldCount: int32(held), // #nosec G115 -- a tenant's partners
+		Items: subjectsToAPI(items), NextPageToken: apitypes.OptText(next)}
+	for i, s := range items {
+		out.Items[i].LegalHold.SetTo(s.Held)
+	}
+	return out, nil
 }
 
 // ListPersonalDataDeletionSubjects implements GET
