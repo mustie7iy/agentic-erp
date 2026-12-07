@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -28,20 +31,40 @@ func TestWalkthrough(t *testing.T) {
 		t.Skip("the walkthrough builds the binaries and tells the whole story; it runs without -short")
 	}
 	db := pgtest.EmptyDatabase(t)
-	bin := t.TempDir()
-	for _, cmd := range []string{"erp", "erp-server"} {
-		build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, cmd), "../"+cmd)
-		if out, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("go build %s: %v\n%s", cmd, err, out)
-		}
+	bin, times := t.TempDir(), filepath.Join(t.TempDir(), "times")
+	// Every binary the script runs, in one go build, which compiles their
+	// packages in parallel: the script would build the stand-ins one by
+	// one, and a race job builds them cold (walkrace).
+	build := exec.CommandContext(t.Context(), "go", append([]string{"build", "-o", bin + string(filepath.Separator)}, walkthroughBinaries...)...)
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	run := exec.CommandContext(t.Context(), "bash", "../../scripts/walkthrough.sh")
+	// Stopped a minute before go test's -timeout would stop the whole
+	// binary, the script says which step it was in (its cleanup's
+	// "stopped in"), and the log its slowest and last finished steps: the
+	// timeout's panic prints none of them (PR #186, walkrace).
+	ctx := t.Context()
+	if deadline, ok := t.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-time.Minute))
+		defer cancel()
+	}
+	run := exec.CommandContext(ctx, "bash", "../../scripts/walkthrough.sh")
+	// SIGTERM, not exec's default kill, which would end bash without its
+	// EXIT trap and leave the server and the stand-ins running, holding
+	// their ports and database connections while pgtest cleans up; the
+	// trap stops them. WaitDelay bounds a foreground child of bash (a
+	// poll's sleep) that still holds the output pipe.
+	run.Cancel = func() error { return run.Process.Signal(syscall.SIGTERM) }
+	run.WaitDelay = 30 * time.Second
 	// Every listener the walkthrough starts gets a free port: other lanes
 	// run make walkthrough on its default ports on the same machine
 	// (ci:batch56, the SFTP stand-in's 127.0.0.1:18022 taken). The last
 	// value of a variable wins: a developer's own walkthrough settings
 	// (keep the server, stop early, a work directory) do not apply.
-	env := []string{"DATABASE_URL=" + db, "WALKTHROUGH_PAUSE=0", "WALKTHROUGH_BIN=" + bin, "WALKTHROUGH_KEEP=0", "WALKTHROUGH_UNTIL=", "WALKTHROUGH_DIR="}
+	env := []string{"DATABASE_URL=" + db, "WALKTHROUGH_PAUSE=0", "WALKTHROUGH_BIN=" + bin, "WALKTHROUGH_KEEP=0", "WALKTHROUGH_UNTIL=", "WALKTHROUGH_DIR=",
+		"WALKTHROUGH_TIMES=" + times}
 	addrs := freeAddrs(t, len(walkthroughListeners))
 	for i, name := range walkthroughListeners {
 		env = append(env, name+"="+addrs[i])
@@ -49,6 +72,7 @@ func TestWalkthrough(t *testing.T) {
 	run.Env = append(os.Environ(), env...)
 	start := time.Now()
 	out, err := run.CombinedOutput()
+	t.Logf("the slowest steps (seconds, erp calls, seconds in them):\n%s", slowest(t, times, 15))
 	if err != nil {
 		t.Fatalf("walkthrough: %v after %s\n%s", err, time.Since(start).Round(time.Second), failure(string(out)))
 	}
@@ -230,6 +254,81 @@ func firstBusinessDay(t *testing.T, doc *config.Config, day string, lags []int) 
 	return ""
 }
 
+// walkthroughBinaries are the packages of every binary the walkthrough
+// runs: erp, erp-server and the stand-ins, which the script builds itself
+// when WALKTHROUGH_BIN lacks one. TestWalkthroughBinaries keeps the
+// stand-ins equal to those the script names.
+var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/einvoicing/einvoicetest/providerstub",
+	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/natsbus/natstest/natsstub",
+	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
+	"./internal/platform/webhook/webhooktest/webhookstub"}
+
+// TestWalkthroughBinaries: TestWalkthrough builds every binary the
+// script would build, so a new stand-in cannot fall back to the script's
+// build, one by one inside the walkthrough's time. Every `go build` of
+// the script names its package, or is stub's, `"./$2"`, whose packages
+// are the second words of the `stub NAME PKG` calls; a build in another
+// form fails here rather than go unseen.
+func TestWalkthroughBinaries(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/walkthrough.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(b)
+	var named []string
+	builds := regexp.MustCompile(`go build -o \S+ (\./[A-Za-z0-9_/.-]+|"\./\$2")`).FindAllStringSubmatch(script, -1)
+	if got := strings.Count(script, "go build"); got != len(builds) {
+		t.Fatalf("go builds in scripts/walkthrough.sh: got %d, want each of them a `go build -o OUT ./PKG` or stub's (%d are)", got, len(builds))
+	}
+	for _, m := range builds {
+		if m[1] != `"./$2"` {
+			named = append(named, m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`\bstub [a-z]+ ([^\s"#;)]+)`).FindAllStringSubmatch(script, -1) {
+		named = append(named, "./"+strings.TrimPrefix(m[1], "./"))
+	}
+	slices.Sort(named)
+	if want := slices.Sorted(slices.Values(walkthroughBinaries)); !slices.Equal(slices.Compact(named), want) {
+		t.Errorf("binaries scripts/walkthrough.sh runs: got %v, want %v (TestWalkthrough's walkthroughBinaries)", named, want)
+	}
+}
+
+// slowest is the n slowest steps of a walkthrough's WALKTHROUGH_TIMES
+// file, one a line: its seconds, its erp calls and their seconds.
+func slowest(t *testing.T, path string, n int) string {
+	t.Helper()
+	b, err := os.ReadFile(path) // #nosec G304 -- the test's own file
+	if err != nil {
+		return "none recorded: " + err.Error()
+	}
+	type step struct {
+		name         string
+		ms, calls, c int
+	}
+	var steps []step
+	total := 0
+	for line := range strings.Lines(string(b)) {
+		var s step
+		if _, err := fmt.Sscan(line, &s.name, &s.ms, &s.calls, &s.c); err != nil {
+			t.Errorf("WALKTHROUGH_TIMES line %q: %v", line, err)
+			continue
+		}
+		steps = append(steps, s)
+		total += s.ms
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "  %d steps, %.0f s", len(steps), float64(total)/1000)
+	if len(steps) > 0 {
+		fmt.Fprintf(&out, ", the last finished %s", steps[len(steps)-1].name)
+	}
+	slices.SortFunc(steps, func(a, b step) int { return b.ms - a.ms })
+	for _, s := range steps[:min(n, len(steps))] {
+		fmt.Fprintf(&out, "\n  %-32s %6.1f %5d %6.1f", s.name, float64(s.ms)/1000, s.calls, float64(s.c)/1000)
+	}
+	return out.String()
+}
+
 // walkthroughListeners are the variables naming every address
 // scripts/walkthrough.sh listens on (its header lists them with their
 // defaults); TestWalkthroughListeners keeps them equal to the
@@ -316,7 +415,8 @@ func TestWalkthroughExitStatus(t *testing.T) {
 		ok                bool
 		want, unwanted    string
 	}{
-		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed."},
+		"every step passes":                        {two: `passed`, ok: true, want: "3 steps passed, 0 skipped, none failed.", unwanted: "stopped in"},
+		"a signal stops a step":                    {two: `kill -TERM $$; passed`, want: "walkthrough: stopped in Step 2", unwanted: "none failed"},
 		"a step skips":                             {two: `skipped "not built"`, ok: true, want: "2 steps passed, 1 skipped, none failed."},
 		"an unbound variable":                      {two: `echo "$CA_PACK_NOT_SET"; passed`, unwanted: "none failed"},
 		"an unbound variable at start":             {start: `echo "$CA_PACK_NOT_SET"`, two: `passed`, unwanted: "Step 1"},

@@ -14274,6 +14274,13 @@
       "r": "scripts/ci-shards.sh · scripts/ci-short-weights.txt · scripts/test-ci-shards.sh · .github/workflows/ci.yml · 06 §6.5 · ADR-0053 As built",
       "src": "ci:batch112",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The walkthrough's race run fits go test's 45 minutes again, no limit raised and no step changed: erp call decodes the contract from its JSON form (api/gen/openapi.json, written by make generate with cmd/specjson; TestSpecJSON holds it to openapi.yaml's document), 40 ms a process where the YAML took 160 ms, which in the walkthrough's 6000 calls was two thirds of its time; TestWalkthrough builds every binary the script runs in one go build (TestWalkthroughBinaries), logs its slowest steps and the last it finished (WALKTHROUGH_TIMES), and stops the script with SIGTERM a minute before the timeout, whereupon the script prints the step it was in. PR #186 (batch 113 F) was stopped at 45 minutes twice with no step named; locally the script took 1579 s before and 943 s after, the race run 976 s",
+      "r": "internal/apitools · api/spec.go · cmd/specjson · cmd/erp/walkthrough_test.go · scripts/walkthrough.sh · scripts/ci-shard-weights.txt · 06 §6.5",
+      "src": "ci:batch113",
+      "c": []
      }
     ]
    },

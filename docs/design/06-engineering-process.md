@@ -314,7 +314,19 @@ larger or self-hosted ones:
   three times, holds `make ci-local`'s whole-suite run to the same, and
   holds the weekly shuffle job to the shards (no `go test` of its own). A
   walkthrough against race-built binaries is a tracker leaf of its own,
-  waiting for the product owner. 25 race shards on 2026-12-06, after the
+  waiting for the product owner. `TestWalkthrough` builds every binary
+  the script runs (erp, erp-server and the stand-ins,
+  `TestWalkthroughBinaries`) in one `go build`, has the script record
+  each step's time and `erp` calls (`WALKTHROUGH_TIMES`) and logs the
+  slowest and the last it finished, and stops the script with SIGTERM a
+  minute before go test's `-timeout`; a script stopped before its end
+  prints the last step that began (`stopped in …`), which the timeout's panic
+  did not. `erp call` decodes the contract from its JSON form
+  (`api/gen/openapi.json`, written by `make generate` with
+  `cmd/specjson`; `TestSpecJSON` holds it to `openapi.yaml`'s
+  document), 40 ms a process where the YAML took 160: the walkthrough's
+  6000 calls had spent two thirds of its time there (walkrace,
+  2026-12-07). 25 race shards on 2026-12-06, after the
   weights a month old had drifted until shards took 15 to 48 minutes and
   two of PR #182's were stopped at 60 with no test failed (behind
   `internal/integration`'s parts); about as many job-minutes as the 21
@@ -675,6 +687,21 @@ larger or self-hosted ones:
     `grep`, `diff` or `cmp`, without `|| true` inside it; the fifteen it
     found say so, and the approvers' permissions fail by name when none is
     found.
+  - 2026-12-07 (ci:batch113, walkrace): go test's 45-minute `-timeout`
+    stopped the walkthrough's race run twice on batch 113 F's pull request
+    (#186, run 47791945145), which main's code passed in 1808 to 2355 s,
+    and the log named no step. Measured locally, step by step: each of
+    its 6000 `erp call` processes decoded the 4.6 MB YAML contract
+    (160 ms a process, two thirds of the 1579 s script), and batch 113 F added
+    200 s (+13%), 191 of them two more e-invoices sent and accepted on
+    the sender's own schedule; no step hung. Layer: the machine checks,
+    whose weights record a run's seconds but nothing of where they go.
+    Changed: `erp` decodes the contract's JSON form (script 1579 s to
+    943 s, `go test -race` of the walkthrough 976 s on a laptop),
+    `TestWalkthrough` builds its binaries in one `go build`, logs its
+    slowest steps and the last it finished, and stops the script before
+    the timeout, which then names the step it was in; no time
+    limit raised and no step changed.
 - Secret scanning and the tracker check run on every event. Everything
   else is skipped when `scripts/ci-changes.sh` finds that only
   documentation changed (`docs/`, Markdown) since the base: a pull

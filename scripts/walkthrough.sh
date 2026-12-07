@@ -39,6 +39,8 @@
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
 #   WALKTHROUGH_UNTIL     stop after this step (its function name, e.g. step_migrate);
 #                         the summary says how many of the story's steps ran
+#   WALKTHROUGH_TIMES     a file to append each step's time to: its name, milliseconds,
+#                         erp calls and their milliseconds (TestWalkthrough sets it)
 #
 # Needs jq, which reads the ids out of the answers, curl and PostgreSQL
 # (make db-up). Every run provisions a tenant of its own; tenants are
@@ -114,6 +116,10 @@ WMS_PID=''
 VAULT_PID=''
 
 cleanup() {
+  # A run stopped before its end (a check, a signal: TestWalkthrough's
+  # SIGTERM before go test's -timeout) names the last step that began,
+  # whose heading may be far above the output's last lines (walkrace).
+  if [ "$ON_EXIT_DONE" != 1 ] && [ -n "$CURRENT" ]; then echo "walkthrough: stopped in $CURRENT" >&2; fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$MODEL_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
@@ -180,6 +186,20 @@ month_end() {
 
 STEPS=() RESULTS=()
 CURRENT=''
+# CALLS and CALL_US count the current step's erp calls and their
+# microseconds (api), which timed records. Times are bash 5's
+# EPOCHREALTIME in microseconds, its radix character (a comma in some
+# locales) dropped.
+CALLS=0 CALL_US=0
+
+# timed STEP T0 appends to WALKTHROUGH_TIMES, when set, a line of the
+# step's milliseconds since T0, the erp calls it made and their
+# milliseconds: where the walkthrough's time goes (TestWalkthrough logs
+# the slowest steps; walkrace).
+timed() {
+  [ -n "${WALKTHROUGH_TIMES:-}" ] || return 0
+  printf '%s %d %d %d\n' "$1" "$(((${EPOCHREALTIME//[!0-9]/} - $2) / 1000))" "$CALLS" "$((CALL_US / 1000))" >>"$WALKTHROUGH_TIMES"
+}
 
 heading() {
   CURRENT="$1"
@@ -336,7 +356,9 @@ api() {
   local want=$1 filter=$2 out status
   shift 2
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
+  local c0=${EPOCHREALTIME//[!0-9]/}
   out=$("$ERP" call "$@" 2>"$WORK/stderr" || true) # 4xx answers exit 1: the status is checked below
+  CALLS=$((CALLS + 1)) CALL_US=$((CALL_US + ${EPOCHREALTIME//[!0-9]/} - c0))
   # The first line is the status and the ETag, the rest the answer.
   status=${out%%$'\n'*}
   case "$out" in *$'\n'*) printf '%s\n' "${out#*$'\n'}" >"$WORK/last.json" ;; *) : >"$WORK/last.json" ;; esac
@@ -24838,11 +24860,13 @@ main() {
   stop_unseen
   start
   if [ -e "$WORK/failed" ]; then exit 1; fi
-  local s stopped='' before
+  local s stopped='' before t0
   for s in $STORY; do
     CURRENT=$s before=${#STEPS[@]}
+    t0=${EPOCHREALTIME//[!0-9]/} CALLS=0 CALL_US=0
     "$s"
     ran "$s" "$before"
+    timed "$s" "$t0"
     if [ "${WALKTHROUGH_UNTIL:-}" = "$s" ]; then
       stopped=$s
       break
