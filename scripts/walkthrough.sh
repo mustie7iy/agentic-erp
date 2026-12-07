@@ -116,6 +116,10 @@ WMS_PID=''
 VAULT_PID=''
 
 cleanup() {
+  # A run stopped before its end (a check, a signal: TestWalkthrough's
+  # SIGTERM before go test's -timeout) names the step it was in, whose
+  # heading may be far above the output's last lines (walkrace).
+  if [ "$ON_EXIT_DONE" != 1 ] && [ -n "$CURRENT" ]; then echo "walkthrough: stopped in $CURRENT" >&2; fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$MODEL_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough

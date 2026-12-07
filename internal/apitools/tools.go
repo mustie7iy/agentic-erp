@@ -568,7 +568,7 @@ func (c contract) buildTool(id, method, path string, op map[string]any) (*Tool, 
 		required = append(required, "body")
 	}
 	schema := map[string]any{"type": "object", "properties": props, "required": required}
-	b, _ := json.Marshal(schema)  // built from YAML values
+	b, _ := json.Marshal(schema)  // built from the contract's JSON values
 	_ = t.schema.UnmarshalJSON(b) // an object always unmarshals into the schema param
 	return t, nil
 }

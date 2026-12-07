@@ -41,8 +41,9 @@ func TestWalkthrough(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	// Stopped a minute before go test's -timeout would stop the whole
-	// binary, the script says where it was (failure, the slowest steps):
-	// the timeout's panic prints neither (PR #186, walkrace).
+	// binary, the script says which step it was in (its cleanup's
+	// "stopped in"), and the log its slowest and last finished steps: the
+	// timeout's panic prints none of them (PR #186, walkrace).
 	ctx := t.Context()
 	if deadline, ok := t.Deadline(); ok {
 		var cancel context.CancelFunc
@@ -50,8 +51,11 @@ func TestWalkthrough(t *testing.T) {
 		defer cancel()
 	}
 	run := exec.CommandContext(ctx, "bash", "../../scripts/walkthrough.sh")
-	// SIGTERM, which the script's exit trap answers by stopping the server
-	// and the stand-ins, whose output pipes the wait would otherwise hold.
+	// SIGTERM, not exec's default kill, which would end bash without its
+	// EXIT trap and leave the server and the stand-ins running, holding
+	// their ports and database connections while pgtest cleans up; the
+	// trap stops them. WaitDelay bounds a foreground child of bash (a
+	// poll's sleep) that still holds the output pipe.
 	run.Cancel = func() error { return run.Process.Signal(syscall.SIGTERM) }
 	run.WaitDelay = 30 * time.Second
 	// Every listener the walkthrough starts gets a free port: other lanes
@@ -258,20 +262,31 @@ var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/
 	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
 	"./internal/platform/webhook/webhooktest/webhookstub"}
 
-// TestWalkthroughBinaries: TestWalkthrough builds every stand-in the
-// script would build (a `stub NAME PKG` or a `go build` of a package of
-// its own), so a new one cannot fall back to the script's build, one by
-// one inside the walkthrough's time.
+// TestWalkthroughBinaries: TestWalkthrough builds every binary the
+// script would build, so a new stand-in cannot fall back to the script's
+// build, one by one inside the walkthrough's time. Every `go build` of
+// the script names its package, or is stub's, `"./$2"`, whose packages
+// are the second words of the `stub NAME PKG` calls; a build in another
+// form fails here rather than go unseen.
 func TestWalkthroughBinaries(t *testing.T) {
 	b, err := os.ReadFile("../../scripts/walkthrough.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
+	script := string(b)
 	var named []string
-	for _, m := range regexp.MustCompile(`(?m)^\s*stub \w+ (\S+)$|go build -o "\$stub" (\./\S+)\)`).FindAllStringSubmatch(string(b), -1) {
-		named = append(named, "./"+strings.TrimPrefix(m[1]+m[2], "./"))
+	builds := regexp.MustCompile(`go build -o \S+ (\./[A-Za-z0-9_/.-]+|"\./\$2")`).FindAllStringSubmatch(script, -1)
+	if got := strings.Count(script, "go build"); got != len(builds) {
+		t.Fatalf("go builds in scripts/walkthrough.sh: got %d, want each of them a `go build -o OUT ./PKG` or stub's (%d are)", got, len(builds))
 	}
-	named = append(named, "./cmd/erp", "./cmd/erp-server")
+	for _, m := range builds {
+		if m[1] != `"./$2"` {
+			named = append(named, m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`\bstub [a-z]+ ([^\s"#;)]+)`).FindAllStringSubmatch(script, -1) {
+		named = append(named, "./"+strings.TrimPrefix(m[1], "./"))
+	}
 	slices.Sort(named)
 	if want := slices.Sorted(slices.Values(walkthroughBinaries)); !slices.Equal(slices.Compact(named), want) {
 		t.Errorf("binaries scripts/walkthrough.sh runs: got %v, want %v (TestWalkthrough's walkthroughBinaries)", named, want)
@@ -301,9 +316,12 @@ func slowest(t *testing.T, path string, n int) string {
 		steps = append(steps, s)
 		total += s.ms
 	}
-	slices.SortFunc(steps, func(a, b step) int { return b.ms - a.ms })
 	var out strings.Builder
 	fmt.Fprintf(&out, "  %d steps, %.0f s", len(steps), float64(total)/1000)
+	if len(steps) > 0 {
+		fmt.Fprintf(&out, ", the last finished %s", steps[len(steps)-1].name)
+	}
+	slices.SortFunc(steps, func(a, b step) int { return b.ms - a.ms })
 	for _, s := range steps[:min(n, len(steps))] {
 		fmt.Fprintf(&out, "\n  %-32s %6.1f %5d %6.1f", s.name, float64(s.ms)/1000, s.calls, float64(s.c)/1000)
 	}

@@ -299,9 +299,10 @@ func Spec() []byte { return openapiYAML }
 // SpecJSON is the embedded contract as JSON (gen/openapi.json, which make
 // generate writes from openapi.yaml with cmd/specjson; TestSpecJSON keeps
 // the two one document). It decodes about five times faster than the
-// YAML (31 against 147 ms on a laptop): `erp call`, a process of its own
-// for every call, decodes the contract each time, and the walkthrough's
-// six thousand calls spent two thirds of its time doing so (walkrace).
+// YAML (31 against 147 ms on a laptop; an `erp call` process 40 against
+// 160 ms): `erp call`, a process of its own for every call, decodes the
+// contract each time, and the walkthrough's six thousand calls spent two
+// thirds of its time doing so (walkrace).
 func SpecJSON() []byte { return openapiJSON }
 
 // ControlSpec is the embedded control-plane contract (control.yaml): the
