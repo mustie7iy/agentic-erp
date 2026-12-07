@@ -400,8 +400,9 @@ run_race() {
   # its three runs (SPLIT; a test whose three runs would exceed that is run
   # as three pieces), so the limit guards against a hang, which go test
   # then names before the job's 60 minutes stop the runner. The
-  # walkthrough's one run is the exception: up to 42 minutes on
-  # 2026-12-05 (the weights' comment). It was 35m
+  # walkthrough's one run was the exception: up to 42 minutes on
+  # 2026-12-05, stopped at 45 twice on PR #186, about 16 locally since
+  # walkrace (the weights' comment). It was 35m
   # until PR #158: one of the walkthrough's three race runs, alone, was
   # still running at 35 minutes (the other two took about 31 and 33) and
   # go test stopped a run that was slow, not hung.
