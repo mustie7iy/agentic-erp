@@ -174,6 +174,26 @@ func (e rcEnv) active(t *testing.T) (*config.Config, int) {
 	return doc, int(v["number"].(float64))
 }
 
+// applyPack applies the UAE version to company 1000 through a change
+// request moved on as its approvers would, wants DRS among the company's
+// active codes afterwards and returns the active document.
+func (e rcEnv) applyPack(t *testing.T, version string) *config.Config {
+	t.Helper()
+	cr, _ := e.Must(201, "POST", "/v1/country-pack-applications", `{"country": "AE", "version": "`+version+
+		`", "company": "1000", "applied_on": "2026-12-06", "fiscal_year": 2026}`, "")
+	id := cr["id"].(string)
+	e.Must(200, "POST", "/v1/change-requests/"+id+":submit", "", `"1"`)
+	e.approved(t, id)
+	if got, _ := e.Must(200, "POST", "/v1/change-requests/"+id+":activate", "", "*"); got["status"] != "active" {
+		t.Fatalf("status: got %v, want active", got["status"])
+	}
+	doc, _ := e.active(t)
+	if !slices.ContainsFunc(doc.Company("1000").TaxCodes, func(c config.TaxCode) bool { return c.Code == "DRS" }) {
+		t.Errorf("the active codes: got %v, want DRS among them", doc.Company("1000").TaxCodes)
+	}
+	return doc
+}
+
 // approved moves the change request on as its approvers would (the
 // approval flow is the workflow context's, tested there).
 func (e rcEnv) approved(t *testing.T, id string) {
@@ -234,19 +254,7 @@ func TestReverseChargeCodeFromThePack(t *testing.T) {
 	}{{"development, unsigned", false, "2026.13"}, {"production, signed", true, "2026.14"}} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newRCEnv(t, c.production)
-			cr, _ := e.Must(201, "POST", "/v1/country-pack-applications", `{"country": "AE", "version": "`+c.version+
-				`", "company": "1000", "applied_on": "2026-12-06", "fiscal_year": 2026}`, "")
-			id := cr["id"].(string)
-			e.Must(200, "POST", "/v1/change-requests/"+id+":submit", "", `"1"`)
-			e.approved(t, id)
-			got, _ := e.Must(200, "POST", "/v1/change-requests/"+id+":activate", "", "*")
-			if got["status"] != "active" {
-				t.Fatalf("status: got %v, want active", got["status"])
-			}
-			doc, _ := e.active(t)
-			if !slices.ContainsFunc(doc.Company("1000").TaxCodes, func(c config.TaxCode) bool { return c.Code == "DRS" }) {
-				t.Errorf("the active codes: got %v, want DRS among them", doc.Company("1000").TaxCodes)
-			}
+			e.applyPack(t, c.version)
 		})
 	}
 	t.Run("production, unsigned", func(t *testing.T) {

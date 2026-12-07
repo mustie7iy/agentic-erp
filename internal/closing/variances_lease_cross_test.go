@@ -11,23 +11,14 @@ import (
 )
 
 // withLeaseAccounts is withTemplate's document with company 2000's lease
-// accounts in its chart and account determination (ADR-0073), so a lease
-// can be activated and its run posts interest on 672000 and depreciation
-// on 673000, both expenses.
+// accounts (fixture.LeaseAccounts), so a lease can be activated and its
+// run posts interest on 672000 and depreciation on 673000, both expenses.
 func withLeaseAccounts(doc *config.Config) {
 	withTemplate(doc)
-	de := doc.Company("2000")
-	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "160000", Name: "Right-of-use assets", Type: config.Asset},
-		config.Account{Number: "260000", Name: "Lease liabilities", Type: config.Liability},
-		config.Account{Number: "161000", Name: "Accumulated depreciation, right-of-use", Type: config.Asset},
-		config.Account{Number: "672000", Name: "Lease interest", Type: config.Expense},
-		config.Account{Number: "673000", Name: "Depreciation of right-of-use assets", Type: config.Expense})
-	ad := &de.AccountDetermination
-	ad.RightOfUseAsset, ad.LeaseLiability = "160000", "260000"
-	ad.LeaseInterest, ad.RightOfUseDepreciation, ad.RightOfUseAccumulatedDepreciation = "672000", "673000", "161000"
+	fixture.LeaseAccounts(doc, true)
 }
 
-// TestVariancesOfAnUploadedAccountPlan (V175 x V169 x V103's lease run,
+// TestVariancesOfAnUploadedAccountPlan (V175 x V169 x the lease run of T88c,
 // batch 114 F's cross check): a plan loaded from a planning tool's file
 // with lines on the lease interest and depreciation accounts without a
 // center, and one on a cost center, is the plan a close's variances

@@ -2,7 +2,6 @@ package configuration_test
 
 import (
 	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
@@ -49,18 +48,7 @@ func TestReverseChargeGuardWithDownPayments(t *testing.T) {
 			refused := e.propose(t, base, doc)["id"].(string)
 			e.Problem(409, "config.reverse_charge_not_signed_off", "POST", "/v1/change-requests/"+refused+":submit", "", `"1"`)
 
-			cr, _ := e.Must(201, "POST", "/v1/country-pack-applications", `{"country": "AE", "version": "`+c.version+
-				`", "company": "1000", "applied_on": "2026-12-06", "fiscal_year": 2026}`, "")
-			id := cr["id"].(string)
-			e.Must(200, "POST", "/v1/change-requests/"+id+":submit", "", `"1"`)
-			e.approved(t, id)
-			if got, _ := e.Must(200, "POST", "/v1/change-requests/"+id+":activate", "", "*"); got["status"] != "active" {
-				t.Fatalf("status: got %v, want active", got["status"])
-			}
-			after, _ := e.active(t)
-			if !slices.ContainsFunc(after.Company("1000").TaxCodes, func(c config.TaxCode) bool { return c.Code == "DRS" }) {
-				t.Errorf("the active codes: got %v, want DRS among them", after.Company("1000").TaxCodes)
-			}
+			after := e.applyPack(t, c.version)
 			if got := downPayments(after, "1000"); got != before {
 				t.Errorf("down payments after %s: got %s, want %s", c.version, got, before)
 			}
