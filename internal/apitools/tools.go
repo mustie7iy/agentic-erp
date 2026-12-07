@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
-	"gopkg.in/yaml.v3"
 
 	"github.com/mustie7iy/agentic-erp/api"
 )
@@ -342,20 +341,15 @@ type contract struct {
 	spec map[string]any
 }
 
-// embedded is the contract compiled into the binary, parsed once; api's
-// TestSpec keeps it valid YAML.
+// embedded is the contract compiled into the binary, parsed once, from
+// its JSON form: `erp call` parses it in every process, and the YAML took
+// five times as long (api.SpecJSON). api's TestSpecJSON keeps the JSON
+// the YAML's document, valid and with every number as the YAML has it.
 var embedded = sync.OnceValue(func() contract {
-	c, _ := load(api.Spec()) // TestSpec keeps the embedded contract loadable
-	return c
-})
-
-func load(src []byte) (contract, error) {
 	var spec map[string]any
-	if err := yaml.Unmarshal(src, &spec); err != nil {
-		return contract{}, fmt.Errorf("apitools: contract: %w", err)
-	}
-	return contract{spec: spec}, nil
-}
+	_ = json.Unmarshal(api.SpecJSON(), &spec) // TestSpecJSON keeps the embedded JSON decodable
+	return contract{spec: spec}
+})
 
 // maxRefHops bounds a chain of references: real contracts follow one or
 // two, so a longer chain is a cycle.
