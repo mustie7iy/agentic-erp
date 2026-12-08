@@ -11,6 +11,10 @@ import (
 // ratioScale is the number of digits a ratio keeps (0.1234 = 12.34%).
 const ratioScale = 4
 
+// numberScale is the number of digits a number keeps: a turnover of 4.27
+// times, a coverage of 45.31 days, rounded half away from zero.
+const numberScale = 2
+
 // QuantityScale is the number of digits a quantity keeps: six, as the
 // stock is kept (datasets.QuantityExponent, ADR-0082 §5).
 const QuantityScale = datasets.QuantityExponent

@@ -9536,6 +9536,22 @@ func (UnimplementedHandler) ListMaterialPlans(ctx context.Context, params ListMa
 	return r, ht.ErrNotImplemented
 }
 
+// ListMaterialRevaluations implements listMaterialRevaluations operation.
+//
+// The changes in value of the valuations of materials in the plants of the companies the caller may
+// act in that no goods movement made (ADR-0082 §8, ADR-0044 As built V549), in the order they were
+// made: a price change that revalued stock (`price_change`, SAP MR21, `changeMaterialPrice`; one that
+// found no stock revalued nothing and is not listed) and the part of a supplier invoice's price
+// difference a moving-priced stock took (`invoice_difference`, S1e). Each is dated the day its journal
+// entry was posted on, so a valuation's value as at the end of a day is what its material documents'
+// lines posted up to and including it moved (`amount`) and what its revaluations posted up to and
+// including it added. Filtered by material and plant. Sortable by: `created_at`.
+//
+// GET /v1/material-revaluations
+func (UnimplementedHandler) ListMaterialRevaluations(ctx context.Context, params ListMaterialRevaluationsParams) (r ListMaterialRevaluationsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListMaterialValuations implements listMaterialValuations operation.
 //
 // The valuations of materials in the plants of the companies the caller may act in (ADR-0082 §8,

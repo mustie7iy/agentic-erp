@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
@@ -67,59 +68,85 @@ func validity(from, to *time.Time) error {
 // data in the company. A customer's second limit in a company is refused
 // by the database, 409 credit.limit_exists.
 func (e *Endpoints) SetLimit(ctx context.Context, in LimitInput) (Limit, error) {
-	tx, p, err := reqctx.Request(ctx)
+	set, err := e.insertLimit(ctx, in)
 	if err != nil {
 		return Limit{}, err
 	}
+	asked, err := e.request(ctx, set.tx, set.p, set.limit, set.limit.terms(), set.le)
+	if err != nil {
+		return Limit{}, err
+	}
+	return asked, recordCreate(ctx, set.limit)
+}
+
+// newLimit is a limit insertLimit wrote pending, with the request's
+// transaction and principal and the limit's company.
+type newLimit struct {
+	tx    pgx.Tx
+	p     reqctx.Principal
+	limit Limit
+	le    tenancy.Entity
+}
+
+// insertLimit checks a limit a client sets and writes it pending, under
+// its row lock and the customer's key in the company (hold): what setting
+// a limit and taking one over from a former system (Migration.TakeOver)
+// share.
+func (e *Endpoints) insertLimit(ctx context.Context, in LimitInput) (newLimit, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return newLimit{}, err
+	}
 	access, err := authz.Companies(ctx)
 	if err != nil {
-		return Limit{}, fmt.Errorf("credit: company access: %w", err)
+		return newLimit{}, fmt.Errorf("credit: company access: %w", err)
 	}
 	le, err := tenancy.Accessible(ctx, e.LegalEntities, access, in.LegalEntityID, "legal_entity_id")
 	if err != nil {
-		return Limit{}, fmt.Errorf("credit: legal entity of a credit limit: %w", err)
+		return newLimit{}, fmt.Errorf("credit: legal entity of a credit limit: %w", err)
 	}
 	c, ok, err := e.Customers.Customer(ctx, in.CustomerID, le.ID)
 	switch {
 	case err != nil:
-		return Limit{}, fmt.Errorf("credit: customer %s of a credit limit: %w", in.CustomerID, err)
+		return newLimit{}, fmt.Errorf("credit: customer %s of a credit limit: %w", in.CustomerID, err)
 	case !ok:
-		return Limit{}, problem.ReferenceNotFound("customer_id", "business partner", "no business partner with this id")
+		return newLimit{}, problem.ReferenceNotFound("customer_id", "business partner", "no business partner with this id")
 	case !c.IsCustomer || !c.SetUp:
-		return Limit{}, problem.Invalid("credit.customer_not_set_up", "customer_id", "The business partner is not a customer with customer data in company "+le.Code+".")
+		return newLimit{}, problem.Invalid("credit.customer_not_set_up", "customer_id", "The business partner is not a customer with customer data in company "+le.Code+".")
 	case in.Currency != le.LocalCurrency:
-		return Limit{}, currencyMismatch(le.LocalCurrency)
+		return newLimit{}, currencyMismatch(le.LocalCurrency)
 	}
 	exp, err := currency.Exponent(ctx, tx, le.LocalCurrency, nil) // a legal entity's currency exists
 	if err != nil {
-		return Limit{}, fmt.Errorf("credit: currency of company %s: %w", le.Code, err)
+		return newLimit{}, fmt.Errorf("credit: currency of company %s: %w", le.Code, err)
 	}
 	amount, err := amountOf(in.Amount, in.Currency, exp, "limit.amount")
 	if err != nil {
-		return Limit{}, err
+		return newLimit{}, err
 	}
 	if err := validity(in.ValidFrom, in.ValidTo); err != nil {
-		return Limit{}, err
+		return newLimit{}, err
 	}
 	// A check of one of the customer's orders that is under way ends first (hold).
 	if err := hold(ctx, tx, le.ID, c.ID); err != nil {
-		return Limit{}, err
+		return newLimit{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO credit.credit_limit (tenant_id, id, legal_entity_id, customer_id, customer_number, currency, amount,
 			valid_from, valid_to, next_review_on, status, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', $11, $11)`,
 		p.TenantID, id, le.ID, c.ID, c.Number, le.LocalCurrency, amount, in.ValidFrom, in.ValidTo, in.NextReview, p.ID); err != nil {
-		return Limit{}, fmt.Errorf("credit: insert the credit limit of customer %s in company %s: %w", c.Number, le.Code, err)
+		return newLimit{}, fmt.Errorf("credit: insert the credit limit of customer %s in company %s: %w", c.Number, le.Code, err)
 	}
 	l, err := limit(ctx, tx, id, true)
 	if err != nil {
-		return Limit{}, err
+		return newLimit{}, err
 	}
-	asked, err := e.request(ctx, tx, p, l, l.terms(), le)
-	if err != nil {
-		return Limit{}, err
-	}
-	return asked, audit.Record(ctx, "credit.credit_limit.create", "credit.credit_limit", l.ID, detailOf(l, nil, nil)) // its error names the action
+	return newLimit{tx: tx, p: p, limit: l, le: le}, nil
+}
+
+// recordCreate adds the audit record of a limit set, pending.
+func recordCreate(ctx context.Context, l Limit) error {
+	return audit.Record(ctx, "credit.credit_limit.create", "credit.credit_limit", l.ID, detailOf(l, nil, nil)) // its error names the action
 }
 
 // patched is the limit as the change would leave it: its amount, read in

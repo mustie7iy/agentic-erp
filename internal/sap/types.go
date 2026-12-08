@@ -23,6 +23,13 @@ type T001 struct {
 	// (docs/migration.md, "What to check on a real SAP system"). Optional:
 	// an extract without it, as an OData one is, links no supplier.
 	RCOMP string `json:"RCOMP,omitempty"`
+	// KKBER is the company code's credit control area (A008): the area
+	// whose customer credit limits (KNKK) the company code's customers
+	// are checked against. Several company codes may share one (SAP Help,
+	// "Credit control area"; that the company code holds it in
+	// T001-KKBER is stated from memory, to confirm on the pilot's system).
+	// Optional: an extract without it takes over no credit limits.
+	KKBER string `json:"KKBER,omitempty"`
 }
 
 // SKB1 - G/L account master per company code, flattened with SKA1/SKAT.
@@ -916,6 +923,8 @@ type Extract struct {
 	KNA1 []KNA1 `json:"KNA1,omitempty"`
 	KNB1 []KNB1 `json:"KNB1,omitempty"`
 	KNB5 []KNB5 `json:"KNB5,omitempty"`
+	KNKK []KNKK `json:"KNKK,omitempty"`
+	T014 []T014 `json:"T014,omitempty"`
 	KNVV []KNVV `json:"KNVV,omitempty"`
 	KNVP []KNVP `json:"KNVP,omitempty"`
 	KNVK []KNVK `json:"KNVK,omitempty"`
@@ -975,6 +984,13 @@ type Extract struct {
 	// FilterScope derives it, so an extract file does not hold it.
 	CompanyCodes map[string][]string `json:"-"`
 
+	// CreditAreas are the company codes of each credit control area
+	// (T001-KKBER), in company code order, over every company code of the
+	// source, the scope's or not: a credit limit of an area that spans
+	// several company codes covers what the customer owes in all of them
+	// (A008). FilterScope derives it, so an extract file does not hold it.
+	CreditAreas map[string][]string `json:"-"`
+
 	// NoTradingPartners says the source cannot carry trading partners: an
 	// OData extract's mapping has neither LFA1-VBUND nor ACDOCA-RASSC
 	// (ODataSource), which the quality gate reports once instead of the
@@ -998,8 +1014,9 @@ type Extract struct {
 // and storage locations (MARA, MAKT, MARM, MARC, MARD, T001W, T001L) are
 // counted as the run reads them (S2o), and the valuations (MBEW, S2p);
 // so are the customer master's (KNA1, KNB1, KNB5, KNVV, KNVP, KNVK, KNBK,
-// TVKO, ADR6; V235), the batches and their stock (MCH1, MCHA, MCHB, S2f5)
-// and the serial numbers in stock (EQUI, EQBS, S2g4).
+// TVKO, ADR6; V235), the batches and their stock (MCH1, MCHA, MCHB, S2f5),
+// the serial numbers in stock (EQUI, EQBS, S2g4) and the credit data
+// (KNKK, T014; A008).
 func (e *Extract) Counts() map[string]int {
 	return map[string]int{
 		"T001": len(e.T001), "SKB1": len(e.SKB1), "LFA1": len(e.LFA1), "ADRC": len(e.ADRC), "LFB1": len(e.LFB1),
@@ -1014,5 +1031,6 @@ func (e *Extract) Counts() map[string]int {
 		"KNA1": len(e.KNA1), "KNB1": len(e.KNB1), "KNB5": len(e.KNB5), "KNVV": len(e.KNVV), "KNVP": len(e.KNVP), "KNVK": len(e.KNVK),
 		"KNBK": len(e.KNBK), "TVKO": len(e.TVKO), "ADR6": len(e.ADR6),
 		"MCH1": len(e.MCH1), "MCHA": len(e.MCHA), "MCHB": len(e.MCHB), "EQUI": len(e.EQUI), "EQBS": len(e.EQBS),
+		"KNKK": len(e.KNKK), "T014": len(e.T014),
 	}
 }

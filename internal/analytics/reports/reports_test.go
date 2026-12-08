@@ -3,6 +3,7 @@ package reports_test
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,6 +200,20 @@ func TestPlanCategoryKept(t *testing.T) {
 	rep, _ := e.save(t, strings.Replace(reportOf(""), `"order_by": "company"}`, `"order_by": "company", "plan_category": "FC"}`, 1))
 	if got := fmt.Sprint(rep["queries"]); got != "map[rev:map[by:[company] measures:[revenue] order_by:company plan_category:FC]]" {
 		t.Errorf("queries: got %s, want the plan category kept", got)
+	}
+}
+
+// TestStockDaysKept: a saved query keeps its key date and look-back
+// period, as runAnalyticsQuery takes them (ADR-0044 As built V549, V553):
+// read back, the report's turnover is of the same 30 days to 31 March.
+func TestStockDaysKept(t *testing.T) {
+	e := env{Env: fixture.NewWith(t, nil, fixture.Inventory, slices.Concat(perms, fixture.InventoryPermissions, []string{"inventory.stock.read"})...)}
+	e.revenue(t, "500.00")
+	body := strings.Replace(reportOf(""), `"measures": ["revenue"], "by": ["company"], "order_by": "company"}`,
+		`"measures": ["revenue"], "by": ["company"], "order_by": "company"}, "turns": {"measures": ["stock_turnover"], "key_date": "2026-03-31", "lookback_days": 30}`, 1)
+	rep, _ := e.save(t, body)
+	if got := fmt.Sprint(rep["queries"].(map[string]any)["turns"]); got != "map[key_date:2026-03-31 lookback_days:30 measures:[stock_turnover]]" {
+		t.Errorf("queries: got %s, want the key date and look-back period kept", got)
 	}
 }
 

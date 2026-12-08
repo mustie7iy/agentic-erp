@@ -1,6 +1,8 @@
 package endpoint
 
 import (
+	"time"
+
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/analytics"
 )
@@ -15,6 +17,10 @@ func fromAPI(req *gen.AnalyticsQuery) analytics.Query {
 		q.Ledger = id.String()
 	}
 	q.PlanCategory = req.PlanCategory.Or("")
+	if day, ok := req.KeyDate.Get(); ok {
+		q.KeyDate = day.Format(time.DateOnly)
+	}
+	q.LookbackDays = req.LookbackDays.Or(0)
 	return q
 }
 
@@ -54,6 +60,9 @@ func toAPI(r *analytics.Result) gen.AnalyticsResult {
 		}
 		if d.Derived != nil {
 			def.Derived = gen.NewOptAnalyticsDerived(gen.AnalyticsDerived{Op: d.Derived.Op, Left: d.Derived.Left, Right: d.Derived.Right})
+		}
+		if d.Window != "" {
+			def.Window = gen.NewOptString(d.Window)
 		}
 		out.Definitions = append(out.Definitions, def)
 	}

@@ -7,10 +7,12 @@ import (
 )
 
 // customerReconciliation is company 3000's customer reconciliation account
-// (SKB1-MITKZ D), and pilotSales its sales organization (TVKO).
+// (SKB1-MITKZ D), pilotSales its sales organization (TVKO) and pilotCredit
+// its credit control area (T001-KKBER, T014), of company 3000 alone.
 const (
 	customerReconciliation = "0000120000"
 	pilotSales             = "3000"
+	pilotCredit            = "3000"
 )
 
 // mockCustomers are company 3000's customers (V235), numbered from
@@ -76,9 +78,32 @@ func (g *mockGen) customers() {
 	g.e.KNVK = append(g.e.KNVK, KNVK{PARNR: "0000000101", KUNNR: fundy})
 	g.e.ADR6 = append(g.e.ADR6, ADR6{ADDRNUMBER: fundy, CONSNUMBER: "001"})
 	g.e.KNB5 = append(g.e.KNB5, KNB5{KUNNR: fundy, BUKRS: "3000", MANSP: "A"})
+	g.customerCredit()
 	g.e.KNBK = append(g.e.KNBK, KNBK{KUNNR: fundy, BANKS: "CA", BANKL: "000400021", BANKN: "6000111"},
 		KNBK{KUNNR: fundy, BANKS: "CA", BANKL: "000400021", BANKN: "6000222"},
 		KNBK{KUNNR: tremblay, BANKS: "CA", BANKL: "081500031", BANKN: "6000333"})
+}
+
+// customerCredit adds company 3000's credit control area, in CAD, and its
+// customers' credit data and dunning blocks beyond Fundy Retail's (A008),
+// each a case the takeover meets:
+//   - Fundy Retail's limit of 1,500.00, reviewed next at the year's end;
+//   - Laurentian Paper's of 5,000.00, in risk category 001, which the
+//     platform does not hold;
+//   - Élise Tremblay's of 2,000.00, and her dunning block R, which the
+//     pilot's configuration gives no reason;
+//   - Hudson Outfitters' credit checked against Fundy Retail's limit
+//     (KNKLI), which the platform cannot hold.
+//
+// It draws nothing from the generator.
+func (g *mockGen) customerCredit() {
+	fundy, laurentian, tremblay, hudson := customerID(0), customerID(1), customerID(2), customerID(4)
+	g.e.T014 = append(g.e.T014, T014{KKBER: pilotCredit, WAERS: "CAD"})
+	g.e.KNKK = append(g.e.KNKK, KNKK{KUNNR: fundy, KKBER: pilotCredit, KLIMK: "1500.00", KNKLI: fundy, NXTRV: g.gj + "1231"},
+		KNKK{KUNNR: laurentian, KKBER: pilotCredit, KLIMK: "5000.00", CTLPC: "001"},
+		KNKK{KUNNR: tremblay, KKBER: pilotCredit, KLIMK: "2000.00"},
+		KNKK{KUNNR: hudson, KKBER: pilotCredit, KLIMK: "0.00", KNKLI: fundy})
+	g.e.KNB5 = append(g.e.KNB5, KNB5{KUNNR: tremblay, BUKRS: "3000", MANSP: "R"})
 }
 
 // customerID is the number of the mock's i-th customer.

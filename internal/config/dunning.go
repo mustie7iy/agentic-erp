@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
 )
@@ -17,11 +19,63 @@ import (
 // not proposed (a decimal in the company's currency, empty: none); and
 // InterestRatePercent, the annual rate of interest the levels that charge
 // interest charge (a decimal of at most three places, empty: none).
+//
+// BlockReasons say what the dunning block keys of the company's former
+// system stand for (A008; ADR-0063 As built A008): a migration run blocks
+// a customer SAP blocks from dunning (KNB5-MANSP, SAP's T040S keys) with
+// the reason configured for SAP's key, or with the key itself when none
+// is. They are read by migration runs alone: a person blocking a customer
+// gives the reason in words (createDunningBlock).
 type Dunning struct {
-	GraceDays           int            `yaml:"grace_days,omitempty" json:"grace_days,omitempty"`
-	MinimumAmount       string         `yaml:"minimum_amount,omitempty" json:"minimum_amount,omitempty"`
-	InterestRatePercent string         `yaml:"interest_rate_percent,omitempty" json:"interest_rate_percent,omitempty"`
-	Levels              []DunningLevel `yaml:"levels,omitempty" json:"levels,omitempty"`
+	GraceDays           int                  `yaml:"grace_days,omitempty" json:"grace_days,omitempty"`
+	MinimumAmount       string               `yaml:"minimum_amount,omitempty" json:"minimum_amount,omitempty"`
+	InterestRatePercent string               `yaml:"interest_rate_percent,omitempty" json:"interest_rate_percent,omitempty"`
+	Levels              []DunningLevel       `yaml:"levels,omitempty" json:"levels,omitempty"`
+	BlockReasons        []DunningBlockReason `yaml:"block_reasons,omitempty" json:"block_reasons,omitempty"`
+}
+
+// DunningBlockReason is what a dunning block key of the company's former
+// system stands for: SAP's one-character key (KNB5-MANSP, CHAR 1) and the
+// reason a block taken over with it is placed with.
+type DunningBlockReason struct {
+	Code   string `yaml:"code" json:"code"`
+	Reason string `yaml:"reason" json:"reason"`
+}
+
+// MaxBlockReasonLength is the most characters a block reason's text has:
+// well within a dunning block's reason (collections.dunning_block, 500).
+const MaxBlockReasonLength = 200
+
+// blockReasonCodeRe is a dunning block key as SAP keeps it: one character,
+// a letter or a digit.
+var blockReasonCodeRe = regexp.MustCompile(`^[A-Za-z0-9]$`)
+
+// BlockReason is the reason the company configures for SAP's dunning
+// block key, false when it configures none.
+func (d Dunning) BlockReason(code string) (string, bool) {
+	for _, r := range d.BlockReasons {
+		if r.Code == code {
+			return r.Reason, true
+		}
+	}
+	return "", false
+}
+
+// blockReasons checks a company's dunning block reasons (A008): each key
+// one letter or digit, once, with a reason of 1 to MaxBlockReasonLength
+// characters that is not white space alone.
+func (v *validator) blockReasons(p string, d Dunning) {
+	seen := map[string]bool{}
+	for _, r := range d.BlockReasons {
+		rp := p + ".block_reasons[" + r.Code + "]"
+		if !blockReasonCodeRe.MatchString(r.Code) || seen[r.Code] {
+			v.err(rp+".code", "a dunning block key is one letter or digit, once in the company")
+		}
+		seen[r.Code] = true
+		if n := len([]rune(r.Reason)); n > MaxBlockReasonLength || strings.TrimSpace(r.Reason) == "" {
+			v.err(rp+".reason", "a reason of 1 to %d characters, not white space alone", MaxBlockReasonLength)
+		}
+	}
 }
 
 // DunningLevel is one level: an item reaches it once it is DaysOverdue
@@ -78,6 +132,7 @@ func (v *validator) dunning(cp string, co *Company) {
 		}
 	}
 	v.dunningLevels(p+".levels", d, exp, known)
+	v.blockReasons(p, d)
 	v.dunningAccounts(cp, co, exp)
 }
 

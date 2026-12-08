@@ -91,7 +91,11 @@ type target struct {
 	// LFA1/<LIFNR> references), which a customer joins as the vendor it is
 	// too (KNA1-LIFNR) as it joins one of the extract's.
 	priceGroups map[string]bool
-	vendors     map[string]bool
+	// blockReasons are each company code's dunning, whose block reasons
+	// (dunning.block_reasons) a customer SAP blocks from dunning is
+	// blocked with (A008).
+	blockReasons map[string]config.Dunning
+	vendors      map[string]bool
 	// customers are the customers earlier runs loaded, each with the
 	// vendor whose supplier it joined, "" for a partner of its own
 	// (refs.customers, V235).

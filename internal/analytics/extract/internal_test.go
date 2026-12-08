@@ -27,7 +27,8 @@ func TestColumnsAreTheContract(t *testing.T) {
 		"gl_lines": glLine{}, "po_lines": poLine{}, "ap_invoices": apInvoice{},
 		"open_items": openItem{}, "accounts": accountRow{}, "partners": partnerRow{}, "sales_lines": salesLine{}, "spend_lines": spendLine{},
 		"cost_centers": costCenterRow{}, "profit_centers": profitCenterRow{}, "segments": segmentRow{},
-		"plan_lines": planLineRow{}, "stock_values": stockValue{}, "stock_quantities": stockQuantity{}, "open_orders": openOrderRow{},
+		"plan_lines": planLineRow{}, "stock_values": stockValue{}, "stock_quantities": stockQuantity{},
+		"stock_movement_values": movementValue{}, "stock_movement_quantities": movementQuantity{}, "open_orders": openOrderRow{},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, err := os.ReadFile("../../../analytics/datasets/v1/" + name + ".yaml")

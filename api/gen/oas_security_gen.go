@@ -553,6 +553,7 @@ var operationRolesOidc = map[string][]string{
 	ListMaterialChangesOperation:                         []string{},
 	ListMaterialDocumentsOperation:                       []string{},
 	ListMaterialPlansOperation:                           []string{},
+	ListMaterialRevaluationsOperation:                    []string{},
 	ListMaterialValuationsOperation:                      []string{},
 	ListMaterialsOperation:                               []string{},
 	ListMemoRecordsOperation:                             []string{},

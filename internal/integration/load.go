@@ -122,8 +122,11 @@ type loader struct {
 	vendors map[string]uuid.UUID // LIFNR -> partner
 	blocks  []block
 	// customerBlocks are the customers to block for posting after the
-	// journal (blockCustomers, V007).
+	// journal (blockCustomers, V007), and customerPlan the customers the
+	// run takes over, whose credit limits and dunning blocks it takes over
+	// last (customerCredit, A008).
 	customerBlocks []customerBlock
+	customerPlan   []sapCustomer
 	entries        map[string]loadedEntry // ACDOCA document key -> entry posted by this run
 	// downPayments are the documents holding an open down payment, which
 	// load as entries of their own in either mode (downPaymentDocs).
@@ -209,8 +212,10 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // quantities posted invoices invoiced, goods receipts, the open GR/IR
 // positions of the orders SAP valued through GR/IR, parked invoices,
 // then the journal (every document, or one
-// opening entry per company) with the clearings SAP recorded, and last the
-// posting blocks, which would refuse the postings before them.
+// opening entry per company) with the clearings SAP recorded, the
+// posting blocks, which would refuse the postings before them, and last
+// the customers' credit limits and dunning blocks (A008), whose credit
+// key a customer's order check takes too, held so for the least time.
 //
 // The load is one transaction that posts every document and then clears
 // them one clearing at a time, so it would take the ledger's entry locks
@@ -257,7 +262,7 @@ func (l *loader) load(ctx context.Context) error {
 	l.grir, l.viaGRIR = grirPositions(l.ext, l.t), map[string]bool{}
 	l.lines = lineCentersOf(l.ext)
 	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
-		l.blocked, l.blockCustomers} {
+		l.blocked, l.blockCustomers, l.customerCredit} {
 		if err := fn(ctx); err != nil {
 			return err
 		}

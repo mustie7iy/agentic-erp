@@ -1059,7 +1059,9 @@ step_migrate() {
     'Stock accounts: accounts with differences' 'Customers' 'Customers: customers with differences' \
     'Open receivables total' 'Open receivables: customers with differences' 'Open receivable items' \
     'Open receivable items: customers with differences' 'Open receivables in USD total' 'Open receivables in USD: customers with differences' \
-    'Batch stock' 'Batch stock: batches with differences' 'Serial numbers' 'Serial numbers: serial numbers with differences'; do
+    'Batch stock' 'Batch stock: batches with differences' 'Serial numbers' 'Serial numbers: serial numbers with differences' \
+    'Customers with payment terms NT30' 'Customers with payment terms NT45' 'Customers with payment terms NT14' 'Credit limits' \
+    'Credit limits: customers with differences' 'Credit limits in CAD total' 'Dunning blocks' 'Dunning blocks: customers with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
   migrated_customer_items
@@ -1112,6 +1114,7 @@ step_migrate() {
   migrated_centers
   migrated_materials
   migrated_customers
+  migrated_customer_credit
   migrated_stock
   migrated_default_assignment
   migrated_line_centers
@@ -1362,6 +1365,57 @@ migrated_customers() {
   say "The delta run took the same customers again and changed nothing: no customer created, joined or extended."
   grep -E '^Loaded' "$WORK/delta.out" | sed 's/^/     /'
   if grep -E '^Loaded' "$WORK/delta.out" | grep -q '"customers'; then fail "the delta run loaded customers again"; fi
+}
+
+# migrated_customer_credit is A008 (ADR-0063 As built A008): the run took
+# the customers' credit limits over from SAP's credit data (KNKK, the
+# credit control area of company 3000 by T001-KKBER, its currency by
+# T014), each active at once with its next review date, and their dunning
+# blocks (KNB5-MANSP), each until a person releases it, with SAP's key in
+# its reason since Maple configures none (companies[].dunning.block_reasons).
+# Hudson Outfitters' limit, checked against Fundy Retail's (KNKLI), and
+# Laurentian Paper's risk category are warnings. The credit check an order
+# makes uses the limit taken over; the reconciliation counts the
+# customers by payment terms and compares the limits, their total and the
+# blocks; the delta run took none of them over again. Steps 57 and 68 show
+# the invoice due by the migrated terms, the dunning run leaving a blocked
+# customer out and an order checked against a migrated limit.
+migrated_customer_credit() {
+  local fundy
+  as ada
+  say "Their credit limits came over too, from SAP's credit data (KNKK) in company $CC's credit control area (T001-KKBER),"
+  say "in its currency (T014), and their dunning blocks (KNB5-MANSP; A008):"
+  jq -r '.KNKK[] | "     KNKK \(.KUNNR)/\(.KKBER): limit \(.KLIMK)\(if (.KNKLI // "") != "" then ", checked against \(.KNKLI)" else "" end)\(if (.CTLPC // "") != "" then ", risk category \(.CTLPC)" else "" end)"' \
+    "$WORK/data/extract.json"
+  grep -q '"credit_limits":3' "$WORK/migrate.out" || fail "the run did not take the three credit limits over"
+  grep -q '"dunning_blocks":2' "$WORK/migrate.out" || fail "the run did not take the two dunning blocks over"
+  say "A limit checked against another customer's, and a risk category, the platform does not hold; each is reported:"
+  grep -E '\[warning\] (KNKK|KNB5) ' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
+  grep -q '\[warning\] KNKK [0-9]*/3000: the customer.s credit is checked against customer' "$WORK/migrate.out" ||
+    fail "Hudson Outfitters' limit, checked against Fundy Retail's, was not reported"
+  say "Each limit is active at once, in the company's currency, as the run is the governed act (the partner's rule):"
+  api 200 '.items[] | "credit limit of \(.customer_name): \(.limit.amount) \(.limit.currency), \(.status), next review \(.next_review_on // "none")"' \
+    listCreditLimits -p "legal_entity_id=$LE"
+  expect "the migrated credit limits" "$(field '[.items[] | "\(.customer_name) \(.limit.amount) \(.status) \(.next_review_on // "-")"] | sort | join(", ")')" \
+    "Fundy Retail 1500.00 active $YEAR-12-31, Laurentian Paper 5000.00 active -, Élise Tremblay 2000.00 active -"
+  say "Each block holds until a person releases it, as SAP's does; Maple names no reason for SAP's keys, so SAP's key is"
+  say "the reason, a warning each:"
+  api 200 '.items[] | "dunning block of \(.customer_name): \(.reason), until \(.valid_to)"' listDunningBlocks -p status=active
+  expect "the migrated dunning blocks" "$(field '[.items[] | "\(.customer_name): \(.reason) \(.valid_to)"] | sort | join(", ")')" \
+    "Fundy Retail: Dunning block A taken over from SAP (KNB5-MANSP) 2100-12-31, Élise Tremblay: Dunning block R taken over from SAP (KNB5-MANSP) 2100-12-31"
+  fundy=$(field '.items[] | select(.customer_name == "Fundy Retail") | .customer_id')
+  say "The reconciliation counted the customers by payment terms and compared the limits, their total and the blocks:"
+  grep -E '  (Customers with payment terms|Credit limits|Dunning blocks)' "$WORK/migrate.out" | sed 's/^/     /'
+  say "The credit check a sales order makes uses the limit SAP gave: Fundy Retail owes nothing since the delta run's"
+  say "payments, so CAD 1,000.00 is within its CAD 1,500.00, and CAD 1,600.00 is not:"
+  api 200 '"\(.customer_name): limit \(.limit.amount), exposure \(.exposure.amount), CAD 1000.00 within: \(.is_within_limit)"' \
+    getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$fundy" -p amount=1000.00
+  expect "CAD 1,000.00 against Fundy's migrated limit" "$(field '"\(.limit.amount) \(.exposure.amount) \(.is_within_limit)"')" "1500.00 0.00 true"
+  api 200 '"\(.customer_name): CAD 1600.00 within: \(.is_within_limit)"' \
+    getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$fundy" -p amount=1600.00
+  expect "CAD 1,600.00 against Fundy's migrated limit" "$(field .is_within_limit)" false
+  say "The delta run took none of them over again:"
+  if grep -E '^Loaded' "$WORK/delta.out" | grep -qE '"(credit_limits|dunning_blocks)"'; then fail "the delta run took credit limits or dunning blocks over again"; fi
 }
 
 # migrated_materials is S2o (plan-supply-chain.md §S2o, ADR-0082 As built
@@ -8439,7 +8493,52 @@ step_dunning() {
   expect "Northwind's notice in the second run" "$(field '[.items[] | "\(.customer_id) \(.level)"] | join(", ")')" "$customer 2"
   expect "the invoice's item in the second run" \
     "$(field "[.items[].items[] | select(.journal_entry_id == \"$entry\") | \"\(.days_overdue) \(.previous_level) \(.level)\"] | join(\", \")")" "30 1 2"
+  migrated_customer_dunning "$due" "$key"
   passed
+}
+
+# migrated_customer_dunning DUE KEY is A008's effects in dunning: Fundy
+# Retail, whose payment terms NT30 and dunning block step 3 took over from
+# SAP, is invoiced today; the invoice falls due on DUE by those terms, and
+# a run at KEY, when it is ten days overdue, leaves it out of its notices
+# as a blocked item naming the migrated block. Ruth then credits the
+# invoice in full and clears the two, so no later step sees Fundy owe.
+migrated_customer_dunning() {
+  local due=$1 key=$2 fundy invoice entry memo memo_entry run
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Fundy -p role=customer
+  fundy=$(field '.items[0].id')
+  if [ -z "$fundy" ] || [ "$fundy" = null ]; then fail "the migrated customer Fundy Retail is not there"; fi
+  say "Fundy Retail came over from SAP in step 3 with its payment terms, NT30, and SAP's dunning block (A008). Ruth"
+  say "invoices it for a bracket repair; the invoice falls due by the terms SAP gave it:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$fundy\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Bracket repair\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"300.00\", \"currency\": \"CAD\"}}]}"
+  invoice=$(field .id)
+  api 200 '"customer invoice \(.document_number) to \(.customer_name): \(.status), \(.gross_amount.amount) \(.gross_amount.currency), terms \(.payment_term_code), due \(.net_due_date)"' \
+    postCustomerInvoice -p "id=$invoice" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  expect "Fundy's invoice, due by its migrated terms" "$(field '"\(.payment_term_code) \(.net_due_date)"')" "NT30 $due"
+  entry=$(field .journal_entry_id)
+  say "On $key the invoice is ten days overdue, past the first level. A run at that date leaves it out of its notices:"
+  say "SAP's block came over as Fundy's dunning block, so the item is among the run's blocked items, naming it:"
+  api 201 '"dunning run at \(.key_date): \(.status), \(.notice_count) notice(s)", (.blocked_items[] | "  blocked: \(.customer_number) \(.document_number), \(.days_overdue) days overdue, \(.amount.amount) \(.amount.currency)")' \
+    createDunningRun -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$key\"}"
+  run=$(field .id)
+  expect "Fundy's item, held back by the migrated block" \
+    "$(field "[.blocked_items[] | select(.journal_entry_id == \"$entry\") | \"\(.customer_id) \(.days_overdue) \(.amount.amount)\"] | join(\", \")")" "$fundy 10 300.00"
+  QUIET=1 api 200 '' getDunningBlock -p "id=$(field "[.blocked_items[] | select(.journal_entry_id == \"$entry\")][0].dunning_block_id")"
+  expect "the block that holds it, step 3's" "$(field '"\(.customer_name): \(.reason)"')" "Fundy Retail: Dunning block A taken over from SAP (KNB5-MANSP)"
+  QUIET=1 api 200 '' listDunningNotices -p "id=$run" -p "customer_id=$fundy"
+  expect "no notice for Fundy" "$(field '.items | length')" 0
+  say "The repair was under warranty after all: Ruth credits the invoice in full and clears the two items:"
+  QUIET=1 api 201 '' createCustomerInvoice -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$fundy\", \"kind\": \"credit_memo\", \"reference_invoice_id\": \"$invoice\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\",
+    \"items\": [{\"description\": \"Bracket repair under warranty\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"300.00\", \"currency\": \"CAD\"}}]}"
+  memo=$(field .id)
+  QUIET=1 api 200 '' postCustomerInvoice -p "id=$memo" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  memo_entry=$(field .journal_entry_id)
+  api 201 '"clearing \(.document_number // .id) of \(.clearing_date)"' createClearing \
+    -body "{\"legal_entity_id\": \"$LE\", \"clearing_date\": \"$TODAY\", \"items\": [{\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$entry\", \"line_no\": 1}, {\"fiscal_year\": ${TODAY:0:4}, \"journal_entry_id\": \"$memo_entry\", \"line_no\": 1}]}"
+  QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$fundy"
+  expect "Fundy's open items" "$(field '.items | length')" 0
 }
 
 # step_collections is T76c (ADR-0065 §9): Ruth reads Maple's collection
@@ -9682,7 +9781,37 @@ step_credit_block() {
   expect "the order's audit trail" "$(field '[.items[] | "\(.action) \(.outcome)"] | sort | join(", ")')" \
     "sales.delivery.confirm refused, sales.sales_order.confirm succeeded, sales.sales_order.create succeeded, sales.sales_order.release_credit_block refused, sales.sales_order.release_credit_block succeeded"
   CREDIT_ORDER=$large
+  migrated_customer_order "$sales"
   passed
+}
+
+# migrated_customer_order SALES is A008's effect on an order: Fundy
+# Retail's credit limit, CAD 1,500.00, came over from SAP in step 3; an
+# order of CAD 2,100.00 gross is confirmed with a credit block, and Ruth
+# rejects it, so nothing of it stays open.
+migrated_customer_order() {
+  local sales=$1 fundy order
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Fundy -p role=customer
+  fundy=$(field '.items[0].id')
+  if [ -z "$fundy" ] || [ "$fundy" = null ]; then fail "the migrated customer Fundy Retail is not there"; fi
+  say "Fundy Retail's credit limit came over from SAP in step 3 (A008), and it owes nothing:"
+  api 200 '"\(.customer_number) \(.customer_name): exposure \(.exposure.amount), limit \(.limit.amount) \(.limit.currency), available \(.available.amount)"' \
+    getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$fundy"
+  expect "Fundy's migrated limit and exposure" "$(field '"\(.limit.amount) \(.exposure.amount)"')" "1500.00 0.00"
+  as sally
+  say "Sally takes Fundy's order for 200 brackets M10 at 10.00: 2000.00 net, 2100.00 with 5% GST, more than the limit"
+  say "SAP gave it. Confirming it checks it against that limit, and it is confirmed with a credit block:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$fundy\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"200\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number) for \(.customer_name): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  expect "Fundy's order over its migrated limit" "$(field '"\(.status) \(.credit_block) \(.net_amount.amount)"')" "confirmed blocked 2000.00"
+  as ruth
+  say "Ruth rejects it; Fundy will order in two parts:"
+  api 200 '"sales order \(.document_number): \(.status), credit block \(.credit_block)"' \
+    rejectSalesOrderCreditBlock -p "id=$order" -if-match "$ETAG" -body '{"reason": "Over the credit limit SAP gave Fundy Retail; to be ordered in two parts"}'
+  expect "Fundy's rejected order" "$(field '"\(.status) \(.credit_block)"')" "cancelled rejected"
 }
 
 # from_cents N writes N minor units as an amount with two decimals.
@@ -15905,7 +16034,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -16128,11 +16257,203 @@ stock_analytics() {
   expect "each material's stock in $plant, the valuations' own" "$got" "$want"
   [ -n "$want" ] || fail "no valuation in $plant: step 124's are not there"
   say "They agree, row for row: $(field '.rows | length') materials, each in its own unit, never added across units."
+  stock_as_at "$plant" "$want"
+  stock_flows "$plant_id" "$plant"
+  stock_places "$plant_id" "$plant"
+  stock_turnover "$plant_id" "$plant"
   as rita
   say "Rita holds the forecast's read and the query permission, and reads no material or valuation: the stock metrics"
   say "give her no row, refused as the lists themselves would be."
   refused 403 identity.permission_missing runAnalyticsQuery -body "$q"
   as ines
+}
+
+# stock_as_at PLANT WANT (V549; ADR-0044 As built V549): Ines asks for the
+# plant's stock as at the end of the company's day, stock_quantity_as_at
+# and stock_value_as_at by material, what the material documents and
+# revaluations posted up to it moved and added, and finds it WANT, the
+# valuations' own; as at the day before the story's first goods movement
+# (every one is posted on the run's day, TODAY) there is none; a day to
+# come is refused. A material valued in the plant and never moved there
+# holds nothing and has no movement, so no row as at any day: the rows of
+# nothing (0 in its unit, worth 0) are left out of both sides, so a plant
+# whose valuations all hold nothing has no row as at any day either
+# (stock_flows and stock_places fail on a plant without movements).
+stock_as_at() {
+  local plant=$1 want day before got plain
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  want=$(held "$2")
+  day=$(company_day) before=$(date_add "$TODAY" -1)
+  say "As at the end of today, $day, the stock is what the material documents and the revaluations posted up to it"
+  say "moved and added (stock_quantity_as_at, stock_value_as_at; key_date, V549): the valuations' figures again:"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value)\(if .currency then " " + .currency elif .unit then " " + .unit else "" end)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$(as_at_query "$plant" "$day")"
+  got=$(held "$(field "$plain"' [.rows[] | "\(.[0].value) \(.[1].value | plain) \(.[1].unit) \(.[2].value) \(.[2].currency)"] | sort | join("; ")')")
+  expect "each material's stock in $plant as at $day, the valuations' own" "$got" "$want"
+  say "As at $before, the day before the story's first goods movement (every one is posted on the run's day), there was none:"
+  api 200 '"\(.rows | length) rows"' runAnalyticsQuery -body "$(as_at_query "$plant" "$before")"
+  expect "the stock as at the day before the first movement" "$(field '.rows | length')" "0"
+  say "The stock of a day to come is not known: as at $(date_add "$day" 2) the query is refused."
+  refused 422 analytics.invalid_query runAnalyticsQuery -body "$(as_at_query "$plant" "$(date_add "$day" 2)")"
+}
+
+# stock_flows PLANT_ID PLANT (V552; ADR-0044 As built V552): Ines asks for
+# the plant's receipts, issues and consumption of this month,
+# goods_receipt_value, goods_issue_value and consumption_value, and finds
+# them what the plant's lines of the month's material documents, as the API
+# lists them, moved: receipts the purchase receipts (101 not in transit,
+# 102, 122, 123), other receipts (501, 502), initial entries (561, 562) and
+# customers' returns (653); issues, shown positive, the deliveries (601,
+# 602, 643), consumption (201, 202) and scrapping (551, 552); each with its
+# reversal netted; transfers and count differences neither. Both sides are
+# compared in millionths of the currency (MICRO's micro), whatever digits
+# an amount is written with: jq sums them as doubles, exact while a sum
+# stays below 2^53 millionths (about 9 billion of the currency).
+stock_flows() {
+  local plant_id=$1 plant=$2 day month q got want
+  day=$(company_day) month=${day:0:7}
+  say "Ines asks for $plant's receipts, issues and consumption of $month (goods_receipt_value, goods_issue_value,"
+  say "consumption_value; V552), each reversal netted in the month it is posted in:"
+  QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
+  expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field "$MICRO"' [.items[] | select(.posting_date | startswith("'"$month"'")) | .movement_type as $t | (any(.lines[]; .in_transit)) as $transit
+    | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
+    | {t: $t, transit: $transit, minor: (.amount.amount | micro)}]
+    | def minor(types): map(select(.t as $t | types | index($t)) | select((.t == "101" and .transit) | not) | .minor) | add // 0;
+      "\(minor(["101","102","122","123","501","502","561","562","653"])) \(-minor(["601","602","643","201","202","551","552"])) \(-minor(["201","202"]))"')
+  q="{\"measures\": [\"goods_receipt_value\", \"goods_issue_value\", \"consumption_value\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"posting_date\", \"op\": \"between\", \"values\": [\"$month-01\", \"$day\"]}]}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .value == null then "-" else "\(.value) \(.currency)" end) | join("  ")))' \
+    runAnalyticsQuery -body "$q"
+  got=$(field "$MICRO"' [.rows[0][] | (.value // "0") | micro] | map(tostring) | join(" ")')
+  expect "$plant's receipts, issues and consumption of $month in millionths, the material documents' own" "$got" "$want"
+  [ "$want" != "0 0 0" ] || fail "no receipt, issue or consumption in $plant this month: step 125's documents are not there"
+}
+
+# stock_places PLANT_ID PLANT (V550; ADR-0044 As built V550): Ines asks for
+# the plant's stock now by storage location and stock type,
+# stock_quantity_as_at by material, storage location and stock type, and
+# finds it the stock overview's (listStock): each location's unrestricted,
+# quality inspection and blocked stock; then by batch, the batch stock's
+# (listBatchStock); and stock_in_transit_quantity, the stock in transit to
+# the plant at no location, what the plant's stock transport orders have
+# in transit. Rows of nothing are left out of both sides: a location the
+# stock left holds 0 there in the semantic layer and is not listed.
+stock_places() {
+  local plant_id=$1 plant=$2 q got want plain rows
+  plain='def plain: if test("[.]") then sub("0+$"; "") | sub("[.]$"; "") else . end;'
+  rows='[.rows[] | select(.[-2].value != "in_transit" and (.[-1].value | test("^-?0[.]0+$") | not))
+    | (map(.value) | .[:-1] | join(" ")) + " " + (.[-1].value | plain)] | sort | join("; ")'
+  say "Ines asks for $plant's stock by storage location and stock type (stock_quantity_as_at, V550), and compares it with the"
+  say "stock overview: each location's unrestricted, quality inspection and blocked stock, stock in transit at no location:"
+  QUIET=1 api 200 '' listStock -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's stock on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field "$plain"' [.items[] | . as $s | ["unrestricted", .quantity], ["quality_inspection", .quality_inspection_quantity], ["blocked", .blocked_quantity]
+    | select(.[1].value | test("^0([.]0+)?$") | not) | "\($s.material_number) \($s.storage_location_code) \(.[0]) \(.[1].value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity_as_at\"], \"by\": [\"material\", \"storage_location\", \"stock_type\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(if .unit then "\(.value) \(.unit)" else .value end) | join("  ")))' runAnalyticsQuery -body "$q"
+  got=$(field "$plain $rows")
+  expect "$plant's stock by storage location and stock type, the stock overview's" "$got" "$want"
+  [ -n "$want" ] || fail "no stock in $plant: step 125's movements are not there"
+  say "By batch, the batch stock's (listBatchStock), every batch of a batch-managed material at its location:"
+  QUIET=1 api 200 '' listBatchStock -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's batch stock on one page" "$(field '.next_page_token // ""')" ""
+  want=$(field "$plain"' [.items[] | . as $s | ["unrestricted", .quantity], ["quality_inspection", .quality_inspection_quantity], ["blocked", .blocked_quantity]
+    | select(.[1].value | test("^0([.]0+)?$") | not) | "\($s.material_number) \($s.storage_location_code) \($s.batch_number) \(.[0]) \(.[1].value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_quantity_as_at\"], \"by\": [\"material\", \"storage_location\", \"batch\", \"stock_type\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}, {\"dim\": \"batch\", \"op\": \"not_in\", \"values\": [\"\"]}]}"
+  QUIET=1 api 200 '' runAnalyticsQuery -body "$q"
+  expect "$plant's stock by batch, the batch stock's" "$(field "$plain $rows")" "$want"
+  say "In transit to $plant (stock_in_transit_quantity), what its stock transport orders have issued and not received:"
+  QUIET=1 api 200 '' listStockTransportOrders -p "plant_id=$plant_id" -p page_size=100
+  want=$(field "$plain"' [.items[] | select(.receiving_plant_code == "'"$plant"'") | .items[] | select(.in_transit_quantity.value | test("^0([.]0+)?$") | not)
+    | "\(.material_number) \(.in_transit_quantity.value | plain)"] | sort | join("; ")')
+  q="{\"measures\": [\"stock_in_transit_quantity\"], \"by\": [\"material\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}]}"
+  api 200 '"\(.rows | length) rows", (.rows[] | "  \(.[0].value) \(.[1].value) \(.[1].unit)")' runAnalyticsQuery -body "$q"
+  expect "$plant's stock in transit, its orders' open transit" \
+    "$(field "$plain"' [.rows[] | select(.[1].value | test("^-?0[.]0+$") | not) | "\(.[0].value) \(.[1].value | plain)"] | sort | join("; ")')" "$want"
+}
+
+# stock_turnover PLANT_ID PLANT (V553; ADR-0044 As built V553): Ines asks
+# for the plant's stock turnover and range of coverage over the year to
+# today (lookback_days left at 365), stock_turnover and range_of_coverage
+# by material, and finds them what the walkthrough works out itself, in
+# whole numbers: every goods movement of the story is posted today, so the
+# stock at the year's start is none and its average half the valuation's
+# value; the turnover is the year's issues at cost (the plant's lines of
+# 601, 602, 643, 201, 202, 551 and 552, reversals netted) over it, the
+# range of coverage the valuation's quantity over the issued quantity per
+# day of the 365; each rounded half away from zero to 2 digits, none where
+# the average is not above zero or nothing was issued.
+stock_turnover() {
+  local plant_id=$1 plant=$2 q got want=() material value qty issued used turnover coverage
+  local -A stock=() issues=()
+  say "Ines asks for $plant's stock turnover and range of coverage over the year to today (stock_turnover, range_of_coverage;"
+  say "V553): the year's issues at cost over the average stock, and the days the stock lasts at the year's daily issue:"
+  QUIET=1 api 200 '' listMaterialValuations -p "plant_id=$plant_id" -p page_size=200
+  expect "the plant's valuations on one page" "$(field '.next_page_token // ""')" ""
+  while read -r material value qty; do stock[$material]="$value $qty"; done < <(field "$MICRO"' .items[]
+    | "\(.material_number) \(.value.amount | micro) \(.quantity.value | micro)"')
+  QUIET=1 api 200 '' listMaterialDocuments -p "plant_id=$plant_id" -p page_size=500
+  expect "the plant's material documents on one page" "$(field '.next_page_token // ""')" ""
+  while read -r material value qty; do issues[$material]="$value $qty"; done < <(field "$MICRO"' [.items[] | .movement_type as $t
+    | select(["601","602","643","201","202","551","552"] | index($t)) | .lines[] | select(.plant_code == "'"$plant"'" and .amount != null)
+    | {m: .material_number, v: (.amount.amount | micro), q: (.quantity.value | micro)}]
+    | group_by(.m)[] | "\(.[0].m) \(-(map(.v) | add)) \(-(map(.q) | add))"')
+  q="{\"measures\": [\"stock_turnover\", \"range_of_coverage\"], \"by\": [\"material\"], \"companies\": [\"$CC\"],
+      \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]}], \"order_by\": \"material\"}"
+  api 200 '"answered from \(.source)", (.rows[] | "  " + (map(.value // "-") | join("  ")))' runAnalyticsQuery -body "$q"
+  # Both sides sorted bytewise, as jq's sort and LC_ALL=C sort do: the
+  # answer orders all-digit material numbers numerically.
+  got=$(field '[.rows[] | map(.value // "-") | join(" ")] | sort | join("; ")')
+  # Every material the answer has and every one issued: an issue the
+  # answer left out is a row missing from it.
+  for material in $( (field '.rows[][0].value'; printf '%s\n' "${!issues[@]}") | LC_ALL=C sort -u); do
+    read -r value qty <<<"${stock[$material]:-0 0}"
+    read -r issued used <<<"${issues[$material]:-0 0}"
+    turnover=- coverage=-
+    (( value > 0 )) && turnover=$(hundredths $(( 200 * issued )) "$value")
+    (( used > 0 )) && coverage=$(hundredths $(( 36500 * qty )) "$used")
+    want+=("$material $turnover $coverage")
+  done
+  expect "$plant's turnover and range of coverage by material, the walkthrough's own" "$got" \
+    "$(printf '%s\n' "${want[@]}" | LC_ALL=C sort | paste -sd ';' - | sed 's/;/; /g')"
+  case "$got" in *[0-9]" "[0-9]*) ;; *) fail "no material of $plant with a range of coverage: step 125's issues are not there" ;; esac
+}
+
+# MICRO is jq's micro, a decimal quantity or amount in millionths,
+# exactly, whatever digits it is written with (up to six).
+MICRO='def micro: (if startswith("-") then -1 else 1 end) as $s | ltrimstr("-") | split(".")
+  | ((.[0] | tonumber) * 1000000 + (((.[1] // "") + "000000")[0:6] | tonumber)) * $s;'
+
+# hundredths N D is N / D (D above zero) rounded half away from zero to a
+# whole number, written as hundredths: 2 digits after the point.
+hundredths() {
+  local n=$1 d=$2 h sign=
+  if (( n < 0 )); then h=$(( (-2 * n + d) / (2 * d) )); (( h > 0 )) && sign=-; else h=$(( (2 * n + d) / (2 * d) )); fi
+  printf '%s%d.%02d' "$sign" $(( h / 100 )) $(( h % 100 ))
+}
+
+# held ROWS keeps of "MATERIAL QUANTITY UNIT VALUE CURRENCY; ..." the
+# rows that hold something: a quantity or a value other than zero.
+held() {
+  local row rows out=()
+  IFS=';' read -ra rows <<<"$1"
+  for row in "${rows[@]}"; do
+    row=${row# }
+    [[ $row =~ ^[^\ ]+\ 0\ [^\ ]+\ -?0(\.0+)?\  ]] || out+=("$row")
+  done
+  local IFS=';'
+  printf '%s' "${out[*]}" | sed 's/;/; /g'
+}
+
+# as_at_query PLANT DAY is the query of PLANT's stock as at the end of DAY
+# by material, in the pilot company.
+as_at_query() {
+  printf '{"measures": ["stock_quantity_as_at", "stock_value_as_at"], "by": ["material"], "companies": ["%s"], "key_date": "%s",
+    "where": [{"dim": "plant", "op": "in", "values": ["%s"]}], "order_by": "material"}' "$CC" "$2" "$1"
 }
 
 # step_stock_receipt is S1e (ADR-0082 As built S1e, plan-supply-chain.md):
@@ -19226,9 +19547,10 @@ wait_transmission() {
 # price differences. A second issue is refused, and so are a reversal of
 # the issue and a cancellation of the order issued. The goods receipt
 # (101) takes them out of transit into the Montreal store and posts
-# nothing; the order is received.
+# nothing; the order is received. Ines finds the semantic layer's stock in
+# transit to Montreal the order's own, 200 and then none (V550).
 step_stock_transport() {
-  heading "Step 147 — Stock transport order: washers ordered from the Toronto plant to the Montreal plant; the goods issue (351) puts them in transit, in neither store's stock but in Montreal's valuation at its standard price, the difference on price differences; the goods receipt (101) takes them out of transit into the Montreal store, posting nothing; a second issue, a reversal and a cancellation refused"
+  heading "Step 147 — Stock transport order: washers ordered from the Toronto plant to the Montreal plant; the goods issue (351) puts them in transit, in neither store's stock but in Montreal's valuation at its standard price, the difference on price differences; the goods receipt (101) takes them out of transit into the Montreal store, posting nothing; a second issue, a reversal and a cancellation refused; the semantic layer's stock in transit to Montreal the order's, before and after the receipt (V550)"
   local montreal store washer order tag doc
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   accounts
@@ -19286,6 +19608,7 @@ step_stock_transport() {
   expect "the washers' stock" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P100/SL01 300"
   QUIET=1 api 200 '' listMaterialValuations -p "material_id=$washer" -p "plant_id=$montreal"
   expect "Montreal's valuation" "$(field '.items[0] | "\(.quantity.value) \(.value.amount)"')" "200 50.00"
+  in_transit_to P200 "$washer" "200.000000 EA"
   say "The order is issued once, its goods issue is not reversed, and an order issued is not cancelled:"
   refused 409 procurement.stock_transport_issued postStockTransportGoodsIssue -p "id=$order" -if-match "$tag"
   refused 409 procurement.stock_transport_issued cancelStockTransportOrder -p "id=$order" -if-match "$tag"
@@ -19301,10 +19624,27 @@ step_stock_transport() {
   expect "the receipt's entry" "$(field '.journal_entry_number // "none"')" "none"
   QUIET=1 api 200 '' listStock -p "material_id=$washer"
   expect "the washers' stock after the receipt" "$(field '[.items[] | "\(.plant_code)/\(.storage_location_code) \(.quantity.value)"] | join(", ")')" "P100/SL01 300, P200/SL03 200"
+  in_transit_to P200 "$washer" "0.000000 EA"
   QUIET=1 api 200 '' listStockTransportOrders -p "plant_id=$montreal" -p status=received
   expect "Montreal's received orders" "$(field '[.items[] | .id] | join(" ")')" "$order"
   M10_WASHER=$washer MONTREAL=$montreal MONTREAL_STORE=$store
   passed
+}
+
+# in_transit_to PLANT MATERIAL WANT (V550; ADR-0044 As built V550): Ines
+# asks for the stock in transit to PLANT, stock_in_transit_quantity of
+# MATERIAL, and finds WANT, the stock transport order's own in transit;
+# the step goes on as Wade.
+in_transit_to() {
+  local plant=$1 material=$2 number
+  as ines
+  number=$(QUIET=1 api 200 '' getMaterial -p "id=$material"; field .number)
+  say "Ines asks for the stock in transit to $plant (stock_in_transit_quantity, V550): the order's own, at no storage location:"
+  api 200 '(.rows[] | "  \(.[0].value) \(.[1].value) \(.[1].unit)")' runAnalyticsQuery -body "{\"measures\": [\"stock_in_transit_quantity\"],
+      \"by\": [\"material\"], \"companies\": [\"$CC\"], \"where\": [{\"dim\": \"plant\", \"op\": \"in\", \"values\": [\"$plant\"]},
+      {\"dim\": \"material\", \"op\": \"in\", \"values\": [\"$number\"]}]}"
+  expect "the washers in transit to $plant" "$(field '.rows[0][1] | "\(.value) \(.unit)"')" "$3"
+  as wade
 }
 
 # step_einvoice_billing is the emirate on a sales item (ADR-0067 As built,

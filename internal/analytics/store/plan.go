@@ -33,18 +33,16 @@ func Plans(m *analytics.Model, q analytics.Query, ledger string) (map[string]wir
 }
 
 // planWhere is a plan's filters: the metric's, in the order of their
-// dimensions, then the plan category of a metric read from the plans,
-// then the query's, so a figure's plan and its documents' select the same
-// lines.
+// dimensions, then the plan category of a metric read from the plans and
+// the key date of one read from the stock's movements
+// (analytics.MetricFilters), then the query's, so a figure's plan and its
+// documents' select the same lines.
 func planWhere(met *analytics.Metric, q analytics.Query) []wire.Filter {
 	var where []wire.Filter
 	for _, d := range slices.Sorted(maps.Keys(met.Filter)) {
 		where = append(where, wire.Filter{Column: d, Op: "in", Values: met.Filter[d]})
 	}
-	if f, ok := analytics.PlanFilter(met, q); ok {
-		where = append(where, wire.Filter{Column: f.Dim, Op: f.Op, Values: f.Values})
-	}
-	for _, f := range q.Where {
+	for _, f := range append(analytics.MetricFilters(met, q), q.Where...) {
 		where = append(where, wire.Filter{Column: f.Dim, Op: f.Op, Values: f.Values})
 	}
 	return where

@@ -131,10 +131,10 @@ func TestGoodsReceiptDocuments(t *testing.T) {
 }
 
 // invoiceDifference inserts an invoice's difference of amount on the
-// scene's valuation (s.stock).
+// scene's valuation (s.stock), posted on 2026-11-20 (migration 000578).
 func (s inventoryScene) invoiceDifference(amount int64) stmt {
 	return step(`INSERT INTO inventory.invoice_difference (tenant_id, id, valuation_id, supplier_invoice_id, purchase_order_id, po_item_no, amount,
-		journal_entry_id, journal_entry_year, journal_entry_number, created_by) VALUES ($1, $2, $3, $1, $1, 1, $4, $1, 2026, 'KR1', $1)`,
+		journal_entry_id, journal_entry_year, journal_entry_number, posting_date, created_by) VALUES ($1, $2, $3, $1, $1, 1, $4, $1, 2026, 'KR1', '2026-11-20', $1)`,
 		s.tenant, id(), s.stock, amount)
 }
 

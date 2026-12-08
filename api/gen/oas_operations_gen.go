@@ -507,6 +507,7 @@ const (
 	ListMaterialChangesOperation                         OperationName = "ListMaterialChanges"
 	ListMaterialDocumentsOperation                       OperationName = "ListMaterialDocuments"
 	ListMaterialPlansOperation                           OperationName = "ListMaterialPlans"
+	ListMaterialRevaluationsOperation                    OperationName = "ListMaterialRevaluations"
 	ListMaterialValuationsOperation                      OperationName = "ListMaterialValuations"
 	ListMaterialsOperation                               OperationName = "ListMaterials"
 	ListMemoRecordsOperation                             OperationName = "ListMemoRecords"
