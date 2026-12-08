@@ -54,13 +54,17 @@ func (rc *reconciler) readCustomers(ctx context.Context) error {
 // A customer compares by its name, or the vendor whose supplier it
 // joined, its reconciliation account, payment terms and posting block,
 // its sales data with the price group, and, unless it joined a supplier,
-// its group company and collections account.
+// its group company and collections account. The customers of each
+// payment terms key are counted on both sides, and their credit limits
+// and dunning blocks compared (customerCredit, A008).
 func (rc *reconciler) customerMaster(ctx context.Context, s companyScope) error {
 	st := rc.customers
 	sapSide, platform := map[string]string{}, map[string]string{}
+	sapTerms, platformTerms := map[string]int{}, map[string]int{}
 	for _, c := range st.planned {
 		if text, ok := rc.sapCustomer(c, s.cc); ok {
 			sapSide[c.kunnr] = text
+			sapTerms[c.companies[slices.Index(c.codes, s.cc)].PaymentTermCode]++
 		}
 	}
 	ids := make([]uuid.UUID, 0, len(st.loaded))
@@ -81,10 +85,12 @@ func (rc *reconciler) customerMaster(ctx context.Context, s companyScope) error 
 		}
 		if cu.SetUp {
 			platform[kunnr] = rc.platformCustomer(cu, s, groups)
+			platformTerms[cu.PaymentTermCode]++
 		}
 	}
 	rc.compareKeyed(s.cc, "Customers", "customers", "customer ", sapSide, platform)
-	return nil
+	rc.countKeyed(s.cc, "Customers with payment terms ", sapTerms, platformTerms)
+	return rc.customerCredit(ctx, s, ids)
 }
 
 // sapCustomer is a planned customer as the comparison shows it in the

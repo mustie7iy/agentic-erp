@@ -190,6 +190,14 @@ func TestDatabaseFailures(t *testing.T) {
 				gen.CloseDisputeCaseParams{ID: caseID, IfMatch: `"1"`})
 			return err
 		},
+		"migration block": func(ctx context.Context) error {
+			_, err := collections.Migration{Endpoints: h}.TakeOver(ctx, e.DE, e.south, "Blocked in SAP")
+			return err
+		},
+		"migration blocks": func(ctx context.Context) error {
+			_, err := collections.Migration{}.Blocks(ctx, e.DE, []uuid.UUID{e.north, e.east})
+			return err
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

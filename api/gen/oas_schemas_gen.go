@@ -4701,8 +4701,9 @@ func (s *AllocationSender) SetCostCenterCode(val string) {
 }
 
 // A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at
-// its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits);
-// null when it cannot be computed, as a ratio over zero.
+// its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits, a
+// number to 2); null when it cannot be computed, as a ratio over zero or a range of coverage of
+// nothing issued (its definition says when).
 // Ref: #/components/schemas/AnalyticsCell
 type AnalyticsCell struct {
 	// The value.
@@ -4752,9 +4753,10 @@ type AnalyticsColumn struct {
 	Label string `json:"label"`
 	// `dimension` or `measure`.
 	Kind string `json:"kind"`
-	// A measure's type: `money`, `count`, `ratio` or `quantity` (a quantity in a unit of measure, as the
-	// stock of materials). Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// A measure's type: `money`, `count`, `ratio`, `quantity` (a quantity in a unit of measure, as the
+	// stock of materials) or `number` (a plain figure to 2 digits, neither an amount nor a share, as a
+	// stock's turnover or its range of coverage in days; not added across rows). Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
 	Type OptString `json:"type"`
 	// A money measure's currency, when every row's is the same.
 	Currency OptString `json:"currency"`
@@ -4835,6 +4837,11 @@ type AnalyticsDefinition struct {
 	// The base metric's fixed filter, by dimension.
 	Filter  OptAnalyticsDefinitionFilter `json:"filter"`
 	Derived OptAnalyticsDerived          `json:"derived"`
+	// A base metric's look-back window (ADR-0044 As built V553): `opening`, the stock's movements posted
+	// before the query's look-back period (the stock at its start), or `period`, those posted within it;
+	// absent on a metric counting up to the key date. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Window OptString `json:"window"`
 }
 
 // GetName returns the value of Name.
@@ -4862,6 +4869,11 @@ func (s *AnalyticsDefinition) GetDerived() OptAnalyticsDerived {
 	return s.Derived
 }
 
+// GetWindow returns the value of Window.
+func (s *AnalyticsDefinition) GetWindow() OptString {
+	return s.Window
+}
+
 // SetName sets the value of Name.
 func (s *AnalyticsDefinition) SetName(val string) {
 	s.Name = val
@@ -4887,6 +4899,11 @@ func (s *AnalyticsDefinition) SetDerived(val OptAnalyticsDerived) {
 	s.Derived = val
 }
 
+// SetWindow sets the value of Window.
+func (s *AnalyticsDefinition) SetWindow(val OptString) {
+	s.Window = val
+}
+
 // The base metric's fixed filter, by dimension.
 type AnalyticsDefinitionFilter map[string][]string
 
@@ -4902,9 +4919,13 @@ func (s *AnalyticsDefinitionFilter) init() AnalyticsDefinitionFilter {
 // A derived metric's operation on two others.
 // Ref: #/components/schemas/AnalyticsDerived
 type AnalyticsDerived struct {
-	// `subtract`, `divide`, or `complement`: one less the left divided by the right, the quotient first
+	// `subtract`, `divide`, `complement`: one less the left divided by the right, the quotient first
 	// rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where
-	// the right is zero. Open enumeration: clients must accept and preserve values not listed here; values
+	// the right is zero; `mean`: half the sum of the left and the right, either absent counted as zero;
+	// `rate`: the left divided by the right, an absent left counted as zero, none where the right is
+	// absent, zero or below; `days`: the days the left lasts at the right's average daily rate over the
+	// query's look-back period (the left divided by the right, times `lookback_days`), likewise (ADR-0044
+	// As built V553). Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1.
 	Op string `json:"op"`
 	// The left metric.
@@ -5748,6 +5769,22 @@ type AnalyticsQuery struct {
 	// `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared
 	// with the leading ledger, so such a query names no `ledger`.
 	PlanCategory OptString `json:"plan_category"`
+	// The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`,
+	// and the receipts, issues and consumption of V552, the stock by storage location, batch and stock
+	// type and in transit of V550) count up to and including (ADR-0044 As built V549): the stock as at the
+	// end of that day, from the material documents and revaluations posted on or before it, and what was
+	// received, issued and consumed up to it; and the last day of the look-back period of `stock_turnover`
+	// and `range_of_coverage` (V553). Absent: every one posted, the stock now (a look-back period then
+	// ends on the company's date today). A query naming none of those metrics names no key date, and a day
+	// after the company's date today (UTC's for a query over several companies) is refused (422
+	// `analytics.invalid_query`): the stock of a day to come is not known.
+	KeyDate OptDate `json:"key_date"`
+	// The look-back period, in days ending on `key_date` (without one, on the company's date today, UTC's
+	// for a query over several companies), that `stock_turnover` and `range_of_coverage` and the metrics
+	// they are derived from count (ADR-0044 As built V553): the issues within it, the stock at its start
+	// and end. Absent: 365. A query naming none of those metrics names no look-back period (422
+	// `analytics.invalid_query`).
+	LookbackDays OptInt `json:"lookback_days"`
 	// The answer must reflect the data as of this time or later: a store found current earlier is not
 	// used, and the database answers.
 	AsOf OptDateTime `json:"as_of"`
@@ -5798,6 +5835,16 @@ func (s *AnalyticsQuery) GetLedger() OptUUID {
 // GetPlanCategory returns the value of PlanCategory.
 func (s *AnalyticsQuery) GetPlanCategory() OptString {
 	return s.PlanCategory
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *AnalyticsQuery) GetKeyDate() OptDate {
+	return s.KeyDate
+}
+
+// GetLookbackDays returns the value of LookbackDays.
+func (s *AnalyticsQuery) GetLookbackDays() OptInt {
+	return s.LookbackDays
 }
 
 // GetAsOf returns the value of AsOf.
@@ -5853,6 +5900,16 @@ func (s *AnalyticsQuery) SetLedger(val OptUUID) {
 // SetPlanCategory sets the value of PlanCategory.
 func (s *AnalyticsQuery) SetPlanCategory(val OptString) {
 	s.PlanCategory = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *AnalyticsQuery) SetKeyDate(val OptDate) {
+	s.KeyDate = val
+}
+
+// SetLookbackDays sets the value of LookbackDays.
+func (s *AnalyticsQuery) SetLookbackDays(val OptInt) {
+	s.LookbackDays = val
 }
 
 // SetAsOf sets the value of AsOf.
@@ -81976,6 +82033,14 @@ type ListMaterialPlansForbidden Problem
 
 func (*ListMaterialPlansForbidden) listMaterialPlansRes() {}
 
+type ListMaterialRevaluationsBadRequest Problem
+
+func (*ListMaterialRevaluationsBadRequest) listMaterialRevaluationsRes() {}
+
+type ListMaterialRevaluationsForbidden Problem
+
+func (*ListMaterialRevaluationsForbidden) listMaterialRevaluationsRes() {}
+
 type ListMaterialValuationsBadRequest Problem
 
 func (*ListMaterialValuationsBadRequest) listMaterialValuationsRes() {}
@@ -86920,6 +86985,251 @@ func (s *MaterialPriceChange) SetPrice(val Money) {
 	s.Price = val
 }
 
+// A change in value of a material's valuation in a plant that no goods movement made (ADR-0082 §8): a
+// price change's revaluation or the stock's part of a supplier invoice's price difference.
+// Ref: #/components/schemas/MaterialRevaluation
+type MaterialRevaluation struct {
+	// The price change (`last_price_change` of `getMaterialValuation`) or the invoice difference.
+	ID uuid.UUID `json:"id"`
+	// `price_change`: a price change revalued the stock (SAP MR21); `invoice_difference`: a supplier
+	// invoice's price difference went to the stock (S1e). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	Kind string `json:"kind"`
+	// The valuation (`GET /v1/material-valuations/{id}`).
+	ValuationID uuid.UUID `json:"valuation_id"`
+	// Its material (`GET /v1/materials/{id}`).
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// Its plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The day its journal entry was posted on: a price change's, the company's date it was made; an
+	// invoice difference's, the invoice's posting date.
+	PostingDate time.Time `json:"posting_date"`
+	// What it added to the valuation's value, signed, in the company's currency.
+	Amount Money `json:"amount"`
+	// An invoice difference's supplier invoice (`GET /v1/supplier-invoices/{id}`); absent on a price
+	// change.
+	SupplierInvoiceID OptUUID `json:"supplier_invoice_id"`
+	// The journal entry that posted it (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// When it was made.
+	CreatedAt time.Time `json:"created_at"`
+	// Who made it.
+	CreatedBy uuid.UUID `json:"created_by"`
+}
+
+// GetID returns the value of ID.
+func (s *MaterialRevaluation) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetKind returns the value of Kind.
+func (s *MaterialRevaluation) GetKind() string {
+	return s.Kind
+}
+
+// GetValuationID returns the value of ValuationID.
+func (s *MaterialRevaluation) GetValuationID() uuid.UUID {
+	return s.ValuationID
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *MaterialRevaluation) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *MaterialRevaluation) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *MaterialRevaluation) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *MaterialRevaluation) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MaterialRevaluation) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MaterialRevaluation) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *MaterialRevaluation) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetAmount returns the value of Amount.
+func (s *MaterialRevaluation) GetAmount() Money {
+	return s.Amount
+}
+
+// GetSupplierInvoiceID returns the value of SupplierInvoiceID.
+func (s *MaterialRevaluation) GetSupplierInvoiceID() OptUUID {
+	return s.SupplierInvoiceID
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *MaterialRevaluation) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *MaterialRevaluation) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *MaterialRevaluation) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *MaterialRevaluation) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *MaterialRevaluation) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// SetID sets the value of ID.
+func (s *MaterialRevaluation) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetKind sets the value of Kind.
+func (s *MaterialRevaluation) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetValuationID sets the value of ValuationID.
+func (s *MaterialRevaluation) SetValuationID(val uuid.UUID) {
+	s.ValuationID = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *MaterialRevaluation) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *MaterialRevaluation) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *MaterialRevaluation) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *MaterialRevaluation) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MaterialRevaluation) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MaterialRevaluation) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *MaterialRevaluation) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *MaterialRevaluation) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetSupplierInvoiceID sets the value of SupplierInvoiceID.
+func (s *MaterialRevaluation) SetSupplierInvoiceID(val OptUUID) {
+	s.SupplierInvoiceID = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *MaterialRevaluation) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *MaterialRevaluation) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *MaterialRevaluation) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *MaterialRevaluation) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *MaterialRevaluation) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// One page of material revaluations.
+// Ref: #/components/schemas/MaterialRevaluationPage
+type MaterialRevaluationPage struct {
+	// The revaluations on this page.
+	Items []MaterialRevaluation `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *MaterialRevaluationPage) GetItems() []MaterialRevaluation {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *MaterialRevaluationPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *MaterialRevaluationPage) SetItems(val []MaterialRevaluation) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *MaterialRevaluationPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*MaterialRevaluationPage) listMaterialRevaluationsRes() {}
+
 // A storage location a material is kept in at a plant.
 // Ref: #/components/schemas/MaterialStorageLocation
 type MaterialStorageLocation struct {
@@ -90435,7 +90745,7 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table KNB1 (customer company code data in the scope's company codes; V235).
 	Knb1 int `json:"knb1"`
 	// Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning
-	// blocks, which are reported, not taken over; V235).
+	// blocks, which are taken over as dunning blocks, A008; V235).
 	Knb5 int `json:"knb5"`
 	// Rows of SAP table KNVV (customer sales area data of the scope's sales organizations; V235).
 	Knvv int `json:"knvv"`
@@ -90467,6 +90777,12 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage
 	// location, batch, special stock; S2g4).
 	Eqbs int `json:"eqbs"`
+	// Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's
+	// company codes, taken over as credit limits; A008).
+	Knkk int `json:"knkk"`
+	// Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of
+	// their credit limits; A008).
+	T014 int `json:"t014"`
 }
 
 // GetT001 returns the value of T001.
@@ -90744,6 +91060,16 @@ func (s *MigrationExtractCounts) GetEqbs() int {
 	return s.Eqbs
 }
 
+// GetKnkk returns the value of Knkk.
+func (s *MigrationExtractCounts) GetKnkk() int {
+	return s.Knkk
+}
+
+// GetT014 returns the value of T014.
+func (s *MigrationExtractCounts) GetT014() int {
+	return s.T014
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -91019,6 +91345,16 @@ func (s *MigrationExtractCounts) SetEqbs(val int) {
 	s.Eqbs = val
 }
 
+// SetKnkk sets the value of Knkk.
+func (s *MigrationExtractCounts) SetKnkk(val int) {
+	s.Knkk = val
+}
+
+// SetT014 sets the value of T014.
+func (s *MigrationExtractCounts) SetT014(val int) {
+	s.T014 = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -91104,6 +91440,12 @@ type MigrationLoadedCounts struct {
 	// Customers this run set up that it blocked for posting, in the company codes SAP blocks them in
 	// (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007).
 	CustomersBlocked OptInt `json:"customers_blocked"`
+	// Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the
+	// company its credit control area is made up of, its create change applied by the run (A008).
+	CreditLimits OptInt `json:"credit_limits"`
+	// Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases
+	// the block (A008).
+	DunningBlocks OptInt `json:"dunning_blocks"`
 	// Purchase orders (EKKO, EKPO).
 	PurchaseOrders OptInt `json:"purchase_orders"`
 	// Goods receipts (MSEG).
@@ -91220,6 +91562,16 @@ func (s *MigrationLoadedCounts) GetCustomersOfSuppliers() OptInt {
 // GetCustomersBlocked returns the value of CustomersBlocked.
 func (s *MigrationLoadedCounts) GetCustomersBlocked() OptInt {
 	return s.CustomersBlocked
+}
+
+// GetCreditLimits returns the value of CreditLimits.
+func (s *MigrationLoadedCounts) GetCreditLimits() OptInt {
+	return s.CreditLimits
+}
+
+// GetDunningBlocks returns the value of DunningBlocks.
+func (s *MigrationLoadedCounts) GetDunningBlocks() OptInt {
+	return s.DunningBlocks
 }
 
 // GetPurchaseOrders returns the value of PurchaseOrders.
@@ -91375,6 +91727,16 @@ func (s *MigrationLoadedCounts) SetCustomersOfSuppliers(val OptInt) {
 // SetCustomersBlocked sets the value of CustomersBlocked.
 func (s *MigrationLoadedCounts) SetCustomersBlocked(val OptInt) {
 	s.CustomersBlocked = val
+}
+
+// SetCreditLimits sets the value of CreditLimits.
+func (s *MigrationLoadedCounts) SetCreditLimits(val OptInt) {
+	s.CreditLimits = val
+}
+
+// SetDunningBlocks sets the value of DunningBlocks.
+func (s *MigrationLoadedCounts) SetDunningBlocks(val OptInt) {
+	s.DunningBlocks = val
 }
 
 // SetPurchaseOrders sets the value of PurchaseOrders.
@@ -121397,6 +121759,12 @@ type ReportQuery struct {
 	// The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery`
 	// takes it (ADR-0044 As built T56i3).
 	PlanCategory OptString `json:"plan_category"`
+	// The day the metrics read from the stock's movements count up to, as `runAnalyticsQuery` takes it
+	// (ADR-0044 As built V549): kept, so the report is rerun as at that day.
+	KeyDate OptDate `json:"key_date"`
+	// The look-back period of the turnover and the range of coverage, as `runAnalyticsQuery` takes it
+	// (ADR-0044 As built V553): kept, its days ending on `key_date` or on the day the report is run.
+	LookbackDays OptInt `json:"lookback_days"`
 }
 
 // GetMeasures returns the value of Measures.
@@ -121439,6 +121807,16 @@ func (s *ReportQuery) GetPlanCategory() OptString {
 	return s.PlanCategory
 }
 
+// GetKeyDate returns the value of KeyDate.
+func (s *ReportQuery) GetKeyDate() OptDate {
+	return s.KeyDate
+}
+
+// GetLookbackDays returns the value of LookbackDays.
+func (s *ReportQuery) GetLookbackDays() OptInt {
+	return s.LookbackDays
+}
+
 // SetMeasures sets the value of Measures.
 func (s *ReportQuery) SetMeasures(val []string) {
 	s.Measures = val
@@ -121477,6 +121855,16 @@ func (s *ReportQuery) SetLedger(val OptUUID) {
 // SetPlanCategory sets the value of PlanCategory.
 func (s *ReportQuery) SetPlanCategory(val OptString) {
 	s.PlanCategory = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *ReportQuery) SetKeyDate(val OptDate) {
+	s.KeyDate = val
+}
+
+// SetLookbackDays sets the value of LookbackDays.
+func (s *ReportQuery) SetLookbackDays(val OptInt) {
+	s.LookbackDays = val
 }
 
 // A saved report run on current data: its specification as answered and every query's result, each
@@ -145439,6 +145827,7 @@ func (*TooManyRequestsHeaders) listMatchResultsRes()                            
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
 func (*TooManyRequestsHeaders) listMaterialDocumentsRes()                       {}
 func (*TooManyRequestsHeaders) listMaterialPlansRes()                           {}
+func (*TooManyRequestsHeaders) listMaterialRevaluationsRes()                    {}
 func (*TooManyRequestsHeaders) listMaterialValuationsRes()                      {}
 func (*TooManyRequestsHeaders) listMaterialsRes()                               {}
 func (*TooManyRequestsHeaders) listMemoRecordsRes()                             {}
@@ -146516,6 +146905,7 @@ func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
 func (*UnauthorizedHeaders) listMaterialDocumentsRes()                       {}
 func (*UnauthorizedHeaders) listMaterialPlansRes()                           {}
+func (*UnauthorizedHeaders) listMaterialRevaluationsRes()                    {}
 func (*UnauthorizedHeaders) listMaterialValuationsRes()                      {}
 func (*UnauthorizedHeaders) listMaterialsRes()                               {}
 func (*UnauthorizedHeaders) listMemoRecordsRes()                             {}

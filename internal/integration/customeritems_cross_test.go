@@ -124,7 +124,11 @@ func (e env) bankReceiptIn(t *testing.T, currency string, amount money.Minor, da
 func TestMigratedCustomerItemsAfterwards(t *testing.T) {
 	e := customerSetupWith(t, dunningAndBank, "collections.dunning.run", "collections.dunning.read", "receivables.invoice.read",
 		"receivables.payment.apply")
-	ids, _ := e.migratedItems(t, func(*sap.Extract) {})
+	// Without Kunde Eins's dunning block in SAP: since A008 a run takes it
+	// over and the dunning run leaves the blocked customer's items out
+	// (TestMigratedCreditAndDunning), where this test asks how the items
+	// themselves are dunned.
+	ids, _ := e.migratedItems(t, func(x *sap.Extract) { x.KNB5 = nil })
 	aging := func() string {
 		page, _ := e.Must(200, "GET", "/v1/receivables-aging?legal_entity_id="+e.DE.String()+"&key_date=2026-06-30", "", "")
 		var out []string

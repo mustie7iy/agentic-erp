@@ -80,6 +80,10 @@ func validPages() map[string][]string {
 		"/v1/materials": {items(map[string]any{"id": "m1", "material_group": "BRACKETS"})},
 		"/v1/material-valuations": {items(map[string]any{"id": "v1", "material_id": "m1", "material_number": "MA1", "plant_code": "P1", "company_code": "1000",
 			"quantity": map[string]any{"value": "2", "unit": "EA"}, "value": map[string]any{"amount": "4.00", "currency": "USD"}, "updated_at": "2026-03-01T10:00:00Z"})},
+		"/v1/material-documents": {items(map[string]any{"id": "d1", "company_code": "1000", "posting_date": "2026-03-01", "lines": []any{
+			map[string]any{"line_no": 1, "material_id": "m1", "plant_code": "P1", "quantity": map[string]any{"value": "2", "unit": "EA"},
+				"amount": map[string]any{"amount": "4.00", "currency": "USD"}}}})},
+		"/v1/material-revaluations": {`{"items": []}`},
 		"/v1/plan-lines": {items(map[string]any{"id": "l1", "plan_category_id": "pc1", "fiscal_year": 2026, "fiscal_period": 3, "cost_center_id": "c1",
 			"cost_center_code": "CC1", "account_number": "520000", "account_name": "Office", "amount": map[string]any{"amount": "8.00", "currency": "USD"}})},
 	}
@@ -263,7 +267,8 @@ func TestSourceErrors(t *testing.T) {
 	m, _ := DefaultModel()
 	for _, path := range []string{"/v1/legal-entities", "/v1/business-partners", "/v1/ledgers", "/v1/accounts", "/v1/open-items", "/v1/journal-entries",
 		"/v1/purchase-orders", "/v1/supplier-invoices", "/v1/contracts", "/v1/cost-centers", "/v1/sales-orders", "/v1/billing-documents",
-		"/v1/plan-categories", "/v1/fiscal-periods", "/v1/plan-lines", "/v1/materials", "/v1/material-valuations"} {
+		"/v1/plan-categories", "/v1/fiscal-periods", "/v1/plan-lines", "/v1/materials", "/v1/material-valuations", "/v1/material-documents",
+		"/v1/material-revaluations"} {
 		t.Run("without "+path, func(t *testing.T) {
 			pages := validPages()
 			delete(pages, path)
@@ -329,16 +334,19 @@ func TestSourcePermissions(t *testing.T) {
 		datasets []string
 		want     string
 	}{
-		"every table":  {nil, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read procurement.order.read payables.invoice.read procurement.contract.read ledger.cost_center.read sales.order.read sales.billing.read cash.forecast.read controlling.plan.read ledger.period.read materials.material.read inventory.valuation.read"},
-		"stock":        {[]string{stockQuantities}, "tenancy.org.read materials.material.read inventory.valuation.read"},
-		"plans":        {[]string{PlanLines}, "tenancy.org.read controlling.plan.read ledger.period.read"},
-		"spend":        {[]string{"spend_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read procurement.contract.read ledger.cost_center.read"},
-		"sales":        {[]string{"sales_lines"}, "tenancy.org.read partner.supplier.read sales.order.read sales.billing.read"},
-		"open orders":  {[]string{"open_orders"}, "tenancy.org.read partner.supplier.read sales.order.read"},
-		"cash actuals": {[]string{"cash_actuals"}, "tenancy.org.read cash.forecast.read"},
-		"journal":      {[]string{"gl_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read"},
-		"orders":       {[]string{"po_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read procurement.order.read"},
-		"invoices":     {[]string{"ap_invoices"}, "tenancy.org.read partner.supplier.read payables.invoice.read"},
+		"every table": {nil, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read procurement.order.read payables.invoice.read procurement.contract.read ledger.cost_center.read sales.order.read sales.billing.read cash.forecast.read controlling.plan.read ledger.period.read materials.material.read inventory.valuation.read inventory.stock.read"},
+		"stock":       {[]string{stockQuantities}, "tenancy.org.read materials.material.read inventory.valuation.read"},
+		// The documents are read before the revaluations (V549).
+		"stock movements":     {[]string{movementValues}, "tenancy.org.read materials.material.read inventory.stock.read inventory.valuation.read"},
+		"stock as at and now": {[]string{movementQuantities, stockValues}, "tenancy.org.read materials.material.read inventory.valuation.read inventory.stock.read"},
+		"plans":               {[]string{PlanLines}, "tenancy.org.read controlling.plan.read ledger.period.read"},
+		"spend":               {[]string{"spend_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read payables.invoice.read procurement.order.read procurement.contract.read ledger.cost_center.read"},
+		"sales":               {[]string{"sales_lines"}, "tenancy.org.read partner.supplier.read sales.order.read sales.billing.read"},
+		"open orders":         {[]string{"open_orders"}, "tenancy.org.read partner.supplier.read sales.order.read"},
+		"cash actuals":        {[]string{"cash_actuals"}, "tenancy.org.read cash.forecast.read"},
+		"journal":             {[]string{"gl_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read ledger.entry.read"},
+		"orders":              {[]string{"po_lines"}, "tenancy.org.read partner.supplier.read ledger.account.read procurement.order.read"},
+		"invoices":            {[]string{"ap_invoices"}, "tenancy.org.read partner.supplier.read payables.invoice.read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := strings.Join(Source{Datasets: c.datasets}.Permissions(), " "); got != c.want {

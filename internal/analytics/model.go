@@ -38,7 +38,16 @@ const (
 	// materials), never of two units (ADR-0044 As built, inventory
 	// metrics).
 	Quantity MetricType = "quantity"
+	// Number is a plain figure derived from two like figures, neither an
+	// amount, a quantity, a count nor a share: a stock's turnover, its
+	// range of coverage in days (rate, days; ADR-0044 As built V553). It
+	// has numberScale digits and is not added across rows.
+	Number MetricType = "number"
 )
+
+// additive reports whether values of type t add up across rows: a ratio
+// or a number of a total is not the sum of its rows'.
+func additive(t MetricType) bool { return t != Ratio && t != Number }
 
 // Model is the governed semantic model, indexed for queries.
 type Model struct {
@@ -85,7 +94,7 @@ func FromConfig(c *config.Config) (*Model, error) {
 // engine does not know.
 func (m *Model) governed() error {
 	for _, met := range m.Metrics {
-		if met.Type != Money && met.Type != Count && met.Type != Ratio && met.Type != Quantity {
+		if !slices.Contains([]MetricType{Money, Count, Ratio, Quantity, Number}, met.Type) {
 			return fmt.Errorf("semantic model: %s has unknown type %q", met.Name, met.Type)
 		}
 		if met.Source != "" && !slices.ContainsFunc(FactDatasets, func(d FactDataset) bool { return d.Dataset == met.Source }) {
@@ -180,15 +189,11 @@ func (m *Model) checkMetric(met *Metric, dims map[string]bool) error {
 		if l == nil || r == nil {
 			return fmt.Errorf("semantic model: %s derives from unknown metric", met.Name)
 		}
-		switch met.Derived.Op {
-		case "subtract", "divide":
-		case "complement":
-			// One less a quotient is a share of something: a ratio.
-			if met.Type != Ratio {
-				return fmt.Errorf("semantic model: %s is a complement of type %q, want ratio", met.Name, met.Type)
-			}
-		default:
-			return fmt.Errorf("semantic model: %s has unknown op %q", met.Name, met.Derived.Op)
+		if met.Window != "" {
+			return fmt.Errorf("semantic model: %s is derived: its inputs count a look-back period, not it", met.Name)
+		}
+		if err := m.checkOp(met, l, r); err != nil {
+			return err
 		}
 		return checkDerivedQuantity(met, l, r)
 	case met.Source != "":
@@ -198,6 +203,40 @@ func (m *Model) checkMetric(met *Metric, dims map[string]bool) error {
 	}
 }
 
+// checkOp holds a derivation's op to its type: one less a quotient is a
+// share of something, a ratio; the mean of two figures is a figure of
+// their type; a rate or the days one figure lasts at another's daily rate
+// is a number of two figures of one type, the days' right one a period's
+// (a metric with the look-back window period), whose days it divides by.
+func (m *Model) checkOp(met, l, r *Metric) error {
+	like := l.Type == r.Type && (l.Type == Money || l.Type == Quantity)
+	var err error
+	switch op := met.Derived.Op; op {
+	case "subtract", "divide":
+		if met.Type == Number {
+			err = fmt.Errorf("semantic model: %s is a number: want a rate or days", met.Name)
+		}
+	case "complement":
+		if met.Type != Ratio {
+			err = fmt.Errorf("semantic model: %s is a complement of type %q, want ratio", met.Name, met.Type)
+		}
+	case "mean":
+		if !like || met.Type != l.Type {
+			err = fmt.Errorf("semantic model: %s is a mean of type %q: want the mean of two amounts or two quantities, of their type", met.Name, met.Type)
+		}
+	case "rate", "days":
+		switch {
+		case !like || met.Type != Number:
+			err = fmt.Errorf("semantic model: %s is a %s of type %q: want a number of two amounts or two quantities", met.Name, op, met.Type)
+		case op == "days" && r.Window != WindowPeriod:
+			err = fmt.Errorf("semantic model: %s counts days at %s's daily rate, which is no look-back period's (window period)", met.Name, r.Name)
+		}
+	default:
+		err = fmt.Errorf("semantic model: %s has unknown op %q", met.Name, op)
+	}
+	return err
+}
+
 // checkDerivedQuantity holds a derivation to what a quantity means: a
 // quantity metric is the difference of two quantities, and a quantity
 // enters no other derivation but a ratio, so a figure is never read as
@@ -205,10 +244,10 @@ func (m *Model) checkMetric(met *Metric, dims map[string]bool) error {
 func checkDerivedQuantity(met, l, r *Metric) error {
 	quantities := l.Type == Quantity || r.Type == Quantity
 	switch {
-	case met.Type == Quantity && (met.Derived.Op != "subtract" || l.Type != Quantity || r.Type != Quantity):
-		return fmt.Errorf("semantic model: %s is a quantity: want the difference of two quantities", met.Name)
-	case quantities && met.Type != Quantity && met.Type != Ratio:
-		return fmt.Errorf("semantic model: %s of type %q derives from a quantity, want a quantity or a ratio", met.Name, met.Type)
+	case met.Type == Quantity && ((met.Derived.Op != "subtract" && met.Derived.Op != "mean") || l.Type != Quantity || r.Type != Quantity):
+		return fmt.Errorf("semantic model: %s is a quantity: want the difference or the mean of two quantities", met.Name)
+	case quantities && met.Type != Quantity && met.Type != Ratio && met.Type != Number:
+		return fmt.Errorf("semantic model: %s of type %q derives from a quantity, want a quantity, a ratio or a number", met.Name, met.Type)
 	}
 	return nil
 }
@@ -225,6 +264,9 @@ func checkSourceMetric(met *Metric, dims map[string]bool) error {
 		return fmt.Errorf("semantic model: %s of type %q is a %s over %s: a sum of quantities is of type quantity, and a quantity is a sum of them",
 			met.Name, met.Type, met.Aggregate, met.Source)
 	}
+	if met.Type == Number {
+		return fmt.Errorf("semantic model: %s is a sum of type number: a number is a rate or days of two figures", met.Name)
+	}
 	switch met.Sign {
 	case 0:
 		met.Sign = 1
@@ -236,6 +278,9 @@ func checkSourceMetric(met *Metric, dims map[string]bool) error {
 		if !dims[d] {
 			return fmt.Errorf("semantic model: %s uses undeclared dimension %s", met.Name, d)
 		}
+	}
+	if err := checkWindow(met); err != nil {
+		return err
 	}
 	return checkToday(met)
 }

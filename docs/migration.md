@@ -547,8 +547,10 @@ After the suppliers and before the material master, a run takes over the
 customer master of its company codes (V235; ADR-0063 As built V235): each
 customer with company data (KNB1) in a company code of the scope, its
 general data (KNA1), its sales areas (KNVV) whose sales organization TVKO
-assigns to one of those company codes, its bank details (KNBK), and, read
-to report them, its dunning data (KNB5), partner functions (KNVP), contact
+assigns to one of those company codes, its bank details (KNBK), its
+dunning data (KNB5), its credit data (KNKK) in the credit control areas
+of those company codes (T001-KKBER, each area with its currency in T014;
+A008), and, read to report them, partner functions (KNVP), contact
 persons (KNVK) and the e-mail addresses of its central address (ADR6). The
 file extract carries them; the OData source has no mapping for them yet.
 
@@ -567,7 +569,38 @@ file extract carries them; the OData source has no mapping for them yet.
   which must be a customer reconciliation account of the company's chart
   (the configuration generator marks an SKB1 account with MITKZ D so), the
   payment terms (ZTERM), which must be configured, and the posting block,
-  the company's (KNB1-SPERR) or SAP's central one (KNA1-SPERR).
+  the company's (KNB1-SPERR) or SAP's central one (KNA1-SPERR). The
+  payment terms are those a customer invoice and a sales order of the
+  customer in the company fall due by (A008).
+- **Credit limit** (A008; ADR-0063 As built A008). SAP's credit limit of
+  the customer in a credit control area (KNKK-KLIMK) becomes its credit
+  limit in the company whose company code alone makes up the area
+  (T001-KKBER), in the area's currency (T014-WAERS), which must be the
+  company's; zero is a limit of nothing on credit, and the next review
+  date (NXTRV) its `next_review_on`. It is active at once, its create
+  change applied by the run as the partner's is, audited and published as
+  CreditLimitChanged, kept as `KNKK/<KUNNR>/<KKBER>`. Each of these is a
+  warning naming the record and not taken over: an area of several
+  company codes (its limit covers what the customer owes in all of them,
+  and a platform limit is the customer's in one company: set one per
+  company with `createCreditLimit`), another currency than the company's
+  (no conversion), a company the customer is not set up in, a limit
+  checked against another customer's (KNKLI), and, beside a limit taken
+  over, the risk category (CTLPC) and SAP's block by credit management
+  (CRBLB). A limit that does not read or is negative, a review date that
+  is no date, a row listed twice, an area no company code names or T014
+  lacks, and an area T014 lists twice refuse the run.
+- **Dunning block** (A008). A customer whose every dunning area of the
+  company code blocks it (KNB5-MANSP) is blocked from dunning in the
+  company as a whole until a person releases the block
+  (`collections.LastKeyDate`, 31 December 2100, as its end, since SAP's
+  block has none), kept as `KNB5/<KUNNR>/<BUKRS>`. Its reason is the one
+  the company configures for SAP's key (`companies[].dunning.block_reasons`,
+  a code of one letter or digit and a reason of up to 200 characters),
+  else "Dunning block <key> taken over from SAP (KNB5-MANSP)" and a
+  warning. A block of some of its dunning areas alone is a warning per
+  area and not taken over, as is a later area's other key. Dunning runs
+  leave the blocked customer's items out (`blocked_items`).
 - **Sales data.** Per company its sales areas belong to: the price group
   its sales areas name (KONDA), one and configured, or none. A company
   where the customer is blocked for posting gets none, since sales sets
@@ -596,20 +629,25 @@ file extract carries them; the OData source has no mapping for them yet.
   (KNB1-LOEVM), is left out.
 - **Reported, not held.** Each value a loaded customer has that the
   platform does not hold is a warning naming its record: central order,
-  delivery and billing blocks, payment methods (KNB1-ZWELS), a dunning
-  block (KNB5-MANSP: a platform dunning block needs an end date), a sales
+  delivery and billing blocks, payment methods (KNB1-ZWELS), a sales
   area's currency, Incoterms, blocks and payment terms other than the
   company data's, partner functions naming another partner, contact
   persons, e-mail addresses and bank accounts beyond the one loaded.
-  Credit limits are not taken over, nor a legal registration (trade
-  licence, Emirates ID, passport: `partner.legal_registration`), which
-  KNA1 holds in no standard field; a UAE commercial invoice or credit
-  note to such a customer is refused naming it until a partner change
-  records it.
+  A legal registration (trade licence, Emirates ID, passport:
+  `partner.legal_registration`), which KNA1 holds in no standard field,
+  is not taken over; a UAE commercial invoice or credit note to such a
+  customer is refused naming it until a partner change records it.
 - **Again.** A later run extends a customer an earlier one loaded to the
-  company codes and sales data it adds, and changes nothing else; a run
+  company codes and sales data it adds and takes over the credit limits
+  and dunning blocks not yet taken over (a customer under a legal hold
+  or with a legal registration included, which stay as they are), and
+  changes nothing else; a run
   of the same extract loads none (`customers`, `customers_extended` and
-  `customers_of_suppliers` of the report's `loaded` absent).
+  `customers_of_suppliers` of the report's `loaded` absent). A credit
+  limit or dunning block an earlier run took over is not taken over
+  again, whatever a person changed of it since or if a person released
+  the block; a limit a person set on the platform first stays, a warning
+  (`credit_limits` and `dunning_blocks` count only those taken over).
 - **Reconciliation.** Per company, `Customers` counts SAP's customers
   taken over (held-back ones left out) against the partners runs loaded
   that are set up as customers of the legal entity, and `Customers:
@@ -617,7 +655,14 @@ file extract carries them; the OData source has no mapping for them yet.
   the vendor whose supplier it joined), reconciliation account, payment
   terms, posting block, sales data with the price group and, for a
   partner of its own, its group company and collections account (scheme,
-  bank and last four, never the account).
+  bank and last four, never the account). `Customers with payment terms
+  <key>` counts them by payment terms key; `Credit limits` counts the
+  limits taken over against the customers' limits on the platform, and
+  `Credit limits: customers with differences` compares each by amount,
+  next review date and whether it waits for an approval; `Credit limits
+  in <currency> total` adds them up; `Dunning blocks` and `Dunning blocks:
+  customers with differences` compare the blocks until released by reason
+  (A008).
 
 ## Customers' open items
 

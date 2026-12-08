@@ -28926,6 +28926,51 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/material-revaluations:
+    get:
+      operationId: listMaterialRevaluations
+      tags:
+        - inventory
+      summary: List material revaluations
+      description: "The changes in value of the valuations of materials in the plants of the companies the caller may act in that no goods movement made (ADR-0082 §8, ADR-0044 As built V549), in the order they were made: a price change that revalued stock (`price_change`, SAP MR21, `changeMaterialPrice`; one that found no stock revalued nothing and is not listed) and the part of a supplier invoice's price difference a moving-priced stock took (`invoice_difference`, S1e). Each is dated the day its journal entry was posted on, so a valuation's value as at the end of a day is what its material documents' lines posted up to and including it moved (`amount`) and what its revaluations posted up to and including it added. Filtered by material and plant. Sortable by: `created_at`."
+      x-permission: inventory.valuation.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: material_id
+          in: query
+          required: false
+          description: Only the revaluations of this material.
+          schema:
+            type: string
+            format: uuid
+        - name: plant_id
+          in: query
+          required: false
+          description: Only the revaluations in this plant.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of material revaluations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialRevaluationPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/material-valuations/{id}":
     get:
       operationId: getMaterialValuation
@@ -45658,10 +45703,23 @@ paths:
         # inventory.batch_dates, .batch_dates_differ, .batch_exists and .batch_manufacture_date_required and
         # procurement.not_stock_item are a goods receipt's refusals of the batches and serial numbers it names, which
         # TestProblemCodes lists as a run loads receipts through the receipt's code; a loaded receipt names none, so it is not
-        # expected to reach them.
+        # expected to reach them. The collections. and credit. codes are the checks of a dunning block and a credit limit the
+        # run takes over (A008), which TestProblemCodes lists as it places blocks through PlaceBlock and sets limits through
+        # insertLimit and Apply; a block of a whole customer to the last key date and a new limit in the company's currency
+        # are not expected to reach collections.item_not_open, collections.invalid_block_end, credit.change_pending,
+        # credit.invalid_status or credit.invalid_validity.
+        - collections.invalid_block_end
+        - collections.item_not_open
         - config.no_number_range
         - config.not_bootstrapped
         - config.number_range_exhausted
+        - credit.change_pending
+        - credit.currency_mismatch
+        - credit.customer_not_set_up
+        - credit.invalid_amount
+        - credit.invalid_status
+        - credit.invalid_validity
+        - credit.limit_exists
         - integration.connector_disabled
         - integration.invalid_settings
         - integration.invalid_status
@@ -76821,6 +76879,42 @@ components:
         journal_entry_number: {type: string, description: "That entry's document number; absent with it.", readOnly: true}
         created_at: {type: string, format: date-time, description: "When it was made.", readOnly: true}
         created_by: {type: string, format: uuid, description: "Who made it.", readOnly: true}
+    MaterialRevaluation:
+      type: object
+      description: "A change in value of a material's valuation in a plant that no goods movement made (ADR-0082 §8): a price change's revaluation or the stock's part of a supplier invoice's price difference."
+      required: [id, kind, valuation_id, material_id, material_number, plant_id, plant_code, legal_entity_id, company_code, posting_date, amount, journal_entry_id, journal_entry_year, journal_entry_number, created_at, created_by]
+      properties:
+        id: {type: string, format: uuid, description: "The price change (`last_price_change` of `getMaterialValuation`) or the invoice difference.", readOnly: true}
+        kind:
+          type: string
+          x-extensible-enum: [price_change, invoice_difference]
+          description: "`price_change`: a price change revalued the stock (SAP MR21); `invoice_difference`: a supplier invoice's price difference went to the stock (S1e). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        valuation_id: {type: string, format: uuid, description: "The valuation (`GET /v1/material-valuations/{id}`).", readOnly: true}
+        material_id: {type: string, format: uuid, description: "Its material (`GET /v1/materials/{id}`).", readOnly: true}
+        material_number: {type: string, description: "The material's number.", readOnly: true}
+        plant_id: {type: string, format: uuid, description: "Its plant.", readOnly: true}
+        plant_code: {type: string, description: "The plant's code.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "The plant's company.", readOnly: true}
+        company_code: {type: string, description: "That company's code.", readOnly: true}
+        posting_date: {type: string, format: date, description: "The day its journal entry was posted on: a price change's, the company's date it was made; an invoice difference's, the invoice's posting date.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "What it added to the valuation's value, signed, in the company's currency.", readOnly: true}
+        supplier_invoice_id: {type: string, format: uuid, description: "An invoice difference's supplier invoice (`GET /v1/supplier-invoices/{id}`); absent on a price change.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The journal entry that posted it (`GET /v1/journal-entries/{id}`).", readOnly: true}
+        journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+        journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+        created_at: {type: string, format: date-time, description: "When it was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it.", readOnly: true}
+    MaterialRevaluationPage:
+      type: object
+      description: One page of material revaluations.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/MaterialRevaluation"}
+          description: The revaluations on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
     MaterialValuationPage:
       type: object
       description: One page of material valuations.
@@ -85199,6 +85293,15 @@ components:
           description: "The plan category, by its code (`GET /v1/plan-categories`), that the metrics read from the plans read (`plan_amount`, `profit_center_plan_amount` and the variances derived from them, ADR-0044 As built T56i3): a query of one names it, so two categories' plans are never added together (422 `analytics.invalid_query` without it). A code no category has reads as no plan. A plan is compared with the leading ledger, so such a query names no `ledger`."
           pattern: "^[0-9A-Z_]{1,10}$"
           maxLength: 10
+        key_date:
+          type: string
+          format: date
+          description: "The day the metrics read from the stock's movements (`stock_value_as_at`, `stock_quantity_as_at`, and the receipts, issues and consumption of V552, the stock by storage location, batch and stock type and in transit of V550) count up to and including (ADR-0044 As built V549): the stock as at the end of that day, from the material documents and revaluations posted on or before it, and what was received, issued and consumed up to it; and the last day of the look-back period of `stock_turnover` and `range_of_coverage` (V553). Absent: every one posted, the stock now (a look-back period then ends on the company's date today). A query naming none of those metrics names no key date, and a day after the company's date today (UTC's for a query over several companies) is refused (422 `analytics.invalid_query`): the stock of a day to come is not known."
+        lookback_days:
+          type: integer
+          minimum: 1
+          maximum: 3660
+          description: "The look-back period, in days ending on `key_date` (without one, on the company's date today, UTC's for a query over several companies), that `stock_turnover` and `range_of_coverage` and the metrics they are derived from count (ADR-0044 As built V553): the issues within it, the stock at its start and end. Absent: 365. A query naming none of those metrics names no look-back period (422 `analytics.invalid_query`)."
         as_of:
           type: string
           format: date-time
@@ -85527,12 +85630,13 @@ components:
             - measure
         type:
           type: string
-          description: "A measure's type: `money`, `count`, `ratio` or `quantity` (a quantity in a unit of measure, as the stock of materials). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "A measure's type: `money`, `count`, `ratio`, `quantity` (a quantity in a unit of measure, as the stock of materials) or `number` (a plain figure to 2 digits, neither an amount nor a share, as a stock's turnover or its range of coverage in days; not added across rows). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - money
             - count
             - ratio
             - quantity
+            - number
         currency:
           type: string
           description: A money measure's currency, when every row's is the same.
@@ -85541,7 +85645,7 @@ components:
           description: "A quantity measure's unit of measure (`ref.unit_of_measure`, as `EA` or `KG`), when every row's is the same."
     AnalyticsCell:
       type: object
-      description: "A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits); null when it cannot be computed, as a ratio over zero."
+      description: "A cell: a dimension's value, or a measure as an exact decimal with exactly its digits (an amount at its currency's exponent, a quantity to 6 digits in its unit, a count whole, a ratio to 4 digits, a number to 2); null when it cannot be computed, as a ratio over zero or a range of coverage of nothing issued (its definition says when)."
       required:
         - value
       properties:
@@ -85685,6 +85789,12 @@ components:
               type: string
         derived:
           $ref: "#/components/schemas/AnalyticsDerived"
+        window:
+          type: string
+          description: "A base metric's look-back window (ADR-0044 As built V553): `opening`, the stock's movements posted before the query's look-back period (the stock at its start), or `period`, those posted within it; absent on a metric counting up to the key date. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - opening
+            - period
     ReportQuery:
       type: object
       description: "A semantic query of a saved report, as `runAnalyticsQuery` takes it without its scope: it is run with the company access of whoever runs the report, on current data, under the active metric definitions."
@@ -85711,6 +85821,8 @@ components:
         limit: {type: integer, minimum: 1, maximum: 500, description: "At most this many rows; the result is cut at 500 in any case."}
         ledger: {type: string, format: uuid, description: "The ledger journal metrics read; the tenant's leading ledger when omitted (ADR-0044)."}
         plan_category: {type: string, pattern: "^[0-9A-Z_]{1,10}$", maxLength: 10, description: "The plan category, by its code, that the metrics read from the plans read, as `runAnalyticsQuery` takes it (ADR-0044 As built T56i3)."}
+        key_date: {type: string, format: date, description: "The day the metrics read from the stock's movements count up to, as `runAnalyticsQuery` takes it (ADR-0044 As built V549): kept, so the report is rerun as at that day."}
+        lookback_days: {type: integer, minimum: 1, maximum: 3660, description: "The look-back period of the turnover and the range of coverage, as `runAnalyticsQuery` takes it (ADR-0044 As built V553): kept, its days ending on `key_date` or on the day the report is run."}
       additionalProperties: false
     ReportTile:
       type: object
@@ -86041,11 +86153,14 @@ components:
       properties:
         op:
           type: string
-          description: "`subtract`, `divide`, or `complement`: one less the left divided by the right, the quotient first rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where the right is zero. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`subtract`, `divide`, `complement`: one less the left divided by the right, the quotient first rounded to a ratio's four digits half away from zero (100% less the percentage shown), none where the right is zero; `mean`: half the sum of the left and the right, either absent counted as zero; `rate`: the left divided by the right, an absent left counted as zero, none where the right is absent, zero or below; `days`: the days the left lasts at the right's average daily rate over the query's look-back period (the left divided by the right, times `lookback_days`), likewise (ADR-0044 As built V553). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - subtract
             - divide
             - complement
+            - mean
+            - rate
+            - days
         left:
           type: string
           description: The left metric.
@@ -86434,6 +86549,8 @@ components:
         - mchb
         - equi
         - eqbs
+        - knkk
+        - t014
       properties:
         t001:
           type: integer
@@ -86610,7 +86727,7 @@ components:
         knb5:
           type: integer
           minimum: 0
-          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are reported, not taken over; V235)."
+          description: "Rows of SAP table KNB5 (customer dunning data in the scope's company codes, read for their dunning blocks, which are taken over as dunning blocks, A008; V235)."
         knvv:
           type: integer
           minimum: 0
@@ -86655,6 +86772,14 @@ components:
           type: integer
           minimum: 0
           description: "Rows of SAP table EQBS (the stock segments of those serial numbers at the scope's plants: storage location, batch, special stock; S2g4)."
+        knkk:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table KNKK (the customers' credit limits in the credit control areas of the scope's company codes, taken over as credit limits; A008)."
+        t014:
+          type: integer
+          minimum: 0
+          description: "Rows of SAP table T014 (the credit control areas of the scope's company codes, with the currency of their credit limits; A008)."
     MigrationLoadedCounts:
       type: object
       description: "What a migration run's load created, by kind; a kind it created none of is absent. A rehearsal, and a load with an `error` refusal, are rolled back: their counts are what the load created before the rollback, and nothing of it stays. A kept load counts only what no earlier kept run loaded, so a run of the same extract again counts nothing."
@@ -86687,6 +86812,14 @@ components:
           type: integer
           minimum: 1
           description: "Customers this run set up that it blocked for posting, in the company codes SAP blocks them in (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007)."
+        credit_limits:
+          type: integer
+          minimum: 1
+          description: "Customers' credit limits taken over from SAP's credit data (KNKK), each active at once in the company its credit control area is made up of, its create change applied by the run (A008)."
+        dunning_blocks:
+          type: integer
+          minimum: 1
+          description: "Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases the block (A008)."
         purchase_orders:
           type: integer
           minimum: 1

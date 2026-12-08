@@ -7,7 +7,7 @@
 exceptions:
   - id: GO-2026-6974
     module: temporal
-    expires: "2026-12-07"
+    expires: "2026-12-21"
     reason: >-
       AttributeValueLengthLimit bypass via U+FFFD runes in
       go.opentelemetry.io/otel/sdk and otel/trace v1.45.0, fixed in v1.47.0.
@@ -21,3 +21,8 @@ exceptions:
       nothing is deployed yet (AWS deferred). Decided under the product
       owner's delegation of 2026-11-23, for review on 2026-11-27; the
       tracker item pins a fixed Temporal server and removes this entry.
+      Renewed by the product owner on 2026-12-08 until 2026-12-21, for a new
+      reason: on 2026-12-08 there is still no stable Temporal server release
+      after v1.32.1, only v1.33.0 release candidates (the latest dated
+      2026-12-06), and an unreleased server is not taken to clear a finding
+      with this exposure. Checked again for a release before 2026-12-21.

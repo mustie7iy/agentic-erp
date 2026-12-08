@@ -191,7 +191,7 @@ func (td *tableData) pivot(cmp *Compare, r *Result) {
 		all.base = append(all.base, p.base...)
 		all.curr = append(all.curr, p.curr...)
 	}
-	if len(keyCols) > 0 && col.Type != Ratio && len(order) > 1 {
+	if len(keyCols) > 0 && additive(col.Type) && len(order) > 1 {
 		if row, ok := pivotTotal(keyCols, &all, col); ok {
 			td.Rows = append(td.Rows, row)
 		}
@@ -571,7 +571,7 @@ func formatValue(v Value, c Column) string {
 	switch c.Type {
 	case Ratio:
 		return fmt.Sprintf("%.1f%%", v.float()*100)
-	case Count:
+	case Count, Number:
 		return v.Units.Format(v.Scale)
 	case Quantity:
 		return withUnit(v.Units.Format(v.Scale), v)

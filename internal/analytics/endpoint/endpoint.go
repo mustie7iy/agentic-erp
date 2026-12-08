@@ -110,6 +110,9 @@ func (e *Endpoints) answer(ctx context.Context, m *analytics.Model, q analytics.
 	if err != nil {
 		return nil, err
 	}
+	if q, err = e.day(ctx, m, q, p); err != nil {
+		return nil, err
+	}
 	datasets, err := e.datasets(ctx, m, q)
 	if err != nil {
 		return nil, err
@@ -190,8 +193,37 @@ func (e *Endpoints) Init() *Endpoints {
 // read through the API in-process, as the caller, the centers too when q
 // or its metrics name their names or nodes.
 func (e *Endpoints) database(m *analytics.Model, datasets []string, q analytics.Query) analytics.Source {
-	return analytics.Source{API: &apitools.Client{BaseURL: "http://loopback", HTTP: &http.Client{Transport: e.Loopback}}, Datasets: datasets, Cash: e.Cash,
-		Centers: analytics.NamesCenters(m, q)}
+	return analytics.Source{API: e.loopback(), Datasets: datasets, Cash: e.Cash, Centers: analytics.NamesCenters(m, q)}
+}
+
+// loopback reads the API in-process as the caller.
+func (e *Endpoints) loopback() *apitools.Client {
+	return &apitools.Client{BaseURL: "http://loopback", HTTP: &http.Client{Transport: e.Loopback}}
+}
+
+// day refuses a key date after today (ADR-0044 As built V549): the stock
+// of a day to come is not known, and a figure of it would change as its
+// movements are posted. A query that counts a look-back period and names
+// no key date ends it today (Query.Today, ADR-0044 As built V553). Today
+// is the company's date when the query is of one company, else UTC's
+// (apitools.Days.OfCompanies), as the stock's other runs of no one company
+// take it.
+func (e *Endpoints) day(ctx context.Context, m *analytics.Model, q analytics.Query, p analytics.Principal) (analytics.Query, error) {
+	window := analytics.QueryReadsWindow(m, q)
+	if q.KeyDate == "" && !window {
+		return q, nil
+	}
+	today, err := apitools.Days{API: e.loopback(), Now: e.Now}.OfCompanies(ctx, p.Companies)
+	if err != nil {
+		return q, apiError(err)
+	}
+	if q.KeyDate > today {
+		return q, invalid(fmt.Errorf("key date %s is after today, %s: the stock of a day to come is not known", q.KeyDate, today))
+	}
+	if window {
+		q.Today = today
+	}
+	return q, nil
 }
 
 // principal is the caller's company scope: the codes of the companies it

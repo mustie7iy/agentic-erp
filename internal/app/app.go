@@ -524,11 +524,27 @@ func Integration(cfg Config) *integration.Endpoints {
 		PaymentMethods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, PlanningGroups: cash.PlanningGroups{}}
 	return &integration.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Accounts: ledger.Accounts{}, Settings: configuration.Settings{},
 		Partners: partner.Migration{Ports: partners}, Suppliers: partner.Suppliers{Settings: configuration.Settings{}},
-		Customers: partner.Customers{}, Sales: sales.SalesDataMigration{Endpoints: Sales(cfg)}, Orders: Procurement(cfg), OrderLocks: procurement.Orders{}, OrderValues: procurement.Orders{},
+		Customers: partner.Customers{}, Sales: sales.SalesDataMigration{Endpoints: Sales(cfg)}, Credit: creditMigration{credit.Migration{Endpoints: Credit(cfg)}},
+		Dunning: collections.Migration{Endpoints: Collections(cfg)}, Orders: Procurement(cfg), OrderLocks: procurement.Orders{}, OrderValues: procurement.Orders{},
 		Invoices: payablesEndpoints(cfg, uploads(cfg)), InvoiceCounts: payables.Invoices{}, Invoiced: payables.Invoices{}, Postings: postings(), Reports: ledger.Reports{}, Centers: ledger.CenterMigration{}, Actuals: ledger.AssignmentBalances{},
 		Materials: materials.Migration{Endpoints: Materials(cfg)}, OrgUnits: tenancy.OrgUnitMigration{}, Stock: Inventory(cfg),
 		Secrets: resolver(cfg.Secrets), Requesters: identity.Actors{}, Keys: cfg.FieldKeys, Resolver: net.DefaultResolver, Receiver: cfg.WebhookReceiver, ExtractDir: cfg.ExtractDir, SAP: sapClient(cfg.SAP), Workflows: cfg.Workflows != nil, RefuseEBICS: cfg.RefuseEBICS,
 		Now: cfg.Now} // the clock a migration run's day is read from (the company's date, review:batch63)
+}
+
+// creditMigration is credit's Migration as a migration run reads it:
+// credit is a leaf no context imports (ADR-0066 §1), so the limits it
+// reads are given to integration in integration's own terms here.
+type creditMigration struct{ credit.Migration }
+
+// Limits are the customers' limits in the company, by customer.
+func (m creditMigration) Limits(ctx context.Context, legalEntity uuid.UUID, customers []uuid.UUID) (map[uuid.UUID]integration.MigratedLimit, error) {
+	limits, err := m.Migration.Limits(ctx, legalEntity, customers)
+	out := make(map[uuid.UUID]integration.MigratedLimit, len(limits))
+	for id, l := range limits {
+		out[id] = integration.MigratedLimit{Amount: l.Amount, NextReview: l.NextReview, Active: l.Status == credit.LimitActive}
+	}
+	return out, err
 }
 
 // Procurement is the procurement context as the API wires it.

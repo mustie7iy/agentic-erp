@@ -214,3 +214,46 @@ func TestDunningAccounts(t *testing.T) {
 		t.Errorf("changes: got %d, want the two accounts", len(diffs))
 	}
 }
+
+// TestDunningBlockReasons: the reasons of the former system's dunning
+// block keys validate, one per key, and are read by key; a company
+// without them reads none; each rule refuses its own field (A008).
+func TestDunningBlockReasons(t *testing.T) {
+	c := fixture(t)
+	d := &c.Company("1000").Dunning
+	d.BlockReasons = []DunningBlockReason{{Code: "A", Reason: "Disputed with sales"}, {Code: "9", Reason: strings.Repeat("x", MaxBlockReasonLength)}}
+	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("two block reasons: got %v, want no errors", fs)
+	}
+	if got, ok := d.BlockReason("A"); !ok || got != "Disputed with sales" {
+		t.Errorf("reason of A: got %q %v, want Disputed with sales", got, ok)
+	}
+	if got, ok := d.BlockReason("R"); ok || got != "" {
+		t.Errorf("reason of R: got %q %v, want none", got, ok)
+	}
+	const reasons = "companies[1000].dunning.block_reasons"
+	cases := []struct {
+		name          string
+		reasons       []DunningBlockReason
+		path, message string
+	}{
+		{"a key of two characters", []DunningBlockReason{{Code: "AB", Reason: "x"}}, reasons + "[AB].code", "one letter or digit"},
+		{"no key", []DunningBlockReason{{Reason: "x"}}, reasons + "[].code", "one letter or digit"},
+		{"a key twice", []DunningBlockReason{{Code: "A", Reason: "x"}, {Code: "A", Reason: "y"}}, reasons + "[A].code", "once in the company"},
+		{"no reason", []DunningBlockReason{{Code: "A"}}, reasons + "[A].reason", "a reason of 1 to 200 characters"},
+		{"white space alone", []DunningBlockReason{{Code: "A", Reason: "  "}}, reasons + "[A].reason", "not white space alone"},
+		{"too long", []DunningBlockReason{{Code: "A", Reason: strings.Repeat("x", MaxBlockReasonLength+1)}}, reasons + "[A].reason", "1 to 200"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fixture(t)
+			c.Company("1000").Dunning.BlockReasons = tc.reasons
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool {
+				return f.Severity == SevError && f.Path == tc.path && strings.Contains(f.Message, tc.message)
+			}) {
+				t.Errorf("findings: got %v, want an error at %s saying %q", fs, tc.path, tc.message)
+			}
+		})
+	}
+}

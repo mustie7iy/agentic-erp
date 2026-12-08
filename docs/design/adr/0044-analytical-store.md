@@ -9,7 +9,8 @@ compaction, erasure, rebuild, the sweep, the replica wait, freshness
 metrics, the query endpoint; 2026-11-01: the image's runtime base on
 Debian 13; 2026-11-12, T91a: the sales lines and the sales metrics;
 T91b: the spend lines and the spend metrics; 2026-11-27: the stock and
-the inventory metrics)
+the inventory metrics; 2026-12-03, V549: the stock as at a key date; V552: receipts, issues and consumption by period;
+2026-12-05, V550: the stock by storage location, batch and stock type; V553: stock turnover and range of coverage)
 
 ## Context
 The semantic layer (`internal/analytics`, `semantic.yaml`) answers every
@@ -1665,7 +1666,8 @@ parity-tested; the everyday words `stock` and `inventory` mean
   (S2h's `transit_stock`) is in both, as the receiving plant values it.
   `GET /v1/stock` lists the storage locations' unrestricted stock without
   it, so the two agree for a plant with nothing in transit; a breakdown by
-  storage location, batch or stock type is not built.
+  storage location, batch or stock type is not built here (V550 built it
+  on the movements, `stock_quantity_as_at`).
 - *A fact holds one measure.* The engine sums one amount per fact table, so
   the quantity is a dataset of its own beside the value, read from the same
   rows in one statement by the run (`extract.stock`) and from the same list
@@ -1851,6 +1853,344 @@ no new money rule. Decisions:
   (batch 105F's credit block: a blocked confirmed order is open; rejected
   through `rejectCreditBlock` it is cancelled and leaves the open orders)
   and `TestOpenOrdersAfterARejectedRest`.
+
+**The stock as at a key date (V549, the product owner's good-to-have
+list, 2026-12-02; decided by default).** Two fact datasets, snapshots
+rewritten by every run, one file per month of the posting date:
+`stock_movement_values`, one row per line of a material document that
+moved stock on a valuation (its `amount`, signed as its quantity) and one
+per revaluation (line 0), in the company's local currency, and
+`stock_movement_quantities`, one row per such line, its quantity in
+millionths of the material's base unit (exponent 6); each names the
+document (`document_id`, a revaluation's own id) and line, the company, the
+plant by code, the material by number with its default description and
+group as they are now, dated `posting_date`. The semantic layer gains
+`stock_value_as_at` (money) and `stock_quantity_as_at` (quantity), by the
+dimensions of `stock_value` and `stock_quantity`, on both paths,
+parity-tested, and the query gains `key_date` (`AnalyticsQuery.key_date`,
+additive; the agent's `run_query` too, `reads_movements` in
+`list_metrics`). One new API read and one migration (below).
+- *The stock as at a day is what was posted up to it.* A valuation starts
+  empty (quantity and value zero) and changes only by its movements
+  (`movement_stock`), its price changes (`price_change_valuation`) and its
+  invoice differences (`invoice_difference_valuation`), so its quantity
+  as at the end of a day is the sum of its documents' lines posted on or
+  before it and its value that sum of their amounts plus its revaluations
+  posted on or before it: the stock now less what was posted later, which
+  is the stock account's balance on that day (each of these posts its
+  journal entry on the same posting date). No new valuation rule: nothing
+  is revalued at a past price; a moving price is what its postings left.
+- *The key date is the query's, the filter both paths'.* A query names at
+  most one day (`Query.KeyDate`, YYYY-MM-DD); every metric read from the
+  two datasets counts the rows posted on or before it
+  (`KeyDateFilter`, applied with the plan category through one helper,
+  `MetricFilters`, in `Execute`'s `selects` and the store's `planWhere`);
+  without one it counts all of them, the stock now, which equals
+  `stock_value` and `stock_quantity` (walkthrough). A key date of a query
+  none of whose metrics reads them is 422 `analytics.invalid_query`:
+  unlike a plan category, which such a query may name harmlessly, a key
+  date there would read as the day of figures it does not change. The as
+  at metrics list no date and no fiscal period: the day is the key date,
+  not a breakdown.
+- *A day to come is refused.* erp-server refuses a key date after today
+  (422 `analytics.invalid_query`): the company's date for a query of one
+  company (`getLegalEntityToday`'s time zone), UTC's over several, as
+  `apitools.Days.OfCompanies` takes it for every run of no one company.
+  A day before the first movement answers no rows, as any metric with no
+  facts does (no row of zeros is invented).
+- *Revaluations needed a list and a date: GET /v1/material-revaluations.*
+  The value as at a day needs the price changes and invoice differences by
+  day, which no API listed (above). The inventory context lists them
+  (`listMaterialRevaluations`, `inventory.valuation.read`): a price change
+  that revalued stock (one of no stock posts no entry and is not one) and
+  the part of a supplier invoice's price difference a moving-priced stock
+  took, each with its valuation, material, plant, company, posting date,
+  amount and journal entry. A price change had its posting date; an
+  invoice difference had none, so migration 000578 adds
+  `inventory.invoice_difference.posting_date` (expand and backfill from its
+  journal entry; a trigger dates a row the previous release writes without
+  it; a `NOT VALID` check), and 000579 validates the check; the invoice
+  writes the entry's posting date (`insertDifferences`). The trigger
+  (`invoice_difference_dated`) stays after the upgrade: it does nothing
+  for a row that carries its date, which this release always writes, and
+  dropping it is a contract migration of its own once no server of the
+  previous release can write, not part of this step. Indexes
+  `invoice_difference_by_created_at` and `price_change_by_created_at` serve
+  the list's order.
+- *A document posted before materials were valued is in no valuation.* Its
+  lines carry no amount (the document no currency, S1c), and a material
+  is valued only once its stock in the plant is zero (`noStock`), so its
+  lines add up to nothing in any valuation; both paths leave such a
+  document out.
+- *Transit included, transfers as posted.* A line in transit is in the
+  receiving plant's valuation (S2h), so in its rows; a transfer between
+  plants is two lines, each in its plant; a transfer between stock types
+  or storage locations nets to zero in the plant.
+- *Never in a foreign currency.* Each row is in its company's local
+  currency; `currency` is a dimension and two are refused, as for
+  `stock_value`.
+- *Permissions: the documents', the revaluations' and the materials'.* The
+  database path reads `/v1/materials` once for the stock and its
+  movements, then `/v1/material-documents` (`inventory.stock.read`) and,
+  for the values, `/v1/material-revaluations` (`inventory.valuation.read`),
+  for every company the caller may act in; the store requires the same in
+  that order (`FactDatasets`); the analytics eval's agent role holds
+  `inventory.stock.read` too. The quantities alone need no valuation read.
+- *Marked due.* A material document, a price change (`inventory`), an
+  invoice difference (`payables`) and a material's regrouping
+  (`materials`) mark the tenant due already.
+- *Scale.* The datasets are snapshots, rewritten by each run, as
+  `sales_lines`: a month's file whose rows are unchanged keeps its key.
+  The store answers a tenant of 100,000 documents within the report
+  budget (`TestStockAsAtBudget`: median 0.08 to 0.11 s, p95 0.15 to 0.34 s
+  against 3 s over four runs, 2026-12-03; the fixture analyzes the tables
+  after its bulk load, as autovacuum would, or the extract is planned for
+  empty tables and runs past the statement timeout).
+- *Not built* (beyond V549): a valuation at a past price (the stock as at
+  a day by storage location, batch or stock type is V550's).
+- *Walkthrough.* Step 125's `stock_analytics` asks the plant's
+  `stock_quantity_as_at` and `stock_value_as_at` by material as at today
+  and finds them equal to its valuations, as at the day before the story's
+  first movement and finds none, and as at a day to come and is refused.
+  A material valued in a plant and never moved there holds nothing and has
+  no row as at any day (the valuations list it at zero): rows of nothing
+  are left out of both sides (step 166's Montreal, walkthrough 2026-12-03).
+- *Evidence.* inventory `TestMaterialRevaluations`; db
+  `TestInvoiceDifferencePostingDate`, `TestInvoiceDifferencePostingDateBackfilled`;
+  analytics `TestSourceReadsMovements`, `TestSourceMovementQuantitiesAlone`,
+  `TestSourceMovementErrors`, `TestKeyDateQueries`, `TestMetricFilters`,
+  `TestCatalogMarksMovements`, `TestAgentAsksTheStockAsAt`,
+  `TestSourcePermissions`, `TestQuantityDatasets`; extract `TestMovements`,
+  `TestColumnsAreTheContract`; endpoint `TestStockAsAt`; store
+  `TestParity` (every query of the two metrics, as at 2026 and 2999,
+  permissions `stock as at`, isolation of both datasets, figures in "not
+  vacuous"), `TestStockAsAtBudget`.
+
+**Receipts, issues and consumption by period (V552, the product owner's
+good-to-have list, 2026-12-02; decided by default).** The two movement
+datasets (V549) gain `movement_type`, the document's (empty for a
+revaluation), and `movement_kind`, what the movement is by one rule both
+paths call (`datasets.MovementKind`), as dimensions; six metrics read
+them by a filter on the kind: `goods_receipt_value` and
+`goods_receipt_quantity` (sign +1), `goods_issue_value`,
+`goods_issue_quantity`, `consumption_value` and `consumption_quantity`
+(sign -1, an issue shown positive), by company, currency or unit, fiscal
+year, quarter and month, posting date, plant, material with its
+description and group, movement type and kind. No new dataset, API,
+permission or migration.
+- *The kinds (SAP's movement types).* `purchase_receipt` 101, 102, 122,
+  123; `other_receipt` 501, 502; `initial_entry` 561, 562;
+  `customer_return` 653; `sales_issue` 601, 602, 643; `consumption` 201,
+  202; `scrapping` 551, 552; `count_difference` 701, 702; `transfer` 301,
+  302, 311, 312, 321, 322, 343, 344, 349, 350, 351 and a stock transport
+  order's goods receipt (101 with a line in transit, S2h); a revaluation's
+  `price_change` or `invoice_difference`; a type the rule does not know
+  `other`. A receipt is from outside the plants: a purchase receipt, an
+  other receipt, an initial entry or a customer's return. An issue leaves
+  them: a delivery, consumption or scrapping. Consumption is the issue to
+  a cost center alone (SAP's consumption of a material, MCBE's usage):
+  deliveries are sales, not consumption. Transfers, count differences
+  and revaluations are neither receipts nor issues, so stock now equals
+  receipts less issues plus those only in sum.
+- *A reversal nets in the period it posts in.* A reversal type is of its
+  original's kind (102 a purchase receipt, 202 consumption), signed as its
+  quantity, so it lowers its kind's figure in its own posting period and
+  the original's period is never restated: what a closed month showed
+  stays.
+- *A return to the supplier (122) is a negative receipt*, as SAP's
+  purchase receipts net it; a customer's return (653) is a receipt, not a
+  negative issue, as its own kind keeps it apart.
+- *Not built* (beyond V552): consumption by cost center or order (the
+  account assignment is not in the datasets), a split of receipts by
+  supplier; stock turnover and range of coverage are V553's, below.
+- *Scale.* The store answers the three by month, material and movement
+  type over 100,000 documents within the report budget
+  (`TestGoodsMovementsBudget`: median 0.10 to 0.12 s, p95 0.14 to 0.36 s
+  against 3 s over four runs, 2026-12-03).
+- *Walkthrough.* Step 125's `stock_flows` asks the plant's
+  `goods_receipt_value`, `goods_issue_value` and `consumption_value` of the
+  month and finds them what the plant's lines of the month's material
+  documents, as `listMaterialDocuments` lists them, moved by the same
+  kinds.
+- *Evidence.* datasets `TestMovementKind`; analytics
+  `TestSourceReadsMovements` (types and kinds, a stock transport order's
+  receipt a transfer, a 202 reversal netting in April), its `flowAnswers`;
+  extract `TestMovements` (type and kind of each line and revaluation, an
+  invoice difference, a stock transport order's receipt a transfer);
+  store `TestParity` (every query of the six metrics over an issue to a
+  cost center and its reversal of each material in the next month, written
+  as documents alone; receipts in "not vacuous"),
+  `TestGoodsMovementsBudget`.
+
+**The stock by storage location, batch and stock type, transit apart
+(V550, the product owner's good-to-have list, 2026-12-02; decided by
+default).** Dataset `stock_movement_quantities` gains `storage_location`,
+`batch` and `stock_type` within v1, as V552's columns were added, on both
+paths, parity-tested; `stock_quantity_as_at` breaks down and filters by
+them, and `stock_in_transit_quantity` is the stock in transit apart. No
+new API, permission or migration.
+- *Where a line holds its quantity is the line's.* Its storage location's
+  code, its batch's number and its stock type (S1c3), as
+  `GET /v1/material-documents` lists them and `inventory.movement` holds
+  them, by one rule on both paths (`datasets.StockPlace`). Every line
+  carries all three: a storage location is required on every line since
+  S1c; a material is managed in batches from its creation or never
+  (`material_fixed`, 000428), so every line of a batch-managed material
+  names its batch, a line in transit too since S2f4 (000545); and the
+  lines written before S1c3 took `unrestricted` (000513), which they were.
+  So `key_date` works with every one of them, and no combination of a
+  quantity with them is refused.
+- *Stock in transit at no location.* A line in transit (a stock transport
+  order's, S2h) is in the receiving plant's valuation and in no storage
+  location's stock (`listStock` leaves it out; SAP keeps it at plant
+  level, from memory): its row has no storage location and the stock type
+  `in_transit`. The locations' stock and the stock in transit add up to
+  the plant's valuated stock, neither counting the other.
+  `stock_in_transit_quantity` is that type alone, by the receiving plant,
+  material and batch, at a key date or now.
+- *A value is kept per material and plant, so none is invented below it.*
+  The valuation (SAP MBEW) is per material and plant; split valuation
+  (BWTAR), which would value batches apart, is not built (ADR-0082, Not
+  built). A value metric broken down or filtered by storage location,
+  batch or stock type is 422 `analytics.invalid_query` saying so
+  (`notHeldBy`), and so is `stock_quantity`, read from the valuations,
+  pointing at `stock_quantity_as_at` (without a key date, the stock now).
+  The value of the stock in transit is not built: a moving price is the
+  valuation's, and a part of it is not kept for the stock in transit.
+- *Valuated stock, as the overview counts it.* A document posted before
+  materials were valued is in no valuation and in no row (V549); its lines
+  add up to nothing at every location, batch and stock type (no stock goes
+  below zero at any of them, and a material is valued only when its stock
+  in the plant is zero), so the figures by location equal `listStock`'s
+  and `listBatchStock`'s.
+- *Codes.* A storage location's code is unique within its plant
+  (`storage_location_code_once`), a batch's number within its material
+  (`batch_number_once`): the dimensions' descriptions say what a breakdown
+  without the plant or material adds together.
+- *Manifests written before the columns (batch 113 S's integration,
+  decided by the rule of T56i1 and T56i2).* The movement datasets are
+  snapshots that every run writes again whole, so a manifest holds files
+  of the contract's columns from a release's first run on. Until then a
+  manifest without the datasets, or one whose files lack a column V552 or
+  V550 added, refuses the plan (the reader's view binds the contract's
+  columns by name and does not bind over such a file), and the store
+  answers from the database: a missing column is never read as empty,
+  which would put every line at no storage location (reader
+  `TestStockMovementsBeforeTheirColumns`). No extract is run again: the
+  next run writes them.
+- *Scale.* `TestStockPlacesBudget`: median 0.06 s, p95 0.12 s against 3 s
+  at scale 1 (2026-12-05).
+- *Walkthrough.* Steps 125 and 166 (`stock_places`): the plant's stock by
+  material, storage location and stock type equals `listStock`'s
+  unrestricted, quality inspection and blocked stock, by batch
+  `listBatchStock`'s, and the stock in transit to the plant its stock
+  transport orders' open transit; step 147 (`in_transit_to`) finds the
+  washers in transit to Montreal, 200 after the goods issue and 0 after
+  the receipt, the order's own.
+- *Evidence.* datasets `TestStockPlace`; analytics
+  `TestSourceReadsMovements` (its `placeAnswers`: by location, batch and
+  type now and as at a day, in transit, the values refused); extract
+  `TestMovements` (a line in transit, a batch in quality inspection),
+  `TestColumnsAreTheContract`; store `TestParity` (every query of
+  `stock_quantity_as_at` and `stock_in_transit_quantity` by each
+  dimension and as at three days over a move into inspection, a batch and
+  transit in both companies; figures in "not vacuous"),
+  `TestStockPlacesBudget`.
+
+**The stock's turnover and range of coverage (V553, the product owner's
+good-to-have list, 2026-12-02; decided by default).** Six metrics over
+the stock's movements, no new dataset, column, permission or migration;
+the query gains `lookback_days` (contract, additive), the metric type
+`number`, the derived ops `mean`, `rate` and `days`, and a base metric's
+`window` (`AnalyticsDefinition.window`).
+- *The definitions, SAP's.* As SAP's Inventory Controlling has them (SAP
+  Help, LIS Inventory Controlling, "Inventory Turnovers" and "Range of
+  Coverage", read 2026-12-05): the turnover is the total usage over the
+  average stock, the average being half the stock at the period's start
+  and end; the range of coverage the stock over the average total usage
+  per day, the usage divided by the period's days. `stock_turnover` is
+  `period_issue_value` over `average_stock_value`, the mean of
+  `stock_value_opening` and `stock_value_as_at`; `range_of_coverage` is
+  `stock_quantity_as_at` over `period_issue_quantity` per day. A daily
+  average of the stock (SAP's other average) is not built.
+- *The usage is V552's issues, at cost (decided by default).* SAP counts
+  as usage what is taken from the warehouse, planned or not, and names no
+  movement types: the issues of V552, deliveries (601, 602, 643),
+  consumption by cost centers (201, 202) and scrapping (551, 552), each
+  net of its reversals, at the value they left the stock at. Transfers
+  between plants, locations and stock types are no usage: the stock is
+  still held. So the turnover is a value turnover, by material and plant
+  or summed over them within one currency; the coverage is in a unit of
+  measure, so one unit at a time (mixed units refused, as a quantity's).
+  No new valuation rule: every figure is a sum of the movements' own
+  values and quantities.
+- *The look-back period (decided by default).* `lookback_days`, 1 to
+  3660, 365 when absent (a year's turnover, as it is usually compared),
+  ends on `key_date` or, without one, on the company's date today (UTC's
+  over several companies), as `key_date`'s own refusal of a day to come
+  reads it (`Endpoints.day` sets `Query.Today`). A base metric's `window`
+  says how it counts it: `opening`, the movements posted before its first
+  day; `period`, those within it; none, up to its last day. A window is
+  only on a metric over the movements and is broken down by no date or
+  fiscal period (the model refuses it); `lookback_days` on a query of no
+  such metric is 422, as `key_date`'s is. A saved query keeps its look-back
+  days, not its day: run again, it ends today. A simulation of a change to
+  one of them ends its year on UTC's day (`Simulation.Now`).
+- *What has no figure (decided by default).* A turnover with nothing
+  issued is 0, with more given back than issued below 0 (the figures'
+  own); with an average stock of zero or below, none (null): no stock,
+  nothing turned over. A range of coverage with nothing issued, or
+  more given back than issued, is none, never infinite or zero: a stock
+  not used has no rate it lasts at; no stock with issues lasts 0 days, and
+  a stock below zero (issued before its receipt was posted) a negative
+  number of them, shown as it is rather than hidden. The
+  metrics' descriptions say so, and travel in every answer's
+  definitions. Both are numbers to 2 digits (`number`, half away from
+  zero), shown plainly, never added across rows: a dashboard tile over
+  two rows is refused and a pivot has no total, as for a ratio; a forecast
+  of one is refused (`analytics.forecast_ratio`).
+- *Refused, at which level.* The model: a window not opening or period, on
+  a metric not over the movements, broken down or filtered by a date or
+  fiscal period, or on a derived metric; a `mean` of unlike figures or of
+  another type; a `rate` or `days` of unlike figures or not a `number`;
+  `days` at a rate that is no period's; a `number` that is a sum or any
+  other op. The query (422 `analytics.invalid_query`): `lookback_days`
+  outside 1 to 3660 or on a query of no window metric; a breakdown by
+  storage location, batch or stock type (the values are per material and
+  plant, V550) or by a date or fiscal period; the coverage across units;
+  a window metric with no day to end on (only a query run outside
+  erp-server meets it).
+- *Scale.* `TestStockTurnoverBudget`: median 0.56 s, p95 1.01 s against
+  3 s at scale 1 (2026-12-05), its totals worked out by hand (a turnover
+  of 2.02, 361.04 days over 2025).
+- *Saved reports.* A report's query (`ReportQuery`) keeps `lookback_days`,
+  and `key_date` with it, which it lacked since V549 (a saved query with
+  one was refused 400): rerun, the period ends on the key date or on the
+  day it is run.
+- *Walkthrough.* Steps 125 and 166 (`stock_turnover`): the plant's
+  turnover and range of coverage by material, over the year to today,
+  equal what the walkthrough works out in whole numbers from the plant's
+  valuations and its material documents' issue lines, rounded half away
+  from zero to 2 digits.
+- *Evidence.* analytics `TestSourceReadsMovements` (its `turnoverAnswers`:
+  a turnover of 0.28 and 100 days worked out by hand, a turnover of 0, no
+  figure, a year to today, the refusals), `TestWindowFilter`,
+  `TestWindowModel`, `TestNumberNotAdded`, `TestForecastRefusals` (a number);
+  endpoint `TestStockAsAt` (a year to the company's today),
+  `TestSimulationLooksBack`; reports `TestStockDaysKept`; store `TestParity` (every window metric by
+  every dimension over the 30 days to 1 April and over one day, both
+  paths), `TestStockTurnoverBudget`.
+- *Across the batch (batch 113 S's integration, V549, V550 and V553 with
+  the supply chain built beside them).* The batch and serial stock a run
+  takes over from SAP (S2f5, S2g4) is in the stock by storage location,
+  batch and stock type as its initial entry posted it, none as at the day
+  before, and a count of a batch and of serial units (S2c5, S2c6) lowers it
+  where it counted (integration `TestTakenOverStockInStockViews`); units a
+  stock transport order's goods issue names are the receiving plant's
+  stock in transit at no location until its goods receipt (S2g3; inventory
+  `TestSerialsInTransitInStockViews`); a delivery closed short (S2b6) is
+  usage of what it issued, its closing posting nothing (shipping
+  `TestTurnoverOfADeliveryClosedShort`).
 
 **Steps.** T55a this ADR and the dataset contract; T55b the snapshot
 migration, extractor and Parquet writer for journal lines; T55c the other

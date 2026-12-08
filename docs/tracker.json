@@ -1184,6 +1184,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A008: the person running the cutover takes the customers' payment terms, credit limits and dunning blocks over from SAP in a migration run: the terms through the suppliers' terms mapping (a key not configured holds the customer back with its reason, as V235), the credit limit of a credit control area made up of one company code active at once in the company's currency with its next review date (KNKK, T014, T001-KKBER), SAP's dunning block as the customer's block in the company until released with the reason the company configures for SAP's key (KNB5-MANSP), what the product cannot hold reported per record, a re-run taking nothing over again and overwriting nothing a person changed, and a reconciliation per company of customers by terms, limits with their total per currency and blocks read through getMigrationRun",
+        "r": "A008 · ADR-0063 As built A008 · docs/migration.md §Customers · no migration, no new operation: MigrationExtractCounts knkk, t014 and MigrationLoadedCounts credit_limits, dunning_blocks · config companies[].dunning.block_reasons · reconciliation checks Customers with payment terms <key>, Credit limits, Credit limits in <currency> total, Dunning blocks, each count with customers with differences · credit.Migration, collections.Migration · mock extract: company 3000's credit control area 3000 in CAD, four KNKK rows, Élise Tremblay's dunning block · TestMigratedCreditAndDunning, TestCustomerCreditNotTakenOver, TestCustomerCreditQualityGate, TestCustomerCreditDatabaseFailures, TestFilterScopeKeepsTheScopesCredit, TestDunningBlockReasons · walkthrough step_migrate (step 3, migrated_customer_credit), step_dunning (step 57, migrated_customer_dunning), step_credit_block (step 68, migrated_customer_order)",
+        "src": "po:2026-12-02 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: customer open item variants: reversal through the document, changing or cancelling a draft, parked invoices and approval, the customer account statement sent to the customer as a document (PDF or e-mail, none for the pilot, PO 2026-11-04), a balance confirmation with the customer's reply, statements for a group of customers or a head office, interest on the statement, attachments and custom fields, sending e-invoices (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75b, Later · invoices created by billing are T79b (docs/design/plan-breadth-week2.md §T79b), as that paragraph says of week 2 · the statement as a read is T75p (ADR-0063 As built T75p)",
@@ -8295,9 +8302,37 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V549: An analyst asks for the stock's quantity and value by plant, material and material group as at the end of a past day (key_date): what the material documents and the revaluations posted up to it moved and added, reconciling with today's stock and the stock account; a day before the first movement has none, a day to come is refused (POST /v1/analytics-queries)",
+        "r": "V549 · analytics/datasets/v1/stock_movement_values.yaml, stock_movement_quantities.yaml · semantic.yaml stock_value_as_at, stock_quantity_as_at · Query.KeyDate, KeyDateFilter, MetricFilters, checkKeyDate, ReadsMovements, agent key_date · analytics.Source (addInventory, addMovements), FactDatasets (inventory.stock.read) · extract movements · endpoint refuseFutureKeyDate (today by apitools.Days.OfCompanies) · GET /v1/material-revaluations (listMaterialRevaluations) · migrations 000578, 000579 (invoice_difference.posting_date) · api/openapi.yaml AnalyticsQuery.key_date · TestMaterialRevaluations, TestSourceReadsMovements, TestKeyDateQueries, extract TestMovements, endpoint TestStockAsAt, store TestParity, TestStockAsAtBudget · walkthrough step 125 stock_as_at · ADR-0044 (As built V549) · 03-data-model §3.35",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V552: An analyst asks for the receipts, issues and consumption of materials by period, in value and quantity, by plant, material, material group, movement type and movement kind, each reversal netted in the period it posts in (POST /v1/analytics-queries)",
+        "r": "V552 · analytics/datasets/movement.go MovementKind · stock_movement_values, stock_movement_quantities movement_type, movement_kind · semantic.yaml goods_receipt_value, goods_receipt_quantity, goods_issue_value, goods_issue_quantity, consumption_value, consumption_quantity · analytics movements.go (kind), extract movements · TestMovementKind, TestSourceReadsMovements (flowAnswers), extract TestMovements, store TestParity, TestGoodsMovementsBudget · walkthrough step 125 stock_flows · ADR-0044 (As built V552)",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V550: An analyst asks for the stock of materials by storage location, batch and stock type (unrestricted, quality inspection, blocked), now or as at a key date, and for the stock in transit to a plant apart; values stay per material and plant, and a value asked by storage location, batch or stock type is refused (POST /v1/analytics-queries)",
+        "r": "V550 · analytics/datasets/v1/stock_movement_quantities.yaml storage_location, batch, stock_type · datasets.StockPlace · semantic.yaml stock_quantity_as_at dimensions, stock_in_transit_quantity · analytics movements.go (place), stock.go notHeldBy · extract movements · TestStockPlace, TestSourceReadsMovements (placeAnswers), extract TestMovements, store TestParity, TestStockPlacesBudget · walkthrough steps 125, 166 stock_places, 147 in_transit_to · ADR-0044 (As built V550)",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V553: An analyst asks for the stock turnover and the range of coverage of materials by plant over a look-back period ending on a key date or today (lookback_days, 365 by default): the year's issues at cost over the average of the opening and closing stock, and the days the stock lasts at the period's average daily issue; none where nothing was issued or no stock was held (POST /v1/analytics-queries)",
+        "r": "V553 · api/openapi.yaml AnalyticsQuery.lookback_days, ReportQuery.key_date and lookback_days, AnalyticsColumn type number, AnalyticsDerived mean/rate/days, AnalyticsDefinition.window · config.Metric.Window · analytics window.go (WindowFilter, checkLookback, checkWindow), model.go checkOp and Number, query.go rated · semantic.yaml stock_value_opening, average_stock_value, period_issue_value, stock_turnover, period_issue_quantity, range_of_coverage · endpoint day (Query.Today), simulation's UTC day · agent lookback_days, reads_lookback · TestSourceReadsMovements (turnoverAnswers), TestWindowFilter, TestWindowModel, TestNumberNotAdded, endpoint TestStockAsAt, TestSimulationLooksBack, reports TestStockDaysKept, store TestParity, TestStockTurnoverBudget · walkthrough steps 125, 166 stock_turnover · ADR-0044 (As built V553)",
+        "src": "po:2026-12-02 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: inventory metric variants: stock as at a past day (price changes and invoice differences by day), by storage location, batch and stock type with stock in transit apart, the plant's name and the valuation class as dimensions, receipts, issues and consumption by period, stock turnover and range of coverage, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
-        "r": "ADR-0044 As built, inventory metrics, Not built",
+        "t": "later: inventory metric variants: the plant's name and the valuation class as dimensions, drill-through to the valuations and material documents (after 1 December 2026: depth phase, not to be picked up before)",
+        "r": "ADR-0044 As built, inventory metrics, Not built; the stock as at a past day is V549, receipts, issues and consumption by period V552, by storage location, batch and stock type with stock in transit apart V550, stock turnover and range of coverage V553",
         "src": "po:2026-11-17 · adr:ADR-0044",
         "c": []
        }
@@ -14301,6 +14336,20 @@
       "t": "The Temporal CLI CI installs for the workflow tests is pinned (1.10.1, the version the unpinned installer resolved on 2 Dec 2026) and checked by SHA-256 from the release's checksums.txt before it is installed (scripts/install-temporal-cli.sh, linux/amd64 and darwin/arm64), instead of piping https://temporal.download/cli.sh into sh; a download piped into a shell in a workflow, script or the Makefile fails internal/layout's TestNoPipedInstallers",
       "r": "scripts/install-temporal-cli.sh · .github/workflows/ci.yml · .github/workflows/weekly.yml · internal/layout/installers_test.go · 06 §6.5",
       "src": "po:2026-12-02",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The pull request's short job runs the suite by scripts/ci-shards.sh's short plan: a package whose one short-mode run took more than half of go test's 20-minute package limit (scripts/ci-short-weights.txt) runs in parts by test function, split as the race plan splits, each a go test -short -count=1 -timeout 20m -run of its own, one after another beside the other packages' one go test; a failed part is named and the later parts still run, and ci-shards.sh check fails on a piece planned over half the limit or a test in no part or in two. internal/integration took 934 s on PR #182 and hit the 20 minutes twice with no test failed on slow runners on PR #184 (1206 and 1207 s, run 47691434030); it runs as seven go tests, its five database-failure tests apart, and internal/ledger (665 s on PR #185) in two parts after them; the job's PostgreSQL service has max_connections 400 for its five test binaries at a time (300 ran out on PR #185); no time limit raised, no test left out",
+      "r": "scripts/ci-shards.sh · scripts/ci-short-weights.txt · scripts/test-ci-shards.sh · .github/workflows/ci.yml · 06 §6.5 · ADR-0053 As built",
+      "src": "ci:batch112",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The walkthrough's race run fits go test's 45 minutes again, no limit raised and no step changed: erp call decodes the contract from its JSON form (api/gen/openapi.json, written by make generate with cmd/specjson; TestSpecJSON holds it to openapi.yaml's document), 40 ms a process where the YAML took 160 ms, which in the walkthrough's 6000 calls was two thirds of its time; TestWalkthrough builds every binary the script runs in one go build (TestWalkthroughBinaries), logs its slowest steps and the last it finished (WALKTHROUGH_TIMES), and stops the script with SIGTERM a minute before the timeout, whereupon the script prints the step it was in. PR #186 (batch 113 F) was stopped at 45 minutes twice with no step named; locally the script took 1579 s before and 943 s after, the race run 976 s",
+      "r": "internal/apitools · api/spec.go · cmd/specjson · cmd/erp/walkthrough_test.go · scripts/walkthrough.sh · scripts/ci-shard-weights.txt · 06 §6.5",
+      "src": "ci:batch113",
       "c": []
      }
     ]

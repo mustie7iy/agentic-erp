@@ -280,7 +280,7 @@ func extractScope(entities map[string]tenancy.Entity, year int32) sap.Scope {
 
 // configure gives the target what the active configuration says of the
 // run's scope: its payment terms, number ranges, cost center categories,
-// material types and groups, customer price groups, each company's tax codes, payment methods and valuation classes, and each company's day at
+// material types and groups, customer price groups, each company's tax codes, payment methods, valuation classes and dunning block reasons, and each company's day at
 // instant now in its time zone (companyDays).
 func (t *target) configure(doc *config.Config, now time.Time) error {
 	for _, term := range doc.PaymentTerms {
@@ -297,7 +297,9 @@ func (t *target) configure(doc *config.Config, now time.Time) error {
 	for _, g := range doc.Pricing.PriceGroups {
 		t.priceGroups[g.Code] = true
 	}
+	t.blockReasons = map[string]config.Dunning{}
 	for _, co := range doc.Companies {
+		t.blockReasons[co.Code] = co.Dunning
 		t.taxes[co.Code] = map[string]config.TaxCode{}
 		for _, code := range co.TaxCodes {
 			t.taxes[co.Code][code.Code] = code

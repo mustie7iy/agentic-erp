@@ -8913,6 +8913,8 @@ components:
         customers_extended: {type: integer, minimum: 1, description: "Customers an earlier run created that this run set up in more company codes or gave sales data in more companies (V235)."}
         customers_of_suppliers: {type: integer, minimum: 1, description: "Customers that are vendors too in SAP (KNA1-LIFNR), set up on the supplier the vendor became: one partner with both roles (V235)."}
         customers_blocked: {type: integer, minimum: 1, description: "Customers this run set up that it blocked for posting, in the company codes SAP blocks them in (KNB1-SPERR or KNA1-SPERR), once their open items were posted (V007)."}
+        credit_limits: {type: integer, minimum: 1, description: "Customers' credit limits taken over from SAP's credit data (KNKK), active at once in the company their credit control area is made up of (A008)."}
+        dunning_blocks: {type: integer, minimum: 1, description: "Customers blocked from dunning in a company as SAP blocks them (KNB5-MANSP), until a person releases the block (A008)."}
         purchase_orders: {type: integer, minimum: 1, description: 'Purchase orders (EKKO, EKPO).'}
         goods_receipts: {type: integer, minimum: 1, description: Goods receipts (MSEG).}
         supplier_invoices: {type: integer, minimum: 1, description: 'Parked supplier documents (RBKP, RSEG), each as its kind.'}

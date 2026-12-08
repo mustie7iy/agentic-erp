@@ -323,8 +323,9 @@ var listKeys = map[string]string{
 	"eliminations": "code", "groups": "code", "members": "company",
 	// A group's net investment designations by what they designate.
 	"net_investments": "company,account,partner",
-	// A company's dunning levels by their number (ADR-0065 §2).
-	"levels": "level",
+	// A company's dunning levels by their number (ADR-0065 §2), and the
+	// reasons of its former system's dunning block keys by key (A008).
+	"levels": "level", "block_reasons": "code",
 	// A company's retention rules by their document kind (ADR-0079 §2).
 	"retention": "kind",
 	// A company's expense types by code (ADR-0074 §2).

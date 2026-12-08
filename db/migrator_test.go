@@ -100,12 +100,13 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // senders and segments; 000568's index goes with the column it names) and
 // of 000571 and 000570 (exports and commercial e-invoices), batch
 // 113F's of 000574 (legal holds), 000575 (partners' legal
-// registrations) and 000577 (items' goods types and GTINs) and batch
-// 114F's of 000580 (a lease contract corrected) and of 000582 and 000581
-// (plan lines without a center) revert what
-// their ups added, so that each up applies again after its down (06 §6.4:
-// a down reverts its up, and TestMigrationsRevertCleanly, reverting the
-// whole chain, would not see one that left its columns behind).
+// registrations) and 000577 (items' goods types and GTINs), batch
+// 113S's of 000579 and 000578 (an invoice difference's posting date) and
+// batch 114F's of 000580 (a lease contract corrected) and of 000582 and
+// 000581 (plan lines without a center) revert what their ups added, so
+// that each up applies again after its down (06 §6.4: a down reverts its
+// up, and TestMigrationsRevertCleanly, reverting the whole chain, would
+// not see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -188,6 +189,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000574_records_legal_hold"}, "records", "legal_hold", "release_reason", ""},
 		{[]string{"000575_partner_legal_registration"}, "partner", "legal_registration", "type", ""},
 		{[]string{"000577_customer_invoice_item_reverse_charge"}, "receivables", "customer_invoice_item", "goods_type", ""},
+		{[]string{"000579_validate_invoice_difference_posting_date", "000578_invoice_difference_posting_date"}, "inventory", "invoice_difference", "posting_date", ""},
 		{[]string{"000580_lease_contract_correction"}, "leases", "payment", "revision", ""},
 		{names: []string{"000582_validate_plan_line_account_level", "000581_plan_line_account_level"}, schema: "controlling", table: "plan_line",
 			column: "cost_center_id", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'controlling.plan_line'::regclass

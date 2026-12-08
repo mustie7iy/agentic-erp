@@ -436,7 +436,8 @@ func coverage(m materials.Material, it InvoiceItem, v *Valuation, held *big.Rat)
 // it to its valuation (inventory.invoice_difference_valuation), refusing
 // one that would take the stock's value below zero (a credit far below
 // the order price of a stock valued lower since; valuation_value_check
-// refuses it too).
+// refuses it too). Each is dated by its entry's posting date, which the
+// stock as at a day counts it from (GET /v1/material-revaluations).
 func insertDifferences(ctx context.Context, tx pgx.Tx, p reqctx.Principal, items []InvoiceItem, src InvoiceSource, vals map[valuationKey]*Valuation,
 	entry ledger.Entry, posted []ledger.StockPosted) error {
 	for i, it := range items {
@@ -452,9 +453,10 @@ func insertDifferences(ctx context.Context, tx pgx.Tx, p reqctx.Principal, items
 		}
 		v.Value = value
 		if _, err := tx.Exec(ctx, `INSERT INTO inventory.invoice_difference (tenant_id, id, valuation_id, supplier_invoice_id, purchase_order_id,
-				po_item_no, amount, journal_entry_id, journal_entry_year, journal_entry_number, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				po_item_no, amount, journal_entry_id, journal_entry_year, journal_entry_number, posting_date, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 			p.TenantID, uuid.Must(uuid.NewV7()), v.ID, src.InvoiceID, src.PurchaseOrderID, src.POItemNos[i], posted[i].Stock, entry.ID, entry.FiscalYear,
-			entry.DocumentNumber, p.ID); err != nil {
+			entry.DocumentNumber, entry.PostingDate, p.ID); err != nil {
 			return fmt.Errorf("inventory: price difference of invoice %s on valuation %s: %w", src.InvoiceID, v.ID, err)
 		}
 	}

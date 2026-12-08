@@ -92,6 +92,14 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.GetCreditExposure(ctx, gen.GetCreditExposureParams{LegalEntityID: e.DE, CustomerID: e.east})
 			return err
 		},
+		"migration take over": func(ctx context.Context) error {
+			_, err := credit.Migration{Endpoints: h}.TakeOver(ctx, e.US, e.north, "100.00", "USD", nil)
+			return err
+		},
+		"migration limits": func(ctx context.Context) error {
+			_, err := credit.Migration{}.Limits(ctx, e.DE, []uuid.UUID{e.north, e.east})
+			return err
+		},
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
