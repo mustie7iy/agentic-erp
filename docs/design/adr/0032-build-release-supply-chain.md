@@ -452,6 +452,30 @@ exceptions.
   the two images are below the threshold or have no fix (PgBouncer's
   CVE-2026-135901 in login.defs and passwd is now Medium). The tracker
   item pins builds with 3.5.10 and removes the entries.
+- **Seventh exception (2026-12-09, glibcscan).** CVE-2026-84243 and
+  CVE-2026-136270 (High) in glibc 2.41-12+deb13u5, fixed in Debian 13's
+  2.41-12+deb13u6, are accepted by the product owner until 2026-12-21 on
+  the terms of the third to sixth: libc6 of erp-analytics's runtime
+  base, and libc6 and libc-bin of the PgBouncer pin (4 `.grype.yaml`
+  entries, each one advisory in one package at 2.41-12+deb13u5). main's
+  full run of 2026-12-09 (48253324234, after batch 114 F) failed on
+  them. No fixed upstream build is published: on 2026-12-09 the
+  cc-debian13:nonroot tag names index `sha256:46bae195...`, which
+  carries libssl3t64 3.5.10 but still libc6 deb13u5, and the newest
+  PgBouncer trixie build is the pinned one. Both binaries load libc, so
+  this is a posture decision: either advisory needs an attacker who can
+  already set the process's environment (LANGUAGE, OUTPUT_CHARSET), the
+  second also setuid programs to run; nothing is deployed and the
+  release scans again before it copies or signs. The base is not
+  re-pinned here: `sha256:46bae195...` would end erp-analytics's part of
+  the sixth exception but not this one, and the tracker item of the
+  sixth pins it. The tracker item of this one pins builds with deb13u6
+  and removes the entries.
+- **The govulncheck exception renewed (2026-12-08, batch 113 S).**
+  GO-2026-6974 in `temporal/` (`.govulncheck.yaml`) ran out on
+  2026-12-07 and failed batch 113 S's ship gate; the product owner
+  renewed it until 2026-12-21 for a new reason: still no stable Temporal
+  server release after v1.32.1, only v1.33.0 release candidates.
 - **Checked by** `scripts/test-images.sh` with a fake grype: every pin,
   PgBouncer's and NATS's, scanned once by digest on `linux/arm64` with the
   threshold and `.grype.yaml`; a fixable high in a pin fails the scan; a
