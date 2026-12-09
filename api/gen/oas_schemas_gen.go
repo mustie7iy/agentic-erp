@@ -590,6 +590,214 @@ func (s *AccountPage) SetTotalEstimate(val OptInt64) {
 
 func (*AccountPage) listAccountsRes() {}
 
+// A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8,
+// As built T93b and V169), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/AccountPlanComparison
+type AccountPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *AccountPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *AccountPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *AccountPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *AccountPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *AccountPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *AccountPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *AccountPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *AccountPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *AccountPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *AccountPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *AccountPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *AccountPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *AccountPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *AccountPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *AccountPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *AccountPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *AccountPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *AccountPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *AccountPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *AccountPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *AccountPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *AccountPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *AccountPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *AccountPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared on accounts without a center (V169), the first with the
+// totals.
+// Ref: #/components/schemas/AccountPlanComparisonPage
+type AccountPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []AccountPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *AccountPlanComparisonPage) GetItems() []AccountPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *AccountPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *AccountPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *AccountPlanComparisonPage) SetItems(val []AccountPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *AccountPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *AccountPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*AccountPlanComparisonPage) listAccountPlanComparisonRes() {}
+
 // A document an accrual proposal rests on, as it was when cited (its number does not change).
 // Ref: #/components/schemas/AccrualEvidence
 type AccrualEvidence struct {
@@ -1661,45 +1869,6 @@ func (*ActivateLeaseContractForbidden) activateLeaseContractRes() {}
 type ActivateLeaseContractNotFound Problem
 
 func (*ActivateLeaseContractNotFound) activateLeaseContractRes() {}
-
-// ActivateLeaseContractOKHeaders wraps LeaseContract with response headers.
-type ActivateLeaseContractOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           LeaseContract
-}
-
-// GetETag returns the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *ActivateLeaseContractOKHeaders) GetResponse() LeaseContract {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *ActivateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
-	s.Response = val
-}
-
-func (*ActivateLeaseContractOKHeaders) activateLeaseContractRes() {}
 
 type ActivateLeaseContractPreconditionFailed Problem
 
@@ -31058,6 +31227,7 @@ func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
+func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
@@ -31275,6 +31445,7 @@ func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) updateDisputeCaseRes()                           {}
 func (*ConflictHeaders) updateEntryTemplateRes()                         {}
 func (*ConflictHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*ConflictHeaders) updateLeaseContractRes()                         {}
 func (*ConflictHeaders) updateLegalEntityRes()                           {}
 func (*ConflictHeaders) updateMaterialPlanRes()                          {}
 func (*ConflictHeaders) updateMaterialRes()                              {}
@@ -31296,6 +31467,7 @@ func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
+func (*ConflictHeaders) uploadPlanLinesRes()                             {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
@@ -62024,6 +62196,18 @@ func (s *GetLeaseContractOKHeaders) SetResponse(val LeaseContract) {
 
 func (*GetLeaseContractOKHeaders) getLeaseContractRes() {}
 
+type GetLeaseLiabilitySplitBadRequest Problem
+
+func (*GetLeaseLiabilitySplitBadRequest) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitForbidden Problem
+
+func (*GetLeaseLiabilitySplitForbidden) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitUnprocessableEntity Problem
+
+func (*GetLeaseLiabilitySplitUnprocessableEntity) getLeaseLiabilitySplitRes() {}
+
 type GetLeaseRunBadRequest Problem
 
 func (*GetLeaseRunBadRequest) getLeaseRunRes() {}
@@ -75843,6 +76027,571 @@ func (s *LeaseContractPage) SetNextPageToken(val OptString) {
 
 func (*LeaseContractPage) listLeaseContractsRes() {}
 
+// The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is.
+// An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`.
+// Ref: #/components/schemas/LeaseContractUpdate
+type LeaseContractUpdate struct {
+	// The lessor: a business partner that is a supplier set up and not blocked for posting in the company.
+	LessorID OptUUID `json:"lessor_id"`
+	// The commencement date; a draft's only.
+	CommencementDate OptDate `json:"commencement_date"`
+	// The lease term in whole months; a draft's only.
+	TermMonths OptInt32 `json:"term_months"`
+	// Each payment, more than zero, in the company's local currency; a draft's only.
+	PaymentAmount OptMoney `json:"payment_amount"`
+	// How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be
+	// added within /v1.
+	PaymentFrequency OptString `json:"payment_frequency"`
+	// When in its interval a payment is due. A draft's only. Open enumeration: values may be added within
+	// /v1.
+	PaymentTiming OptString `json:"payment_timing"`
+	// The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals.
+	// A draft's only.
+	AnnualDiscountRatePercent OptString `json:"annual_discount_rate_percent"`
+	// The cost center the lease's expenses are posted on: for a draft one in force on the commencement
+	// date, for an active contract one in force on the company's date today, which the next runs post on.
+	CostCenterID OptUUID `json:"cost_center_id"`
+	// Why the contract is corrected; required for an active contract. Kept on the audit record, never
+	// published in an event.
+	Reason OptString `json:"reason"`
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseContractUpdate) GetLessorID() OptUUID {
+	return s.LessorID
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseContractUpdate) GetCommencementDate() OptDate {
+	return s.CommencementDate
+}
+
+// GetTermMonths returns the value of TermMonths.
+func (s *LeaseContractUpdate) GetTermMonths() OptInt32 {
+	return s.TermMonths
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseContractUpdate) GetPaymentAmount() OptMoney {
+	return s.PaymentAmount
+}
+
+// GetPaymentFrequency returns the value of PaymentFrequency.
+func (s *LeaseContractUpdate) GetPaymentFrequency() OptString {
+	return s.PaymentFrequency
+}
+
+// GetPaymentTiming returns the value of PaymentTiming.
+func (s *LeaseContractUpdate) GetPaymentTiming() OptString {
+	return s.PaymentTiming
+}
+
+// GetAnnualDiscountRatePercent returns the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) GetAnnualDiscountRatePercent() OptString {
+	return s.AnnualDiscountRatePercent
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseContractUpdate) GetCostCenterID() OptUUID {
+	return s.CostCenterID
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseContractUpdate) GetReason() OptString {
+	return s.Reason
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseContractUpdate) SetLessorID(val OptUUID) {
+	s.LessorID = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseContractUpdate) SetCommencementDate(val OptDate) {
+	s.CommencementDate = val
+}
+
+// SetTermMonths sets the value of TermMonths.
+func (s *LeaseContractUpdate) SetTermMonths(val OptInt32) {
+	s.TermMonths = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseContractUpdate) SetPaymentAmount(val OptMoney) {
+	s.PaymentAmount = val
+}
+
+// SetPaymentFrequency sets the value of PaymentFrequency.
+func (s *LeaseContractUpdate) SetPaymentFrequency(val OptString) {
+	s.PaymentFrequency = val
+}
+
+// SetPaymentTiming sets the value of PaymentTiming.
+func (s *LeaseContractUpdate) SetPaymentTiming(val OptString) {
+	s.PaymentTiming = val
+}
+
+// SetAnnualDiscountRatePercent sets the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) SetAnnualDiscountRatePercent(val OptString) {
+	s.AnnualDiscountRatePercent = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
+	s.CostCenterID = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseContractUpdate) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// The split reconciled to the ledger's balance of the lease liability account at the key date:
+// `difference` = `account_balance` − `posted_liability`.
+// Ref: #/components/schemas/LeaseLiabilityReconciliation
+type LeaseLiabilityReconciliation struct {
+	// The company's lease liability account (`account_determination.lease_liability`).
+	AccountID uuid.UUID `json:"account_id"`
+	// Its number in the company's chart of accounts.
+	AccountNumber string `json:"account_number"`
+	// Its name in the company's chart of accounts.
+	AccountName string `json:"account_name"`
+	// The account's balance in the ledger from every line posted by the key date, as a credit (a credit
+	// balance positive).
+	AccountBalance Money `json:"account_balance"`
+	// The liability less the interest not posted: what the lease postings and the payments due leave on
+	// the account.
+	PostedLiability Money `json:"posted_liability"`
+	// The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted
+	// against the account (positive) or was posted early (negative), and anything else posted there.
+	Difference Money `json:"difference"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *LeaseLiabilityReconciliation) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *LeaseLiabilityReconciliation) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAccountBalance returns the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) GetAccountBalance() Money {
+	return s.AccountBalance
+}
+
+// GetPostedLiability returns the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) GetPostedLiability() Money {
+	return s.PostedLiability
+}
+
+// GetDifference returns the value of Difference.
+func (s *LeaseLiabilityReconciliation) GetDifference() Money {
+	return s.Difference
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *LeaseLiabilityReconciliation) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *LeaseLiabilityReconciliation) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAccountBalance sets the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) SetAccountBalance(val Money) {
+	s.AccountBalance = val
+}
+
+// SetPostedLiability sets the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) SetPostedLiability(val Money) {
+	s.PostedLiability = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *LeaseLiabilityReconciliation) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// A company's lease liability at a key date, split into current and non-current by contract, with its
+// totals and its reconciliation to the lease liability account (ADR-0073 §11, V103).
+// Ref: #/components/schemas/LeaseLiabilitySplit
+type LeaseLiabilitySplit struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name.
+	CompanyName string `json:"company_name"`
+	// The ledger the split reconciles to.
+	LedgerID uuid.UUID `json:"ledger_id"`
+	// The ledger's code, such as 0L.
+	LedgerCode string `json:"ledger_code"`
+	// The ledger's name.
+	LedgerName string `json:"ledger_name"`
+	// The key date the liability is read at the end of.
+	KeyDate time.Time `json:"key_date"`
+	// Twelve months after the key date: what is due by its end is current.
+	CurrentUntil time.Time `json:"current_until"`
+	// The company's local currency, every amount's.
+	Currency string `json:"currency"`
+	// The active contracts commenced by the key date with a liability or interest not posted, by contract
+	// number.
+	Items          []LeaseLiabilitySplitItem    `json:"items"`
+	Totals         LeaseLiabilitySplitTotals    `json:"totals"`
+	Reconciliation LeaseLiabilityReconciliation `json:"reconciliation"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LeaseLiabilitySplit) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LeaseLiabilitySplit) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetLedgerID returns the value of LedgerID.
+func (s *LeaseLiabilitySplit) GetLedgerID() uuid.UUID {
+	return s.LedgerID
+}
+
+// GetLedgerCode returns the value of LedgerCode.
+func (s *LeaseLiabilitySplit) GetLedgerCode() string {
+	return s.LedgerCode
+}
+
+// GetLedgerName returns the value of LedgerName.
+func (s *LeaseLiabilitySplit) GetLedgerName() string {
+	return s.LedgerName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *LeaseLiabilitySplit) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetCurrentUntil returns the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) GetCurrentUntil() time.Time {
+	return s.CurrentUntil
+}
+
+// GetCurrency returns the value of Currency.
+func (s *LeaseLiabilitySplit) GetCurrency() string {
+	return s.Currency
+}
+
+// GetItems returns the value of Items.
+func (s *LeaseLiabilitySplit) GetItems() []LeaseLiabilitySplitItem {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *LeaseLiabilitySplit) GetTotals() LeaseLiabilitySplitTotals {
+	return s.Totals
+}
+
+// GetReconciliation returns the value of Reconciliation.
+func (s *LeaseLiabilitySplit) GetReconciliation() LeaseLiabilityReconciliation {
+	return s.Reconciliation
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LeaseLiabilitySplit) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LeaseLiabilitySplit) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetLedgerID sets the value of LedgerID.
+func (s *LeaseLiabilitySplit) SetLedgerID(val uuid.UUID) {
+	s.LedgerID = val
+}
+
+// SetLedgerCode sets the value of LedgerCode.
+func (s *LeaseLiabilitySplit) SetLedgerCode(val string) {
+	s.LedgerCode = val
+}
+
+// SetLedgerName sets the value of LedgerName.
+func (s *LeaseLiabilitySplit) SetLedgerName(val string) {
+	s.LedgerName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *LeaseLiabilitySplit) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetCurrentUntil sets the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) SetCurrentUntil(val time.Time) {
+	s.CurrentUntil = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *LeaseLiabilitySplit) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetItems sets the value of Items.
+func (s *LeaseLiabilitySplit) SetItems(val []LeaseLiabilitySplitItem) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *LeaseLiabilitySplit) SetTotals(val LeaseLiabilitySplitTotals) {
+	s.Totals = val
+}
+
+// SetReconciliation sets the value of Reconciliation.
+func (s *LeaseLiabilitySplit) SetReconciliation(val LeaseLiabilityReconciliation) {
+	s.Reconciliation = val
+}
+
+func (*LeaseLiabilitySplit) getLeaseLiabilitySplitRes() {}
+
+// One lease contract's liability at the key date and its split.
+// Ref: #/components/schemas/LeaseLiabilitySplitItem
+type LeaseLiabilitySplitItem struct {
+	// The lease contract.
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number.
+	DocumentNumber string `json:"document_number"`
+	// The lessor (business partner).
+	LessorID uuid.UUID `json:"lessor_id"`
+	// The lessor's business partner number.
+	LessorNumber string `json:"lessor_number"`
+	// The lessor's name.
+	LessorName string `json:"lessor_name"`
+	// The contract's cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The contract's commencement date.
+	CommencementDate time.Time `json:"commencement_date"`
+	// The last day of its term.
+	EndDate time.Time `json:"end_date"`
+	// What its stored schedule leaves outstanding at the end of the key date.
+	Liability Money `json:"liability"`
+	// The part due within the twelve months after the key date: the liability less `non_current`.
+	Current Money `json:"current"`
+	// What the schedule leaves outstanding at the end of `current_until`.
+	NonCurrent Money `json:"non_current"`
+	// The interest of its lines due by the key date that no lease run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseLiabilitySplitItem) GetLessorID() uuid.UUID {
+	return s.LessorID
+}
+
+// GetLessorNumber returns the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) GetLessorNumber() string {
+	return s.LessorNumber
+}
+
+// GetLessorName returns the value of LessorName.
+func (s *LeaseLiabilitySplitItem) GetLessorName() string {
+	return s.LessorName
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) GetCommencementDate() time.Time {
+	return s.CommencementDate
+}
+
+// GetEndDate returns the value of EndDate.
+func (s *LeaseLiabilitySplitItem) GetEndDate() time.Time {
+	return s.EndDate
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitItem) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitItem) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseLiabilitySplitItem) SetLessorID(val uuid.UUID) {
+	s.LessorID = val
+}
+
+// SetLessorNumber sets the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) SetLessorNumber(val string) {
+	s.LessorNumber = val
+}
+
+// SetLessorName sets the value of LessorName.
+func (s *LeaseLiabilitySplitItem) SetLessorName(val string) {
+	s.LessorName = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) SetCommencementDate(val time.Time) {
+	s.CommencementDate = val
+}
+
+// SetEndDate sets the value of EndDate.
+func (s *LeaseLiabilitySplitItem) SetEndDate(val time.Time) {
+	s.EndDate = val
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitItem) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitItem) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
+}
+
+// The items added up; `current` + `non_current` = `liability`.
+// Ref: #/components/schemas/LeaseLiabilitySplitTotals
+type LeaseLiabilitySplitTotals struct {
+	// The lease liability at the key date.
+	Liability Money `json:"liability"`
+	// The part due within twelve months.
+	Current Money `json:"current"`
+	// The rest.
+	NonCurrent Money `json:"non_current"`
+	// The interest due by the key date that no run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitTotals) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitTotals) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitTotals) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitTotals) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
+}
+
 // A payment of a lease contract's schedule (ADR-0073 §4).
 // Ref: #/components/schemas/LeasePayment
 type LeasePayment struct {
@@ -80211,6 +80960,18 @@ func (s *LiquidityForecastVarianceSnapshot) SetDocumentLevelUntil(val time.Time)
 func (s *LiquidityForecastVarianceSnapshot) SetConfigVersion(val int32) {
 	s.ConfigVersion = val
 }
+
+type ListAccountPlanComparisonBadRequest Problem
+
+func (*ListAccountPlanComparisonBadRequest) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonForbidden Problem
+
+func (*ListAccountPlanComparisonForbidden) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonUnprocessableEntity Problem
+
+func (*ListAccountPlanComparisonUnprocessableEntity) listAccountPlanComparisonRes() {}
 
 type ListAccountsBadRequest Problem
 
@@ -107981,9 +108742,9 @@ type PeriodCloseVariancePage struct {
 	PlanCategoryCode OptString `json:"plan_category_code"`
 	// The plan category's name; present for `plan` only.
 	PlanCategoryName OptString `json:"plan_category_name"`
-	// Which of the category's plan lines are summed, those on cost centers or those on profit centers;
-	// present for `plan` only. Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// Which of the category's plan lines are summed, those on cost centers, those on profit centers or
+	// those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
 	PlanCenters OptString `json:"plan_centers"`
 	// The company's amount threshold: a variance of at least this much, either way, requires a comment.
 	ThresholdAmount Money `json:"threshold_amount"`
@@ -110474,9 +111235,10 @@ func (s *PlanBatchHeaders) SetResponse(val PlanBatch) {
 
 func (*PlanBatchHeaders) applyPlanBatchRes()   {}
 func (*PlanBatchHeaders) copyPlanCategoryRes() {}
+func (*PlanBatchHeaders) uploadPlanLinesRes()  {}
 
-// A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an
-// account in a period.
+// A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the
+// account's plan of the legal entity as a whole, V169), and an account in a period.
 // Ref: #/components/schemas/PlanBatchLine
 type PlanBatchLine struct {
 	// The cost center; an active one of the legal entity.
@@ -110991,8 +111753,8 @@ func (s *PlanComparisonTotals) SetAccounts(val []PlanComparisonAccountTotal) {
 	s.Accounts = val
 }
 
-// A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and
-// an account in a period.
+// A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or
+// neither (V169: the account's plan of the legal entity as a whole) and an account in a period.
 // Ref: #/components/schemas/PlanLine
 type PlanLine struct {
 	// Identifier (UUIDv7).
@@ -111268,6 +112030,72 @@ func (s *PlanLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*PlanLinePage) listPlanLinesRes() {}
+
+// A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key.
+// Ref: #/components/schemas/PlanUpload
+type PlanUploadMultipart struct {
+	// The plan category.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The client's key of the batch, once per category, legal entity and year: the same key and rows again
+	// change nothing.
+	BatchKey string `json:"batch_key"`
+	// The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row.
+	File string `json:"file"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *PlanUploadMultipart) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *PlanUploadMultipart) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *PlanUploadMultipart) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBatchKey returns the value of BatchKey.
+func (s *PlanUploadMultipart) GetBatchKey() string {
+	return s.BatchKey
+}
+
+// GetFile returns the value of File.
+func (s *PlanUploadMultipart) GetFile() string {
+	return s.File
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *PlanUploadMultipart) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *PlanUploadMultipart) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *PlanUploadMultipart) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBatchKey sets the value of BatchKey.
+func (s *PlanUploadMultipart) SetBatchKey(val string) {
+	s.BatchKey = val
+}
+
+// SetFile sets the value of File.
+func (s *PlanUploadMultipart) SetFile(val string) {
+	s.File = val
+}
 
 // An existing business partner a new one may duplicate (T89a).
 // Ref: #/components/schemas/PossibleDuplicate
@@ -136215,6 +137043,7 @@ func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) updateYearCloseTaskRes()                   {}
 func (*ServiceUnavailableHeaders) uploadMemoRecordsRes()                     {}
+func (*ServiceUnavailableHeaders) uploadPlanLinesRes()                       {}
 func (*ServiceUnavailableHeaders) verifyAuditChainRes()                      {}
 func (*ServiceUnavailableHeaders) withdrawChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) withdrawTaxReturnRes()                     {}
@@ -144792,6 +145621,7 @@ func (*TooManyRequestsHeaders) getInternalOrderSettlementRuleRes()              
 func (*TooManyRequestsHeaders) getInternalOrderSettlementRunRes()               {}
 func (*TooManyRequestsHeaders) getJournalEntryRes()                             {}
 func (*TooManyRequestsHeaders) getLeaseContractRes()                            {}
+func (*TooManyRequestsHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*TooManyRequestsHeaders) getLeaseRunRes()                                 {}
 func (*TooManyRequestsHeaders) getLeaseScheduleRes()                            {}
 func (*TooManyRequestsHeaders) getLegalEntityRes()                              {}
@@ -144882,6 +145712,7 @@ func (*TooManyRequestsHeaders) holdSupplierInvoiceRes()                         
 func (*TooManyRequestsHeaders) impairAssetRes()                                 {}
 func (*TooManyRequestsHeaders) importBankStatementsRes()                        {}
 func (*TooManyRequestsHeaders) linkEInvoiceRes()                                {}
+func (*TooManyRequestsHeaders) listAccountPlanComparisonRes()                   {}
 func (*TooManyRequestsHeaders) listAccountsRes()                                {}
 func (*TooManyRequestsHeaders) listAccrualProposalsRes()                        {}
 func (*TooManyRequestsHeaders) listAgentSessionsRes()                           {}
@@ -145237,6 +146068,7 @@ func (*TooManyRequestsHeaders) updateDisputeCaseRes()                           
 func (*TooManyRequestsHeaders) updateEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) updateInternalOrderBudgetRes()                   {}
 func (*TooManyRequestsHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*TooManyRequestsHeaders) updateLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) updateLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) updateMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) updateMaterialRes()                              {}
@@ -145258,6 +146090,7 @@ func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
+func (*TooManyRequestsHeaders) uploadPlanLinesRes()                             {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
@@ -145866,6 +146699,7 @@ func (*UnauthorizedHeaders) getInternalOrderSettlementRuleRes()              {}
 func (*UnauthorizedHeaders) getInternalOrderSettlementRunRes()               {}
 func (*UnauthorizedHeaders) getJournalEntryRes()                             {}
 func (*UnauthorizedHeaders) getLeaseContractRes()                            {}
+func (*UnauthorizedHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*UnauthorizedHeaders) getLeaseRunRes()                                 {}
 func (*UnauthorizedHeaders) getLeaseScheduleRes()                            {}
 func (*UnauthorizedHeaders) getLegalEntityRes()                              {}
@@ -145956,6 +146790,7 @@ func (*UnauthorizedHeaders) holdSupplierInvoiceRes()                         {}
 func (*UnauthorizedHeaders) impairAssetRes()                                 {}
 func (*UnauthorizedHeaders) importBankStatementsRes()                        {}
 func (*UnauthorizedHeaders) linkEInvoiceRes()                                {}
+func (*UnauthorizedHeaders) listAccountPlanComparisonRes()                   {}
 func (*UnauthorizedHeaders) listAccountsRes()                                {}
 func (*UnauthorizedHeaders) listAccrualProposalsRes()                        {}
 func (*UnauthorizedHeaders) listAgentSessionsRes()                           {}
@@ -146311,6 +147146,7 @@ func (*UnauthorizedHeaders) updateDisputeCaseRes()                           {}
 func (*UnauthorizedHeaders) updateEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) updateInternalOrderBudgetRes()                   {}
 func (*UnauthorizedHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*UnauthorizedHeaders) updateLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) updateLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) updateMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) updateMaterialRes()                              {}
@@ -146332,6 +147168,7 @@ func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
+func (*UnauthorizedHeaders) uploadPlanLinesRes()                             {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
@@ -147400,6 +148237,70 @@ func (*UpdateInternalOrderSettlementRulePreconditionRequired) updateInternalOrde
 type UpdateInternalOrderSettlementRuleUnprocessableEntity Problem
 
 func (*UpdateInternalOrderSettlementRuleUnprocessableEntity) updateInternalOrderSettlementRuleRes() {}
+
+type UpdateLeaseContractBadRequest Problem
+
+func (*UpdateLeaseContractBadRequest) updateLeaseContractRes() {}
+
+type UpdateLeaseContractForbidden Problem
+
+func (*UpdateLeaseContractForbidden) updateLeaseContractRes() {}
+
+type UpdateLeaseContractNotFound Problem
+
+func (*UpdateLeaseContractNotFound) updateLeaseContractRes() {}
+
+// UpdateLeaseContractOKHeaders wraps LeaseContract with response headers.
+type UpdateLeaseContractOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           LeaseContract
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateLeaseContractOKHeaders) GetResponse() LeaseContract {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
+	s.Response = val
+}
+
+func (*UpdateLeaseContractOKHeaders) activateLeaseContractRes() {}
+func (*UpdateLeaseContractOKHeaders) updateLeaseContractRes()   {}
+
+type UpdateLeaseContractPreconditionFailed Problem
+
+func (*UpdateLeaseContractPreconditionFailed) updateLeaseContractRes() {}
+
+type UpdateLeaseContractPreconditionRequired Problem
+
+func (*UpdateLeaseContractPreconditionRequired) updateLeaseContractRes() {}
+
+type UpdateLeaseContractUnprocessableEntity Problem
+
+func (*UpdateLeaseContractUnprocessableEntity) updateLeaseContractRes() {}
 
 type UpdateLegalEntityBadRequest Problem
 
@@ -148842,6 +149743,22 @@ func (*UploadMemoRecordsPreconditionRequired) uploadMemoRecordsRes() {}
 type UploadMemoRecordsUnprocessableEntity Problem
 
 func (*UploadMemoRecordsUnprocessableEntity) uploadMemoRecordsRes() {}
+
+type UploadPlanLinesBadRequest Problem
+
+func (*UploadPlanLinesBadRequest) uploadPlanLinesRes() {}
+
+type UploadPlanLinesForbidden Problem
+
+func (*UploadPlanLinesForbidden) uploadPlanLinesRes() {}
+
+type UploadPlanLinesPreconditionRequired Problem
+
+func (*UploadPlanLinesPreconditionRequired) uploadPlanLinesRes() {}
+
+type UploadPlanLinesUnprocessableEntity Problem
+
+func (*UploadPlanLinesUnprocessableEntity) uploadPlanLinesRes() {}
 
 // A journal entry a variance comment cites, as it was when cited (a posted entry does not change).
 // Ref: #/components/schemas/VarianceCitation

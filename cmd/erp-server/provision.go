@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/config"
@@ -50,7 +51,9 @@ func provisionCmd(ctx context.Context, args []string, cfg platformconfig.Config,
 	if *idpIssuer != "" {
 		req.IdentityProvider = &identity.NewIdentityProvider{Issuer: *idpIssuer, Audience: *idpAudience}
 	}
-	res, err := provision(ctx, cfg, req, *file)
+	// An unsigned pack's warning reaches the operator as the server's log
+	// does (app.LoadCountryPacks).
+	res, err := provision(ctx, cfg, req, *file, slog.New(slog.NewTextHandler(stderr, nil)))
 	if err != nil {
 		fmt.Fprintln(stderr, "erp-server provision:", err)
 		return 1
@@ -70,8 +73,9 @@ func optional(s string) *string {
 	return &s
 }
 
-// provision reads the configuration file and provisions the tenant.
-func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.Request, file string) (provisioning.Result, error) {
+// provision reads the configuration file and provisions the tenant,
+// logging the country packs' warnings to log.
+func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.Request, file string, log *slog.Logger) (provisioning.Result, error) {
 	if file == "" {
 		return provisioning.Result{}, errors.New("-config is required: the tenant's first configuration (erp config generate writes one)")
 	}
@@ -80,6 +84,12 @@ func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.
 		return provisioning.Result{}, err
 	}
 	req.Document = doc
+	// Before the database: the first configuration is checked against them
+	// (a UAE company's reverse-charge code waits for a signed pack, A012).
+	packs, err := app.LoadCountryPacks(nil, cfg.PacksDir, log) // the image's, and ERP_PACKS_DIR's outside production
+	if err != nil {
+		return provisioning.Result{}, err
+	}
 	pool, err := database.Open(ctx, cfg.DatabaseURL, database.DefaultSettings)
 	if err != nil {
 		return provisioning.Result{}, err
@@ -89,8 +99,8 @@ func provision(ctx context.Context, cfg platformconfig.Config, req provisioning.
 	if err != nil {
 		return provisioning.Result{}, fmt.Errorf("provision: field keys: %w", err)
 	}
-	deps := app.Configuration(app.Config{FieldKeys: keys})
 	production := cfg.Environment == platformconfig.Production
+	deps := app.Configuration(app.Config{FieldKeys: keys, PackLibrary: packs, RefuseUnsignedPacks: production})
 	p := &provisioning.Provisioner{Pool: pool, AppRole: cfg.AppRole, Keys: keys, Issuers: cfg.TenantIssuers(), Configuration: deps,
 		Production: production, Discover: (&authn.Providers{Production: production}).Probe}
 	// With a global directory the provider's issuer is claimed there before

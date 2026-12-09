@@ -1451,7 +1451,8 @@ dataset `plan_lines`, a snapshot rewritten by every run (a batch replaces
 lines, `replaced_by_batch_id`): one row per current plan line of every
 category, the category by its code (`plan_category`), the kind of center
 it plans (`center_kind`, `cost_center` or `profit_center`; a line names
-one, `plan_line_one_center`), the company, the account and the center by
+one at most, `plan_line_at_most_one_center`, and one without a center,
+V169, is `account`, which no plan metric reads), the company, the account and the center by
 code, the amount in the company's local currency, debit positive as on the
 journal, dated `period_start`. It joins `accounts`, `cost_centers` and
 `profit_centers` as `gl_lines` does. The semantic layer gains six metrics

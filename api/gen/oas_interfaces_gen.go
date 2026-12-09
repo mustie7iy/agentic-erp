@@ -1189,6 +1189,10 @@ type GetLeaseContractRes interface {
 	getLeaseContractRes()
 }
 
+type GetLeaseLiabilitySplitRes interface {
+	getLeaseLiabilitySplitRes()
+}
+
 type GetLeaseRunRes interface {
 	getLeaseRunRes()
 }
@@ -1547,6 +1551,10 @@ type ImportBankStatementsRes interface {
 
 type LinkEInvoiceRes interface {
 	linkEInvoiceRes()
+}
+
+type ListAccountPlanComparisonRes interface {
+	listAccountPlanComparisonRes()
 }
 
 type ListAccountsRes interface {
@@ -2969,6 +2977,10 @@ type UpdateInternalOrderSettlementRuleRes interface {
 	updateInternalOrderSettlementRuleRes()
 }
 
+type UpdateLeaseContractRes interface {
+	updateLeaseContractRes()
+}
+
 type UpdateLegalEntityRes interface {
 	updateLegalEntityRes()
 }
@@ -3051,6 +3063,10 @@ type UpdateYearCloseTaskRes interface {
 
 type UploadMemoRecordsRes interface {
 	uploadMemoRecordsRes()
+}
+
+type UploadPlanLinesRes interface {
+	uploadPlanLinesRes()
 }
 
 type VerifyAuditChainRes interface {

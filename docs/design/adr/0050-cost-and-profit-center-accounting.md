@@ -1162,9 +1162,9 @@ As built in T56g (migration 000164):
     target's plan the copy replaced, in the plan's key order.
   The plan against actual reports read the target as any category.
   Walkthrough step 79 (`step_plan_version`). Not built (the plan's
-  "Later"): planning on accounts without a center, top-down distribution,
+  "Later"): planning on accounts without a center (V169 since), top-down distribution,
   quantities and drivers scaled, approval of a version, comparison of two
-  versions (T93b since), rolling forecasts, loads from a planning tool.
+  versions (T93b since), rolling forecasts, loads from a planning tool (V175 since).
 - **Two planning versions compared** (T93b, one item of the plan's
   "Later" for planning versions; no migration). `GET
   /v1/cost-center-plan-comparison` and `GET
@@ -1218,7 +1218,7 @@ As built in T56g (migration 000164):
   - *By cost center and by profit center apart*, as plan against actual:
     a category may plan an account on both kinds, and one set of rows or
     totals would count it twice (ADR-0058 §9). Each kind reads only lines
-    whose other center is null (`plan_line_one_center` makes that every
+    whose other center is null (`plan_line_one_center` made that every
     line of the kind), so each version's first lines after a page's start
     come from `plan_line_once` in its own order (both centers' columns,
     then account and period) with the cursor as an index condition; the
@@ -1244,6 +1244,114 @@ As built in T56g (migration 000164):
   compared with PLAN. Not built (remainder): comparison across companies,
   fiscal years or in the group's currency, with actuals in the same read,
   an account number range, an export.
+- **Plan on accounts without a center** (V169, product owner's approved
+  list of 2 December 2026; migrations 000581-000582). A plan line names a
+  cost center, a profit center or neither; one without a center is the
+  account's plan of the company as a whole, as many companies budget the
+  profit and loss by account only. `plan_line_one_center` became
+  `plan_line_at_most_one_center` (`<= 1`, added `NOT VALID` and validated
+  by 000582); `plan_line_once` already keeps one current line per
+  category, company, year, centers, account and period with the centers
+  `NULLS NOT DISTINCT`, so one line without a center per account and
+  period (`TestPlanLineWithoutACenter`). No new table, no new column, no
+  new money rule: every amount is a line's own. Decided by default, where
+  the design left a choice:
+  - *Every account a plan may name* takes a line without a center: the
+    profit and loss accounts set up in the company (`PlanObjects`), an
+    expense account of cost element `primary_cost` or `secondary` among
+    them. §5's table says which cost object a journal line on such an
+    account must carry; it governs postings, not plans, and §8 asks
+    nothing of a plan line's center by the account. Requiring a center on
+    expense accounts would leave only revenue to plan by account, which
+    the item's reason (budgeting the profit and loss by account) rules
+    out. A balance sheet account is refused as before.
+  - *Replacement.* A batch replaces the plan of every center it names and,
+    when it has a line without a center, every current line without a
+    center of its category, company and year, as it replaces a center's
+    whole plan; a batch without such a line leaves them
+    (`TestPlanWithoutACenter`). A copy (T93a) carries them, scaled, and its
+    `replace` replaces the target's too. `PlanBatchApplied` and the audit
+    record carry `account_plan`, true when the batch replaced the plan
+    without a center. A cost center's `lock_plan` does not touch them
+    (it is the cost center's); a locked category refuses them as any line.
+  - *Readers.* A line without a center is no center's plan: plan against
+    actual by cost center and by profit center, and the two comparisons
+    by center, read only lines of their kind (`IS NOT NULL` on the
+    center's column) and leave it out of their rows and totals (the
+    fixtures of `TestCostCenterPlanActual` and of the comparisons hold
+    such lines and expect what they expected before). `GET
+    /v1/account-plan-comparison` (`listAccountPlanComparison`; one new
+    operation) compares two versions' lines without a center in the
+    comparisons' shape, by account and period, with the totals per account
+    and overall, the same code with no center in the key
+    (`compareByAccount`). The period close's variances against the plan
+    (ADR-0058 §9), the product's plan against actual by account, sum one
+    kind of line as `plan_centers` names it; the open enumeration gains
+    `account`, the lines without a center, so the kinds stay apart and no
+    amount counts twice (`TestVariancesAgainstThePlan`). Analytics' plan
+    lines carry `center_kind` `account` for them, so the profit center
+    plan metric, which read every line without a cost center as a profit
+    center's, no longer counts them; no plan metric reads them.
+    `GET /v1/plan-lines` lists them with neither center.
+  - *Not built* (the item does not ask for them, reported to the product
+    owner): plan against actual by account outside the period close (a
+    report of the lines without a center against the account's actuals),
+    an analytics metric of the plan without a center, the planning agent
+    proposing lines without a center (it plans cost centers, T105e), and
+    a filter of `GET /v1/plan-lines` for lines without a center.
+  Walkthrough step 79 (`plan_without_center`): revenue on account 4000
+  planned without a center in PLAN and REV, in no cost center's plan
+  against actual, the comparison by cost center's totals unchanged, and
+  the two versions compared on accounts without a center.
+- **Load a plan from a file** (V175, product owner's approved list of 2
+  December 2026). `POST /v1/plan-uploads` (`uploadPlanLines`; one new
+  operation, `x-agent: false`, in the planning and controlling agents'
+  never lists) loads a category's plan of a company and year from a CSV
+  file a planning tool or a spreadsheet wrote: the file is a batch, its
+  rows the lines, so every rule of a batch holds unchanged (replacement of
+  the centers named and of the lines without a center, the category lock,
+  the cost centers' plan locks, the key and digest: the same rows in any
+  order replayed, the key with other rows refused, the audit record and
+  `PlanBatchApplied`). No migration and no new money rule. Decided by
+  default, where the design left a choice:
+  - *Format.* The cash memo upload's (ADR-0051 §7): UTF-8, the byte order
+    mark dropped, at most 1 MB and 5,000 rows, a header row, columns in
+    any order, an unknown or repeated one refused. Its reader moved to
+    `internal/platform/csvupload`, which both use. Columns `fiscal_period`,
+    `account` (number), `amount`, `currency`, and optionally `cost_center`
+    and `profit_center` (codes; both empty for a line without a center,
+    V169), `quantity` and `unit`. A spreadsheet writes 5000 or -12.5 for
+    5000.00 and -12.50, so an amount may have fewer decimals than the
+    local currency and is read with them; one with more is refused, not
+    rounded (no rounding rule is decided here), and so is a thousands
+    separator. The cash memo upload, whose amounts are typed as the API's,
+    keeps requiring exactly the currency's decimals: the two uploads read
+    amounts differently on purpose, the plan's as a spreadsheet writes
+    them. Codes are read through the ledger's port
+    (`ledger.AssignmentBalances.PlanCodes`: the company's accounts by
+    number, its cost centers and the tenant's profit centers by code,
+    none rejected); whether each may be planned is `PlanObjects`'s, as
+    for a batch.
+  - *Every finding at once.* A file with a wrong row is refused (422
+    `controlling.plan_upload_invalid`, at most 100 errors) naming each
+    wrong field as `rows[N].column`, N the line in the file, in line
+    order: unknown codes, both centers, a period outside 1-16, the
+    currency, the amount, a quantity without its unit, a repeated center
+    (or none), account and period, and, in the same refusal, what the
+    ledger refuses of the other rows (a balance sheet account, a period
+    outside the calendar). A file whose rows are all read goes through
+    the batch's own path: a replay is recognised before its checks, as
+    for a batch, and a cost center's plan lock is refused as for a batch
+    (`controlling.cost_center_plan_locked`) naming `rows[N].cost_center`
+    (`TestUploadPlanLines`, `TestUploadPlanLinesRefusals`).
+  - *Not built* (reported to the product owner): a mode adding a file's
+    amounts to the current plan rather than replacing it (a delta load):
+    it would decide how amounts combine, a budgeting rule the design does
+    not settle; files other than CSV (a spreadsheet workbook); and a
+    download of a category's plan in the same format.
+  Walkthrough step 79 (`plan_from_file`): a file with an unknown cost
+  center and an amount of three decimals refused naming both rows, the
+  corrected file loaded, the same file again replayed.
 - **Not built:** a profit center's `locked` is not read
   by batches; agents' plan uploads as drafts (§12, T56j); a category's
   rename.

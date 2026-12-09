@@ -30,7 +30,13 @@ var advanceRule = config.DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-
 // changes to the company.
 func advanceEnv(t *testing.T, rule *config.DownPaymentTax, extend func(*config.Company)) discountEnv {
 	t.Helper()
-	e := uaeEnvWith(t, func(c *config.Company, doc *config.Config) {
+	return advanceEnvOn(t, "2026.9", rule, extend)
+}
+
+// advanceEnvOn is advanceEnv on the codes of the UAE pack's version.
+func advanceEnvOn(t *testing.T, version string, rule *config.DownPaymentTax, extend func(*config.Company)) discountEnv {
+	t.Helper()
+	e := uaeEnvOn(t, version, func(c *config.Company, doc *config.Config) {
 		c.ChartOfAccounts = append(c.ChartOfAccounts,
 			config.Account{Number: "260000", Name: "Down payments received", Type: config.Liability, CustomerReconciliation: true})
 		c.AccountDetermination.CustomerDownPayment = "260000"

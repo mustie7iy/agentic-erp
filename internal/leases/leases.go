@@ -121,23 +121,42 @@ type Endpoints struct {
 	Now func() time.Time
 }
 
+// change is what a correction changed (ADR-0073 §10): the request's
+// fields by name, in the request's order, each with its value before, and
+// the person's reason; empty for a creation or an activation.
+type change struct {
+	fields []string
+	before map[string]any
+	reason *string
+}
+
 // record adds the audit record of a contract's change and publishes
 // LeaseContractChanged in the same transaction (ADR-0007, ADR-0011);
 // before is its status before, nil when it had none. The event names the
 // lessor by id and number, never by name (product owner, 2026-11-05), and
 // carries each payment's amount, not the payments; an active contract's
-// carries what its activation measured and the entry that posted it.
-func record(ctx context.Context, action string, c Contract, le tenancy.Entity, lessorNumber string, before *string) error {
+// carries what its activation measured and the entry that posted it. A
+// correction's event names the fields it changed; its audit record also
+// has their values before and the reason, which no event carries.
+func record(ctx context.Context, action string, c Contract, le tenancy.Entity, lessorNumber string, before *string, ch change) error {
 	amount := money.EventAmount(c.PaymentAmount, c.Currency, c.Exponent)
 	day := c.CommencementDate.Format(time.DateOnly)
+	corrected := ch.fields
+	if corrected == nil {
+		corrected = []string{}
+	}
 	payload := map[string]any{"lease_contract_id": c.ID, "document_number": c.DocumentNumber, "legal_entity_id": c.LegalEntityID,
 		"legal_entity_code": le.Code, "lessor_id": c.LessorID, "lessor_number": lessorNumber, "commencement_date": day, "term_months": c.TermMonths,
 		"payment_amount": amount, "payment_frequency": c.Frequency, "payment_timing": c.Timing, "payment_count": len(c.Payments),
 		"status": c.Status, "status_before": before, "lease_liability": nil, "right_of_use_amount": nil, "journal_entry_id": c.EntryID,
-		"journal_entry_year": c.EntryYear, "journal_entry_number": c.EntryNumber, "version": c.Version}
+		"journal_entry_year": c.EntryYear, "journal_entry_number": c.EntryNumber, "version": c.Version, "cost_center_id": c.CostCenterID,
+		"corrected_fields": corrected}
 	detail := map[string]any{"document_number": c.DocumentNumber, "lessor_id": c.LessorID, "commencement_date": day, "term_months": c.TermMonths,
 		"payment_amount": amount, "payment_frequency": c.Frequency, "payment_timing": c.Timing, "annual_discount_rate_percent": c.AnnualRate,
 		"cost_center_id": c.CostCenterID, "status": c.Status, "status_before": before}
+	if len(ch.fields) > 0 {
+		detail["corrected_fields"], detail["before"], detail["reason"] = ch.fields, ch.before, ch.reason
+	}
 	if c.Liability != nil {
 		for _, m := range []map[string]any{payload, detail} {
 			m["lease_liability"] = money.EventAmount(*c.Liability, c.Currency, c.Exponent)

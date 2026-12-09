@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
-	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/operations"
 	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
@@ -28,10 +27,8 @@ import (
 // Endpoints implements the configuration part of the generated API.
 type Endpoints struct {
 	Pages *pagination.Codec
-	Packs *countrypack.Library // the country packs in the image (ADR-0048); required by the country pack operations
-	// RefuseUnsignedPacks refuses applying a country pack without its tax
-	// specialist's sign-off (production, ADR-0048).
-	RefuseUnsignedPacks bool
+	// Dependencies hold the country packs (Packs) and RefuseUnsignedPacks,
+	// which the country pack operations and the reverse-charge rule read.
 	Dependencies
 }
 

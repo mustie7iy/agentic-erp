@@ -1,20 +1,17 @@
 package cash
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/csv"
 	"errors"
 	"fmt"
-	"io"
-	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/csvupload"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
@@ -23,14 +20,11 @@ import (
 // a batch replaces the records of its key that are not realised, by
 // reference, so the same file again changes nothing. Every row is checked
 // before anything is written; one wrong row refuses the batch, naming each
-// wrong field by its line.
+// wrong field by its line. The file's format and bounds are the product's
+// for every upload (csvupload, DefaultLimits).
 
-// Bounds of an upload.
-const (
-	maxUploadBytes = 1 << 20
-	maxUploadRows  = 5000
-	maxRowErrors   = 100
-)
+// maxRowErrors bounds the field errors of a refused file.
+const maxRowErrors = 100
 
 // uploadColumns are the file's columns, true for the required ones.
 var uploadColumns = map[string]bool{"reference": true, "value_date": true, "amount": true, "currency": true, "liquidity_item": true,
@@ -44,80 +38,18 @@ type UploadResult struct {
 	Rows, Created, Changed, Unchanged, Cancelled, KeptRealised int
 }
 
-// uploadRow is a row of the file: its line and its values by column.
-type uploadRow struct {
-	line   int
-	values map[string]string
-}
-
 func uploadInvalid(errs ...problem.FieldError) error {
 	return problem.Unprocessable("cash.memo_upload_invalid", "The file's rows are not memo records; nothing was written.", errs...)
 }
 
-// parseUpload reads the file's header and rows.
-func parseUpload(file []byte) ([]uploadRow, error) {
-	if len(file) > maxUploadBytes || !utf8.Valid(file) {
-		return nil, uploadInvalid(problem.FieldError{Field: "file", Code: "invalid", Message: "a UTF-8 CSV file of at most 1 MB"})
-	}
-	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(file, []byte{0xEF, 0xBB, 0xBF})))
-	header, err := r.Read()
-	if err != nil {
-		return nil, uploadInvalid(problem.FieldError{Field: "file", Code: "invalid", Message: "a header row naming the columns: " + err.Error()})
-	}
-	if err := checkHeader(header); err != nil {
-		return nil, err
-	}
-	var out []uploadRow
-	for {
-		rec, err := r.Read()
-		switch {
-		case errors.Is(err, io.EOF):
-			return out, nil
-		case err != nil: // a csv.ParseError, naming its line
-			return nil, uploadInvalid(problem.FieldError{Field: "file", Code: "invalid", Message: err.Error()})
-		case len(out) == maxUploadRows:
-			return nil, uploadInvalid(problem.FieldError{Field: "file", Code: "invalid", Message: fmt.Sprintf("at most %d rows", maxUploadRows)})
-		}
-		line, _ := r.FieldPos(0)
-		row := uploadRow{line: line, values: map[string]string{}}
-		for i, v := range rec {
-			row.values[header[i]] = strings.TrimSpace(v)
-		}
-		out = append(out, row)
-	}
-}
-
-// checkHeader refuses unknown, repeated and missing columns.
-func checkHeader(header []string) error {
-	seen := map[string]bool{}
-	var errs []problem.FieldError
-	for i, h := range header {
-		h = strings.TrimSpace(h)
-		header[i] = h
-		if _, ok := uploadColumns[h]; !ok || seen[h] {
-			errs = append(errs, problem.FieldError{Field: "file", Code: "invalid", Message: fmt.Sprintf("column %q is unknown or repeated", h)})
-		}
-		seen[h] = true
-	}
-	for c, required := range uploadColumns {
-		if required && !seen[c] {
-			errs = append(errs, problem.FieldError{Field: "file", Code: "invalid", Message: fmt.Sprintf("column %q is required", c)})
-		}
-	}
-	if len(errs) > 0 {
-		return uploadInvalid(errs...)
-	}
-	return nil
-}
-
 // input reads a row as a record's input, with the house bank by its code.
-func (c *checker) input(row uploadRow) (MemoInput, []problem.FieldError) {
-	v := row.values
+func (c *checker) input(row csvupload.Row) (MemoInput, []problem.FieldError) {
+	v := row.Values
 	in := MemoInput{LegalEntityID: c.legalEntity, Amount: v["amount"], Currency: v["currency"], Certainty: v["certainty"], Item: v["liquidity_item"],
 		Reference: new(v["reference"])}
 	var errs []problem.FieldError
 	bad := func(column, message string) {
-		errs = append(errs, problem.FieldError{Field: fmt.Sprintf("rows[%d].%s", row.line, column), Code: "invalid", Message: message})
+		errs = append(errs, problem.FieldError{Field: fmt.Sprintf("rows[%d].%s", row.Line, column), Code: "invalid", Message: message})
 	}
 	var err error
 	if in.ValueDate, err = time.Parse(time.DateOnly, v["value_date"]); err != nil {
@@ -158,17 +90,17 @@ func (c *checker) bankByCode(code string) *uuid.UUID {
 }
 
 // rowValues checks every row, reporting each wrong field by its line.
-func (c *checker) rowValues(ctx context.Context, rows []uploadRow) ([]memoValues, error) {
+func (c *checker) rowValues(ctx context.Context, rows []csvupload.Row) ([]memoValues, error) {
 	out := make([]memoValues, len(rows))
 	var errs []problem.FieldError
 	refs := map[string]int{}
 	for i, row := range rows {
 		in, bad := c.input(row)
 		if first, ok := refs[*in.Reference]; ok {
-			bad = append(bad, problem.FieldError{Field: fmt.Sprintf("rows[%d].reference", row.line), Code: "invalid",
+			bad = append(bad, problem.FieldError{Field: fmt.Sprintf("rows[%d].reference", row.Line), Code: "invalid",
 				Message: fmt.Sprintf("in the file once; line %d has it", first)})
 		}
-		refs[*in.Reference] = row.line
+		refs[*in.Reference] = row.Line
 		if len(bad) == 0 {
 			v, err := c.values(ctx, in)
 			var p *problem.Problem
@@ -177,7 +109,7 @@ func (c *checker) rowValues(ctx context.Context, rows []uploadRow) ([]memoValues
 				out[i] = v
 			case errors.As(err, &p):
 				for _, fe := range p.Errors {
-					fe.Field = fmt.Sprintf("rows[%d].%s", row.line, cmp.Or(uploadFields[fe.Field], fe.Field))
+					fe.Field = fmt.Sprintf("rows[%d].%s", row.Line, cmp.Or(uploadFields[fe.Field], fe.Field))
 					bad = append(bad, fe)
 				}
 			default:
@@ -205,9 +137,9 @@ func (e *Endpoints) UploadMemos(ctx context.Context, legalEntity uuid.UUID, batc
 	if err != nil {
 		return UploadResult{}, err
 	}
-	rows, err := parseUpload(file)
-	if err != nil {
-		return UploadResult{}, err
+	rows, bad := csvupload.Parse(file, uploadColumns, csvupload.DefaultLimits)
+	if bad != nil {
+		return UploadResult{}, uploadInvalid(bad...)
 	}
 	values, err := c.rowValues(ctx, rows)
 	if err != nil {

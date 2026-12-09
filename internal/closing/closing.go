@@ -282,11 +282,11 @@ type PlanCategory struct {
 // Plans reads the controlling context's plans: a plan category by its
 // code, ok false when there is none, and a category's plan of a legal
 // entity's fiscal year and period per account, in local currency, debit
-// positive, summed over its lines on profit centers when profit is true,
-// else on cost centers.
+// positive, summed over one kind of its lines, as the configuration's
+// plan_centers names it (config.PlanCentersCost, Profit or Account).
 type Plans interface {
 	Category(ctx context.Context, code string) (PlanCategory, bool, error)
-	Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, profit bool) (map[uuid.UUID]money.Minor, error)
+	Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, centers string) (map[uuid.UUID]money.Minor, error)
 }
 
 // Depreciation reads the assets context: a legal entity's latest posted

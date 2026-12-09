@@ -53,7 +53,20 @@
 # (444 s), which `check` refuses to name in a tree without them
 # (raceshards, from main); PR #182 brings them and their lines, so they
 # run apart too.
-2530 internal/integration
+# Refreshed 2026-12-08 (batch 114 F): with batches 113 F and 113 S on main
+# the package's two parts no longer fit go test's 45 minutes on a slow
+# runner. Part 1/2 (planned 1955) was stopped there with no test failed
+# on main's run 48084458906 and on PR #189's run 48172045935 (2704 and
+# 2703 s, still running), and took about 2100 s where it passed. The
+# tests outside the five named below therefore take about 1750 s a run,
+# not 869: 2530 + 881, rounded down to 3400. In four parts (PR #189's run
+# 48197826695) three took 18 to 21 minutes as jobs and the fourth was
+# stopped at 45 minutes inside batch 113 S's
+# TestCustomerCreditDatabaseFailures, 661 s into one run of it: 628 s
+# alone on a 10-core laptop, so 700 on a runner, and it runs apart like
+# the other database-failure tests.
+3400 internal/integration
+700 internal/integration TestCustomerCreditDatabaseFailures
 492 internal/integration TestCustomerItemDatabaseFailures
 444 internal/integration TestCustomerDatabaseFailures
 335 internal/integration TestMigratedStockDatabaseFailures

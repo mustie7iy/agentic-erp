@@ -43,7 +43,7 @@ type planLineRow struct {
 // takes it from GET /v1/fiscal-periods (ledger.Setup gives every ledger of
 // a company one calendar's periods, ADR-0045). The amount is in the
 // company's local currency, the plan's (ADR-0050 §8).
-const planLinesSQL = `SELECT l.tenant_id, l.id, le.code, c.code, CASE WHEN l.cost_center_id IS NULL THEN 'profit_center' ELSE 'cost_center' END,
+const planLinesSQL = `SELECT l.tenant_id, l.id, le.code, c.code, CASE WHEN l.cost_center_id IS NOT NULL THEN 'cost_center' WHEN l.profit_center_id IS NOT NULL THEN 'profit_center' ELSE 'account' END,
 		(SELECT min(f.start_date) FROM ledger.period_status s
 			JOIN ledger.fiscal_period f ON f.tenant_id = s.tenant_id AND f.calendar_id = s.calendar_id AND f.fiscal_year = s.fiscal_year AND f.period = s.period
 			WHERE s.tenant_id = l.tenant_id AND s.legal_entity_id = l.legal_entity_id AND s.fiscal_year = l.fiscal_year AND s.period = l.fiscal_period) AS period_start,

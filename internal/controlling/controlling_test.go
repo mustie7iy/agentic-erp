@@ -91,6 +91,11 @@ func pcLine(center uuid.UUID, account uuid.UUID, period int, amount string) stri
 		center, account, period, amount)
 }
 
+// acctLine is a batch line without a center (V169) in EUR.
+func acctLine(account uuid.UUID, period int, amount string) string {
+	return fmt.Sprintf(`{"account_id": %q, "fiscal_period": %d, "amount": {"amount": %q, "currency": "EUR"}}`, account, period, amount)
+}
+
 // batchBody is a batch of company 2000's 2026 plan.
 func (p plan) batchBody(category, key string, lines ...string) string {
 	return fmt.Sprintf(`{"plan_category_id": %q, "legal_entity_id": %q, "fiscal_year": 2026, "batch_key": %q, "lines": [%s]}`,
@@ -117,11 +122,13 @@ func (p plan) lines(t *testing.T, query string) []string {
 			center, code, name = pc, l["profit_center_code"], l["profit_center_name"]
 		}
 		// A line names its center and account beside their ids
-		// (review:T105e).
-		if label := p.code(center.(string)); label != center && code != label {
+		// (review:T105e); a line without a center (V169) names none.
+		if id, ok := center.(string); !ok {
+			code = "-"
+		} else if label := p.code(id); label != id && code != label {
 			t.Errorf("center code: got %v, want %s", code, label)
 		}
-		if n, _ := name.(string); n == "" {
+		if n, _ := name.(string); n == "" && code != "-" {
 			t.Errorf("center name: got %v, want the center's", name)
 		}
 		if label := p.code(l["account_id"].(string)); l["account_number"] != label {
@@ -146,7 +153,7 @@ func (p plan) lines(t *testing.T, query string) []string {
 // code names the fixture's centers and accounts.
 func (p plan) code(id string) string {
 	for c, v := range map[string]uuid.UUID{"1000": p.c.Admin, "2000": p.c.Sales, "3000": p.c.Locked, "PC1": p.c.Profit, "520000": p.office,
-		"400000": p.revenue, "100000": p.bank} {
+		"400000": p.revenue, "100000": p.bank, "695000": p.assessed} {
 		if v.String() == id {
 			return c
 		}

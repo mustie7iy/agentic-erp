@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
-	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // TestDownPaymentUnderReverseCharge (batch 113F's integration, V005 ×
@@ -16,10 +15,9 @@ import (
 // credit exposure, which counts it at the gross amount received (A011),
 // is the same after the refusal as before it.
 func TestDownPaymentUnderReverseCharge(t *testing.T) {
-	withDRS := func(c *config.Company) { c.TaxCodes = append(c.TaxCodes, fixture.ReverseChargeSupply("230000")) }
 	for name, rule := range map[string]*config.DownPaymentTax{"taxed at receipt": &advanceRule, "no rule": nil} {
 		t.Run(name, func(t *testing.T) {
-			e := advanceEnv(t, rule, withDRS)
+			e := advanceEnvOn(t, "2026.13", rule, nil) // the version carrying DRS (A012)
 			e.Tenant.Grant(t, "credit.limit.read", e.Tenant.Human)
 			dp := e.requested(t, e.advance("10500.00", "S5", "AE-DU"))
 			if got, want := amount(t, dp, "tax_amount"), "500.00 AED"; got != want {

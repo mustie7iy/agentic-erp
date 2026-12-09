@@ -11450,7 +11450,7 @@ step_margin() {
 # to replace; the cost center plan against actual report reads FC; a
 # revised budget, REV, is compared with PLAN line by line (T93b).
 step_plan_version() {
-  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line"
+  heading "Step 79 — A planning version: a budget entered for two cost centers and copied into a forecast category at 105 percent, each amount scaled and rounded; the budget unchanged; the plan against actual report reads the forecast; a revised budget compared with it line by line; revenue planned by account without a center; a version loaded from a planning tool's file"
   local plan fc tag admin sales account month batch
   local lines='[.items[] | "\(.cost_center_id) \(.fiscal_period) \(.amount.amount) \(.amount.currency)"] | sort | join("; ")'
   month=$((10#${TODAY:5:2}))
@@ -11535,6 +11535,87 @@ plan_comparison() {
   say "PLAN compared with itself is refused:"
   refused 422 controlling.plan_comparison_same_version listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$plan" \
     -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  plan_without_center "$plan" "$rev" "$month"
+  plan_from_file "$month"
+}
+
+# plan_without_center PLAN REV MONTH is V169 (ADR-0050 §8, As built "Plan
+# on accounts without a center"): Carla plans Maple's revenue on account
+# 4000 alone, without a cost center, in PLAN and in REV. The line is the
+# account's plan of the company: it is in the plan lines with no center,
+# in no cost center's plan against actual and not in the comparison by
+# cost center, whose totals stay as they were; the comparison on accounts
+# without a center shows it in both versions.
+plan_without_center() {
+  local plan=$1 rev=$2 month=$3 revenue
+  revenue=$(account 4000)
+  say "Carla budgets Maple's revenue by account alone, as many companies plan their profit and loss (V169): 5000.00 CAD"
+  say "on revenue account 4000 in period $month, with no cost center, in PLAN, and 5500.00 CAD in REV. A batch with such a"
+  say "line replaces the version's earlier lines without a center and leaves its cost centers' plans as they are:"
+  api 200 '"plan batch \(.batch_key): \(.line_count) line written, \(.replaced_count) replaced"' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$plan\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"revenue-$YEAR\", \"lines\": [
+      {\"account_id\": \"$revenue\", \"fiscal_period\": $month, \"amount\": {\"amount\": \"-5000.00\", \"currency\": \"CAD\"}}]}"
+  expect "the cost centers' lines kept" "$(field .replaced_count)" 0
+  QUIET=1 api 200 '' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$rev\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"revenue-$YEAR\", \"lines\": [
+      {\"account_id\": \"$revenue\", \"fiscal_period\": $month, \"amount\": {\"amount\": \"-5500.00\", \"currency\": \"CAD\"}}]}"
+  api 200 '.items[] | "  PLAN \(.account_number) period \(.fiscal_period): \(.amount.amount) \(.amount.currency), \(.cost_center_code // .profit_center_code // "no center")"' \
+    listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$plan" -p "account_id=$revenue"
+  expect "the revenue's plan line" "$(field '[.items[] | "\(.fiscal_period) \(.amount.amount) \(.cost_center_id // "-") \(.profit_center_id // "-")"] | join("; ")')" \
+    "$month -5000.00 - -"
+  say "It is no cost center's plan: the cost center plan against actual shows no plan on account 4000, and the comparison by"
+  say "cost center keeps its totals:"
+  QUIET=1 api 200 '' listCostCenterPlanActual -p "plan_category_id=$plan" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" \
+    -p "fiscal_period_from=$month" -p "fiscal_period_to=$month" -p page_size=200
+  [ "$(field '.next_page_token // ""')" = "" ] || fail "the plan against actual report of PLAN has more than one page"
+  expect "the cost centers' plan on revenue" "$(field '[.items[] | select(.account_id == "'"$revenue"'" and .plan.amount != "0.00")] | length')" 0
+  QUIET=1 api 200 '' listCostCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$rev" -p "legal_entity_id=$LE" \
+    -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the totals by cost center" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount)"')" "1333.33 1300.00 -33.33"
+  say "The two versions compared on accounts without a center: a row per account and period, as by cost center:"
+  api 200 '(.items[] | "  \(.account_number) \(.account_name) period \(.fiscal_period): PLAN \(.amount.amount), REV \(.compare_amount.amount), difference \(.difference.amount) \(.difference.currency)\(if .difference_percent then " (\(.difference_percent) %)" else "" end)")' \
+    listAccountPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$rev" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the revenue compared" "$(field '[.items[] | "\(.account_id) \(.fiscal_period) \(.amount.amount) \(.compare_amount.amount) \(.difference.amount) \(.difference_percent)"] | join("; ")')" \
+    "$revenue $month -5000.00 -5500.00 -500.00 10.00"
+  expect "the totals without a center" "$(field '"\(.totals.amount.amount) \(.totals.compare_amount.amount) \(.totals.difference.amount)"')" "-5000.00 -5500.00 -500.00"
+  say "Revenue planned by account alone: PLAN -5000.00, REV -5500.00 CAD, in no cost center's figures."
+}
+
+# plan_from_file MONTH is V175 (ADR-0050 §8, As built "Load a plan from
+# a file"): Carla loads a version her planning spreadsheet wrote, as a CSV
+# file of accounts by number and cost centers by code. A file with two
+# wrong rows is refused naming both by their lines, nothing written; the
+# corrected file is loaded as a batch; the same file again changes
+# nothing.
+plan_from_file() {
+  local month=$1 tool
+  say "Carla's planning spreadsheet writes its version as a CSV file (V175): a row per line, the account by number, the"
+  say "cost center by code (none for the account's plan of the company), amounts as a spreadsheet writes them."
+  api 201 '"plan category \(.code) \(.name)"' createPlanCategory -body "{\"code\": \"TOOL\", \"name\": \"Planning tool $YEAR\"}"
+  tool=$(field .id)
+  printf '%s\n' "fiscal_period,account,cost_center,amount,currency" "$month,6000,CC-1100,1200,CAD" "$month,6000,CC-9999,300.00,CAD" \
+    "$month,4000,,-5000.125,CAD" >"$WORK/plan-tool.csv"
+  say "Her first file names a cost center Maple does not have and an amount of three decimals. It is refused as a whole,"
+  say "every finding by its line in the file, and nothing is written:"
+  refused 422 controlling.plan_upload_invalid uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  excerpt '.errors[] | "  \(.field): \(.message)"'
+  expect "the findings" "$(field '[.errors[].field] | join(" ")')" "rows[3].cost_center rows[4].amount"
+  printf '%s\n' "fiscal_period,account,cost_center,amount,currency" "$month,6000,CC-1100,1200,CAD" "$month,6000,CC-1300,300.00,CAD" \
+    "$month,4000,,-5000.1,CAD" >"$WORK/plan-tool.csv"
+  say "She corrects the two rows and loads the file again:"
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written, \(.replaced_count) replaced"' uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  expect "the batch" "$(field '"\(.line_count) \(.replaced_count) \(.replayed)"')" "3 0 false"
+  api 200 '.items[] | "  \(.account_number) \(.cost_center_code // "no center") period \(.fiscal_period): \(.amount.amount) \(.amount.currency)"' \
+    listPlanLines -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "plan_category_id=$tool"
+  expect "the loaded plan" "$(field '[.items[] | "\(.account_number) \(.cost_center_code // "-") \(.amount.amount)"] | sort | join("; ")')" \
+    "4000 - -5000.10; 6000 CC-1100 1200.00; 6000 CC-1300 300.00"
+  say "The same file again, as a retry would send it, changes nothing and returns the batch as it was loaded:"
+  api 200 '"plan batch \(.batch_key): replayed \(.replayed)"' uploadPlanLines \
+    -body "{\"plan_category_id\": \"$tool\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"tool-$YEAR\"}" -file file=@plan-tool.csv
+  expect "the same file again" "$(field .replayed)" true
+  say "Plan loaded from a file: 3 lines, the same file again replayed."
 }
 
 # center_actuals_analytics CENTER is T56i1 (ADR-0044 As built T56i1): the
@@ -13265,9 +13346,13 @@ month_first() {
 # commencement date, the right-of-use asset (1660) against the lease
 # liability (2650), and stores the schedule; a second activation is
 # refused (T88b). The lease run of the commencement period posts the
-# first line's interest and depreciation (T88c, lease_run).
+# first line's interest and depreciation (T88c, lease_run). The draft was
+# entered with the offer's payment and is corrected before activation;
+# the active contract's cost center is corrected after the run, and a
+# correction of its payment is refused (V092, lease_draft_corrected and
+# lease_active_corrected).
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -13281,15 +13366,18 @@ step_lease() {
   start=$(month_first "$TODAY" 0)
   say "Maple leases a floor of office space from Tyrell for three years from $start, at 5,000.00 CAD a month,"
   say "paid at the start of each month. Lena decides that the contract is a lease, its term and its discount rate,"
-  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2):"
+  say "6 percent a year, and enters the payments; the system judges none of it (ADR-0073 §2). She types the payment"
+  say "from Tyrell's offer, 5,500.00 CAD, not from the signed contract:"
   body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$supplier\", \"commencement_date\": \"$start\", \"term_months\": 36,
-    \"payment_amount\": {\"amount\": \"5000.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
+    \"payment_amount\": {\"amount\": \"5500.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
     \"annual_discount_rate_percent\": \"6\", \"cost_center_id\": \"$center\"}"
   api 201 '"lease contract \(.document_number) of \(.company_code) \(.company_name) with \(.lessor_number) \(.lessor_name): \(.status), from \(.commencement_date) to \(.end_date), \(.term_months) months, \(.payment_amount.amount) \(.payment_amount.currency) \(.payment_frequency) in \(.payment_timing), \(.annual_discount_rate_percent) percent, cost center \(.cost_center_code); \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
     createLeaseContract -body "$body"
   contract=$(field .id)
   number=$(field .document_number)
-  expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 1 $supplier CC-1100"
+  expect "the contract entered" "$(field '"\(.status) \(.version) \(.total_payments.amount)"')" "draft 1 198000.00"
+  lease_draft_corrected "$contract"
+  expect "the contract's status, version, lessor and cost center" "$(field '"\(.status) \(.version) \(.lessor_id) \(.cost_center_code)"')" "draft 2 $supplier CC-1100"
   expect "the term's last day" "$(field .end_date)" "$(date_add "$(month_first "$TODAY" 36)" -1)"
   expect "the payments and their total" "$(field '"\(.payment_count) \(.payments | length) \(.total_payments.amount) \(.total_payments.currency)"')" "36 36 180000.00 CAD"
   say "Its payments are due on the first of each month, the first on the commencement date:"
@@ -13297,7 +13385,7 @@ step_lease() {
     getLeaseContract -p "id=$contract"
   expect "the first, second and last payment" "$(field '[.payments[0, 1, 35] | "\(.payment_no) \(.due_date) \(.amount.amount)"] | join(", ")')" \
     "1 $start 5000.00, 2 $(month_first "$TODAY" 1) 5000.00, 36 $(month_first "$TODAY" 35) 5000.00"
-  expect "the contract read back" "$(field '"\(.document_number) \(.status) \(.version)"')" "$number draft 1"
+  expect "the contract read back" "$(field '"\(.document_number) \(.status) \(.version)"')" "$number draft 2"
   say "Leases in a foreign currency are not supported yet, and quarterly payments do not divide a term of 10"
   say "months; both are refused naming their fields:"
   refused 422 leases.foreign_currency createLeaseContract -body "${body/\"CAD\"/\"USD\"}"
@@ -13333,7 +13421,7 @@ step_lease() {
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   api 200 '"lease contract \(.document_number): \(.status), version \(.version), lease liability \(.lease_liability.amount), right-of-use asset \(.right_of_use_asset.amount) \(.right_of_use_asset.currency), journal entry \(.journal_entry_number)"' \
     activateLeaseContract -p "id=$contract" -if-match "$ETAG"
-  expect "the active contract" "$(field '"\(.status) \(.version) \(.lease_liability.amount) \(.right_of_use_asset.amount)"')" "active 2 $liability $rou"
+  expect "the active contract" "$(field '"\(.status) \(.version) \(.lease_liability.amount) \(.right_of_use_asset.amount)"')" "active 3 $liability $rou"
   entry=$(field .journal_entry_id)
   accounts
   api 200 '"journal entry \(.document_number) of \(.posting_date), \(.source_context):", (.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)")' \
@@ -13351,10 +13439,94 @@ step_lease() {
   QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
   refused 409 leases.invalid_status activateLeaseContract -p "id=$contract" -if-match "$ETAG"
   QUIET=1 api 200 '' listAuditEvents -p object_type=leases.contract -p "object_id=$contract"
-  expect "the contract's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "leases.contract.activate leases.contract.create"
+  expect "the contract's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "leases.contract.activate leases.contract.correct leases.contract.create"
   lease_run "$contract" "$number" "$year" "$period"
+  lease_active_corrected "$contract"
+  lease_split "$contract" "$number"
   LEASE_CONTRACT=$contract
   passed
+}
+
+# lease_draft_corrected CONTRACT is V092's first part of step_lease
+# (ADR-0073 §10): the draft was entered with the payment of Tyrell's
+# offer; Lena corrects it to the signed contract's 5,000.00 CAD with a
+# reason. A draft has posted nothing, so its payments are written again
+# from the corrected terms and the version moves; the event names the
+# field corrected. The corrected contract is left in last.json.
+lease_draft_corrected() {
+  local contract=$1
+  say "Before activating it Lena corrects the draft (ADR-0073 §10): a draft has posted nothing, so any of its terms is"
+  say "corrected, checked as at entry, and its payments are written again from the corrected terms:"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  api 200 '"lease contract \(.document_number): \(.status), version \(.version), \(.payment_amount.amount) \(.payment_amount.currency) a month, \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all"' \
+    updateLeaseContract -p "id=$contract" -if-match "$ETAG" \
+    -body '{"payment_amount": {"amount": "5000.00", "currency": "CAD"}, "reason": "Entered from the offer; the signed contract says 5,000.00 a month."}'
+  expect "the corrected payment, its payments and the version" "$(field '"\(.version) \(.payment_amount.amount) \(.payment_count) \(.total_payments.amount)"')" \
+    "2 5000.00 36 180000.00"
+}
+
+# lease_active_corrected CONTRACT is V092's second part of step_lease
+# (ADR-0073 §10): the active contract's expenses belong to the sales
+# office's cost center; Lena corrects it with a reason, which changes no
+# posted figure, and the next runs post on CC-1300. A correction of the
+# payment is refused naming the field: the activation and the run posted
+# from it, and how such an entry error is corrected after posting waits
+# for the product owner. The version is read again after the refusal.
+lease_active_corrected() {
+  local contract=$1
+  say "The floor turns out to be the sales office's. Lena corrects the active contract's cost center with a reason;"
+  say "what was posted stays, and the next lease runs post on CC-1300:"
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1300
+  local sales
+  sales=$(field '.items[0].id')
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  api 200 '"lease contract \(.document_number): \(.status), version \(.version), cost center \(.cost_center_code)"' \
+    updateLeaseContract -p "id=$contract" -if-match "$ETAG" -body "{\"cost_center_id\": \"$sales\", \"reason\": \"The floor is the sales office's.\"}"
+  expect "the corrected cost center" "$(field '"\(.status) \(.version) \(.cost_center_code)"')" "active 4 CC-1300"
+  say "Its payment bears the figures activation and the run posted, so an active contract's payment is not corrected:"
+  refused 409 leases.terms_fixed_once_active updateLeaseContract -p "id=$contract" -if-match "$ETAG" \
+    -body '{"payment_amount": {"amount": "4500.00", "currency": "CAD"}, "reason": "Rent discount"}'
+  expect "the field refused" "$(field '.errors[0].field')" payment_amount
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract after the refusal" "$(field '"\(.version) \(.payment_amount.amount) \(.cost_center_code)"')" "4 5000.00 CC-1300"
+}
+
+# lease_split CONTRACT NUMBER is V103's part of step_lease (ADR-0073 §11;
+# IAS 1.69(c), IFRS 16.47(b)): at the end of the run's period, the key
+# date, Lena reads Maple's lease liability split into current and
+# non-current. The contract's liability is its schedule's first closing
+# liability, its non-current part the closing liability twelve months
+# later (line 13), its current part the rest, exactly. It reconciles to
+# the lease liability account 2650: the activation's and the run's
+# credits are the account's balance, and the difference is the payment
+# due on the commencement date, whose invoice from Tyrell is not posted
+# against the account in the story.
+lease_split() {
+  local contract=$1 number=$2 key cents='(.amount | sub("\\."; "") | tonumber)' credit
+  QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
+  key=$(field .lines[0].period_end)
+  local liability non_current
+  liability=$(field .lines[0].closing_liability.amount)
+  non_current=$(field .lines[12].closing_liability.amount)
+  credit=$(field "(.right_of_use_asset | $cents) + (.lines[0].interest | $cents)")
+  say "At the period's end, $key, Lena reads Maple's lease liability split for the balance sheet (ADR-0073 §11): what is"
+  say "due within twelve months is current (IAS 1.69(c)), the rest non-current; lease liabilities stand apart from other"
+  say "liabilities (IFRS 16.47(b)). Nothing is posted; the split is read from the stored schedule and reconciled to 2650:"
+  api 200 '"lease liability of \(.company_code) at \(.key_date) in \(.ledger_code), current until \(.current_until): \(.totals.liability.amount) \(.currency), current \(.totals.current.amount), non-current \(.totals.non_current.amount)", (.items[] | "  \(.document_number) \(.lessor_name) on \(.cost_center_code): \(.liability.amount), current \(.current.amount), non-current \(.non_current.amount)"), "  account \(.reconciliation.account_number) \(.reconciliation.account_name): balance \(.reconciliation.account_balance.amount), the split as posted \(.reconciliation.posted_liability.amount), difference \(.reconciliation.difference.amount)"' \
+    getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
+  expect "the contract's line: liability, non-current and cost center" \
+    "$(field '[.items[] | "\(.document_number) \(.liability.amount) \(.non_current.amount) \(.cost_center_code)"] | join(", ")')" "$number $liability $non_current CC-1300"
+  expect "current and non-current adding up to the liability, exactly, for the line and the totals" \
+    "$(field "[(.items[0], .totals) | (.current | $cents) + (.non_current | $cents) == (.liability | $cents)] | map(tostring) | join(\" \")")" "true true"
+  expect "the totals: the one contract's" "$(field '"\(.totals.liability.amount) \(.totals.non_current.amount) \(.totals.interest_not_posted.amount)"')" \
+    "$liability $non_current 0.00"
+  say "The account holds the activation's and the run's credits; it differs from the split by the 5,000.00 due on the"
+  say "commencement date, which the liability holds until Tyrell's invoice for it is posted against 2650:"
+  expect "the account's balance: the right-of-use amount and the first interest, to the cent" \
+    "$(field "[.reconciliation.account_number, (.reconciliation.account_balance | $cents)] | map(tostring) | join(\" \")")" "2650 $credit"
+  expect "the reconciliation: balance less the split as posted is the payment due" \
+    "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
+    "true 5000.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease
@@ -19363,26 +19535,31 @@ einvoice_buyer_legal() {
 }
 
 # einvoice_reverse_charge is A004 (ADR-0061 and ADR-0049 As built A004;
-# po:2026-12-03): Ada adds DRS, UAE pack 2026.13's code of a supply under
-# the domestic reverse charge, to the company through a governed change,
-# as the code is used before the tax adviser signs the pack (applying the
-# unsigned pack is refused in production; the story's company stays on
-# 2026.10). Ruth invoices Desert Rose Retail, a registrant, mobile
-# phones under DRS: without the type of goods (BTAE-09) the invoice is
-# refused naming the field; with it and the phones' GTIN (IBT-157) it
-# posts no VAT. Its e-invoice is a valid tax invoice: the AE line at 0
-# with its GTIN and nature code, its subtotal of no VAT stating that the
-# recipient accounts for it (Executive Regulation Art. 59(1)(l)); sent and
-# accepted. The supplier reports the supply on no box of the VAT 201
-# (VATP047 p. 4): its draft is computed only for an ended period, so the
-# Go test TestUAEReverseChargeSupply shows the boxes.
+# po:2026-12-03) and A012 (ADR-0049 As built A012; po:2026-12-06): Ada
+# proposes DRS, UAE pack 2026.13's code of a supply under the domestic
+# reverse charge, to the company through a governed change; the company
+# is on 2026.10, signed off, which carries no such code, so the
+# submission is refused naming the code (a tenant brings one into use only
+# on a pack version the tax adviser signed that carries one), and she
+# withdraws it. Outside production an unsigned version may be applied, to
+# be tried (production refuses it, config.pack_not_signed_off): she
+# applies 2026.13, which brings DRS, 2026.11's down payments (step 156)
+# and 2026.12's retention period. Ruth invoices Desert Rose Retail, a
+# registrant, mobile phones under DRS: without the type of goods
+# (BTAE-09) the invoice is refused naming the field; with it and the
+# phones' GTIN (IBT-157) it posts no VAT. Its e-invoice is a valid tax
+# invoice: the AE line at 0 with its GTIN and nature code, its subtotal of
+# no VAT stating that the recipient accounts for it (Executive Regulation
+# Art. 59(1)(l)); sent and accepted. The supplier reports the supply on no
+# box of the VAT 201 (VATP047 p. 4): its draft is computed only for an
+# ended period, so the Go test TestUAEReverseChargeSupply shows the boxes.
 einvoice_reverse_charge() {
-  local ae=$1 connector=$2 customer sales base cr request invoice number rendered xml want items
+  local ae=$1 connector=$2 customer sales base cr invoice number rendered xml want items
   as ada
-  say "Ada adds DRS, UAE pack 2026.13's output code of a domestic reverse-charge supply (Art. 48(3), 48(8) of the VAT"
-  say "Decree-Law; Cabinet Decisions 91/2023, 127/2024, 153/2025): no VAT charged, the recipient accounting for it. The"
-  say "pack is unsigned until the tax adviser signs (packs/ae/TAX-PENDING-A004.md), so it is not applied; the code goes"
-  say "through a governed change:"
+  say "Ada proposes DRS, UAE pack 2026.13's output code of a domestic reverse-charge supply (Art. 48(3), 48(8) of the VAT"
+  say "Decree-Law; Cabinet Decisions 91/2023, 127/2024, 153/2025): no VAT charged, the recipient accounting for it. $AE is"
+  say "on 2026.10, signed off, which carries no such code; a tenant brings one into use only on a pack version the tax adviser"
+  say "signed that carries one (product owner, 2026-12-06), so the governed change is refused, naming the code:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')
   jq --arg co "$AE" --argjson base "$base" '{title: "Reverse-charge supply code DRS (UAE pack 2026.13)",
@@ -19393,19 +19570,22 @@ einvoice_reverse_charge() {
       rates: [{rate_percent: "0", valid_from: "2026-01-01"}]}]}] else . end))}' "$WORK/last.json" >"$WORK/drs.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @drs.json
   cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before DRS", "window_days": 366}'
+  refused 409 config.reverse_charge_not_signed_off submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the code and company the refusal names" "$(field '.detail | startswith("Tax code DRS of company '"$AE"' ")')" true
   QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
-  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  wait_op
-  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
-  expect "status after the evidence" "$(field .status)" pending_approval
-  request=$(field .workflow_request_id)
-  approve priya "$request" "Phones to registrants only, declarations on file"
-  approve carla "$request" "Cabinet Decision 91/2023, electronic devices"
-  as ada
-  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the refused change's status" "$(field .status)" draft
+  api 200 '"change request \(.number): \(.status)"' withdrawChangeRequest -p "id=$cr" -if-match "$ETAG" \
+    -body '{"reason": "DRS comes with the pack version carrying it"}'
+  say "Outside production a pack version no tax specialist has signed off may be applied, with a note, to be tried"
+  say "(production refuses it); Ada applies 2026.13 to $AE, which brings DRS, 2026.11's down payments (step 156) and"
+  say "2026.12's retention period:"
+  api 201 '"change request \(.number), \(.status): \(.title)", (.notes[] | select(.path | startswith("packs")) | "  note: \(.message)")' applyCountryPack \
+    -body "{\"country\": \"AE\", \"version\": \"2026.13\", \"company\": \"$AE\", \"applied_on\": \"$TODAY\", \"fiscal_year\": $YEAR}"
+  cr=$(field .id)
+  expect "the note that 2026.13 is not signed off" "$(field '[.notes[] | select(.message | contains("signed"))] | length')" 1
+  expect "DRS in the proposal" "$(field '[.proposed.companies[] | select(.code == "'"$AE"'") | .tax_codes[] | select(.code == "DRS") | "\(.direction) \(.kind)"] | join(", ")')" \
+    "output reverse_charge"
+  governed "$cr" "UAE pack 2026.13"
   as ruth
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Desert Rose Retail" -p role=customer
   customer=$(field '.items[0].id')
@@ -21557,12 +21737,14 @@ exposure_is() {
 }
 
 # uae_down_payment is the second part of step 156, a customer's advance
-# (V005; ADR-0037 and ADR-0063 As built V005): Ada gives Maple Gulf
-# Trading what UAE pack 2026.11 brings, the account 2400 for down
-# payments received (a liability that reconciles customers, as
-# customer_down_payment), the AD number range and the rule that an
-# advance bears its VAT when received (Decree-Law Art. 25(7), Executive
-# Regulation Art. 19; pending the tax specialist). Ruth requests AED
+# (V005; ADR-0037 and ADR-0063 As built V005): Maple Gulf Trading holds
+# what UAE pack 2026.11 brought into 2026.13, which Ada applied at step
+# 146 (A012: the reverse-charge code DRS comes only with the version
+# carrying it): the account 2400 for down payments received (a liability
+# that reconciles customers, as customer_down_payment), the AD number
+# range and the rule that an advance bears its VAT when received
+# (Decree-Law Art. 25(7), Executive Regulation Art. 19; pending the tax
+# specialist). Ruth requests AED
 # 10,500.00 of Oasis, 500.00 of it VAT; Tom posts its receipt; Ruth
 # receives it as the special G/L item A, 10,000.00 on 2400 and 500.00 of
 # output tax. She invoices the fit-out, 20,000.00 and 1,000.00 of VAT, and
@@ -21576,24 +21758,18 @@ exposure_is() {
 # before once received, and 10,500.00 above it, the invoice less the
 # advance, from the invoice on, whatever is cleared or reset (exposure_is).
 uae_down_payment() {
-  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 base dp st receipt invoice entry first last advance total e before
+  local ae=$1 customer=$2 sales=$3 vat=$4 bank=$5 dp st receipt invoice entry first last advance total e before
   as ada
   say "Oasis orders an office fit-out and pays an advance first. In the UAE an advance is consideration received: its VAT"
   say "is due when it is received (Federal Decree-Law No. 8 of 2017 Art. 25(7), Executive Regulation Art. 19), and the"
-  say "final invoice charges the whole supply's VAT, so clearing the advance takes its VAT back. UAE pack 2026.11 (step 41)"
-  say "brings the account, the number range and that rule, pending the tax specialist; Ada adds them to Maple Gulf Trading,"
-  say "a change of the chart, tier 4 (the company's copy of the rule says it is pending; only a pack's sign-off gates it):"
-  QUIET=1 api 200 '' listConfigVersions -p is_active=true
-  base=$(field '.items[0].number')
-  jq --arg ae "$AE" --argjson base "$base" --argjson year "${TODAY:0:4}" '{title: "Customer down payments of \($ae)", rationale: "Advances customers pay before the final invoice, as UAE pack 2026.11 brings them (V005)",
-    base_version: $base, proposed: (.items[0].document | .companies |= map(if .code == $ae then
-      .chart_of_accounts += [{number: "2400", name: "Down payments received from customers", type: "liability", customer_reconciliation: true}]
-      | .account_determination.customer_down_payment = "2400"
-      | .tax_settings.down_payments = {tax_at_receipt: true, source: "UAE Federal Decree-Law No. 8 of 2017 Art. 25(7) and Art. 26(1)(c); Executive Regulation (Cabinet Decision No. 52 of 2017) Art. 19", pending_sign_off: true}
-      else . end) | .number_ranges += [{company: $ae, document_type: "customer_down_payment", fiscal_year: $year, prefix: "AD", first: 1, last: 999999}])}' \
-    "$WORK/last.json" >"$WORK/uae-advances.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @uae-advances.json
-  governed "$(field .id)" "the UAE company's down payments"
+  say "final invoice charges the whole supply's VAT, so clearing the advance takes its VAT back. UAE pack 2026.11 brought"
+  say "the account, the number range and that rule, pending the tax specialist, into 2026.13, which Ada applied to Maple"
+  say "Gulf Trading at step 146 (the company's copy of the rule says it is pending; only a pack's sign-off gates it):"
+  api 200 '.items[0].document | .companies[] | select(.code == "'"$AE"'") | "account determination customer_down_payment \(.account_determination.customer_down_payment), tax at receipt \(.tax_settings.down_payments.tax_at_receipt), pending sign-off \(.tax_settings.down_payments.pending_sign_off)"' \
+    listConfigVersions -p is_active=true
+  expect "the company's down payment settings" "$(field '.items[0].document | .companies[] | select(.code == "'"$AE"'") | "\(.account_determination.customer_down_payment) \(.tax_settings.down_payments.tax_at_receipt)"')" \
+    "2400 true"
+  expect "the AD number range" "$(field '[.items[0].document.number_ranges[] | select(.company == "'"$AE"'" and .document_type == "customer_down_payment" and .fiscal_year == '"${TODAY:0:4}"') | .prefix] | join(",")')" AD
   advance=$(company_account "$ae" 2400)
   as ruth
   QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$ae" -p "customer_id=$customer"

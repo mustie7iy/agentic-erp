@@ -161,7 +161,9 @@ type Invoker interface {
 	// the keys of a valuation class whose stock account, or the key's own account, has postings: a
 	// reversal of the class's material documents determines its accounts again, so their removal is
 	// refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`,
-	// ADR-0048 As built batch 93); the class's other accounts may change.
+	// ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE
+	// company's output reverse-charge code is made again, in the activation's transaction: 409
+	// `config.reverse_charge_not_signed_off` (ADR-0049 As built A012).
 	//
 	// POST /v1/change-requests/{id}:activate
 	ActivateChangeRequest(ctx context.Context, params ActivateChangeRequestParams) (ActivateChangeRequestRes, error)
@@ -299,24 +301,30 @@ type Invoker interface {
 	//
 	// Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 	// each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-	// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-	// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-	// and year on every center it names: their earlier lines in the year, in every period and on every
-	// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-	// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-	// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-	// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-	// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-	// a center, account and period at most once in the batch. A batch whose lines are valid but would
-	// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-	// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-	// errors): each line planning the center in such a period, and, for a current line of the center in
-	// such a period that the batch would mark replaced, the batch's first line on the center, both as
-	// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-	// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-	// applied to the category, legal entity and year with the same lines changes nothing, publishes
-	// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-	// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+	// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+	// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+	// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+	// center leave it out, and a period close's variances against the plan sum such lines with
+	// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+	// every center it names: their earlier lines in the year, in every period and on every account, are
+	// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+	// a line without a center likewise replaces every earlier line without a center; other centers' plans
+	// stay. Every line is checked first; if any is wrong nothing is written and the 422
+	// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+	// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+	// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+	// on both a cost center and a profit center is refused, and a center (or none), account and period at
+	// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+	// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+	// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+	// center in such a period, and, for a current line of the center in such a period that the batch would
+	// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+	// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+	// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+	// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+	// (`replayed`), even after later batches; the key with other lines is refused (409
+	// `controlling.plan_batch_reused`). A locked category is refused (409
 	// `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 	// may not upload a plan.
 	//
@@ -5580,6 +5588,41 @@ type Invoker interface {
 	//
 	// GET /v1/lease-contracts/{id}
 	GetLeaseContract(ctx context.Context, params GetLeaseContractParams) (GetLeaseContractRes, error)
+	// GetLeaseLiabilitySplit invokes getLeaseLiabilitySplit operation.
+	//
+	// The lease liability of a company's active lease contracts at a key date, each split into the part
+	// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+	// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+	// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+	// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+	// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+	// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+	// credited to the lease liability account, plus the interest of its schedule lines whose interval
+	// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+	// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+	// month's end reaches the same month's end a year later, any other the same day a year later);
+	// `current` is the liability less it: the principal of the payments due within the twelve months, the
+	// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+	// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+	// date; one whose liability is zero and whose interest is all posted has no line.
+	// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+	// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+	// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+	// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+	// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+	// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+	// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+	// the account (positive), or posted early (negative), and anything else posted there; zero when every
+	// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+	// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+	// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+	// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+	// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+	// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+	// balance agree.
+	//
+	// GET /v1/lease-liability-split
+	GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (GetLeaseLiabilitySplitRes, error)
 	// GetLeaseRun invokes getLeaseRun operation.
 	//
 	// One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting
@@ -6789,6 +6832,29 @@ type Invoker interface {
 	//
 	// POST /v1/e-invoices/{id}:link
 	LinkEInvoice(ctx context.Context, request *EInvoiceLink, params LinkEInvoiceParams) (LinkEInvoiceRes, error)
+	// ListAccountPlanComparison invokes listAccountPlanComparison operation.
+	//
+	// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+	// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+	// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+	// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+	// and both versions are in the legal entity's local currency, debit positive. One row per account and
+	// period with a current plan line without a center in either version (no center's line is in it, as no
+	// line without a center is in the comparisons by cost center or profit center): its amount in each
+	// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+	// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+	// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+	// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+	// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+	// the difference, of every row the filters select, not only the page's, read with its rows as of one
+	// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+	// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+	// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+	// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+	// are read, so `controlling.plan.read` is the only permission.
+	//
+	// GET /v1/account-plan-comparison
+	ListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (ListAccountPlanComparisonRes, error)
 	// ListAccounts invokes listAccounts operation.
 	//
 	// General ledger accounts. Sortable by: `number`.
@@ -8283,8 +8349,9 @@ type Invoker interface {
 	ListPlanCategories(ctx context.Context, params ListPlanCategoriesParams) (ListPlanCategoriesRes, error)
 	// ListPlanLines invokes listPlanLines operation.
 	//
-	// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-	// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+	// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+	// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+	// caller cannot act in has none. Sortable by: `fiscal_period`.
 	//
 	// GET /v1/plan-lines
 	ListPlanLines(ctx context.Context, params ListPlanLinesParams) (ListPlanLinesRes, error)
@@ -11659,7 +11726,13 @@ type Invoker interface {
 	// is a 422 `config.validation_failed` whose field errors name each refused field and code it
 	// `invalid`, unless the rule names its reason: a tax registration number of the wrong form is
 	// `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4
-	// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10).
+	// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE
+	// company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the
+	// proposal adds, or a code it turns into one, is refused unless the country pack version the company
+	// adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned
+	// version carrying one counts, as applying it is allowed there): 409
+	// `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a
+	// code the base version holds already is left as it is (ADR-0049 As built A012).
 	//
 	// POST /v1/change-requests/{id}:submit
 	SubmitChangeRequest(ctx context.Context, params SubmitChangeRequestParams) (SubmitChangeRequestRes, error)
@@ -12047,6 +12120,36 @@ type Invoker interface {
 	//
 	// PATCH /v1/internal-orders/{id}/settlement-rule
 	UpdateInternalOrderSettlementRule(ctx context.Context, request *InternalOrderSettlementRuleUpdate, params UpdateInternalOrderSettlementRuleParams) (UpdateInternalOrderSettlementRuleRes, error)
+	// UpdateLeaseContract invokes updateLeaseContract operation.
+	//
+	// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+	// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+	// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+	// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+	// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+	// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+	// frequency and timing, the discount rate and the cost center, which must be in force on the
+	// commencement date after the correction. When a field the payments follow from changes (commencement
+	// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+	// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+	// contract (its activation and runs posted from its figures) takes only the fields that change no
+	// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+	// center of the company in force on the company's date today), which the next lease runs post the
+	// expenses on; what was posted stays as it was. `reason` is then required (422
+	// `leases.reason_required`), and a reason of white space alone is refused (422
+	// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+	// payment, frequency, timing or discount rate) on an active contract is refused (409
+	// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+	// after posting is not settled by the design and waits for the product owner; a change of the lease's
+	// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+	// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+	// contract's `version` moves; the correction is audited with each field before and after and the
+	// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+	// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+	// Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/lease-contracts/{id}
+	UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error)
 	// UpdateLegalEntity invokes updateLegalEntity operation.
 	//
 	// Changes master data of a legal entity. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -12318,6 +12421,35 @@ type Invoker interface {
 	//
 	// POST /v1/memo-record-uploads
 	UploadMemoRecords(ctx context.Context, request *MemoRecordUploadMultipart, params UploadMemoRecordsParams) (UploadMemoRecordsRes, error)
+	// UploadPlanLines invokes uploadPlanLines operation.
+	//
+	// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+	// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+	// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+	// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+	// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+	// account's number), `amount` (a signed decimal, a point before at most the local currency's
+	// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+	// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+	// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+	// another column is refused. Every row is checked first, and every finding is reported at once: if any
+	// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+	// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+	// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+	// not an active cost center of the legal entity, a profit center code that is not an active one
+	// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+	// more decimals than the currency has, both centers on a row, and a center (or none), account and
+	// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+	// are valid but would change a cost center's plan in a period locked for planning is refused as
+	// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+	// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+	// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+	// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+	// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+	// may not load a plan.
+	//
+	// POST /v1/plan-uploads
+	UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error)
 	// VerifyAuditChain invokes verifyAuditChain operation.
 	//
 	// Recomputes the tenant's hash chain over a range and compares it with the stored hashes and the
@@ -13887,7 +14019,9 @@ func (c *Client) sendAcknowledgeMetricAlert(ctx context.Context, params Acknowle
 // the keys of a valuation class whose stock account, or the key's own account, has postings: a
 // reversal of the class's material documents determines its accounts again, so their removal is
 // refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`,
-// ADR-0048 As built batch 93); the class's other accounts may change.
+// ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE
+// company's output reverse-charge code is made again, in the activation's transaction: 409
+// `config.reverse_charge_not_signed_off` (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:activate
 func (c *Client) ActivateChangeRequest(ctx context.Context, params ActivateChangeRequestParams) (ActivateChangeRequestRes, error) {
@@ -15374,24 +15508,30 @@ func (c *Client) sendApplyIncomingPaymentOnAccount(ctx context.Context, request 
 //
 // Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 // each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-// and year on every center it names: their earlier lines in the year, in every period and on every
-// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-// a center, account and period at most once in the batch. A batch whose lines are valid but would
-// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-// errors): each line planning the center in such a period, and, for a current line of the center in
-// such a period that the batch would mark replaced, the batch's first line on the center, both as
-// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-// applied to the category, legal entity and year with the same lines changes nothing, publishes
-// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+// center leave it out, and a period close's variances against the plan sum such lines with
+// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+// every center it names: their earlier lines in the year, in every period and on every account, are
+// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+// a line without a center likewise replaces every earlier line without a center; other centers' plans
+// stay. Every line is checked first; if any is wrong nothing is written and the 422
+// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+// on both a cost center and a profit center is refused, and a center (or none), account and period at
+// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+// center in such a period, and, for a current line of the center in such a period that the batch would
+// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+// (`replayed`), even after later batches; the key with other lines is refused (409
+// `controlling.plan_batch_reused`). A locked category is refused (409
 // `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 // may not upload a plan.
 //
@@ -59026,6 +59166,197 @@ func (c *Client) sendGetLeaseContract(ctx context.Context, params GetLeaseContra
 	return result, nil
 }
 
+// GetLeaseLiabilitySplit invokes getLeaseLiabilitySplit operation.
+//
+// The lease liability of a company's active lease contracts at a key date, each split into the part
+// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+// credited to the lease liability account, plus the interest of its schedule lines whose interval
+// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+// month's end reaches the same month's end a year later, any other the same day a year later);
+// `current` is the liability less it: the principal of the payments due within the twelve months, the
+// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+// date; one whose liability is zero and whose interest is all posted has no line.
+// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+// the account (positive), or posted early (negative), and anything else posted there; zero when every
+// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+// balance agree.
+//
+// GET /v1/lease-liability-split
+func (c *Client) GetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (GetLeaseLiabilitySplitRes, error) {
+	res, err := c.sendGetLeaseLiabilitySplit(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetLeaseLiabilitySplit(ctx context.Context, params GetLeaseLiabilitySplitParams) (res GetLeaseLiabilitySplitRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getLeaseLiabilitySplit"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/lease-liability-split"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetLeaseLiabilitySplitOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/lease-liability-split"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "key_date" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "key_date",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.DateToString(params.KeyDate))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "ledger_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "ledger_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LedgerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetLeaseLiabilitySplitOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetLeaseLiabilitySplitResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetLeaseRun invokes getLeaseRun operation.
 //
 // One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting
@@ -72635,6 +72966,281 @@ func (c *Client) sendLinkEInvoice(ctx context.Context, request *EInvoiceLink, pa
 
 	stage = "DecodeResponse"
 	result, err := decodeLinkEInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListAccountPlanComparison invokes listAccountPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+// and both versions are in the legal entity's local currency, debit positive. One row per account and
+// period with a current plan line without a center in either version (no center's line is in it, as no
+// line without a center is in the comparisons by cost center or profit center): its amount in each
+// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+// the difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+// are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/account-plan-comparison
+func (c *Client) ListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (ListAccountPlanComparisonRes, error) {
+	res, err := c.sendListAccountPlanComparison(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAccountPlanComparison(ctx context.Context, params ListAccountPlanComparisonParams) (res ListAccountPlanComparisonRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAccountPlanComparison"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/account-plan-comparison"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAccountPlanComparisonOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/account-plan-comparison"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.PlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "compare_plan_category_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "compare_plan_category_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.ComparePlanCategoryID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.UUIDToString(params.LegalEntityID))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_year" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_year",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.Int32ToString(params.FiscalYear))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_from" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodFrom.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "fiscal_period_to" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "fiscal_period_to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.FiscalPeriodTo.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "account_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "account_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.AccountID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListAccountPlanComparisonOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAccountPlanComparisonResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -105511,8 +106117,9 @@ func (c *Client) sendListPlanCategories(ctx context.Context, params ListPlanCate
 
 // ListPlanLines invokes listPlanLines operation.
 //
-// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+// caller cannot act in has none. Sortable by: `fiscal_period`.
 //
 // GET /v1/plan-lines
 func (c *Client) ListPlanLines(ctx context.Context, params ListPlanLinesParams) (ListPlanLinesRes, error) {
@@ -141164,7 +141771,13 @@ func (c *Client) sendStartMrpRun(ctx context.Context, request *MrpRunStart, para
 // is a 422 `config.validation_failed` whose field errors name each refused field and code it
 // `invalid`, unless the rule names its reason: a tax registration number of the wrong form is
 // `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4
-// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10).
+// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE
+// company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the
+// proposal adds, or a code it turns into one, is refused unless the country pack version the company
+// adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned
+// version carrying one counts, as applying it is allowed there): 409
+// `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a
+// code the base version holds already is left as it is (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:submit
 func (c *Client) SubmitChangeRequest(ctx context.Context, params SubmitChangeRequestParams) (SubmitChangeRequestRes, error) {
@@ -146272,6 +146885,189 @@ func (c *Client) sendUpdateInternalOrderSettlementRule(ctx context.Context, requ
 	return result, nil
 }
 
+// UpdateLeaseContract invokes updateLeaseContract operation.
+//
+// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+// frequency and timing, the discount rate and the cost center, which must be in force on the
+// commencement date after the correction. When a field the payments follow from changes (commencement
+// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+// contract (its activation and runs posted from its figures) takes only the fields that change no
+// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+// center of the company in force on the company's date today), which the next lease runs post the
+// expenses on; what was posted stays as it was. `reason` is then required (422
+// `leases.reason_required`), and a reason of white space alone is refused (422
+// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+// payment, frequency, timing or discount rate) on an active contract is refused (409
+// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+// after posting is not settled by the design and waits for the product owner; a change of the lease's
+// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+// contract's `version` moves; the correction is audited with each field before and after and the
+// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/lease-contracts/{id}
+func (c *Client) UpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (UpdateLeaseContractRes, error) {
+	res, err := c.sendUpdateLeaseContract(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateLeaseContract(ctx context.Context, request *LeaseContractUpdate, params UpdateLeaseContractParams) (res UpdateLeaseContractRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateLeaseContract"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateLeaseContractOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateLeaseContractRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateLeaseContractOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateLeaseContractResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // UpdateLegalEntity invokes updateLegalEntity operation.
 //
 // Changes master data of a legal entity. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -149758,6 +150554,159 @@ func (c *Client) sendUploadMemoRecords(ctx context.Context, request *MemoRecordU
 
 	stage = "DecodeResponse"
 	result, err := decodeUploadMemoRecordsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UploadPlanLines invokes uploadPlanLines operation.
+//
+// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+// account's number), `amount` (a signed decimal, a point before at most the local currency's
+// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+// another column is refused. Every row is checked first, and every finding is reported at once: if any
+// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+// not an active cost center of the legal entity, a profit center code that is not an active one
+// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+// more decimals than the currency has, both centers on a row, and a center (or none), account and
+// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+// are valid but would change a cost center's plan in a period locked for planning is refused as
+// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+// may not load a plan.
+//
+// POST /v1/plan-uploads
+func (c *Client) UploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (UploadPlanLinesRes, error) {
+	res, err := c.sendUploadPlanLines(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUploadPlanLines(ctx context.Context, request *PlanUploadMultipart, params UploadPlanLinesParams) (res UploadPlanLinesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadPlanLines"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/plan-uploads"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UploadPlanLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/plan-uploads"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUploadPlanLinesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UploadPlanLinesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUploadPlanLinesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

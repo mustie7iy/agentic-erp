@@ -2330,13 +2330,14 @@ paths:
       tags:
         - configuration
       summary: Submit a change request
-      description: "Moves a draft to `validating`. The server validates it and computes items and tier; it becomes `invalid` (fix it with PATCH, which returns it to `draft`, or `:withdraw` it) or `awaiting_evidence`. Once the evidence its tier requires has passed it becomes `pending_approval` and an approval request is opened; decisions are made on that approval request, which moves the change to `approved` or `rejected`. Requires status `draft`. A configuration the validation refuses is a 422 `config.validation_failed` whose field errors name each refused field and code it `invalid`, unless the rule names its reason: a tax registration number of the wrong form is `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4 digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10)."
+      description: "Moves a draft to `validating`. The server validates it and computes items and tier; it becomes `invalid` (fix it with PATCH, which returns it to `draft`, or `:withdraw` it) or `awaiting_evidence`. Once the evidence its tier requires has passed it becomes `pending_approval` and an approval request is opened; decisions are made on that approval request, which moves the change to `approved` or `rejected`. Requires status `draft`. A configuration the validation refuses is a 422 `config.validation_failed` whose field errors name each refused field and code it `invalid`, unless the rule names its reason: a tax registration number of the wrong form is `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4 digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the proposal adds, or a code it turns into one, is refused unless the country pack version the company adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned version carrying one counts, as applying it is allowed there): 409 `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a code the base version holds already is left as it is (ADR-0049 As built A012)."
       x-permission: config.change.propose
       x-autonomy: propose
       x-problem-codes:
         - config.invalid_status
         - config.no_changes
         - config.not_bootstrapped
+        - config.reverse_charge_not_signed_off
         - config.unknown_base_version
         - config.unknown_keys
         - config.validation_failed
@@ -2493,7 +2494,7 @@ paths:
       tags:
         - configuration
       summary: Activate a change request
-      description: "Creates and activates a new configuration version from an approved change request; each context applies its part. Human-only. Requires status `approved`; a change of validation rules also needs a passed simulation of this exact proposal (409 `config.rules_not_simulated`). The ledger checks the controlling rules again against its data, which may have changed since submission (a default cost or profit center no longer usable, postings in the year a center accounting switch turns on, a removed cost center category in use): 409 `ledger.controlling_invalid`, naming each finding (ADR-0050 §4). A tax registration whose company, group, authority, number, return type, frequency or first period changed under its code since submission is refused: 409 `tax.registration_fixed` (ADR-0049 §10). While replicas of several versions run (a rolling upgrade), a proposal setting a key that a running replica's version does not know, which it would ignore (a company's `release_dual_limit`), is refused: 409 `config.replica_lacks_key`, each such key in `errors` (`field` the key's path, e.g. `companies[].release_dual_limit`, and the versions lacking it in `message`); activate it once every replica runs a version that knows the key (ADR-0038). An account flagged `asset_reconciliation` that the chart already has is refused (409 `ledger.asset_reconciliation_not_new`, ADR-0057): only a new account becomes an asset reconciliation account. An existing account whose cost element becomes `secondary`, or a secondary cost element given another cost element, is refused (409 `ledger.secondary_account_not_new`, ADR-0064 §4): an account is a secondary cost element from its creation and stays one. An account determination key the proposal no longer names is removed (a key with a fallback, such as `cash_discount_granted`, posts to the fallback's account again), but for the keys of a valuation class whose stock account, or the key's own account, has postings: a reversal of the class's material documents determines its accounts again, so their removal is refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`, ADR-0048 As built batch 93); the class's other accounts may change."
+      description: "Creates and activates a new configuration version from an approved change request; each context applies its part. Human-only. Requires status `approved`; a change of validation rules also needs a passed simulation of this exact proposal (409 `config.rules_not_simulated`). The ledger checks the controlling rules again against its data, which may have changed since submission (a default cost or profit center no longer usable, postings in the year a center accounting switch turns on, a removed cost center category in use): 409 `ledger.controlling_invalid`, naming each finding (ADR-0050 §4). A tax registration whose company, group, authority, number, return type, frequency or first period changed under its code since submission is refused: 409 `tax.registration_fixed` (ADR-0049 §10). While replicas of several versions run (a rolling upgrade), a proposal setting a key that a running replica's version does not know, which it would ignore (a company's `release_dual_limit`), is refused: 409 `config.replica_lacks_key`, each such key in `errors` (`field` the key's path, e.g. `companies[].release_dual_limit`, and the versions lacking it in `message`); activate it once every replica runs a version that knows the key (ADR-0038). An account flagged `asset_reconciliation` that the chart already has is refused (409 `ledger.asset_reconciliation_not_new`, ADR-0057): only a new account becomes an asset reconciliation account. An existing account whose cost element becomes `secondary`, or a secondary cost element given another cost element, is refused (409 `ledger.secondary_account_not_new`, ADR-0064 §4): an account is a secondary cost element from its creation and stays one. An account determination key the proposal no longer names is removed (a key with a fallback, such as `cash_discount_granted`, posts to the fallback's account again), but for the keys of a valuation class whose stock account, or the key's own account, has postings: a reversal of the class's material documents determines its accounts again, so their removal is refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`, ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE company's output reverse-charge code is made again, in the activation's transaction: 409 `config.reverse_charge_not_signed_off` (ADR-0049 As built A012)."
       x-permission: config.change.activate
       x-agent: false
       x-problem-codes:
@@ -2502,6 +2503,7 @@ paths:
         - config.invalid_status
         - config.not_bootstrapped
         - config.replica_lacks_key
+        - config.reverse_charge_not_signed_off
         - config.rules_not_simulated
         - config.unknown_base_version
         - config.unknown_keys
@@ -10533,7 +10535,7 @@ paths:
       tags:
         - controlling
       summary: Upload a batch of plan lines
-      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center or a profit center and a profit and loss account in a period, with an optional quantity. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, and a center, account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
+      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and loss account in a period, with an optional quantity. A line without a center (V169) plans the account for the legal entity as a whole, on any profit and loss account a plan may name: it is no center's plan, so the plan against actual and the plan comparisons by cost center and by profit center leave it out, and a period close's variances against the plan sum such lines with `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with a line without a center likewise replaces every earlier line without a center; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, a line on both a cost center and a profit center is refused, and a center (or none), account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
       x-permission: controlling.plan.write
       x-agent: false
       x-problem-codes:
@@ -10576,13 +10578,65 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/plan-uploads:
+    post:
+      operationId: uploadPlanLines
+      tags:
+        - controlling
+      summary: Load plan lines from a file
+      description: "Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows are the batch's lines and replace the plan of the centers they name (and the lines without a center, when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000 rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the account's number), `amount` (a signed decimal, a point before at most the local currency's minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a profit center's code), both empty for the account's plan without a center, `quantity` and `unit`; another column is refused. Every row is checked first, and every finding is reported at once: if any row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong field as `rows[N].column`, N the file's line number (at most 100): an account number the legal entity has no account for, or one that is not a profit and loss account, a cost center code that is not an active cost center of the legal entity, a profit center code that is not an active one assigned to it, a period outside its calendar, a currency other than its local one, an amount with more decimals than the currency has, both centers on a row, and a center (or none), account and period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows are valid but would change a cost center's plan in a period locked for planning is refused as `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing, publish nothing and return the batch as it was applied (`replayed`); the key with other rows is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents may not load a plan."
+      x-permission: controlling.plan.write
+      x-agent: false
+      x-problem-codes:
+        - controlling.cost_center_plan_locked
+        # Listed because TestProblemCodes reads the batch's code the file is applied through; the file's refusal of
+        # its rows is controlling.plan_upload_invalid, which the upload makes of the batch's, so it is not expected here.
+        - controlling.plan_batch_invalid
+        - controlling.plan_batch_reused
+        - controlling.plan_category_locked
+        - controlling.plan_upload_invalid
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The file and what it plans.
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PlanUpload"
+      responses:
+        "200":
+          description: "The batch the file was loaded as: now, or before for a batch key already applied with the same rows (`replayed`)."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/plan-lines:
     get:
       operationId: listPlanLines
       tags:
         - controlling
       summary: List plan lines
-      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
+      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
       x-permission: controlling.plan.read
       x-problem-codes:
         - request.invalid_order_by
@@ -10926,6 +10980,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/account-plan-comparison:
+    get:
+      operationId: listAccountPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions on accounts without a center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line on accounts planned without a center (V169; ADR-0050 §8, As built T93b and V169), as `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per account and period with a current plan line without a center in either version (no center's line is in it, as no line without a center is in the comparisons by cost center or profit center): its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountPlanComparisonPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -27410,6 +27553,81 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateLeaseContract
+      tags:
+        - leases
+      summary: Correct a lease contract entered wrong
+      description: "Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out stays as it is, and a field sent with the value the contract has changes nothing. The company is not corrected: a contract entered in the wrong company is entered again in the right one. **A `draft`** (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its frequency and timing, the discount rate and the cost center, which must be in force on the commencement date after the correction. When a field the payments follow from changes (commencement date, term, payment, frequency, timing), the payments are written again from the corrected terms; the earlier ones are kept, superseded, and no longer read. `reason` is optional. **An `active` contract** (its activation and runs posted from its figures) takes only the fields that change no figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost center of the company in force on the company's date today), which the next lease runs post the expenses on; what was posted stays as it was. `reason` is then required (422 `leases.reason_required`), and a reason of white space alone is refused (422 `request.validation_failed`). A correction of a field that bears a figure (commencement date, term, payment, frequency, timing or discount rate) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected after posting is not settled by the design and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction is audited with each field before and after and the reason, and published as LeaseContractChanged with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it. Human-only (`x-agent: false`)."
+      x-permission: leases.contract.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - leases.amount_too_large
+        - leases.cost_center_invalid
+        - leases.foreign_currency
+        - leases.frequency_not_dividing_term
+        - leases.invalid_discount_rate
+        - leases.lessor_not_usable
+        - leases.payment_not_positive
+        - leases.reason_required
+        - leases.terms_fixed_once_active
+        - leases.unknown_frequency
+        - leases.unknown_timing
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The fields to correct.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/LeaseContractUpdate"
+            examples:
+              rate:
+                summary: A draft's discount rate, entered as 6 instead of 5.5
+                value:
+                  annual_discount_rate_percent: "5.5"
+              costCenter:
+                summary: An active contract's cost center, entered wrong
+                value:
+                  cost_center_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d32"
+                  reason: "Entered on the finance office's cost center; the space is the sales team's."
+      responses:
+        "200":
+          description: "The lease contract, corrected, with its payments."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseContract"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/lease-contracts/{id}/schedule":
     get:
       operationId: getLeaseSchedule
@@ -27537,6 +27755,62 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/lease-liability-split:
+    get:
+      operationId: getLeaseLiabilitySplit
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - leases
+      summary: Split the lease liability into current and non-current at a key date
+      description: "The lease liability of a company's active lease contracts at a key date, each split into the part due within twelve months after it (`current`) and the rest (`non_current`), for the statement of financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be settled within twelve months after the reporting period as current; IAS 1.61, the amount settled after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored schedule leaves outstanding at the end of the key date: the right-of-use amount its activation credited to the lease liability account, plus the interest of its schedule lines whose interval ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding at the end of `current_until`, the last day of the twelve months after the key date (a key date at a month's end reaches the same month's end a year later, any other the same day a year later); `current` is the liability less it: the principal of the payments due within the twelve months, the interest of intervals ending after the key date excluded. `current` + `non_current` = `liability` exactly, for every contract and the totals. Contracts are those `active` and commenced by the key date; one whose liability is zero and whose interest is all posted has no line. `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then posted. `reconciliation` compares the liability with the ledger's balance of the company's lease liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the lease postings and the payments due leave on the account; `difference` = `account_balance` − `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against the account (positive), or posted early (negative), and anything else posted there; zero when every due payment is posted against the account by the key date and nothing else is. Lease postings go to every ledger the company keeps, so the liability is the same in each. Amounts are in the company's local currency. Lines are ordered by contract number, without paging; a company with more than 2,000 active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read from one database state (a repeatable-read snapshot), so the lines, the totals and the account's balance agree."
+      x-permission: leases.contract.read
+      x-problem-codes:
+        - leases.amount_too_large
+        - leases.no_lease_accounts
+        - leases.split_too_large
+        - ledger.ledger_not_kept
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: "The company, one the caller may act in (422 `request.reference_not_found` otherwise)."
+          schema:
+            type: string
+            format: uuid
+        - name: key_date
+          in: query
+          required: true
+          description: "The key date, the reporting period's last day: the liability is read at its end."
+          schema:
+            type: string
+            format: date
+        - name: ledger_id
+          in: query
+          required: false
+          description: The ledger whose lease liability account the split reconciles to; default the leading ledger.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The split, by contract, with its totals and its reconciliation to the account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseLiabilitySplit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/lease-runs:
@@ -59689,7 +59963,7 @@ components:
           minimum: 0
     PlanBatchLine:
       type: object
-      description: "A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an account in a period."
+      description: "A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the account's plan of the legal entity as a whole, V169), and an account in a period."
       required:
         - account_id
         - fiscal_period
@@ -59727,6 +60001,30 @@ components:
           amount:
             amount: "12000.00"
             currency: EUR
+    PlanUpload:
+      type: object
+      description: "A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key."
+      required: [plan_category_id, legal_entity_id, fiscal_year, batch_key, file]
+      properties:
+        plan_category_id: {type: string, format: uuid, description: The plan category.}
+        legal_entity_id: {type: string, format: uuid, description: The legal entity.}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: The fiscal year.}
+        batch_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^\\S(.*\\S)?$"
+          description: "The client's key of the batch, once per category, legal entity and year: the same key and rows again change nothing."
+        file:
+          type: string
+          contentMediaType: text/csv
+          description: "The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row."
+      examples:
+        - plan_category_id: 0192a000-0000-7000-8000-000000000301
+          legal_entity_id: 0192a000-0000-7000-8000-000000000201
+          fiscal_year: 2026
+          batch_key: budget-2026-v2
+          file: "fiscal_period,account,cost_center,amount,currency\n1,6000,1000,1200.00,CAD\n1,4000,,-5000,CAD\n"
     PlanBatchCreate:
       type: object
       description: "A batch of plan lines: it replaces the plan of its category, legal entity and fiscal year on the centers it names."
@@ -59904,7 +60202,7 @@ components:
           created_by: "0192a000-0000-7000-8000-000000000101"
     PlanLine:
       type: object
-      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and an account in a period."
+      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or neither (V169: the account's plan of the legal entity as a whole) and an account in a period."
       required:
         - id
         - plan_batch_id
@@ -60419,6 +60717,120 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    AccountPlanComparison:
+      type: object
+      description: "A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8, As built T93b and V169), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    AccountPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared on accounts without a center (V169), the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountPlanComparison"
           description: The rows on this page.
         totals:
           $ref: "#/components/schemas/PlanComparisonTotals"
@@ -69439,8 +69851,8 @@ components:
           readOnly: true
         plan_centers:
           type: string
-          description: "Which of the category's plan lines are summed, those on cost centers or those on profit centers; present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-          x-extensible-enum: [cost, profit]
+          description: "Which of the category's plan lines are summed, those on cost centers, those on profit centers or those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [cost, profit, account]
           readOnly: true
         threshold_amount:
           $ref: "#/components/schemas/Money"
@@ -74461,6 +74873,88 @@ components:
           description: "When in its interval a payment is due: on the first day (`advance`) or the last (`arrears`). Open enumeration: values may be added within /v1."
         annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string such as \"6\" or \"4.25\": above zero, at most 100, up to six decimals. The rate implicit in the lease or the lessee's incremental borrowing rate, a person's judgement.", example: "6"}
         cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are to be posted on: an active cost center of the company in force on the commencement date."}
+    LeaseContractUpdate:
+      type: object
+      description: "The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is. An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`."
+      additionalProperties: false
+      properties:
+        lessor_id: {type: string, format: uuid, description: "The lessor: a business partner that is a supplier set up and not blocked for posting in the company."}
+        commencement_date: {type: string, format: date, description: "The commencement date; a draft's only."}
+        term_months: {type: integer, format: int32, minimum: 1, maximum: 600, description: "The lease term in whole months; a draft's only."}
+        payment_amount: {$ref: "#/components/schemas/Money", description: "Each payment, more than zero, in the company's local currency; a draft's only."}
+        payment_frequency:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [monthly, quarterly, yearly]
+          description: "How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be added within /v1."
+        payment_timing:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [advance, arrears]
+          description: "When in its interval a payment is due. A draft's only. Open enumeration: values may be added within /v1."
+        annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals. A draft's only.", example: "5.5"}
+        cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are posted on: for a draft one in force on the commencement date, for an active contract one in force on the company's date today, which the next runs post on."}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the contract is corrected; required for an active contract. Kept on the audit record, never published in an event."}
+    LeaseLiabilitySplit:
+      type: object
+      description: "A company's lease liability at a key date, split into current and non-current by contract, with its totals and its reconciliation to the lease liability account (ADR-0073 §11, V103)."
+      required: [legal_entity_id, company_code, company_name, ledger_id, ledger_code, ledger_name, key_date, current_until, currency, items, totals, reconciliation]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: The company.}
+        company_code: {type: string, description: "The company's code."}
+        company_name: {type: string, description: "The company's name."}
+        ledger_id: {type: string, format: uuid, description: The ledger the split reconciles to.}
+        ledger_code: {type: string, description: "The ledger's code, such as 0L."}
+        ledger_name: {type: string, description: "The ledger's name."}
+        key_date: {type: string, format: date, description: The key date the liability is read at the end of.}
+        current_until: {type: string, format: date, description: "Twelve months after the key date: what is due by its end is current."}
+        currency: {type: string, description: "The company's local currency, every amount's."}
+        items:
+          type: array
+          maxItems: 2000
+          items: {$ref: "#/components/schemas/LeaseLiabilitySplitItem"}
+          description: The active contracts commenced by the key date with a liability or interest not posted, by contract number.
+        totals: {$ref: "#/components/schemas/LeaseLiabilitySplitTotals"}
+        reconciliation: {$ref: "#/components/schemas/LeaseLiabilityReconciliation"}
+    LeaseLiabilitySplitItem:
+      type: object
+      description: "One lease contract's liability at the key date and its split."
+      required: [lease_contract_id, document_number, lessor_id, lessor_number, lessor_name, cost_center_id, cost_center_code, commencement_date, end_date,
+        liability, current, non_current, interest_not_posted]
+      properties:
+        lease_contract_id: {type: string, format: uuid, description: The lease contract.}
+        document_number: {type: string, description: "The contract's number."}
+        lessor_id: {type: string, format: uuid, description: The lessor (business partner).}
+        lessor_number: {type: string, description: "The lessor's business partner number."}
+        lessor_name: {type: string, description: "The lessor's name."}
+        cost_center_id: {type: string, format: uuid, description: "The contract's cost center."}
+        cost_center_code: {type: string, description: "The cost center's code."}
+        commencement_date: {type: string, format: date, description: "The contract's commencement date."}
+        end_date: {type: string, format: date, description: "The last day of its term."}
+        liability: {$ref: "#/components/schemas/Money", description: "What its stored schedule leaves outstanding at the end of the key date."}
+        current: {$ref: "#/components/schemas/Money", description: "The part due within the twelve months after the key date: the liability less `non_current`."}
+        non_current: {$ref: "#/components/schemas/Money", description: "What the schedule leaves outstanding at the end of `current_until`."}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: "The interest of its lines due by the key date that no lease run dated by then posted."}
+    LeaseLiabilitySplitTotals:
+      type: object
+      description: "The items added up; `current` + `non_current` = `liability`."
+      required: [liability, current, non_current, interest_not_posted]
+      properties:
+        liability: {$ref: "#/components/schemas/Money", description: The lease liability at the key date.}
+        current: {$ref: "#/components/schemas/Money", description: The part due within twelve months.}
+        non_current: {$ref: "#/components/schemas/Money", description: The rest.}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: The interest due by the key date that no run dated by then posted.}
+    LeaseLiabilityReconciliation:
+      type: object
+      description: "The split reconciled to the ledger's balance of the lease liability account at the key date: `difference` = `account_balance` − `posted_liability`."
+      required: [account_id, account_number, account_name, account_balance, posted_liability, difference]
+      properties:
+        account_id: {type: string, format: uuid, description: "The company's lease liability account (`account_determination.lease_liability`)."}
+        account_number: {type: string, description: "Its number in the company's chart of accounts."}
+        account_name: {type: string, description: "Its name in the company's chart of accounts."}
+        account_balance: {$ref: "#/components/schemas/Money", description: "The account's balance in the ledger from every line posted by the key date, as a credit (a credit balance positive)."}
+        posted_liability: {$ref: "#/components/schemas/Money", description: "The liability less the interest not posted: what the lease postings and the payments due leave on the account."}
+        difference: {$ref: "#/components/schemas/Money", description: "The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted against the account (positive) or was posted early (negative), and anything else posted there."}
     LeasePayment:
       type: object
       description: "A payment of a lease contract's schedule (ADR-0073 §4)."
@@ -74470,7 +74964,7 @@ components:
         due_date: {type: string, format: date, description: "The day it is due: its interval's first day for a payment in advance, its last for one in arrears.", readOnly: true}
         amount: {$ref: "#/components/schemas/Money", description: "The payment, in the contract's currency."}
     LeaseContract:
-      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated."
+      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated or corrected (`updateLeaseContract`)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object

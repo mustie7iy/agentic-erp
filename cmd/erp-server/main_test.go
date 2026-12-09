@@ -367,8 +367,9 @@ func TestStartupFailures(t *testing.T) {
 		"operator issuer": func(_ *testing.T, c *config.Config) {
 			c.OperatorIssuers = []authn.Issuer{{URL: "http://127.0.0.1:1", Audience: "erp-api"}}
 		},
-		"page key":  func(_ *testing.T, c *config.Config) { c.PageTokenKey = []byte("short") },
-		"field key": func(_ *testing.T, c *config.Config) { c.FieldKey = []byte("short") },
+		"country packs": func(t *testing.T, c *config.Config) { t.Helper(); c.PacksDir = filepath.Join(t.TempDir(), "none") },
+		"page key":      func(_ *testing.T, c *config.Config) { c.PageTokenKey = []byte("short") },
+		"field key":     func(_ *testing.T, c *config.Config) { c.FieldKey = []byte("short") },
 		"master key": func(_ *testing.T, c *config.Config) {
 			c.FieldKeys = []config.MasterKey{{ID: "k", Secret: []byte("short")}}
 		},
@@ -1531,13 +1532,18 @@ func configFile(t *testing.T) string {
 }
 
 // TestKeyringFailures: provision and rewrap report master keys that do not
-// make a keyring instead of going on without one.
+// make a keyring instead of going on without one; provision reports
+// country packs that do not load before it opens the database.
 func TestKeyringFailures(t *testing.T) {
 	cfg := config.Config{DatabaseURL: pgtest.URL(t), FieldKeys: []config.MasterKey{{ID: "k", Secret: []byte("short")}}}
 	const want = "a master key needs an id and a secret"
 	t.Run("provision", func(t *testing.T) {
-		_, err := provision(context.Background(), cfg, provisioning.Request{}, configFile(t))
+		_, err := provision(context.Background(), cfg, provisioning.Request{}, configFile(t), quiet())
 		pgtest.WantErr(t, err, want)
+	})
+	t.Run("provision without the country packs", func(t *testing.T) {
+		_, err := provision(context.Background(), config.Config{PacksDir: filepath.Join(t.TempDir(), "none")}, provisioning.Request{}, configFile(t), quiet())
+		pgtest.WantErr(t, err, "app: country packs")
 	})
 	t.Run("rewrap", func(t *testing.T) {
 		_, err := rewrap(context.Background(), cfg)

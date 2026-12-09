@@ -154,3 +154,51 @@ func TestRunTotals(t *testing.T) {
 		})
 	}
 }
+
+// TestSplitTotal (V103): a split's totals add its lines up and reconcile
+// to the account's debit balance as a credit; sums beyond an amount, and
+// a balance whose credit is not one, are 422 leases.amount_too_large.
+func TestSplitTotal(t *testing.T) {
+	line := func(liability, current, notPosted money.Minor) SplitLine {
+		return SplitLine{Liability: liability, Current: current, NonCurrent: liability - current, InterestNotPosted: notPosted}
+	}
+	for name, c := range map[string]struct {
+		lines []SplitLine
+		debit money.Minor
+		want  string
+	}{
+		"reconciled":                  {[]SplitLine{line(1000, 400, 10), line(500, 500, 0)}, -1490, "1500 900 600 10 | 1490 1490 0"},
+		"a difference":                {[]SplitLine{line(1000, 400, 0)}, -900, "1000 400 600 0 | 900 1000 -100"},
+		"lines beyond an amount":      {[]SplitLine{line(math.MaxInt64, 0, 0), line(1, 0, 0)}, 0, "leases.amount_too_large"},
+		"a balance with no credit":    {nil, money.Minor(math.MinInt64), "leases.amount_too_large"},
+		"a difference beyond amounts": {[]SplitLine{line(math.MaxInt64, 0, 0)}, math.MaxInt64, "leases.amount_too_large"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := Split{Lines: c.lines}
+			var got string
+			if err := s.total(c.debit); err != nil {
+				got = problem.From(err).Code
+			} else {
+				got = fmt.Sprint(int64(s.Liability), " ", int64(s.Current), " ", int64(s.NonCurrent), " ", int64(s.InterestNotPosted), " | ",
+					int64(s.AccountBalance), " ", int64(s.PostedLiability), " ", int64(s.Difference))
+			}
+			if got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// TestTwelveMonthsAfter (V103): the twelve months after a key date end on
+// the same day a year later, a month's end on the same month's end.
+func TestTwelveMonthsAfter(t *testing.T) {
+	for day, want := range map[string]string{"2026-12-31": "2027-12-31", "2027-02-28": "2028-02-29", "2028-02-29": "2029-02-28", "2026-06-15": "2027-06-15",
+		"2026-04-30": "2027-04-30", "2028-02-28": "2029-02-28", "2026-01-30": "2027-01-30"} {
+		t.Run(day, func(t *testing.T) {
+			d, _ := time.Parse(time.DateOnly, day) // a literal date
+			if got := twelveMonthsAfter(d).Format(time.DateOnly); got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+}

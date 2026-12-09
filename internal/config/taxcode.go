@@ -116,6 +116,15 @@ var (
 	taxCategories = []string{"S", "Z", "E", "AE", "K", "G", "O", "L", "M", "B"}
 )
 
+// ReverseChargeSupply reports whether a code of the direction and kind is
+// a supplier's of a supply under the reverse charge, whose recipient
+// accounts for the tax: an output code of kind reverse_charge (ADR-0049
+// As built A004). It is the one test: A004's posting guards read it
+// through ledger.TaxCode, the configuration's guard (A012) directly.
+func ReverseChargeSupply(direction, kind string) bool {
+	return direction == TaxOutput && kind == TaxReverseCharge
+}
+
 // IsTaxKind reports whether kind is a tax code's kind, and so a tax
 // item's.
 func IsTaxKind(kind string) bool { return slices.Contains(taxKinds, kind) }

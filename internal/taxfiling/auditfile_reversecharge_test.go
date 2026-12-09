@@ -21,8 +21,9 @@ import (
 // the totals row adds up the three, and the file reconciles with its own
 // general ledger to the fils.
 func TestAuditFileOfAReverseChargeSupply(t *testing.T) {
-	s := aeSetup(t, func(co *config.Company, _ *config.Config) {
-		co.TaxCodes = append(co.TaxCodes, fixture.ReverseChargeSupply("240000"))
+	s := aeSetup(t, func(co *config.Company, doc *config.Config) {
+		// On 2026.13, the version carrying the code (A012).
+		co.TaxCodes, doc.Pack(co.Code).Version = append(co.TaxCodes, fixture.ReverseChargeSupply("240000")), "2026.13"
 	})
 	item := func(amount, description, code, extra string) string {
 		return fmt.Sprintf(`{"account_id": %q, "description": %q, "net_amount": {"amount": %q, "currency": "AED"}, "tax_code": %q%s}`,

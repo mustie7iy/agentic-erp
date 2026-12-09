@@ -50,6 +50,8 @@ func budgeted(t *testing.T) (fixture.Env, string) {
 	batch("cost", line("cost", c.Admin, "520000", 3, "1000.00"), line("cost", c.Sales, "520000", 3, "200.00"), line("cost", c.Admin, "610000", 3, "500.00"),
 		line("cost", c.Admin, "520000", 4, "999.00"))
 	batch("profit", line("profit", c.Profit, "520000", 3, "5000.00"))
+	// Revenue planned on its account alone, without a center (V169).
+	batch("account", fmt.Sprintf(`{"account_id": %q, "fiscal_period": 3, "amount": {"amount": "-250.00", "currency": "EUR"}}`, e.Account(t, "2000", "400000")))
 	postOn(t, e, "2026-03-10", ledger.PostingLine{AccountID: e.Account(t, "2000", "520000"), Amount: 150000, CostCenterID: &c.Admin},
 		ledger.PostingLine{AccountID: e.Account(t, "2000", "400000"), Amount: -30000, CostCenterID: &c.Sales},
 		ledger.PostingLine{AccountID: e.Account(t, "2000", "100000"), Amount: -120000})
@@ -89,8 +91,10 @@ func planBasis(centers string) func(*config.Config) {
 
 // TestVariancesAgainstThePlan: March against BUDGET's March, summed over
 // its cost center lines (Admin's and Sales' office supplies, Admin's
-// salaries; not PC1's, not April's), then over its profit center lines
-// alone, the actual read from projected and queued entries alike.
+// salaries; not PC1's, not April's, not the revenue planned without a
+// center), then over its profit center lines alone, then over its lines
+// without a center alone (V169), the actual read from projected and
+// queued entries alike.
 func TestVariancesAgainstThePlan(t *testing.T) {
 	e, id := budgeted(t)
 	cases := []struct {
@@ -103,6 +107,9 @@ func TestVariancesAgainstThePlan(t *testing.T) {
 		{config.PlanCentersProfit,
 			"2000 Acme GmbH 2026/3 0L EUR plan against 2026/3 threshold 400.00 10 BUDGET: actual 1300.00 comparison 5000.00 variance -3700.00, 2 rows, 1 flagged",
 			[]string{"400000 -300.00 0.00 -300.00 - false", "520000 1600.00 5000.00 -3400.00 -68.00 true"}},
+		{config.PlanCentersAccount,
+			"2000 Acme GmbH 2026/3 0L EUR plan against 2026/3 threshold 400.00 10 BUDGET: actual 1300.00 comparison -250.00 variance 1550.00, 2 rows, 1 flagged",
+			[]string{"400000 -300.00 -250.00 -50.00 -20.00 false", "520000 1600.00 0.00 1600.00 - true"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.centers, func(t *testing.T) {

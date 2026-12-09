@@ -1775,7 +1775,9 @@ func (s *Server) handleAcknowledgeMetricAlertRequest(args [1]string, argsEscaped
 // the keys of a valuation class whose stock account, or the key's own account, has postings: a
 // reversal of the class's material documents determines its accounts again, so their removal is
 // refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`,
-// ADR-0048 As built batch 93); the class's other accounts may change.
+// ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE
+// company's output reverse-charge code is made again, in the activation's transaction: 409
+// `config.reverse_charge_not_signed_off` (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:activate
 func (s *Server) handleActivateChangeRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -3666,24 +3668,30 @@ func (s *Server) handleApplyIncomingPaymentOnAccountRequest(args [1]string, args
 //
 // Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8):
 // each line plans an amount in the legal entity's local currency (debit positive as on the journal:
-// costs positive, revenue negative) on a cost center or a profit center and a profit and loss account
-// in a period, with an optional quantity. The batch replaces the plan of its category, legal entity
-// and year on every center it names: their earlier lines in the year, in every period and on every
-// account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written;
-// other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the
-// 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a
-// cost center must be an active one of the legal entity, a profit center an active one assigned to it,
-// the account a profit and loss account set up in it, the period one of the year in its calendar, and
-// a center, account and period at most once in the batch. A batch whose lines are valid but would
-// change a cost center's plan in a period sharing a day with one of the center's periods locked for
-// planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100
-// errors): each line planning the center in such a period, and, for a current line of the center in
-// such a period that the batch would mark replaced, the batch's first line on the center, both as
-// `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied
-// meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already
-// applied to the category, legal entity and year with the same lines changes nothing, publishes
-// nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with
-// other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and
+// loss account in a period, with an optional quantity. A line without a center (V169) plans the
+// account for the legal entity as a whole, on any profit and loss account a plan may name: it is no
+// center's plan, so the plan against actual and the plan comparisons by cost center and by profit
+// center leave it out, and a period close's variances against the plan sum such lines with
+// `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on
+// every center it names: their earlier lines in the year, in every period and on every account, are
+// marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with
+// a line without a center likewise replaces every earlier line without a center; other centers' plans
+// stay. Every line is checked first; if any is wrong nothing is written and the 422
+// `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost
+// center must be an active one of the legal entity, a profit center an active one assigned to it, the
+// account a profit and loss account set up in it, the period one of the year in its calendar, a line
+// on both a cost center and a profit center is refused, and a center (or none), account and period at
+// most once in the batch. A batch whose lines are valid but would change a cost center's plan in a
+// period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused
+// as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the
+// center in such a period, and, for a current line of the center in such a period that the batch would
+// mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost
+// center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is
+// seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year
+// with the same lines changes nothing, publishes nothing and returns the batch as it was applied
+// (`replayed`), even after later batches; the key with other lines is refused (409
+// `controlling.plan_batch_reused`). A locked category is refused (409
 // `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents
 // may not upload a plan.
 //
@@ -62868,6 +62876,230 @@ func (s *Server) handleGetLeaseContractRequest(args [1]string, argsEscaped bool,
 	}
 }
 
+// handleGetLeaseLiabilitySplitRequest handles getLeaseLiabilitySplit operation.
+//
+// The lease liability of a company's active lease contracts at a key date, each split into the part
+// due within twelve months after it (`current`) and the rest (`non_current`), for the statement of
+// financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be
+// settled within twelve months after the reporting period as current; IAS 1.61, the amount settled
+// after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from
+// other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored
+// schedule leaves outstanding at the end of the key date: the right-of-use amount its activation
+// credited to the lease liability account, plus the interest of its schedule lines whose interval
+// ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding
+// at the end of `current_until`, the last day of the twelve months after the key date (a key date at a
+// month's end reaches the same month's end a year later, any other the same day a year later);
+// `current` is the liability less it: the principal of the payments due within the twelve months, the
+// interest of intervals ending after the key date excluded. `current` + `non_current` = `liability`
+// exactly, for every contract and the totals. Contracts are those `active` and commenced by the key
+// date; one whose liability is zero and whose interest is all posted has no line.
+// `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then
+// posted. `reconciliation` compares the liability with the ledger's balance of the company's lease
+// liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default
+// the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a
+// credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the
+// lease postings and the payments due leave on the account; `difference` = `account_balance` −
+// `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against
+// the account (positive), or posted early (negative), and anything else posted there; zero when every
+// due payment is posted against the account by the key date and nothing else is. Lease postings go to
+// every ledger the company keeps, so the liability is the same in each. Amounts are in the company's
+// local currency. Lines are ordered by contract number, without paging; a company with more than 2,000
+// active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at
+// most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read
+// from one database state (a repeatable-read snapshot), so the lines, the totals and the account's
+// balance agree.
+//
+// GET /v1/lease-liability-split
+func (s *Server) handleGetLeaseLiabilitySplitRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getLeaseLiabilitySplit"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/lease-liability-split"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetLeaseLiabilitySplitOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetLeaseLiabilitySplitOperation,
+			ID:   "getLeaseLiabilitySplit",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetLeaseLiabilitySplitOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetLeaseLiabilitySplitParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetLeaseLiabilitySplitRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetLeaseLiabilitySplitOperation,
+			OperationSummary: "Split the lease liability into current and non-current at a key date",
+			OperationID:      "getLeaseLiabilitySplit",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "key_date",
+					In:   "query",
+				}: params.KeyDate,
+				{
+					Name: "ledger_id",
+					In:   "query",
+				}: params.LedgerID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetLeaseLiabilitySplitParams
+			Response = GetLeaseLiabilitySplitRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetLeaseLiabilitySplitParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetLeaseLiabilitySplit(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetLeaseLiabilitySplit(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetLeaseLiabilitySplitResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetLeaseRunRequest handles getLeaseRun operation.
 //
 // One lease run (ADR-0073 §9, T88c) with its company's code and name, its fiscal period and posting
@@ -80687,6 +80919,242 @@ func (s *Server) handleLinkEInvoiceRequest(args [1]string, argsEscaped bool, w h
 	}
 
 	if err := encodeLinkEInvoiceResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleListAccountPlanComparisonRequest handles listAccountPlanComparison operation.
+//
+// Two planning versions of one legal entity and fiscal year compared line by line on accounts planned
+// without a center (V169; ADR-0050 §8, As built T93b and V169), as
+// `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan
+// categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year,
+// and both versions are in the legal entity's local currency, debit positive. One row per account and
+// period with a current plan line without a center in either version (no center's line is in it, as no
+// line without a center is in the comparisons by cost center or profit center): its amount in each
+// (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount`
+// less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero;
+// absent when `amount` is zero), and `missing_in`, which version has no line where only one has
+// (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The
+// first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and
+// the difference, of every row the filters select, not only the page's, read with its rows as of one
+// database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same
+// category twice is refused (422 `controlling.plan_comparison_same_version` naming
+// `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does
+// not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures
+// are read, so `controlling.plan.read` is the only permission.
+//
+// GET /v1/account-plan-comparison
+func (s *Server) handleListAccountPlanComparisonRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAccountPlanComparison"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/account-plan-comparison"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListAccountPlanComparisonOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListAccountPlanComparisonOperation,
+			ID:   "listAccountPlanComparison",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListAccountPlanComparisonOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListAccountPlanComparisonParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListAccountPlanComparisonRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListAccountPlanComparisonOperation,
+			OperationSummary: "Compare two planning versions on accounts without a center",
+			OperationID:      "listAccountPlanComparison",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "plan_category_id",
+					In:   "query",
+				}: params.PlanCategoryID,
+				{
+					Name: "compare_plan_category_id",
+					In:   "query",
+				}: params.ComparePlanCategoryID,
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "fiscal_year",
+					In:   "query",
+				}: params.FiscalYear,
+				{
+					Name: "fiscal_period_from",
+					In:   "query",
+				}: params.FiscalPeriodFrom,
+				{
+					Name: "fiscal_period_to",
+					In:   "query",
+				}: params.FiscalPeriodTo,
+				{
+					Name: "account_id",
+					In:   "query",
+				}: params.AccountID,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListAccountPlanComparisonParams
+			Response = ListAccountPlanComparisonRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListAccountPlanComparisonParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListAccountPlanComparison(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListAccountPlanComparison(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListAccountPlanComparisonResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -110407,8 +110875,9 @@ func (s *Server) handleListPlanCategoriesRequest(args [0]string, argsEscaped boo
 
 // handleListPlanLinesRequest handles listPlanLines operation.
 //
-// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal
-// entity the caller cannot act in has none. Sortable by: `fiscal_period`.
+// The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line
+// without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the
+// caller cannot act in has none. Sortable by: `fiscal_period`.
 //
 // GET /v1/plan-lines
 func (s *Server) handleListPlanLinesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -151012,7 +151481,13 @@ func (s *Server) handleStartMrpRunRequest(args [0]string, argsEscaped bool, w ht
 // is a 422 `config.validation_failed` whose field errors name each refused field and code it
 // `invalid`, unless the rule names its reason: a tax registration number of the wrong form is
 // `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4
-// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10).
+// digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE
+// company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the
+// proposal adds, or a code it turns into one, is refused unless the country pack version the company
+// adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned
+// version carrying one counts, as applying it is allowed there): 409
+// `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a
+// code the base version holds already is left as it is (ADR-0049 As built A012).
 //
 // POST /v1/change-requests/{id}:submit
 func (s *Server) handleSubmitChangeRequestRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -157570,6 +158045,240 @@ func (s *Server) handleUpdateInternalOrderSettlementRuleRequest(args [1]string, 
 	}
 }
 
+// handleUpdateLeaseContractRequest handles updateLeaseContract operation.
+//
+// Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller
+// read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out
+// stays as it is, and a field sent with the value the contract has changes nothing. The company is not
+// corrected: a contract entered in the wrong company is entered again in the right one. A `draft`
+// (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the
+// same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its
+// frequency and timing, the discount rate and the cost center, which must be in force on the
+// commencement date after the correction. When a field the payments follow from changes (commencement
+// date, term, payment, frequency, timing), the payments are written again from the corrected terms;
+// the earlier ones are kept, superseded, and no longer read. `reason` is optional. An `active`
+// contract (its activation and runs posted from its figures) takes only the fields that change no
+// figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost
+// center of the company in force on the company's date today), which the next lease runs post the
+// expenses on; what was posted stays as it was. `reason` is then required (422
+// `leases.reason_required`), and a reason of white space alone is refused (422
+// `request.validation_failed`). A correction of a field that bears a figure (commencement date, term,
+// payment, frequency, timing or discount rate) on an active contract is refused (409
+// `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected
+// after posting is not settled by the design and waits for the product owner; a change of the lease's
+// terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A
+// request that changes nothing answers the contract as it is, its version unchanged. Otherwise the
+// contract's `version` moves; the correction is audited with each field before and after and the
+// reason, and published as LeaseContractChanged with the names of the fields corrected (never the
+// reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// PATCH /v1/lease-contracts/{id}
+func (s *Server) handleUpdateLeaseContractRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateLeaseContract"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.HTTPRouteKey.String("/v1/lease-contracts/{id}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UpdateLeaseContractOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UpdateLeaseContractOperation,
+			ID:   "updateLeaseContract",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UpdateLeaseContractOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUpdateLeaseContractParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUpdateLeaseContractRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UpdateLeaseContractRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UpdateLeaseContractOperation,
+			OperationSummary: "Correct a lease contract entered wrong",
+			OperationID:      "updateLeaseContract",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *LeaseContractUpdate
+			Params   = UpdateLeaseContractParams
+			Response = UpdateLeaseContractRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUpdateLeaseContractParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UpdateLeaseContract(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UpdateLeaseContract(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUpdateLeaseContractResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleUpdateLegalEntityRequest handles updateLegalEntity operation.
 //
 // Changes master data of a legal entity. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -162117,6 +162826,231 @@ func (s *Server) handleUploadMemoRecordsRequest(args [0]string, argsEscaped bool
 	}
 
 	if err := encodeUploadMemoRecordsResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleUploadPlanLinesRequest handles uploadPlanLines operation.
+//
+// Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a
+// spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows
+// are the batch's lines and replace the plan of the centers they name (and the lines without a center,
+// when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000
+// rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the
+// account's number), `amount` (a signed decimal, a point before at most the local currency's
+// minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal
+// entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a
+// profit center's code), both empty for the account's plan without a center, `quantity` and `unit`;
+// another column is refused. Every row is checked first, and every finding is reported at once: if any
+// row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong
+// field as `rows[N].column`, N the file's line number (at most 100): an account number the legal
+// entity has no account for, or one that is not a profit and loss account, a cost center code that is
+// not an active cost center of the legal entity, a profit center code that is not an active one
+// assigned to it, a period outside its calendar, a currency other than its local one, an amount with
+// more decimals than the currency has, both centers on a row, and a center (or none), account and
+// period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows
+// are valid but would change a cost center's plan in a period locked for planning is refused as
+// `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming
+// `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing,
+// publish nothing and return the batch as it was applied (`replayed`); the key with other rows is
+// refused (409 `controlling.plan_batch_reused`). A locked category is refused (409
+// `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents
+// may not load a plan.
+//
+// POST /v1/plan-uploads
+func (s *Server) handleUploadPlanLinesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("uploadPlanLines"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/plan-uploads"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UploadPlanLinesOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UploadPlanLinesOperation,
+			ID:   "uploadPlanLines",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UploadPlanLinesOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUploadPlanLinesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUploadPlanLinesRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UploadPlanLinesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UploadPlanLinesOperation,
+			OperationSummary: "Load plan lines from a file",
+			OperationID:      "uploadPlanLines",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *PlanUploadMultipart
+			Params   = UploadPlanLinesParams
+			Response = UploadPlanLinesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUploadPlanLinesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UploadPlanLines(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UploadPlanLines(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUploadPlanLinesResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
