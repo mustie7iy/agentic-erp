@@ -176,8 +176,14 @@ func Blocking(ctx context.Context, docs config.Documents, m Material, plant uuid
 // its plant status refuses: the material, the status's code and
 // description, and the function.
 func (m Material) BlockedText(s config.PlantStatus, function string) string {
-	return fmt.Sprintf("Material %s has status %s (%s) at the plant, which refuses %s; documents made before keep it.", m.Number, s.Code,
-		s.Description, function)
+	return m.BlockedAt(s, "the plant", function, "documents made before keep it")
+}
+
+// BlockedAt is a refusal's text naming the material, the status's code
+// and description, where it stands, the function refused and what is
+// still allowed (BlockedText's, and a goods movement's: As built V330).
+func (m Material) BlockedAt(s config.PlantStatus, where, function, still string) string {
+	return fmt.Sprintf("Material %s has status %s (%s) at %s, which refuses %s; %s.", m.Number, s.Code, s.Description, where, function, still)
 }
 
 // plantStatusAPI is the plant's status as the API gives it, described

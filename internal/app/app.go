@@ -550,7 +550,7 @@ func (m creditMigration) Limits(ctx context.Context, legalEntity uuid.UUID, cust
 // Procurement is the procurement context as the API wires it.
 func Procurement(cfg Config) *procurement.Endpoints {
 	return &procurement.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Suppliers: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{},
-		AccountNames: ledger.AssetReads{}, Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{}, Calendar: calendar(),
+		Rates: rates(), AccountNames: ledger.AssetReads{}, Accounts: ledger.Accounts{}, Numbers: configuration.Numbers{}, Calendar: calendar(),
 		Settings: configuration.Settings{}, Schemas: configuration.Settings{}, Rules: configuration.Settings{}, References: partner.References{}, CostObjects: ledger.CostObjectReferences{Orders: controlling.CostObjects{}}, Approvals: opener(),
 		Invoices: payables.Invoices{}, Postings: postings(), SupplierNames: partner.Payees{}, Materials: materials.Materials{}, Movements: Inventory(cfg),
 		Transports: Inventory(cfg), Units: tenancy.Directory{}, Now: cfg.Now}

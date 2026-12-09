@@ -95,8 +95,9 @@ var ErrUnknownUnit = errors.New("not a unit of the material")
 
 // ErrInexact is Convert's refusal of a quantity whose value in the base
 // unit has more than money.QuantityDecimals decimals or more than
-// money.QuantityIntDigits integer digits (ADR-0082 §5): refused, never
-// rounded.
+// money.QuantityIntDigits integer digits (ADR-0082 §5), or, in a unit of
+// the tenant's own or a base unit that is one, more decimals than the
+// unit has (As built V336): refused, never rounded.
 var ErrInexact = errors.New("not exact in the base unit")
 
 // Factor is how many base units one unit is: 1 for the base unit, an
@@ -114,23 +115,27 @@ func (m Material) Factor(unit string) (*big.Rat, error) {
 
 // Convert is quantity, a positive plain decimal (money.PositiveQuantity)
 // in unit, in the material's base unit, exactly: one alternative unit is
-// numerator / denominator base units (ADR-0082 §5).
+// numerator / denominator base units (ADR-0082 §5); the quantity has no
+// more decimals than its unit has, nor its value than the base unit has
+// (Decimals; As built V336).
 func (m Material) Convert(quantity *big.Rat, unit string) (*big.Rat, error) {
 	f, err := m.Factor(unit)
 	if err != nil {
 		return nil, err
 	}
 	base := new(big.Rat).Mul(quantity, f)
-	if money.PositiveQuantity(base.FloatString(money.QuantityDecimals)) != nil || !exact(base) {
+	if money.PositiveQuantity(base.FloatString(money.QuantityDecimals)) != nil || !money.HasDecimals(base, int(m.decimals(m.BaseUnit))) ||
+		!money.HasDecimals(quantity, int(m.decimals(unit))) {
 		return nil, fmt.Errorf("materials: %s %s of material %s in %s: %w", quantity.FloatString(money.QuantityDecimals), unit, m.Number, m.BaseUnit,
 			ErrInexact)
 	}
 	return base, nil
 }
 
-// exact reports whether r has at most money.QuantityDecimals decimals: its
-// denominator divides 10^6.
-func exact(r *big.Rat) bool {
-	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(money.QuantityDecimals), nil)
-	return new(big.Int).Mod(scale, r.Denom()).Sign() == 0
+// decimals are the decimals a quantity in the material's unit may have.
+func (m Material) decimals(unit string) int16 {
+	if d, ok := m.Decimals[unit]; ok {
+		return d
+	}
+	return money.QuantityDecimals
 }

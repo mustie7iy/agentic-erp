@@ -268,6 +268,18 @@ func PlainQuantity(r *big.Rat) string {
 	return strings.TrimSuffix(strings.TrimRight(r.FloatString(6), "0"), ".")
 }
 
+// HasDecimals reports whether r has at most places decimals: its
+// denominator divides 10^places, however large r is (a unit's decimals,
+// ADR-0082 As built V336). A nil r, what ParseRat gives for text that is
+// no number, is no quantity and has none.
+func HasDecimals(r *big.Rat, places int) bool {
+	if r == nil {
+		return false
+	}
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(places)), nil)
+	return new(big.Int).Mod(scale, r.Denom()).Sign() == 0
+}
+
 // FloorQuantity is r, not below zero, rounded down to a quantity's
 // QuantityDecimals decimals: the most of r a quantity can say without
 // promising more than r.

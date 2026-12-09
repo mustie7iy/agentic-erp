@@ -15,6 +15,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/gtin"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 )
 
 // Dimensions, weights and GTINs (S1a3; ADR-0082 As built S1a3): each unit
@@ -70,7 +71,8 @@ func (m Measures) canonical() Measures {
 var decimal = regexp.MustCompile(`^(0|[1-9][0-9]{0,9})(\.[0-9]{1,3})?$`)
 
 // dimensions are the units of measure's kinds by code
-// (ref.unit_of_measure.dimension), as unitDimensions reads them.
+// (ref.unit_of_measure_all.dimension, "" for a tenant's unit of none), as
+// unitDimensions reads them.
 type dimensions map[string]string
 
 // unitDimensions reads the kind of each unit of measure the measures name.
@@ -79,15 +81,13 @@ func unitDimensions(ctx context.Context, tx pgx.Tx, ms []Measures) (dimensions, 
 	for _, m := range ms {
 		codes = append(codes, m.WeightUnit, m.VolumeUnit, m.DimensionUnit)
 	}
-	rows, _ := tx.Query(ctx, `SELECT code, dimension FROM ref.unit_of_measure WHERE code = ANY($1)`, codes)
-	out := dimensions{}
-	var code, dimension string
-	_, err := pgx.ForEachRow(rows, []any{&code, &dimension}, func() error {
-		out[code] = dimension
-		return nil
-	})
+	units, err := uom.Lookup(ctx, tx, codes)
 	if err != nil {
-		return nil, fmt.Errorf("materials: read the kinds of %d units of measure: %w", len(codes), err)
+		return nil, fmt.Errorf("materials: the kinds of the measures' units: %w", err)
+	}
+	out := dimensions{}
+	for code, u := range units {
+		out[code] = u.Dimension
 	}
 	return out, nil
 }

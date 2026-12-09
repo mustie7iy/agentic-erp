@@ -318,7 +318,7 @@ func converted(field string, m materials.Material, q *big.Rat, quantity, unit st
 			" nor one of its alternative units.")
 	case err != nil:
 		return nil, problem.Invalid("inventory.inexact_quantity", field+".value", quantity+" "+unit+" of material "+m.Number+
-			" is no exact quantity of its base unit "+m.BaseUnit+" in six decimals; it is not rounded.")
+			" is no exact quantity of its base unit "+m.BaseUnit+" in six decimals, or has more decimals than its unit or the base unit has (As built V336); it is not rounded.")
 	}
 	return base, nil
 }
@@ -416,13 +416,18 @@ func (in posting) mt() movementType {
 	return movementTypes[in.movementType]
 }
 
-// write locks the valuations and the stock the lines move, refuses them
-// below zero, values them, numbers the document from its company's
-// material_document range of its posting date's fiscal year, posts its
-// value through the ledger and writes it with its lines, which add to
-// the stock and the valuations (inventory.movement_stock). The locks come
-// first, in one order, and every check follows them (ADR-0008).
+// write refuses a material whose plant status refuses the movement
+// (movable, As built V330), locks the valuations and the stock the lines
+// move, refuses them below zero, values them, numbers the document from
+// its company's material_document range of its posting date's fiscal
+// year, posts its value through the ledger and writes it with its lines,
+// which add to the stock and the valuations (inventory.movement_stock).
+// The locks come first, in one order, and every check of what they guard
+// follows them (ADR-0008); the plant status is read unlocked (movable).
 func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in posting, r refs) (Document, error) {
+	if err := e.movable(ctx, in, r); err != nil {
+		return Document{}, err
+	}
 	vals, err := lockValuations(ctx, tx, in.lines, r)
 	if err != nil {
 		return Document{}, err
@@ -449,9 +454,13 @@ func (e *Endpoints) write(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in
 	return insertDocument(ctx, tx, p, in, n, entry)
 }
 
-// lock locks the valuations and then the stock the lines move, refusing
-// a line without a valuation or below zero.
+// lock refuses a material whose plant status refuses the movement
+// (movable), locks the valuations and then the stock the lines move,
+// refusing a line without a valuation or below zero.
 func (e *Endpoints) lock(ctx context.Context, tx pgx.Tx, p reqctx.Principal, in posting, r refs) (map[valuationKey]*Valuation, error) {
+	if err := e.movable(ctx, in, r); err != nil {
+		return nil, err
+	}
 	vals, err := lockValuations(ctx, tx, in.lines, r)
 	if err != nil {
 		return nil, err

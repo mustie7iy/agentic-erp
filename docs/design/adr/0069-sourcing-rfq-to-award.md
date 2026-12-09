@@ -884,3 +884,190 @@ order (deletion indicator) and chooses another quotation.
   without a second `RfqPublished`; the cancelled contract no longer shows
   `rfq_id` (the link is kept once, on the RFQ, which now holds it in
   `withdrawn_awards`).
+
+### T82k Quotations in another currency (migration 000583_supplier_quotation_currency)
+
+The item "quotations in another currency" of the "later: RFQ variants"
+leaf (`plan-breadth-week2.md` §T82b, Later), approved as V196 (product
+owner 2026-12-02) and taken in the depth phase (lane bidcurrency). It
+amends §7's T82b and T82c: a quotation is priced in its own currency, and
+the comparison ranks in the company's. SAP's reference, read in a search
+result's excerpt of "Comparing Quotations" (help.sap.com,
+`SAP_ERP/967e1c2a6a8c4183b7e07d28e7574445/917eb65334e6b54ce10000000a174cb4`;
+the page itself did not render in the lane, so this is the excerpt, not
+the page): quotations in a foreign currency are converted into the
+company code's currency for the price comparison. Which rate type and
+which day SAP takes was not read and is not claimed.
+
+- **API.** `POST /v1/rfqs/{id}/quotations` takes an optional `currency`
+  (absent: the RFQ's, as before); each price is in it and in its own
+  minor units (`procurement.currency_mismatch` on a price in another,
+  `request.invalid_amount` on a yen price with decimals); an unknown one
+  is 422 `procurement.unknown_currency` on `currency`. A quotation shows
+  its `currency` (required in the response). `GET /v1/rfqs/{id}/comparison`
+  gains `comparison_currency` (the company's) and `rate_type` (`average`)
+  on the comparison; on each supplier `currency`, `converted_total`,
+  `exchange_rate` (from and to currency, rate type, rate, the first day
+  it is valid; absent in the company's own currency) and
+  `exchange_rate_missing` (required); on each price `converted_amount`;
+  an item's `lowest_amount` is in `comparison_currency`. `awardRfq`
+  refuses a quotation without a rate: 422
+  `procurement.quotation_no_exchange_rate` on `quotation_id`, its detail
+  naming the pair and the day. Additive (optional request field, new
+  response fields, a new problem code); `SupplierQuotation.currency` is
+  a new required response field.
+- **Rate, day and rounding: no new rule.** A quotation is converted into
+  the company's currency (its legal entity's local currency) at the
+  `average` rate valid on the comparison's `as_of`, the company's date
+  today, through `ledger.Rates.OfType` (the latest rate of that type
+  valid on the day, the reciprocal when only the reverse pair is
+  recorded). That is the rule a purchase order in a foreign currency
+  already meets on the same day: the award's order is dated the
+  company's date today (T82f, `orderOf`), and its release approval
+  converts its total into the company's currency at the average rate of
+  its order date (`approvals` `orderSteps`, `ExactToCompany`,
+  `ledger.Rates.Conversion`). Each item amount and the total are
+  converted once, from the quotation's minor units, rounded half away
+  from zero to the company currency's minor units (`ledger.Conversion`
+  `Convert`), as postings round; the total is not the sum of rounded
+  item amounts. The ranking is by the converted total, then as before;
+  `lowest` and `lowest_amount` compare converted item amounts.
+- **No rate.** A quotation whose currency has no average rate into the
+  company's on `as_of` is shown in its own currency with
+  `exchange_rate_missing`, no converted figures, no rank, and none of its
+  prices the lowest; it is never compared at zero or at another day's
+  rate. It cannot be awarded until a rate is recorded. A consequence for
+  an RFQ in a foreign currency (allowed since T82a): its quotations, in
+  that currency, are now ranked in the company's and need that rate too.
+- **An RFQ from a requisition.** Its award's purchase order must be in
+  the requisition's currency (`createOrder`'s
+  `procurement.requisition_mismatch`), the RFQ's; a quotation in another
+  currency could not be awarded, so it is refused when recorded: 422
+  `procurement.rfq_from_requisition` on `currency`.
+- **Award.** The contract or purchase order is created in the
+  quotation's currency at its prices, as any document in a foreign
+  currency; the award converts nothing and posts nothing. The events'
+  totals (`SupplierQuotationRecorded`, `RfqAwarded`, `RfqAwardedToOrder`)
+  and the audit record's are in the quotation's currency (the recorded
+  one names it).
+- **Schema.** `procurement.supplier_quotation.currency` (char(3), FK
+  `supplier_quotation_currency_fkey` to `ref.currency`, nullable: null is
+  the RFQ's, as every row recorded before and one a server of the release
+  before writes during a rolling upgrade; no UPDATE granted). `check_rfq`'s
+  `rfq_award_of_quotation` now requires the award's contract or order in
+  the awarded quotation's currency (`coalesce(q.currency, rfq.currency)`)
+  instead of the RFQ's. The revert refuses while a quotation is in
+  another currency than its RFQ's (it would be read as priced in the
+  RFQ's) and restores 000561's `check_rfq`. Schema tests in
+  `db/supplier_quotation_currency_test.go`.
+- **References (T82i).** The difference to the last purchase price and
+  to the contract price is given, as before, only in the same currency:
+  a quotation in another currency than the reference's gets none here
+  (T82l converts the references).
+- **Agents.** The bid comparison agent reads the same comparison: its
+  instructions explain the quotation's currency, the converted figures,
+  the rate and `exchange_rate_missing`, and that the ranking is by the
+  converted figures; its check is unchanged (an award names a ranked
+  quotation, so never one without a rate). Tools and never list
+  unchanged (ADR-0072 T105c).
+- **Code.** `rfq_quotations.go` (`quotationCurrency`, the quotation's
+  currency and exponent in `quotationSelect`), `rfq_comparison.go`
+  (`Rates`, `fxOn`, `compareOn`, `RateType`), `rfq_award.go`,
+  `rfq_award_order.go`, `rfq_api.go` (`rateToAPI`); `Endpoints.Rates`
+  wired in `app.Procurement` as the other contexts' rates.
+- **Tests and walkthrough.** `rfq_currency_test.go`
+  (`TestQuotationInAnotherCurrency`,
+  `TestQuotationCurrencyOfARequisitionsRFQ`,
+  `TestRFQComparisonInTheCompanysCurrency`, `TestAwardInAnotherCurrency`,
+  `TestRFQComparisonInCurrenciesDatabaseFailures`).
+  `step_rfq_reference_prices` (step 168) extended: `DP_SUPPLIER` quotes in
+  US dollars and the GR/IR supplier in yen; the comparison ranks the US
+  dollar quotation first in CAD at the USD/CAD average rate it shows, the
+  yen one unranked; its award is refused and the US dollar quotation is
+  awarded to a purchase order in US dollars.
+- **Defaults** (50-54, for the digest): the comparison currency is the
+  company's, always (not the RFQ's); the rate is the average rate valid
+  on the comparison's day, the award's order date, as foreign-currency
+  orders are approved; a quotation without that rate is unranked and not
+  awardable rather than compared at another day's rate; an RFQ from a
+  requisition takes quotations in its currency only; a quotation in
+  another currency gets no difference to a reference in the RFQ's until
+  T82l.
+
+### T82l Reference prices converted (no migration)
+
+The item "reference prices converted from another currency or unit" of
+the "later: bid comparison variants" leaf (`plan-breadth-week2.md` §T82c,
+Later), approved as V200 (product owner 2026-12-02), taken in the depth
+phase (lane bidcurrency) after T82k. It amends T82i's "no amount is
+converted". SAP's reference, read in the same search result's excerpt of
+"Comparing Quotations" as T82k (not the page itself): the price
+comparison converts quotations into the company code's currency and sets
+prices per item against each other in the material's base unit. Whether
+SAP converts the info record or last order price shown beside them was
+not read and is not claimed.
+
+- **API.** On `GET /v1/rfqs/{id}/comparison`, `last_purchase` and
+  `contract_price` each gain `converted` (`RfqComparisonConvertedPrice`:
+  `unit_price` in `comparison_currency` per the reference's own
+  `price_unit` of the RFQ item's `unit`, and `exchange_rate` when its
+  currency is not the company's) or `not_converted_reason` (open
+  enumeration: `no_unit_conversion`, `no_exchange_rate`);
+  `contract_price` gains its `unit` (required in the response) and its
+  `unit_price` is now in the contract's currency. Additive.
+- **Unit.** A reference in another unit than the RFQ item's is converted
+  through the material's units of measure (`materials.Material.Factor`:
+  base units per unit, ADR-0082 §5), exactly; when either unit is not one
+  of the material's, it is not converted (`no_unit_conversion`) and has
+  no difference.
+- **Currency: no new rule.** The same conversion as the quotations'
+  (T82k): the `average` rate valid on `as_of` into the company's currency,
+  through `ledger.Rates.OfType`, read once per currency for both. The
+  converted price shown is rounded once, half away from zero, to the
+  company currency's minor units (`ledger.Conversion` rounding); without
+  a rate, `no_exchange_rate`.
+- **Differences.** Each quoted price against each reference, both per one
+  unit of the RFQ item, (quoted − reference) × 100 ÷ reference, from
+  exact rationals (`money.DifferencePercent`, which replaces
+  `PriceDifferencePercent`), two decimals half away from zero. In the
+  same currency they are set against each other as they are, needing no
+  rate (so a reference in the RFQ's currency still has its difference
+  when that currency has no rate); in different currencies both are
+  converted into the company's, exactly, and without a rate for either
+  there is none. Against a price of zero there is none, as before. For a
+  reference and quotation in the RFQ's currency and the item's unit the
+  figure is T82i's.
+- **Best contract.** Of the legal entity's active contracts and
+  scheduling agreements valid on `as_of`, now in any currency and unit,
+  the item with the lowest price of one RFQ item unit in the company's
+  currency (exact), then the lowest contract and item number. When none
+  converts, T82i's candidate (the lowest per unit in the RFQ's currency
+  and the item's unit) is shown with its reason; when there is neither,
+  none. The last purchase price is chosen as before, and converted.
+- **Failures.** A reference whose converted price leaves the range of an
+  amount fails the comparison, as a quotation's does (T82k), rather than
+  showing a wrong figure (`TestRFQReferenceOutOfRange`).
+- **Agents.** The bid comparison agent's instructions now name the
+  references, their converted prices and the reasons, and the
+  differences; check, tools and never list unchanged (ADR-0072 T105c).
+- **Code.** `rfq_reference.go` (`RefPrice`, `Converted`, `convert`,
+  `unitFactor`, `bestContract`, `difference`; the contract query reads
+  every candidate and the currency's exponent), `rfq_comparison.go`
+  (`addRates`; `Compared.PerUnit`, each quoted price of one unit in the
+  company's currency, exact), `rfq_api.go` (`convertedToAPI`);
+  `money.DifferencePercent`. No index: candidates are read per material
+  as T82i reads them.
+- **Tests and walkthrough.** `TestRFQReferencePrices` now expects the
+  converted references (the washer's last price by the box, the bolt's
+  contract by the box) and their differences; `TestRFQReferencesConverted`,
+  `TestRFQReferencesWithoutRate`, `TestRFQReferenceOutOfRange`,
+  `TestRFQReferencesConvertedDatabaseFailures`, and `TestConvertFailures`
+  (internal). `step_rfq_reference_prices` (step 168): `DP_SUPPLIER`'s
+  contract is now 48.00 CAD a box of 20, shown converted to 2.40 a
+  bracket, with Tyrell's differences unchanged and the US dollar
+  quotation's differences in CAD.
+- **Defaults** (55-58, for the digest): references are converted at the
+  comparison's own rate and day, the same as the quotations'; the best
+  contract is chosen by its converted price; a reference that cannot be
+  converted is shown unconverted with its reason, never left out when it
+  is the last purchase; in one currency a difference needs no rate.

@@ -92,7 +92,7 @@ references; `_at` for instants, `_date` for dates; `is_` for booleans;
 |---|---|---|
 | `currency` | `code` (ISO 4217) | Name, minor-unit exponent |
 | `country` | `code` (ISO 3166-1 alpha-2) | Name, IBAN length if any |
-| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name |
+| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336) |
 | `permission` | `code` | Platform permission catalog; `is_approval` marks permissions agents may never hold |
 
 ## 3.3 Tenancy and organization (`tenancy`)
@@ -1906,6 +1906,7 @@ erDiagram
     uuid supplier_id
     text supplier_reference
     date valid_until
+    char currency "null: the RFQ's (000583)"
     text status "recorded | awarded | not_awarded"
     int version }
   supplier_quotation_item { uuid supplier_quotation_id PK
@@ -2186,8 +2187,11 @@ once per supplier (`supplier_quotation_once`, 409
 last day it is valid; only a published RFQ takes one (trigger
 `supplier_quotation_of_published`). `supplier_quotation_item` prices one
 item of that RFQ, once per quotation, at a price above zero in minor units
-of the RFQ's currency per `price_unit` of the RFQ item's unit; a quotation
-may leave RFQ items out. Neither table is changed or deleted. The
+of the quotation's currency per `price_unit` of the RFQ item's unit; a
+quotation may leave RFQ items out. Its `currency` (migration 000583, T82k)
+is the one the supplier quoted in, set when it is recorded and never
+changed (a foreign key to `ref.currency`; no UPDATE granted on it); null,
+on a quotation recorded before or by the previous release, is the RFQ's. Neither table is changed or deleted. The
 quotation's total, the sum of quantity × unit price ÷ price unit over its
 items, is computed on read from its prices and the RFQ's quantities, which
 never change.
@@ -7449,6 +7453,48 @@ erDiagram
   materials' default descriptions and `material_description_text_similar`
   on their further descriptions by language, not removed. The down
   refuses while a change requires a confirmation.
+- `materials.unit_of_measure` (V336, migration 000584): a unit of
+  measure of the tenant's own beyond the standard list (SAP T006 kept in
+  CUNI, from memory), by `code` once in the tenant
+  (`unit_of_measure_code_once`) and `id` (`unit_of_measure_id_once`): a
+  code of the standard units' form (`unit_of_measure_code_check`) no
+  standard unit has (`unit_of_measure_not_standard`, a trigger), a name
+  of 1 to 60 characters not blank (`unit_of_measure_name_check`), a
+  `dimension` of the standard units' or none
+  (`unit_of_measure_dimension_check`), `decimals` 0 to 6
+  (`unit_of_measure_decimals_check`) and an optional UN/ECE
+  Recommendation 20 `external_code` of 2 or 3 capitals or digits
+  (`unit_of_measure_external_code_check`). Retired (`retired_at`, `_by`,
+  together: `unit_of_measure_retired_check`) it stays named; removed
+  (`removed_at`, `_by`: `unit_of_measure_removed_check`) only while no
+  row of the tenant names it (`unit_of_measure_in_use`, a trigger,
+  `materials.unit_in_use`). The application updates the name, the
+  external code, the version and the two marks alone (column grants); its
+  code, dimension and decimals never change, and nothing is deleted.
+  Every foreign key that referenced `ref.unit_of_measure` (about 35
+  columns: materials, measures, documents' items, journal lines,
+  statistical key figures) became a trigger named `RI_` and its name, so
+  it fires where the foreign key's did,
+  `materials.unit_known(constraint, column)` (security definer), which
+  takes a standard unit or one of the row's tenant's own not removed and
+  holds a standard one `FOR KEY SHARE`, as the foreign key did, and a
+  tenant's `FOR SHARE`, so its removal waits for the row naming it,
+  raising `foreign_key_violation` under the old constraint's name, so the
+  problem mappings stay; it fires on a change of the row's tenant too.
+  The referenced side is held for every role, as the foreign key's was:
+  a tenant's unit is deleted only while nothing names it
+  (`unit_of_measure_referenced`, `foreign_key_violation`, which the
+  tenant's erasure retries), its code, tenant, dimension and decimals
+  never change and a removed one changes no more
+  (`unit_of_measure_fixed`); a standard unit is never deleted or recoded
+  (`standard_unit_fixed`) and one added takes no tenant's code. The
+  in-use check (`materials.unit_in_use`) answers for the session's tenant
+  only and a removal or delete runs at READ COMMITTED only. The view
+  `ref.unit_of_measure_all` (security invoker) is the standard units and
+  the tenant's own not removed, with `standard`, `retired` and the
+  tenant's `decimals` and `external_code`; `unit_measure_of_unit` reads a
+  tenant's unit's dimension too. The down migration refuses while a
+  tenant has a unit of its own and restores the foreign keys.
 - `materials.outbox`, `materials.inbox`: the context's events
   (`MaterialChanged`, `MaterialChangeChanged`).
 - Permissions `materials.material.read` and `.write`, and the approval

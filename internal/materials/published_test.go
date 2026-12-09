@@ -160,7 +160,7 @@ func TestForItem(t *testing.T) {
 		})
 	}
 	for _, c := range []struct{ name, q, unit, want string }{
-		{"inexact", "1", "KG", "1 KG does not convert exactly to material MA1's base unit EA in six decimals."},
+		{"inexact", "1", "KG", "1 KG does not convert exactly to material MA1's base unit EA in six decimals, or has more decimals than its unit or the base unit has."},
 		{"a unit it has not", "", "M", "M is no unit of material MA1 (its base unit EA or an alternative unit)."},
 	} {
 		t.Run("why "+c.name, func(t *testing.T) {

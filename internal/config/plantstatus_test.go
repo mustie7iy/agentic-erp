@@ -9,9 +9,9 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/currency"
 )
 
-// withPlantStatuses is the fixture with three plant statuses (ADR-0082
-// As built S1a5): one refusing purchasing, one refusing everything, one
-// refusing nothing.
+// withPlantStatuses is the fixture with four plant statuses (ADR-0082
+// As built S1a5, V330): one refusing purchasing, one refusing every
+// document, one refusing nothing, one refusing goods movements.
 func withPlantStatuses(t *testing.T) *Config {
 	t.Helper()
 	c := fixture(t)
@@ -19,6 +19,7 @@ func withPlantStatuses(t *testing.T) *Config {
 		{Code: "NP", Description: "Not purchased here", Purchasing: BlockRefuse},
 		{Code: "BL", Description: "Blocked at the plant", Purchasing: BlockRefuse, Sales: BlockRefuse, Planning: BlockRefuse},
 		{Code: "IN", Description: "Being introduced"},
+		{Code: "NM", Description: "Not moved here", GoodsMovements: BlockRefuse},
 	}
 	return c
 }
@@ -29,7 +30,7 @@ func withPlantStatuses(t *testing.T) *Config {
 // not yet a value (Later).
 func TestPlantStatusesValid(t *testing.T) {
 	if fs := Validate(withPlantStatuses(t), currency.Seeded()); HasErrors(fs) {
-		t.Fatalf("three statuses: got %v, want no errors", fs)
+		t.Fatalf("four statuses: got %v, want no errors", fs)
 	}
 	many := make([]PlantStatus, MaxPlantStatuses+1)
 	for i := range many {
@@ -50,6 +51,8 @@ func TestPlantStatusesValid(t *testing.T) {
 		{"purchasing warned", func(m *Materials) { m.PlantStatuses[0].Purchasing = "warn" }, "materials.plant_statuses[NP].purchasing", "must be refuse or absent"},
 		{"sales warned", func(m *Materials) { m.PlantStatuses[1].Sales = "warn" }, "materials.plant_statuses[BL].sales", "must be refuse or absent"},
 		{"planning blocked", func(m *Materials) { m.PlantStatuses[2].Planning = "block" }, "materials.plant_statuses[IN].planning", "must be refuse or absent"},
+		{"goods movements warned", func(m *Materials) { m.PlantStatuses[3].GoodsMovements = "warn" }, "materials.plant_statuses[NM].goods_movements",
+			"must be refuse or absent"},
 		{"too many statuses", func(m *Materials) { m.PlantStatuses = many }, "materials.plant_statuses", "at most 100 plant statuses"},
 	}
 	for _, tc := range cases {
@@ -86,7 +89,10 @@ func TestPlantStatusBlocks(t *testing.T) {
 		{"NP", FunctionPlanning, false},
 		{"BL", FunctionSales, true},
 		{"BL", FunctionPlanning, true},
-		{"BL", "goods_movements", false},
+		{"BL", FunctionGoodsMovements, false},
+		{"NM", FunctionGoodsMovements, true},
+		{"NM", FunctionPurchasing, false},
+		{"BL", "transport", false},
 		{"IN", FunctionPurchasing, false},
 	}
 	for _, tc := range cases {
@@ -100,7 +106,8 @@ func TestPlantStatusBlocks(t *testing.T) {
 			}
 		})
 	}
-	for code, want := range map[string]string{"NP": "purchasing", "BL": "purchasing,sales,planning", "IN": ""} {
+	for code, want := range map[string]string{"NP": "purchasing", "BL": "purchasing,sales,planning", "IN": "",
+		"NM": "goods_movements"} {
 		s, _ := m.PlantStatus(code) // found above
 		if got := strings.Join(s.Blocked(), ","); got != want {
 			t.Errorf("%s blocked: got %q, want %q", code, got, want)
@@ -125,7 +132,7 @@ func TestPlantStatusesTransitions(t *testing.T) {
 		"added": {func(m *Materials) {
 			m.PlantStatuses = append(m.PlantStatuses, PlantStatus{Code: "OUT", Description: "Phase-out"})
 		}, ""},
-		"a status removed":       {func(m *Materials) { m.PlantStatuses = m.PlantStatuses[:2] }, "materials.plant_statuses[IN]"},
+		"a status removed":       {func(m *Materials) { m.PlantStatuses = m.PlantStatuses[:3] }, "materials.plant_statuses[NM]"},
 		"the statuses emptied":   {func(m *Materials) { m.PlantStatuses = nil }, "materials.plant_statuses[NP]"},
 		"the material lists set": {func(m *Materials) { m.MaterialGroups = []MaterialGroup{{Code: "W", Name: "Wire"}} }, ""},
 	} {
@@ -151,15 +158,19 @@ func TestPlantStatusesTier(t *testing.T) {
 	described.Materials.PlantStatuses[0].Description = "Bought elsewhere"
 	refused := withPlantStatuses(t)
 	refused.Materials.PlantStatuses[2].Sales = BlockRefuse
+	moved := withPlantStatuses(t)
+	moved.Materials.PlantStatuses[3].GoodsMovements = ""
 	cases := []struct {
 		name      string
 		old, new  *Config
 		tier      Tier
 		wantPaths string
 	}{
-		{"set", fixture(t), withPlantStatuses(t), TierOperational, "materials.plant_statuses[BL] materials.plant_statuses[IN] materials.plant_statuses[NP]"},
+		{"set", fixture(t), withPlantStatuses(t), TierOperational, "materials.plant_statuses[BL] materials.plant_statuses[IN] materials.plant_statuses[NM] " +
+			"materials.plant_statuses[NP]"},
 		{"a description", withPlantStatuses(t), described, TierCosmetic, "materials.plant_statuses[NP].description"},
 		{"what it refuses", withPlantStatuses(t), refused, TierOperational, "materials.plant_statuses[IN].sales"},
+		{"goods movements let through", withPlantStatuses(t), moved, TierOperational, "materials.plant_statuses[NM].goods_movements"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

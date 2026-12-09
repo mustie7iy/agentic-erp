@@ -486,6 +486,23 @@ cents() {
   printf '%s%d' "$sign" "$((10#${a%.*} * 100 + 10#${a#*.}))"
 }
 
+# rate12 RATE is a plain decimal rate of at most 12 decimals as an
+# integer of 12 decimals (1.36 is 1360000000000).
+rate12() {
+  local i=${1%.*} f=''
+  case "$1" in *.*) f=${1#*.} ;; esac
+  f="${f}000000000000"
+  printf '%d' "$((10#$i * 10**12 + 10#${f:0:12}))"
+}
+
+# ratio N D is N / D in hundredths, rounded half away from zero, for D > 0.
+# bash arithmetic is 64-bit: |N| × 100 must stay below 9.2e18 (step 168's
+# percentages hold for a USD/CAD rate up to about 7).
+ratio() {
+  local n=$1 d=$2
+  if [ "$n" -lt 0 ]; then printf '%d' "$(( -((-n * 100 + d / 2) / d) ))"; else printf '%d' "$(((n * 100 + d / 2) / d))"; fi
+}
+
 # amount CENTS is the two-decimal amount.
 amount() {
   local c=$1 sign=''
@@ -15868,7 +15885,8 @@ step_material() {
       material_groups: ([\"BRACKETS\", \"FASTENERS\", \"FURNITURE\", \"GAUGES\", \"LATCHES\", \"NUTS\", \"OILS\", \"SEALANTS\", \"SEALS\",
         \"TOOLS\", \"WASHERS\"] | map({code: ., name: (.[0:1] + (.[1:] | ascii_downcase))})),
       plant_statuses: [{code: \"NP\", description: \"Not purchased at the plant\", purchasing: \"refuse\"},
-        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
+        {code: \"PH\", description: \"Phased out at the plant\", purchasing: \"refuse\", sales: \"refuse\", planning: \"refuse\"},
+        {code: \"NM\", description: \"Not moved at the plant\", goods_movements: \"refuse\"}]})}" "$WORK/last.json" >"$WORK/material_lists.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @material_lists.json
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
@@ -16206,7 +16224,7 @@ step_valuation() {
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -16268,6 +16286,8 @@ step_goods_movements() {
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
   stock_types
+  material_movement_status "$cc"
+  tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
   api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit) worth \(.lines[0].amount.amount) \(.lines[0].amount.currency)"' \
     createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -16285,6 +16305,116 @@ step_goods_movements() {
   expect "the bolt's valuation" "$(valuation "$BOLT")" "1000 EA: 550.00 CAD at 0.55 per 1 EA"
   stock_analytics
   passed
+}
+
+# tenant_units is V336 (ADR-0082 As built V336), part of step 125: Mira
+# adds Maple's own unit CT12, a carton of twelve counted whole, with its
+# UN/ECE Recommendation 20 code XCT, which the list then gives beside the
+# standard units; she gives the bracket the carton as an alternative unit
+# and Priya approves. Wade issues a carton (12 EA) to maintenance; half a
+# carton is refused, as the carton is counted whole; the carton comes
+# back and he reverses the issue, the stock as before. The carton is
+# named, so Mira cannot remove it; she retires it, the bracket keeping it.
+tenant_units() {
+  local cc=$1 material=$MATERIAL unit doc issue
+  as mira
+  say "Maple's brackets also come in cartons of twelve, a unit not on the platform's standard list. Mira adds Maple's own"
+  say "unit CT12, counted whole, with its UN/ECE Recommendation 20 code XCT (As built V336; SAP's T006 kept in CUNI, from"
+  say "memory):"
+  api 201 '"unit \(.code) \(.name): \(.decimals) decimals, external code \(.external_code)"' createUnitOfMeasure \
+    -body '{"code": "CT12", "name": "Carton of 12", "decimals": 0, "external_code": "XCT"}'
+  unit=$(field .id)
+  api 200 '"Maple'"'"'s own: \([.items[] | select(.standard | not) | .code] | join(", ")), beside \([.items[] | select(.standard)] | length) standard units"' listUnitsOfMeasure
+  expect "Maple's own units" "$(field '[.items[] | select(.standard | not) | .code] | join(",")')" "CT12"
+  say "Mira gives the bracket the carton as an alternative unit, 12 EA each, and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  jq '{alternative_units: ([.alternative_units[] | {unit, numerator, denominator,
+      measures: (.measures // {} | with_entries(select(.key | endswith("_name") | not)))}]
+    + [{unit: "CT12", numerator: 12, denominator: 1}]), reason: "Sold by the carton"}' "$WORK/last.json" >"$WORK/carton.json"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" -body @carton.json
+  approve priya "$(material_request "$material")" "Cartons of twelve."
+  as mira
+  api 200 '.alternative_units[] | "  alternative unit \(.unit) (\(.unit_name)): \(.numerator)/\(.denominator)"' getMaterial -p "id=$material"
+  expect "the bracket's carton" "$(field '[.alternative_units[] | select(.unit == "CT12") | "\(.unit_name) \(.numerator)/\(.denominator)"] | join(",")')" \
+    "Carton of 12 12/1"
+  as wade
+  issue="{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$material\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"QTY\", \"unit\": \"CT12\"}, \"cost_center_id\": \"$cc\"}]}"
+  say "Wade issues a carton to maintenance; the stock goes down by 12 EA:"
+  api 201 '"material document \(.number) (\(.movement_type)): \(.lines[0].quantity.value) \(.lines[0].quantity.unit)"' createMaterialDocument -body "${issue/QTY/1}"
+  doc=$(field .id)
+  expect "the main store after a carton" "$(stock_at "$MAIN_STORE")" "176 EA"
+  say "Half a carton is refused: a carton is counted whole, and nothing is rounded:"
+  refused 422 inventory.inexact_quantity createMaterialDocument -body "${issue/QTY/0.5}"
+  say "The carton comes back unopened; Wade reverses the issue:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the main store after the reversal" "$(stock_at "$MAIN_STORE")" "188 EA"
+  as mira
+  say "Maple stops buying cartons. The bracket and two documents name CT12, so Mira cannot remove it:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  refused 409 materials.unit_in_use removeUnitOfMeasure -p "id=$unit" -if-match "$ETAG"
+  say "She retires it instead: the bracket keeps its carton, and no material is given it anew:"
+  QUIET=1 api 200 '' getUnitOfMeasure -p "id=$unit"
+  api 200 '"unit \(.code): retired \(.retired), version \(.version)"' updateUnitOfMeasure -p "id=$unit" -if-match "$ETAG" -body '{"retired": true}'
+  expect "the carton retired" "$(field .retired)" "true"
+  as wade
+}
+
+# material_movement_status is V330 (ADR-0082 As built V330), part of step
+# 125: Mira gives the bracket the status NM at the Toronto plant from
+# tomorrow, which refuses goods movements there, and Priya approves; Wade
+# issues one bracket to the cost center today, before the status's day.
+# Mira brings the status forward to today and Priya approves: Wade's next
+# issue is refused naming the material, the plant and the status, while
+# the issue posted before is still reversed (a reversal is posted
+# whatever the status). Mira lifts the status, Priya approves, and the
+# stock is as before.
+material_movement_status() {
+  local cc=$1 material=$MATERIAL stores="[\"$MAIN_STORE\", \"$SPARES_STORE\"]" issue doc tomorrow
+  tomorrow=$(date_add "$TODAY" 1)
+  as mira
+  say "The bracket is to be relabelled in Toronto from tomorrow, and nothing of it may move there meanwhile. Mira gives it"
+  say "the status NM at the plant from $tomorrow, which refuses goods movements (As built V330; SAP's T141 inventory"
+  say "management message, from memory), and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NM\", \"status_valid_from\": \"$tomorrow\"}], \"reason\": \"Relabelling\"}"
+  approve priya "$(material_request "$material")" "Relabelling from tomorrow."
+  as mira
+  api 200 '.plants[] | "  plant \(.plant_code): status \(.status.code) refusing \(.status.blocks | join(", ")) from \(.status.valid_from)"' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto" "$(field '.plants[0].status | "\(.code) \(.blocks | join(",")) \(.valid_from)"')" "NM goods_movements $tomorrow"
+  issue="{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$material\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  as wade
+  say "Today is before the status's day: Wade still issues a bracket to maintenance:"
+  api 201 '"material document \(.number) (\(.movement_type)) on \(.posting_date): \(.lines[0].quantity.value) \(.lines[0].quantity.unit)"' createMaterialDocument -body "$issue"
+  doc=$(field .id)
+  as mira
+  say "The relabelling starts today after all; Mira brings the status forward, sending it without a day, and Priya"
+  say "approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": \"NM\"}], \"reason\": \"Relabelling starts today\"}"
+  approve priya "$(material_request "$material")" "Relabelling today."
+  as wade
+  say "Wade's next issue is refused, naming the bracket, the plant and its status:"
+  refused 422 inventory.material_blocked_at_plant createMaterialDocument -body "$issue"
+  case "$(field .detail)" in *"status NM (Not moved at the plant) at plant P100"*) ;; *) fail "the refusal's detail: got $(field .detail)" ;; esac
+  say "The bracket issued this morning comes back unused; its reversal (202) is posted whatever the status, so stock is"
+  say "always corrected:"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number)"' reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  as mira
+  say "The brackets are relabelled; Mira lifts the status and Priya approves:"
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  QUIET=1 api 200 '' updateMaterial -p "id=$material" -if-match "$ETAG" \
+    -body "{\"plants\": [{\"plant_id\": \"$PLANT\", \"storage_location_ids\": $stores, \"status\": null}], \"reason\": \"Relabelled\"}"
+  approve priya "$(material_request "$material")" "Relabelled."
+  as mira
+  QUIET=1 api 200 '' getMaterial -p "id=$material"
+  expect "the bracket's status at Toronto lifted" "$(field '.plants[0].status.code // "none"')" "none"
+  as wade
 }
 
 # movement_reasons is S1c2 (ADR-0082 As built S1c2), part of step 125:
@@ -23037,18 +23167,29 @@ step_cash_receipts() {
 # price, in a step of its own because step 60's RFQ is of items without a
 # material and the materials are there from step 122 on. Ben orders ten of
 # step 122's brackets (MATERIAL) from Tyrell at 2.60 CAD, releases and
-# closes the order; he agrees a contract with $DP_NAME at 2.40 a bracket
-# for a year and releases it; he then asks Tyrell for a quotation for 200
-# brackets, which comes at 2.55. The comparison shows beside the item the
-# bracket's last purchase price (his order, the latest by date and the last
-# created) and its best contract price ($DP_NAME's), and Tyrell's price
-# 1.92 percent below the one and 6.25 percent above the other; the ranking
-# is the comparison's as before.
+# closes the order; he agrees a contract with $DP_NAME for a year at
+# 48.00 CAD a box of 20 brackets (since T82l: before, a contract in
+# another unit than the RFQ's was not compared) and releases it; he then
+# asks Tyrell, $DP_NAME and the GR/IR
+# supplier of step 15 (GRIR_SUPPLIER) for quotations for 200 brackets.
+# Tyrell quotes 2.55 CAD. The comparison shows beside the item the
+# bracket's last purchase price (his order, the latest by date and the
+# last created) and its best contract price ($DP_NAME's, converted to
+# 2.40 a bracket through the bracket's units, ADR-0069 As built T82l), and
+# Tyrell's price 1.92 percent below the one and 6.25 percent above the
+# other; $DP_NAME's US dollar price is set against both in CAD at the
+# rate. Since
+# T82k (ADR-0069 As built T82k) $DP_NAME quotes in US dollars, 1.60 a
+# bracket, and the third supplier in yen, 380 a bracket: the comparison
+# ranks the quotations in Maple's CAD, $DP_NAME's converted at the average
+# USD/CAD rate of Maple's date today, which it shows, first; the yen
+# quotation has no rate and is not ranked, nor awarded. Ben awards the RFQ
+# to $DP_NAME's quotation as a purchase order, which is in US dollars.
 step_rfq_reference_prices() {
-  heading "Step 168 — Bid comparison against reference prices: a quotation for brackets set against their last purchase price and their best contract price, below the one and above the other, both differences in percent"
+  heading "Step 168 — Bid comparison against reference prices and in several currencies: a quotation for brackets set against their last purchase price and their best contract price in percent; a quotation in US dollars ranked beside one in CAD at the rate shown, one in yen without a rate left unranked; the award to the US dollar quotation creates a purchase order in US dollars"
   [ -n "${MATERIAL:-}" ] || fail "step 122's bracket is not there"
   as ben
-  local today until po number contract agreement rfq due
+  local today until po number contract agreement rfq due rate converted dp yen order
   today=$(company_day)
   until=$(date_add "$today" 364)
   due=$(date_add "$today" 14)
@@ -23067,35 +23208,80 @@ step_rfq_reference_prices() {
   QUIET=1 api 200 '' getPurchaseOrder -p "id=$po"
   api 200 '"purchase order \(.document_number): \(.status)"' closePurchaseOrder -p "id=$po" -if-match "$ETAG"
   expect "the order closed" "$(field .status)" closed
-  say "He agrees a contract with $DP_NAME for brackets at 2.40 CAD each, valid for a year, and releases it:"
+  say "He agrees a contract with $DP_NAME for brackets at 48.00 CAD a box of 20, valid for a year, and releases it:"
   api 201 '"contract \(.document_number): \(.status), \(.valid_from) to \(.valid_to)", (.items[] | "  item \(.item_no) \(.material_key): \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.uom_code)")' createContract \
     -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$DP_SUPPLIER\", \"currency\": \"CAD\", \"valid_from\": \"$today\", \"valid_to\": \"$until\",
       \"target_value\": {\"amount\": \"2400.00\", \"currency\": \"CAD\"}, \"items\": [{\"material_key\": \"BRACKET-M10\", \"material_id\": \"$MATERIAL\",
-      \"description\": \"Machined bracket M10\", \"unit_price\": {\"amount\": \"2.40\", \"currency\": \"CAD\"}, \"uom_code\": \"EA\", \"account_id\": \"$(account 6000)\"}]}"
+      \"description\": \"Machined bracket M10\", \"unit_price\": {\"amount\": \"48.00\", \"currency\": \"CAD\"}, \"uom_code\": \"BOX\", \"account_id\": \"$(account 6000)\"}]}"
   contract=$(field .id) agreement=$(field .document_number)
   api 200 '"contract \(.document_number): \(.status)"' releaseContract -p "id=$contract" -if-match "$ETAG"
   expect "the contract released" "$(field .status)" active
-  say "For a larger lot of 200 brackets Ben asks Tyrell for a quotation; it quotes 2.55 a bracket:"
+  say "For a larger lot of 200 brackets Ben asks Tyrell, $DP_NAME and Tyrell's competitor of the GR/IR order for"
+  say "quotations; Tyrell quotes 2.55 CAD a bracket:"
   api 201 '"RFQ \(.document_number): \(.status)", (.items[] | "  item \(.item_no) \(.material_key): \(.quantity.value) \(.quantity.unit)")' createRfq \
     -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"due_date\": \"$due\", \"items\": [{\"material_id\": \"$MATERIAL\",
-      \"quantity\": {\"value\": \"200\", \"unit\": \"EA\"}, \"account_id\": \"$(account 6000)\"}], \"supplier_ids\": [\"$SUPPLIER\"]}"
+      \"quantity\": {\"value\": \"200\", \"unit\": \"EA\"}, \"account_id\": \"$(account 6000)\"}], \"supplier_ids\": [\"$SUPPLIER\", \"$DP_SUPPLIER\", \"$GRIR_SUPPLIER\"]}"
   rfq=$(field .id)
   QUIET=1 api 200 '' publishRfq -p "id=$rfq" -if-match "$ETAG"
   QUIET=1 api 201 '' createSupplierQuotation -p "id=$rfq" -body "{\"supplier_id\": \"$SUPPLIER\", \"supplier_reference\": \"TY-Q-212\",
     \"valid_until\": \"$due\", \"items\": [{\"rfq_item_no\": 1, \"unit_price\": {\"amount\": \"2.55\", \"currency\": \"CAD\"}}]}"
-  say "The comparison (T82i) now shows beside the item the bracket's last purchase price, Ben's order, and its best"
+  say "$DP_NAME quotes in US dollars, 1.60 a bracket, and the third supplier in yen, 380 a bracket. Ben records each"
+  say "in the currency it was given in (T82k): its prices and total in that currency's own minor units, none for the yen."
+  api 201 '"quotation \(.supplier_reference) of \(.supplier_number) \(.supplier_name) in \(.currency): total \(.total.amount) \(.total.currency)"' createSupplierQuotation -p "id=$rfq" \
+    -body "{\"supplier_id\": \"$DP_SUPPLIER\", \"supplier_reference\": \"CB-USD-88\", \"valid_until\": \"$due\", \"currency\": \"USD\",
+      \"items\": [{\"rfq_item_no\": 1, \"unit_price\": {\"amount\": \"1.60\", \"currency\": \"USD\"}}]}"
+  dp=$(field .id)
+  expect "$DP_NAME's quotation in US dollars" "$(field '"\(.currency) \(.total.amount) \(.total.currency)"')" "USD 320.00 USD"
+  api 201 '"quotation \(.supplier_reference) of \(.supplier_number) \(.supplier_name) in \(.currency): total \(.total.amount) \(.total.currency)"' createSupplierQuotation -p "id=$rfq" \
+    -body "{\"supplier_id\": \"$GRIR_SUPPLIER\", \"supplier_reference\": \"JP-380\", \"valid_until\": \"$due\", \"currency\": \"JPY\",
+      \"items\": [{\"rfq_item_no\": 1, \"unit_price\": {\"amount\": \"380\", \"currency\": \"JPY\"}}]}"
+  yen=$(field .id)
+  expect "the yen quotation" "$(field '"\(.currency) \(.total.amount) \(.total.currency)"')" "JPY 76000 JPY"
+  QUIET=1 api 200 '' listExchangeRates -p rate_type=average -p from_currency=USD -p to_currency=CAD -p "valid_on=$today"
+  rate=$(field '.items[0].rate')
+  # Exact, as the server computes: the rate's 12 decimals as an integer,
+  # quotients rounded half away from zero to hundredths (ratio).
+  local r12
+  r12=$(rate12 "$rate")
+  converted=$(amount "$(ratio $((320 * r12)) $((10**12)))")
+  say "The comparison (T82i) shows beside the item the bracket's last purchase price, Ben's order, and its best"
   say "valid contract price, $DP_NAME's, each with its supplier; Tyrell's price is set against both in percent, below"
-  say "the last price and above the contract. Ben may read orders and contracts, so both are shown; the ranking is"
-  say "by the quotations alone, as before:"
-  api 200 '"compared on \(.as_of): last purchase prices shown \(.last_purchase_shown), contract prices shown \(.contract_price_shown)", (.items[] | "  item \(.rfq_item_no) \(.material_key): last bought on \(.last_purchase.purchase_order_document_number) of \(.last_purchase.order_date) from \(.last_purchase.supplier_number) \(.last_purchase.supplier_name) at \(.last_purchase.unit_price.amount) \(.last_purchase.unit_price.currency) per \(.last_purchase.price_unit) \(.last_purchase.unit); contract \(.contract_price.contract_document_number) of \(.contract_price.supplier_number) \(.contract_price.supplier_name) at \(.contract_price.unit_price.amount) \(.contract_price.unit_price.currency)"), (.suppliers[] | "  rank \(.rank): \(.supplier_number) \(.supplier_name)", (.prices[] | "    item \(.rfq_item_no): \(.unit_price.amount) \(.unit_price.currency), \(.last_purchase_difference_percent)% against the last purchase, \(.contract_difference_percent)% against the contract"))' \
+  say "the last price and above the contract. Ben may read orders and contracts, so both are shown. The quotations"
+  say "are ranked in Maple's currency, CAD (T82k): $DP_NAME's US dollars at the average rate valid on Maple's date"
+  say "today, $rate, which the comparison shows with its first day, the rate the award's order is converted at; the"
+  say "yen has no rate, so that quotation is shown in yen, unranked, never compared at zero:"
+  api 200 '"compared on \(.as_of) in \(.comparison_currency) at \(.rate_type) rates: last purchase prices shown \(.last_purchase_shown), contract prices shown \(.contract_price_shown)", (.items[] | "  item \(.rfq_item_no) \(.material_key): last bought on \(.last_purchase.purchase_order_document_number) of \(.last_purchase.order_date) from \(.last_purchase.supplier_number) \(.last_purchase.supplier_name) at \(.last_purchase.unit_price.amount) \(.last_purchase.unit_price.currency) per \(.last_purchase.price_unit) \(.last_purchase.unit); contract \(.contract_price.contract_document_number) of \(.contract_price.supplier_number) \(.contract_price.supplier_name) at \(.contract_price.unit_price.amount) \(.contract_price.unit_price.currency) per \(.contract_price.price_unit) \(.contract_price.unit) = \(.contract_price.converted.unit_price.amount) \(.contract_price.converted.unit_price.currency) per \(.contract_price.converted.price_unit) \(.contract_price.converted.unit)"), (.suppliers[] | "  rank \(.rank // "-"): \(.supplier_number) \(.supplier_name), total \(.total.amount) \(.total.currency) = \(.converted_total.amount // "-") \(.converted_total.currency // "")\(if .exchange_rate then " at \(.exchange_rate.from_currency)/\(.exchange_rate.to_currency) \(.exchange_rate.rate) from \(.exchange_rate.valid_from)" else "" end)\(if .exchange_rate_missing then ", no exchange rate: not ranked" else "" end)", (.prices[] | "    item \(.rfq_item_no): \(.unit_price.amount) \(.unit_price.currency), \(.last_purchase_difference_percent // "-")% against the last purchase, \(.contract_difference_percent // "-")% against the contract"))' \
     getRfqComparison -p "id=$rfq"
   expect "the shown references" "$(field '"\(.last_purchase_shown) \(.contract_price_shown)"')" "true true"
   expect "the last purchase price" "$(field '.items[0].last_purchase | "\(.purchase_order_id) \(.purchase_order_document_number) \(.order_date) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.price_unit) \(.unit)"')" \
     "$po $number $today $SUPPLIER 2.60 CAD 1 EA"
-  expect "the best contract price" "$(field '.items[0].contract_price | "\(.contract_id) \(.contract_document_number) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.valid_from) \(.valid_to)"')" \
-    "$contract $agreement $DP_SUPPLIER 2.40 CAD $today $until"
-  expect "Tyrell's price against both" "$(field '.suppliers[0] | "\(.rank) \(.supplier_id) \(.prices[0].last_purchase_difference_percent) \(.prices[0].contract_difference_percent)"')" \
-    "1 $SUPPLIER -1.92 6.25"
+  expect "the best contract price, by the box and converted to brackets (T82l)" \
+    "$(field '.items[0].contract_price | "\(.contract_id) \(.contract_document_number) \(.supplier_id) \(.unit_price.amount) \(.unit_price.currency) \(.price_unit) \(.unit) \(.valid_from) \(.valid_to) \(.converted.unit_price.amount) \(.converted.unit_price.currency) \(.converted.price_unit) \(.converted.unit) \(.converted.exchange_rate) \(.not_converted_reason)"')" \
+    "$contract $agreement $DP_SUPPLIER 48.00 CAD 1 BOX $today $until 2.40 CAD 1 EA null null"
+  expect "Tyrell's price against both" "$(field ".suppliers[] | select(.supplier_id == \"$SUPPLIER\") | \"\(.prices[0].last_purchase_difference_percent) \(.prices[0].contract_difference_percent)\"")" \
+    "-1.92 6.25"
+  expect "$DP_NAME's US dollar price against both, in CAD at the rate (T82l)" \
+    "$(field ".suppliers[] | select(.supplier_id == \"$DP_SUPPLIER\") | \"\(.prices[0].last_purchase_difference_percent) \(.prices[0].contract_difference_percent)\"")" \
+    "$(amount "$(ratio $(((160 * r12 - 260 * 10**12) * 100)) $((260 * 10**12)))") $(amount "$(ratio $(((160 * r12 - 240 * 10**12) * 100)) $((240 * 10**12)))")"
+  expect "the comparison's currency and rate type" "$(field '"\(.currency) \(.comparison_currency) \(.rate_type) \(.ranked_count)"')" "CAD CAD average 2"
+  expect "the ranking in CAD, $DP_NAME's US dollars first at the rate shown" \
+    "$(field '[.suppliers[] | "\(.rank) \(.supplier_id) \(.total.amount) \(.total.currency) \(.converted_total.amount) \(.converted_total.currency) \(.exchange_rate.from_currency)/\(.exchange_rate.to_currency) \(.exchange_rate.rate // "-" | if . == "-" then . else tonumber end) \(.exchange_rate_missing)"] | join(", ")')" \
+    "1 $DP_SUPPLIER 320.00 USD $converted CAD USD/CAD $(jq -n "$rate") false, 2 $SUPPLIER 510.00 CAD 510.00 CAD null/null - false, null $GRIR_SUPPLIER 76000 JPY null null null/null - true"
+  say "An award goes to a quotation the comparison ranks: the yen quotation, without a rate, is refused, naming the"
+  say "pair and the day:"
+  QUIET=1 api 200 '' getRfq -p "id=$rfq"
+  refused 422 procurement.quotation_no_exchange_rate awardRfq -p "id=$rfq" -if-match "$ETAG" \
+    -body "{\"quotation_id\": \"$yen\", \"award_to\": \"purchase_order\", \"reason\": \"Cheapest in yen\"}"
+  say "Ben awards the RFQ to $DP_NAME's quotation, ranked first, as a purchase order. The order is in US dollars at the"
+  say "quoted price, as any purchase order in a foreign currency; its postings will find the rate of their own day:"
+  QUIET=1 api 200 '' getRfq -p "id=$rfq"
+  api 200 '"RFQ \(.document_number): \(.status) to purchase order \(.purchase_order_document_number)"' awardRfq -p "id=$rfq" -if-match "$ETAG" \
+    -body "{\"quotation_id\": \"$dp\", \"award_to\": \"purchase_order\"}"
+  order=$(field .purchase_order_id)
+  api 200 '"purchase order \(.document_number) of '"$DP_NAME"': \(.status), \(.currency), total \(.total_amount.amount) \(.total_amount.currency)", (.items[] | "  item \(.item_no): \(.quantity.value) \(.quantity.unit) at \(.unit_price.amount) \(.unit_price.currency)")' \
+    getPurchaseOrder -p "id=$order"
+  expect "the award's purchase order in US dollars" "$(field '"\(.status) \(.supplier_id) \(.currency) \(.total_amount.amount) \(.total_amount.currency) \(.items[0].quantity.value) \(.items[0].unit_price.amount) \(.items[0].unit_price.currency)"')" \
+    "draft $DP_SUPPLIER USD 320.00 USD 200 1.60 USD"
   passed
 }
 

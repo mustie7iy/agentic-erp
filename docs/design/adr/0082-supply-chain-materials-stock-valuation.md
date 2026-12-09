@@ -4748,7 +4748,8 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   value and only then; the net weight is no more than the gross (SAP's
   check, from memory). No unit is added to `ref.unit_of_measure`: kg, l
   and m with three decimals hold grams, millilitres and millimetres; the
-  tenant's own units are the leaf "later: units of measure variants".
+  tenant's own units are the leaf "later: units of measure variants"
+  (since 2026-12-05: As built V336).
 - **GTIN (decided by default).** 8, 12, 13 or 14 digits ending in the GS1
   mod 10 check digit (`internal/platform/gtin`, new: no helper checked one;
   GS1 General Specifications, from memory), stored as given and compared
@@ -4831,7 +4832,7 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   remainder; `TestMeasuredBatchIssued`).
 
 **Later for dimensions, weights and GTINs:** units the tenant adds (cm,
-mm, lb; the units of measure leaf) and conversion between units of one
+mm, lb; As built V336 since 2026-12-05) and conversion between units of one
 kind; a delivery's or shipment's gross weight and volume computed from
 its items' units (shipping); GTINs on documents and e-invoice lines and
 the purchase order's or the sales order's item found by GTIN; GTIN types
@@ -5036,12 +5037,236 @@ itself; nothing per plant refused a document. Migration 000519.
   approves, and step 130
   orders the bracket as before.
 
-**Later for a material's status at a plant:** its block of goods
-movements (after batch 102S's stock types); warnings beside refusals; a
-status across plants (MARA-MSTAE) and per distribution chain
+**Later for a material's status at a plant:** warnings beside refusals;
+a status across plants (MARA-MSTAE) and per distribution chain
 (MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
 planning run naming a material it left out with the reason; the SAP load
-taking MMSTA and MMSTD.
+taking MMSTA and MMSTD. Its block of goods movements: As built V330.
+
+### V330 A material's plant status blocks goods movements (2026-12-05)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 (V330, plan-supply-chain.md §V330, lane matstatus). Found
+before building: S1a5's statuses refused purchasing, sales and planning
+but no goods movement; every goods movement, of whatever document, is
+written by inventory's `write` or, for a purchase order's goods receipt,
+its return and their reversals, `writeOrder` through `lock`.
+
+- **The function (decided by default).** `materials.plant_statuses[]`
+  gains `goods_movements` (`refuse` or absent), beside `purchasing`,
+  `sales` and `planning`, tier 2 as they are; `MaterialPlantStatus.blocks`
+  names `goods_movements` (an open enumeration, additive). SAP's
+  counterpart is T141's inventory management message (field DBEST,
+  "Message if material is used in Inventory Management"; error M7092
+  "Material has status … in plant …", from the data dictionary reference
+  sapdatasheet.org/abap/tabl/t141.html and help.sap.com's material status
+  page, help.sap.com/saphelp_me60/helpdata/en/34/15c453f57eb44ce10000000a174cb4/content.htm:
+  a plant status blocks the plant material for inventory management and
+  for purchasing alike). Refuse only, as S1a5 decided: no movement has a
+  warnings channel.
+- **One decision for every entry point.** `movable`
+  (`internal/inventory/plantstatus.go`), asked first by `write` and by
+  `lock`, judges every line of a posting: its material's status at the
+  line's plant, in force on the posting's day (`materials.Blocking`,
+  which reads the configuration only when the material has a status
+  there), refusing with 422 `inventory.material_blocked_at_plant` naming
+  the material's number, the status's code and description and the
+  plant's code. The entry points it covers: a person's movement
+  (`createMaterialDocument`: 501, 561, 201, 551, 311, 301 and the
+  transfers between stock types), a purchase order's goods receipt (101,
+  `postGoodsReceipt`, also a warehouse system's reported receipt, which
+  posts through it) and return to the supplier (122), an outbound
+  delivery's goods issue and partial goods issue (601), a stock transport
+  order's goods issue (351) and receipt, an intercompany one's 643, a
+  customer's return into stock (653) and an SAP migration's initial
+  entry (`TakeOver`, 561).
+- **Every plant a line moves at (decided by default).** A transfer's
+  receiving line is judged at its plant too, and a stock transport
+  order's issue at the receiving plant's transit line: stock is not sent
+  towards a plant where it may not arrive. Stock already in transit when
+  a status at the receiving plant takes effect waits there until the
+  status is lifted (a 351 has no reversal; SAP's M7092 refuses the
+  receipt alike, from memory), unlike a material blocked as a whole
+  since the issue, which is still received (S2h).
+- **The posting's day (decided by default).** The status is in force from
+  its valid-from day, the plant company's day; a movement is judged on
+  its own posting date (the company's day today, or a goods receipt's
+  posting date), so a receipt dated before the day is posted.
+- **Allowed under the status (decided by default, common practice: stock
+  must stay correctable).** A reversal (`reversalOf`: 102, 123, 202, 302,
+  312, 502, 552, 562, 602 and the stock types' pairs reversing each
+  other) takes back what was posted before; a count's differences (701,
+  702) record what is there. Stock already at the plant stays valued and
+  visible; nothing is revalued.
+- **The SAP migration's initial entry is judged (decided by default).**
+  MMSTA is not loaded (S1a5, Later), so a migrated material has no status
+  at its take-over unless someone gave it one; one that has a status
+  refusing movements is refused as a person's 561 is.
+- **Documents made before.** Unlike purchasing and sales, which judge a
+  new item only, a status refusing goods movements refuses the receipts
+  and issues of documents made before it (that is its purpose: nothing
+  moves); a status that refuses purchasing alone still lets an order made
+  before be received, as before.
+- **Locks.** The status is read unlocked, as S1a5's checks read it: a
+  movement that commits beside the status's approval is one made just
+  before it. `movable` runs before the valuations and stock are locked,
+  so a refused posting waits for no lock.
+- **Agents.** No agent posts a goods movement: the count planning agent
+  proposes counts (whose differences stay allowed) and the replenishment
+  agent recommends orders (its check of purchasing is unchanged; a
+  status refusing goods movements but not purchasing lets the order be
+  made and refuses its receipt). Their never lists are unchanged, and no
+  operation is added.
+- **Walkthrough:** step 122 configures NM (refusing goods movements); step
+  125 (`material_movement_status`) gives the bracket NM at Toronto from
+  tomorrow, approved by Priya; Wade's issue today is posted; NM brought
+  forward to today and approved, his next issue is refused naming the
+  bracket, P100 and NM, and the morning's issue is reversed under it;
+  the status is lifted and approved.
+
+### V336 The tenant's own units of measure (2026-12-05)
+
+An item of "later: units of measure variants" the product owner approved
+on 2026-12-02 (V336, plan-supply-chain.md §V336, lane matstatus). Found
+before building: every column naming a unit (about 35: a material's base
+and alternative units and measures, documents' items, journal lines,
+statistical key figures) had a foreign key to the global
+`ref.unit_of_measure`, which a tenant's row cannot be in.
+
+- **Where a tenant's unit lives (decided by default).**
+  `materials.unit_of_measure` (migration 000584), tenant-scoped under
+  row-level security, beside the standard list, which stays global and
+  unchanged. SAP keeps units in T006, maintained per client in CUNI, with
+  an ISO code (T006-ISOCODE) per unit (from memory). The materials
+  context owns it, as the material master is where a unit is first
+  given; the five operations (`listUnitsOfMeasure`, `createUnitOfMeasure`,
+  `getUnitOfMeasure`, `updateUnitOfMeasure`, `removeUnitOfMeasure`) take
+  `materials.material.read` and `.write`, and the writes are
+  human-only. No event: nothing subscribes to units.
+- **A code names one unit in the tenant.** A tenant's code has the
+  standard units' form and is no standard unit's
+  (`unit_of_measure_not_standard`) nor another of its own, a removed
+  one's included (`unit_of_measure_code_once`, 409
+  `materials.unit_taken`): a document's unit code is never ambiguous, now
+  or in its history. A standard unit added later with a tenant's code is
+  the platform's to rename first.
+- **The foreign keys became triggers under the same name.** Each foreign
+  key to `ref.unit_of_measure` was replaced by a trigger named `RI_` and
+  its name (so it fires first among the table's AFTER triggers, where the
+  foreign key's own did), running `materials.unit_known(constraint,
+  column)`, which takes a standard unit
+  or one of the row's tenant's own not removed and locks its row as the
+  foreign key did: a standard one `FOR KEY SHARE`, the lock PostgreSQL's
+  referential integrity check takes (so integration's
+  TestMaterialLoadAndRequestDoNotDeadlock, which holds a unit's row to
+  force its interleaving, still waits there), a tenant's `FOR SHARE`, as
+  its removal is an update of `removed_at` that `KEY SHARE` would let
+  pass; it raises `foreign_key_violation` under
+  the old constraint's name, so every context's existing problem mapping
+  (`ledger.unknown_unit`, `procurement.unknown_unit`, …) answers as
+  before. A context reads the units it validates through
+  `internal/platform/uom` (`Lookup`), over the view
+  `ref.unit_of_measure_all` (security invoker: the standard units and the
+  tenant's own not removed, retired ones flagged): materials, sales and
+  controlling now do, and so does the SAP material load (batch 114 S
+  integration, decided by default: `knownUnits` reads the units the
+  extract's MARA and MARM name through `uom.Lookup`, so a material in a
+  tenant's unit loads with its stock, batches and serial numbers; a
+  unit the tenant retired holds back a material no earlier run loaded,
+  "retired by the tenant", as the materials context refuses a retired
+  unit given anew, and not one an earlier run loaded; a stock at a
+  storage location, or of a batch there, with more decimals than the
+  material's base unit allows is refused in the plan, as the initial
+  entry would refuse it at load: the check reads a quantity only after
+  the plain-quantity check the stock and batch plans always made, so a
+  quantity that is no plain one is reported as before, whatever the
+  unit; TestMaterialUnitsOfTheTenant, TestStockInTenantUnitDecimals,
+  TestStockMalformedQuantities, TestMigratedBatchMaterialInTenantUnit).
+  As the functions read a tenant's units under its row-level security, a
+  write naming one from a session without the tenant set (a future data
+  migration, a test fixture: `fixture.Env.TenantUnit`) is refused as "not
+  a unit of the tenant": such a write sets each tenant's session first.
+- **The dependency direction (decided by default).** Ledger,
+  procurement, payables, sales, inventory, shipping, controlling and mrp
+  tables now depend on two database objects of the materials schema, the
+  trigger function `materials.unit_known` and, through the view, the
+  table `materials.unit_of_measure`; no Go package imports materials for
+  units (the lookup is a platform package, as `internal/platform/currency`
+  is for currencies). The table is not in `ref`, which is global and
+  without row-level security, nor in `platform`, which holds no business
+  data: a unit is master data kept with the material master, as SAP keeps
+  T006 with the material master's customizing (from memory). The
+  functions run as erp_owner under the table's forced row-level security,
+  `search_path` pinned; `unit_known` is executable by no role (a trigger's
+  function needs no grant), `unit_in_use` by erp_app alone.
+- **Dimension, decimals, external code (decided by default).** A unit
+  measures one of the standard dimensions or none (a carton counted on
+  its own: SAP's dimensionless AAAADL, from memory); its decimals, 0 to
+  6, bound a quantity in it and a base quantity in a base unit of the
+  tenant's (`Material.Convert`, refused as inexact, never rounded: SAP's
+  T006-DECAN and ANDEC round, from memory; refusing keeps quantities
+  exact, the guard rail of §5). A quantity that names no material (a
+  plan line's, a statistical key figure's, a journal line's own) is not
+  held to a unit's decimals: only six, as before (a gap reported to the
+  product owner, 2026-12-06). The standard units keep six. Its optional
+  `external_code` is its UN/ECE Recommendation 20 code (Recommendation 21's
+  package types prefixed X, such as XCT for a carton; UN/CEFACT
+  Recommendation No. 20, digitallibrary.un.org/record/635432; the X
+  prefix from memory and a national shortlist, SFTI's units of measure
+  shortlist): kept for an external format that needs one. None reads it
+  yet: the outgoing e-invoice gives every line in C62 (one) and the WMS
+  messages carry the ERP's own codes; a format that maps units is a later
+  step, which then refuses a unit without one.
+- **The referenced side held as the foreign key held it (decided by
+  default, matfinish 2026-12-06).** A foreign key also refused, for every
+  role, deleting or recoding a row still referenced; the triggers alone
+  did not, so the owner or a migration could orphan a row. Now a
+  tenant's unit is deleted only while nothing names it
+  (`unit_of_measure_referenced`, raised as `foreign_key_violation`, so
+  `platform.erase_tenant`, which retries a table refused so, erases it
+  after the rows naming it); its code, tenant, dimension and decimals
+  never change and a removed unit changes no more
+  (`unit_of_measure_fixed`); a standard unit is never deleted or recoded
+  (`standard_unit_fixed`: a migration retiring one drops that trigger
+  knowingly), and one added takes no tenant's code (read with row
+  security off, so only a role bypassing it, as a migration does, adds
+  one). `unit_known` fires on a change of the row's `tenant_id` too.
+  `unit_in_use` refuses (`insufficient_privilege`) for any tenant but
+  the session's, as its definer reads under the session's row-level
+  security and would otherwise answer "not in use" from rows it cannot
+  see; a removal or delete runs at READ COMMITTED only
+  (`serialization_failure` above it), where its read under the unit's row
+  lock takes a fresh snapshot (PostgreSQL's own check uses a crosscheck
+  snapshot for this). TestTenantUnitColumnsGuarded fails for a text
+  column named like a unit in a tenant's table that carries no
+  `unit_known` trigger, so a future table's author adds it. Neither list
+  is truncated (`unit_of_measure_not_truncated`), as a referenced table
+  was not. Cost: the check adds about 1.7 to 3 times what the foreign
+  key's added per row naming a unit (inserting 50,000 to 100,000 rows,
+  2026-12-06: about 3-4 µs added by the foreign key, 5-7 µs by the
+  trigger on a standard unit, 9-11 µs on a tenant's); a row naming none
+  pays nothing (the trigger's WHEN).
+- **Retire, remove, nothing deleted (decided by default).** Code,
+  dimension and decimals never change (column grants): what a document in
+  the unit means stays. Retired, a unit stays where it is named and no
+  material is given it anew as a base or alternative unit (422
+  `materials.unit_retired`; a change keeping it is accepted). Removed
+  (marked, not deleted) only while no row of the tenant names it in any
+  guarded column, now or before (`unit_of_measure_in_use`, which reads
+  the columns from the triggers themselves, under the unit's row lock;
+  409 `materials.unit_in_use`). The in-use check scans each guarded
+  table's rows of the tenant for the code, unindexed (journal lines
+  included): bounded by the tenant's volume and run only on a removal,
+  which is rare; an index per column is a later step if it is ever slow.
+  A pending material change asking for a unit is checked again when it
+  is approved (`unitsStillUsable`): its payload is no guarded column, so
+  a unit removed or retired meanwhile is refused then
+  (`materials.unknown_unit`, `materials.unit_retired`). At most 500 units
+  per tenant, removed ones included as their codes stay taken, counted
+  under a per-tenant advisory lock, so the list is answered whole.
+- **Measures take a tenant's unit of their kind.** `unit_measure_of_unit`
+  reads a tenant's unit's dimension too: a weight in a tenant's pound of
+  mass is accepted, in a dimensionless carton refused.
 
 ### S2l2 A planned delivery time on the plant data (2026-11-30)
 

@@ -17,9 +17,10 @@ import (
 
 // Supplier quotations (ADR-0069 §7, T82b): what an invited supplier
 // quoted for a published RFQ, recorded by the buyer, one per supplier. A
-// quotation prices items of the RFQ in the RFQ's currency and may leave
-// some out; its total is computed from its prices and the RFQ's
-// quantities, which never change, and is not stored.
+// quotation prices items of the RFQ in its own currency, the RFQ's unless
+// the supplier quoted in another (T82k), and may leave some out; its
+// total is computed from its prices and the RFQ's quantities, which never
+// change, and is not stored.
 
 // Recorded is the status of a supplier quotation as the buyer recorded it.
 const Recorded = "recorded"
@@ -31,7 +32,7 @@ func init() {
 }
 
 // QuotedPrice is the price a quotation gives one RFQ item: minor units of
-// the RFQ's currency per PriceUnit of the RFQ item's unit.
+// the quotation's currency per PriceUnit of the RFQ item's unit.
 type QuotedPrice struct {
 	RFQItemNo int32       `json:"rfq_item_no"`
 	UnitPrice money.Minor `json:"unit_price"`
@@ -39,11 +40,14 @@ type QuotedPrice struct {
 }
 
 // Quotation is a row of procurement.supplier_quotation with its prices by
-// RFQ item number.
+// RFQ item number, in Currency, its own (T82k), whose minor units have
+// Exponent digits.
 type Quotation struct {
 	ID, RFQID, SupplierID uuid.UUID
 	Reference             string
 	ValidUntil            time.Time
+	Currency              string
+	Exponent              int
 	Status                string
 	Prices                []QuotedPrice
 	Version               int32
@@ -53,16 +57,19 @@ type Quotation struct {
 	UpdatedBy             uuid.UUID
 }
 
-const quotationSelect = `SELECT q.id, q.rfq_id, q.supplier_id, q.supplier_reference, q.valid_until, q.status, q.version, q.created_at, q.created_by,
+// quotationSelect reads a quotation's currency as recorded, or its RFQ's
+// for one recorded before quotations had their own (000583).
+const quotationSelect = `SELECT q.id, q.rfq_id, q.supplier_id, q.supplier_reference, q.valid_until, qc.code, qc.exponent, q.status, q.version, q.created_at, q.created_by,
 		q.updated_at, q.updated_by,
 		coalesce((SELECT json_agg(json_build_object('rfq_item_no', i.rfq_item_no, 'unit_price', i.unit_price, 'price_unit', i.price_unit)
 			ORDER BY i.rfq_item_no)
 		 FROM procurement.supplier_quotation_item i WHERE i.tenant_id = q.tenant_id AND i.supplier_quotation_id = q.id), '[]')
-	FROM procurement.supplier_quotation q`
+	FROM procurement.supplier_quotation q
+	JOIN ref.currency qc ON qc.code = coalesce(q.currency, (SELECT r.currency FROM procurement.rfq r WHERE r.tenant_id = q.tenant_id AND r.id = q.rfq_id))`
 
 func scanQuotation(row pgx.Row) (Quotation, error) {
 	var q Quotation
-	if err := row.Scan(&q.ID, &q.RFQID, &q.SupplierID, &q.Reference, &q.ValidUntil, &q.Status, &q.Version, &q.CreatedAt, &q.CreatedBy,
+	if err := row.Scan(&q.ID, &q.RFQID, &q.SupplierID, &q.Reference, &q.ValidUntil, &q.Currency, &q.Exponent, &q.Status, &q.Version, &q.CreatedAt, &q.CreatedBy,
 		&q.UpdatedAt, &q.UpdatedBy, &q.Prices); err != nil {
 		return Quotation{}, fmt.Errorf("scan supplier quotation: %w", err)
 	}
@@ -96,6 +103,7 @@ type NewQuotation struct {
 	SupplierID uuid.UUID
 	Reference  string
 	ValidUntil time.Time
+	Currency   string // "": the RFQ's
 	Prices     []PriceInput
 }
 
@@ -107,10 +115,10 @@ type PriceInput struct {
 	PriceUnit int32
 }
 
-// quotedPrices validates a quotation's prices against RFQ r: each names
-// an item of the RFQ, once, at a positive price in the RFQ's currency.
-// They come back by RFQ item number.
-func quotedPrices(r RFQ, in []PriceInput) ([]QuotedPrice, error) {
+// quotedPrices validates quotation q's prices against RFQ r: each names
+// an item of the RFQ, once, at a positive price in the quotation's
+// currency. They come back by RFQ item number.
+func quotedPrices(r RFQ, q Quotation, in []PriceInput) ([]QuotedPrice, error) {
 	out := make([]QuotedPrice, len(in))
 	seen := map[int32]bool{}
 	for i, p := range in {
@@ -122,7 +130,7 @@ func quotedPrices(r RFQ, in []PriceInput) ([]QuotedPrice, error) {
 			return nil, problem.Invalid("procurement.quotation_item_repeated", field+".rfq_item_no", "each RFQ item is priced once per quotation")
 		}
 		seen[p.RFQItemNo] = true
-		price, err := amount(p.Price, p.Currency, r.Currency, r.Exponent, field+".unit_price", true)
+		price, err := amount(p.Price, p.Currency, q.Currency, q.Exponent, field+".unit_price", true)
 		if err != nil {
 			return nil, err
 		}
@@ -130,6 +138,25 @@ func quotedPrices(r RFQ, in []PriceInput) ([]QuotedPrice, error) {
 	}
 	slices.SortFunc(out, func(a, b QuotedPrice) int { return int(a.RFQItemNo - b.RFQItemNo) })
 	return out, nil
+}
+
+// quotationCurrency is the currency a quotation for RFQ r is in, given
+// ("" for the RFQ's), with its minor-unit digits. An RFQ from a
+// requisition takes quotations in its own currency only: its award is an
+// order of the requisition, which is in the requisition's currency
+// (createOrder's procurement.requisition_mismatch), so a quotation in
+// another could never be awarded.
+func quotationCurrency(ctx context.Context, tx pgx.Tx, r RFQ, given string) (string, int, error) {
+	if given == "" || given == r.Currency {
+		return r.Currency, r.Exponent, nil
+	}
+	if r.RequisitionID != nil {
+		return "", 0, problem.Invalid("procurement.rfq_from_requisition", "currency", fmt.Sprintf(
+			"RFQ %s was created from requisition %s: it is awarded to a purchase order of the requisition, in its currency %s, so its quotations are in %s",
+			r.DocumentNumber, *r.RequisitionNumber, r.Currency, r.Currency))
+	}
+	exp, err := exponent(ctx, tx, given, "currency")
+	return given, exp, err
 }
 
 // recordQuotation records an invited supplier's quotation for a published
@@ -156,7 +183,10 @@ func (e *Endpoints) recordQuotation(ctx context.Context, rfq uuid.UUID, in NewQu
 		return RFQ{}, Quotation{}, err
 	}
 	q := Quotation{ID: uuid.Must(uuid.NewV7()), RFQID: r.ID, SupplierID: in.SupplierID, Reference: in.Reference, ValidUntil: in.ValidUntil}
-	if q.Prices, err = quotedPrices(r, in.Prices); err != nil {
+	if q.Currency, q.Exponent, err = quotationCurrency(ctx, tx, r, in.Currency); err != nil {
+		return RFQ{}, Quotation{}, err
+	}
+	if q.Prices, err = quotedPrices(r, q, in.Prices); err != nil {
 		return RFQ{}, Quotation{}, err
 	}
 	priced, _ := q.priced(r)
@@ -180,8 +210,8 @@ func (e *Endpoints) recordQuotation(ctx context.Context, rfq uuid.UUID, in NewQu
 // writeQuotation inserts a quotation with its prices.
 func writeQuotation(ctx context.Context, tx pgx.Tx, p reqctx.Principal, q Quotation) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO procurement.supplier_quotation (tenant_id, id, rfq_id, supplier_id, supplier_reference, valid_until,
-			status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`, p.TenantID, q.ID, q.RFQID, q.SupplierID, q.Reference, q.ValidUntil, Recorded, p.ID); err != nil {
+			currency, status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)`, p.TenantID, q.ID, q.RFQID, q.SupplierID, q.Reference, q.ValidUntil, q.Currency, Recorded, p.ID); err != nil {
 		return fmt.Errorf("procurement: record a quotation of supplier %s for RFQ %s: %w", q.SupplierID, q.RFQID, err)
 	}
 	n := len(q.Prices)
@@ -202,10 +232,10 @@ func writeQuotation(ctx context.Context, tx pgx.Tx, p reqctx.Principal, q Quotat
 // by name (product owner 2026-11-05). r is the quotation's RFQ, named.
 func quotationRecorded(ctx context.Context, r RFQ, q Quotation) error {
 	priced, unquoted := q.priced(r)
-	sum := money.EventAmount(total(priced), r.Currency, r.Exponent)
+	sum := money.EventAmount(total(priced), q.Currency, q.Exponent)
 	supplier := r.Suppliers[slices.Index(r.supplierIDs(), q.SupplierID)]
 	detail := map[string]any{"rfq_id": r.ID, "supplier_id": q.SupplierID, "supplier_reference": q.Reference,
-		"valid_until": q.ValidUntil.Format(time.DateOnly), "items": len(q.Prices), "total": sum}
+		"valid_until": q.ValidUntil.Format(time.DateOnly), "currency": q.Currency, "items": len(q.Prices), "total": sum}
 	return audit.Record(ctx, "procurement.supplier_quotation.record", "procurement.supplier_quotation", q.ID, detail,
 		event("supplier_quotation_recorded", "supplier_quotation", q.ID, map[string]any{"supplier_quotation_id": q.ID, "rfq_id": r.ID,
 			"document_number": r.DocumentNumber, "legal_entity_id": r.LegalEntityID, "legal_entity_code": r.CompanyCode, "supplier_id": q.SupplierID, "supplier_number": supplier.Number,

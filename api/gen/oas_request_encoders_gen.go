@@ -2190,6 +2190,20 @@ func encodeCreateSupplierQuotationRequest(
 	return nil
 }
 
+func encodeCreateUnitOfMeasureRequest(
+	req *UnitOfMeasureCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeCreateUploadRequest(
 	req *UploadCreate,
 	r *http.Request,
@@ -4471,6 +4485,20 @@ func encodeUpdateSopPlanRequest(
 
 func encodeUpdateSupplierInvoiceRequest(
 	req *SupplierInvoiceUpdate,
+	r *http.Request,
+) error {
+	const contentType = "application/merge-patch+json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUpdateUnitOfMeasureRequest(
+	req *UnitOfMeasureUpdate,
 	r *http.Request,
 ) error {
 	const contentType = "application/merge-patch+json"

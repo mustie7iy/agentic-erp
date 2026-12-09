@@ -375,11 +375,13 @@ type Invoker interface {
 	// same request with its `Idempotency-Key` again answers the same RFQ and contract. The quotation must
 	// be one of this RFQ (422 `procurement.quotation_not_of_rfq`) that the comparison ranks: it prices
 	// every RFQ item (422 `procurement.quotation_incomplete`) and is valid on the legal entity's date
-	// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone);
-	// it need not be the lowest. Its supplier must still be one an order could be placed with (422
+	// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone)
+	// and, in another currency than the company's, has an `average` rate into it valid that day (422
+	// `procurement.quotation_no_exchange_rate`, naming the pair and the day; T82k); it need not be the
+	// lowest. Its supplier must still be one an order could be placed with (422
 	// `procurement.supplier_not_usable`). Each of these refusals names `quotation_id`. The award creates a
 	// draft contract with the quotation's supplier, as `POST /v1/contracts` would with its checks, number
-	// and audit record: in the RFQ's currency, valid from `valid_from` to `valid_to` (422
+	// and audit record: in the quotation's currency, valid from `valid_from` to `valid_to` (422
 	// `procurement.invalid_validity`), its items the RFQ's items at the quoted prices and its target value
 	// the quotation's total; what the contract's own checks refuse is refused as there, naming the
 	// contract's field: an item's account the legal entity can no longer post to (422
@@ -390,19 +392,20 @@ type Invoker interface {
 	// other quotations `not_awarded`, all in one transaction. The contract is a draft: it is released with
 	// `contracts/{id}:release` as any other. With `award_to` `purchase_order` (T82f) the award creates a
 	// draft purchase order instead, as `POST /v1/purchase-orders` would with its checks, number and audit
-	// record: with the quotation's supplier and its payment terms, in the RFQ's currency, dated the legal
-	// entity's date today, its items the RFQ's at the quoted prices and price units with their delivery
-	// dates and, for an RFQ from a requisition, naming the requisition, whose items' account assignments
-	// they take and which becomes `ordered`; the RFQ names the order (`purchase_order_id`,
-	// `purchase_order_document_number`) and is released with `purchase-orders/{id}:release` as any other.
-	// `valid_from` and `valid_to` are required for a contract and not sent for an order (422
-	// `request.validation_failed`). An RFQ from a requisition is awarded to a purchase order only (422
-	// `procurement.rfq_from_requisition`, naming `award_to`). An award to a purchase order also needs
-	// `procurement.order.create`, as `POST /v1/purchase-orders` does (403 `identity.permission_missing`).
-	// A quotation not ranked first needs a `reason` (422 `procurement.award_reason_required`, naming
-	// `reason`); a reason given is kept as `award_reason`. No approval is asked for. Human-only: an award
-	// commits the company to a supplier. Audited, and published as RfqAwarded for a contract or
-	// RfqAwardedToOrder for a purchase order, each naming the supplier by id and number, and RfqChanged.
+	// record: with the quotation's supplier and its payment terms, in the quotation's currency, as any
+	// purchase order in a foreign currency, dated the legal entity's date today, its items the RFQ's at
+	// the quoted prices and price units with their delivery dates and, for an RFQ from a requisition,
+	// naming the requisition, whose items' account assignments they take and which becomes `ordered`; the
+	// RFQ names the order (`purchase_order_id`, `purchase_order_document_number`) and is released with
+	// `purchase-orders/{id}:release` as any other. `valid_from` and `valid_to` are required for a contract
+	// and not sent for an order (422 `request.validation_failed`). An RFQ from a requisition is awarded to
+	// a purchase order only (422 `procurement.rfq_from_requisition`, naming `award_to`). An award to a
+	// purchase order also needs `procurement.order.create`, as `POST /v1/purchase-orders` does (403
+	// `identity.permission_missing`). A quotation not ranked first needs a `reason` (422
+	// `procurement.award_reason_required`, naming `reason`); a reason given is kept as `award_reason`. No
+	// approval is asked for. Human-only: an award commits the company to a supplier. Audited, and
+	// published as RfqAwarded for a contract or RfqAwardedToOrder for a purchase order, each naming the
+	// supplier by id and number, and RfqChanged.
 	//
 	// POST /v1/rfqs/{id}:award
 	AwardRfq(ctx context.Context, request *RfqAward, params AwardRfqParams) (AwardRfqRes, error)
@@ -1276,7 +1279,10 @@ type Invoker interface {
 	// `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 	// unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/returns-orders/{id}/receipts
 	ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error)
@@ -2911,7 +2917,10 @@ type Invoker interface {
 	// account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 	// refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 	// published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-	// posted. Human-only (`x-agent: false`).
+	// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+	// is in force on the posting date and refuses goods movements is refused, naming the material, the
+	// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+	// and a count's differences are posted whatever the status.
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, request *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
@@ -3824,19 +3833,44 @@ type Invoker interface {
 	// Records the quotation an invited supplier gave for a `published` RFQ (409
 	// `procurement.invalid_status` for a draft or an awarded, cancelled or closed one), read under the
 	// RFQ's row lock (ADR-0069 §7): the supplier's reference, the date the quotation is valid until, and
-	// a price per RFQ item, in the RFQ's currency (422 `procurement.currency_mismatch`), positive, per
-	// `price_unit` of the RFQ item's unit of measure. The supplier must be one the RFQ invites (422
-	// `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is refused (409
-	// `procurement.quotation_exists`), while the same request with its `Idempotency-Key` again answers
-	// what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
+	// a price per RFQ item, in the quotation's `currency` (422 `procurement.currency_mismatch` for a price
+	// in another), positive, per `price_unit` of the RFQ item's unit of measure. The supplier must be one
+	// the RFQ invites (422 `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is
+	// refused (409 `procurement.quotation_exists`), while the same request with its `Idempotency-Key`
+	// again answers what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
 	// `procurement.unknown_rfq_item`), once (422 `procurement.quotation_item_repeated`). A quotation may
 	// leave RFQ items out: it is then not `complete`, and `unquoted_item_nos` names them. Its `total` is
 	// the sum over its items of the RFQ item's quantity × unit price ÷ price unit, each rounded half
-	// away from zero to the currency's minor unit. Audited, and published as SupplierQuotationRecorded,
-	// which names the supplier by id and number.
+	// away from zero to the currency's minor unit. A quotation is in the RFQ's currency unless `currency`
+	// names another the supplier quoted in (T82k), any known ISO 4217 currency (422
+	// `procurement.unknown_currency`), its amounts in that currency's own minor units (none for JPY, three
+	// for KWD); nothing is converted when it is recorded. An RFQ created from a requisition takes
+	// quotations in its own currency only (422 `procurement.rfq_from_requisition`, naming `currency`): it
+	// is awarded to a purchase order of the requisition, which is in the requisition's currency. Audited,
+	// and published as SupplierQuotationRecorded, which names the supplier by id and number.
 	//
 	// POST /v1/rfqs/{id}/quotations
 	CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error)
+	// CreateUnitOfMeasure invokes createUnitOfMeasure operation.
+	//
+	// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+	// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+	// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+	// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+	// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+	// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+	// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+	// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+	// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+	// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+	// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+	// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+	// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+	// base and alternative units with their conversions, its measures (of its dimension), and every
+	// document's quantities. Audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure
+	CreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (CreateUnitOfMeasureRes, error)
 	// CreateUpload invokes createUpload operation.
 	//
 	// Starts an upload of a document too large for a request body (04 §4.11): the answer names a `url` to
@@ -6459,29 +6493,43 @@ type Invoker interface {
 	// rank and stand in the order the suppliers were invited. After the ranked rows come the quotations
 	// that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false,
 	// `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last
-	// come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
-	// in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
-	// is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-	// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
-	// stand two reference prices, read only: the last purchase price, the item of the material on the
-	// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
-	// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
-	// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
-	// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
-	// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
-	// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
-	// there is none, and for an RFQ item without a material. Each quoted price is set against them in
-	// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
-	// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
-	// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
-	// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
-	// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
-	// caller who may read purchase orders (`procurement.order.read`) and contracts
-	// (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and
-	// `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The
-	// comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each
-	// row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`.
-	// An RFQ of a legal entity the caller cannot act in is answered as missing (404).
+	// come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the
+	// company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in
+	// its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`),
+	// each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in
+	// either direction, the rate the award's purchase order, dated that day, is converted at for its
+	// release approval and the rate its postings find; a quotation in the company's currency is at 1 and
+	// shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate,
+	// the day it is valid from). A quotation in a currency with no such rate is not converted and not
+	// ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts
+	// are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted
+	// amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and
+	// every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving
+	// other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only:
+	// the last purchase price, the item of the material on the legal entity's purchase order with the
+	// latest order date up to `as_of` that is released or closed (not an intercompany stock transport
+	// order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and
+	// the best contract price, among the items of the material on the legal entity's active contracts and
+	// scheduling agreements of any supplier, in any currency and unit, valid on `as_of` (the ones a
+	// purchase order could be placed against that day), the one with the lowest price of one RFQ item unit
+	// in the company's currency (`items[].contract_price`). Since T82l each is also given converted
+	// (`converted`): to the RFQ item's unit through the material's units of measure and into the company's
+	// currency at the same `average` rate valid on `as_of`, or with the reason it cannot be
+	// (`not_converted_reason`: `no_unit_conversion`, `no_exchange_rate`); when no contract price converts,
+	// the lowest per unit in the RFQ's currency and the item's unit is shown unconverted. Each is absent
+	// when there is none, and for an RFQ item without a material. Each quoted price is set against them in
+	// percent of the reference price, both per one unit of the RFQ item, (quoted − reference) × 100 ÷
+	// reference, computed exactly and given to two decimals rounded half away from zero, negative below it
+	// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`): in the same
+	// currency as they are, in different currencies both converted into the company's; none where the
+	// reference has no conversion to the item's unit, where the currencies differ and either has no rate,
+	// and against a price of zero. The references are shown only to a caller who may read purchase orders
+	// (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads
+	// require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They
+	// change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an
+	// RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a
+	// page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as
+	// missing (404).
 	//
 	// GET /v1/rfqs/{id}/comparison
 	GetRfqComparison(ctx context.Context, params GetRfqComparisonParams) (GetRfqComparisonRes, error)
@@ -6690,6 +6738,13 @@ type Invoker interface {
 	//
 	// GET /v1/tax-registrations/{id}/draft-return
 	GetTaxReturnDraft(ctx context.Context, params GetTaxReturnDraftParams) (GetTaxReturnDraftRes, error)
+	// GetUnitOfMeasure invokes getUnitOfMeasure operation.
+	//
+	// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+	// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+	//
+	// GET /v1/units-of-measure/{id}
+	GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (GetUnitOfMeasureRes, error)
 	// GetUpload invokes getUpload operation.
 	//
 	// Returns one upload: `open` until bytes arrive through this API (`received`) or the upload is
@@ -8876,6 +8931,16 @@ type Invoker interface {
 	//
 	// GET /v1/unapplied-receipts
 	ListUnappliedReceipts(ctx context.Context, params ListUnappliedReceiptsParams) (ListUnappliedReceiptsRes, error)
+	// ListUnitsOfMeasure invokes listUnitsOfMeasure operation.
+	//
+	// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+	// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+	// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+	// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+	// The tenant has at most 500 units of its own, so the list is answered whole.
+	//
+	// GET /v1/units-of-measure
+	ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error)
 	// ListVarianceComments invokes listVarianceComments operation.
 	//
 	// The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -9476,7 +9541,10 @@ type Invoker interface {
 	// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 	// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 	// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-	// of the stock type it went into.
+	// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/goods-receipts
 	PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error)
@@ -9515,7 +9583,10 @@ type Invoker interface {
 	// at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 	// supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 	// MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-	// Human-only (`x-agent: false`).
+	// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 	PostIntercompanyGoodsIssue(ctx context.Context, request *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (PostIntercompanyGoodsIssueRes, error)
@@ -9609,7 +9680,11 @@ type Invoker interface {
 	// item and they did not take, which is what an item's entries add up to, and gives back to the order
 	// what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 	// issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+	// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+	// material whose status at a plant the movement moves it at is in force on the posting date and
+	// refuses goods movements is refused, naming the material, the plant and the status (422
+	// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+	// are posted whatever the status.
 	//
 	// POST /v1/outbound-deliveries/{id}:postGoodsIssue
 	PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error)
@@ -9642,7 +9717,10 @@ type Invoker interface {
 	// SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 	// delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 	// warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-	// the goods issue's permission.
+	// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+	// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+	// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+	// count's differences are posted whatever the status.
 	//
 	// POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 	PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error)
@@ -9752,7 +9830,10 @@ type Invoker interface {
 	// (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 	// this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 	// and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-	// as it left it. Human-only (`x-agent: false`).
+	// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+	// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+	// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+	// reversal and a count's differences are posted whatever the status.
 	//
 	// POST /v1/stock-transport-orders/{id}:postGoodsIssue
 	PostStockTransportGoodsIssue(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (PostStockTransportGoodsIssueRes, error)
@@ -9782,7 +9863,10 @@ type Invoker interface {
 	// transit and are in stock at the receiving storage location, each serial number's history showing the
 	// issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 	// Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-	// the order as it left it. Human-only (`x-agent: false`).
+	// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+	// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+	// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+	// V330); a reversal and a count's differences are posted whatever the status.
 	//
 	// POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 	PostStockTransportGoodsReceipt(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (PostStockTransportGoodsReceiptRes, error)
@@ -10502,6 +10586,16 @@ type Invoker interface {
 	//
 	// POST /v1/reports/{id}:remove
 	RemoveReport(ctx context.Context, params RemoveReportParams) (RemoveReportRes, error)
+	// RemoveUnitOfMeasure invokes removeUnitOfMeasure operation.
+	//
+	// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+	// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+	// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+	// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+	// removal is kept and audited. Human-only (`x-agent: false`).
+	//
+	// POST /v1/units-of-measure/{id}:remove
+	RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (RemoveUnitOfMeasureRes, error)
 	// RenameHierarchyNode invokes renameHierarchyNode operation.
 	//
 	// Renames the node; its code is fixed. Opens a pending center change (`GET /v1/center-changes/{id}`)
@@ -12377,6 +12471,18 @@ type Invoker interface {
 	//
 	// PATCH /v1/supplier-invoices/{id}
 	UpdateSupplierInvoice(ctx context.Context, request *SupplierInvoiceUpdate, params UpdateSupplierInvoiceParams) (UpdateSupplierInvoiceRes, error)
+	// UpdateUnitOfMeasure invokes updateUnitOfMeasure operation.
+	//
+	// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+	// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+	// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+	// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+	// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+	// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+	// (`x-agent: false`).
+	//
+	// PATCH /v1/units-of-measure/{id}
+	UpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (UpdateUnitOfMeasureRes, error)
 	// UpdateWebhookSubscription invokes updateWebhookSubscription operation.
 	//
 	// Changes a subscription's URL, description or event types, checked as on create; a deleted
@@ -16014,11 +16120,13 @@ func (c *Client) sendAssignProfitCenter(ctx context.Context, request *ProfitCent
 // same request with its `Idempotency-Key` again answers the same RFQ and contract. The quotation must
 // be one of this RFQ (422 `procurement.quotation_not_of_rfq`) that the comparison ranks: it prices
 // every RFQ item (422 `procurement.quotation_incomplete`) and is valid on the legal entity's date
-// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone);
-// it need not be the lowest. Its supplier must still be one an order could be placed with (422
+// today in its company's time zone (422 `procurement.quotation_expired`, naming that date and zone)
+// and, in another currency than the company's, has an `average` rate into it valid that day (422
+// `procurement.quotation_no_exchange_rate`, naming the pair and the day; T82k); it need not be the
+// lowest. Its supplier must still be one an order could be placed with (422
 // `procurement.supplier_not_usable`). Each of these refusals names `quotation_id`. The award creates a
 // draft contract with the quotation's supplier, as `POST /v1/contracts` would with its checks, number
-// and audit record: in the RFQ's currency, valid from `valid_from` to `valid_to` (422
+// and audit record: in the quotation's currency, valid from `valid_from` to `valid_to` (422
 // `procurement.invalid_validity`), its items the RFQ's items at the quoted prices and its target value
 // the quotation's total; what the contract's own checks refuse is refused as there, naming the
 // contract's field: an item's account the legal entity can no longer post to (422
@@ -16029,19 +16137,20 @@ func (c *Client) sendAssignProfitCenter(ctx context.Context, request *ProfitCent
 // other quotations `not_awarded`, all in one transaction. The contract is a draft: it is released with
 // `contracts/{id}:release` as any other. With `award_to` `purchase_order` (T82f) the award creates a
 // draft purchase order instead, as `POST /v1/purchase-orders` would with its checks, number and audit
-// record: with the quotation's supplier and its payment terms, in the RFQ's currency, dated the legal
-// entity's date today, its items the RFQ's at the quoted prices and price units with their delivery
-// dates and, for an RFQ from a requisition, naming the requisition, whose items' account assignments
-// they take and which becomes `ordered`; the RFQ names the order (`purchase_order_id`,
-// `purchase_order_document_number`) and is released with `purchase-orders/{id}:release` as any other.
-// `valid_from` and `valid_to` are required for a contract and not sent for an order (422
-// `request.validation_failed`). An RFQ from a requisition is awarded to a purchase order only (422
-// `procurement.rfq_from_requisition`, naming `award_to`). An award to a purchase order also needs
-// `procurement.order.create`, as `POST /v1/purchase-orders` does (403 `identity.permission_missing`).
-// A quotation not ranked first needs a `reason` (422 `procurement.award_reason_required`, naming
-// `reason`); a reason given is kept as `award_reason`. No approval is asked for. Human-only: an award
-// commits the company to a supplier. Audited, and published as RfqAwarded for a contract or
-// RfqAwardedToOrder for a purchase order, each naming the supplier by id and number, and RfqChanged.
+// record: with the quotation's supplier and its payment terms, in the quotation's currency, as any
+// purchase order in a foreign currency, dated the legal entity's date today, its items the RFQ's at
+// the quoted prices and price units with their delivery dates and, for an RFQ from a requisition,
+// naming the requisition, whose items' account assignments they take and which becomes `ordered`; the
+// RFQ names the order (`purchase_order_id`, `purchase_order_document_number`) and is released with
+// `purchase-orders/{id}:release` as any other. `valid_from` and `valid_to` are required for a contract
+// and not sent for an order (422 `request.validation_failed`). An RFQ from a requisition is awarded to
+// a purchase order only (422 `procurement.rfq_from_requisition`, naming `award_to`). An award to a
+// purchase order also needs `procurement.order.create`, as `POST /v1/purchase-orders` does (403
+// `identity.permission_missing`). A quotation not ranked first needs a `reason` (422
+// `procurement.award_reason_required`, naming `reason`); a reason given is kept as `award_reason`. No
+// approval is asked for. Human-only: an award commits the company to a supplier. Audited, and
+// published as RfqAwarded for a contract or RfqAwardedToOrder for a purchase order, each naming the
+// supplier by id and number, and RfqChanged.
 //
 // POST /v1/rfqs/{id}:award
 func (c *Client) AwardRfq(ctx context.Context, request *RfqAward, params AwardRfqParams) (AwardRfqRes, error) {
@@ -24162,7 +24271,10 @@ func (c *Client) sendConfirmOutboundDeliveryProofOfDelivery(ctx context.Context,
 // `inventory.posting_blocked`). The 653 is not reversed yet (Later). The credit memo for the return is
 // unchanged: a credit memo request's. Audited, and published as ReturnReceived and
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the receipt recorded.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/returns-orders/{id}/receipts
 func (c *Client) ConfirmReturnReceipt(ctx context.Context, request *ReturnReceiptCreate, params ConfirmReturnReceiptParams) (ConfirmReturnReceiptRes, error) {
@@ -33390,7 +33502,10 @@ func (c *Client) sendCreateMaterial(ctx context.Context, request *MaterialCreate
 // account (422 `inventory.no_inventory_account` when the class lacks an account, and the ledger's
 // refusals, such as 422 `ledger.period_not_open`); a refused posting moves nothing. Audited, and
 // published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the document
-// posted. Human-only (`x-agent: false`).
+// posted. Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at
+// is in force on the posting date and refuses goods movements is refused, naming the material, the
+// plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal
+// and a count's differences are posted whatever the status.
 //
 // POST /v1/material-documents
 func (c *Client) CreateMaterialDocument(ctx context.Context, request *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error) {
@@ -40008,16 +40123,21 @@ func (c *Client) sendCreateSupplierInvoice(ctx context.Context, request *Supplie
 // Records the quotation an invited supplier gave for a `published` RFQ (409
 // `procurement.invalid_status` for a draft or an awarded, cancelled or closed one), read under the
 // RFQ's row lock (ADR-0069 §7): the supplier's reference, the date the quotation is valid until, and
-// a price per RFQ item, in the RFQ's currency (422 `procurement.currency_mismatch`), positive, per
-// `price_unit` of the RFQ item's unit of measure. The supplier must be one the RFQ invites (422
-// `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is refused (409
-// `procurement.quotation_exists`), while the same request with its `Idempotency-Key` again answers
-// what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
+// a price per RFQ item, in the quotation's `currency` (422 `procurement.currency_mismatch` for a price
+// in another), positive, per `price_unit` of the RFQ item's unit of measure. The supplier must be one
+// the RFQ invites (422 `procurement.supplier_not_invited`) and has one quotation per RFQ: a second is
+// refused (409 `procurement.quotation_exists`), while the same request with its `Idempotency-Key`
+// again answers what it answered. Each item names an item of the RFQ by `rfq_item_no` (422
 // `procurement.unknown_rfq_item`), once (422 `procurement.quotation_item_repeated`). A quotation may
 // leave RFQ items out: it is then not `complete`, and `unquoted_item_nos` names them. Its `total` is
 // the sum over its items of the RFQ item's quantity × unit price ÷ price unit, each rounded half
-// away from zero to the currency's minor unit. Audited, and published as SupplierQuotationRecorded,
-// which names the supplier by id and number.
+// away from zero to the currency's minor unit. A quotation is in the RFQ's currency unless `currency`
+// names another the supplier quoted in (T82k), any known ISO 4217 currency (422
+// `procurement.unknown_currency`), its amounts in that currency's own minor units (none for JPY, three
+// for KWD); nothing is converted when it is recorded. An RFQ created from a requisition takes
+// quotations in its own currency only (422 `procurement.rfq_from_requisition`, naming `currency`): it
+// is awarded to a purchase order of the requisition, which is in the requisition's currency. Audited,
+// and published as SupplierQuotationRecorded, which names the supplier by id and number.
 //
 // POST /v1/rfqs/{id}/quotations
 func (c *Client) CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error) {
@@ -40157,6 +40277,150 @@ func (c *Client) sendCreateSupplierQuotation(ctx context.Context, request *Suppl
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateSupplierQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateUnitOfMeasure invokes createUnitOfMeasure operation.
+//
+// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
+// as a carton of twelve: a `code` of the standard units' form that no standard unit and no other unit
+// of the tenant's has (409 `materials.unit_taken`; a removed unit's code too, as its audit names it),
+// a `name`, the `dimension` it measures, absent for none (a packaging unit), the `decimals` a quantity
+// of a material in it may have (0 to 6: a material's quantity in it with more, or converting to one
+// with more in the material's base unit, is refused as inexact, never rounded; a quantity that names
+// no material, such as a plan line's or a statistical key figure's, is not held to them), and its
+// UN/ECE Recommendation 20 code (`external_code`), kept for an external format that needs a standard
+// code: none reads it yet, as the outgoing e-invoice gives each line in `C62` (one) and the warehouse
+// messages carry the units' own codes. The tenant has at most 500 units of its own, removed ones
+// included, as their codes stay taken (409 `materials.too_many_units`). A pending material change
+// asking for a unit is checked again when it is approved: a unit removed since is unknown, one retired
+// since is given to no material anew. From then on the unit is named wherever a unit is: a material's
+// base and alternative units with their conversions, its measures (of its dimension), and every
+// document's quantities. Audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure
+func (c *Client) CreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (CreateUnitOfMeasureRes, error) {
+	res, err := c.sendCreateUnitOfMeasure(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureCreate, params CreateUnitOfMeasureParams) (res CreateUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/units-of-measure"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateUnitOfMeasureRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -68324,29 +68588,43 @@ func (c *Client) sendGetRfq(ctx context.Context, params GetRfqParams) (res GetRf
 // rank and stand in the order the suppliers were invited. After the ranked rows come the quotations
 // that are not ranked, in the order invited: one that leaves RFQ items out (`complete` false,
 // `unquoted_item_nos` naming them) and one whose `valid_until` is before `as_of` (`expired`). Last
-// come the suppliers invited that have no quotation (`answered` false). Amounts are compared exactly,
-// in the currency's minor units. Of each RFQ item the lowest amount among the quotations not expired
-// is given (`items[].lowest_amount`), and every price at that amount is marked (`lowest`), also in a
-// quotation that is not ranked for leaving other items out. Beside each RFQ item of a material (T82i)
-// stand two reference prices, read only: the last purchase price, the item of the material on the
-// legal entity's purchase order with the latest order date up to `as_of` that is released or closed
-// (not an intercompany stock transport order, whose price is a transfer price), in its own currency
-// and unit (`items[].last_purchase`); and the best contract price, the lowest price per unit among the
-// items of the material in the RFQ item's unit on the legal entity's active contracts and scheduling
-// agreements of any supplier in the RFQ's currency valid on `as_of`, the ones a purchase order of the
-// RFQ's currency could be placed against that day (`items[].contract_price`). Each is absent when
-// there is none, and for an RFQ item without a material. Each quoted price is set against them in
-// percent of the reference price per unit, (quoted ÷ price unit − reference ÷ its price unit) ×
-// 100 ÷ (reference ÷ its price unit), two decimals rounded half away from zero, negative below it
-// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`); the
-// difference to the last purchase price is given only where its currency is the RFQ's and its unit the
-// RFQ item's (no amount is converted) and its price is above zero. The references are shown only to a
-// caller who may read purchase orders (`procurement.order.read`) and contracts
-// (`procurement.contract.read`) respectively, as those reads require; `last_purchase_shown` and
-// `contract_price_shown` say whether they were looked for. They change nothing in the ranking. The
-// comparison is not paged: its rows are bounded by the suppliers an RFQ can invite (100) and each
-// row's prices by the items an RFQ can hold (1,000), the bounds of a page of `rfqs/{id}/quotations`.
-// An RFQ of a legal entity the caller cannot act in is answered as missing (404).
+// come the suppliers invited that have no quotation (`answered` false). Quotations are ranked in the
+// company's currency (`comparison_currency`, T82k): each quotation's total and amounts are given in
+// its own currency and, converted, in the company's (`converted_total`, `prices[].converted_amount`),
+// each rounded once half away from zero, at the `average` rate (`rate_type`) valid on `as_of` in
+// either direction, the rate the award's purchase order, dated that day, is converted at for its
+// release approval and the rate its postings find; a quotation in the company's currency is at 1 and
+// shows no `exchange_rate`, one in another shows the rate used (`exchange_rate`: the pair, the rate,
+// the day it is valid from). A quotation in a currency with no such rate is not converted and not
+// ranked (`exchange_rate_missing`), never compared at zero, and the rest are ranked. Converted amounts
+// are compared exactly, in the company currency's minor units. Of each RFQ item the lowest converted
+// amount among the quotations not expired and with a rate is given (`items[].lowest_amount`), and
+// every price at that amount is marked (`lowest`), also in a quotation that is not ranked for leaving
+// other items out. Beside each RFQ item of a material (T82i) stand two reference prices, read only:
+// the last purchase price, the item of the material on the legal entity's purchase order with the
+// latest order date up to `as_of` that is released or closed (not an intercompany stock transport
+// order, whose price is a transfer price), in its own currency and unit (`items[].last_purchase`); and
+// the best contract price, among the items of the material on the legal entity's active contracts and
+// scheduling agreements of any supplier, in any currency and unit, valid on `as_of` (the ones a
+// purchase order could be placed against that day), the one with the lowest price of one RFQ item unit
+// in the company's currency (`items[].contract_price`). Since T82l each is also given converted
+// (`converted`): to the RFQ item's unit through the material's units of measure and into the company's
+// currency at the same `average` rate valid on `as_of`, or with the reason it cannot be
+// (`not_converted_reason`: `no_unit_conversion`, `no_exchange_rate`); when no contract price converts,
+// the lowest per unit in the RFQ's currency and the item's unit is shown unconverted. Each is absent
+// when there is none, and for an RFQ item without a material. Each quoted price is set against them in
+// percent of the reference price, both per one unit of the RFQ item, (quoted − reference) × 100 ÷
+// reference, computed exactly and given to two decimals rounded half away from zero, negative below it
+// (`prices[].last_purchase_difference_percent`, `prices[].contract_difference_percent`): in the same
+// currency as they are, in different currencies both converted into the company's; none where the
+// reference has no conversion to the item's unit, where the currencies differ and either has no rate,
+// and against a price of zero. The references are shown only to a caller who may read purchase orders
+// (`procurement.order.read`) and contracts (`procurement.contract.read`) respectively, as those reads
+// require; `last_purchase_shown` and `contract_price_shown` say whether they were looked for. They
+// change nothing in the ranking. The comparison is not paged: its rows are bounded by the suppliers an
+// RFQ can invite (100) and each row's prices by the items an RFQ can hold (1,000), the bounds of a
+// page of `rfqs/{id}/quotations`. An RFQ of a legal entity the caller cannot act in is answered as
+// missing (404).
 //
 // GET /v1/rfqs/{id}/comparison
 func (c *Client) GetRfqComparison(ctx context.Context, params GetRfqComparisonParams) (GetRfqComparisonRes, error) {
@@ -71451,6 +71729,138 @@ func (c *Client) sendGetTaxReturnDraft(ctx context.Context, params GetTaxReturnD
 
 	stage = "DecodeResponse"
 	result, err := decodeGetTaxReturnDraftResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetUnitOfMeasure invokes getUnitOfMeasure operation.
+//
+// One unit of measure of the tenant's own (ADR-0082 As built V336), by id, with its version (`ETag`);
+// a removed one is not found. The standard units have no id: `listUnitsOfMeasure` gives them.
+//
+// GET /v1/units-of-measure/{id}
+func (c *Client) GetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (GetUnitOfMeasureRes, error) {
+	res, err := c.sendGetUnitOfMeasure(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetUnitOfMeasure(ctx context.Context, params GetUnitOfMeasureParams) (res GetUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -118344,6 +118754,123 @@ func (c *Client) sendListUnappliedReceipts(ctx context.Context, params ListUnapp
 	return result, nil
 }
 
+// ListUnitsOfMeasure invokes listUnitsOfMeasure operation.
+//
+// Every unit of measure a material or a document may be kept or entered in (ADR-0082 As built V336):
+// the platform's standard units (`standard`), the same for every tenant, then the tenant's own (SAP's
+// T006 maintained in CUNI, from memory), each by code. A removed unit of the tenant's is not listed; a
+// retired one is, flagged `retired`: what already names it keeps it, and no material is given it anew.
+// The tenant has at most 500 units of its own, so the list is answered whole.
+//
+// GET /v1/units-of-measure
+func (c *Client) ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error) {
+	res, err := c.sendListUnitsOfMeasure(ctx)
+	return res, err
+}
+
+func (c *Client) sendListUnitsOfMeasure(ctx context.Context) (res ListUnitsOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listUnitsOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListUnitsOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/units-of-measure"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListUnitsOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListUnitsOfMeasureResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListVarianceComments invokes listVarianceComments operation.
 //
 // The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -123714,7 +124241,10 @@ func (c *Client) sendPostExpenseReport(ctx context.Context, request OptExpenseRe
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
 // `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into.
+// of the stock type it went into. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (c *Client) PostGoodsReceipt(ctx context.Context, request *GoodsReceiptCreate, params PostGoodsReceiptParams) (PostGoodsReceiptRes, error) {
@@ -123877,7 +124407,10 @@ func (c *Client) sendPostGoodsReceipt(ctx context.Context, request *GoodsReceipt
 // at most what was issued). The caller acts in both companies: the order's (404 otherwise) and the
 // supplying plant's (422 `inventory.plant_invalid`). Audited; the stock moves are published as
 // MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order as it left it.
-// Human-only (`x-agent: false`).
+// Human-only (`x-agent: false`). A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/purchase-orders/{id}:postIntercompanyGoodsIssue
 func (c *Client) PostIntercompanyGoodsIssue(ctx context.Context, request *IntercompanyGoodsIssue, params PostIntercompanyGoodsIssueParams) (PostIntercompanyGoodsIssueRes, error) {
@@ -124249,7 +124782,11 @@ func (c *Client) sendPostJournalEntry(ctx context.Context, request *JournalEntry
 // item and they did not take, which is what an item's entries add up to, and gives back to the order
 // what the delivery still holds and does not issue (`open_quantity`); one with nothing picked left to
 // issue is refused (409 `shipping.nothing_picked`). It closes the delivery: `material_document_id`,
-// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs.
+// `cost_of_goods_sold` and the items' `cost` are its own, the partial goods issues' are theirs. A
+// material whose status at a plant the movement moves it at is in force on the posting date and
+// refuses goods movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postGoodsIssue
 func (c *Client) PostOutboundDeliveryGoodsIssue(ctx context.Context, request OptOutboundDeliveryGoodsIssue, params PostOutboundDeliveryGoodsIssueParams) (PostOutboundDeliveryGoodsIssueRes, error) {
@@ -124436,7 +124973,10 @@ func (c *Client) sendPostOutboundDeliveryGoodsIssue(ctx context.Context, request
 // SalesOrderDelivered. A retry with the same `Idempotency-Key` answers the delivery as it left it. A
 // delivery takes at most 999 partial goods issues (409 `shipping.partial_issues_exhausted`). A
 // warehouse system reports a delivery's goods issue whole, not in part. Human-only (`x-agent: false`);
-// the goods issue's permission.
+// the goods issue's permission. A material whose status at a plant the movement moves it at is in
+// force on the posting date and refuses goods movements is refused, naming the material, the plant and
+// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
+// count's differences are posted whatever the status.
 //
 // POST /v1/outbound-deliveries/{id}:postPartialGoodsIssue
 func (c *Client) PostOutboundDeliveryPartialGoodsIssue(ctx context.Context, request *OutboundDeliveryPartialGoodsIssue, params PostOutboundDeliveryPartialGoodsIssueParams) (PostOutboundDeliveryPartialGoodsIssueRes, error) {
@@ -125129,7 +125669,10 @@ func (c *Client) sendPostRevaluationRun(ctx context.Context, request *Revaluatio
 // (`listSerialNumbers?in_transit=true`): in no stock, at neither plant, moved by no goods movement but
 // this order's goods receipt (409 `inventory.serial_in_transit`). The order is `in_transit`. Audited,
 // and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers the order
-// as it left it. Human-only (`x-agent: false`).
+// as it left it. Human-only (`x-agent: false`). A material whose status at a plant the movement moves
+// it at is in force on the posting date and refuses goods movements is refused, naming the material,
+// the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a
+// reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsIssue
 func (c *Client) PostStockTransportGoodsIssue(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsIssueParams) (PostStockTransportGoodsIssueRes, error) {
@@ -125313,7 +125856,10 @@ func (c *Client) sendPostStockTransportGoodsIssue(ctx context.Context, request O
 // transit and are in stock at the receiving storage location, each serial number's history showing the
 // issue, the transit and the receipt (`getSerialNumber`). The order is `received` and changes no more.
 // Audited, and published as MaterialDocumentPosted. A retry with the same `Idempotency-Key` answers
-// the order as it left it. Human-only (`x-agent: false`).
+// the order as it left it. Human-only (`x-agent: false`). A material whose status at a plant the
+// movement moves it at is in force on the posting date and refuses goods movements is refused, naming
+// the material, the plant and the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built
+// V330); a reversal and a count's differences are posted whatever the status.
 //
 // POST /v1/stock-transport-orders/{id}:postGoodsReceipt
 func (c *Client) PostStockTransportGoodsReceipt(ctx context.Context, request OptStockTransportGoodsMovement, params PostStockTransportGoodsReceiptParams) (PostStockTransportGoodsReceiptRes, error) {
@@ -132820,6 +133366,167 @@ func (c *Client) sendRemoveReport(ctx context.Context, params RemoveReportParams
 
 	stage = "DecodeResponse"
 	result, err := decodeRemoveReportResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RemoveUnitOfMeasure invokes removeUnitOfMeasure operation.
+//
+// Removes a unit of the tenant's own that nothing names, at the caller's version of it (`If-Match`;
+// ADR-0082 As built V336): a unit any material, measure or document of the tenant's names, now or
+// before, is refused (409 `materials.unit_in_use`): retire it instead (`updateUnitOfMeasure`). A
+// removed unit is no longer listed nor named, and its code is not given again. Nothing is deleted: the
+// removal is kept and audited. Human-only (`x-agent: false`).
+//
+// POST /v1/units-of-measure/{id}:remove
+func (c *Client) RemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (RemoveUnitOfMeasureRes, error) {
+	res, err := c.sendRemoveUnitOfMeasure(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRemoveUnitOfMeasure(ctx context.Context, params RemoveUnitOfMeasureParams) (res RemoveUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("removeUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}:remove"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RemoveUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":remove"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RemoveUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRemoveUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -150061,6 +150768,171 @@ func (c *Client) sendUpdateSupplierInvoice(ctx context.Context, request *Supplie
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateSupplierInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateUnitOfMeasure invokes updateUnitOfMeasure operation.
+//
+// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
+// change came first; ADR-0082 As built V336): its `name`, its `external_code` (null: none) and whether
+// it is `retired` from new use: a retired unit stays where it is named, while no material is given it
+// as a new base or alternative unit (422 `materials.unit_retired`); `retired` false takes it back into
+// use. Its code, dimension and decimals never change: what documents in it mean stays. A change that
+// changes nothing is refused (422 `materials.nothing_to_change`). Audited. Human-only
+// (`x-agent: false`).
+//
+// PATCH /v1/units-of-measure/{id}
+func (c *Client) UpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (UpdateUnitOfMeasureRes, error) {
+	res, err := c.sendUpdateUnitOfMeasure(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateUnitOfMeasure(ctx context.Context, request *UnitOfMeasureUpdate, params UpdateUnitOfMeasureParams) (res UpdateUnitOfMeasureRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateUnitOfMeasure"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/units-of-measure/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateUnitOfMeasureOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/units-of-measure/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateUnitOfMeasureRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateUnitOfMeasureOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateUnitOfMeasureResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

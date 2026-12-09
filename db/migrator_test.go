@@ -101,12 +101,15 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // of 000571 and 000570 (exports and commercial e-invoices), batch
 // 113F's of 000574 (legal holds), 000575 (partners' legal
 // registrations) and 000577 (items' goods types and GTINs), batch
-// 113S's of 000579 and 000578 (an invoice difference's posting date) and
+// 113S's of 000579 and 000578 (an invoice difference's posting date),
 // batch 114F's of 000580 (a lease contract corrected) and of 000582 and
-// 000581 (plan lines without a center) revert what their ups added, so
-// that each up applies again after its down (06 §6.4: a down reverts its
-// up, and TestMigrationsRevertCleanly, reverting the whole chain, would
-// not see one that left its columns behind).
+// 000581 (plan lines without a center), bidcurrency's of 000583 (a
+// quotation's own currency) and matstatus's of 000584 (the tenant's own
+// units of measure; its foreign keys' exact return is
+// TestTenantUnitDownRestoresForeignKeys's) revert what their ups added,
+// so that each up applies again after its down (06 §6.4: a down reverts
+// its up, and TestMigrationsRevertCleanly, reverting the whole chain,
+// would not see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -194,6 +197,8 @@ func TestDownsRevert(t *testing.T) {
 		{names: []string{"000582_validate_plan_line_account_level", "000581_plan_line_account_level"}, schema: "controlling", table: "plan_line",
 			column: "cost_center_id", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'controlling.plan_line'::regclass
 				AND conname = 'plan_line_at_most_one_center')`},
+		{[]string{"000583_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
+		{[]string{"000584_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

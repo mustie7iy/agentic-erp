@@ -71,7 +71,7 @@ func (a *fakeAPI) body() string {
 		rows = unranked
 	}
 	return `{"rfq_id": "` + rfq + `", "rfq_document_number": "RQ100004", "company_code": "3000", "company_name": "Maple Ltd",
-		"currency": "CAD", "status": "` + status + `", "as_of": "2026-11-13", "ranked_count": 2, "suppliers": [` + rows + `]}`
+		"currency": "CAD", "comparison_currency": "CAD", "status": "` + status + `", "as_of": "2026-11-13", "ranked_count": 2, "suppliers": [` + rows + `]}`
 }
 
 func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +179,7 @@ func TestCompare(t *testing.T) {
 	if got := len(a.sent("recommendations")); got != 1 {
 		t.Errorf("recommendations sent: got %d, want 1: the check keeps the others from the API", got)
 	}
-	prompt := "RFQ RQ100004 (id " + rfq + ") of company 3000 Maple Ltd, in CAD, published; the company's date today is 2026-11-13."
+	prompt := "RFQ RQ100004 (id " + rfq + ") of company 3000 Maple Ltd, in CAD, quotations ranked in CAD, published; the company's date today is 2026-11-13."
 	if !strings.Contains(model.Requests[0], prompt) {
 		t.Errorf("prompt: got %s, want %q", model.Requests[0], prompt)
 	}

@@ -184,8 +184,18 @@ func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant, m sapMaterial) (sapStock, [
 	if s.value, err = sp.t.amount(r.SALK3, cur); err != nil || s.value < 0 {
 		why("value %q is not an amount of zero or more in %s", r.SALK3, cur)
 	}
-	reasons = append(reasons, sp.locations(&s, r, m.lots)...)
+	reasons = append(reasons, sp.locations(&s, r, m.lots, sp.decimals(m.baseUnit))...)
 	return s, reasons
+}
+
+// decimals are the decimals a quantity in the unit may have: a tenant's
+// unit's own (ADR-0082 As built V336), as the initial entry's
+// materials.Material.Convert refuses more; six for a unit not read.
+func (sp *stockPlan) decimals(unit string) int {
+	if u, ok := sp.t.units[unit]; ok {
+		return u.Decimals
+	}
+	return money.QuantityDecimals
 }
 
 // locations sets the stock's quantity and its storage locations' stock:
@@ -194,8 +204,10 @@ func (sp *stockPlan) stockOf(r sap.MBEW, p sapPlant, m sapMaterial) (sapStock, [
 // and a value only with stock; at a moving price each location is worth
 // its share of the value by quantity (money.Allocate), so the shares add
 // up to SALK3. A batch-managed material's location holds its batches'
-// stock there (lots), which the material plan checked adds up to it.
-func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot) []string {
+// stock there (lots), which the material plan checked adds up to it. A
+// location's or batch's stock has at most the base unit's decimals
+// (places), which the initial entry would refuse at load.
+func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot, places int) []string {
 	if money.QuantityOrZero(r.LBKUM) != nil {
 		return []string{fmt.Sprintf("stock %q is not a plain quantity", r.LBKUM)}
 	}
@@ -205,16 +217,20 @@ func (sp *stockPlan) locations(s *sapStock, r sap.MBEW, lots map[string][]sapLot
 	rows := slices.SortedFunc(slices.Values(sp.mard[r.MATNR+"/"+s.werks]), func(a, b sap.MARD) int { return cmp.Compare(a.LGORT, b.LGORT) })
 	for _, d := range rows {
 		q := cmp.Or(strings.TrimSpace(d.LABST), "0")
-		switch {
-		case money.QuantityOrZero(q) != nil:
+		if money.QuantityOrZero(q) != nil {
 			reasons = append(reasons, fmt.Sprintf("the stock %q at storage location %s (MARD LABST) is not a plain quantity", d.LABST, d.LGORT))
-		case money.ParseRat(q).Sign() == 0:
+			continue
+		}
+		qty, at := money.ParseRat(q), lots[s.werks+"/"+d.LGORT] // a plain quantity, which ParseRat reads: QuantityOrZero above
+		switch part := inexact(qty, at, places); {
+		case qty.Sign() == 0:
+		case part != "":
+			reasons = append(reasons, fmt.Sprintf("the stock %s at storage location %s has more decimals than its unit allows (%d)", part, d.LGORT, places))
 		case d.LVORM == sap.Deleted:
 			reasons = append(reasons, fmt.Sprintf("storage location %s, flagged for deletion (MARD LVORM), holds stock %s", d.LGORT, q))
 		default:
-			sum.Add(sum, money.ParseRat(q))
-			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(money.ParseRat(q)),
-				lots: slices.Clone(lots[s.werks+"/"+d.LGORT])})
+			sum.Add(sum, qty)
+			s.locations = append(s.locations, sapStockAt{lgort: d.LGORT, quantity: money.PlainQuantity(qty), lots: slices.Clone(at)})
 		}
 	}
 	switch {
@@ -286,4 +302,21 @@ func (q *qualityCheck) stock() {
 	mats, _ := materialsOf(q.e, q.t, plants) // likewise
 	_, issues := stocksOf(q.e, q.t, plants, mats)
 	q.out = append(q.out, issues...)
+}
+
+// inexact is a location's stock q, a plain quantity locations has read,
+// or the stock of one of its batches there ("39.5 of batch B1", which
+// the material plan read as a plain quantity: materialPlan.lot), that has
+// more than places decimals; "" when none has. A batch's stock that were
+// no number would be refused too (money.HasDecimals), never passed.
+func inexact(q *big.Rat, lots []sapLot, places int) string {
+	if !money.HasDecimals(q, places) {
+		return money.PlainQuantity(q)
+	}
+	for _, l := range lots {
+		if !money.HasDecimals(money.ParseRat(l.quantity), places) {
+			return l.quantity + " of batch " + l.batch
+		}
+	}
+	return ""
 }

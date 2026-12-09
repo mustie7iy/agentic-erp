@@ -261,6 +261,25 @@ func TestPlainQuantity(t *testing.T) {
 	}
 }
 
+// TestHasDecimals: a quantity has at most so many decimals by its
+// denominator, a whole one of any size every number of places; text that
+// is no number has none.
+func TestHasDecimals(t *testing.T) {
+	huge, _ := new(big.Rat).SetString("10000000000000")
+	for name, c := range map[string]struct {
+		r      *big.Rat
+		places int
+		want   bool
+	}{"whole at none": {big.NewRat(40, 1), 0, true}, "a half at none": {big.NewRat(1, 2), 0, false}, "a half at one": {big.NewRat(1, 2), 1, true},
+		"a third at six": {big.NewRat(1, 3), 6, false}, "fourteen digits at six": {huge, 6, true}, "no number": {ParseRat("1,5"), 6, false}} {
+		t.Run(name, func(t *testing.T) {
+			if got := HasDecimals(c.r, c.places); got != c.want {
+				t.Errorf("HasDecimals(%v, %d): got %t, want %t", c.r, c.places, got, c.want)
+			}
+		})
+	}
+}
+
 // TestFloorQuantity: a quotient is rounded down to six decimals, never
 // up; an exact one stays.
 func TestFloorQuantity(t *testing.T) {

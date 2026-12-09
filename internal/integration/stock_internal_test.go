@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
@@ -47,7 +49,7 @@ func moving(area, stock, value string) sap.MBEW {
 // stocks plans the extract's stock against its plants and materials.
 func stocks(x *sap.Extract) ([]sapStock, []string) {
 	plants, _ := plantsOf(x)
-	mats, _ := materialsOf(x, target{units: map[string]string{"KG": "mass"}}, plants)
+	mats, _ := materialsOf(x, target{units: kgOnly()}, plants)
 	got, issues := stocksOf(x, stockTarget(), plants, mats)
 	var out []string
 	for _, i := range issues {
@@ -120,6 +122,8 @@ func TestStockQualityGate(t *testing.T) {
 		{"stock", ok, []sap.MBEW{moving("P1", "1e2", "250.00")}, nil, `stock "1e2" is not a plain quantity`},
 		{"storage location stock", map[string]string{"P1/S1": "-1"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
 			`the stock "-1" at storage location S1 (MARD LABST) is not a plain quantity`},
+		{"storage location stock with a comma", map[string]string{"P1/S1": "1,5"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
+			`the stock "1,5" at storage location S1 (MARD LABST) is not a plain quantity`},
 		{"sum", map[string]string{"P1/S1": "90"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
 			"its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 90"},
 		{"deleted location", ok, []sap.MBEW{moving("P1", "100", "250.00")}, func(x *sap.Extract) { x.MARD[0].LVORM = sap.Deleted },
@@ -192,7 +196,7 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tg := stockTarget()
-			tg.units = map[string]string{"KG": "mass"}
+			tg.units = kgOnly()
 			e := tg.entities["2000"]
 			e.ID = company
 			tg.entities["2000"] = e
@@ -212,6 +216,124 @@ func TestTakeOverOnTheLockedDay(t *testing.T) {
 			}
 			if !in.Day.Equal(c.want) {
 				t.Errorf("the take-over's day: got %v, want %v", in.Day, c.want)
+			}
+		})
+	}
+}
+
+// TestStockInTenantUnitDecimals (batch 114 S: V336 x S2p, S2f5): a
+// material in a tenant's unit of no decimals (a carton, CT) takes over a
+// whole stock; a stock in parts of a carton at a storage location, or of
+// a batch there whose location's stock is whole, is refused in the plan,
+// as the initial entry would refuse it at load (materials.Material.Convert).
+// A whole stock of fourteen digits in a standard unit of six decimals
+// (KG) is taken over, however large.
+func TestStockInTenantUnitDecimals(t *testing.T) {
+	in := func(unit string, x *sap.Extract) *sap.Extract {
+		x.MARA[0].MEINS, x.MARM[0].MEINH = unit, unit
+		return x
+	}
+	inParts := batchExtract()
+	inParts.MCHB[0].CLABS, inParts.MCHB[1].CLABS = "39.5", "20.5"
+	for name, c := range map[string]struct {
+		unit string
+		x    *sap.Extract
+		want string
+	}{
+		"fourteen digits":   {"KG", stockExtract(map[string]string{"P1/S1": "10000000000000", "P1/S2": "0", "P2/S3": "0", "NL": "0"}, moving("P1", "10000000000000", "250.01")), ""},
+		"whole":             {"CT", stockExtract(map[string]string{"P1/S1": "60", "P1/S2": "40", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), ""},
+		"a location's part": {"CT", stockExtract(map[string]string{"P1/S1": "59.5", "P1/S2": "40.5", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01")), "the stock 59.5 at storage location S1 has more decimals than its unit allows (0)"},
+		"a batch's part":    {"CT", inParts, "the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := in(c.unit, c.x)
+			tg := stockTarget()
+			tg.units = kgOnly()
+			tg.units["CT"] = uom.Unit{Code: "CT"}
+			plants, _ := plantsOf(x)
+			mats, issues := materialsOf(x, tg, plants)
+			if len(issues) != 0 {
+				t.Fatalf("material issues: got %v, want none", issues)
+			}
+			_, more := stocksOf(x, tg, plants, mats)
+			var got []string
+			for _, i := range more {
+				got = append(got, i.Message)
+			}
+			if text := strings.Join(got, "; "); c.want == "" && text != "" || c.want != "" && !strings.Contains(text, c.want) {
+				t.Errorf("issues: got %q, want %q", text, c.want)
+			}
+		})
+	}
+}
+
+// TestStockMalformedQuantities (batch 114 S): a storage location's or a
+// batch's stock that is no plain quantity is reported as it was before a
+// unit's decimals were checked, whatever the material's unit: the plan of
+// a material in a carton of no decimals (CT) holds exactly the issues of
+// one in KG, and never panics; a plain quantity with too many decimals is
+// the only one the carton's plan refuses for its decimals.
+func TestStockMalformedQuantities(t *testing.T) {
+	plan := func(unit string, x *sap.Extract) []string {
+		x.MARA[0].MEINS, x.MARM[0].MEINH = unit, unit
+		tg := stockTarget()
+		tg.units = kgOnly()
+		tg.units["CT"] = uom.Unit{Code: "CT"}
+		plants, _ := plantsOf(x)
+		mats, issues := materialsOf(x, tg, plants)
+		_, more := stocksOf(x, tg, plants, mats)
+		var out []string
+		for _, i := range append(issues, more...) {
+			out = append(out, i.Severity+" "+i.Table+" "+i.Key+": "+i.Message)
+		}
+		return out
+	}
+	atLocation := func(q string) *sap.Extract {
+		return stockExtract(map[string]string{"P1/S1": q, "P1/S2": "40", "P2/S3": "0", "NL": "0"}, moving("P1", "100", "250.01"))
+	}
+	ofBatch := func(q string) *sap.Extract {
+		x := batchExtract()
+		x.MCHB[0].CLABS = q
+		return x
+	}
+	malformed := []string{"1,5", "-", "1e3", "1.2.3", strings.Repeat("9", 30), "-1", "1.5-", "NaN", "1/2", ".5", "1."}
+	for _, q := range malformed {
+		t.Run("location "+q, func(t *testing.T) {
+			kg, ct := plan("KG", atLocation(q)), plan("CT", atLocation(q))
+			if want := fmt.Sprintf("the stock %q at storage location S1 (MARD LABST) is not a plain quantity", q); !strings.Contains(strings.Join(kg, "; "), want) {
+				t.Errorf("issues in KG: got %v, want one holding %s", kg, want)
+			}
+			if !slices.Equal(ct, kg) {
+				t.Errorf("issues in CT: got %v, want KG's %v", ct, kg)
+			}
+		})
+		t.Run("batch "+q, func(t *testing.T) {
+			kg, ct := plan("KG", ofBatch(q)), plan("CT", ofBatch(q))
+			if want := fmt.Sprintf("the stock %q of batch B1 at P1/S1 (MCHB CLABS) is not a plain quantity", q); !strings.Contains(strings.Join(kg, "; "), want) {
+				t.Errorf("issues in KG: got %v, want one holding %s", kg, want)
+			}
+			if !slices.Equal(ct, kg) {
+				t.Errorf("issues in CT: got %v, want KG's %v", ct, kg)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		x        *sap.Extract
+		kg, more string
+	}{
+		"an empty location stock, as zero": {atLocation(""), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 40", ""},
+		"a location stock in spaces, trimmed": {atLocation(" 60.5 "), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 100.5",
+			"the stock 60.5 at storage location S1 has more decimals than its unit allows (0)"},
+		"a batch stock in spaces, trimmed": {func() *sap.Extract { x := ofBatch(" 39.5 "); x.MCHB[1].CLABS = "20.5"; return x }(), "",
+			"the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kg, ct := strings.Join(plan("KG", c.x), "; "), strings.Join(plan("CT", c.x), "; ")
+			if c.kg == "" && kg != "" || !strings.Contains(kg, c.kg) {
+				t.Errorf("issues in KG: got %q, want %q", kg, c.kg)
+			}
+			if want := cmp.Or(c.more, c.kg); !strings.Contains(ct, want) {
+				t.Errorf("issues in CT: got %q, want one holding %q", ct, want)
 			}
 		})
 	}

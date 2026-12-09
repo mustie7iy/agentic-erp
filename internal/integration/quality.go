@@ -12,6 +12,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uom"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
@@ -73,10 +74,11 @@ type target struct {
 	// partners are what the trading partners the extract's vendors name
 	// (LFA1-VBUND) are on the platform, by company ID (tradingpartner.go).
 	partners map[string]groupCompany
-	// units are the platform's units of measure (ref.unit_of_measure)
-	// with their kinds, which a migrated material's units and its
-	// measures' units must be (materials.go, materialmeasures.go).
-	units map[string]string
+	// units are the units of measure the extract names that the tenant
+	// may name, the platform's and its own (knownUnits), which a migrated
+	// material's units and its measures' units must be (materials.go,
+	// materialmeasures.go).
+	units map[string]uom.Unit
 	// materials are the configuration's material types and groups, which
 	// a migrated material's type and group must be once it lists them
 	// (materials.go; ADR-0082 As built S1a4).
