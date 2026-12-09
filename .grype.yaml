@@ -164,3 +164,40 @@ ignore:
       name: openssl-provider-legacy
       type: deb
       version: 3.5.9-1~deb13u1
+  # glibc 2.41-12+deb13u5: libc6 in erp-analytics's runtime base
+  # (distroless cc-debian13:nonroot, deploy/images/erp-analytics.Dockerfile)
+  # and libc6 and libc-bin in the pinned PgBouncer image
+  # (1.26.1-202611251233-trixie, deploy/images/upstream.txt). Debian 13
+  # fixes CVE-2026-84243 (gettext loads a message catalogue from any path
+  # named in LANGUAGE) and CVE-2026-136270 (OUTPUT_CHARSET passed to
+  # setuid programs), both High, in 2.41-12+deb13u6, but no fixed upstream
+  # build is published: on 2026-12-09 the cc-debian13:nonroot tag names
+  # index sha256:46bae195..., still with libc6 deb13u5, and PgBouncer's
+  # newest trixie build is the pinned one. Both binaries load libc, so
+  # this is a posture decision: either advisory needs an attacker who can
+  # already set the process's environment, and the second also setuid
+  # programs to run, which neither image's user has. Accepted by the
+  # product owner (2026-12-09) on the terms of the entries above: nothing
+  # is deployed (AWS deferred) and the release runs this scan again
+  # before it copies or signs any image. Until 2026-12-21, or sooner once
+  # both images are re-pinned to builds with deb13u6: re-pin and remove.
+  - vulnerability: CVE-2026-84243
+    package:
+      name: libc6
+      type: deb
+      version: 2.41-12+deb13u5
+  - vulnerability: CVE-2026-84243
+    package:
+      name: libc-bin
+      type: deb
+      version: 2.41-12+deb13u5
+  - vulnerability: CVE-2026-136270
+    package:
+      name: libc6
+      type: deb
+      version: 2.41-12+deb13u5
+  - vulnerability: CVE-2026-136270
+    package:
+      name: libc-bin
+      type: deb
+      version: 2.41-12+deb13u5
