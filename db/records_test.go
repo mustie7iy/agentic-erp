@@ -12,7 +12,8 @@ import (
 // TestRecordsPermissions (T99a, migration 000316; ADR-0079 §4; T99b,
 // migration 000317, §8; T100a, migration 000318, §10): the permissions
 // to read the retention status, to run archiving and to read the personal
-// data inventory are seeded and are no approval permissions.
+// data inventory are seeded and are no approval permissions; so is the
+// one to place and release legal holds (V494, migration 000574, §13).
 func TestRecordsPermissions(t *testing.T) {
 	need(t)
 	rows, err := testDB.Query(context.Background(), `SELECT code FROM ref.permission WHERE code LIKE 'records.%' AND NOT is_approval ORDER BY code`)
@@ -23,7 +24,7 @@ func TestRecordsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "records.archive.run records.privacy.delete records.privacy.read records.retention.read"; got != want {
+	if got, want := strings.Join(codes, " "), "records.archive.run records.legal_hold.manage records.privacy.delete records.privacy.read records.retention.read"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }

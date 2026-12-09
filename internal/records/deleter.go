@@ -29,7 +29,8 @@ import (
 // the partner context's port, and marks the subject blanked (audited and
 // published as PersonalDataDeleted) or skipped, with the partner
 // context's reason, when its block was lifted or set again since, its
-// data was blanked already or it has an open item; with no subject pending it completes the run. A
+// data was blanked already or it has an open item, or SkipLegalHold when
+// an active legal hold covers it (ADR-0079 §13); with no subject pending it completes the run. A
 // round run again after a commit whose acknowledgement was lost finds the
 // subject settled and goes on with the next, so a subject is blanked and
 // published once. A business problem fails the run; any other error
@@ -134,7 +135,7 @@ func (w *Deleter) step(ctx context.Context, tx pgx.Tx, r DeletionRun) error {
 	if err != nil {
 		return fmt.Errorf("records: the next subject of deletion run %s: %w", r.ID, err)
 	}
-	skip, err := w.Endpoints.Privacy.Blank(ctx, s.PartnerID, s.BlockedAt)
+	skip, err := w.blank(ctx, tx, s)
 	if err != nil {
 		return fmt.Errorf("records: blank business partner %s of deletion run %s: %w", s.Number, r.ID, err)
 	}
@@ -154,6 +155,21 @@ func (w *Deleter) step(ctx context.Context, tx pgx.Tx, r DeletionRun) error {
 	return audit.Record(ctx, action, "records.deletion_run", r.ID, detail,
 		outbox.Event{Context: "records", Name: "personal_data_deleted", AggregateType: "partner.business_partner", AggregateID: s.PartnerID,
 			Payload: map[string]any{"deletion_run_id": r.ID, "partner_id": s.PartnerID, "requested_by": r.RequestedBy}})
+}
+
+// blank blanks the subject through the partner context's port, and
+// returns why it did not: SkipLegalHold when an active legal hold covers
+// it (read under the subject's lock, which placing a hold takes too), or
+// the partner context's reason.
+func (w *Deleter) blank(ctx context.Context, tx pgx.Tx, s Subject) (string, error) {
+	hold, err := partnerHold(ctx, tx, s.PartnerID)
+	if err != nil {
+		return "", err
+	}
+	if hold != nil {
+		return SkipLegalHold, nil
+	}
+	return w.Endpoints.Privacy.Blank(ctx, s.PartnerID, s.BlockedAt)
 }
 
 // complete marks the run completed, its subjects all settled, and audits

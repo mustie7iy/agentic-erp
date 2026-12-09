@@ -276,6 +276,7 @@ func (v *validator) company(p string, co *Company) {
 	}
 	v.timeZone(p, co)
 	v.postalAddress(p, co.PostalAddress)
+	v.legalRegistration(p, co.LegalRegistration)
 	v.chartOfAccounts(p, co)
 	v.accountDetermination(p, co)
 	v.taxCodes(p, co)

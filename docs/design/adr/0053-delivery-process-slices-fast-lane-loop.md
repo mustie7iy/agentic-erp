@@ -184,7 +184,13 @@ elsewhere.
   commit, read from the run's jobs.
 - The shards are computed from `go list` (`scripts/ci-shards.sh`), with a
   check that fails when a package or a test would run in none. `main`'s
-  full run uses the same shards.
+  full run uses the same shards. Since 2026-12-06 (shortsplit) the
+  `short` job's suite runs by the same script's short plan: a package
+  over half of the 20-minute package limit in short mode
+  (`internal/integration`, and `internal/ledger` since PR #185) runs in
+  parts beside the others, rather than the limit being raised; the job's
+  database allows 400 connections for its five test binaries at a time
+  (06 §6.5).
 - Decided by default, since the decision left them open: the coverage
   shards hand their profiles to the gate through the run's cache entries
   (no artifact action is pinned in the workflows, and adding one needs a

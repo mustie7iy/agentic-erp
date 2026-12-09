@@ -226,10 +226,18 @@ type Config struct {
 	// ADR-0039): a type's first run needs agents at its suite's levels.
 	EvalCell bool
 	// RefuseUnsignedPacks refuses applying a country pack no tax specialist
-	// has signed off (production, ADR-0048); elsewhere packs can be tried.
+	// has signed off (production, ADR-0048), and a UAE company's output
+	// reverse-charge code no signed pack it adopted carries (A012);
+	// elsewhere packs can be tried.
 	RefuseUnsignedPacks bool
-	// Packs are the country packs the API lists and applies (ADR-0048);
-	// nil: those embedded in the image (packs.FS). Tests release their own.
+	// PackLibrary is the country packs loaded (LoadCountryPacks) by the
+	// server, which shares them between the API and provisioning; nil: New
+	// loads them from Packs and UnreleasedPacks (tests). Configuration
+	// without them refuses a reverse-charge code (configuration.Dependencies).
+	PackLibrary *countrypack.Library
+	// Packs are the files of the country packs the API lists and applies
+	// (ADR-0048) when New loads them; nil: those embedded in the image
+	// (packs.FS). Tests release their own.
 	Packs fs.FS
 	// UnreleasedPacks is a directory of further packs taken as they are
 	// (ERP_PACKS_DIR, refused in production): a demonstration's or a
@@ -271,11 +279,11 @@ func New(cfg Config) (http.Handler, error) {
 		// without its sign-off) must reach the server's log.
 		return nil, errors.New("app: a logger is required (Config.Log)")
 	}
-	library, err := countryPacks(cfg)
+	cfg, err := withPackLibrary(cfg)
 	if err != nil {
 		return nil, err
 	}
-	upload, loopback := uploads(cfg), loopbackOf(cfg)
+	library, upload, loopback := cfg.PackLibrary, uploads(cfg), loopbackOf(cfg)
 	// The seed of every tenant's semantic model until a change request
 	// gives it its own: unreadable, the API does not start.
 	if _, err := governedModel(); err != nil {
@@ -290,8 +298,7 @@ func New(cfg Config) (http.Handler, error) {
 		operationsAPI: &operations.Endpoints{Pages: cfg.Pages, Workflows: cfg.Workflows, Log: cfg.Log},
 		tenancyAPI:    &tenancy.Endpoints{Pages: cfg.Pages, Days: configuration.Settings{}, Now: cfg.Now},
 		identityAPI:   &identity.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Certifications: certifications(cfg), Sessions: sessions},
-		configAPI: &configuration.Endpoints{Pages: cfg.Pages, Packs: library, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
-			Dependencies: Configuration(cfg)},
+		configAPI:     &configuration.Endpoints{Pages: cfg.Pages, Dependencies: Configuration(cfg)},
 		partnerAPI: &partner.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Accounts: ledger.Accounts{}, OpenItems: ledger.OpenItems{}, Keys: cfg.FieldKeys, Schemas: configuration.Settings{}, Rules: configuration.Settings{},
 			PaymentMethods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, PlanningGroups: cash.PlanningGroups{}, Approvals: opener()},
 		ledgerAPI:      Ledger(cfg),
@@ -385,23 +392,35 @@ func (companyCodes) CompanyCode(ctx context.Context, id uuid.UUID) (string, bool
 	return le.Code, ok, err
 }
 
-// countryPacks loads the country packs: a pack that is invalid, or not as
-// released, stops the server from starting; a pack without its tax
-// specialist's sign-off is logged, since the pilot needs it.
-func countryPacks(cfg Config) (*countrypack.Library, error) {
-	fsys := cfg.Packs
-	if fsys == nil {
-		fsys = packs.FS
+// withPackLibrary is cfg with its country packs loaded, unless its caller
+// loaded them.
+func withPackLibrary(cfg Config) (Config, error) {
+	if cfg.PackLibrary != nil {
+		return cfg, nil
 	}
-	lib, err := countrypack.LoadAll(fsys)
-	if err == nil && cfg.UnreleasedPacks != "" {
-		err = lib.AddUnreleased(os.DirFS(cfg.UnreleasedPacks))
+	lib, err := LoadCountryPacks(cfg.Packs, cfg.UnreleasedPacks, cfg.Log)
+	cfg.PackLibrary = lib
+	return cfg, err
+}
+
+// LoadCountryPacks loads the country packs of files (the image's, packs.FS,
+// when nil) and of the directory unreleased (none when empty; refused in
+// production by config.Load): a pack that is invalid, or not as released,
+// is an error that stops the caller from starting; a pack without its tax
+// specialist's sign-off is logged, since the pilot needs it.
+func LoadCountryPacks(files fs.FS, unreleased string, log *slog.Logger) (*countrypack.Library, error) {
+	if files == nil {
+		files = packs.FS
+	}
+	lib, err := countrypack.LoadAll(files)
+	if err == nil && unreleased != "" {
+		err = lib.AddUnreleased(os.DirFS(unreleased))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("app: country packs: %w", err)
 	}
 	for _, w := range lib.Warnings {
-		cfg.Log.Warn("country pack", "path", w.Path, "finding", w.Message)
+		log.Warn("country pack", "path", w.Path, "finding", w.Message)
 	}
 	return lib, nil
 }
@@ -431,6 +450,7 @@ func Configuration(cfg Config) configuration.Dependencies {
 			"business_partner": partner.RuleSamples{}},
 		Disclosures: []configuration.Disclosure{payables.Disclosure{}, endpoint.Disclosure{Endpoints: analyticsEndpoints(cfg, nil)},
 			ledger.AssignmentDisclosure{}, cashDisclosure{}},
+		Packs: cfg.PackLibrary, RefuseUnsignedPacks: cfg.RefuseUnsignedPacks,
 	}
 }
 
@@ -592,7 +612,7 @@ func salesAndCredit(cfg Config) (*sales.Endpoints, *credit.Endpoints) {
 		Settings: configuration.Settings{}, Rates: ledger.Rates{LegalEntities: tenancy.Directory{}}, People: LedgerPeople{},
 		Uploads: uploads(cfg), OrderExtractor: cfg.OrderExtractor, Finder: partner.Payees{Keys: cfg.FieldKeys}, Materials: materials.Materials{}, Stock: Inventory(cfg),
 		LeadTimes: mrp.Plans{}, Intercompany: salesIntercompany{}, Returns: salesReturns{Inventory(cfg)}, Now: cfg.Now}
-	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Customers: partner.Customers{},
+	c := &credit.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, OpenItems: ledger.OpenItems{}, Advances: Receivables(cfg), Customers: partner.Customers{},
 		Partners: partner.Payees{}, Orders: s, Settings: configuration.Settings{}, Requests: opener(), Now: cfg.Now}
 	s.Credit = salesCredit{credit: c}
 	return s, c
@@ -668,17 +688,20 @@ func ProcessMining(cfg Config) *processmining.Endpoints {
 // Records is the records management context as the API wires it
 // (ADR-0079 §1): a leaf that reads tenancy's legal entities, the active
 // configuration and the ledger's fiscal calendar and journal through its
-// ports, writes archive files to the object store (T99b), and blanks
-// blocked partners' personal data through the partner context's (T100c).
+// ports, writes archive files to the object store (T99b), blanks
+// blocked partners' personal data through the partner context's (T100c),
+// and names the partners legal holds cover through it (V494).
 func Records(cfg Config) *records.Endpoints {
 	return &records.Endpoints{LegalEntities: tenancy.Directory{}, Settings: configuration.Settings{}, Calendar: calendar(), Journal: ledger.Archive{},
-		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
+		People: LedgerPeople{}, Privacy: partner.Privacy{Keys: cfg.FieldKeys, OpenItems: ledger.OpenItems{}, Settings: configuration.Settings{}},
+		Partners: partner.Payees{}, Pages: cfg.Pages, Objects: cfg.Objects, Now: cfg.Now}
 }
 
 // Credit is the credit management context as the API wires it (ADR-0066
-// §1): a leaf that reads the ledger's customer open items, the partner
-// context's customers and names, the sales context's open orders and
-// tenancy through its ports (salesAndCredit).
+// §1): a leaf that reads the ledger's customer open items, the tax
+// receivables' received advances hold (ADR-0063 As built A011), the
+// partner context's customers and names, the sales context's open orders
+// and tenancy through its ports (salesAndCredit).
 func Credit(cfg Config) *credit.Endpoints {
 	_, c := salesAndCredit(cfg)
 	return c

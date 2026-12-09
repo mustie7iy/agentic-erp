@@ -189,8 +189,8 @@ A supplier an earlier run loaded keeps the group company it has: a later
 run does not link it, since a supplier's group company changes through a
 partner change with its approval, and lines already posted keep theirs
 (ADR-0006). The reconciliation then shows SAP's open payables under the
-trading partner against none on the platform. Customers are not migrated,
-so KNA1-VBUND is not read.
+trading partner against none on the platform. A customer's KNA1-VBUND is
+read when customers are taken over (see Customers).
 
 In either mode an order SAP valued through GR/IR (a line on its GR/IR account,
 T030 WRX, names the order item, ACDOCA EBELN/EBELP) loads valued through GR/IR
@@ -633,8 +633,15 @@ file extract carries them; the OData source has no mapping for them yet.
   area's currency, Incoterms, blocks and payment terms other than the
   company data's, partner functions naming another partner, contact
   persons, e-mail addresses and bank accounts beyond the one loaded.
+  A legal registration (trade licence, Emirates ID, passport:
+  `partner.legal_registration`), which KNA1 holds in no standard field,
+  is not taken over; a UAE commercial invoice or credit note to such a
+  customer is refused naming it until a partner change records it.
 - **Again.** A later run extends a customer an earlier one loaded to the
-  company codes and sales data it adds, and changes nothing else; a run
+  company codes and sales data it adds and takes over the credit limits
+  and dunning blocks not yet taken over (a customer under a legal hold
+  or with a legal registration included, which stay as they are), and
+  changes nothing else; a run
   of the same extract loads none (`customers`, `customers_extended` and
   `customers_of_suppliers` of the report's `loaded` absent). A credit
   limit or dunning block an earlier run took over is not taken over

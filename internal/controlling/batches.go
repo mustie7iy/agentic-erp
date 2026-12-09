@@ -36,6 +36,12 @@ import (
 // maxLineErrors bounds the field errors of a refused batch.
 const maxLineErrors = 100
 
+// capped are the first maxLineErrors of a refusal's field errors, so that
+// a refusal of a large batch or file stays readable.
+func capped(fields []problem.FieldError) []problem.FieldError {
+	return fields[:min(len(fields), maxLineErrors)]
+}
+
 // planLine is a batch's line, parsed.
 type planLine struct {
 	costCenter, profitCenter *uuid.UUID
@@ -46,12 +52,16 @@ type planLine struct {
 	source                   uuid.UUID // the plan line a copy's line was copied from (T93a)
 }
 
-// key is the line's center, account and period, once in a batch.
+// key is the line's center, account and period, once in a batch; a line
+// without a center (V169) is the account's plan of the company as a whole.
 func (l planLine) key() string {
-	if l.costCenter != nil {
+	switch {
+	case l.costCenter != nil:
 		return fmt.Sprintf("cc|%s|%s|%d", l.costCenter, l.account, l.period)
+	case l.profitCenter != nil:
+		return fmt.Sprintf("pc|%s|%s|%d", l.profitCenter, l.account, l.period)
 	}
-	return fmt.Sprintf("pc|%s|%s|%d", l.profitCenter, l.account, l.period)
+	return fmt.Sprintf("acct|%s|%d", l.account, l.period)
 }
 
 // Batch is a batch as applied. A batch written by a copy of another
@@ -86,20 +96,30 @@ func batchToAPI(b Batch, replayed bool) gen.PlanBatch {
 		CopyPercentage: apitypes.OptString(b.CopyPercentage)}
 }
 
-// lineRef names a batch's line in a refusal: lines[N] for an uploaded
-// batch's, source_lines[<plan line id>] for a copy's.
+// lineRef names a batch's line in a refusal: as lineNumbers.ref does for a
+// batch sent as JSON or loaded from a file, source_lines[<plan line id>]
+// for a copy's.
 type lineRef func(i int) string
 
-// uploaded names the Nth line of an uploaded batch.
-func uploaded(i int) string { return fmt.Sprintf("lines[%d]", i) }
-
-func batchInvalid(fields ...problem.FieldError) error {
-	return problem.Unprocessable("controlling.plan_batch_invalid", "The batch's lines are not a plan; nothing was written.",
-		fields[:min(len(fields), maxLineErrors)]...)
+// lineNumbers name a batch's lines by number, list[number(i)], so that a
+// person finds each in what they sent: the line's index in a batch sent as
+// JSON (lines[N]), its line in a file (rows[N]).
+type lineNumbers struct {
+	list   string
+	number func(i int) int
 }
 
-func lineError(i int, field, message string) problem.FieldError {
-	return refError(uploaded(i), field, message)
+func (n lineNumbers) ref(i int) string { return fmt.Sprintf("%s[%d]", n.list, n.number(i)) }
+
+// batchLines number the lines of a batch sent as JSON.
+var batchLines = lineNumbers{"lines", func(i int) int { return i }}
+
+// batchInvalidCode is the problem of a batch whose lines are not a plan;
+// a file's refusal (plan_upload_invalid) takes in its findings.
+const batchInvalidCode = "controlling.plan_batch_invalid"
+
+func batchInvalid(fields ...problem.FieldError) error {
+	return problem.Unprocessable(batchInvalidCode, "The batch's lines are not a plan; nothing was written.", capped(fields)...)
 }
 
 // refError is a wrong field of the line a refusal names by ref.
@@ -113,18 +133,7 @@ func (e *Endpoints) ApplyPlanBatch(ctx context.Context, req *gen.PlanBatchCreate
 	if err != nil {
 		return nil, err
 	}
-	access, err := authz.Companies(ctx)
-	if err != nil {
-		return nil, err
-	}
-	le, err := tenancy.Accessible(ctx, e.LegalEntities, access, req.LegalEntityID, "legal_entity_id")
-	if err != nil {
-		return nil, err
-	}
-	cat, err := getCategory(ctx, tx, req.PlanCategoryID, true)
-	if missing := new(problem.Problem); errors.As(err, &missing) && missing.Status == 404 {
-		return nil, problem.ReferenceNotFound("plan_category_id", "plan category", "no plan category with this id")
-	}
+	le, cat, err := e.batchTarget(ctx, tx, req.LegalEntityID, req.PlanCategoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -132,18 +141,38 @@ func (e *Endpoints) ApplyPlanBatch(ctx context.Context, req *gen.PlanBatchCreate
 	if err != nil {
 		return nil, err
 	}
-	b, replayed, err := e.apply(ctx, tx, p, cat, le, int16(req.FiscalYear), req.BatchKey, lines)
+	b, replayed, err := e.apply(ctx, tx, p, cat, le, int16(req.FiscalYear), req.BatchKey, lines, batchLines.ref)
 	if err != nil {
 		return nil, err
 	}
 	return &gen.PlanBatchHeaders{Response: batchToAPI(b, replayed)}, nil
 }
 
+// batchTarget is the legal entity a batch plans, one the caller may act
+// in, and its category, held FOR UPDATE.
+func (e *Endpoints) batchTarget(ctx context.Context, tx pgx.Tx, legalEntity, category uuid.UUID) (tenancy.Entity, Category, error) {
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return tenancy.Entity{}, Category{}, err
+	}
+	le, err := tenancy.Accessible(ctx, e.LegalEntities, access, legalEntity, "legal_entity_id")
+	if err != nil {
+		return tenancy.Entity{}, Category{}, err
+	}
+	cat, err := getCategory(ctx, tx, category, true)
+	if missing := new(problem.Problem); errors.As(err, &missing) && missing.Status == 404 {
+		return tenancy.Entity{}, Category{}, problem.ReferenceNotFound("plan_category_id", "plan category", "no plan category with this id")
+	}
+	return le, cat, err
+}
+
 // apply applies the batch to the category, held FOR UPDATE: a batch of
 // the key already applied is returned as it was (replayed), or refused
 // with other lines; otherwise the category must be open, the lines name
-// what the ledger allows, and they replace the plan of their centers.
-func (e *Endpoints) apply(ctx context.Context, tx pgx.Tx, p reqctx.Principal, cat Category, le tenancy.Entity, year int16, key string, lines []planLine) (Batch, bool, error) {
+// what the ledger allows, and they replace the plan of their centers. A
+// refusal names a line by ref.
+func (e *Endpoints) apply(ctx context.Context, tx pgx.Tx, p reqctx.Principal, cat Category, le tenancy.Entity, year int16, key string, lines []planLine,
+	ref lineRef) (Batch, bool, error) {
 	digest := digestOf(lines)
 	b, err := scanBatch(tx.QueryRow(ctx, `SELECT `+batchColumns+` FROM controlling.plan_batch
 		WHERE category_id = $1 AND legal_entity_id = $2 AND fiscal_year = $3 AND batch_key = $4`, cat.ID, le.ID, year, key))
@@ -159,14 +188,14 @@ func (e *Endpoints) apply(ctx context.Context, tx pgx.Tx, p reqctx.Principal, ca
 		return Batch{}, false, categoryLocked()
 	}
 	b, err = e.replacePlan(ctx, tx, p, Batch{ID: uuid.Must(uuid.NewV7()), CategoryID: cat.ID, LegalEntityID: le.ID, FiscalYear: year, Key: key,
-		Digest: digest, Lines: int32(len(lines))}, lines, planOf(lines), uploaded)
+		Digest: digest, Lines: int32(len(lines))}, lines, planOf(lines), ref)
 	return b, false, err
 }
 
 // replacePlan writes the batch: its lines must name what the ledger
 // allows and change no cost center's plan in a period the center is
 // locked for planning in; they then replace the plan of the centers given
-// (the lines' own for an uploaded batch; for a copy also those of the
+// (the lines' own for a batch sent or loaded; for a copy also those of the
 // target's current plan), and the batch is audited and published. The
 // caller holds the batch's category FOR UPDATE.
 func (e *Endpoints) replacePlan(ctx context.Context, tx pgx.Tx, p reqctx.Principal, b Batch, lines []planLine, of planCenters, ref lineRef) (Batch, error) {
@@ -184,7 +213,7 @@ func (e *Endpoints) replacePlan(ctx context.Context, tx pgx.Tx, p reqctx.Princip
 	return b, recordBatch(ctx, b, of)
 }
 
-// parseLines reads the lines: one center each, the amount in the legal
+// parseLines reads the lines: at most one center each, the amount in the legal
 // entity's currency with its digits, a positive quantity of a known unit,
 // and each center, account and period once.
 func parseLines(ctx context.Context, tx pgx.Tx, in []gen.PlanBatchLine, currencyLC string) ([]planLine, error) {
@@ -196,50 +225,58 @@ func parseLines(ctx context.Context, tx pgx.Tx, in []gen.PlanBatchLine, currency
 	if err != nil {
 		return nil, err
 	}
-	out := make([]planLine, len(in))
-	var bad []problem.FieldError
-	seen := map[string]int{}
-	for i, l := range in {
-		var lineBad []problem.FieldError
-		out[i], lineBad = parseLine(i, l, currencyLC, exp, units)
-		if first, ok := seen[out[i].key()]; ok && len(lineBad) == 0 {
-			lineBad = append(lineBad, lineError(i, "account_id", fmt.Sprintf("the center, account and period once in the batch; line %d has them", first)))
-		}
-		seen[out[i].key()] = i
-		bad = append(bad, lineBad...)
-	}
-	if len(bad) > 0 {
-		return nil, batchInvalid(bad...)
+	out, bad := parseEach(in, currencyLC, exp, units, batchLines)
+	if all := slices.Concat(bad...); len(all) > 0 {
+		return nil, batchInvalid(all...)
 	}
 	return out, nil
 }
 
-// parseLine reads one line, reporting each wrong field.
-func parseLine(i int, l gen.PlanBatchLine, currencyLC string, exp int, units map[string]bool) (planLine, []problem.FieldError) {
+// parseEach reads every line, its wrong fields by its index (none for a
+// right line), each line named by its number; a line repeating an earlier
+// one's center, account and period is wrong too, naming the earlier one's
+// number.
+func parseEach(in []gen.PlanBatchLine, currencyLC string, exp int, units map[string]bool, names lineNumbers) ([]planLine, [][]problem.FieldError) {
+	out := make([]planLine, len(in))
+	bad := make([][]problem.FieldError, len(in))
+	seen := map[string]int{}
+	for i, l := range in {
+		out[i], bad[i] = parseLine(names.ref(i), l, currencyLC, exp, units)
+		if first, ok := seen[out[i].key()]; ok && len(bad[i]) == 0 {
+			bad[i] = append(bad[i], refError(names.ref(i), "account_id", fmt.Sprintf("the center, account and period once in the batch; line %d has them",
+				names.number(first))))
+		}
+		seen[out[i].key()] = i
+	}
+	return out, bad
+}
+
+// parseLine reads one line, reporting each wrong field of it as ref's.
+func parseLine(ref string, l gen.PlanBatchLine, currencyLC string, exp int, units map[string]bool) (planLine, []problem.FieldError) {
 	out := planLine{costCenter: apitypes.Ptr[uuid.UUID](l.CostCenterID), profitCenter: apitypes.Ptr[uuid.UUID](l.ProfitCenterID), account: l.AccountID,
 		period: int16(l.FiscalPeriod)}
 	var bad []problem.FieldError
-	if (out.costCenter == nil) == (out.profitCenter == nil) {
-		bad = append(bad, lineError(i, "cost_center_id", "a cost center or a profit center, not both"))
+	if out.costCenter != nil && out.profitCenter != nil {
+		bad = append(bad, refError(ref, "cost_center_id", "a cost center or a profit center, not both"))
 	}
 	if l.Amount.Currency != currencyLC {
-		bad = append(bad, lineError(i, "amount.currency", "the legal entity's local currency, "+currencyLC))
+		bad = append(bad, refError(ref, "amount.currency", "the legal entity's local currency, "+currencyLC))
 	}
 	amount, err := money.ParseAmount(l.Amount.Amount, exp)
 	if err != nil {
-		bad = append(bad, lineError(i, "amount.amount", fmt.Sprintf("an amount with exactly %d decimals", exp)))
+		bad = append(bad, refError(ref, "amount.amount", fmt.Sprintf("an amount with exactly %d decimals", exp)))
 	}
 	out.amount = amount
 	if q, ok := l.Quantity.Get(); ok {
 		if money.PositiveQuantity(q.Value) != nil {
-			bad = append(bad, lineError(i, "quantity.value", "a positive decimal of at most six decimals"))
+			bad = append(bad, refError(ref, "quantity.value", "a positive decimal of at most six decimals"))
 		} else {
 			r, _ := money.ParseDecimalRat(q.Value) // PositiveQuantity accepted it
 			canonical := r.FloatString(money.QuantityDecimals)
 			out.quantity, out.unit = &canonical, &q.Unit
 		}
 		if !units[q.Unit] {
-			bad = append(bad, lineError(i, "quantity.unit", "a unit of measure"))
+			bad = append(bad, refError(ref, "quantity.unit", "a unit of measure"))
 		}
 	}
 	return out, bad
@@ -284,9 +321,13 @@ func digestOf(lines []planLine) string {
 }
 
 // planCenters are the cost centers and profit centers whose plan a batch
-// replaces, each once, in the order they were added.
+// replaces, each once, in the order they were added, and whether it
+// replaces the plan on accounts without a center (account, V169): a
+// batch with such a line replaces all of them, as it replaces a center's
+// whole plan.
 type planCenters struct {
 	cost, profit []uuid.UUID
+	account      bool
 	seen         map[uuid.UUID]bool
 }
 
@@ -294,8 +335,10 @@ func newPlanCenters() planCenters {
 	return planCenters{cost: []uuid.UUID{}, profit: []uuid.UUID{}, seen: map[uuid.UUID]bool{}}
 }
 
-// add adds a line's or a current plan's center, once.
+// add adds a line's or a current plan's center, once, or the plan without
+// a center.
 func (c *planCenters) add(costCenter, profitCenter *uuid.UUID) {
+	c.account = c.account || (costCenter == nil && profitCenter == nil)
 	if costCenter != nil && !c.seen[*costCenter] {
 		c.seen[*costCenter] = true
 		c.cost = append(c.cost, *costCenter)
@@ -401,7 +444,7 @@ func planLockedField(field, message string) problem.FieldError {
 // naming each line.
 func planLocked(fields ...problem.FieldError) error {
 	return problem.Unprocessable("controlling.cost_center_plan_locked", "The batch would change a cost center's plan in a period the center is "+
-		"locked for planning in; nothing was written. A center change lifts the lock first.", fields[:min(len(fields), maxLineErrors)]...)
+		"locked for planning in; nothing was written. A center change lifts the lock first.", capped(fields)...)
 }
 
 func objectErrors(ref string, l planLine, ok ledger.PlanObjects) []problem.FieldError {

@@ -519,6 +519,15 @@ the buyer's address and as the address to deliver to, no order item
 naming one of its own; without it the document says that none is
 configured (product owner 2026-11-04, ADR-0054 As built).
 
+A company's legal registration is its `companies[].legal_registration`
+(`type`: TL a trade licence, EID an Emirates ID, PAS a passport, CD a
+cabinet decision; `identifier`; `authority`, required for a trade
+licence and refused for a passport; `passport_country`, ISO 3166, a
+passport's alone). It is optional, and a change is tier 2: it posts
+nothing. A UAE e-invoice names it as the seller's legal registration
+(PINT AE IBT-030 with BTAE-15 and BTAE-12 or BTAE-18); without it the
+e-invoice is kept invalid naming it (ADR-0061 As built A001).
+
 The document's money amounts are in the company's currency: the
 requisition approval thresholds (`purchasing.requisition_approval[].up_to`,
 in the currency of the requisition's company), the order release
@@ -551,7 +560,7 @@ a migration run blocks from dunning for that key is blocked with; the revenue ac
 confirmed run posts the charges and interest to,
 `account_determination.dunning_charges` and `.dunning_interest`, T76h,
 posting-relevant, tier 3: a company naming either posts and names the
-account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; none shipped, and a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
+account of each its levels charge, one naming neither posts nothing). Its retention rules (`retention`, optional, ADR-0079 §2: per document kind, `journal_entry` or `personal_data`, once each, the whole `years` from 0 to 99 a document is kept after its fiscal year's last day; tier 3, two approvers, product owner 2026-11-13; an optional `source`, the law a country pack's period rests on, more than white space and at most 1,000 characters, V493: a pack's `retention.yaml` suggests periods that applying it takes where the company has no rule of its own for the kind; a kind without a rule has nothing past retention, §3.32). The amounts are read with the digits of the
 document's `companies[].currency`, and documents are converted into the
 legal entity's `local_currency`; the two are one currency because a
 configuration whose company currency differs from its legal entity's local
@@ -614,6 +623,7 @@ erDiagram
   business_partner ||--o{ address : has
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
+  business_partner ||--o| legal_registration : "registered by"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -657,6 +667,12 @@ erDiagram
     text scheme PK "e.g. EU_VAT, US_EIN"
     bytea value_cipher
     text value_fingerprint }
+  legal_registration { uuid partner_id PK
+    text type "TL | EID | PAS | CD | CL; A002"
+    bytea identifier_cipher
+    text identifier_last4
+    text authority "a trade licence's"
+    text passport_country "a passport's" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -670,6 +686,21 @@ erDiagram
     smallint discount2_days "tier 2"
     numeric discount2_pct }
 ```
+
+`partner.legal_registration` (A002, ADR-0061 As built A002, migration
+000575) is a partner's legal registration, one at most, which its UAE
+commercial invoices and credit notes (480, 81) name as the buyer's
+(PINT AE IBT-047 with its type BTAE-16, a trade licence's authority
+BTAE-11, a passport's issuing country BTAE-19). It is set at creation or
+by an approved update change, replaced (its `version` raised) and never
+removed. The identifier is sealed as a tax identifier is (ADR-0018), its
+last four characters kept to show; a deletion run seals the marker in its
+place. The database holds a type of the five, last characters of 1 to 4,
+an authority of 1 to 200 characters, a passport's country of two
+capitals, and by type: a trade licence names its authority, a passport
+its country and no authority, no other type a country
+(`legal_registration_by_type`). The application checks the rest
+(`config.LegalRegistration.Check`, the company's own check).
 
 `business_partner.group_company_id` (T68c, ADR-0059 §4, migration 000222)
 is the tenant's legal entity a partner is, when it is one of the group's
@@ -4150,7 +4181,7 @@ erDiagram
 |---|---|
 | `controlling.plan_category` | A plan category (SAP's category for planning): code (`^[0-9A-Z_]{1,10}$`, unique), name, and `locked`; locked and unlocked by a person (`controlling.plan.lock`) with the caller's version, read FOR UPDATE; never deleted |
 | `controlling.plan_batch` | A batch applied, insert-only: its key once per category, company and year (`plan_batch_key_once`) and the digest of its lines, so the same batch again is recognised and changes nothing and the key with other lines is refused; at least one line; refused on a locked category (`plan_category_open`). A batch written by a copy of another category's plan (`POST /v1/plan-categories/{id}:copy`, T93a, migration 000309; ADR-0050 §8 As built) names the category copied from and the percentage its amounts were multiplied by, both or neither (`plan_batch_copy_origin`): the percentage above 0 and at most 1000 (`plan_batch_copy_percentage`), the category an existing one (`plan_batch_copied_from`) and another than the batch's (`plan_batch_copy_other_category`); its key is generated (`copy-<id>`), and it replaces the target's whole plan of the company and year. A category that changes is held `FOR NO KEY UPDATE` (T93a), so the foreign key's check of the category copied from never waits for a batch, a copy or a lock of it |
-| `controlling.plan_line` | A line of a batch: one center (`plan_line_one_center`), a period 1-16, a P&L account, the amount in the company's local currency, an optional positive quantity with its unit (`plan_line_quantity_unit`); of its batch's category, company and year (foreign key). Never deleted: a later batch of the same category, company and year naming its center sets `replaced_by_batch_id` once (`plan_line_replaced_once`, `plan_line_replaced_later`), so the plan is the lines not replaced, one per category, company, year, center, account and period (`plan_line_once`, a partial unique index), and every earlier plan stays readable. Nothing is written or replaced on a locked category (`plan_category_open`, the category read FOR SHARE). A batch that would write or replace a cost center's line in a period sharing a day with a period of the center whose `ledger.cost_center_period.lock_plan` is set is refused (T56g2; checked in the service through the ledger's port, the centers held FOR KEY SHARE; no trigger reads across the context boundary) |
+| `controlling.plan_line` | A line of a batch: one center at most (`plan_line_at_most_one_center`, 000581-000582; none plans the account for the company as a whole, V169), a period 1-16, a P&L account, the amount in the company's local currency, an optional positive quantity with its unit (`plan_line_quantity_unit`); of its batch's category, company and year (foreign key). Never deleted: a later batch of the same category, company and year naming its center sets `replaced_by_batch_id` once (`plan_line_replaced_once`, `plan_line_replaced_later`), so the plan is the lines not replaced, one per category, company, year, center, account and period (`plan_line_once`, a partial unique index), and every earlier plan stays readable. Nothing is written or replaced on a locked category (`plan_category_open`, the category read FOR SHARE). A batch that would write or replace a cost center's line in a period sharing a day with a period of the center whose `ledger.cost_center_period.lock_plan` is set is refused (T56g2; checked in the service through the ledger's port, the centers held FOR KEY SHARE; no trigger reads across the context boundary) |
 | `controlling.internal_order` | An internal order (ADR-0064 §1, T60a): a cost object of one company with a code unique in it (`^[0-9A-Z_-]{1,12}$`, `internal_order_code_once`), a name, a responsible cost center (the ledger's; no foreign key crosses the schema: checked through `ledger.AssignmentBalances.CostCenterRefs` to be an active cost center of the company) and a status, `created` then `released` (`controlling.order.release`, read FOR UPDATE with the caller's version). It starts as `created`, keeps its company and code and stays released (`internal_order_lifecycle`, a trigger); never deleted. Since T60q (migrations 000535, 000536) it may carry the type it was created as (`order_type`, `^[0-9A-Z_]{1,10}$`, `internal_order_type_check`; none on an order created without one, every earlier order among them): one of the company's `companies[].internal_order_types` in the configuration, a document, so no foreign key; the type's number range drew or checked its code, and the trigger keeps the type with the company and code. Journal lines name it (`ledger.journal_line.internal_order_id`, §3.7, T60b) without a foreign key: the ledger asks `controlling.CostObjects` (its port `ledger.CostObjects`) for the orders a posting names, which holds them `FOR SHARE`; the order's actual costs are those lines, read through `ledger.AssignmentBalances.OrderActuals` and stored nowhere else |
 | `controlling.order_budget` | An order's budget (ADR-0064 §3, T60c): at most one row per order (the primary key; `order_budget_order`, a foreign key to the order), one overall amount of zero or more (`order_budget_not_negative`) in minor units of the order's company's local currency, which a company keeps (000045). An order without a row has no budget. Replaced with the version its reader saw (`controlling.order.budget`; the order read FOR UPDATE, the version one more with every change, `platform.touch`), each change audited with the amounts before and after; never deleted. `GET /v1/internal-orders/{id}/budget` compares it with the order's balance in the leading ledger over every year (`ledger.AssignmentBalances.OrderBalance`). Since T60h (000357) it may carry an availability control, `warn_percent` and `refuse_percent` (each 1-999, `order_budget_warn_percent`, `order_budget_refuse_percent`; the warning below the refusal, `order_budget_warn_below_refuse`): a posting that adds to the order is checked against them (`controlling.CostObjects.Consume`, the row read FOR UPDATE after the order's FOR SHARE), refused above the refusal limit and published as a warning above the warning limit |
 | `controlling.order_budget_change` | The versions of an order's budget (ADR-0064 §3, T60h, 000357), insert-only (no version column of its own, so no `UPDATE` is granted, and no `DELETE`): one row per version the budget reached since T60h (`order_budget_change_version_once` on the order and `budget_version`), its kind (`set` by `PATCH`, `supplement`, `return`; `order_budget_change_kind`), the budget before (NULL when there was none) and after (zero or more, `order_budget_change_not_negative`) in minor units of the company's local currency, the limits after it, and a text of 1-200 characters (`order_budget_change_text`). A supplement raises a budget that exists and a return lowers one (`order_budget_change_direction`). Since T60o (000525, validated by 000526) a `PATCH`'s change is of kind `original` (those kept before stay `set`, read as original), and a supplement or return may name the `fiscal_year` (1900-2999, `order_budget_change_fiscal_year`; only a supplement or return, `order_budget_change_year_kind`) whose budget moved with the overall one; the budget's original, supplements and returns are read from these rows in version order. Since T60r (000543, validated by 000544) a budget transferred to another order of the company is one change of each order, of kind `transfer_out` (lowering the sender's budget) or `transfer_in` (raising the receiver's; `order_budget_change_kind`, `order_budget_change_direction`), each naming the transfer (`transfer_id`) and the other order (`counterpart_internal_order_id`, a foreign key to the order, `order_budget_change_counterpart`): such a change, and only one, names both (`order_budget_change_transfer`), never its own order (`order_budget_change_counterpart_other`), one change of each kind per transfer (`order_budget_change_transfer_once`), and it may name a `fiscal_year` (`order_budget_change_year_kind`); the read's transfers in and out come from these rows too. Written in the transaction that writes the budget, under the order's FOR UPDATE (a transfer's under both orders', taken in id order) |
@@ -4786,7 +4817,8 @@ T56i3 copies the plans into the analytical store (ADR-0044 As built
 T56i3), storing nothing in PostgreSQL: dataset `plan_lines`, one row per
 `controlling.plan_line` not replaced (`replaced_by_batch_id IS NULL`),
 naming its `controlling.plan_category` by code, the kind of center it
-plans (a cost center or a profit center, `plan_line_one_center`), its
+plans (a cost center, a profit center or, for a line without a center,
+`account`, V169; `plan_line_at_most_one_center`), its
 company, account and center by code, its `amount` in the company's
 `local_currency`, dated the `start_date` of its period
 (`ledger.period_status` and `ledger.fiscal_period` of its company, year and
@@ -5058,6 +5090,8 @@ erDiagram
     bigint net_amount "above 0"
     text tax_code "output code, optional"
     text tax_jurisdiction "ISO 3166-2, where the code levies its lines' subdivision"
+    text goods_type "BTAE-09, a reverse-charge supply's"
+    text gtin "IBT-157, a reverse-charge supply's"
     bigint tax_amount "0 without a code"
     uuid cost_center_id
     uuid profit_center_id }
@@ -5149,7 +5183,11 @@ erDiagram
   `customer_invoice_item_tax_needs_code`); the subdivision its tax is
   levied in (000303: the emirate, `AE-DU`), only under a tax code and in
   the form of an ISO 3166-2 subdivision
-  (`customer_invoice_item_tax_jurisdiction`); insert-only
+  (`customer_invoice_item_tax_jurisdiction`); a reverse-charge supply's
+  type of goods and GTIN (000577, A004), both or neither, only under a
+  tax code charging no tax (`customer_invoice_item_reverse_charge`), of
+  AE-GoodsType's form (`customer_invoice_item_goods_type`) and of 8, 12,
+  13 or 14 digits (`customer_invoice_item_gtin`); insert-only
   (`platform.forbid_mutation`). The items' net and tax add up to the
   header's, which the context writes in one transaction.
 - `receivables.incoming_payment` (T75c): an incoming payment applied.
@@ -6567,7 +6605,8 @@ erDiagram
   `.write` and `.post` (posting comes with T79b); `sales.price.read` and
   `.write`; `sales.customer_sales_data.read` and `.write` (migration
   000394, product owner 2026-11-18: the customers' sales data, apart from
-  the prices); `sales.return.read`, `.write` and `.confirm` (T85a) and
+  the prices; migration 000576 copies the segregation-of-duties rules on
+  the price permissions to them, A006); `sales.return.read`, `.write` and `.confirm` (T85a) and
   `.receive` (T85b).
 
 ## 3.30 Revenue recognition (`revenue`)
@@ -6966,14 +7005,15 @@ erDiagram
 ## 3.32 Records management (`records`)
 
 ADR-0079, T99a (migration 000316), T99b (migration 000317), T100c
-(migration 000337). A leaf: it reads tenancy's legal entities, the
+(migration 000337), V494 (migration 000574). A leaf: it reads tenancy's legal entities, the
 configuration's retention rules (`companies[].retention[]`, described with
 the configuration document above), the ledger's fiscal years and journal
 and the partner context's blocked personal data through its ports. The retention
 status is computed on read from the fiscal periods' dates
 (`ledger.fiscal_period`, through `ledger.Calendar.Years`), the rule's years
 and the completed archiving runs (`archived`). The schema `records` holds
-the archiving runs and the context's outbox and inbox.
+the archiving runs, the deletion runs, the legal holds and the context's
+outbox and inbox.
 
 ```
 records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_year, retention_years, config_version,
@@ -6981,6 +7021,8 @@ records.archiving_run  (tenant_id, id, legal_entity_id, document_kind, fiscal_ye
                         debit_total, currency, failure_code, completed_at, requested_by, created_at, updated_at, version, parts)
 records.deletion_run   (tenant_id, id, config_version, status, subject_count, failure_code, completed_at, requested_by,
                         created_at, updated_at, version)
+records.legal_hold     (tenant_id, id, scope, partner_id, partner_number, legal_entity_id, fiscal_year, reason,
+                        released_at, released_by, release_reason, version, created_at, created_by, updated_at, updated_by)
 ```
 
 - An archiving run (ADR-0079 §6, T99b) archives one company's documents of
@@ -7037,10 +7079,27 @@ records.deletion_run   (tenant_id, id, config_version, status, subject_count, fa
   skipped before), either its last change
   (`deletion_run_subject_settled_fixed`); the application writes only the
   settling columns and deletes nothing. The deleter reads the pending
-  subjects by `deletion_run_subject_pending`.
+  subjects by `deletion_run_subject_pending`. A subject skipped for a
+  legal hold has the reason `legal_hold` (000574).
+- A legal hold (ADR-0079 §13, V494, migration 000574) covers a partner
+  (`business_partner`, its id and number, 1 to 40 characters) or a
+  company's fiscal year (`fiscal_year`, 1900 to 9999), never both
+  (`legal_hold_target_check`), with a reason (not blank, at most 2,000
+  characters). It is released once: when, by whom and why (not blank, at
+  most 2,000 characters) are set together (`legal_hold_released_check`)
+  and never changed again, for the owner too (trigger
+  `legal_hold_released_once`); the application may update only the
+  release columns and deletes none. The runs read the active holds by
+  `legal_hold_partner_active` and `legal_hold_year_active`; the list by
+  `legal_hold_by_created_at`. While any hold of the tenant is active its
+  offboarding (A010) and its erasure at offboarding (A007, ADR-0021 As
+  built) are refused: placing a hold takes the tenant's advisory lock
+  `records.legal_hold` shared and then refuses an offboarded tenant, the
+  offboarding's and the erasure's counts of the active holds take it
+  exclusively.
 - Permissions `records.retention.read`, `records.archive.run`,
   `records.privacy.read` (migration 000318), `records.privacy.delete`
-  (migration 000337).
+  (migration 000337), `records.legal_hold.manage` (migration 000574).
 
 ## 3.33 Lease accounting (`leases`)
 
@@ -7053,7 +7112,9 @@ written at creation. A draft posts nothing. T88b (migrations 000327,
 000328) activates a contract, which posts the right-of-use asset against
 the lease liability and stores its schedule. T88c (migrations 000332,
 000333) keeps the lease runs, which post the stored lines' interest and
-depreciation per company and period.
+depreciation per company and period. V092 (migration 000580) corrects a
+contract entered wrong: a draft's terms, its payments written again as
+a new revision, and an active contract's lessor and cost center.
 
 ```mermaid
 erDiagram
@@ -7078,9 +7139,11 @@ erDiagram
     bigint lease_liability "at commencement, once active"
     bigint right_of_use_amount "once active, not below the liability"
     uuid journal_entry_id "ledger: the activation's entry"
+    int payments_revision "the payments it reads, from 1"
     int version }
   payment { int payment_no PK
     uuid contract_id FK
+    int revision PK "a draft's current one when written"
     date due_date "one a day"
     bigint amount "above 0" }
   schedule_line { int line_no PK
@@ -7131,15 +7194,23 @@ erDiagram
   and not below the liability, `contract_right_of_use_amount_check`,
   `contract_right_of_use_covers_liability`) and the journal entry its
   activation posted, by id, year and number
-  (`contract_activation_check`); it is fixed
-  (`lease_contract_fixed_once_active`, a trigger). The list reads the
+  (`contract_activation_check`); it changes its lessor and cost center
+  alone (`lease_contract_fixed_once_active`, a trigger, V092). It reads
+  the payments of `payments_revision`, 1 or more
+  (`contract_payments_revision_check`), which a correction of a draft's
+  terms moves on (V092). The list reads the
   tenant's contracts by number (`contract_by_number`) and a lessor's
   (`contract_by_lessor`), and a run a company's active contracts
   (`contract_by_company`, T88c). The application creates contracts, may set
-  their status, version, `updated_by` and what activation writes, and
-  deletes none.
+  their status, version, `updated_by`, what activation writes and the
+  terms a correction writes (V092), and deletes none; a contract's
+  number and company are never changed.
 - `leases.payment`: the contract's payments (`payment_contract_fkey`),
-  numbered 1 to 600 (`payment_no_check`) in date order, one a day
+  by revision: written for a draft and its current revision alone
+  (`lease_payment_of_current_draft`, a trigger, V092), so a superseded
+  revision is kept and an active contract's payments are those it was
+  measured from; within a revision numbered 1 to 600
+  (`payment_no_check`, `payment_pkey`) in date order, one a day
   (`payment_date_once`), each above zero (`payment_amount_positive`);
   insert-only (no version, so no update grant, and no delete).
 - `leases.schedule_line` (T88b): an active contract's schedule as its

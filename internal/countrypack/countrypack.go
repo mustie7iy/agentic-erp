@@ -29,8 +29,9 @@ type Pack struct {
 	Calendar  Calendar
 	Numbering Numbering
 	Payments  Payments
-	Cash      Cash    // optional: packs released before T53b have none
-	Returns   Returns // optional: packs released before T61h have none
+	Cash      Cash      // optional: packs released before T53b have none
+	Returns   Returns   // optional: packs released before T61h have none
+	Retention Retention // optional: packs released before V493 have none
 }
 
 // Manifest is pack.yaml: what the pack is, from when it holds, the legal
@@ -111,12 +112,20 @@ type Cash struct {
 	LiquidityItems []config.LiquidityItem `yaml:"liquidity_items"`
 }
 
+// Retention is retention.yaml: the periods the country's law requires a
+// company to keep its documents of a kind (V493, ADR-0079 §2), each with
+// the law it rests on in its source, which applying the pack merges into
+// the company's retention rules by kind where it has none of its own.
+type Retention struct {
+	Rules []config.RetentionRule `yaml:"retention"`
+}
+
 // Files are the files of a pack directory, all required.
 var Files = []string{"pack.yaml", "accounts.yaml", "tax.yaml", "calendar.yaml", "numbering.yaml", "payments.yaml"}
 
 // OptionalFiles are the files a pack directory may have: added after packs
 // were released without them, which never change (ADR-0048).
-var OptionalFiles = []string{"cash.yaml", "returns.yaml"}
+var OptionalFiles = []string{"cash.yaml", "returns.yaml", "retention.yaml"}
 
 // Parse reads a pack's files by name strictly: an unknown or missing file
 // and an unknown field are errors, so a typo never drops a setting.
@@ -127,7 +136,7 @@ func Parse(files map[string][]byte) (*Pack, error) {
 		}
 	}
 	p := &Pack{}
-	targets := []any{&p.Manifest, &p.Accounts, &p.Tax, &p.Calendar, &p.Numbering, &p.Payments, &p.Cash, &p.Returns}
+	targets := []any{&p.Manifest, &p.Accounts, &p.Tax, &p.Calendar, &p.Numbering, &p.Payments, &p.Cash, &p.Returns, &p.Retention}
 	for i, name := range append(slices.Clone(Files), OptionalFiles...) {
 		b, ok := files[name]
 		if !ok && i >= len(Files) {
@@ -154,6 +163,13 @@ func (p *Pack) Dir() string { return strings.ToLower(p.Manifest.Country) + "/" +
 // SignedOff reports whether a tax specialist signed the pack off, which the
 // pilot requires.
 func (p *Pack) SignedOff() bool { return p.Manifest.signedOff() }
+
+// CarriesReverseChargeSupply reports whether the pack holds an output
+// reverse-charge code (config.ReverseChargeSupply; ADR-0049 As built
+// A004, A012): only a company on such a version may add one.
+func (p *Pack) CarriesReverseChargeSupply() bool {
+	return slices.ContainsFunc(p.Tax.TaxCodes, func(c config.TaxCode) bool { return config.ReverseChargeSupply(c.Direction, c.Kind) })
+}
 
 func (m *Manifest) signedOff() bool {
 	return m.SignOff != nil && strings.TrimSpace(m.SignOff.TaxSpecialist) != ""

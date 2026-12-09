@@ -590,6 +590,214 @@ func (s *AccountPage) SetTotalEstimate(val OptInt64) {
 
 func (*AccountPage) listAccountsRes() {}
 
+// A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8,
+// As built T93b and V169), in the legal entity's local currency, debit positive.
+// Ref: #/components/schemas/AccountPlanComparison
+type AccountPlanComparison struct {
+	// The plan category of the first version.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The plan category of the version compared with it.
+	ComparePlanCategoryID uuid.UUID `json:"compare_plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The period.
+	FiscalPeriod int32 `json:"fiscal_period"`
+	// The account.
+	AccountID uuid.UUID `json:"account_id"`
+	// The account's number.
+	AccountNumber string `json:"account_number"`
+	// The account's name.
+	AccountName string `json:"account_name"`
+	// The first version's line; zero when it has none.
+	Amount Money `json:"amount"`
+	// The compared version's line; zero when it has none.
+	CompareAmount Money `json:"compare_amount"`
+	// `compare_amount` less `amount`.
+	Difference Money `json:"difference"`
+	// The difference in percent of `amount`, two decimals, rounded half away from zero; absent when
+	// `amount` is zero.
+	DifferencePercent OptDecimal `json:"difference_percent"`
+	// The version without a line where only one has it: `plan_category` (the first) or
+	// `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	MissingIn OptString `json:"missing_in"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *AccountPlanComparison) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetComparePlanCategoryID returns the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) GetComparePlanCategoryID() uuid.UUID {
+	return s.ComparePlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *AccountPlanComparison) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *AccountPlanComparison) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriod returns the value of FiscalPeriod.
+func (s *AccountPlanComparison) GetFiscalPeriod() int32 {
+	return s.FiscalPeriod
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *AccountPlanComparison) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *AccountPlanComparison) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *AccountPlanComparison) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAmount returns the value of Amount.
+func (s *AccountPlanComparison) GetAmount() Money {
+	return s.Amount
+}
+
+// GetCompareAmount returns the value of CompareAmount.
+func (s *AccountPlanComparison) GetCompareAmount() Money {
+	return s.CompareAmount
+}
+
+// GetDifference returns the value of Difference.
+func (s *AccountPlanComparison) GetDifference() Money {
+	return s.Difference
+}
+
+// GetDifferencePercent returns the value of DifferencePercent.
+func (s *AccountPlanComparison) GetDifferencePercent() OptDecimal {
+	return s.DifferencePercent
+}
+
+// GetMissingIn returns the value of MissingIn.
+func (s *AccountPlanComparison) GetMissingIn() OptString {
+	return s.MissingIn
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *AccountPlanComparison) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetComparePlanCategoryID sets the value of ComparePlanCategoryID.
+func (s *AccountPlanComparison) SetComparePlanCategoryID(val uuid.UUID) {
+	s.ComparePlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *AccountPlanComparison) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *AccountPlanComparison) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriod sets the value of FiscalPeriod.
+func (s *AccountPlanComparison) SetFiscalPeriod(val int32) {
+	s.FiscalPeriod = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *AccountPlanComparison) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *AccountPlanComparison) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *AccountPlanComparison) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *AccountPlanComparison) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetCompareAmount sets the value of CompareAmount.
+func (s *AccountPlanComparison) SetCompareAmount(val Money) {
+	s.CompareAmount = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *AccountPlanComparison) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// SetDifferencePercent sets the value of DifferencePercent.
+func (s *AccountPlanComparison) SetDifferencePercent(val OptDecimal) {
+	s.DifferencePercent = val
+}
+
+// SetMissingIn sets the value of MissingIn.
+func (s *AccountPlanComparison) SetMissingIn(val OptString) {
+	s.MissingIn = val
+}
+
+// One page of two planning versions compared on accounts without a center (V169), the first with the
+// totals.
+// Ref: #/components/schemas/AccountPlanComparisonPage
+type AccountPlanComparisonPage struct {
+	// The rows on this page.
+	Items  []AccountPlanComparison `json:"items"`
+	Totals OptPlanComparisonTotals `json:"totals"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *AccountPlanComparisonPage) GetItems() []AccountPlanComparison {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *AccountPlanComparisonPage) GetTotals() OptPlanComparisonTotals {
+	return s.Totals
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *AccountPlanComparisonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *AccountPlanComparisonPage) SetItems(val []AccountPlanComparison) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *AccountPlanComparisonPage) SetTotals(val OptPlanComparisonTotals) {
+	s.Totals = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *AccountPlanComparisonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*AccountPlanComparisonPage) listAccountPlanComparisonRes() {}
+
 // A document an accrual proposal rests on, as it was when cited (its number does not change).
 // Ref: #/components/schemas/AccrualEvidence
 type AccrualEvidence struct {
@@ -1661,45 +1869,6 @@ func (*ActivateLeaseContractForbidden) activateLeaseContractRes() {}
 type ActivateLeaseContractNotFound Problem
 
 func (*ActivateLeaseContractNotFound) activateLeaseContractRes() {}
-
-// ActivateLeaseContractOKHeaders wraps LeaseContract with response headers.
-type ActivateLeaseContractOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           LeaseContract
-}
-
-// GetETag returns the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *ActivateLeaseContractOKHeaders) GetResponse() LeaseContract {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *ActivateLeaseContractOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *ActivateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *ActivateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
-	s.Response = val
-}
-
-func (*ActivateLeaseContractOKHeaders) activateLeaseContractRes() {}
 
 type ActivateLeaseContractPreconditionFailed Problem
 
@@ -6894,7 +7063,8 @@ type ArchivingRun struct {
 	File   OptArchiveFile `json:"file"`
 	// Failed: the problem code that stopped the run (`identity.principal_blocked`,
 	// `records.year_not_closed`, `records.archive_changed`, `records.amount_too_large` when the year's
-	// debits add up to more than an amount holds).
+	// debits add up to more than an amount holds, `records.legal_hold` when a legal hold of the year was
+	// placed after it was queued).
 	FailureCode OptString `json:"failure_code"`
 	// When the archiver completed it.
 	CompletedAt OptDateTime `json:"completed_at"`
@@ -19755,6 +19925,8 @@ type BusinessPartner struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers, masked.
 	TaxIdentifiers []TaxIdentifier `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002); absent for none.
+	LegalRegistration OptPartnerLegalRegistration `json:"legal_registration"`
 	// Custom fields.
 	Extensions Extensions `json:"extensions"`
 	// The legal entity of the tenant this partner is, when it is one of the group's companies (ADR-0059
@@ -19863,6 +20035,11 @@ func (s *BusinessPartner) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartner) GetTaxIdentifiers() []TaxIdentifier {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartner) GetLegalRegistration() OptPartnerLegalRegistration {
+	return s.LegalRegistration
 }
 
 // GetExtensions returns the value of Extensions.
@@ -19980,6 +20157,11 @@ func (s *BusinessPartner) SetTaxIdentifiers(val []TaxIdentifier) {
 	s.TaxIdentifiers = val
 }
 
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartner) SetLegalRegistration(val OptPartnerLegalRegistration) {
+	s.LegalRegistration = val
+}
+
 // SetExtensions sets the value of Extensions.
 func (s *BusinessPartner) SetExtensions(val Extensions) {
 	s.Extensions = val
@@ -20027,6 +20209,9 @@ type BusinessPartnerChanges struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers to add or replace.
 	TaxIdentifiers []TaxIdentifierInput `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002), replacing the one it has; absent:
+	// unchanged. It is replaced, never removed.
+	LegalRegistration OptPartnerLegalRegistrationInput `json:"legal_registration"`
 	// Custom fields.
 	Extensions OptExtensions `json:"extensions"`
 	// The legal entity of the tenant this partner is, when it is one of the group's companies (ADR-0059
@@ -20073,6 +20258,11 @@ func (s *BusinessPartnerChanges) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartnerChanges) GetTaxIdentifiers() []TaxIdentifierInput {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartnerChanges) GetLegalRegistration() OptPartnerLegalRegistrationInput {
+	return s.LegalRegistration
 }
 
 // GetExtensions returns the value of Extensions.
@@ -20125,6 +20315,11 @@ func (s *BusinessPartnerChanges) SetTaxIdentifiers(val []TaxIdentifierInput) {
 	s.TaxIdentifiers = val
 }
 
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartnerChanges) SetLegalRegistration(val OptPartnerLegalRegistrationInput) {
+	s.LegalRegistration = val
+}
+
 // SetExtensions sets the value of Extensions.
 func (s *BusinessPartnerChanges) SetExtensions(val OptExtensions) {
 	s.Extensions = val
@@ -20161,6 +20356,9 @@ type BusinessPartnerCreate struct {
 	Addresses []Address `json:"addresses"`
 	// Tax identifiers.
 	TaxIdentifiers []TaxIdentifierInput `json:"tax_identifiers"`
+	// The partner's legal registration (ADR-0061 As built A002), which its UAE commercial invoices and
+	// credit notes name; absent for none.
+	LegalRegistration OptPartnerLegalRegistrationInput `json:"legal_registration"`
 	// Bank accounts.
 	BankAccounts []BankAccountInput `json:"bank_accounts"`
 	// Custom fields.
@@ -20227,6 +20425,11 @@ func (s *BusinessPartnerCreate) GetAddresses() []Address {
 // GetTaxIdentifiers returns the value of TaxIdentifiers.
 func (s *BusinessPartnerCreate) GetTaxIdentifiers() []TaxIdentifierInput {
 	return s.TaxIdentifiers
+}
+
+// GetLegalRegistration returns the value of LegalRegistration.
+func (s *BusinessPartnerCreate) GetLegalRegistration() OptPartnerLegalRegistrationInput {
+	return s.LegalRegistration
 }
 
 // GetBankAccounts returns the value of BankAccounts.
@@ -20302,6 +20505,11 @@ func (s *BusinessPartnerCreate) SetAddresses(val []Address) {
 // SetTaxIdentifiers sets the value of TaxIdentifiers.
 func (s *BusinessPartnerCreate) SetTaxIdentifiers(val []TaxIdentifierInput) {
 	s.TaxIdentifiers = val
+}
+
+// SetLegalRegistration sets the value of LegalRegistration.
+func (s *BusinessPartnerCreate) SetLegalRegistration(val OptPartnerLegalRegistrationInput) {
+	s.LegalRegistration = val
 }
 
 // SetBankAccounts sets the value of BankAccounts.
@@ -30919,6 +31127,7 @@ func (*ConflictHeaders) createInternalOrderRes()                         {}
 func (*ConflictHeaders) createLeaseContractRes()                         {}
 func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
+func (*ConflictHeaders) createLegalHoldRes()                             {}
 func (*ConflictHeaders) createMaterialDocumentRes()                      {}
 func (*ConflictHeaders) createMaterialPlanRes()                          {}
 func (*ConflictHeaders) createMaterialRes()                              {}
@@ -31019,6 +31228,7 @@ func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
 func (*ConflictHeaders) getEInvoiceContentRes()                          {}
 func (*ConflictHeaders) getExpenseReportRes()                            {}
 func (*ConflictHeaders) getGroupLiquidityForecastRes()                   {}
+func (*ConflictHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*ConflictHeaders) getLegalEntityTodayRes()                         {}
 func (*ConflictHeaders) getLiquidityForecastRes()                        {}
 func (*ConflictHeaders) getLiquidityForecastVarianceRes()                {}
@@ -31143,6 +31353,7 @@ func (*ConflictHeaders) releaseContractRes()                             {}
 func (*ConflictHeaders) releaseCreditMemoRequestRes()                    {}
 func (*ConflictHeaders) releaseDunningBlockRes()                         {}
 func (*ConflictHeaders) releaseInternalOrderRes()                        {}
+func (*ConflictHeaders) releaseLegalHoldRes()                            {}
 func (*ConflictHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*ConflictHeaders) releasePaymentRunRes()                           {}
 func (*ConflictHeaders) releasePurchaseOrderRes()                        {}
@@ -31236,6 +31447,7 @@ func (*ConflictHeaders) updateCycleCountMaterialRes()                    {}
 func (*ConflictHeaders) updateDisputeCaseRes()                           {}
 func (*ConflictHeaders) updateEntryTemplateRes()                         {}
 func (*ConflictHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*ConflictHeaders) updateLeaseContractRes()                         {}
 func (*ConflictHeaders) updateLegalEntityRes()                           {}
 func (*ConflictHeaders) updateMaterialPlanRes()                          {}
 func (*ConflictHeaders) updateMaterialRes()                              {}
@@ -31258,6 +31470,7 @@ func (*ConflictHeaders) updateUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
 func (*ConflictHeaders) uploadMemoRecordsRes()                           {}
+func (*ConflictHeaders) uploadPlanLinesRes()                             {}
 func (*ConflictHeaders) verifyAuditChainRes()                            {}
 func (*ConflictHeaders) withdrawChangeRequestRes()                       {}
 func (*ConflictHeaders) withdrawControlSignOffRes()                      {}
@@ -38651,8 +38864,8 @@ func (s *CostCenterPlanComparisonPage) SetNextPageToken(val OptString) {
 func (*CostCenterPlanComparisonPage) listCostCenterPlanComparisonRes() {}
 
 // A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays,
-// number ranges and payment terms, with the legal sources they rest on. Released versions never
-// change.
+// number ranges, payment terms and retention periods, with the legal sources they rest on. Released
+// versions never change.
 // Ref: #/components/schemas/CountryPack
 type CountryPack struct {
 	// Country (ISO 3166-1 alpha-2).
@@ -38674,6 +38887,12 @@ type CountryPack struct {
 	Sources []CountryPackSource `json:"sources"`
 	// How many settings of each kind the pack has.
 	Contents CountryPackContents `json:"contents"`
+	// The retention periods the pack suggests, by document kind, each with the law it rests on (ADR-0079
+	// §2, V493); empty for a pack without any. Applying the pack takes a period as the company's
+	// retention rule for the kind (`companies[].retention[]`) where the company has none of its own; one
+	// it set itself is kept, with a note for the reviewers. The rule changes later as any retention rule
+	// does, through a change request at tier 3.
+	Retention []CountryPackRetention `json:"retention"`
 }
 
 // GetCountry returns the value of Country.
@@ -38721,6 +38940,11 @@ func (s *CountryPack) GetContents() CountryPackContents {
 	return s.Contents
 }
 
+// GetRetention returns the value of Retention.
+func (s *CountryPack) GetRetention() []CountryPackRetention {
+	return s.Retention
+}
+
 // SetCountry sets the value of Country.
 func (s *CountryPack) SetCountry(val string) {
 	s.Country = val
@@ -38764,6 +38988,11 @@ func (s *CountryPack) SetSources(val []CountryPackSource) {
 // SetContents sets the value of Contents.
 func (s *CountryPack) SetContents(val CountryPackContents) {
 	s.Contents = val
+}
+
+// SetRetention sets the value of Retention.
+func (s *CountryPack) SetRetention(val []CountryPackRetention) {
+	s.Retention = val
 }
 
 // Apply a country pack version to a company: the change request it creates.
@@ -38870,6 +39099,8 @@ type CountryPackContents struct {
 	NumberRanges int32 `json:"number_ranges"`
 	// Payment terms.
 	PaymentTerms int32 `json:"payment_terms"`
+	// Retention periods, one per document kind.
+	RetentionRules int32 `json:"retention_rules"`
 }
 
 // GetAccounts returns the value of Accounts.
@@ -38897,6 +39128,11 @@ func (s *CountryPackContents) GetPaymentTerms() int32 {
 	return s.PaymentTerms
 }
 
+// GetRetentionRules returns the value of RetentionRules.
+func (s *CountryPackContents) GetRetentionRules() int32 {
+	return s.RetentionRules
+}
+
 // SetAccounts sets the value of Accounts.
 func (s *CountryPackContents) SetAccounts(val int32) {
 	s.Accounts = val
@@ -38920,6 +39156,11 @@ func (s *CountryPackContents) SetNumberRanges(val int32) {
 // SetPaymentTerms sets the value of PaymentTerms.
 func (s *CountryPackContents) SetPaymentTerms(val int32) {
 	s.PaymentTerms = val
+}
+
+// SetRetentionRules sets the value of RetentionRules.
+func (s *CountryPackContents) SetRetentionRules(val int32) {
+	s.RetentionRules = val
 }
 
 // One page of country packs.
@@ -38952,6 +39193,49 @@ func (s *CountryPackPage) SetNextPageToken(val OptString) {
 }
 
 func (*CountryPackPage) listCountryPacksRes() {}
+
+// A retention period a country pack suggests (ADR-0079 §2, V493): how many whole years a document of
+// the kind is kept after its fiscal year's last day, and the law that requires it.
+// Ref: #/components/schemas/CountryPackRetention
+type CountryPackRetention struct {
+	// The kind of document. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Kind string `json:"kind"`
+	// The whole years kept after the fiscal year's last day.
+	Years int32 `json:"years"`
+	// The law, regulation or authority publication the period rests on, with its section.
+	Source string `json:"source"`
+}
+
+// GetKind returns the value of Kind.
+func (s *CountryPackRetention) GetKind() string {
+	return s.Kind
+}
+
+// GetYears returns the value of Years.
+func (s *CountryPackRetention) GetYears() int32 {
+	return s.Years
+}
+
+// GetSource returns the value of Source.
+func (s *CountryPackRetention) GetSource() string {
+	return s.Source
+}
+
+// SetKind sets the value of Kind.
+func (s *CountryPackRetention) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetYears sets the value of Years.
+func (s *CountryPackRetention) SetYears(val int32) {
+	s.Years = val
+}
+
+// SetSource sets the value of Source.
+func (s *CountryPackRetention) SetSource(val string) {
+	s.Source = val
+}
 
 // The tax specialist who reviewed a country pack, and when.
 // Ref: #/components/schemas/CountryPackSignOff
@@ -40000,6 +40284,22 @@ func (*CreateLegalEntityPreconditionRequired) createLegalEntityRes() {}
 type CreateLegalEntityUnprocessableEntity Problem
 
 func (*CreateLegalEntityUnprocessableEntity) createLegalEntityRes() {}
+
+type CreateLegalHoldBadRequest Problem
+
+func (*CreateLegalHoldBadRequest) createLegalHoldRes() {}
+
+type CreateLegalHoldForbidden Problem
+
+func (*CreateLegalHoldForbidden) createLegalHoldRes() {}
+
+type CreateLegalHoldPreconditionRequired Problem
+
+func (*CreateLegalHoldPreconditionRequired) createLegalHoldRes() {}
+
+type CreateLegalHoldUnprocessableEntity Problem
+
+func (*CreateLegalHoldUnprocessableEntity) createLegalHoldRes() {}
 
 type CreateMaterialBadRequest Problem
 
@@ -41274,8 +41574,10 @@ type CreditExposure struct {
 	// The customer's open items in the company (`GET /v1/open-items?legal_entity_id=&partner_id=`), which
 	// `open_items` adds up.
 	OpenItemCount int32 `json:"open_item_count"`
-	// What the customer's open items add up to, as they were booked, credit items netted; negative when
-	// its credits exceed what it owes.
+	// What the customer's open items add up to, as they were booked, credit items netted, a received
+	// advance (a customer down payment, special G/L `A`) at the gross amount received: its item, booked
+	// net of the output tax its receipt charged, and the tax not yet taken back by a clearing (ADR-0063 As
+	// built A011); negative when its credits exceed what it owes.
 	OpenItems Money `json:"open_items"`
 	// The customer's confirmed sales orders in the company with a part not yet billed
 	// (`GET /v1/sales-orders?legal_entity_id=&customer_id=&status=confirmed`), those blocked for credit
@@ -42726,8 +43028,11 @@ func (s *CreditMemoRequestReject) SetReason(val string) {
 }
 
 // Why a tax credit note is issued (PINT AE BTAE-03, compulsory on a credit note): required for a
-// customer credit memo and refused for an invoice. The code is rendered as given; PINT AE's code list
-// for it is to confirm with the tax specialist, so it is not checked against one yet.
+// customer credit memo and refused for an invoice. The code is rendered as given and checked against
+// PINT AE Billing 1.0.4's list (IBR-001-AE: `DL8.61.1.A` to `DL8.61.1.E`, the cases of Federal
+// Decree-Law No. 8 of 2017 Art. 61(1), or `VD`, a volume discount, which names no preceding invoice,
+// IBR-055-AE): another code keeps the e-invoice invalid (`einvoicing.pint_ae.credit_reason`; ADR-0061
+// As built A001).
 // Ref: #/components/schemas/CreditNoteReason
 type CreditNoteReason struct {
 	// The reason's code.
@@ -45961,6 +46266,11 @@ type CustomerInvoiceItem struct {
 	// The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`), as entered; absent unless
 	// its tax code levies its lines' subdivision.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The type of goods supplied under the domestic reverse charge (BTAE-09), as entered; absent unless
+	// its tax code is a reverse-charge supply code.
+	GoodsType OptString `json:"goods_type"`
+	// The item's GTIN (IBT-157), as entered; absent unless its tax code is a reverse-charge supply code.
+	Gtin OptString `json:"gtin"`
 	// The tax its code gave at the invoice date's rates: the item's share of the tax calculated for the
 	// invoice; 0 without a code.
 	TaxAmount Money `json:"tax_amount"`
@@ -46014,6 +46324,16 @@ func (s *CustomerInvoiceItem) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *CustomerInvoiceItem) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetGoodsType returns the value of GoodsType.
+func (s *CustomerInvoiceItem) GetGoodsType() OptString {
+	return s.GoodsType
+}
+
+// GetGtin returns the value of Gtin.
+func (s *CustomerInvoiceItem) GetGtin() OptString {
+	return s.Gtin
 }
 
 // GetTaxAmount returns the value of TaxAmount.
@@ -46086,6 +46406,16 @@ func (s *CustomerInvoiceItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
 }
 
+// SetGoodsType sets the value of GoodsType.
+func (s *CustomerInvoiceItem) SetGoodsType(val OptString) {
+	s.GoodsType = val
+}
+
+// SetGtin sets the value of Gtin.
+func (s *CustomerInvoiceItem) SetGtin(val OptString) {
+	s.Gtin = val
+}
+
 // SetTaxAmount sets the value of TaxAmount.
 func (s *CustomerInvoiceItem) SetTaxAmount(val Money) {
 	s.TaxAmount = val
@@ -46135,6 +46465,19 @@ type CustomerInvoiceItemCreate struct {
 	// component lists the subdivisions it accepts, one of them; with any other code, or none, it is
 	// refused (422 `receivables.tax_jurisdiction_not_levied`).
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The type of goods supplied under the domestic reverse charge, as the UAE e-invoice states it
+	// (BTAE-09, PINT AE's AE-GoodsType list: `DL8.48.3.1` crude or refined oil, `DL8.48.3.2` natural gas,
+	// `DL8.48.3.3` pure hydrocarbons, `DL8.48.8.1` gold and diamonds, `DL8.48.8.2` electronic devices;
+	// ADR-0061 As built A004): required with a reverse-charge supply code, an output code of kind
+	// `reverse_charge` such as the UAE pack's `DRS` (2026.13, unsigned), and one of the list (422
+	// `receivables.reverse_charge_goods_type`); with any other code, or none, it is refused (422
+	// `receivables.not_reverse_charge`).
+	GoodsType OptString `json:"goods_type"`
+	// The item's GTIN (8, 12, 13 or 14 digits with a valid GS1 check digit), the UAE e-invoice's standard
+	// item identifier of a reverse-charge line (IBT-157, scheme 0160; ADR-0061 As built A004): required
+	// with a reverse-charge supply code (422 `receivables.reverse_charge_gtin`, also for a wrong check
+	// digit); with any other code, or none, it is refused (422 `receivables.not_reverse_charge`).
+	Gtin OptString `json:"gtin"`
 	// The item's cost center; absent: its account's default, where the ledger asks for one.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// The item's profit center; absent: the one the ledger derives.
@@ -46164,6 +46507,16 @@ func (s *CustomerInvoiceItemCreate) GetTaxCode() OptString {
 // GetTaxJurisdiction returns the value of TaxJurisdiction.
 func (s *CustomerInvoiceItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
+}
+
+// GetGoodsType returns the value of GoodsType.
+func (s *CustomerInvoiceItemCreate) GetGoodsType() OptString {
+	return s.GoodsType
+}
+
+// GetGtin returns the value of Gtin.
+func (s *CustomerInvoiceItemCreate) GetGtin() OptString {
+	return s.Gtin
 }
 
 // GetCostCenterID returns the value of CostCenterID.
@@ -46199,6 +46552,16 @@ func (s *CustomerInvoiceItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *CustomerInvoiceItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetGoodsType sets the value of GoodsType.
+func (s *CustomerInvoiceItemCreate) SetGoodsType(val OptString) {
+	s.GoodsType = val
+}
+
+// SetGtin sets the value of Gtin.
+func (s *CustomerInvoiceItemCreate) SetGtin(val OptString) {
+	s.Gtin = val
 }
 
 // SetCostCenterID sets the value of CostCenterID.
@@ -61852,6 +62215,18 @@ func (s *GetLeaseContractOKHeaders) SetResponse(val LeaseContract) {
 
 func (*GetLeaseContractOKHeaders) getLeaseContractRes() {}
 
+type GetLeaseLiabilitySplitBadRequest Problem
+
+func (*GetLeaseLiabilitySplitBadRequest) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitForbidden Problem
+
+func (*GetLeaseLiabilitySplitForbidden) getLeaseLiabilitySplitRes() {}
+
+type GetLeaseLiabilitySplitUnprocessableEntity Problem
+
+func (*GetLeaseLiabilitySplitUnprocessableEntity) getLeaseLiabilitySplitRes() {}
+
 type GetLeaseRunBadRequest Problem
 
 func (*GetLeaseRunBadRequest) getLeaseRunRes() {}
@@ -61927,6 +62302,46 @@ func (*GetLegalEntityTodayForbidden) getLegalEntityTodayRes() {}
 type GetLegalEntityTodayNotFound Problem
 
 func (*GetLegalEntityTodayNotFound) getLegalEntityTodayRes() {}
+
+type GetLegalHoldBadRequest Problem
+
+func (*GetLegalHoldBadRequest) getLegalHoldRes() {}
+
+type GetLegalHoldForbidden Problem
+
+func (*GetLegalHoldForbidden) getLegalHoldRes() {}
+
+type GetLegalHoldNotFound Problem
+
+func (*GetLegalHoldNotFound) getLegalHoldRes() {}
+
+// GetLegalHoldOKHeaders wraps LegalHold with response headers.
+type GetLegalHoldOKHeaders struct {
+	ETag     OptString
+	Response LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *GetLegalHoldOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetLegalHoldOKHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetLegalHoldOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetLegalHoldOKHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*GetLegalHoldOKHeaders) getLegalHoldRes() {}
 
 type GetLiquidityForecastBadRequest Problem
 
@@ -69994,7 +70409,9 @@ type IntercompanyBillingItemInput struct {
 	PoItemNo int32 `json:"po_item_no"`
 	// The supplying company's revenue account the item is credited to.
 	AccountID uuid.UUID `json:"account_id"`
-	// The supplying company's output tax code; absent: no tax.
+	// The supplying company's output tax code; absent: no tax. A reverse-charge supply code is refused
+	// (422 `sales.reverse_charge_not_supported`): a billing carries no goods type or GTIN (ADR-0061 As
+	// built A004).
 	TaxCode OptString `json:"tax_code"`
 	// The subdivision the tax is levied in, where the code levies its lines' subdivision (the emirate of a
 	// UAE supply, `AE-SH`); absent with such a code: the supplying plant's emirate.
@@ -75669,6 +76086,571 @@ func (s *LeaseContractPage) SetNextPageToken(val OptString) {
 
 func (*LeaseContractPage) listLeaseContractsRes() {}
 
+// The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is.
+// An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`.
+// Ref: #/components/schemas/LeaseContractUpdate
+type LeaseContractUpdate struct {
+	// The lessor: a business partner that is a supplier set up and not blocked for posting in the company.
+	LessorID OptUUID `json:"lessor_id"`
+	// The commencement date; a draft's only.
+	CommencementDate OptDate `json:"commencement_date"`
+	// The lease term in whole months; a draft's only.
+	TermMonths OptInt32 `json:"term_months"`
+	// Each payment, more than zero, in the company's local currency; a draft's only.
+	PaymentAmount OptMoney `json:"payment_amount"`
+	// How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be
+	// added within /v1.
+	PaymentFrequency OptString `json:"payment_frequency"`
+	// When in its interval a payment is due. A draft's only. Open enumeration: values may be added within
+	// /v1.
+	PaymentTiming OptString `json:"payment_timing"`
+	// The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals.
+	// A draft's only.
+	AnnualDiscountRatePercent OptString `json:"annual_discount_rate_percent"`
+	// The cost center the lease's expenses are posted on: for a draft one in force on the commencement
+	// date, for an active contract one in force on the company's date today, which the next runs post on.
+	CostCenterID OptUUID `json:"cost_center_id"`
+	// Why the contract is corrected; required for an active contract. Kept on the audit record, never
+	// published in an event.
+	Reason OptString `json:"reason"`
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseContractUpdate) GetLessorID() OptUUID {
+	return s.LessorID
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseContractUpdate) GetCommencementDate() OptDate {
+	return s.CommencementDate
+}
+
+// GetTermMonths returns the value of TermMonths.
+func (s *LeaseContractUpdate) GetTermMonths() OptInt32 {
+	return s.TermMonths
+}
+
+// GetPaymentAmount returns the value of PaymentAmount.
+func (s *LeaseContractUpdate) GetPaymentAmount() OptMoney {
+	return s.PaymentAmount
+}
+
+// GetPaymentFrequency returns the value of PaymentFrequency.
+func (s *LeaseContractUpdate) GetPaymentFrequency() OptString {
+	return s.PaymentFrequency
+}
+
+// GetPaymentTiming returns the value of PaymentTiming.
+func (s *LeaseContractUpdate) GetPaymentTiming() OptString {
+	return s.PaymentTiming
+}
+
+// GetAnnualDiscountRatePercent returns the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) GetAnnualDiscountRatePercent() OptString {
+	return s.AnnualDiscountRatePercent
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseContractUpdate) GetCostCenterID() OptUUID {
+	return s.CostCenterID
+}
+
+// GetReason returns the value of Reason.
+func (s *LeaseContractUpdate) GetReason() OptString {
+	return s.Reason
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseContractUpdate) SetLessorID(val OptUUID) {
+	s.LessorID = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseContractUpdate) SetCommencementDate(val OptDate) {
+	s.CommencementDate = val
+}
+
+// SetTermMonths sets the value of TermMonths.
+func (s *LeaseContractUpdate) SetTermMonths(val OptInt32) {
+	s.TermMonths = val
+}
+
+// SetPaymentAmount sets the value of PaymentAmount.
+func (s *LeaseContractUpdate) SetPaymentAmount(val OptMoney) {
+	s.PaymentAmount = val
+}
+
+// SetPaymentFrequency sets the value of PaymentFrequency.
+func (s *LeaseContractUpdate) SetPaymentFrequency(val OptString) {
+	s.PaymentFrequency = val
+}
+
+// SetPaymentTiming sets the value of PaymentTiming.
+func (s *LeaseContractUpdate) SetPaymentTiming(val OptString) {
+	s.PaymentTiming = val
+}
+
+// SetAnnualDiscountRatePercent sets the value of AnnualDiscountRatePercent.
+func (s *LeaseContractUpdate) SetAnnualDiscountRatePercent(val OptString) {
+	s.AnnualDiscountRatePercent = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseContractUpdate) SetCostCenterID(val OptUUID) {
+	s.CostCenterID = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LeaseContractUpdate) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// The split reconciled to the ledger's balance of the lease liability account at the key date:
+// `difference` = `account_balance` − `posted_liability`.
+// Ref: #/components/schemas/LeaseLiabilityReconciliation
+type LeaseLiabilityReconciliation struct {
+	// The company's lease liability account (`account_determination.lease_liability`).
+	AccountID uuid.UUID `json:"account_id"`
+	// Its number in the company's chart of accounts.
+	AccountNumber string `json:"account_number"`
+	// Its name in the company's chart of accounts.
+	AccountName string `json:"account_name"`
+	// The account's balance in the ledger from every line posted by the key date, as a credit (a credit
+	// balance positive).
+	AccountBalance Money `json:"account_balance"`
+	// The liability less the interest not posted: what the lease postings and the payments due leave on
+	// the account.
+	PostedLiability Money `json:"posted_liability"`
+	// The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted
+	// against the account (positive) or was posted early (negative), and anything else posted there.
+	Difference Money `json:"difference"`
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *LeaseLiabilityReconciliation) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// GetAccountNumber returns the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) GetAccountNumber() string {
+	return s.AccountNumber
+}
+
+// GetAccountName returns the value of AccountName.
+func (s *LeaseLiabilityReconciliation) GetAccountName() string {
+	return s.AccountName
+}
+
+// GetAccountBalance returns the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) GetAccountBalance() Money {
+	return s.AccountBalance
+}
+
+// GetPostedLiability returns the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) GetPostedLiability() Money {
+	return s.PostedLiability
+}
+
+// GetDifference returns the value of Difference.
+func (s *LeaseLiabilityReconciliation) GetDifference() Money {
+	return s.Difference
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *LeaseLiabilityReconciliation) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
+}
+
+// SetAccountNumber sets the value of AccountNumber.
+func (s *LeaseLiabilityReconciliation) SetAccountNumber(val string) {
+	s.AccountNumber = val
+}
+
+// SetAccountName sets the value of AccountName.
+func (s *LeaseLiabilityReconciliation) SetAccountName(val string) {
+	s.AccountName = val
+}
+
+// SetAccountBalance sets the value of AccountBalance.
+func (s *LeaseLiabilityReconciliation) SetAccountBalance(val Money) {
+	s.AccountBalance = val
+}
+
+// SetPostedLiability sets the value of PostedLiability.
+func (s *LeaseLiabilityReconciliation) SetPostedLiability(val Money) {
+	s.PostedLiability = val
+}
+
+// SetDifference sets the value of Difference.
+func (s *LeaseLiabilityReconciliation) SetDifference(val Money) {
+	s.Difference = val
+}
+
+// A company's lease liability at a key date, split into current and non-current by contract, with its
+// totals and its reconciliation to the lease liability account (ADR-0073 §11, V103).
+// Ref: #/components/schemas/LeaseLiabilitySplit
+type LeaseLiabilitySplit struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name.
+	CompanyName string `json:"company_name"`
+	// The ledger the split reconciles to.
+	LedgerID uuid.UUID `json:"ledger_id"`
+	// The ledger's code, such as 0L.
+	LedgerCode string `json:"ledger_code"`
+	// The ledger's name.
+	LedgerName string `json:"ledger_name"`
+	// The key date the liability is read at the end of.
+	KeyDate time.Time `json:"key_date"`
+	// Twelve months after the key date: what is due by its end is current.
+	CurrentUntil time.Time `json:"current_until"`
+	// The company's local currency, every amount's.
+	Currency string `json:"currency"`
+	// The active contracts commenced by the key date with a liability or interest not posted, by contract
+	// number.
+	Items          []LeaseLiabilitySplitItem    `json:"items"`
+	Totals         LeaseLiabilitySplitTotals    `json:"totals"`
+	Reconciliation LeaseLiabilityReconciliation `json:"reconciliation"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LeaseLiabilitySplit) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LeaseLiabilitySplit) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetLedgerID returns the value of LedgerID.
+func (s *LeaseLiabilitySplit) GetLedgerID() uuid.UUID {
+	return s.LedgerID
+}
+
+// GetLedgerCode returns the value of LedgerCode.
+func (s *LeaseLiabilitySplit) GetLedgerCode() string {
+	return s.LedgerCode
+}
+
+// GetLedgerName returns the value of LedgerName.
+func (s *LeaseLiabilitySplit) GetLedgerName() string {
+	return s.LedgerName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *LeaseLiabilitySplit) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetCurrentUntil returns the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) GetCurrentUntil() time.Time {
+	return s.CurrentUntil
+}
+
+// GetCurrency returns the value of Currency.
+func (s *LeaseLiabilitySplit) GetCurrency() string {
+	return s.Currency
+}
+
+// GetItems returns the value of Items.
+func (s *LeaseLiabilitySplit) GetItems() []LeaseLiabilitySplitItem {
+	return s.Items
+}
+
+// GetTotals returns the value of Totals.
+func (s *LeaseLiabilitySplit) GetTotals() LeaseLiabilitySplitTotals {
+	return s.Totals
+}
+
+// GetReconciliation returns the value of Reconciliation.
+func (s *LeaseLiabilitySplit) GetReconciliation() LeaseLiabilityReconciliation {
+	return s.Reconciliation
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LeaseLiabilitySplit) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LeaseLiabilitySplit) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LeaseLiabilitySplit) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetLedgerID sets the value of LedgerID.
+func (s *LeaseLiabilitySplit) SetLedgerID(val uuid.UUID) {
+	s.LedgerID = val
+}
+
+// SetLedgerCode sets the value of LedgerCode.
+func (s *LeaseLiabilitySplit) SetLedgerCode(val string) {
+	s.LedgerCode = val
+}
+
+// SetLedgerName sets the value of LedgerName.
+func (s *LeaseLiabilitySplit) SetLedgerName(val string) {
+	s.LedgerName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *LeaseLiabilitySplit) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetCurrentUntil sets the value of CurrentUntil.
+func (s *LeaseLiabilitySplit) SetCurrentUntil(val time.Time) {
+	s.CurrentUntil = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *LeaseLiabilitySplit) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetItems sets the value of Items.
+func (s *LeaseLiabilitySplit) SetItems(val []LeaseLiabilitySplitItem) {
+	s.Items = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *LeaseLiabilitySplit) SetTotals(val LeaseLiabilitySplitTotals) {
+	s.Totals = val
+}
+
+// SetReconciliation sets the value of Reconciliation.
+func (s *LeaseLiabilitySplit) SetReconciliation(val LeaseLiabilityReconciliation) {
+	s.Reconciliation = val
+}
+
+func (*LeaseLiabilitySplit) getLeaseLiabilitySplitRes() {}
+
+// One lease contract's liability at the key date and its split.
+// Ref: #/components/schemas/LeaseLiabilitySplitItem
+type LeaseLiabilitySplitItem struct {
+	// The lease contract.
+	LeaseContractID uuid.UUID `json:"lease_contract_id"`
+	// The contract's number.
+	DocumentNumber string `json:"document_number"`
+	// The lessor (business partner).
+	LessorID uuid.UUID `json:"lessor_id"`
+	// The lessor's business partner number.
+	LessorNumber string `json:"lessor_number"`
+	// The lessor's name.
+	LessorName string `json:"lessor_name"`
+	// The contract's cost center.
+	CostCenterID uuid.UUID `json:"cost_center_id"`
+	// The cost center's code.
+	CostCenterCode string `json:"cost_center_code"`
+	// The contract's commencement date.
+	CommencementDate time.Time `json:"commencement_date"`
+	// The last day of its term.
+	EndDate time.Time `json:"end_date"`
+	// What its stored schedule leaves outstanding at the end of the key date.
+	Liability Money `json:"liability"`
+	// The part due within the twelve months after the key date: the liability less `non_current`.
+	Current Money `json:"current"`
+	// What the schedule leaves outstanding at the end of `current_until`.
+	NonCurrent Money `json:"non_current"`
+	// The interest of its lines due by the key date that no lease run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLeaseContractID returns the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) GetLeaseContractID() uuid.UUID {
+	return s.LeaseContractID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetLessorID returns the value of LessorID.
+func (s *LeaseLiabilitySplitItem) GetLessorID() uuid.UUID {
+	return s.LessorID
+}
+
+// GetLessorNumber returns the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) GetLessorNumber() string {
+	return s.LessorNumber
+}
+
+// GetLessorName returns the value of LessorName.
+func (s *LeaseLiabilitySplitItem) GetLessorName() string {
+	return s.LessorName
+}
+
+// GetCostCenterID returns the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) GetCostCenterID() uuid.UUID {
+	return s.CostCenterID
+}
+
+// GetCostCenterCode returns the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) GetCostCenterCode() string {
+	return s.CostCenterCode
+}
+
+// GetCommencementDate returns the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) GetCommencementDate() time.Time {
+	return s.CommencementDate
+}
+
+// GetEndDate returns the value of EndDate.
+func (s *LeaseLiabilitySplitItem) GetEndDate() time.Time {
+	return s.EndDate
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitItem) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitItem) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLeaseContractID sets the value of LeaseContractID.
+func (s *LeaseLiabilitySplitItem) SetLeaseContractID(val uuid.UUID) {
+	s.LeaseContractID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *LeaseLiabilitySplitItem) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetLessorID sets the value of LessorID.
+func (s *LeaseLiabilitySplitItem) SetLessorID(val uuid.UUID) {
+	s.LessorID = val
+}
+
+// SetLessorNumber sets the value of LessorNumber.
+func (s *LeaseLiabilitySplitItem) SetLessorNumber(val string) {
+	s.LessorNumber = val
+}
+
+// SetLessorName sets the value of LessorName.
+func (s *LeaseLiabilitySplitItem) SetLessorName(val string) {
+	s.LessorName = val
+}
+
+// SetCostCenterID sets the value of CostCenterID.
+func (s *LeaseLiabilitySplitItem) SetCostCenterID(val uuid.UUID) {
+	s.CostCenterID = val
+}
+
+// SetCostCenterCode sets the value of CostCenterCode.
+func (s *LeaseLiabilitySplitItem) SetCostCenterCode(val string) {
+	s.CostCenterCode = val
+}
+
+// SetCommencementDate sets the value of CommencementDate.
+func (s *LeaseLiabilitySplitItem) SetCommencementDate(val time.Time) {
+	s.CommencementDate = val
+}
+
+// SetEndDate sets the value of EndDate.
+func (s *LeaseLiabilitySplitItem) SetEndDate(val time.Time) {
+	s.EndDate = val
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitItem) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitItem) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitItem) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitItem) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
+}
+
+// The items added up; `current` + `non_current` = `liability`.
+// Ref: #/components/schemas/LeaseLiabilitySplitTotals
+type LeaseLiabilitySplitTotals struct {
+	// The lease liability at the key date.
+	Liability Money `json:"liability"`
+	// The part due within twelve months.
+	Current Money `json:"current"`
+	// The rest.
+	NonCurrent Money `json:"non_current"`
+	// The interest due by the key date that no run dated by then posted.
+	InterestNotPosted Money `json:"interest_not_posted"`
+}
+
+// GetLiability returns the value of Liability.
+func (s *LeaseLiabilitySplitTotals) GetLiability() Money {
+	return s.Liability
+}
+
+// GetCurrent returns the value of Current.
+func (s *LeaseLiabilitySplitTotals) GetCurrent() Money {
+	return s.Current
+}
+
+// GetNonCurrent returns the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) GetNonCurrent() Money {
+	return s.NonCurrent
+}
+
+// GetInterestNotPosted returns the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) GetInterestNotPosted() Money {
+	return s.InterestNotPosted
+}
+
+// SetLiability sets the value of Liability.
+func (s *LeaseLiabilitySplitTotals) SetLiability(val Money) {
+	s.Liability = val
+}
+
+// SetCurrent sets the value of Current.
+func (s *LeaseLiabilitySplitTotals) SetCurrent(val Money) {
+	s.Current = val
+}
+
+// SetNonCurrent sets the value of NonCurrent.
+func (s *LeaseLiabilitySplitTotals) SetNonCurrent(val Money) {
+	s.NonCurrent = val
+}
+
+// SetInterestNotPosted sets the value of InterestNotPosted.
+func (s *LeaseLiabilitySplitTotals) SetInterestNotPosted(val Money) {
+	s.InterestNotPosted = val
+}
+
 // A payment of a lease contract's schedule (ADR-0073 §4).
 // Ref: #/components/schemas/LeasePayment
 type LeasePayment struct {
@@ -77718,6 +78700,418 @@ func (s *LegalEntityUpdate) SetExtensions(val OptExtensions) {
 	s.Extensions = val
 }
 
+// Merged schema.
+// Ref: #/components/schemas/LegalHold
+type LegalHold struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// What the hold covers: `business_partner` (a personal data deletion run skips the partner) or
+	// `fiscal_year` (no archiving run of the company's year). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	Scope string `json:"scope"`
+	// The business partner held (`GET /v1/business-partners/{id}`); scope `business_partner` only.
+	PartnerID OptUUID `json:"partner_id"`
+	// Its number when the hold was placed; scope `business_partner` only.
+	PartnerNumber OptString `json:"partner_number"`
+	// Its name, as it is now and as the caller may read it (`[blocked]` while its personal data is blocked
+	// to a caller who may not read it); scope `business_partner` only.
+	PartnerName OptString `json:"partner_name"`
+	// The company whose fiscal year is held (`GET /v1/legal-entities/{id}`); scope `fiscal_year` only.
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The company's code; scope `fiscal_year` only.
+	CompanyCode OptString `json:"company_code"`
+	// The company's name, as it is now; scope `fiscal_year` only.
+	CompanyName OptString `json:"company_name"`
+	// The fiscal year held; scope `fiscal_year` only.
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// Why the hold was placed.
+	Reason string `json:"reason"`
+	// `active`: deletion and archiving runs leave what it covers as it is; `released`: released
+	// (`releaseLegalHold`), and holds nothing. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The name of who placed it, as it is now.
+	CreatedByName string `json:"created_by_name"`
+	// When the hold was released; absent while it is active.
+	ReleasedAt OptDateTime `json:"released_at"`
+	// Who released it; absent while it is active.
+	ReleasedBy OptUUID `json:"released_by"`
+	// The name of who released it, as it is now; absent while it is active.
+	ReleasedByName OptString `json:"released_by_name"`
+	// Why it was released; absent while it is active.
+	ReleaseReason OptString `json:"release_reason"`
+}
+
+// GetID returns the value of ID.
+func (s *LegalHold) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *LegalHold) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *LegalHold) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *LegalHold) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *LegalHold) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *LegalHold) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetScope returns the value of Scope.
+func (s *LegalHold) GetScope() string {
+	return s.Scope
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *LegalHold) GetPartnerID() OptUUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *LegalHold) GetPartnerNumber() OptString {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *LegalHold) GetPartnerName() OptString {
+	return s.PartnerName
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LegalHold) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *LegalHold) GetCompanyCode() OptString {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *LegalHold) GetCompanyName() OptString {
+	return s.CompanyName
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *LegalHold) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetReason returns the value of Reason.
+func (s *LegalHold) GetReason() string {
+	return s.Reason
+}
+
+// GetStatus returns the value of Status.
+func (s *LegalHold) GetStatus() string {
+	return s.Status
+}
+
+// GetCreatedByName returns the value of CreatedByName.
+func (s *LegalHold) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
+// GetReleasedAt returns the value of ReleasedAt.
+func (s *LegalHold) GetReleasedAt() OptDateTime {
+	return s.ReleasedAt
+}
+
+// GetReleasedBy returns the value of ReleasedBy.
+func (s *LegalHold) GetReleasedBy() OptUUID {
+	return s.ReleasedBy
+}
+
+// GetReleasedByName returns the value of ReleasedByName.
+func (s *LegalHold) GetReleasedByName() OptString {
+	return s.ReleasedByName
+}
+
+// GetReleaseReason returns the value of ReleaseReason.
+func (s *LegalHold) GetReleaseReason() OptString {
+	return s.ReleaseReason
+}
+
+// SetID sets the value of ID.
+func (s *LegalHold) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *LegalHold) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *LegalHold) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *LegalHold) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *LegalHold) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *LegalHold) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetScope sets the value of Scope.
+func (s *LegalHold) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *LegalHold) SetPartnerID(val OptUUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *LegalHold) SetPartnerNumber(val OptString) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *LegalHold) SetPartnerName(val OptString) {
+	s.PartnerName = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LegalHold) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *LegalHold) SetCompanyCode(val OptString) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *LegalHold) SetCompanyName(val OptString) {
+	s.CompanyName = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *LegalHold) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LegalHold) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetStatus sets the value of Status.
+func (s *LegalHold) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *LegalHold) SetCreatedByName(val string) {
+	s.CreatedByName = val
+}
+
+// SetReleasedAt sets the value of ReleasedAt.
+func (s *LegalHold) SetReleasedAt(val OptDateTime) {
+	s.ReleasedAt = val
+}
+
+// SetReleasedBy sets the value of ReleasedBy.
+func (s *LegalHold) SetReleasedBy(val OptUUID) {
+	s.ReleasedBy = val
+}
+
+// SetReleasedByName sets the value of ReleasedByName.
+func (s *LegalHold) SetReleasedByName(val OptString) {
+	s.ReleasedByName = val
+}
+
+// SetReleaseReason sets the value of ReleaseReason.
+func (s *LegalHold) SetReleaseReason(val OptString) {
+	s.ReleaseReason = val
+}
+
+// A legal hold to place (ADR-0079 §13): a business partner, or a fiscal year of a company, with a
+// reason.
+// Ref: #/components/schemas/LegalHoldCreate
+type LegalHoldCreate struct {
+	// `business_partner`: the partner `partner_id` names; `fiscal_year`: the year `fiscal_year` of the
+	// company `legal_entity_id` names; another is refused (422 `request.validation_failed`). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	Scope string `json:"scope"`
+	// The business partner held (scope `business_partner` only).
+	PartnerID OptUUID `json:"partner_id"`
+	// The company whose fiscal year is held (scope `fiscal_year` only).
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The fiscal year held, one set up for the company (scope `fiscal_year` only).
+	FiscalYear OptInt32 `json:"fiscal_year"`
+	// Why the hold is placed: the audit, dispute or litigation.
+	Reason string `json:"reason"`
+}
+
+// GetScope returns the value of Scope.
+func (s *LegalHoldCreate) GetScope() string {
+	return s.Scope
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *LegalHoldCreate) GetPartnerID() OptUUID {
+	return s.PartnerID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *LegalHoldCreate) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *LegalHoldCreate) GetFiscalYear() OptInt32 {
+	return s.FiscalYear
+}
+
+// GetReason returns the value of Reason.
+func (s *LegalHoldCreate) GetReason() string {
+	return s.Reason
+}
+
+// SetScope sets the value of Scope.
+func (s *LegalHoldCreate) SetScope(val string) {
+	s.Scope = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *LegalHoldCreate) SetPartnerID(val OptUUID) {
+	s.PartnerID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *LegalHoldCreate) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *LegalHoldCreate) SetFiscalYear(val OptInt32) {
+	s.FiscalYear = val
+}
+
+// SetReason sets the value of Reason.
+func (s *LegalHoldCreate) SetReason(val string) {
+	s.Reason = val
+}
+
+// LegalHoldHeaders wraps LegalHold with response headers.
+type LegalHoldHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *LegalHoldHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *LegalHoldHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *LegalHoldHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *LegalHoldHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *LegalHoldHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *LegalHoldHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *LegalHoldHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *LegalHoldHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*LegalHoldHeaders) createLegalHoldRes() {}
+
+// One page of legal holds.
+// Ref: #/components/schemas/LegalHoldPage
+type LegalHoldPage struct {
+	// The legal holds on this page.
+	Items []LegalHold `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *LegalHoldPage) GetItems() []LegalHold {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *LegalHoldPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *LegalHoldPage) SetItems(val []LegalHold) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *LegalHoldPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*LegalHoldPage) listLegalHoldsRes() {}
+
 type LinkEInvoiceBadRequest Problem
 
 func (*LinkEInvoiceBadRequest) linkEInvoiceRes() {}
@@ -79626,6 +81020,18 @@ func (s *LiquidityForecastVarianceSnapshot) SetConfigVersion(val int32) {
 	s.ConfigVersion = val
 }
 
+type ListAccountPlanComparisonBadRequest Problem
+
+func (*ListAccountPlanComparisonBadRequest) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonForbidden Problem
+
+func (*ListAccountPlanComparisonForbidden) listAccountPlanComparisonRes() {}
+
+type ListAccountPlanComparisonUnprocessableEntity Problem
+
+func (*ListAccountPlanComparisonUnprocessableEntity) listAccountPlanComparisonRes() {}
+
 type ListAccountsBadRequest Problem
 
 func (*ListAccountsBadRequest) listAccountsRes() {}
@@ -80625,6 +82031,14 @@ func (*ListLegalEntitiesBadRequest) listLegalEntitiesRes() {}
 type ListLegalEntitiesForbidden Problem
 
 func (*ListLegalEntitiesForbidden) listLegalEntitiesRes() {}
+
+type ListLegalHoldsBadRequest Problem
+
+func (*ListLegalHoldsBadRequest) listLegalHoldsRes() {}
+
+type ListLegalHoldsForbidden Problem
+
+func (*ListLegalHoldsForbidden) listLegalHoldsRes() {}
 
 type ListLiquidityForecastFlowsBadRequest Problem
 
@@ -98529,6 +99943,98 @@ func (o OptParkedEntryLimit) Or(d ParkedEntryLimit) ParkedEntryLimit {
 	return d
 }
 
+// NewOptPartnerLegalRegistration returns new OptPartnerLegalRegistration with value set to v.
+func NewOptPartnerLegalRegistration(v PartnerLegalRegistration) OptPartnerLegalRegistration {
+	return OptPartnerLegalRegistration{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPartnerLegalRegistration is optional PartnerLegalRegistration.
+type OptPartnerLegalRegistration struct {
+	Value PartnerLegalRegistration
+	Set   bool
+}
+
+// IsSet returns true if OptPartnerLegalRegistration was set.
+func (o OptPartnerLegalRegistration) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPartnerLegalRegistration) Reset() {
+	var v PartnerLegalRegistration
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPartnerLegalRegistration) SetTo(v PartnerLegalRegistration) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPartnerLegalRegistration) Get() (v PartnerLegalRegistration, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPartnerLegalRegistration) Or(d PartnerLegalRegistration) PartnerLegalRegistration {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPartnerLegalRegistrationInput returns new OptPartnerLegalRegistrationInput with value set to v.
+func NewOptPartnerLegalRegistrationInput(v PartnerLegalRegistrationInput) OptPartnerLegalRegistrationInput {
+	return OptPartnerLegalRegistrationInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPartnerLegalRegistrationInput is optional PartnerLegalRegistrationInput.
+type OptPartnerLegalRegistrationInput struct {
+	Value PartnerLegalRegistrationInput
+	Set   bool
+}
+
+// IsSet returns true if OptPartnerLegalRegistrationInput was set.
+func (o OptPartnerLegalRegistrationInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPartnerLegalRegistrationInput) Reset() {
+	var v PartnerLegalRegistrationInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPartnerLegalRegistrationInput) SetTo(v PartnerLegalRegistrationInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPartnerLegalRegistrationInput) Get() (v PartnerLegalRegistrationInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPartnerLegalRegistrationInput) Or(d PartnerLegalRegistrationInput) PartnerLegalRegistrationInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPartnerName returns new OptPartnerName with value set to v.
 func NewOptPartnerName(v PartnerName) OptPartnerName {
 	return OptPartnerName{
@@ -104434,6 +105940,128 @@ func (s *PartnerChangeWarning) SetMessage(val string) {
 	s.Message = val
 }
 
+// A business partner's legal registration (ADR-0061 As built A002), which a UAE commercial invoice or
+// credit note (480, 81) names as the buyer's (PINT AE Billing 1.0.4: IBT-047 with its type BTAE-16,
+// IBR-136-AE). The identifier is stored encrypted and never returned: only its last characters.
+// Answered masked (`identifier_last4` `XXXX`) while the partner's personal data is blocked, to a
+// caller without `partner.privacy.read_blocked`.
+// Ref: #/components/schemas/PartnerLegalRegistration
+type PartnerLegalRegistration struct {
+	// The registration's type as PINT AE codes it (BTAE-16): `TL` a commercial or trade licence, `EID` an
+	// Emirates ID, `PAS` a passport, `CD` a cabinet decision, `CL` (listed by IBR-183-AE's test, defined
+	// nowhere in the specification). Open enumeration: clients must accept and preserve values not listed
+	// here; values may be added within /v1.
+	Type string `json:"type"`
+	// Last characters of the identifier, upper case without white space; the full value is never returned.
+	IdentifierLast4 string `json:"identifier_last4"`
+	// The authority that issued a trade licence (BTAE-11); absent for none.
+	Authority OptString `json:"authority"`
+	// A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19); absent for any other type.
+	PassportCountry OptString `json:"passport_country"`
+}
+
+// GetType returns the value of Type.
+func (s *PartnerLegalRegistration) GetType() string {
+	return s.Type
+}
+
+// GetIdentifierLast4 returns the value of IdentifierLast4.
+func (s *PartnerLegalRegistration) GetIdentifierLast4() string {
+	return s.IdentifierLast4
+}
+
+// GetAuthority returns the value of Authority.
+func (s *PartnerLegalRegistration) GetAuthority() OptString {
+	return s.Authority
+}
+
+// GetPassportCountry returns the value of PassportCountry.
+func (s *PartnerLegalRegistration) GetPassportCountry() OptString {
+	return s.PassportCountry
+}
+
+// SetType sets the value of Type.
+func (s *PartnerLegalRegistration) SetType(val string) {
+	s.Type = val
+}
+
+// SetIdentifierLast4 sets the value of IdentifierLast4.
+func (s *PartnerLegalRegistration) SetIdentifierLast4(val string) {
+	s.IdentifierLast4 = val
+}
+
+// SetAuthority sets the value of Authority.
+func (s *PartnerLegalRegistration) SetAuthority(val OptString) {
+	s.Authority = val
+}
+
+// SetPassportCountry sets the value of PassportCountry.
+func (s *PartnerLegalRegistration) SetPassportCountry(val OptString) {
+	s.PassportCountry = val
+}
+
+// A business partner's legal registration to record, replacing the one it has (ADR-0061 As built
+// A002). Checked as the company's own legal registration is (`companies[].legal_registration`): one of
+// the types, an identifier, a trade licence's issuing authority, a passport's issuing country and no
+// authority, every text printable without a blank around it; 422 `partner.invalid_legal_registration`
+// names the field otherwise. The identifier is stored encrypted, upper case without white space, as a
+// tax identifier is, and printed in full on the partner's UAE commercial invoices and credit notes.
+// Ref: #/components/schemas/PartnerLegalRegistrationInput
+type PartnerLegalRegistrationInput struct {
+	// The registration's type (BTAE-16): `TL` a commercial or trade licence, `EID` an Emirates ID, `PAS` a
+	// passport, `CD` a cabinet decision, or `CL`. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Type string `json:"type"`
+	// The registration's number (IBT-047). Write-only; stored encrypted.
+	Identifier string `json:"identifier"`
+	// The authority that issued it (BTAE-11): required for a trade licence (IBR-101-AE), refused for a
+	// passport, optional otherwise.
+	Authority OptString `json:"authority"`
+	// A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19; IBR-010-AE, IBR-011-AE): required for a
+	// passport and refused for any other type.
+	PassportCountry OptString `json:"passport_country"`
+}
+
+// GetType returns the value of Type.
+func (s *PartnerLegalRegistrationInput) GetType() string {
+	return s.Type
+}
+
+// GetIdentifier returns the value of Identifier.
+func (s *PartnerLegalRegistrationInput) GetIdentifier() string {
+	return s.Identifier
+}
+
+// GetAuthority returns the value of Authority.
+func (s *PartnerLegalRegistrationInput) GetAuthority() OptString {
+	return s.Authority
+}
+
+// GetPassportCountry returns the value of PassportCountry.
+func (s *PartnerLegalRegistrationInput) GetPassportCountry() OptString {
+	return s.PassportCountry
+}
+
+// SetType sets the value of Type.
+func (s *PartnerLegalRegistrationInput) SetType(val string) {
+	s.Type = val
+}
+
+// SetIdentifier sets the value of Identifier.
+func (s *PartnerLegalRegistrationInput) SetIdentifier(val string) {
+	s.Identifier = val
+}
+
+// SetAuthority sets the value of Authority.
+func (s *PartnerLegalRegistrationInput) SetAuthority(val OptString) {
+	s.Authority = val
+}
+
+// SetPassportCountry sets the value of PassportCountry.
+func (s *PartnerLegalRegistrationInput) SetPassportCountry(val OptString) {
+	s.PassportCountry = val
+}
+
 // A business partner by its number and name, as they are now.
 // Ref: #/components/schemas/PartnerName
 type PartnerName struct {
@@ -107275,9 +108903,9 @@ type PeriodCloseVariancePage struct {
 	PlanCategoryCode OptString `json:"plan_category_code"`
 	// The plan category's name; present for `plan` only.
 	PlanCategoryName OptString `json:"plan_category_name"`
-	// Which of the category's plan lines are summed, those on cost centers or those on profit centers;
-	// present for `plan` only. Open enumeration: clients must accept and preserve values not listed here;
-	// values may be added within /v1.
+	// Which of the category's plan lines are summed, those on cost centers, those on profit centers or
+	// those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
 	PlanCenters OptString `json:"plan_centers"`
 	// The company's amount threshold: a variance of at least this much, either way, requires a comment.
 	ThresholdAmount Money `json:"threshold_amount"`
@@ -107597,8 +109225,11 @@ func (s *PeriodCloseVarianceTotals) SetRowsExplained(val int32) {
 type PersonalDataDeletionPreview struct {
 	// The active configuration version the retention rules were read from.
 	ConfigurationVersion int32 `json:"configuration_version"`
-	// How many subjects a run would blank, on every page.
+	// How many subjects a run would take, on every page, those under a legal hold included.
 	Count int32 `json:"count"`
+	// How many of them an active legal hold covers, on every page: a run started now skips them
+	// (`skip_reason` `legal_hold`).
+	HeldCount int32 `json:"held_count"`
 	// This page's subjects, by partner number.
 	Items []PersonalDataDeletionSubject `json:"items"`
 	// Opaque cursor for the next page; absent on the last page.
@@ -107613,6 +109244,11 @@ func (s *PersonalDataDeletionPreview) GetConfigurationVersion() int32 {
 // GetCount returns the value of Count.
 func (s *PersonalDataDeletionPreview) GetCount() int32 {
 	return s.Count
+}
+
+// GetHeldCount returns the value of HeldCount.
+func (s *PersonalDataDeletionPreview) GetHeldCount() int32 {
+	return s.HeldCount
 }
 
 // GetItems returns the value of Items.
@@ -107633,6 +109269,11 @@ func (s *PersonalDataDeletionPreview) SetConfigurationVersion(val int32) {
 // SetCount sets the value of Count.
 func (s *PersonalDataDeletionPreview) SetCount(val int32) {
 	s.Count = val
+}
+
+// SetHeldCount sets the value of HeldCount.
+func (s *PersonalDataDeletionPreview) SetHeldCount(val int32) {
+	s.HeldCount = val
 }
 
 // SetItems sets the value of Items.
@@ -107865,16 +109506,21 @@ type PersonalDataDeletionSubject struct {
 	// on it is eligible.
 	RetentionEnds time.Time `json:"retention_ends"`
 	// In a run: `pending`, `blanked`, or `skipped` when its block was lifted or set again since the run
-	// was asked for, or an item of it was open; absent in a preview. Open enumeration: clients must accept
-	// and preserve values not listed here; values may be added within /v1.
+	// was asked for, an item of it was open or a legal hold covered it; absent in a preview. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	Status OptString `json:"status"`
 	// In a run: when it was blanked or skipped.
 	SettledAt OptDateTime `json:"settled_at"`
+	// In a preview: whether an active legal hold covers the partner, so that a run started now skips it
+	// (`skip_reason` `legal_hold`); absent in a run.
+	LegalHold OptBool `json:"legal_hold"`
 	// Skipped: why: `already_deleted` (its personal data was blanked already), `block_lifted` (its block
-	// was lifted), `blocked_again` (its block was lifted and set again since the run was asked for) or
-	// `open_item` (it has an open item, which keeps its data until it is cleared); absent otherwise, and
-	// on a subject skipped before reasons were kept. Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// was lifted), `blocked_again` (its block was lifted and set again since the run was asked for),
+	// `open_item` (it has an open item, which keeps its data until it is cleared) or `legal_hold` (an
+	// active legal hold covers it, `listLegalHolds`); absent otherwise, and on a subject skipped before
+	// reasons were kept. Open enumeration: clients must accept and preserve values not listed here; values
+	// may be added within /v1.
 	SkipReason OptString `json:"skip_reason"`
 }
 
@@ -107911,6 +109557,11 @@ func (s *PersonalDataDeletionSubject) GetStatus() OptString {
 // GetSettledAt returns the value of SettledAt.
 func (s *PersonalDataDeletionSubject) GetSettledAt() OptDateTime {
 	return s.SettledAt
+}
+
+// GetLegalHold returns the value of LegalHold.
+func (s *PersonalDataDeletionSubject) GetLegalHold() OptBool {
+	return s.LegalHold
 }
 
 // GetSkipReason returns the value of SkipReason.
@@ -107951,6 +109602,11 @@ func (s *PersonalDataDeletionSubject) SetStatus(val OptString) {
 // SetSettledAt sets the value of SettledAt.
 func (s *PersonalDataDeletionSubject) SetSettledAt(val OptDateTime) {
 	s.SettledAt = val
+}
+
+// SetLegalHold sets the value of LegalHold.
+func (s *PersonalDataDeletionSubject) SetLegalHold(val OptBool) {
+	s.LegalHold = val
 }
 
 // SetSkipReason sets the value of SkipReason.
@@ -109740,9 +111396,10 @@ func (s *PlanBatchHeaders) SetResponse(val PlanBatch) {
 
 func (*PlanBatchHeaders) applyPlanBatchRes()   {}
 func (*PlanBatchHeaders) copyPlanCategoryRes() {}
+func (*PlanBatchHeaders) uploadPlanLinesRes()  {}
 
-// A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an
-// account in a period.
+// A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the
+// account's plan of the legal entity as a whole, V169), and an account in a period.
 // Ref: #/components/schemas/PlanBatchLine
 type PlanBatchLine struct {
 	// The cost center; an active one of the legal entity.
@@ -110257,8 +111914,8 @@ func (s *PlanComparisonTotals) SetAccounts(val []PlanComparisonAccountTotal) {
 	s.Accounts = val
 }
 
-// A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and
-// an account in a period.
+// A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or
+// neither (V169: the account's plan of the legal entity as a whole) and an account in a period.
 // Ref: #/components/schemas/PlanLine
 type PlanLine struct {
 	// Identifier (UUIDv7).
@@ -110534,6 +112191,72 @@ func (s *PlanLinePage) SetTotalEstimate(val OptInt64) {
 }
 
 func (*PlanLinePage) listPlanLinesRes() {}
+
+// A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key.
+// Ref: #/components/schemas/PlanUpload
+type PlanUploadMultipart struct {
+	// The plan category.
+	PlanCategoryID uuid.UUID `json:"plan_category_id"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The fiscal year.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The client's key of the batch, once per category, legal entity and year: the same key and rows again
+	// change nothing.
+	BatchKey string `json:"batch_key"`
+	// The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row.
+	File string `json:"file"`
+}
+
+// GetPlanCategoryID returns the value of PlanCategoryID.
+func (s *PlanUploadMultipart) GetPlanCategoryID() uuid.UUID {
+	return s.PlanCategoryID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *PlanUploadMultipart) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *PlanUploadMultipart) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetBatchKey returns the value of BatchKey.
+func (s *PlanUploadMultipart) GetBatchKey() string {
+	return s.BatchKey
+}
+
+// GetFile returns the value of File.
+func (s *PlanUploadMultipart) GetFile() string {
+	return s.File
+}
+
+// SetPlanCategoryID sets the value of PlanCategoryID.
+func (s *PlanUploadMultipart) SetPlanCategoryID(val uuid.UUID) {
+	s.PlanCategoryID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *PlanUploadMultipart) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *PlanUploadMultipart) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetBatchKey sets the value of BatchKey.
+func (s *PlanUploadMultipart) SetBatchKey(val string) {
+	s.BatchKey = val
+}
+
+// SetFile sets the value of File.
+func (s *PlanUploadMultipart) SetFile(val string) {
+	s.File = val
+}
 
 // An existing business partner a new one may duplicate (T89a).
 // Ref: #/components/schemas/PossibleDuplicate
@@ -119111,6 +120834,69 @@ type ReleaseInternalOrderPreconditionRequired Problem
 
 func (*ReleaseInternalOrderPreconditionRequired) releaseInternalOrderRes() {}
 
+type ReleaseLegalHoldBadRequest Problem
+
+func (*ReleaseLegalHoldBadRequest) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldForbidden Problem
+
+func (*ReleaseLegalHoldForbidden) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldNotFound Problem
+
+func (*ReleaseLegalHoldNotFound) releaseLegalHoldRes() {}
+
+// ReleaseLegalHoldOKHeaders wraps LegalHold with response headers.
+type ReleaseLegalHoldOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           LegalHold
+}
+
+// GetETag returns the value of ETag.
+func (s *ReleaseLegalHoldOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReleaseLegalHoldOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReleaseLegalHoldOKHeaders) GetResponse() LegalHold {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReleaseLegalHoldOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReleaseLegalHoldOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReleaseLegalHoldOKHeaders) SetResponse(val LegalHold) {
+	s.Response = val
+}
+
+func (*ReleaseLegalHoldOKHeaders) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldPreconditionFailed Problem
+
+func (*ReleaseLegalHoldPreconditionFailed) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldPreconditionRequired Problem
+
+func (*ReleaseLegalHoldPreconditionRequired) releaseLegalHoldRes() {}
+
+type ReleaseLegalHoldUnprocessableEntity Problem
+
+func (*ReleaseLegalHoldUnprocessableEntity) releaseLegalHoldRes() {}
+
 type ReleaseOutboundDeliveryTradeComplianceBlockBadRequest Problem
 
 func (*ReleaseOutboundDeliveryTradeComplianceBlockBadRequest) releaseOutboundDeliveryTradeComplianceBlockRes() {
@@ -122411,6 +124197,11 @@ type RetentionStatus struct {
 	// The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a
 	// rule.
 	RetentionYears OptInt32 `json:"retention_years"`
+	// The law the rule's period rests on, as the rule names it in the configuration: a country pack's
+	// period taken when the pack was applied carries the pack's source (`listCountryPacks`, `retention`;
+	// V493), and a change request may set or change it as any part of the rule; absent for a rule without
+	// one.
+	Source OptString `json:"source"`
 	// The number of the active configuration version the rule was read from (`GET /v1/config-versions`).
 	ConfigurationVersion int32 `json:"configuration_version"`
 	// The company's date today in its time zone, by which a year is past retention.
@@ -122451,6 +124242,11 @@ func (s *RetentionStatus) GetHasRule() bool {
 // GetRetentionYears returns the value of RetentionYears.
 func (s *RetentionStatus) GetRetentionYears() OptInt32 {
 	return s.RetentionYears
+}
+
+// GetSource returns the value of Source.
+func (s *RetentionStatus) GetSource() OptString {
+	return s.Source
 }
 
 // GetConfigurationVersion returns the value of ConfigurationVersion.
@@ -122508,6 +124304,11 @@ func (s *RetentionStatus) SetRetentionYears(val OptInt32) {
 	s.RetentionYears = val
 }
 
+// SetSource sets the value of Source.
+func (s *RetentionStatus) SetSource(val OptString) {
+	s.Source = val
+}
+
 // SetConfigurationVersion sets the value of ConfigurationVersion.
 func (s *RetentionStatus) SetConfigurationVersion(val int32) {
 	s.ConfigurationVersion = val
@@ -122551,6 +124352,9 @@ type RetentionYear struct {
 	// Whether a completed archiving run holds the year's documents of the kind (`listArchivingRuns`,
 	// T99b); they are still in the database, since archiving deletes nothing.
 	Archived bool `json:"archived"`
+	// Whether an active legal hold covers the company's year (`listLegalHolds`, V494): no archiving run of
+	// it is started or completed while one does.
+	LegalHold bool `json:"legal_hold"`
 }
 
 // GetFiscalYear returns the value of FiscalYear.
@@ -122583,6 +124387,11 @@ func (s *RetentionYear) GetArchived() bool {
 	return s.Archived
 }
 
+// GetLegalHold returns the value of LegalHold.
+func (s *RetentionYear) GetLegalHold() bool {
+	return s.LegalHold
+}
+
 // SetFiscalYear sets the value of FiscalYear.
 func (s *RetentionYear) SetFiscalYear(val int32) {
 	s.FiscalYear = val
@@ -122611,6 +124420,11 @@ func (s *RetentionYear) SetPastRetention(val bool) {
 // SetArchived sets the value of Archived.
 func (s *RetentionYear) SetArchived(val bool) {
 	s.Archived = val
+}
+
+// SetLegalHold sets the value of LegalHold.
+func (s *RetentionYear) SetLegalHold(val bool) {
+	s.LegalHold = val
 }
 
 type RetireCatalogItemBadRequest Problem
@@ -131421,7 +133235,8 @@ type SalesItemCreate struct {
 	// The revenue account the item credits when it is billed: one that can be posted in the company
 	// (`GET /v1/accounts`).
 	AccountID uuid.UUID `json:"account_id"`
-	// An output tax code of the company with a rate in force on the document's date; absent: the item
+	// An output tax code of the company with a rate in force on the document's date, not a reverse-charge
+	// supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item
 	// bears no tax. The tax is calculated when the item is billed.
 	TaxCode OptString `json:"tax_code"`
 	// The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7, ADR-0067 As
@@ -135733,6 +137548,7 @@ func (*ServiceUnavailableHeaders) updateSupplierInvoiceRes()                 {}
 func (*ServiceUnavailableHeaders) updateWebhookSubscriptionRes()             {}
 func (*ServiceUnavailableHeaders) updateYearCloseTaskRes()                   {}
 func (*ServiceUnavailableHeaders) uploadMemoRecordsRes()                     {}
+func (*ServiceUnavailableHeaders) uploadPlanLinesRes()                       {}
 func (*ServiceUnavailableHeaders) verifyAuditChainRes()                      {}
 func (*ServiceUnavailableHeaders) withdrawChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) withdrawTaxReturnRes()                     {}
@@ -144164,6 +145980,7 @@ func (*TooManyRequestsHeaders) createInternalOrderRes()                         
 func (*TooManyRequestsHeaders) createLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) createLeaseRunRes()                              {}
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
+func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
 func (*TooManyRequestsHeaders) createMaterialDocumentRes()                      {}
 func (*TooManyRequestsHeaders) createMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) createMaterialRes()                              {}
@@ -144337,10 +146154,12 @@ func (*TooManyRequestsHeaders) getInternalOrderSettlementRuleRes()              
 func (*TooManyRequestsHeaders) getInternalOrderSettlementRunRes()               {}
 func (*TooManyRequestsHeaders) getJournalEntryRes()                             {}
 func (*TooManyRequestsHeaders) getLeaseContractRes()                            {}
+func (*TooManyRequestsHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*TooManyRequestsHeaders) getLeaseRunRes()                                 {}
 func (*TooManyRequestsHeaders) getLeaseScheduleRes()                            {}
 func (*TooManyRequestsHeaders) getLegalEntityRes()                              {}
 func (*TooManyRequestsHeaders) getLegalEntityTodayRes()                         {}
+func (*TooManyRequestsHeaders) getLegalHoldRes()                                {}
 func (*TooManyRequestsHeaders) getLiquidityForecastRes()                        {}
 func (*TooManyRequestsHeaders) getLiquidityForecastVarianceRes()                {}
 func (*TooManyRequestsHeaders) getMarginReportRes()                             {}
@@ -144427,6 +146246,7 @@ func (*TooManyRequestsHeaders) holdSupplierInvoiceRes()                         
 func (*TooManyRequestsHeaders) impairAssetRes()                                 {}
 func (*TooManyRequestsHeaders) importBankStatementsRes()                        {}
 func (*TooManyRequestsHeaders) linkEInvoiceRes()                                {}
+func (*TooManyRequestsHeaders) listAccountPlanComparisonRes()                   {}
 func (*TooManyRequestsHeaders) listAccountsRes()                                {}
 func (*TooManyRequestsHeaders) listAccrualProposalsRes()                        {}
 func (*TooManyRequestsHeaders) listAgentSessionsRes()                           {}
@@ -144535,6 +146355,7 @@ func (*TooManyRequestsHeaders) listLedgerReconciliationEntriesRes()             
 func (*TooManyRequestsHeaders) listLedgerReconciliationRes()                    {}
 func (*TooManyRequestsHeaders) listLedgersRes()                                 {}
 func (*TooManyRequestsHeaders) listLegalEntitiesRes()                           {}
+func (*TooManyRequestsHeaders) listLegalHoldsRes()                              {}
 func (*TooManyRequestsHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*TooManyRequestsHeaders) listMatchResultsRes()                            {}
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
@@ -144688,6 +146509,7 @@ func (*TooManyRequestsHeaders) releaseContractRes()                             
 func (*TooManyRequestsHeaders) releaseCreditMemoRequestRes()                    {}
 func (*TooManyRequestsHeaders) releaseDunningBlockRes()                         {}
 func (*TooManyRequestsHeaders) releaseInternalOrderRes()                        {}
+func (*TooManyRequestsHeaders) releaseLegalHoldRes()                            {}
 func (*TooManyRequestsHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*TooManyRequestsHeaders) releasePaymentRunRes()                           {}
 func (*TooManyRequestsHeaders) releasePurchaseOrderRes()                        {}
@@ -144782,6 +146604,7 @@ func (*TooManyRequestsHeaders) updateDisputeCaseRes()                           
 func (*TooManyRequestsHeaders) updateEntryTemplateRes()                         {}
 func (*TooManyRequestsHeaders) updateInternalOrderBudgetRes()                   {}
 func (*TooManyRequestsHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*TooManyRequestsHeaders) updateLeaseContractRes()                         {}
 func (*TooManyRequestsHeaders) updateLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) updateMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) updateMaterialRes()                              {}
@@ -144804,6 +146627,7 @@ func (*TooManyRequestsHeaders) updateUnitOfMeasureRes()                         
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) uploadMemoRecordsRes()                           {}
+func (*TooManyRequestsHeaders) uploadPlanLinesRes()                             {}
 func (*TooManyRequestsHeaders) verifyAuditChainRes()                            {}
 func (*TooManyRequestsHeaders) withdrawChangeRequestRes()                       {}
 func (*TooManyRequestsHeaders) withdrawControlSignOffRes()                      {}
@@ -145239,6 +147063,7 @@ func (*UnauthorizedHeaders) createInternalOrderRes()                         {}
 func (*UnauthorizedHeaders) createLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
+func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
 func (*UnauthorizedHeaders) createMaterialDocumentRes()                      {}
 func (*UnauthorizedHeaders) createMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) createMaterialRes()                              {}
@@ -145412,10 +147237,12 @@ func (*UnauthorizedHeaders) getInternalOrderSettlementRuleRes()              {}
 func (*UnauthorizedHeaders) getInternalOrderSettlementRunRes()               {}
 func (*UnauthorizedHeaders) getJournalEntryRes()                             {}
 func (*UnauthorizedHeaders) getLeaseContractRes()                            {}
+func (*UnauthorizedHeaders) getLeaseLiabilitySplitRes()                      {}
 func (*UnauthorizedHeaders) getLeaseRunRes()                                 {}
 func (*UnauthorizedHeaders) getLeaseScheduleRes()                            {}
 func (*UnauthorizedHeaders) getLegalEntityRes()                              {}
 func (*UnauthorizedHeaders) getLegalEntityTodayRes()                         {}
+func (*UnauthorizedHeaders) getLegalHoldRes()                                {}
 func (*UnauthorizedHeaders) getLiquidityForecastRes()                        {}
 func (*UnauthorizedHeaders) getLiquidityForecastVarianceRes()                {}
 func (*UnauthorizedHeaders) getMarginReportRes()                             {}
@@ -145502,6 +147329,7 @@ func (*UnauthorizedHeaders) holdSupplierInvoiceRes()                         {}
 func (*UnauthorizedHeaders) impairAssetRes()                                 {}
 func (*UnauthorizedHeaders) importBankStatementsRes()                        {}
 func (*UnauthorizedHeaders) linkEInvoiceRes()                                {}
+func (*UnauthorizedHeaders) listAccountPlanComparisonRes()                   {}
 func (*UnauthorizedHeaders) listAccountsRes()                                {}
 func (*UnauthorizedHeaders) listAccrualProposalsRes()                        {}
 func (*UnauthorizedHeaders) listAgentSessionsRes()                           {}
@@ -145610,6 +147438,7 @@ func (*UnauthorizedHeaders) listLedgerReconciliationEntriesRes()             {}
 func (*UnauthorizedHeaders) listLedgerReconciliationRes()                    {}
 func (*UnauthorizedHeaders) listLedgersRes()                                 {}
 func (*UnauthorizedHeaders) listLegalEntitiesRes()                           {}
+func (*UnauthorizedHeaders) listLegalHoldsRes()                              {}
 func (*UnauthorizedHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
@@ -145763,6 +147592,7 @@ func (*UnauthorizedHeaders) releaseContractRes()                             {}
 func (*UnauthorizedHeaders) releaseCreditMemoRequestRes()                    {}
 func (*UnauthorizedHeaders) releaseDunningBlockRes()                         {}
 func (*UnauthorizedHeaders) releaseInternalOrderRes()                        {}
+func (*UnauthorizedHeaders) releaseLegalHoldRes()                            {}
 func (*UnauthorizedHeaders) releaseOutboundDeliveryTradeComplianceBlockRes() {}
 func (*UnauthorizedHeaders) releasePaymentRunRes()                           {}
 func (*UnauthorizedHeaders) releasePurchaseOrderRes()                        {}
@@ -145857,6 +147687,7 @@ func (*UnauthorizedHeaders) updateDisputeCaseRes()                           {}
 func (*UnauthorizedHeaders) updateEntryTemplateRes()                         {}
 func (*UnauthorizedHeaders) updateInternalOrderBudgetRes()                   {}
 func (*UnauthorizedHeaders) updateInternalOrderSettlementRuleRes()           {}
+func (*UnauthorizedHeaders) updateLeaseContractRes()                         {}
 func (*UnauthorizedHeaders) updateLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) updateMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) updateMaterialRes()                              {}
@@ -145879,6 +147710,7 @@ func (*UnauthorizedHeaders) updateUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) uploadMemoRecordsRes()                           {}
+func (*UnauthorizedHeaders) uploadPlanLinesRes()                             {}
 func (*UnauthorizedHeaders) verifyAuditChainRes()                            {}
 func (*UnauthorizedHeaders) withdrawChangeRequestRes()                       {}
 func (*UnauthorizedHeaders) withdrawControlSignOffRes()                      {}
@@ -147267,6 +149099,70 @@ func (*UpdateInternalOrderSettlementRulePreconditionRequired) updateInternalOrde
 type UpdateInternalOrderSettlementRuleUnprocessableEntity Problem
 
 func (*UpdateInternalOrderSettlementRuleUnprocessableEntity) updateInternalOrderSettlementRuleRes() {}
+
+type UpdateLeaseContractBadRequest Problem
+
+func (*UpdateLeaseContractBadRequest) updateLeaseContractRes() {}
+
+type UpdateLeaseContractForbidden Problem
+
+func (*UpdateLeaseContractForbidden) updateLeaseContractRes() {}
+
+type UpdateLeaseContractNotFound Problem
+
+func (*UpdateLeaseContractNotFound) updateLeaseContractRes() {}
+
+// UpdateLeaseContractOKHeaders wraps LeaseContract with response headers.
+type UpdateLeaseContractOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           LeaseContract
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateLeaseContractOKHeaders) GetResponse() LeaseContract {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateLeaseContractOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateLeaseContractOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateLeaseContractOKHeaders) SetResponse(val LeaseContract) {
+	s.Response = val
+}
+
+func (*UpdateLeaseContractOKHeaders) activateLeaseContractRes() {}
+func (*UpdateLeaseContractOKHeaders) updateLeaseContractRes()   {}
+
+type UpdateLeaseContractPreconditionFailed Problem
+
+func (*UpdateLeaseContractPreconditionFailed) updateLeaseContractRes() {}
+
+type UpdateLeaseContractPreconditionRequired Problem
+
+func (*UpdateLeaseContractPreconditionRequired) updateLeaseContractRes() {}
+
+type UpdateLeaseContractUnprocessableEntity Problem
+
+func (*UpdateLeaseContractUnprocessableEntity) updateLeaseContractRes() {}
 
 type UpdateLegalEntityBadRequest Problem
 
@@ -148772,6 +150668,22 @@ func (*UploadMemoRecordsPreconditionRequired) uploadMemoRecordsRes() {}
 type UploadMemoRecordsUnprocessableEntity Problem
 
 func (*UploadMemoRecordsUnprocessableEntity) uploadMemoRecordsRes() {}
+
+type UploadPlanLinesBadRequest Problem
+
+func (*UploadPlanLinesBadRequest) uploadPlanLinesRes() {}
+
+type UploadPlanLinesForbidden Problem
+
+func (*UploadPlanLinesForbidden) uploadPlanLinesRes() {}
+
+type UploadPlanLinesPreconditionRequired Problem
+
+func (*UploadPlanLinesPreconditionRequired) uploadPlanLinesRes() {}
+
+type UploadPlanLinesUnprocessableEntity Problem
+
+func (*UploadPlanLinesUnprocessableEntity) uploadPlanLinesRes() {}
 
 // A journal entry a variance comment cites, as it was when cited (a posted entry does not change).
 // Ref: #/components/schemas/VarianceCitation

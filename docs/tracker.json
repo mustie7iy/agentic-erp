@@ -1171,6 +1171,13 @@
        },
        {
         "s": "D",
+        "t": "A credit manager reads a customer's credit exposure with a received advance counted at the gross amount received, base and the output tax its receipt charged, until a clearing moves it, tax included, to the customer's ordinary credit; every reader of the exposure (the read, the order's credit check, the credit agent) from one computation",
+        "r": "A011 · ADR-0063 As built A011, ADR-0066 §3 · credit.Endpoints.owed (internal/credit/exposure.go), credit.Advances · receivables.Endpoints.AdvanceTax (internal/receivables/downpayment_exposure.go) · ledger.TaxItems.DownPaymentTaxLeft · GET /v1/credit-exposure (open_items' description) · TestDownPaymentExposureAtGross, TestDownPaymentInExposureAndDunning, TestAdvanceTaxFailures, TestClearCustomerDownPayment · walkthrough step 156",
+        "src": "po:2026-12-05 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "An AR accountant reads a customer's account statement in a company over a period: per document currency the balance brought forward (the items open the day before), the period's debits and credits and the closing balance (the items open on its last day), each beside its figure in the company's currency, and the period's lines by posting date, each still open with its net due date and each closed with its clearing's entry",
         "r": "T75p · docs/design/adr/0063-accounts-receivable.md As built T75p · migration 000554 (ledger.reversal_by_reversal_entry) · GET /v1/customer-account-statement · receivables.invoice.read · internal/receivables/account_statement.go · ledger.OpenItems.ReceivableHistory, ReceivableLine.OpenOn (internal/ledger/receivable_statement.go) · TestAccountStatement, TestAccountStatementAcrossCurrencies, TestAccountStatementReversalBeforeItsOriginal, TestAccountStatementPages, TestReceivableHistory, TestCustomerAccountStatementBudget · walkthrough step_incoming_payment",
         "src": "split:T75b · adr:ADR-0063",
@@ -3052,28 +3059,35 @@
         "s": "D",
         "t": "FTA VAT Audit File from the FTA's specification (Requirements Document for Tax Accounting Software, October 2017, Appendix 5; supplied by the product owner 2026-11-30): tax.audit_file (migration 000532); POST /v1/tax-audit-files as an Operation whose resource is the file, written once to object storage by the audit file writer (a replica worker, as the archiver); GET list per registration (status filter, cursor paging), /{id} and /{id}/content; tax.audit_file.generate and read, copied from the tax return grants; people only (x-agent: false, the tax agent's never list); TaxAuditFileGenerated; audited; the four tables with Appendix 5's fields, order, types and defaults, each listing and the ledger followed by its totals row; a row per document line by invoice date and line, values in AED from the posted entries, foreign currency fields when not in AED; tax codes by Appendix 3, an uncovered code refused (tax.audit_file_tax_code_unmapped); golden test of a whole file; nfr budget; walkthrough step 167: Carla generates and downloads company 5000's file, an agent refused; the specialist's facts of po:2026-11-09 (C9) checked against the document, none differing (it names no encoding and no deadline)",
         "r": "ADR-0061 §10, §11 and As built T65g · T65g · db/migrations/000532 · generateTaxAuditFile, listTaxAuditFiles, getTaxAuditFile, getTaxAuditFileContent · taxfiling.AuditFileWriter · internal/taxfiling/faf.go, faf_build.go · app.auditSources · ledger.Archive.LeadingLines, ledger.TaxItems.OfEntries · payables.Invoices.Posted · receivables.PostedInvoices · TestAuditFileGolden (testdata/faf_golden.csv) · TestAuditFileBudget · walkthrough step_tax_audit_file",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-09 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-09 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File signed off by the UAE tax specialist (Musto Ibrahim): the golden file internal/taxfiling/testdata/faf_golden.csv and the 20 defaults ADR-0061 As built T65g records (header rows, encoding, the comma, cut and refused lengths, three-decimal currencies, the supplier table's TaxCode, XXX, country names, credit notes' dates and signs, selection by invoice date, Balance, the transaction count, the Appendix 3 mapping, entries without a tax document, blocked partners, reversals), each with its page",
         "r": "ADR-0061 As built T65g · T65i",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File fields the ERP does not hold, written empty (Appendix 5's default): PermitNo, the cargo clearance import permit of a purchase (p. 29); Country, the destination of exported goods of a supply (p. 30); TaxablePersonNameAr, the company's name in Arabic, and the tax agency's and tax agent's names and numbers (p. 28)",
         "r": "ADR-0061 As built T65g (default 9) · T65j",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
         "c": []
        },
        {
         "s": "T",
         "t": "FTA VAT Audit File listings of taxed postings without a tax document: journal entries carrying tax codes (manual entries, imports through customs, billing journals from SAP) and expense reports, today in the general ledger table only",
         "r": "ADR-0061 As built T65g (default 15) · T65k",
-        "src": "adr:ADR-0061 \u00b7 po:2026-11-30",
+        "src": "adr:ADR-0061 · po:2026-11-30",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A003 FTA VAT Audit File accepts out-of-scope lines: an out-of-scope tax code (kind out_of_scope, the UAE pack's OS or a tenant's own), of a supply or a purchase, is written OS, the product's own code that Appendix 3 lets a vendor use when named with its description (FTA Requirements Document for Tax Accounting Software, October 2017, p. 20), named in the contract; its lines listed with their value in AED and VAT 0.00 and counted in the totals rows (pp. 29-31); a per-category table in ADR-0061 As built A003 (standard, zero-rated, exempt, out of scope, reverse-charge input, output reverse charge not yet posted, DRS → RC since A004); zero-rated and exempt purchases stay refused; no tax rule or pack change; walkthrough step 167 (step_tax_audit_file): an out-of-scope supply in the file and its totals reconciled with the general ledger",
+        "r": "taxfiling.appendix3 (fafOutOfScope) · generateTaxAuditFile description · TestAppendix3 · TestAuditFileTaxCategories · walkthrough step_tax_audit_file · ADR-0061 As built A003 · FTA Requirements Document for Tax Accounting Software (October 2017) Appendix 1, 3, 5",
+        "src": "po:2026-12-03 \u00b7 adr:ADR-0061",
         "c": []
        },
        {
@@ -3146,8 +3160,36 @@
           "c": []
          },
          {
+          "s": "D",
+          "t": "A001 UAE e-invoices marked valid meet the rules of PINT AE Billing 1.0.4 (PDK 1.4.4) they missed: the seller's legal registration (IBT-030 with its type BTAE-15 and a trade licence's authority BTAE-12 or a passport's country BTAE-18; IBR-150-AE, IBR-181-AE, IBR-173-AE, IBR-172-AE, IBR-012-AE, IBR-013-AE) from the company's legal_registration in the configuration (tier 2), rendered and read back, a document without it kept invalid (einvoicing.pint_ae.seller_legal_registration) and its send refused; a buyer's registration checked when named (IBR-180-AE, IBR-183-AE, IBR-101-AE, IBR-010-AE, IBR-011-AE); then the remaining rules: BTAE-07 (IBR-193-AE), IBT-084 the main house bank's IBAN (IBR-192-AE), price details (IBR-126-AE, IBR-147-AE), BTAE-08 at cac:ItemPriceExtension (IBR-104-AE, IBR-165-AE, IBR-126), BTAE-04 and BTAE-20 of a document not in AED (IBR-159-AE, IBR-153-AE, IBR-002-AE, IBR-175-AE), and checks of IBR-001-AE, IBR-055-AE, IBR-127-AE, IBR-132-AE, IBR-190-AE, ALIGNED-IBRP-S-09 and two decimals; all 302 rules classified in ADR-0061's table (none left open); walkthrough step_einvoice_render and step_einvoice_send (einvoice_render_usd)",
+          "r": "config.LegalRegistration · einvoicing.Legal · einvoicing.Check (seller_legal_registration, buyer) · TestLegalRegistrationValidation · TestLegalRegistrationTier · TestSpecRules · TestLegalRegistrations · TestRenderWithoutLegalRegistration · TestRenderedTerms · TestSpecEdges · TestLinesInAED · walkthrough step_einvoice_render · ADR-0061 As built A001 · OpenPeppol PINT AE Billing 1.0.4",
+          "src": "po:2026-12-03 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "A002 the buyer's legal registration on business partners, so UAE commercial invoices and credit notes (480, 81) are sent: a partner's legal_registration (type TL, EID, PAS, CD or CL, BTAE-16; the identifier IBT-047; a trade licence's authority BTAE-11; a passport's issuing country BTAE-19) set at creation or by an approved update change, replaced and never removed, checked by the same check as the company's own (config.LegalRegistration.Check; partner.invalid_legal_registration naming the field), its identifier sealed (ADR-0018) and shown by its last four characters, masked while the partner's personal data is blocked, blanked by a deletion run, in the personal data inventory, never in an event or audit record (changed_fields only); a 480 or 81 names it and is refused before sending without it (einvoicing.pint_ae.buyer_legal_registration, IBR-136-AE, naming the business partner and legal_registration), a 380 or 381 carries none; migration 000575; walkthrough step_einvoice_send (einvoice_buyer_legal)",
+          "r": "partner.legal_registration · partner.LegalRegistration · partner.InvoiceParty.Legal · config.LegalRegistration.Check · config.BuyerLegal · einvoicing.Check (buyer_legal_registration) · records.Inventory · TestLegalRegistration · TestLegalRegistrationRefused · TestLegalRegistrationPrivacy · TestLegalRegistrationRules · TestLegalRegistrationDownRefused · TestCommercial · TestRenderCommercial · TestSpecRules · walkthrough step_einvoice_send · ADR-0061 As built A002 · OpenPeppol PINT AE Billing 1.0.4",
+          "src": "po:2026-12-03 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "A004 an output reverse-charge tax code in the UAE pack with its e-invoice: UAE pack 2026.13 (2026.12 plus DRS, output reverse_charge, category AE, 0% on 2300; unsigned until the tax adviser signs, packs/ae/TAX-PENDING-A004.md; never a default), the configuration accepting an output reverse_charge code at rate 0; posting refused to a customer holding no UAE TRN, scheme AE_TRN (receivables.reverse_charge_recipient_unregistered); on no VAT 201 box (VATP047 p. 4); FAF Appendix 3 RC; the invoice item's goods type (BTAE-09) and GTIN (IBT-157) required with the code and refused without it, each by its own problem; the e-invoice's AE lines and subtotal rendered with the Art. 59(1)(l) statement, the eight PINT AE reverse-charge rules met, credit notes too; a customer down payment under the code refused (receivables.down_payment_reverse_charge, batch 113F integration, for the tax adviser); migration 000577; walkthrough step_einvoice_send (einvoice_reverse_charge)",
+          "r": "packs/ae/2026.13 · config.TaxCode (output reverse_charge) · ledger.TaxCode.ReverseChargeSupply · receivables.registeredRecipient · partner.Customer.TaxSchemes · taxfiling.appendix3 · TestUAEPack2026_13 · TestDownPaymentUnderReverseCharge · TestAuditFileOfAReverseChargeSupply · TestRenderForARegisteredBuyer · TestUAEReverseChargeSupply · TestUAEReverseChargeUnregistered · TestReverseChargeGoods · TestReverseChargeRefused · TestResolveReverseCharge · TestCustomerInvoiceItemReverseCharge · einvoicing.Check (reverse_charge) · TestSpecRules · TestRenderReverseCharge · walkthrough step_einvoice_send · ADR-0049 As built A004 · ADR-0061 As built A004 · Federal Decree-Law No. 8 of 2017 Art. 48 · Executive Regulation Art. 59 · Cabinet Decisions 91/2023, 127/2024, 153/2025 · OpenPeppol PINT AE Billing 1.0.4",
+          "src": "po:2026-12-03 · adr:ADR-0061",
+          "c": []
+         },
+         {
+          "s": "D",
+          "t": "A012 an output reverse-charge tax code a tenant adds to a UAE company is refused until a signed UAE pack carries it (product owner 2026-12-06): a configuration that adds one to a company of country AE, or turns a code into one, is refused unless the UAE pack version the company adopted carries such a code and is signed off (outside production an unsigned one carrying it counts, by the same switch as applying it); 409 config.reverse_charge_not_signed_off naming the code, the company and the reason; checked on submission and again on activation in its transaction, audited on the change request; a tenant's first configuration (provisioning) too; a code held before stays; no tax rule, pack or migration; walkthrough step_einvoice_send (einvoice_reverse_charge): the governed change adding DRS on the signed 2026.10 refused, 2026.13 applied instead",
+          "r": "configuration.Dependencies.checkReverseCharge · configuration.Dependencies.Packs · config.ReverseChargeSupply · countrypack.Pack.CarriesReverseChargeSupply · app.LoadCountryPacks · TestReverseChargeCodeOnASignedPackWithoutOne · TestReverseChargeCodeFromThePack · TestReverseChargeCodeCheckedOnActivation · TestReverseChargeCodeOnBootstrap · TestReverseChargeRefusedWithoutAUAEPack · walkthrough step_einvoice_send · ADR-0049 As built A012",
+          "src": "po:2026-12-06 · adr:ADR-0049",
+          "c": []
+         },
+         {
           "s": "T",
-          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of customer documents (BTAE-09, IBT-157; the UAE pack has no output reverse-charge code) and BTAE-20, once the specialist confirms the terms (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022)",
+          "t": "Later: self-billing (389, 261), deemed supply endpoints, summary and continuous supply invoices, the margin scheme, the list of invalid inbound Peppol documents, a PDF through Evatra's generate/pdf, a second accredited provider; PINT AE: reverse-charge (AE) lines of billing documents (customer invoices' built by A004, unsigned until the tax adviser signs) (ADR-0061 As built E2 and V029; non-AED documents' BTAE-08/10 built in batch 88; E and O lines built by V029; exports and the 480 and 81 types built by V022; BTAE-20 built by A001; the buyer's legal registration built by A002, its takeover from SAP not)",
           "r": "coordinator plan einvoicing-evatra Later",
           "src": "po:2026-11-19",
           "c": []
@@ -3618,8 +3660,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A lease accountant corrects a lease contract entered wrong: a draft's terms, its payments written again as a new revision; an active contract's lessor and cost center with a reason; a figure of an active contract refused naming the field (PATCH /v1/lease-contracts/{id})",
+        "r": "V092 · db/migrations/000580 · leases.contract.payments_revision, leases.payment.revision · PATCH /v1/lease-contracts/{id} · LeaseContractChanged corrected_fields, cost_center_id · TestCorrectDraft, TestCorrectActive, TestLeaseCorrectionRules · walkthrough step_lease · ADR-0073 §10, As built V092",
+        "src": "po:2026-12-02 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease contract variants: changing a contract, modifications and reassessments, extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: lease contract variants: correcting a figure of an active contract (V092 corrects a draft and an active contract's lessor and cost center), modifications and reassessments, extension and purchase options, variable and index-linked payments, initial direct costs, incentives and restoration costs, the short-term and low-value exemptions, non-lease components, leases in a foreign currency, lessor accounting, taking contracts over from SAP RE-FX (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -3646,8 +3695,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "The lease accountant reads the lease liability at a key date split into current and non-current, by contract and in total for a company and ledger, reconciled to the lease liability account's balance (GET /v1/lease-liability-split)",
+        "r": "V103 · GET /v1/lease-liability-split · ledger.Accounts.LedgerBalance · TestLiabilitySplit, TestSplitTotal, TestLedgerBalance · walkthrough step_lease (lease_split) · ADR-0073 §11, As built V103",
+        "src": "po:2026-12-02 · adr:ADR-0073",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: lease schedule variants: the payment posted by the run or matched to the lessor's invoice automatically, the liability split into current and non-current, the right-of-use asset as an asset of asset accounting and in the asset history sheet, remeasurement, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: lease schedule variants: the payment posted by the run or matched to the lessor's invoice automatically, a reclassification posting of the current lease liability (V103 reads the split), the right-of-use asset as an asset of asset accounting and in the asset history sheet, remeasurement, early termination, reversing a run, the run as a close task, disclosures and the maturity analysis, a parallel ledger under another accounting principle (each needs the accounting specialist) (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T88c, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -4405,8 +4461,22 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller plans an account for the company as a whole, without a cost or profit center (revenue, or any profit and loss account), sees the line in no center's plan against actual or comparison, compares two versions' lines without a center by account and period, and reads them in the period close's variances against the plan (plan_centers account)",
+        "r": "T93c · V169 · migrations 000581-000582 (plan_line_at_most_one_center) · internal/controlling/batches.go, batchstore.go, plans.go, plancompare.go · GET /v1/account-plan-comparison (listAccountPlanComparison) · PlanBatchApplied.account_plan · CloseVariance plan_centers account (internal/config/close.go, internal/closing) · analytics center_kind account (internal/analytics/plan.go, extract/plans.go) · TestPlanWithoutACenter, TestPlanCopyWithoutACenter, TestAccountPlanComparison, TestVariancesAgainstThePlan, TestPlanLineWithoutACenter · ADR-0050 §8 As built V169 · ADR-0058 §9 · 03-data-model §3.19 · 04-api-design · walkthrough step_plan_version (plan_without_center)",
+        "src": "po:2026-12-02 · adr:ADR-0050",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A controller loads a plan version from a CSV file a planning tool or a spreadsheet wrote (accounts by number, centers by code, the account's plan without a center), every wrong field of the file named at once by its line, the file loaded as one batch, and the same file again changing nothing",
+        "r": "T93d · V175 · POST /v1/plan-uploads (uploadPlanLines, x-agent false) · internal/controlling/planupload.go · internal/platform/csvupload (the cash memo upload's reader, shared) · ledger.AssignmentBalances.PlanCodes · controlling.plan_upload_invalid · TestUploadPlanLines, TestUploadPlanLinesRefusals · ADR-0050 §8 As built V175 · 04-api-design · walkthrough step_plan_version (plan_from_file)",
+        "src": "po:2026-12-02 · adr:ADR-0050",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: planning version variants: planning on accounts without a center, top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts, plan data loaded from a planning tool (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: planning version variants: top-down distribution and seasonal spreading, planning in quantities and drivers, approval of a version, comparison of two versions across companies, fiscal years or in the group's currency, with actuals in the same read or by an account number range, an export of a comparison, a comparison's rows carrying the two plan categories' codes, rolling forecasts (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T93a, Later · ADR-0050 §8 As built T93b",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -5775,10 +5845,10 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write: migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; copy the rules in force (as 000555 does for grc.control.sign_off) or record the gap as accepted by the product owner",
-        "r": "db/migrations/000394 · ADR-0067 As built (customer sales data under its own permission) · ADR-0078 As built T98e (rules copied) · internal/platform/authz barredBy",
-        "src": "review:T98e",
+        "s": "D",
+        "t": "Segregation-of-duties rules on sales.price.read or .write carried over to sales.customer_sales_data.read or .write (A006): migration 000394 copied the grants but not the rules, so a person barred by a rule on sales.price.write could set up customer sales data from the day it shipped; a later migration copies each rule in force today or from a later day, as 000555 does for grc.control.sign_off, a rule the tenant already has on the pair standing, and its down removes the copies alone",
+        "r": "db/migrations/000576_customer_sales_data_sod_rules · TestCustomerSalesDataSoDRules · TestCustomerSalesDataBarredAfterTheCopy · ADR-0067 As built A006 · ADR-0078 As built T98e (rules copied; PO answers 2026-12-04) · 03-data-model §3.29 · internal/platform/authz barredBy",
+        "src": "review:T98e · po:2026-12-04 · adr:ADR-0067",
         "c": []
        },
        {
@@ -7695,8 +7765,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A records administrator places a legal hold on a business partner or on a company's fiscal year, with a reason: while it stands the deletion run takes the partner and skips it as held (legal_hold, shown in the preview) and an archiving run of the year is refused or, queued before, fails; it is released once, by a person, with a reason (GET/POST /v1/legal-holds, POST /v1/legal-holds/{id}:release; records.legal_hold.manage, human-only)",
+        "r": "T99c · V494 · docs/design/adr/0079-retention-archiving-personal-data.md §13 and As built V494 · db/migrations/000574 · records.legal_hold · records.deletion_run_subject.skip_reason legal_hold · legal_hold in GET /v1/retention-status and the deletion preview (held_count) · internal/records/legalhold.go, legalhold_api.go · TestLegalHolds, TestLegalHoldRefusals, TestLegalHoldStopsArchiving, TestLegalHoldStopsDeletion, TestLegalHoldBeforeTheDeleter, TestLegalHoldBeforeTheArchiver, TestLegalHoldDatabaseFailures, TestLegalHoldRules, TestLegalHoldDownRefused · walkthrough step_retention (retention_hold), privacy_delete",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The Canada and UAE country packs suggest the period their law requires a company to keep its journal entries, with its legal source (Canada 6 years, Income Tax Act s. 230(4)(b), (4.1) and Excise Tax Act s. 286(3); UAE 7 years, Corporate Tax Decree-Law Article 56(1)), listed by GET /v1/country-packs; applying the pack takes the period as the company's retention rule where it has none of its own, and the retention status shows the rule's source; shipped unsigned until a legal specialist confirms it (Canada 2026.14, UAE 2026.12)",
+        "r": "T99d · V493 · docs/design/adr/0079-retention-archiving-personal-data.md §2 and As built V493 · docs/design/adr/0048-country-packs.md As built V493 · packs/ca/2026.14, packs/ae/2026.12 retention.yaml · packs/ca/LEGAL-PENDING-V493.md, packs/ae/LEGAL-PENDING-V493.md · companies[].retention[].source · CountryPack.retention, contents.retention_rules · RetentionStatus.source · TestRetentionPacks, TestRetentionApplied, TestRetentionValidated, TestCountryPackRetention, TestRetentionStatusSource · walkthrough step_retention (retention_pack), step_uae",
+        "src": "po:2026-12-02 · adr:ADR-0079",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A leaving tenant's erasure at offboarding is refused while any legal hold of the tenant stands: the operator's request (POST /control/v1/tenants/{id}:erase), the worker's round after the grace period and a restored cell's erasure again answer 409 tenancy.legal_hold naming how many holds stand, delete nothing and audit the refusal; the worker tries again every round and erases the tenant once every hold is released; no override",
+        "r": "A007 · docs/design/adr/0021-offboarding-lifecycle.md As built A007 · docs/design/adr/0079-retention-archiving-personal-data.md §13, As built A007 · no migration · records.TenantHolds (advisory lock records.legal_hold, PlaceHold shared) · offboarding.Holds, Worker.Erase in one transaction · tenancy.legal_hold on eraseTenant (api/control.yaml) · TestErasureRefusedWhileHeld, TestErasureHeldFailures, TestLegalHoldBeforeTheErasure, TestTenantHoldsFailures, TestTenantsLifecycleThroughTheControlPlane, TestReconcileDirectory · walkthrough step_retention (retention_offboarding)",
+        "src": "po:2026-12-04 · adr:ADR-0079",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A tenant is not offboarded while any legal hold of it stands, so none is left that nobody can release: the operator's POST /control/v1/tenants/{id}:offboard (erp tenants offboard) and a restored cell's offboarding again answer 409 tenancy.legal_hold naming how many holds stand, keep the tenant's status and version and audit the refusal; a hold whose placing waited for an offboarding that committed is refused 403 tenancy.tenant_inactive; no operator power to release a tenant's hold, no override",
+        "r": "A010 · docs/design/adr/0021-offboarding-lifecycle.md As built A010 · docs/design/adr/0079-retention-archiving-personal-data.md §13, Defaults 33-35, As built A010 · no migration · controlplane.Service.Transition counts records.TenantHolds (port offboarding.Holds) in its own transaction · records.PlaceHold refuses an offboarded tenant after the hold lock · tenancy.legal_hold on offboardTenant (api/control.yaml) · TestOffboardingRefusedWhileHeld, TestOffboardingHeldFailures, TestLegalHoldAfterTheOffboarding, TestReconcileDirectory · walkthrough step_retention (retention_offboarding)",
+        "src": "po:2026-12-05 · adr:ADR-0079",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: retention rule variants: rules shipped with a country pack (each period needs the legal source), legal holds, retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: retention rule variants: a legal specialist's sign-off of the packs' periods (V493 ships them unsigned), periods for personal data and for kinds other than journal entries, legal holds on a single document (V494 holds partners and fiscal years; A007 refuses the erasure of a held tenant at offboarding), retention counted from another date than the fiscal year's end, rules per document type and per business partner, retention of object storage evidence and of audit events (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T99a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -14266,6 +14364,20 @@
       "t": "The Temporal CLI CI installs for the workflow tests is pinned (1.10.1, the version the unpinned installer resolved on 2 Dec 2026) and checked by SHA-256 from the release's checksums.txt before it is installed (scripts/install-temporal-cli.sh, linux/amd64 and darwin/arm64), instead of piping https://temporal.download/cli.sh into sh; a download piped into a shell in a workflow, script or the Makefile fails internal/layout's TestNoPipedInstallers",
       "r": "scripts/install-temporal-cli.sh · .github/workflows/ci.yml · .github/workflows/weekly.yml · internal/layout/installers_test.go · 06 §6.5",
       "src": "po:2026-12-02",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The pull request's short job runs the suite by scripts/ci-shards.sh's short plan: a package whose one short-mode run took more than half of go test's 20-minute package limit (scripts/ci-short-weights.txt) runs in parts by test function, split as the race plan splits, each a go test -short -count=1 -timeout 20m -run of its own, one after another beside the other packages' one go test; a failed part is named and the later parts still run, and ci-shards.sh check fails on a piece planned over half the limit or a test in no part or in two. internal/integration took 934 s on PR #182 and hit the 20 minutes twice with no test failed on slow runners on PR #184 (1206 and 1207 s, run 47691434030); it runs as seven go tests, its five database-failure tests apart, and internal/ledger (665 s on PR #185) in two parts after them; the job's PostgreSQL service has max_connections 400 for its five test binaries at a time (300 ran out on PR #185); no time limit raised, no test left out",
+      "r": "scripts/ci-shards.sh · scripts/ci-short-weights.txt · scripts/test-ci-shards.sh · .github/workflows/ci.yml · 06 §6.5 · ADR-0053 As built",
+      "src": "ci:batch112",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The walkthrough's race run fits go test's 45 minutes again, no limit raised and no step changed: erp call decodes the contract from its JSON form (api/gen/openapi.json, written by make generate with cmd/specjson; TestSpecJSON holds it to openapi.yaml's document), 40 ms a process where the YAML took 160 ms, which in the walkthrough's 6000 calls was two thirds of its time; TestWalkthrough builds every binary the script runs in one go build (TestWalkthroughBinaries), logs its slowest steps and the last it finished (WALKTHROUGH_TIMES), and stops the script with SIGTERM a minute before the timeout, whereupon the script prints the step it was in. PR #186 (batch 113 F) was stopped at 45 minutes twice with no step named; locally the script took 1579 s before and 943 s after, the race run 976 s",
+      "r": "internal/apitools · api/spec.go · cmd/specjson · cmd/erp/walkthrough_test.go · scripts/walkthrough.sh · scripts/ci-shard-weights.txt · 06 §6.5",
+      "src": "ci:batch113",
       "c": []
      }
     ]

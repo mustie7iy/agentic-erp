@@ -37,6 +37,9 @@ func setupCompared(t *testing.T) compared {
 	c.budget = c.category(t, "PLAN")
 	c.batch(t, c.budget, "budget", line(c.c.Admin, c.office, 5, "100.00"), line(c.c.Admin, c.office, 6, "50.00"), line(c.c.Sales, c.office, 6, "20.00"))
 	c.batch(t, c.budget, "profit", pcLine(c.c.Profit, c.office, 5, "200.00"), pcLine(c.pc2, c.office, 6, "40.00"))
+	// Revenue planned without a center (V169): no center's plan, so in
+	// neither report's rows.
+	c.batch(t, c.budget, "account", acctLine(c.revenue, 6, "-9000.00"))
 	c.post(t, "2026-05-10", on(c.office, 12000, &c.c.Admin), on(c.bank, -12000, nil))
 	fixture.Project(t)
 	c.post(t, "2026-06-15", on(c.office, 3000, &c.c.Admin), on(c.office, 1000, &c.c.Sales), on(c.revenue, -8000, &c.c.Sales), on(c.bank, 4000, nil))

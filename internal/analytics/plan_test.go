@@ -27,15 +27,16 @@ func planPages() map[string][]string {
 	line := func(id, category string, year, period int, center, value string) map[string]any {
 		l := map[string]any{"id": id, "plan_category_id": category, "fiscal_year": year, "fiscal_period": period, "account_number": "520000",
 			"account_name": "Office", "amount": map[string]any{"amount": value, "currency": "USD"}}
-		if center == "p1" {
+		switch center {
+		case "p1":
 			l["profit_center_id"], l["profit_center_code"] = "p1", "PC-MTL"
-		} else {
+		case "c1":
 			l["cost_center_id"], l["cost_center_code"] = "c1", "1100"
 		}
 		return l
 	}
 	pages["/v1/plan-lines/2026"] = []string{items(line("l1", "plan", 2026, 3, "c1", "8.00"), line("l2", "plan", 2026, 3, "p1", "5.00"),
-		line("l3", "fc", 2026, 3, "c1", "9.00"))}
+		line("l3", "fc", 2026, 3, "c1", "9.00"), line("l5", "plan", 2026, 3, "", "4.00"))}
 	pages["/v1/plan-lines/2027"] = []string{items(line("l4", "plan", 2027, 1, "c1", "7.00"))}
 	return pages
 }
@@ -81,6 +82,7 @@ func TestSourceReadsPlans(t *testing.T) {
 		"l1|1000|PLAN|cost_center|2026|3|1|520000|Office|1100|Finance office|ADMIN||||8.00|USD",
 		"l2|1000|PLAN|profit_center|2026|3|1|520000|Office||||PC-MTL|Montreal office|EAST|5.00|USD",
 		"l3|1000|FC|cost_center|2026|3|1|520000|Office|1100|Finance office|ADMIN||||9.00|USD",
+		"l5|1000|PLAN|account|2026|3|1|520000|Office|||||||4.00|USD",
 		"l4|1000|PLAN|cost_center|2027|1|1|520000|Office|1100|Finance office|ADMIN||||7.00|USD",
 	}
 	if !slices.Equal(got, want) {
@@ -95,7 +97,7 @@ func TestSourceReadsPlans(t *testing.T) {
 // cost center's plan or a profit center's, and its variance is the actual
 // of the expense and revenue lines that carry that kind of center (debit
 // positive) less it: the journal's line of no center (-4.00) is in
-// neither.
+// neither, nor is the plan's line without a center (V169, 4.00).
 func TestPlanMetrics(t *testing.T) {
 	m, _ := DefaultModel()
 	var asked []string

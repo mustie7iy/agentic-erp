@@ -497,6 +497,10 @@ type CreateLegalEntityRes interface {
 	createLegalEntityRes()
 }
 
+type CreateLegalHoldRes interface {
+	createLegalHoldRes()
+}
+
 type CreateMaterialDocumentRes interface {
 	createMaterialDocumentRes()
 }
@@ -1189,6 +1193,10 @@ type GetLeaseContractRes interface {
 	getLeaseContractRes()
 }
 
+type GetLeaseLiabilitySplitRes interface {
+	getLeaseLiabilitySplitRes()
+}
+
 type GetLeaseRunRes interface {
 	getLeaseRunRes()
 }
@@ -1203,6 +1211,10 @@ type GetLegalEntityRes interface {
 
 type GetLegalEntityTodayRes interface {
 	getLegalEntityTodayRes()
+}
+
+type GetLegalHoldRes interface {
+	getLegalHoldRes()
 }
 
 type GetLiquidityForecastRes interface {
@@ -1547,6 +1559,10 @@ type ImportBankStatementsRes interface {
 
 type LinkEInvoiceRes interface {
 	linkEInvoiceRes()
+}
+
+type ListAccountPlanComparisonRes interface {
+	listAccountPlanComparisonRes()
 }
 
 type ListAccountsRes interface {
@@ -1979,6 +1995,10 @@ type ListLedgersRes interface {
 
 type ListLegalEntitiesRes interface {
 	listLegalEntitiesRes()
+}
+
+type ListLegalHoldsRes interface {
+	listLegalHoldsRes()
 }
 
 type ListLiquidityForecastFlowsRes interface {
@@ -2593,6 +2613,10 @@ type ReleaseInternalOrderRes interface {
 	releaseInternalOrderRes()
 }
 
+type ReleaseLegalHoldRes interface {
+	releaseLegalHoldRes()
+}
+
 type ReleaseOutboundDeliveryTradeComplianceBlockRes interface {
 	releaseOutboundDeliveryTradeComplianceBlockRes()
 }
@@ -2969,6 +2993,10 @@ type UpdateInternalOrderSettlementRuleRes interface {
 	updateInternalOrderSettlementRuleRes()
 }
 
+type UpdateLeaseContractRes interface {
+	updateLeaseContractRes()
+}
+
 type UpdateLegalEntityRes interface {
 	updateLegalEntityRes()
 }
@@ -3055,6 +3083,10 @@ type UpdateYearCloseTaskRes interface {
 
 type UploadMemoRecordsRes interface {
 	uploadMemoRecordsRes()
+}
+
+type UploadPlanLinesRes interface {
+	uploadPlanLinesRes()
 }
 
 type VerifyAuditChainRes interface {

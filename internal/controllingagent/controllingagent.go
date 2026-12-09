@@ -81,7 +81,7 @@ var Never = []string{
 	"createPlanCategory",
 	"createProfitCenter", "createSegment", "createStatisticalKeyFigure", "createStatisticalKeyFigurePosting", "lockCostCenter",
 	"lockPlanCategory", "lockProfitCenter", "moveCostCenter", "moveHierarchyNode", "moveProfitCenter", "placeInHierarchy", "redateCostCenter",
-	"redateProfitCenter", "releaseInternalOrder", "removeHierarchyNode", "renameHierarchyNode", "reverseAllocationRun",
+	"redateProfitCenter", "releaseInternalOrder", "removeHierarchyNode", "renameHierarchyNode", "reverseAllocationRun", "uploadPlanLines",
 	"reverseInternalOrderSettlement", "reverseInternalOrderSettlementRun", "runAllocationCycle", "settleInternalOrder", "startInternalOrderSettlementRun",
 	"unlockPlanCategory", "updateCostCenter",
 	"updateInternalOrderBudget", "updateInternalOrderSettlementRule", "updateProfitCenter", "updateSegment",

@@ -43,6 +43,7 @@ func (e env) planLines(t *testing.T, key string) []string {
 
 // TestPlanLines: the current plan lines of every category are extracted,
 // a cost center's by the center's code and a profit center's by its own,
+// one without a center (V169) of the kind account,
 // each dated the first day of its fiscal period, in the company's
 // currency, ordered by that day; a line a later batch replaced is not
 // (ADR-0050 §8, ADR-0044 As built T56i3). A line whose period its company
@@ -54,12 +55,14 @@ func TestPlanLines(t *testing.T) {
 	pgtest.Scan(t, `SELECT id FROM ledger.cost_center WHERE tenant_id = $1 AND code = 'CC100'`, []any{e.Tenant.ID}, &cost)
 	pgtest.Scan(t, `SELECT id FROM ledger.profit_center WHERE tenant_id = $1 AND code = 'PC10'`, []any{e.Tenant.ID}, &profit)
 	expense, revenue := e.Account(t, "2000", "610000"), e.Account(t, "2000", "400000")
-	e.Plan(t, "PLAN", e.DE, 2026, "b1", fixture.PlanLine(cost, false, expense, 3, "120.00", "EUR"), fixture.PlanLine(profit, true, revenue, 3, "-50.00", "EUR"))
+	e.Plan(t, "PLAN", e.DE, 2026, "b1", fixture.PlanLine(cost, false, expense, 3, "120.00", "EUR"), fixture.PlanLine(profit, true, revenue, 3, "-50.00", "EUR"),
+		fmt.Sprintf(`{"account_id": %q, "fiscal_period": 3, "amount": {"amount": "-20.00", "currency": "EUR"}}`, revenue)) // without a center (V169)
 	e.Plan(t, "FC", e.DE, 2026, "f1", fixture.PlanLine(cost, false, expense, 4, "10.00", "EUR"))
 	e.Plan(t, "PLAN", e.DE, 2026, "b2", fixture.PlanLine(cost, false, expense, 3, "130.00", "EUR")) // replaces CC100's line of b1
 	res := e.run(t)
 	want := []string{
 		"2000 PLAN profit_center 2026-03-01 400000 - PC10 -5000 EUR 2",
+		"2000 PLAN account 2026-03-01 400000 - - -2000 EUR 2",
 		"2000 PLAN cost_center 2026-03-01 610000 CC100 - 13000 EUR 2",
 		"2000 FC cost_center 2026-04-01 610000 CC100 - 1000 EUR 2",
 	}

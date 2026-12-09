@@ -30,6 +30,7 @@ var regexMap = map[string]ogenregex.Regexp{
 	"^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$":                            ogenregex.MustCompile("^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,4})?$"),
 	"^-?[0-9]{1,18}(\\.[0-9]{1,6})?$":                                     ogenregex.MustCompile("^-?[0-9]{1,18}(\\.[0-9]{1,6})?$"),
 	"^-?[0-9]{1,6}(\\.[0-9]{1,4})?$":                                      ogenregex.MustCompile("^-?[0-9]{1,6}(\\.[0-9]{1,4})?$"),
+	"^DL8\\.48\\.[0-9]{1,2}\\.[0-9]{1,2}$":                                ogenregex.MustCompile("^DL8\\.48\\.[0-9]{1,2}\\.[0-9]{1,2}$"),
 	"^[0-9A-Z]{1,10}$":                                                    ogenregex.MustCompile("^[0-9A-Z]{1,10}$"),
 	"^[0-9A-Z]{1,4}$":                                                     ogenregex.MustCompile("^[0-9A-Z]{1,4}$"),
 	"^[0-9A-Z]{2}$":                                                       ogenregex.MustCompile("^[0-9A-Z]{2}$"),

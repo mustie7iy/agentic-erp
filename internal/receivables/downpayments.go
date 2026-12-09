@@ -196,7 +196,8 @@ func (e *Endpoints) validateDownPayment(ctx context.Context, tx pgx.Tx, in DownP
 // .DownPayments, from its country pack) says whether one is required (tax
 // at receipt) or refused (none until the final invoice); without a rule
 // the code is the person's choice. The code is an output tax code of one
-// component on the due date, with the jurisdiction its component levies.
+// component on the due date, with the jurisdiction its component levies,
+// and no reverse-charge supply code (downPaymentReverseCharge).
 func (e *Endpoints) downPaymentTax(ctx context.Context, le tenancy.Entity, in DownPaymentInput, amount money.Minor, exp int) (money.Minor, error) {
 	rule, err := e.downPaymentRule(ctx, le)
 	if err != nil {
@@ -220,6 +221,9 @@ func (e *Endpoints) downPaymentTax(ctx context.Context, le tenancy.Entity, in Do
 			return 0, problem.Invalid("receivables.unknown_tax_code", "tax_code",
 				"Tax code "+*in.TaxCode+" is not an output tax code of the legal entity on the due date "+in.DueDate.Format(time.DateOnly)+".")
 		}
+		if t.ReverseChargeSupply() {
+			return 0, downPaymentReverseCharge(*in.TaxCode)
+		}
 		code = t
 	}
 	if err := code.RefuseItemJurisdiction(in.TaxJurisdiction, "tax_jurisdiction", "receivables.tax_jurisdiction_required",
@@ -235,6 +239,18 @@ func (e *Endpoints) downPaymentTax(ctx context.Context, le tenancy.Entity, in Do
 			"Tax code "+*in.TaxCode+" has several components, or ones not fully recoverable, which a down payment cannot post yet.")
 	}
 	return tax.Included(amount, exp, single.RatePct) // a configured rate: below 100%
+}
+
+// downPaymentReverseCharge refuses a down payment under a reverse-charge
+// supply code (ledger.TaxCode.ReverseChargeSupply, A004's own test): how
+// an advance for a supply whose recipient accounts for the VAT is taxed at
+// receipt is not confirmed, so the down payment is refused rather than
+// guessed (decided by default for the tax adviser to overrule; ADR-0049
+// As built A004, packs/ae/TAX-PENDING-A004.md question 10).
+func downPaymentReverseCharge(code string) error {
+	return problem.Invalid("receivables.down_payment_reverse_charge", "tax_code",
+		"Tax code "+code+" is a supply under the reverse charge, whose recipient accounts for the VAT: a down payment under it is not supported; "+
+			"request the down payment under another code or none, as the company's rule allows.")
 }
 
 // downPaymentRule is the company's down payment tax rule, nil for none.

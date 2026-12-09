@@ -2330,13 +2330,14 @@ paths:
       tags:
         - configuration
       summary: Submit a change request
-      description: "Moves a draft to `validating`. The server validates it and computes items and tier; it becomes `invalid` (fix it with PATCH, which returns it to `draft`, or `:withdraw` it) or `awaiting_evidence`. Once the evidence its tier requires has passed it becomes `pending_approval` and an approval request is opened; decisions are made on that approval request, which moves the change to `approved` or `rejected`. Requires status `draft`. A configuration the validation refuses is a 422 `config.validation_failed` whose field errors name each refused field and code it `invalid`, unless the rule names its reason: a tax registration number of the wrong form is `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4 digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10)."
+      description: "Moves a draft to `validating`. The server validates it and computes items and tier; it becomes `invalid` (fix it with PATCH, which returns it to `draft`, or `:withdraw` it) or `awaiting_evidence`. Once the evidence its tier requires has passed it becomes `pending_approval` and an approval request is opened; decisions are made on that approval request, which moves the change to `approved` or `rejected`. Requires status `draft`. A configuration the validation refuses is a 422 `config.validation_failed` whose field errors name each refused field and code it `invalid`, unless the rule names its reason: a tax registration number of the wrong form is `trn_format` (an `FTA` number, 15 digits), `bn_rt_format` (a `CRA` number, 9 digits, `RT` and 4 digits) or `bn_check_digit` (the business number fails the Luhn check) (ADR-0049 §10). A UAE company's output reverse-charge tax code (direction `output`, kind `reverse_charge`) that the proposal adds, or a code it turns into one, is refused unless the country pack version the company adopted carries such a code and a tax specialist signed it off (in production; elsewhere an unsigned version carrying one counts, as applying it is allowed there): 409 `config.reverse_charge_not_signed_off`, its detail naming the company, the code and the reason; a code the base version holds already is left as it is (ADR-0049 As built A012)."
       x-permission: config.change.propose
       x-autonomy: propose
       x-problem-codes:
         - config.invalid_status
         - config.no_changes
         - config.not_bootstrapped
+        - config.reverse_charge_not_signed_off
         - config.unknown_base_version
         - config.unknown_keys
         - config.validation_failed
@@ -2493,7 +2494,7 @@ paths:
       tags:
         - configuration
       summary: Activate a change request
-      description: "Creates and activates a new configuration version from an approved change request; each context applies its part. Human-only. Requires status `approved`; a change of validation rules also needs a passed simulation of this exact proposal (409 `config.rules_not_simulated`). The ledger checks the controlling rules again against its data, which may have changed since submission (a default cost or profit center no longer usable, postings in the year a center accounting switch turns on, a removed cost center category in use): 409 `ledger.controlling_invalid`, naming each finding (ADR-0050 §4). A tax registration whose company, group, authority, number, return type, frequency or first period changed under its code since submission is refused: 409 `tax.registration_fixed` (ADR-0049 §10). While replicas of several versions run (a rolling upgrade), a proposal setting a key that a running replica's version does not know, which it would ignore (a company's `release_dual_limit`), is refused: 409 `config.replica_lacks_key`, each such key in `errors` (`field` the key's path, e.g. `companies[].release_dual_limit`, and the versions lacking it in `message`); activate it once every replica runs a version that knows the key (ADR-0038). An account flagged `asset_reconciliation` that the chart already has is refused (409 `ledger.asset_reconciliation_not_new`, ADR-0057): only a new account becomes an asset reconciliation account. An existing account whose cost element becomes `secondary`, or a secondary cost element given another cost element, is refused (409 `ledger.secondary_account_not_new`, ADR-0064 §4): an account is a secondary cost element from its creation and stays one. An account determination key the proposal no longer names is removed (a key with a fallback, such as `cash_discount_granted`, posts to the fallback's account again), but for the keys of a valuation class whose stock account, or the key's own account, has postings: a reversal of the class's material documents determines its accounts again, so their removal is refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`, ADR-0048 As built batch 93); the class's other accounts may change."
+      description: "Creates and activates a new configuration version from an approved change request; each context applies its part. Human-only. Requires status `approved`; a change of validation rules also needs a passed simulation of this exact proposal (409 `config.rules_not_simulated`). The ledger checks the controlling rules again against its data, which may have changed since submission (a default cost or profit center no longer usable, postings in the year a center accounting switch turns on, a removed cost center category in use): 409 `ledger.controlling_invalid`, naming each finding (ADR-0050 §4). A tax registration whose company, group, authority, number, return type, frequency or first period changed under its code since submission is refused: 409 `tax.registration_fixed` (ADR-0049 §10). While replicas of several versions run (a rolling upgrade), a proposal setting a key that a running replica's version does not know, which it would ignore (a company's `release_dual_limit`), is refused: 409 `config.replica_lacks_key`, each such key in `errors` (`field` the key's path, e.g. `companies[].release_dual_limit`, and the versions lacking it in `message`); activate it once every replica runs a version that knows the key (ADR-0038). An account flagged `asset_reconciliation` that the chart already has is refused (409 `ledger.asset_reconciliation_not_new`, ADR-0057): only a new account becomes an asset reconciliation account. An existing account whose cost element becomes `secondary`, or a secondary cost element given another cost element, is refused (409 `ledger.secondary_account_not_new`, ADR-0064 §4): an account is a secondary cost element from its creation and stays one. An account determination key the proposal no longer names is removed (a key with a fallback, such as `cash_discount_granted`, posts to the fallback's account again), but for the keys of a valuation class whose stock account, or the key's own account, has postings: a reversal of the class's material documents determines its accounts again, so their removal is refused, as is a change of a stock account with postings (409 `ledger.determination_key_posted`, ADR-0048 As built batch 93); the class's other accounts may change. The submission's check of a UAE company's output reverse-charge code is made again, in the activation's transaction: 409 `config.reverse_charge_not_signed_off` (ADR-0049 As built A012)."
       x-permission: config.change.activate
       x-agent: false
       x-problem-codes:
@@ -2502,6 +2503,7 @@ paths:
         - config.invalid_status
         - config.not_bootstrapped
         - config.replica_lacks_key
+        - config.reverse_charge_not_signed_off
         - config.rules_not_simulated
         - config.unknown_base_version
         - config.unknown_keys
@@ -2560,7 +2562,7 @@ paths:
       tags:
         - configuration
       summary: List country packs
-      description: "The released country packs in the image (ADR-0048): each country's versions with the hash they were released with, the tax specialist's sign-off and the legal sources they rest on. The same for every tenant. Ordered by country, then version."
+      description: "The released country packs in the image (ADR-0048): each country's versions with the hash they were released with, the tax specialist's sign-off and the legal sources they rest on, and the retention periods they suggest, each with its own legal source (`retention`, ADR-0079 §2, V493). The same for every tenant. Ordered by country, then version."
       x-permission: config.change.read
       x-problem-codes:
         - request.invalid_page_size
@@ -3086,6 +3088,7 @@ paths:
         - partner.invalid_end
         - partner.invalid_iban
         - partner.invalid_institution_number
+        - partner.invalid_legal_registration
         - partner.invalid_reconciliation_account
         - partner.invalid_status
         - partner.invalid_transit_number
@@ -3704,6 +3707,7 @@ paths:
         - partner.duplicate_withholding_tax_code
         - partner.group_company_unknown
         - partner.invalid_end
+        - partner.invalid_legal_registration
         - partner.invalid_reconciliation_account
         - partner.invalid_status
         - partner.invalid_validity
@@ -10531,7 +10535,7 @@ paths:
       tags:
         - controlling
       summary: Upload a batch of plan lines
-      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center or a profit center and a profit and loss account in a period, with an optional quantity. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, and a center, account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
+      description: "Uploads the plan of a category, legal entity and fiscal year for some of its centers (ADR-0050 §8): each line plans an amount in the legal entity's local currency (debit positive as on the journal: costs positive, revenue negative) on a cost center, a profit center or neither, and a profit and loss account in a period, with an optional quantity. A line without a center (V169) plans the account for the legal entity as a whole, on any profit and loss account a plan may name: it is no center's plan, so the plan against actual and the plan comparisons by cost center and by profit center leave it out, and a period close's variances against the plan sum such lines with `plan_centers` `account`. The batch replaces the plan of its category, legal entity and year on every center it names: their earlier lines in the year, in every period and on every account, are marked replaced (never deleted: `replaced_by_batch_id`), and the batch's lines written; a batch with a line without a center likewise replaces every earlier line without a center; other centers' plans stay. Every line is checked first; if any is wrong nothing is written and the 422 `controlling.plan_batch_invalid` names every wrong field as `lines[N].field` (at most 100): a cost center must be an active one of the legal entity, a profit center an active one assigned to it, the account a profit and loss account set up in it, the period one of the year in its calendar, a line on both a cost center and a profit center is refused, and a center (or none), account and period at most once in the batch. A batch whose lines are valid but would change a cost center's plan in a period sharing a day with one of the center's periods locked for planning (`lock_plan`) is refused as a whole (422 `controlling.cost_center_plan_locked`, at most 100 errors): each line planning the center in such a period, and, for a current line of the center in such a period that the batch would mark replaced, the batch's first line on the center, both as `lines[N].cost_center_id`; the cost center is held until the batch commits, so a lock applied meanwhile either waits for the batch or is seen by it. Idempotent by `batch_key`: a key already applied to the category, legal entity and year with the same lines changes nothing, publishes nothing and returns the batch as it was applied (`replayed`), even after later batches; the key with other lines is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited per batch, and published as PlanBatchApplied. Agents may not upload a plan."
       x-permission: controlling.plan.write
       x-agent: false
       x-problem-codes:
@@ -10574,13 +10578,65 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/plan-uploads:
+    post:
+      operationId: uploadPlanLines
+      tags:
+        - controlling
+      summary: Load plan lines from a file
+      description: "Loads the plan of a category, legal entity and fiscal year from a CSV file a planning tool or a spreadsheet wrote (ADR-0050 §8 As built V175), as `applyPlanBatch` applies a batch: the file's rows are the batch's lines and replace the plan of the centers they name (and the lines without a center, when a row names none). The file is UTF-8 (a byte order mark is dropped), at most 1 MB and 5,000 rows, with a header row naming its columns in any order: `fiscal_period` (1-16), `account` (the account's number), `amount` (a signed decimal, a point before at most the local currency's minor-unit digits, no thousands separator: costs positive, revenue negative), `currency` (the legal entity's local currency), and optionally `cost_center` (a cost center's code), `profit_center` (a profit center's code), both empty for the account's plan without a center, `quantity` and `unit`; another column is refused. Every row is checked first, and every finding is reported at once: if any row is wrong nothing is written and the 422 `controlling.plan_upload_invalid` names every wrong field as `rows[N].column`, N the file's line number (at most 100): an account number the legal entity has no account for, or one that is not a profit and loss account, a cost center code that is not an active cost center of the legal entity, a profit center code that is not an active one assigned to it, a period outside its calendar, a currency other than its local one, an amount with more decimals than the currency has, both centers on a row, and a center (or none), account and period twice in the file; a file the reader cannot read is refused naming `file`. A file whose rows are valid but would change a cost center's plan in a period locked for planning is refused as `applyPlanBatch` refuses it (422 `controlling.cost_center_plan_locked`), naming `rows[N].cost_center`. Idempotent by `batch_key`: the same rows again (in any order) change nothing, publish nothing and return the batch as it was applied (`replayed`); the key with other rows is refused (409 `controlling.plan_batch_reused`). A locked category is refused (409 `controlling.plan_category_locked`). Audited and published as PlanBatchApplied, as a batch. Agents may not load a plan."
+      x-permission: controlling.plan.write
+      x-agent: false
+      x-problem-codes:
+        - controlling.cost_center_plan_locked
+        # Listed because TestProblemCodes reads the batch's code the file is applied through; the file's refusal of
+        # its rows is controlling.plan_upload_invalid, which the upload makes of the batch's, so it is not expected here.
+        - controlling.plan_batch_invalid
+        - controlling.plan_batch_reused
+        - controlling.plan_category_locked
+        - controlling.plan_upload_invalid
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The file and what it plans.
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PlanUpload"
+      responses:
+        "200":
+          description: "The batch the file was loaded as: now, or before for a batch key already applied with the same rows (`replayed`)."
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanBatch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/plan-lines:
     get:
       operationId: listPlanLines
       tags:
         - controlling
       summary: List plan lines
-      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
+      description: "The plan lines of a legal entity's fiscal year (ADR-0050 §8), of every category or one; a line without a center (V169) has neither `cost_center_id` nor `profit_center_id`. A legal entity the caller cannot act in has none. Sortable by: `fiscal_period`."
       x-permission: controlling.plan.read
       x-problem-codes:
         - request.invalid_order_by
@@ -10924,6 +10980,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CostCenterPlanComparisonPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/account-plan-comparison:
+    get:
+      operationId: listAccountPlanComparison
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - controlling
+      summary: Compare two planning versions on accounts without a center
+      description: "Two planning versions of one legal entity and fiscal year compared line by line on accounts planned without a center (V169; ADR-0050 §8, As built T93b and V169), as `GET /v1/cost-center-plan-comparison` compares cost centers' lines: the request names two plan categories, `plan_category_id` and `compare_plan_category_id`, and one legal entity and fiscal year, and both versions are in the legal entity's local currency, debit positive. One row per account and period with a current plan line without a center in either version (no center's line is in it, as no line without a center is in the comparisons by cost center or profit center): its amount in each (`amount`, `compare_amount`; zero where the version has no line), the difference (`compare_amount` less `amount`), the difference in percent of `amount` (two decimals, rounded half away from zero; absent when `amount` is zero), and `missing_in`, which version has no line where only one has (`plan_category` or `compare_plan_category`; absent when both have one, of whatever amount). The first page (no `page_token`) also gives `totals`: per account and overall, each version's amount and the difference, of every row the filters select, not only the page's, read with its rows as of one database state (`x-snapshot`). Rows are in the order of `account_id`, then `fiscal_period`. The same category twice is refused (422 `controlling.plan_comparison_same_version` naming `compare_plan_category_id`). A legal entity the caller cannot act in, or a plan category that does not exist, has no rows and no totals. A locked category is read as an open one. Only plan figures are read, so `controlling.plan.read` is the only permission."
+      x-permission: controlling.plan.read
+      x-problem-codes:
+        - controlling.plan_comparison_same_version
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the first version (required)."
+          schema:
+            type: string
+            format: uuid
+        - name: compare_plan_category_id
+          in: query
+          required: true
+          description: "The plan category of the version compared with it (required); not `plan_category_id`."
+          schema:
+            type: string
+            format: uuid
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: Legal entity (required).
+          schema:
+            type: string
+            format: uuid
+        - name: fiscal_year
+          in: query
+          required: true
+          description: Fiscal year (required).
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 2999
+        - name: fiscal_period_from
+          in: query
+          required: false
+          description: "Periods from this one (default 1)."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: fiscal_period_to
+          in: query
+          required: false
+          description: "Periods up to this one (default 16); before `fiscal_period_from`: 400 `request.invalid_parameter`."
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 16
+        - name: account_id
+          in: query
+          required: false
+          description: "Only this account."
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of two versions compared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountPlanComparisonPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -19310,7 +19455,10 @@ paths:
         - receivables.customer_not_usable
         - receivables.invalid_reference_invoice
         - receivables.items_required
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
         - receivables.unknown_currency
@@ -19423,7 +19571,7 @@ paths:
       tags:
         - receivables
       summary: Post a customer invoice
-      description: "Posts a draft customer invoice to the ledger, once (ADR-0063 §5, T75b): it debits the customer's reconciliation account in the company (the customer's company data) with the customer, the invoice's gross amount, and credits each item's account with its net amount, tax code and centers, and output tax, one line per tax code and component on the component's account. The entry has the document type `DR`, the invoice's number as its reference and `source_context` `receivables`; the invoice date is its document date and its tax date. Its debit line is the customer's open item (`GET /v1/open-items`), kept with its payment terms: the term entered with the invoice, else the customer's in the company, counted from the invoice date, so its net due date is the invoice date plus the term's net days. The posting date is the request's, else the one entered with the invoice, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The invoice becomes `posted` and names its `journal_entry_id`, `journal_entry_year`, `journal_entry_number`, `posting_date`, `payment_term_code` and `net_due_date`; an audit record and CustomerInvoicePosted are written with it. A customer that is not active, no longer holds the customer role, has no data in the company or is blocked for posting there is refused (422 `receivables.customer_not_usable`). The tax is calculated again on the invoice date: when the codes no longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since a draft is not changed. An invoice that is not a draft is refused (409 `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7, T75d) posts the same way with the signs turned: it credits the customer's reconciliation account with its gross amount and debits each item's account and output tax, at its own date's rates; the entry has the document type `DG`, and its credit line is the customer's open credit item, which clears against the invoice (`createClearing`) or nets when a payment is applied (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the posted credit memos naming that invoice and of the customer down payments cleared against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its gross amount, the amount already credited (the clearings included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the customer's open item, with the term entered with it, else the customer's in the company, counted from its own date. Human-only (`x-agent: false`)."
+      description: "Posts a draft customer invoice to the ledger, once (ADR-0063 §5, T75b): it debits the customer's reconciliation account in the company (the customer's company data) with the customer, the invoice's gross amount, and credits each item's account with its net amount, tax code and centers, and output tax, one line per tax code and component on the component's account. The entry has the document type `DR`, the invoice's number as its reference and `source_context` `receivables`; the invoice date is its document date and its tax date. Its debit line is the customer's open item (`GET /v1/open-items`), kept with its payment terms: the term entered with the invoice, else the customer's in the company, counted from the invoice date, so its net due date is the invoice date plus the term's net days. The posting date is the request's, else the one entered with the invoice, else today, the company's date in its time zone; it must be in an open period (409 `ledger.period_not_open`). The invoice becomes `posted` and names its `journal_entry_id`, `journal_entry_year`, `journal_entry_number`, `posting_date`, `payment_term_code` and `net_due_date`; an audit record and CustomerInvoicePosted are written with it. A customer that is not active, no longer holds the customer role, has no data in the company or is blocked for posting there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.13, unsigned: the recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a UAE tax registration number (a tax identifier of scheme `AE_TRN`, the buyer's TRN its e-invoice names; another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`, naming the item and the customer. The tax is calculated again on the invoice date: when the codes no longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and entered again, since a draft is not changed. An invoice that is not a draft is refused (409 `receivables.invalid_status`); a retry with the same `Idempotency-Key` answers the posted invoice. A posted customer invoice is not reversed: the ledger's `reverseJournalEntry` refuses its entry (409 `ledger.entry_owned_elsewhere`), and it is corrected by a credit memo; a credit memo or debit memo is reversed by `reverseCustomerInvoice` (T75k). A credit memo (`kind` `credit_memo`, ADR-0063 §7, T75d) posts the same way with the signs turned: it credits the customer's reconciliation account with its gross amount and debits each item's account and output tax, at its own date's rates; the entry has the document type `DG`, and its credit line is the customer's open credit item, which clears against the invoice (`createClearing`) or nets when a payment is applied (`createIncomingPayment`). Its item keeps the term entered with the memo, counted from the memo's date; without one, a memo naming an invoice keeps that invoice's term from that invoice's date, so it is due when its invoice is, and a memo naming none the customer's term from its own date. A credit memo naming an invoice (`reference_invoice_id`) posts only while the gross amounts of the posted credit memos naming that invoice and of the customer down payments cleared against it in force (`clearCustomerDownPayment`, V005), with its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422 `receivables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its gross amount, the amount already credited (the clearings included) and the amount refused; reversing a clearing (`:reverseClearing`) frees its amount. The limit is the invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed credit memo (`reverseCustomerInvoice`, T75k) frees its amount; a credit memo naming no invoice has no such limit. It is checked under a lock on the named invoice, so of two credit memos posted at once that together exceed it one is refused. A debit memo (`kind` `debit_memo`, T75j) posts as an invoice does, debiting the customer and crediting its items' accounts and output tax at its own date's rates, with the entry's document type `DD` (number range `journal_dd`; 422 `config.no_number_range` in a company without it): its debit line is the customer's open item, with the term entered with it, else the customer's in the company, counted from its own date. Human-only (`x-agent: false`)."
       x-permission: receivables.invoice.post
       x-agent: false
       x-problem-codes:
@@ -19485,6 +19633,10 @@ paths:
         - receivables.customer_not_usable
         - receivables.invalid_status
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
@@ -20440,7 +20592,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
@@ -21199,7 +21355,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
@@ -22460,7 +22620,7 @@ paths:
       tags:
         - records
       summary: Read which fiscal years of a document kind are past retention
-      description: "The retention status of a company's documents of one kind (ADR-0079 §2-§4, T99a): each fiscal year set up for the company, the earliest first, with its first and last day, the date its retention ends and whether it is past retention on the company's date today (`as_of`, in its time zone). The rule is the company's in the active configuration version (`companies[].retention[]`, set and changed only through the configuration's change requests and their approval): its `years`, a whole number from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on the same day (the last day of February for a year ending on 29 February when the later year has none), and a year is past retention from the day after. No rule is shipped or defaulted for any jurisdiction: a company without a rule for the kind has nothing past retention (`has_rule` false, `retention_years` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only that its documents may be archived or erased by a later step; nothing is archived, changed or removed here. `archived` says whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`, T99b). `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is 404, as one that does not exist."
+      description: "The retention status of a company's documents of one kind (ADR-0079 §2-§4, T99a): each fiscal year set up for the company, the earliest first, with its first and last day, the date its retention ends and whether it is past retention on the company's date today (`as_of`, in its time zone). The rule is the company's in the active configuration version (`companies[].retention[]`, set and changed only through the configuration's change requests and their approval): its `years`, a whole number from 0 to 99, are kept after the fiscal year's last day, so retention ends that many years later on the same day (the last day of February for a year ending on 29 February when the later year has none), and a year is past retention from the day after. A country pack may suggest a period with the law it rests on (`listCountryPacks`, `retention`; V493): applying the pack through its change request takes it as the company's rule where the company has none of its own, and `source` then names that law; nothing is defaulted otherwise, and a company without a rule for the kind has nothing past retention (`has_rule` false, `retention_years`, `source` and each year's `retention_ends` absent). Document kinds: `journal_entry` (the company's journal entries) and `personal_data` (the personal data it holds); another is refused (422 `request.validation_failed`, naming `document_kind`). Whether a year is past retention says only that its documents may be archived or erased by a later step; nothing is archived, changed or removed here. `archived` says whether a completed archiving run holds the year's documents of the kind (`createArchivingRun`, T99b), `legal_hold` whether an active legal hold covers the year (`createLegalHold`, V494). `year_count` and `past_retention_count` are the totals of the years listed. A tenant without a configuration is answered 409 `config.not_bootstrapped`. A legal entity the caller cannot act in is 404, as one that does not exist."
       x-permission: records.retention.read
       x-problem-codes:
         - config.not_bootstrapped
@@ -22504,17 +22664,235 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/legal-holds:
+    get:
+      operationId: listLegalHolds
+      tags:
+        - records
+      summary: List legal holds
+      description: "The legal holds the caller may see (ADR-0079 §13, V494), each as `getLegalHold` gives it: a hold of a business partner to a caller with access to all companies, a hold of a fiscal year to one who may act in its company. Filtered by scope, status, business partner, company and fiscal year. Sortable by: `created_at` (default, the latest first). Human-only (`x-agent: false`): a hold's reason is about an audit, a dispute or litigation."
+      x-permission: records.retention.read
+      x-agent: false
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: Only holds of this scope.
+          schema:
+            type: string
+            description: "Legal hold scope. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - business_partner
+              - fiscal_year
+        - name: status
+          in: query
+          required: false
+          description: Only holds in this status.
+          schema:
+            type: string
+            description: "Legal hold status. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - active
+              - released
+        - name: partner_id
+          in: query
+          required: false
+          description: Only the holds of this business partner.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: fiscal_year
+          in: query
+          required: false
+          description: Only the holds of this fiscal year.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1900
+            maximum: 9999
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of legal holds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalHoldPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createLegalHold
+      tags:
+        - records
+      summary: Place a legal hold
+      description: "Places a legal hold (ADR-0079 §13, V494) while an audit, a dispute or litigation needs what it covers kept as it is, with a reason (more than white space, 422 `request.validation_failed`). Scope `business_partner` covers a business partner of the tenant (`partner_id`; 422 `request.reference_not_found` naming it for another id): a personal data deletion run skips it, reporting it `skipped` with `skip_reason` `legal_hold`, and never blanks it while the hold is active; partners are the whole tenant's, so the caller needs access to all companies (403 `records.all_companies_required`). Scope `fiscal_year` covers one fiscal year of a company the caller may act in (`legal_entity_id`, `fiscal_year`; 422 `request.reference_not_found` naming `legal_entity_id` for another company, 422 `request.validation_failed` naming `fiscal_year` for a year not set up for it): an archiving run of the year is refused (409 `records.legal_hold`), one queued before fails with that code, and the retention status shows the year under `legal_hold`. A hold names the fields of its scope and no others (422 `request.validation_failed`). Several holds may cover the same partner or year; each holds until its own release. Placing a hold waits for a deletion run's step or an archiving run that is settling what it covers, so nothing is blanked or archived after the hold is placed. It changes nothing else: audit records are never deleted, so no hold is needed for them. Audited (`records.legal_hold.place`). A retry with the same `Idempotency-Key` answers the hold placed. Human-only (`x-agent: false`)."
+      x-permission: records.legal_hold.manage
+      x-agent: false
+      x-problem-codes:
+        - records.all_companies_required
+        - request.validation_failed
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The legal hold to place.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LegalHoldCreate"
+            examples:
+              partner:
+                summary: A supplier's data kept during a dispute
+                value:
+                  scope: business_partner
+                  partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+                  reason: Dispute over the 2025 consultancy invoices, claim filed
+              year:
+                summary: A fiscal year kept during a tax audit
+                value:
+                  scope: fiscal_year
+                  legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+                  fiscal_year: 2025
+                  reason: CRA audit of the 2025 returns
+      responses:
+        "201":
+          description: "Created; the new legal hold, `active`."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalHold"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/legal-holds/{id}":
+    get:
+      operationId: getLegalHold
+      tags:
+        - records
+      summary: Get a legal hold
+      description: "One legal hold (ADR-0079 §13, V494) with what it covers (a business partner by number and name, or a company by code and name and a fiscal year), its reason, who placed it when and, once released, who released it, when and why. A hold of a business partner, to a caller without access to all companies, or of a fiscal year of a company the caller may not act in, is not found (404), as one that does not exist. Human-only (`x-agent: false`)."
+      x-permission: records.retention.read
+      x-agent: false
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The legal hold.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalHold"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/legal-holds/{id}:release":
+    post:
+      operationId: releaseLegalHold
+      tags:
+        - records
+      summary: Release a legal hold
+      description: "Releases an `active` legal hold once (ADR-0079 §13, V494), with a reason, at the version the caller read (`If-Match`; 412 when another change came first): the hold is read under a row lock and becomes `released`; deletion and archiving runs asked for from then on treat what it covered as any other, unless another active hold covers it. A released hold is refused (409 `records.legal_hold_released`). Audited (`records.legal_hold.release`). A retry with the same `Idempotency-Key` answers the released hold. A hold the caller may not see is not found (404). Human-only (`x-agent: false`)."
+      x-permission: records.legal_hold.manage
+      x-agent: false
+      x-problem-codes:
+        - records.legal_hold_released
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the hold ends.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: "The legal hold, released."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalHold"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/archiving-runs:
     post:
       operationId: createArchivingRun
       tags:
         - records
       summary: Start an archiving run of a fiscal year past retention
-      description: "Starts an archiving run (ADR-0079 §6-§8, T99b): a company's documents of one kind and one fiscal year are written to an archive file in object storage with a manifest, and the year reads as `archived` in the retention status. The first version archives journal entries (`document_kind` `journal_entry`); another kind is refused (422 `request.validation_failed`, naming `document_kind`). The year must be past retention under the company's rule in the active configuration version, as `getRetentionStatus` reads it on the company's date (422 `records.year_not_past_retention`; a year not set up, or a company without a rule, is not past retention), and closed: it has posting periods and none of them, regular or special, in any ledger is open (422 `records.year_not_closed`), so its entries cannot change. The run is queued (`queued`) and written by the archiver in the background, as `getArchivingRun` then shows: `completed` with its file's SHA-256, size and manifest, or `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked or deprovisioned since, `records.year_not_closed` when a period of the year was opened since, `records.archive_changed` when the file store holds another file under the run's key, `records.amount_too_large` when the year's debits add up to more than an amount holds). A company, kind and year has one run that is queued or completed: asking again answers that run (200), whoever asked, before any of the checks above; after a failed run another may be started (201). Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file. 503 while the server has no object storage to write the file to. A tenant without a configuration is 409 `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not exist. Audited (`records.archiving_run.request`); the completion is audited and published as ArchivingRunCompleted. Human-only (`x-agent: false`)."
+      description: "Starts an archiving run (ADR-0079 §6-§8, T99b): a company's documents of one kind and one fiscal year are written to an archive file in object storage with a manifest, and the year reads as `archived` in the retention status. The first version archives journal entries (`document_kind` `journal_entry`); another kind is refused (422 `request.validation_failed`, naming `document_kind`). The year must be past retention under the company's rule in the active configuration version, as `getRetentionStatus` reads it on the company's date (422 `records.year_not_past_retention`; a year not set up, or a company without a rule, is not past retention), and closed: it has posting periods and none of them, regular or special, in any ledger is open (422 `records.year_not_closed`), so its entries cannot change. The run is queued (`queued`) and written by the archiver in the background, as `getArchivingRun` then shows: `completed` with its file's SHA-256, size and manifest, or `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked or deprovisioned since, `records.year_not_closed` when a period of the year was opened since, `records.archive_changed` when the file store holds another file under the run's key, `records.amount_too_large` when the year's debits add up to more than an amount holds, `records.legal_hold` when a legal hold of the year was placed since). A year under an active legal hold (`createLegalHold`, scope `fiscal_year`) is refused (409 `records.legal_hold`, naming the hold). A company, kind and year has one run that is queued or completed: asking again answers that run (200), whoever asked, before any of the checks above (a run queued before a legal hold of its year is answered so, and fails at the archiver); after a failed run another may be started (201). Nothing is changed or removed in the ledger or anywhere else: archiving only writes the file. 503 while the server has no object storage to write the file to. A tenant without a configuration is 409 `config.not_bootstrapped`; a legal entity the caller cannot act in is 404, as one that does not exist. Audited (`records.archiving_run.request`); the completion is audited and published as ArchivingRunCompleted. Human-only (`x-agent: false`)."
       x-permission: records.archive.run
       x-agent: false
       x-problem-codes:
         - config.not_bootstrapped
+        - records.legal_hold
         - records.year_not_closed
         - records.year_not_past_retention
         - request.validation_failed
@@ -22738,7 +23116,7 @@ paths:
       tags:
         - records
       summary: Start a personal data deletion run
-      description: "Starts a deletion run (ADR-0079 §12, T100c) of the subjects `getPersonalDataDeletionPreview` lists now; none is refused (422 `records.nothing_to_delete`). The run is queued with its subjects and the active configuration version, and the deleter blanks them in the background, each in a transaction of its own, as `getPersonalDataDeletionRun` then shows: a subject `blanked`, or `skipped` when its block was lifted, or lifted and set again, since, or an item of it is open (a later run lists it again once the item is cleared); the run `completed` once none is pending, or `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked or deprovisioned since). Blanking replaces each field of the personal data inventory of the partner (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads and its name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`; `XXXX` for the last four characters of an account or a tax identifier) and ends its bank accounts, and cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be lifted, and its documents name it by number. Journal entries, invoices and audit events are neither removed nor changed. One run is queued at a time: asking again while one is queued answers that run (200). The subjects are the whole tenant's, so the caller needs access to all companies (403 `records.all_companies_required`). Audited (`records.deletion_run.request`), and each subject's blanking audited and published as PersonalDataDeleted, by ids only. Human-only (`x-agent: false`)."
+      description: "Starts a deletion run (ADR-0079 §12, T100c) of the subjects `getPersonalDataDeletionPreview` lists now; none is refused (422 `records.nothing_to_delete`). The run is queued with its subjects and the active configuration version, and the deleter blanks them in the background, each in a transaction of its own, as `getPersonalDataDeletionRun` then shows: a subject `blanked`, or `skipped` when its block was lifted, or lifted and set again, since, or an item of it is open (a later run lists it again once the item is cleared), or an active legal hold covers it (`skip_reason` `legal_hold`; a later run lists it again once the hold is released); the run `completed` once none is pending, or `failed` with the problem code that stopped it (`identity.principal_blocked` when the requester was blocked or deprovisioned since). Blanking replaces each field of the personal data inventory of the partner (its name and legal name, addresses, bank accounts, tax identifiers, its changes' payloads and its name where another change lists it as a possible duplicate) by a fixed marker (`[deleted]`; `XXXX` for the last four characters of an account or a tax identifier) and ends its bank accounts, and cannot be undone: the partner then reads `personal_data_deleted_at`, its block can no longer be lifted, and its documents name it by number. Journal entries, invoices and audit events are neither removed nor changed. One run is queued at a time: asking again while one is queued answers that run (200). The subjects are the whole tenant's, so the caller needs access to all companies (403 `records.all_companies_required`). Audited (`records.deletion_run.request`), and each subject's blanking audited and published as PersonalDataDeleted, by ids only. Human-only (`x-agent: false`)."
       x-permission: records.privacy.delete
       x-agent: false
       x-problem-codes:
@@ -24006,7 +24384,7 @@ paths:
       tags:
         - receivables
       summary: Request a down payment from a customer
-      description: "Requests a down payment from a customer (V005; SAP F-37, from memory): an advance the customer is to pay before the final invoice, a receivables document that posts nothing (status `requested`) until a receipt is applied as it (`receiveCustomerDownPayment`). The customer is one that may be posted in the company (422 `receivables.customer_not_usable`). The amount, tax included, is more than zero in its currency's digits. Its tax follows the company's rule for down payments, which its country pack brings (`companies[].tax_settings.down_payments`): where the country taxes an advance when it is received (`tax_at_receipt` true: the UAE, Decree-Law Art. 25(7) and Executive Regulation Art. 19), an output tax code is required (422 `receivables.down_payment_tax_required`); where it taxes it with the final invoice, none is named (422 `receivables.down_payment_tax_not_charged`); without a rule the code is optional. The code is an output tax code of the company on the due date with one fully recoverable component (422 `receivables.unknown_tax_code`, `receivables.tax_code_components`), with the emirate its component levies (`tax_jurisdiction`, as an invoice item's); the tax the amount includes is amount × rate / (100 + rate), rounded half away from zero, shown as `tax_amount`. The number is from the company's `customer_down_payment` number range of the due date's fiscal year. Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`)."
+      description: "Requests a down payment from a customer (V005; SAP F-37, from memory): an advance the customer is to pay before the final invoice, a receivables document that posts nothing (status `requested`) until a receipt is applied as it (`receiveCustomerDownPayment`). The customer is one that may be posted in the company (422 `receivables.customer_not_usable`). The amount, tax included, is more than zero in its currency's digits. Its tax follows the company's rule for down payments, which its country pack brings (`companies[].tax_settings.down_payments`): where the country taxes an advance when it is received (`tax_at_receipt` true: the UAE, Decree-Law Art. 25(7) and Executive Regulation Art. 19), an output tax code is required (422 `receivables.down_payment_tax_required`); where it taxes it with the final invoice, none is named (422 `receivables.down_payment_tax_not_charged`); without a rule the code is optional. The code is an output tax code of the company on the due date with one fully recoverable component (422 `receivables.unknown_tax_code`, `receivables.tax_code_components`) that is no reverse-charge supply code (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.13): how an advance under the domestic reverse charge is taxed at receipt is not confirmed, so it is refused rather than guessed (422 `receivables.down_payment_reverse_charge` naming `tax_code`; ADR-0049 As built A004, a default for the tax adviser to overrule), with the emirate its component levies (`tax_jurisdiction`, as an invoice item's); the tax the amount includes is amount × rate / (100 + rate), rounded half away from zero, shown as `tax_amount`. The number is from the company's `customer_down_payment` number range of the due date's fiscal year. Audited and published as CustomerDownPaymentChanged. Human-only (`x-agent: false`)."
       x-permission: receivables.down_payment.request
       x-agent: false
       x-problem-codes:
@@ -24016,6 +24394,7 @@ paths:
         - ledger.no_fiscal_period
         - receivables.amount_not_positive
         - receivables.customer_not_usable
+        - receivables.down_payment_reverse_charge
         - receivables.down_payment_tax_not_charged
         - receivables.down_payment_tax_required
         - receivables.invalid_reference
@@ -24649,7 +25028,7 @@ paths:
       tags:
         - sales
       summary: Create a quotation
-      description: "Creates a quotation to a customer (ADR-0067 §2-§4, T78a): what the company offers, valid until a date. It is created `open`, dated the company's date today in its time zone, with a document number from the company's `quotation` number range of that date's fiscal year; nothing is posted, and no document is sent to the customer. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise); its data in the company is required from the sales order, not here. `valid_until` is not before the quotation's date (422 `sales.invalid_validity`). Each item names what is sold by a description and an optional free-text `item_key` (neither is white space alone, 422 `request.validation_failed` naming the field), or by a `material_id` (S1f1, ADR-0082 As built S1f): a material of the tenant (422 `request.reference_not_found` naming `items[i].material_id`) that is `active` (422 `sales.material_not_usable`; one managed in batches or with a serial number profile too since S2f2 and S2g2, its delivery's goods issue naming its batches and serial numbers), whose number is then the item's `item_key` (another key is refused, 422 `sales.item_key_not_material` naming `items[i].item_key`) and whose description is the item's when it sends none; its quantity is in the material's base unit or one of its alternative units and converts to the base unit exactly in six decimals (422 `sales.invalid_material_quantity` naming `items[i].quantity.unit`). An item has a quantity more than zero in a unit of measure of the reference data (422 `sales.invalid_quantity` naming `items[i].quantity.value`, `sales.unknown_unit` naming `items[i].quantity.unit`), a unit price in the quotation's currency per `price_unit` (1 when absent; sent without a unit price it is refused, 422 `request.validation_failed` naming `items[i].price_unit`), or without one the price recorded for its `item_key` that is valid on the quotation's date in the item's unit and the quotation's currency, the customer's before its price group's (by its sales data in the company, `createCustomerSalesData`) before the general one and then the latest `valid_from` (`createSalesPrice`; `price_source` says which; an item with neither a price nor such a record is refused, 422 `sales.no_price` naming `items[i].unit_price`), the revenue account its billing credits, one that can be posted in the company (422 `sales.account_not_postable` naming `items[i].account_id`), and optionally an output tax code of the company with a rate in force on the quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`), and with a code that levies the subdivision its lines name (the UAE's `S5`) the province or emirate its tax is levied in, `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other code, or none, 422 `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An item's `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the currency's minor unit and more than zero (422 `sales.amount_not_positive` naming `items[i].unit_price.amount`, or `items[i].quantity.value` for a price the request did not give); the quotation's `net_amount` is their sum, exactly. When the tenant's configuration has a pricing procedure (`pricing.procedure`), each discount of the procedure recorded for the item's key and valid on the quotation's date, the customer's before the general one, is taken off an item priced from the price records, in the procedure's order, as a percentage of the value before it rounded half away from zero; a price or discount record with a scale gives the rate of the level the item's quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`); `conditions` lists the price and the discounts applied, and `net_amount` is the value less the discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final net price: no discount is taken off it, and its price is its only condition. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`)."
+      description: "Creates a quotation to a customer (ADR-0067 §2-§4, T78a): what the company offers, valid until a date. It is created `open`, dated the company's date today in its time zone, with a document number from the company's `quotation` number range of that date's fiscal year; nothing is posted, and no document is sent to the customer. The customer is an active business partner with the customer role that is not blocked for posting in the company (422 `request.reference_not_found` naming `customer_id` for an unknown one, `sales.customer_not_usable` otherwise); its data in the company is required from the sales order, not here. `valid_until` is not before the quotation's date (422 `sales.invalid_validity`). Each item names what is sold by a description and an optional free-text `item_key` (neither is white space alone, 422 `request.validation_failed` naming the field), or by a `material_id` (S1f1, ADR-0082 As built S1f): a material of the tenant (422 `request.reference_not_found` naming `items[i].material_id`) that is `active` (422 `sales.material_not_usable`; one managed in batches or with a serial number profile too since S2f2 and S2g2, its delivery's goods issue naming its batches and serial numbers), whose number is then the item's `item_key` (another key is refused, 422 `sales.item_key_not_material` naming `items[i].item_key`) and whose description is the item's when it sends none; its quantity is in the material's base unit or one of its alternative units and converts to the base unit exactly in six decimals (422 `sales.invalid_material_quantity` naming `items[i].quantity.unit`). An item has a quantity more than zero in a unit of measure of the reference data (422 `sales.invalid_quantity` naming `items[i].quantity.value`, `sales.unknown_unit` naming `items[i].quantity.unit`), a unit price in the quotation's currency per `price_unit` (1 when absent; sent without a unit price it is refused, 422 `request.validation_failed` naming `items[i].price_unit`), or without one the price recorded for its `item_key` that is valid on the quotation's date in the item's unit and the quotation's currency, the customer's before its price group's (by its sales data in the company, `createCustomerSalesData`) before the general one and then the latest `valid_from` (`createSalesPrice`; `price_source` says which; an item with neither a price nor such a record is refused, 422 `sales.no_price` naming `items[i].unit_price`), the revenue account its billing credits, one that can be posted in the company (422 `sales.account_not_postable` naming `items[i].account_id`), and optionally an output tax code of the company with a rate in force on the quotation's date (422 `sales.unknown_tax_code` naming `items[i].tax_code`) that is no reverse-charge supply code, whose customer invoice item names a goods type and GTIN a sales item does not carry (422 `sales.reverse_charge_not_supported` naming `items[i].tax_code`; ADR-0061 As built A004), and with a code that levies the subdivision its lines name (the UAE's `S5`) the province or emirate its tax is levied in, `tax_jurisdiction` (422 `sales.tax_jurisdiction_required`; one with any other code, or none, 422 `sales.tax_jurisdiction_not_levied`; both naming `items[i].tax_jurisdiction`). An item's `net_amount` is quantity × unit price ÷ price unit, rounded half away from zero to the currency's minor unit and more than zero (422 `sales.amount_not_positive` naming `items[i].unit_price.amount`, or `items[i].quantity.value` for a price the request did not give); the quotation's `net_amount` is their sum, exactly. When the tenant's configuration has a pricing procedure (`pricing.procedure`), each discount of the procedure recorded for the item's key and valid on the quotation's date, the customer's before the general one, is taken off an item priced from the price records, in the procedure's order, as a percentage of the value before it rounded half away from zero; a price or discount record with a scale gives the rate of the level the item's quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`); `conditions` lists the price and the discounts applied, and `net_amount` is the value less the discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final net price: no discount is taken off it, and its price is its only condition. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`)."
       x-permission: sales.quotation.write
       x-agent: false
       x-problem-codes:
@@ -24672,6 +25051,7 @@ paths:
         - sales.material_blocked_at_plant
         - sales.material_not_usable
         - sales.no_price
+        - sales.reverse_charge_not_supported
         - sales.tax_jurisdiction_not_levied
         - sales.tax_jurisdiction_required
         - sales.unknown_currency
@@ -24862,7 +25242,7 @@ paths:
       tags:
         - sales
       summary: Revise a quotation
-      description: "Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the version the caller read (`If-Match`): its items' quantities, items added and removed, and its validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`): it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it), once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422 `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts and the scale its new quantity reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and numbered in their order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An order created from the quotation once it is accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`)."
+      description: "Revises an `open` quotation in place (ADR-0067, As built T78a2; SAP's VA22, from memory), at the version the caller read (`If-Match`): its items' quantities, items added and removed, and its validity. The quotation is read under a row lock; one that is not open, accepted (and so perhaps ordered) or rejected, is refused (409 `sales.invalid_status`), and so is an open one whose `valid_until` is before the company's date today in its time zone (409 `sales.quotation_expired`): it is made again. Each item named by its number (422 `sales.unknown_quotation_item` naming `items[i].item_no`: one the quotation does not have, or no longer has, since a revision removed it), once (422 `sales.item_repeated`), takes the quantity given, in its own unit (422 `sales.unit_mismatch` naming `items[i].quantity.unit`), and is checked and priced again as an item given directly is (`createQuotation`), on the quotation's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts and the scale its new quantity reaches; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item that comes out as it was is no change. The items added (`new_items`) are checked and priced as a new quotation's items are, on the quotation's date, and numbered in their order after the quotation's highest item, removed ones included; refusals name `new_items[i]`. A quotation numbers at most 999 items, removed ones included (422 `sales.too_many_items` naming `new_items`). The items removed (`removed_items`) are each one the quotation has (422 `sales.unknown_quotation_item` naming `removed_items[i]`) and not also in `items` (422 `sales.item_repeated`); a removed item leaves the quotation's items and its net value, and the revision keeps what it was. The quotation keeps at least one item (422 `sales.items_required` naming `removed_items`: decline it instead). `valid_until` is not before the company's date today (422 `sales.invalid_validity`). A request that changes nothing is refused (422 `sales.nothing_changed`). The quotation's net value is the sum of its items' again. Each revision is kept, numbered from 2 (the quotation as made is revision 1), with its reason, who made it and when, and its values before and after (`listQuotationRevisions`), and the quotation's `revision` is the latest's number. An order created from the quotation once it is accepted copies its items as they stand (`createSalesOrder`). Nothing is posted. Audited, and published as QuotationChanged. A retry with the same `Idempotency-Key` answers the revised quotation. Human-only (`x-agent: false`)."
       x-permission: sales.quotation.write
       x-agent: false
       x-problem-codes:
@@ -24886,6 +25266,7 @@ paths:
         - sales.no_price
         - sales.nothing_changed
         - sales.quotation_expired
+        - sales.reverse_charge_not_supported
         - sales.tax_jurisdiction_not_levied
         - sales.tax_jurisdiction_required
         - sales.too_many_items
@@ -25098,6 +25479,7 @@ paths:
         - sales.quotation_not_accepted
         - sales.quotation_or_items
         - sales.quotation_ordered
+        - sales.reverse_charge_not_supported
         - sales.tax_jurisdiction_not_levied
         - sales.tax_jurisdiction_required
         - sales.unknown_currency
@@ -25206,6 +25588,7 @@ paths:
         - sales.quotation_not_accepted
         - sales.quotation_or_items
         - sales.quotation_ordered
+        - sales.reverse_charge_not_supported
         - sales.tax_jurisdiction_not_levied
         - sales.tax_jurisdiction_required
         - sales.unknown_currency
@@ -26008,7 +26391,7 @@ paths:
       tags:
         - sales
       summary: Change a sales order
-      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
+      description: "Changes a `draft` or `confirmed` sales order in place (ADR-0067, As built T78d), at the version the caller read (`If-Match`): items' quantities and unit prices and the order's requested delivery date. The order is read under a row lock; a cancelled order is not changed (409 `sales.invalid_status`). Each item named by its number (422 `sales.unknown_order_item` naming `items[i].item_no`, once: 422 `sales.item_repeated`) takes the quantity given, in its own unit (422 `sales.unit_mismatch`), and the unit price given, in the order's currency, with its price unit; what is not given stays. A changed item is checked and priced again as an item given directly is (`createSalesOrder`), on the order's date: an entered price stays entered, an item priced from the price records takes the record valid on that date again, with the pricing procedure's discounts; its account, tax code and tax jurisdiction, which stay, are checked again on that date (422 `sales.account_not_postable`, `sales.unknown_tax_code`, `sales.reverse_charge_not_supported`, `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`). An item's quantity is never below what is delivered of it (422 `sales.quantity_below_delivered` naming `items[i].quantity.value`), and an item of which something is billed keeps its quantity and price (422 `sales.order_item_billed` naming `items[i]`): cancel the billing document first (`cancelBillingDocument`). A confirmed order's revenue contract (`getRevenueContract`) follows the change by itself, shortly after it (ADR-0068, As built T81e). `requested_delivery_date` is on or after the order's date (422 `sales.invalid_requested_delivery_date`); `null` clears it. From T78e a change also adds items (`new_items`), removes items with nothing delivered (`removed_items`) and changes the payment term while nothing of the order is billed (`payment_term_code`); a removed item is not changed again (422 `sales.order_item_removed`). From T78f a change also rejects the undelivered rest of items of which something is delivered (`rejected_items`), each with a reason of the configuration (`sales.rejection_reasons`; SAP's reason for rejection, from memory): the item keeps what is delivered as its quantity and the value of it as a billing document values a delivered quantity (its net value × what is delivered ÷ what was ordered, rounded half away from zero), so the rest leaves the order's net value and is not delivered, billed, confirmed (its confirmed quantity cut to what is delivered, as a lower quantity cuts it), counted in the customer's credit exposure or the liquidity forecast, or followed by the revenue contract, as a lower quantity is not; the delivered and billed part stays as it is, and the item changes no more (422 `sales.order_item_rejected`). An item is rejected once, with something delivered, something open and nothing in an outbound delivery (422 `sales.order_item_not_rejectable`), with a configured reason (422 `sales.unknown_rejection_reason` naming `rejected_items[i].reason_code`). From T78g the rejection is withdrawn by `withdrawSalesOrderItemRejection`: the item is changed as any other then, and its rest is not rejected again (422 `sales.order_item_rejection_withdrawn`). A request that changes nothing is refused (422 `sales.nothing_changed`). The order's net value is the sum of its items' that stand again. A change that raises a confirmed order's net value checks the customer's credit for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked), whatever an earlier release; a lower value leaves the block as it is. A confirmed order without a plant takes no item of a material kept in stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with a plant has the items the change adds, and those whose quantity it changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its later line (its part on the lead time) first; only the rest, the quantity added with what its last check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's promise, or in full on the material's replenishment lead time when the order, as changed, asks for delivery on or after the company's date today plus that lead time (S2j2), or, where its company confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later schedule line. That rest joins the item's part on the lead time where the item has one in time (both on the requested date's line) or one confirmed later for the same day, and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule lines. A change of quantity and requested date together keeps the promise so too, and never moves a part on the lead time later. A change of the requested delivery date checks again, by the same rules, the items of a material with a replenishment lead time at the order's plant, whose confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches it, or in a later schedule line where the company confirms later); an item of a material without a lead time keeps what it has, and a cleared date checks nothing. An item a change does not check again keeps its later line on its day, and a date asked for on or after that day takes the line onto the requested date's. The change is kept, numbered within the order, with its reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`)."
       x-permission: sales.order.write
       x-agent: false
       x-problem-codes:
@@ -26049,6 +26432,7 @@ paths:
         - sales.plant_required
         - sales.quantity_below_delivered
         - sales.quotation_ordered
+        - sales.reverse_charge_not_supported
         - sales.tax_jurisdiction_not_levied
         - sales.tax_jurisdiction_required
         - sales.too_many_items
@@ -26653,7 +27037,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
@@ -26668,6 +27056,7 @@ paths:
         - sales.intercompany_items
         - sales.intercompany_not_issued
         - sales.not_intercompany
+        - sales.reverse_charge_not_supported
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -27170,6 +27559,81 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateLeaseContract
+      tags:
+        - leases
+      summary: Correct a lease contract entered wrong
+      description: "Corrects a lease contract that was entered wrong (ADR-0073 §10, V092), at the version the caller read (`If-Match`), under the contract's row lock. JSON Merge Patch (RFC 7396): a field left out stays as it is, and a field sent with the value the contract has changes nothing. The company is not corrected: a contract entered in the wrong company is entered again in the right one. **A `draft`** (nothing posted) takes any of the fields, each checked as `createLeaseContract` checks it, with the same 422 codes naming the field: the lessor, the commencement date, the term, the payment, its frequency and timing, the discount rate and the cost center, which must be in force on the commencement date after the correction. When a field the payments follow from changes (commencement date, term, payment, frequency, timing), the payments are written again from the corrected terms; the earlier ones are kept, superseded, and no longer read. `reason` is optional. **An `active` contract** (its activation and runs posted from its figures) takes only the fields that change no figure: the lessor (checked as `createLeaseContract` checks it) and the cost center (an active cost center of the company in force on the company's date today), which the next lease runs post the expenses on; what was posted stays as it was. `reason` is then required (422 `leases.reason_required`), and a reason of white space alone is refused (422 `request.validation_failed`). A correction of a field that bears a figure (commencement date, term, payment, frequency, timing or discount rate) on an active contract is refused (409 `leases.terms_fixed_once_active` naming the field): how an entry error in those figures is corrected after posting is not settled by the design and waits for the product owner; a change of the lease's terms agreed with the lessor is a lease modification (IFRS 16 Appendix A), not a correction. A request that changes nothing answers the contract as it is, its version unchanged. Otherwise the contract's `version` moves; the correction is audited with each field before and after and the reason, and published as LeaseContractChanged with the names of the fields corrected (never the reason). A retry with the same `Idempotency-Key` answers the contract as the first answered it. Human-only (`x-agent: false`)."
+      x-permission: leases.contract.write
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - leases.amount_too_large
+        - leases.cost_center_invalid
+        - leases.foreign_currency
+        - leases.frequency_not_dividing_term
+        - leases.invalid_discount_rate
+        - leases.lessor_not_usable
+        - leases.payment_not_positive
+        - leases.reason_required
+        - leases.terms_fixed_once_active
+        - leases.unknown_frequency
+        - leases.unknown_timing
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The fields to correct.
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/LeaseContractUpdate"
+            examples:
+              rate:
+                summary: A draft's discount rate, entered as 6 instead of 5.5
+                value:
+                  annual_discount_rate_percent: "5.5"
+              costCenter:
+                summary: An active contract's cost center, entered wrong
+                value:
+                  cost_center_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d32"
+                  reason: "Entered on the finance office's cost center; the space is the sales team's."
+      responses:
+        "200":
+          description: "The lease contract, corrected, with its payments."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseContract"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/v1/lease-contracts/{id}/schedule":
     get:
       operationId: getLeaseSchedule
@@ -27297,6 +27761,62 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/lease-liability-split:
+    get:
+      operationId: getLeaseLiabilitySplit
+      x-slo-class: report
+      x-snapshot: true
+      tags:
+        - leases
+      summary: Split the lease liability into current and non-current at a key date
+      description: "The lease liability of a company's active lease contracts at a key date, each split into the part due within twelve months after it (`current`) and the rest (`non_current`), for the statement of financial position (ADR-0073 §11, V103; IAS 1.60 and 1.69, which classify a liability due to be settled within twelve months after the reporting period as current; IAS 1.61, the amount settled after more than twelve months; IFRS 16.47(b), lease liabilities presented or disclosed apart from other liabilities). Reads only: nothing is posted. A contract's `liability` is what its stored schedule leaves outstanding at the end of the key date: the right-of-use amount its activation credited to the lease liability account, plus the interest of its schedule lines whose interval ended by then, less its payments due by then. `non_current` is what the schedule leaves outstanding at the end of `current_until`, the last day of the twelve months after the key date (a key date at a month's end reaches the same month's end a year later, any other the same day a year later); `current` is the liability less it: the principal of the payments due within the twelve months, the interest of intervals ending after the key date excluded. `current` + `non_current` = `liability` exactly, for every contract and the totals. Contracts are those `active` and commenced by the key date; one whose liability is zero and whose interest is all posted has no line. `interest_not_posted` is the interest of lines due by the key date that no lease run dated by then posted. `reconciliation` compares the liability with the ledger's balance of the company's lease liability account (`account_determination.lease_liability`) at the key date, in `ledger_id` (default the leading ledger; one the company does not keep is 422 `ledger.ledger_not_kept`), shown as a credit (`account_balance`): `posted_liability` = `liability` − `interest_not_posted` is what the lease postings and the payments due leave on the account; `difference` = `account_balance` − `posted_liability` is the payments due by the key date whose lessor's invoice was not posted against the account (positive), or posted early (negative), and anything else posted there; zero when every due payment is posted against the account by the key date and nothing else is. Lease postings go to every ledger the company keeps, so the liability is the same in each. Amounts are in the company's local currency. Lines are ordered by contract number, without paging; a company with more than 2,000 active contracts commenced by the key date is 422 `leases.split_too_large`, as a lease run reads at most that many. A company without a lease liability account is 422 `leases.no_lease_accounts`. Read from one database state (a repeatable-read snapshot), so the lines, the totals and the account's balance agree."
+      x-permission: leases.contract.read
+      x-problem-codes:
+        - leases.amount_too_large
+        - leases.no_lease_accounts
+        - leases.split_too_large
+        - ledger.ledger_not_kept
+      parameters:
+        - name: legal_entity_id
+          in: query
+          required: true
+          description: "The company, one the caller may act in (422 `request.reference_not_found` otherwise)."
+          schema:
+            type: string
+            format: uuid
+        - name: key_date
+          in: query
+          required: true
+          description: "The key date, the reporting period's last day: the liability is read at its end."
+          schema:
+            type: string
+            format: date
+        - name: ledger_id
+          in: query
+          required: false
+          description: The ledger whose lease liability account the split reconciles to; default the leading ledger.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The split, by contract, with its totals and its reconciliation to the account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseLiabilitySplit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   /v1/lease-runs:
@@ -33007,7 +33527,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         # receivables.tax_jurisdiction_not_levied and .tax_jurisdiction_required are the item's jurisdiction's refusals (ADR-0063),
         # listed for every operation that enters a customer invoice; posting a billing document is not expected to reach them, the
@@ -33141,7 +33665,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         - receivables.tax_jurisdiction_not_levied
         - receivables.tax_jurisdiction_required
@@ -33973,7 +34501,11 @@ paths:
         - receivables.invalid_status
         - receivables.items_required
         - receivables.no_tax_account
+        - receivables.not_reverse_charge
         - receivables.reference_not_allowed
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
         - receivables.tax_changed
         # The item's jurisdiction's refusals, as postBillingDocument lists them: the credit memo's items come from the request's, which name no jurisdiction, so only a code that came to levy a subdivision after the order's date reaches them.
         - receivables.tax_jurisdiction_not_levied
@@ -34787,7 +35319,7 @@ paths:
       tags:
         - einvoicing
       summary: Render a posted customer invoice or credit memo as a PINT AE e-invoice
-      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an export (the other special cases are not rendered). A document of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal registration identifier (IBT-047, IBR-136-AE) the ERP does not hold, so it is kept invalid (`einvoicing.pint_ae.not_rendered`, IBT-047). Mandatory terms the ERP does not render yet keep a document invalid, named in its problems (`einvoicing.pint_ae.not_rendered`): each line's VAT and amount in AED on a document not in AED (BTAE-08, BTAE-10). An exempt line without a PINT AE exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render choosing the type code from the lines) and a reverse-charge (AE) line, whose type of goods (BTAE-09) and item identifier (IBT-157) the ERP does not hold (`einvoicing.pint_ae.reverse_charge`), keep it invalid too (ADR-0061 As built V029). Before anything is kept the document is checked against the mandatory fields (`problems`): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only (`x-agent: false`)."
+      description: "Renders a posted customer document of a UAE company as its e-invoice in PINT AE, UBL 2.1 (ADR-0061 §9, As built E2; SAP Document and Reporting Compliance's outgoing e-document): a customer invoice as a tax invoice (type code 380, a UBL `Invoice`) and a customer credit memo as a tax credit note (381, a UBL `CreditNote`) naming the invoice it credits and the reason the caller gives (`credit_note_reason`, BTAE-03, required for a credit memo and refused for an invoice). A billing document's e-invoice is that of the customer invoice it posted as (`source_document_id`), and a credit memo request's that of its customer credit memo. The document carries the seller (the company: its name, postal address with its emirate, its FTA registration's TRN and the endpoint `0235:` and the TRN's first ten digits, and its legal registration as the configuration names it, `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a trade licence's authority or a passport's issuing country; without it the document is kept invalid, `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's, checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE), the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals, the VAT total in AED as the posting converted it when the document is not in AED, and the transaction type flags BTAE-02 (`transaction_type`): all unset but the last, exports, set for an export (the other special cases are not rendered). A document of exempt and out-of-scope lines only is a commercial invoice 480 or credit note 81 (IBR-151-AE), which names the buyer's legal registration (IBT-047 with its type BTAE-16, a trade licence's authority BTAE-11 or a passport's issuing country BTAE-19; IBR-136-AE): the business partner's `legal_registration`, without which it is kept invalid (`einvoicing.pint_ae.buyer_legal_registration`, IBT-047, naming the business partner; ADR-0061 As built A002). A tax invoice or credit note (380, 381) names no buyer's registration. Mandatory terms the ERP does not hold keep a document invalid, named in its problems: each line's VAT and amount in AED on a document not in AED whose posting's local amounts are not known (BTAE-08, BTAE-10; `einvoicing.pint_ae.line_aed`, `einvoicing.pint_ae.not_rendered` before A001). An exempt line without a PINT AE exemption reason code (`einvoicing.pint_ae.exemption_reason`), a type code that does not fit the lines (`einvoicing.pint_ae.type_categories`, IBR-151-AE, IBR-122-AE; a guard of the check, the render choosing the type code from the lines) and a reverse-charge (AE) line without its type of goods (BTAE-09, one of AE-GoodsType: IBR-166-AE, IBR-006-AE) or its GTIN as the item identifier of scheme 0160 (IBT-157, IBR-174-AE), or in a document not naming the buyer's TRN (IBT-048, IBR-103-AE), all `einvoicing.pint_ae.reverse_charge`, keep it invalid too (ADR-0061 As built V029, A004). A reverse-charge line, from an item under a reverse-charge supply code (the UAE pack's `DRS`, 2026.13, unsigned until the tax adviser signs) with its `goods_type` and `gtin`, is rendered at its code's rate (0) with `cac:StandardItemIdentification` and `cac:CommodityClassification/cbc:NatureCode`; its subtotal states no VAT and, as its exemption reason text (IBT-120), that the recipient is required to account for the VAT under Article 48 of the Decree-Law (Executive Regulation Art. 59(1)(l); ADR-0061 As built A004). The document also carries its unique identifier (BTAE-07, the customer document's id), the main house bank's IBAN its customer pays into (IBT-084), each line's price per base quantity of one with its gross price (IBT-148, IBT-149) and its VAT and amount in AED under `cac:ItemPriceExtension` (BTAE-08, BTAE-10), and, when not in AED, the posting's exchange rate to six decimals (BTAE-04) and the total with VAT in AED (BTAE-20). Before anything is kept the document is checked against the rules of PINT AE Billing 1.0.4 (ADR-0061 As built A001, its rule-by-rule table; `problems`), each failure named by its rule (among them `einvoicing.pint_ae.uuid`, `currency_decimals` for a currency of more than two decimals, `due_date`, `exchange_rate`, `aed_total`, `payment_account` for a company whose main house bank has no IBAN, `price`, `line_aed`, and the seller's TRN of 15 digits starting with 1 and ending with 03 and a standard rate of 5, IBR-132-AE, IBR-190-AE): one that fails any is recorded `invalid`, its problems listed and no XML kept, and may be rendered again once the master data is corrected; one that passes is `valid`, its XML kept write-once in object storage under its SHA-256 (ADR-0016) with the customer document as the legal original, final: a second render answers it unchanged. Each render that records or changes the e-invoice is audited (`einvoicing.outgoing.rendered`) and publishes OutgoingEInvoiceRendered; nothing is sent (sending is E3's). 201 when the e-invoice is first recorded and 200 when it existed (rendered again, or valid and answered unchanged), whatever the outcome: the problems are the document's state, not the request's. A debit memo is not rendered (422 `einvoicing.unsupported_document`: PINT AE has no debit note type, a question for the tax specialist). A customer document of a company the caller may not act in, or none, is refused as not found (422 `request.reference_not_found`); one not posted is refused (409 `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422 `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only (`x-agent: false`)."
       x-permission: einvoicing.outgoing.render
       x-agent: false
       x-problem-codes:
@@ -41456,7 +41988,7 @@ paths:
       tags:
         - tax
       summary: Generate an FTA VAT Audit File
-      description: "Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10, As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables, each headed by a row of its field names: the company information (the registrant's name, the registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the purchase listing, a row per line of the registration's companies' posted supplier invoices, credit memos and subsequent debits and credits dated in the period, with its totals row; the supply listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it, with its totals row; and the general ledger, a row per leading ledger line posted in it, with its totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared out among a document's lines), with the document's own currency's when it is not in AED; a credit's values are negative. Each line's tax code is its Appendix 3 code (SR, RC, ZR, EX). The writer fails the file, and its Operation, with the problem that stops it: a line whose tax code Appendix 3 does not cover, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company not keeping its books in AED, or a document in another currency whose entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422 `request.reference_not_found` otherwise), covering only companies they may act in (403 `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503 while the server has no object storage. Audited (`tax.audit_file.request`); the file written is audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and customers."
+      description: "Generates the FTA VAT Audit File (FAF) of an FTA registration (its TRN) and a period (ADR-0061 §10, As built T65g), as the FTA's Requirements Document for Tax Accounting Software (October 2017) lays it out in its Appendix 5: the file is queued with its Operation (kind `tax.audit_file`, its `resource` the file, `GET /v1/tax-audit-files/{id}`) and written by the audit file writer in the background to object storage, once, as one CSV file (`getTaxAuditFileContent`). Its four tables, each headed by a row of its field names: the company information (the registrant's name, the registration's number, the period, the day it was written, the product and `FAFv1.0.0`); the purchase listing, a row per line of the registration's companies' posted supplier invoices, credit memos and subsequent debits and credits dated in the period, with its totals row; the supply listing, a row per line of their posted customer invoices, debit memos and credit memos dated in it, with its totals row; and the general ledger, a row per leading ledger line posted in it, with its totals row. Amounts are in AED (the posted entries' own amounts in the company's currency, shared out among a document's lines), with the document's own currency's when it is not in AED; a credit's values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. The writer fails the file, and its Operation, with the problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company not keeping its books in AED, or a document in another currency whose entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422 `request.reference_not_found` otherwise), covering only companies they may act in (403 `tax.registration_companies`), with the FTA (422 `tax.audit_file_not_fta`). The period is one day to 371 days, `to` not before `from` (422 `request.validation_failed`). Each request is a new file. 503 while the server has no object storage. Audited (`tax.audit_file.request`); the file written is audited (`tax.audit_file.generate`) and published as TaxAuditFileGenerated. Human-only (`x-agent: false`): the file exports the books in bulk with the names and TRNs of suppliers and customers."
       x-permission: tax.audit_file.generate
       x-agent: false
       x-problem-codes:
@@ -45598,6 +46130,7 @@ paths:
         - partner.invalid_end
         - partner.invalid_iban
         - partner.invalid_institution_number
+        - partner.invalid_legal_registration
         - partner.invalid_reconciliation_account
         - partner.invalid_status
         - partner.invalid_transit_number
@@ -49793,7 +50326,7 @@ components:
           message: "conflict: changed both here and in the pack; kept as here, the pack has {Date:2026-12-25 Name:Christmas}"
     CountryPack:
       type: object
-      description: "A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays, number ranges and payment terms, with the legal sources they rest on. Released versions never change."
+      description: "A released country pack version (ADR-0048): a country's chart of accounts, tax codes, holidays, number ranges, payment terms and retention periods, with the legal sources they rest on. Released versions never change."
       required:
         - country
         - version
@@ -49803,6 +50336,7 @@ components:
         - signed_off
         - sources
         - contents
+        - retention
       properties:
         country:
           type: string
@@ -49846,6 +50380,12 @@ components:
           $ref: "#/components/schemas/CountryPackContents"
           description: How many settings of each kind the pack has.
           readOnly: true
+        retention:
+          type: array
+          items:
+            $ref: "#/components/schemas/CountryPackRetention"
+          description: "The retention periods the pack suggests, by document kind, each with the law it rests on (ADR-0079 §2, V493); empty for a pack without any. Applying the pack takes a period as the company's retention rule for the kind (`companies[].retention[]`) where the company has none of its own; one it set itself is kept, with a note for the reviewers. The rule changes later as any retention rule does, through a change request at tier 3."
+          readOnly: true
       examples:
         - country: CA
           version: "2026.1"
@@ -49866,6 +50406,39 @@ components:
             holidays: 11
             number_ranges: 4
             payment_terms: 3
+            retention_rules: 1
+          retention:
+            - kind: journal_entry
+              years: 6
+              source: "Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.), s. 230(4)(b) and (4.1); Excise Tax Act, R.S.C. 1985, c. E-15, s. 286(3): six years from the end of the year the records relate to"
+    CountryPackRetention:
+      type: object
+      description: "A retention period a country pack suggests (ADR-0079 §2, V493): how many whole years a document of the kind is kept after its fiscal year's last day, and the law that requires it."
+      required:
+        - kind
+        - years
+        - source
+      properties:
+        kind:
+          type: string
+          description: "The kind of document. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [journal_entry, personal_data]
+          readOnly: true
+        years:
+          type: integer
+          format: int32
+          description: The whole years kept after the fiscal year's last day.
+          minimum: 0
+          maximum: 99
+          readOnly: true
+        source:
+          type: string
+          description: The law, regulation or authority publication the period rests on, with its section.
+          readOnly: true
+      examples:
+        - kind: journal_entry
+          years: 7
+          source: "Federal Decree-Law No. 47 of 2022 on the Taxation of Corporations and Businesses, Article 56(1): seven years following the end of the Tax Period the records relate to"
     CountryPackSignOff:
       type: object
       description: The tax specialist who reviewed a country pack, and when.
@@ -49917,6 +50490,7 @@ components:
         - holidays
         - number_ranges
         - payment_terms
+        - retention_rules
       properties:
         accounts:
           type: integer
@@ -49948,12 +50522,19 @@ components:
           description: Payment terms.
           minimum: 0
           readOnly: true
+        retention_rules:
+          type: integer
+          format: int32
+          description: Retention periods, one per document kind.
+          minimum: 0
+          readOnly: true
       examples:
         - accounts: 42
           tax_codes: 6
           holidays: 11
           number_ranges: 4
           payment_terms: 3
+          retention_rules: 1
     CountryPackPage:
       type: object
       description: One page of country packs.
@@ -49987,6 +50568,8 @@ components:
                 holidays: 11
                 number_ranges: 4
                 payment_terms: 3
+                retention_rules: 0
+              retention: []
     CountryPackApplication:
       type: object
       description: "Apply a country pack version to a company: the change request it creates."
@@ -50518,6 +51101,79 @@ components:
       examples:
         - scheme: EU_VAT
           value: DE123456789
+    PartnerLegalRegistration:
+      type: object
+      description: "A business partner's legal registration (ADR-0061 As built A002), which a UAE commercial invoice or credit note (480, 81) names as the buyer's (PINT AE Billing 1.0.4: IBT-047 with its type BTAE-16, IBR-136-AE). The identifier is stored encrypted and never returned: only its last characters. Answered masked (`identifier_last4` `XXXX`) while the partner's personal data is blocked, to a caller without `partner.privacy.read_blocked`."
+      required:
+        - type
+        - identifier_last4
+      properties:
+        type:
+          type: string
+          description: "The registration's type as PINT AE codes it (BTAE-16): `TL` a commercial or trade licence, `EID` an Emirates ID, `PAS` a passport, `CD` a cabinet decision, `CL` (listed by IBR-183-AE's test, defined nowhere in the specification). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - TL
+            - CL
+            - EID
+            - PAS
+            - CD
+          readOnly: true
+        identifier_last4:
+          type: string
+          description: "Last characters of the identifier, upper case without white space; the full value is never returned."
+          minLength: 1
+          maxLength: 4
+          readOnly: true
+        authority:
+          type: string
+          description: "The authority that issued a trade licence (BTAE-11); absent for none."
+          maxLength: 200
+          readOnly: true
+        passport_country:
+          type: string
+          description: "A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19); absent for any other type."
+          pattern: "^[A-Z]{2}$"
+          readOnly: true
+      examples:
+        - type: TL
+          identifier_last4: "4567"
+          authority: Dubai Department of Economy and Tourism
+    PartnerLegalRegistrationInput:
+      type: object
+      description: "A business partner's legal registration to record, replacing the one it has (ADR-0061 As built A002). Checked as the company's own legal registration is (`companies[].legal_registration`): one of the types, an identifier, a trade licence's issuing authority, a passport's issuing country and no authority, every text printable without a blank around it; 422 `partner.invalid_legal_registration` names the field otherwise. The identifier is stored encrypted, upper case without white space, as a tax identifier is, and printed in full on the partner's UAE commercial invoices and credit notes."
+      required:
+        - type
+        - identifier
+      properties:
+        type:
+          type: string
+          description: "The registration's type (BTAE-16): `TL` a commercial or trade licence, `EID` an Emirates ID, `PAS` a passport, `CD` a cabinet decision, or `CL`. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - TL
+            - CL
+            - EID
+            - PAS
+            - CD
+        identifier:
+          type: string
+          description: "The registration's number (IBT-047). Write-only; stored encrypted."
+          minLength: 1
+          maxLength: 100
+          writeOnly: true
+        authority:
+          type: string
+          description: "The authority that issued it (BTAE-11): required for a trade licence (IBR-101-AE), refused for a passport, optional otherwise."
+          minLength: 1
+          maxLength: 200
+        passport_country:
+          type: string
+          description: "A passport's issuing country, ISO 3166-1 alpha-2 (BTAE-19; IBR-010-AE, IBR-011-AE): required for a passport and refused for any other type."
+          pattern: "^[A-Z]{2}$"
+      additionalProperties: false
+      examples:
+        - type: TL
+          identifier: DED-1234567
+          authority: Dubai Department of Economy and Tourism
     BankAccountInput:
       type: object
       description: Bank details to add.
@@ -50677,6 +51333,10 @@ components:
                 $ref: "#/components/schemas/TaxIdentifier"
               description: Tax identifiers, masked.
               readOnly: true
+            legal_registration:
+              $ref: "#/components/schemas/PartnerLegalRegistration"
+              description: "The partner's legal registration (ADR-0061 As built A002); absent for none."
+              readOnly: true
             extensions:
               $ref: "#/components/schemas/Extensions"
               description: Custom fields.
@@ -50828,6 +51488,9 @@ components:
             $ref: "#/components/schemas/TaxIdentifierInput"
           description: Tax identifiers.
           maxItems: 20
+        legal_registration:
+          $ref: "#/components/schemas/PartnerLegalRegistrationInput"
+          description: "The partner's legal registration (ADR-0061 As built A002), which its UAE commercial invoices and credit notes name; absent for none."
         bank_accounts:
           type: array
           items:
@@ -50914,6 +51577,9 @@ components:
             $ref: "#/components/schemas/TaxIdentifierInput"
           description: Tax identifiers to add or replace.
           maxItems: 20
+        legal_registration:
+          $ref: "#/components/schemas/PartnerLegalRegistrationInput"
+          description: "The partner's legal registration (ADR-0061 As built A002), replacing the one it has; absent: unchanged. It is replaced, never removed."
         extensions:
           $ref: "#/components/schemas/Extensions"
           description: Custom fields.
@@ -59530,7 +60196,7 @@ components:
           minimum: 0
     PlanBatchLine:
       type: object
-      description: "A line of a plan batch: the amount planned on a cost center or a profit center (exactly one) and an account in a period."
+      description: "A line of a plan batch: the amount planned on a cost center, on a profit center or on neither (the account's plan of the legal entity as a whole, V169), and an account in a period."
       required:
         - account_id
         - fiscal_period
@@ -59568,6 +60234,30 @@ components:
           amount:
             amount: "12000.00"
             currency: EUR
+    PlanUpload:
+      type: object
+      description: "A CSV file of plan lines for a category, legal entity and fiscal year, under a batch key."
+      required: [plan_category_id, legal_entity_id, fiscal_year, batch_key, file]
+      properties:
+        plan_category_id: {type: string, format: uuid, description: The plan category.}
+        legal_entity_id: {type: string, format: uuid, description: The legal entity.}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 2999, description: The fiscal year.}
+        batch_key:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^\\S(.*\\S)?$"
+          description: "The client's key of the batch, once per category, legal entity and year: the same key and rows again change nothing."
+        file:
+          type: string
+          contentMediaType: text/csv
+          description: "The CSV file, UTF-8, at most 1 MB and 5,000 rows, with a header row."
+      examples:
+        - plan_category_id: 0192a000-0000-7000-8000-000000000301
+          legal_entity_id: 0192a000-0000-7000-8000-000000000201
+          fiscal_year: 2026
+          batch_key: budget-2026-v2
+          file: "fiscal_period,account,cost_center,amount,currency\n1,6000,1000,1200.00,CAD\n1,4000,,-5000,CAD\n"
     PlanBatchCreate:
       type: object
       description: "A batch of plan lines: it replaces the plan of its category, legal entity and fiscal year on the centers it names."
@@ -59745,7 +60435,7 @@ components:
           created_by: "0192a000-0000-7000-8000-000000000101"
     PlanLine:
       type: object
-      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center or a profit center and an account in a period."
+      description: "A plan line (ADR-0050 §8): the amount planned in a category on a cost center, a profit center or neither (V169: the account's plan of the legal entity as a whole) and an account in a period."
       required:
         - id
         - plan_batch_id
@@ -60260,6 +60950,120 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CostCenterPlanComparison"
+          description: The rows on this page.
+        totals:
+          $ref: "#/components/schemas/PlanComparisonTotals"
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+    AccountPlanComparison:
+      type: object
+      description: "A plan line without a center (V169) of an account and period in two planning versions (ADR-0050 §8, As built T93b and V169), in the legal entity's local currency, debit positive."
+      required:
+        - plan_category_id
+        - compare_plan_category_id
+        - legal_entity_id
+        - fiscal_year
+        - fiscal_period
+        - account_id
+        - account_number
+        - account_name
+        - amount
+        - compare_amount
+        - difference
+      properties:
+        plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the first version.
+          readOnly: true
+        compare_plan_category_id:
+          type: string
+          format: uuid
+          description: The plan category of the version compared with it.
+          readOnly: true
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: The legal entity.
+          readOnly: true
+        fiscal_year:
+          type: integer
+          format: int32
+          description: The fiscal year.
+          readOnly: true
+        fiscal_period:
+          type: integer
+          format: int32
+          description: The period.
+          readOnly: true
+        account_id:
+          type: string
+          format: uuid
+          description: The account.
+          readOnly: true
+        account_number:
+          type: string
+          description: "The account's number."
+          readOnly: true
+        account_name:
+          type: string
+          description: "The account's name."
+          readOnly: true
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: "The first version's line; zero when it has none."
+          readOnly: true
+        compare_amount:
+          $ref: "#/components/schemas/Money"
+          description: "The compared version's line; zero when it has none."
+          readOnly: true
+        difference:
+          $ref: "#/components/schemas/Money"
+          description: "`compare_amount` less `amount`."
+          readOnly: true
+        difference_percent:
+          $ref: "#/components/schemas/Decimal"
+          description: "The difference in percent of `amount`, two decimals, rounded half away from zero; absent when `amount` is zero."
+          readOnly: true
+        missing_in:
+          type: string
+          description: "The version without a line where only one has it: `plan_category` (the first) or `compare_plan_category`; absent when both have one. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - plan_category
+            - compare_plan_category
+          readOnly: true
+      additionalProperties: false
+      examples:
+        - plan_category_id: "0192a000-0000-7000-8000-000000000a01"
+          compare_plan_category_id: "0192a000-0000-7000-8000-000000000a02"
+          legal_entity_id: "0192a000-0000-7000-8000-000000000011"
+          fiscal_year: 2027
+          fiscal_period: 3
+          account_id: "0192a000-0000-7000-8000-000000000501"
+          account_number: "640000"
+          account_name: Office supplies
+          amount:
+            amount: "12000.00"
+            currency: EUR
+          compare_amount:
+            amount: "12600.00"
+            currency: EUR
+          difference:
+            amount: "600.00"
+            currency: EUR
+          difference_percent: "5.00"
+    AccountPlanComparisonPage:
+      type: object
+      description: "One page of two planning versions compared on accounts without a center (V169), the first with the totals."
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountPlanComparison"
           description: The rows on this page.
         totals:
           $ref: "#/components/schemas/PlanComparisonTotals"
@@ -69434,8 +70238,8 @@ components:
           readOnly: true
         plan_centers:
           type: string
-          description: "Which of the category's plan lines are summed, those on cost centers or those on profit centers; present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-          x-extensible-enum: [cost, profit]
+          description: "Which of the category's plan lines are summed, those on cost centers, those on profit centers or those without a center (`account`, V169); present for `plan` only. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [cost, profit, account]
           readOnly: true
         threshold_amount:
           $ref: "#/components/schemas/Money"
@@ -70754,6 +71558,8 @@ components:
         net_amount: {$ref: "#/components/schemas/Money", description: "The item's net amount, more than zero, in the invoice's currency."}
         tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the invoice date; absent: the item bears no tax."}
         tax_jurisdiction: {type: string, pattern: "^[A-Z]{2}-[A-Z0-9]{1,3}$", description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7): required with a tax code whose component levies its lines' subdivision (422 `receivables.tax_jurisdiction_required`), a subdivision of that component's country and, where the component lists the subdivisions it accepts, one of them; with any other code, or none, it is refused (422 `receivables.tax_jurisdiction_not_levied`).", example: AE-DU}
+        goods_type: {type: string, pattern: "^DL8\\.48\\.[0-9]{1,2}\\.[0-9]{1,2}$", description: "The type of goods supplied under the domestic reverse charge, as the UAE e-invoice states it (BTAE-09, PINT AE's AE-GoodsType list: `DL8.48.3.1` crude or refined oil, `DL8.48.3.2` natural gas, `DL8.48.3.3` pure hydrocarbons, `DL8.48.8.1` gold and diamonds, `DL8.48.8.2` electronic devices; ADR-0061 As built A004): required with a reverse-charge supply code, an output code of kind `reverse_charge` such as the UAE pack's `DRS` (2026.13, unsigned), and one of the list (422 `receivables.reverse_charge_goods_type`); with any other code, or none, it is refused (422 `receivables.not_reverse_charge`).", example: DL8.48.8.2}
+        gtin: {type: string, pattern: "^([0-9]{8}|[0-9]{12,14})$", description: "The item's GTIN (8, 12, 13 or 14 digits with a valid GS1 check digit), the UAE e-invoice's standard item identifier of a reverse-charge line (IBT-157, scheme 0160; ADR-0061 As built A004): required with a reverse-charge supply code (422 `receivables.reverse_charge_gtin`, also for a wrong check digit); with any other code, or none, it is refused (422 `receivables.not_reverse_charge`).", example: "4006381333931"}
         cost_center_id: {type: string, format: uuid, description: "The item's cost center; absent: its account's default, where the ledger asks for one."}
         profit_center_id: {type: string, format: uuid, description: "The item's profit center; absent: the one the ledger derives."}
     CustomerInvoiceCreate:
@@ -70870,6 +71676,8 @@ components:
         net_amount: {$ref: "#/components/schemas/Money", description: "The item's net amount."}
         tax_code: {type: string, description: "The item's output tax code; absent: it bears no tax.", readOnly: true}
         tax_jurisdiction: {type: string, description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`), as entered; absent unless its tax code levies its lines' subdivision.", readOnly: true}
+        goods_type: {type: string, description: "The type of goods supplied under the domestic reverse charge (BTAE-09), as entered; absent unless its tax code is a reverse-charge supply code.", readOnly: true}
+        gtin: {type: string, description: "The item's GTIN (IBT-157), as entered; absent unless its tax code is a reverse-charge supply code.", readOnly: true}
         tax_amount: {$ref: "#/components/schemas/Money", description: "The tax its code gave at the invoice date's rates: the item's share of the tax calculated for the invoice; 0 without a code."}
         gross_amount: {$ref: "#/components/schemas/Money", description: "The item's net amount and tax."}
         cost_center_id: {type: string, format: uuid, description: "The cost center entered; absent when none was.", readOnly: true}
@@ -71952,7 +72760,7 @@ components:
         currency: {type: string, pattern: "^[A-Z]{3}$", description: "The company's currency (ISO 4217), the currency of every amount.", readOnly: true}
         day: {type: string, format: date, description: "The company's day, in its time zone, that the limit's validity is judged on (T77c): today.", readOnly: true}
         open_item_count: {type: integer, format: int32, minimum: 0, description: "The customer's open items in the company (`GET /v1/open-items?legal_entity_id=&partner_id=`), which `open_items` adds up.", readOnly: true}
-        open_items: {$ref: "#/components/schemas/Money", description: "What the customer's open items add up to, as they were booked, credit items netted; negative when its credits exceed what it owes."}
+        open_items: {$ref: "#/components/schemas/Money", description: "What the customer's open items add up to, as they were booked, credit items netted, a received advance (a customer down payment, special G/L `A`) at the gross amount received: its item, booked net of the output tax its receipt charged, and the tax not yet taken back by a clearing (ADR-0063 As built A011); negative when its credits exceed what it owes."}
         open_order_count: {type: integer, format: int32, minimum: 0, description: "The customer's confirmed sales orders in the company with a part not yet billed (`GET /v1/sales-orders?legal_entity_id=&customer_id=&status=confirmed`), those blocked for credit left out, which `open_orders` adds up.", readOnly: true}
         open_orders: {$ref: "#/components/schemas/Money", description: "The value of the customer's confirmed sales orders not yet billed: of each order that is not blocked for credit, the part not yet posted as a customer invoice, net plus the output tax on the order's date, in the company's currency (an order in another currency at the average rate valid on its date)."}
         exposure: {$ref: "#/components/schemas/Money", description: "The exposure: `open_items` and `open_orders` together; negative when the customer's credits exceed what it owes and has ordered."}
@@ -72484,7 +73292,7 @@ components:
         unit_price: {$ref: "#/components/schemas/Money", description: "The net price per `price_unit`, in the document's currency; it stays as entered, whatever the price records say (`price_source` `manual`), and is the item's final net price: the pricing procedure takes no discount off it. Absent: the item takes the price recorded for its `item_key`, valid on the document's date, in the item's unit and the document's currency: the customer's before the general one, then the latest `valid_from` (`price_source` `price_list`); an item with neither is refused (422 `sales.no_price`)."}
         price_unit: {type: integer, format: int32, minimum: 1, description: "The quantity the unit price refers to; 1 when absent. It is sent with `unit_price` alone: a price from the price records comes with its own, so an item that sends `price_unit` without `unit_price` is refused (422 `request.validation_failed` naming `items[i].price_unit`)."}
         account_id: {type: string, format: uuid, description: "The revenue account the item credits when it is billed: one that can be posted in the company (`GET /v1/accounts`)."}
-        tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the document's date; absent: the item bears no tax. The tax is calculated when the item is billed."}
+        tax_code: {type: string, minLength: 1, maxLength: 20, description: "An output tax code of the company with a rate in force on the document's date, not a reverse-charge supply code (422 `sales.reverse_charge_not_supported`; ADR-0061 As built A004); absent: the item bears no tax. The tax is calculated when the item is billed."}
         tax_jurisdiction: {type: string, pattern: "^[A-Z]{2}-[A-Z0-9]{1,3}$", description: "The province or emirate the item's tax is levied in (ISO 3166-2, `AE-DU`; ADR-0049 §7, ADR-0067 As built, the emirate on a sales item): for a UAE sale, the emirate the VAT 201's boxes 1a-1g report it in. Required with a tax code whose component levies its lines' subdivision (the UAE's `S5`; 422 `sales.tax_jurisdiction_required`), a subdivision of that component's country and, where the component lists the subdivisions it accepts, one of them; with any other code, or none, it is refused (422 `sales.tax_jurisdiction_not_levied`). Both name `items[i].tax_jurisdiction`. A UAE item (a code levying the emirates) that names none takes the seller's emirate, never the customer's or the ship-to address (product owner 2026-11-21; the VAT 201 reports a sale by the emirate of the supplier's establishment, ADR-0049 §11): for an item of a material kept in stock of an order with a plant, the plant's `region` (`createOrgUnit`), else the company's establishment, the region of its postal address in the configuration; with neither, or one the code does not levy, it is refused as above. An item may name another emirate, which it keeps; the document's audit record names each item's default and whether the item differs from it. The customer invoice its billing posts names it on the item.", example: AE-DU}
     SalesItem:
       type: object
@@ -73580,7 +74388,7 @@ components:
       properties:
         po_item_no: {type: integer, format: int32, minimum: 1, description: "The order item."}
         account_id: {type: string, format: uuid, description: "The supplying company's revenue account the item is credited to."}
-        tax_code: {type: string, minLength: 1, maxLength: 10, description: "The supplying company's output tax code; absent: no tax."}
+        tax_code: {type: string, minLength: 1, maxLength: 10, description: "The supplying company's output tax code; absent: no tax. A reverse-charge supply code is refused (422 `sales.reverse_charge_not_supported`): a billing carries no goods type or GTIN (ADR-0061 As built A004)."}
         tax_jurisdiction: {type: string, minLength: 1, maxLength: 10, description: "The subdivision the tax is levied in, where the code levies its lines' subdivision (the emirate of a UAE supply, `AE-SH`); absent with such a code: the supplying plant's emirate."}
     IntercompanyBillingItem:
       type: object
@@ -74452,6 +75260,88 @@ components:
           description: "When in its interval a payment is due: on the first day (`advance`) or the last (`arrears`). Open enumeration: values may be added within /v1."
         annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string such as \"6\" or \"4.25\": above zero, at most 100, up to six decimals. The rate implicit in the lease or the lessee's incremental borrowing rate, a person's judgement.", example: "6"}
         cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are to be posted on: an active cost center of the company in force on the commencement date."}
+    LeaseContractUpdate:
+      type: object
+      description: "The fields of a lease contract to correct (`updateLeaseContract`); a field left out stays as it is. An active contract takes only `lessor_id` and `cost_center_id`, with a `reason`."
+      additionalProperties: false
+      properties:
+        lessor_id: {type: string, format: uuid, description: "The lessor: a business partner that is a supplier set up and not blocked for posting in the company."}
+        commencement_date: {type: string, format: date, description: "The commencement date; a draft's only."}
+        term_months: {type: integer, format: int32, minimum: 1, maximum: 600, description: "The lease term in whole months; a draft's only."}
+        payment_amount: {$ref: "#/components/schemas/Money", description: "Each payment, more than zero, in the company's local currency; a draft's only."}
+        payment_frequency:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [monthly, quarterly, yearly]
+          description: "How often a payment is due; it divides the term. A draft's only. Open enumeration: values may be added within /v1."
+        payment_timing:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [advance, arrears]
+          description: "When in its interval a payment is due. A draft's only. Open enumeration: values may be added within /v1."
+        annual_discount_rate_percent: {type: string, maxLength: 20, description: "The annual discount rate in percent, a decimal string: above zero, at most 100, up to six decimals. A draft's only.", example: "5.5"}
+        cost_center_id: {type: string, format: uuid, description: "The cost center the lease's expenses are posted on: for a draft one in force on the commencement date, for an active contract one in force on the company's date today, which the next runs post on."}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "Why the contract is corrected; required for an active contract. Kept on the audit record, never published in an event."}
+    LeaseLiabilitySplit:
+      type: object
+      description: "A company's lease liability at a key date, split into current and non-current by contract, with its totals and its reconciliation to the lease liability account (ADR-0073 §11, V103)."
+      required: [legal_entity_id, company_code, company_name, ledger_id, ledger_code, ledger_name, key_date, current_until, currency, items, totals, reconciliation]
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: The company.}
+        company_code: {type: string, description: "The company's code."}
+        company_name: {type: string, description: "The company's name."}
+        ledger_id: {type: string, format: uuid, description: The ledger the split reconciles to.}
+        ledger_code: {type: string, description: "The ledger's code, such as 0L."}
+        ledger_name: {type: string, description: "The ledger's name."}
+        key_date: {type: string, format: date, description: The key date the liability is read at the end of.}
+        current_until: {type: string, format: date, description: "Twelve months after the key date: what is due by its end is current."}
+        currency: {type: string, description: "The company's local currency, every amount's."}
+        items:
+          type: array
+          maxItems: 2000
+          items: {$ref: "#/components/schemas/LeaseLiabilitySplitItem"}
+          description: The active contracts commenced by the key date with a liability or interest not posted, by contract number.
+        totals: {$ref: "#/components/schemas/LeaseLiabilitySplitTotals"}
+        reconciliation: {$ref: "#/components/schemas/LeaseLiabilityReconciliation"}
+    LeaseLiabilitySplitItem:
+      type: object
+      description: "One lease contract's liability at the key date and its split."
+      required: [lease_contract_id, document_number, lessor_id, lessor_number, lessor_name, cost_center_id, cost_center_code, commencement_date, end_date,
+        liability, current, non_current, interest_not_posted]
+      properties:
+        lease_contract_id: {type: string, format: uuid, description: The lease contract.}
+        document_number: {type: string, description: "The contract's number."}
+        lessor_id: {type: string, format: uuid, description: The lessor (business partner).}
+        lessor_number: {type: string, description: "The lessor's business partner number."}
+        lessor_name: {type: string, description: "The lessor's name."}
+        cost_center_id: {type: string, format: uuid, description: "The contract's cost center."}
+        cost_center_code: {type: string, description: "The cost center's code."}
+        commencement_date: {type: string, format: date, description: "The contract's commencement date."}
+        end_date: {type: string, format: date, description: "The last day of its term."}
+        liability: {$ref: "#/components/schemas/Money", description: "What its stored schedule leaves outstanding at the end of the key date."}
+        current: {$ref: "#/components/schemas/Money", description: "The part due within the twelve months after the key date: the liability less `non_current`."}
+        non_current: {$ref: "#/components/schemas/Money", description: "What the schedule leaves outstanding at the end of `current_until`."}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: "The interest of its lines due by the key date that no lease run dated by then posted."}
+    LeaseLiabilitySplitTotals:
+      type: object
+      description: "The items added up; `current` + `non_current` = `liability`."
+      required: [liability, current, non_current, interest_not_posted]
+      properties:
+        liability: {$ref: "#/components/schemas/Money", description: The lease liability at the key date.}
+        current: {$ref: "#/components/schemas/Money", description: The part due within twelve months.}
+        non_current: {$ref: "#/components/schemas/Money", description: The rest.}
+        interest_not_posted: {$ref: "#/components/schemas/Money", description: The interest due by the key date that no run dated by then posted.}
+    LeaseLiabilityReconciliation:
+      type: object
+      description: "The split reconciled to the ledger's balance of the lease liability account at the key date: `difference` = `account_balance` − `posted_liability`."
+      required: [account_id, account_number, account_name, account_balance, posted_liability, difference]
+      properties:
+        account_id: {type: string, format: uuid, description: "The company's lease liability account (`account_determination.lease_liability`)."}
+        account_number: {type: string, description: "Its number in the company's chart of accounts."}
+        account_name: {type: string, description: "Its name in the company's chart of accounts."}
+        account_balance: {$ref: "#/components/schemas/Money", description: "The account's balance in the ledger from every line posted by the key date, as a credit (a credit balance positive)."}
+        posted_liability: {$ref: "#/components/schemas/Money", description: "The liability less the interest not posted: what the lease postings and the payments due leave on the account."}
+        difference: {$ref: "#/components/schemas/Money", description: "The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted against the account (positive) or was posted early (negative), and anything else posted there."}
     LeasePayment:
       type: object
       description: "A payment of a lease contract's schedule (ADR-0073 §4)."
@@ -74461,7 +75351,7 @@ components:
         due_date: {type: string, format: date, description: "The day it is due: its interval's first day for a payment in advance, its last for one in arrears.", readOnly: true}
         amount: {$ref: "#/components/schemas/Money", description: "The payment, in the contract's currency."}
     LeaseContract:
-      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated."
+      description: "A lease contract a company entered as lessee (leases, ADR-0073 §3). Amounts are in the company's local currency. A `draft` posts nothing; activating it posts the right-of-use asset against the lease liability (ADR-0073 §7). Its `version` moves when it is activated or corrected (`updateLeaseContract`)."
       allOf:
         - $ref: "#/components/schemas/AuditFields"
         - type: object
@@ -77924,6 +78814,7 @@ components:
           x-extensible-enum: [journal_entry, personal_data]
         has_rule: {type: boolean, description: "Whether the company has a retention rule for the kind in the active configuration version; without one nothing is past retention."}
         retention_years: {type: integer, format: int32, description: "The years the rule keeps a document after its fiscal year's last day, 0 to 99; absent without a rule."}
+        source: {type: string, description: "The law the rule's period rests on, as the rule names it in the configuration: a country pack's period taken when the pack was applied carries the pack's source (`listCountryPacks`, `retention`; V493), and a change request may set or change it as any part of the rule; absent for a rule without one."}
         configuration_version: {type: integer, format: int32, description: "The number of the active configuration version the rule was read from (`GET /v1/config-versions`)."}
         as_of: {type: string, format: date, description: "The company's date today in its time zone, by which a year is past retention."}
         year_count: {type: integer, format: int32, description: "How many fiscal years are listed."}
@@ -77944,12 +78835,12 @@ components:
           year_count: 2
           past_retention_count: 1
           years:
-            - {fiscal_year: 2025, start_date: "2025-01-01", end_date: "2025-12-31", retention_ends: "2025-12-31", past_retention: true, archived: true}
-            - {fiscal_year: 2026, start_date: "2026-01-01", end_date: "2026-12-31", retention_ends: "2026-12-31", past_retention: false, archived: false}
+            - {fiscal_year: 2025, start_date: "2025-01-01", end_date: "2025-12-31", retention_ends: "2025-12-31", past_retention: true, archived: true, legal_hold: false}
+            - {fiscal_year: 2026, start_date: "2026-01-01", end_date: "2026-12-31", retention_ends: "2026-12-31", past_retention: false, archived: false, legal_hold: false}
     RetentionYear:
       type: object
       description: "A fiscal year of a company and whether its documents of a kind are past retention."
-      required: [fiscal_year, start_date, end_date, past_retention, archived]
+      required: [fiscal_year, start_date, end_date, past_retention, archived, legal_hold]
       properties:
         fiscal_year: {type: integer, format: int32, description: "The fiscal year."}
         start_date: {type: string, format: date, description: "The first day of its first regular period."}
@@ -77957,6 +78848,100 @@ components:
         retention_ends: {type: string, format: date, description: "The last day its documents are kept under the rule; absent without a rule."}
         past_retention: {type: boolean, description: "Whether `as_of` is after `retention_ends`; false without a rule."}
         archived: {type: boolean, description: "Whether a completed archiving run holds the year's documents of the kind (`listArchivingRuns`, T99b); they are still in the database, since archiving deletes nothing."}
+        legal_hold: {type: boolean, description: "Whether an active legal hold covers the company's year (`listLegalHolds`, V494): no archiving run of it is started or completed while one does."}
+    LegalHoldCreate:
+      type: object
+      description: "A legal hold to place (ADR-0079 §13): a business partner, or a fiscal year of a company, with a reason."
+      required: [scope, reason]
+      additionalProperties: false
+      properties:
+        scope:
+          type: string
+          x-extensible-enum: [business_partner, fiscal_year]
+          description: "`business_partner`: the partner `partner_id` names; `fiscal_year`: the year `fiscal_year` of the company `legal_entity_id` names; another is refused (422 `request.validation_failed`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        partner_id: {type: string, format: uuid, description: "The business partner held (scope `business_partner` only)."}
+        legal_entity_id: {type: string, format: uuid, description: "The company whose fiscal year is held (scope `fiscal_year` only)."}
+        fiscal_year: {type: integer, format: int32, minimum: 1900, maximum: 9999, description: "The fiscal year held, one set up for the company (scope `fiscal_year` only)."}
+        reason: {type: string, minLength: 1, maxLength: 2000, description: "Why the hold is placed: the audit, dispute or litigation."}
+      examples:
+        - scope: fiscal_year
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          fiscal_year: 2025
+          reason: CRA audit of the 2025 returns
+    LegalHold:
+      description: "A legal hold (records, ADR-0079 §13, V494): a business partner, or a fiscal year of a company, kept from deletion and archiving while it is active."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [scope, reason, status, created_by_name]
+          properties:
+            scope:
+              type: string
+              x-extensible-enum: [business_partner, fiscal_year]
+              description: "What the hold covers: `business_partner` (a personal data deletion run skips the partner) or `fiscal_year` (no archiving run of the company's year). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            partner_id: {type: string, format: uuid, description: "The business partner held (`GET /v1/business-partners/{id}`); scope `business_partner` only.", readOnly: true}
+            partner_number: {type: string, description: "Its number when the hold was placed; scope `business_partner` only.", readOnly: true}
+            partner_name: {type: string, description: "Its name, as it is now and as the caller may read it (`[blocked]` while its personal data is blocked to a caller who may not read it); scope `business_partner` only.", readOnly: true}
+            legal_entity_id: {type: string, format: uuid, description: "The company whose fiscal year is held (`GET /v1/legal-entities/{id}`); scope `fiscal_year` only.", readOnly: true}
+            company_code: {type: string, description: "The company's code; scope `fiscal_year` only.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now; scope `fiscal_year` only.", readOnly: true}
+            fiscal_year: {type: integer, format: int32, description: "The fiscal year held; scope `fiscal_year` only.", readOnly: true}
+            reason: {type: string, description: "Why the hold was placed.", readOnly: true}
+            status:
+              type: string
+              x-extensible-enum: [active, released]
+              description: "`active`: deletion and archiving runs leave what it covers as it is; `released`: released (`releaseLegalHold`), and holds nothing. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+              readOnly: true
+            created_by_name: {type: string, description: "The name of who placed it, as it is now.", readOnly: true}
+            released_at: {type: string, format: date-time, description: "When the hold was released; absent while it is active.", readOnly: true}
+            released_by: {type: string, format: uuid, description: "Who released it; absent while it is active.", readOnly: true}
+            released_by_name: {type: string, description: "The name of who released it, as it is now; absent while it is active.", readOnly: true}
+            release_reason: {type: string, description: "Why it was released; absent while it is active.", readOnly: true}
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d95"
+          version: 1
+          created_at: "2026-12-03T09:12:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-03T09:12:00Z"
+          updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          scope: fiscal_year
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Industries Canada
+          fiscal_year: 2025
+          reason: CRA audit of the 2025 returns
+          status: active
+          created_by_name: Rhea Records Administrator
+    LegalHoldPage:
+      type: object
+      description: One page of legal holds.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/LegalHold"}
+          description: The legal holds on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+      examples:
+        - items:
+            - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d96"
+              version: 2
+              created_at: "2026-12-01T10:00:00Z"
+              created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              updated_at: "2026-12-02T15:30:00Z"
+              updated_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              scope: business_partner
+              partner_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d40"
+              partner_number: BP10000042
+              partner_name: Ivy Moreau
+              reason: Fee dispute raised by the consultant
+              status: released
+              created_by_name: Petra Privacy Officer
+              released_at: "2026-12-02T15:30:00Z"
+              released_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d09"
+              released_by_name: Petra Privacy Officer
+              release_reason: Fee dispute settled
     ArchivingRunCreate:
       type: object
       description: "An archiving run to start (ADR-0079 §6): a company, a document kind and a fiscal year past retention."
@@ -77996,7 +78981,7 @@ components:
           readOnly: true
         file:
           $ref: "#/components/schemas/ArchiveFile"
-        failure_code: {type: string, description: "Failed: the problem code that stopped the run (`identity.principal_blocked`, `records.year_not_closed`, `records.archive_changed`, `records.amount_too_large` when the year's debits add up to more than an amount holds).", readOnly: true}
+        failure_code: {type: string, description: "Failed: the problem code that stopped the run (`identity.principal_blocked`, `records.year_not_closed`, `records.archive_changed`, `records.amount_too_large` when the year's debits add up to more than an amount holds, `records.legal_hold` when a legal hold of the year was placed after it was queued).", readOnly: true}
         completed_at: {type: string, format: date-time, description: "When the archiver completed it.", readOnly: true}
         requested_by: {type: string, format: uuid, description: "Who asked for the run.", readOnly: true}
         requested_by_name: {type: string, description: "Their name, as the identity context gives it now.", readOnly: true}
@@ -78073,10 +79058,11 @@ components:
     PersonalDataDeletionPreview:
       type: object
       description: "The subjects a deletion run started now would blank (records, ADR-0079 §12, T100c)."
-      required: [configuration_version, count, items]
+      required: [configuration_version, count, held_count, items]
       properties:
         configuration_version: {type: integer, format: int32, description: "The active configuration version the retention rules were read from."}
-        count: {type: integer, format: int32, description: "How many subjects a run would blank, on every page."}
+        count: {type: integer, format: int32, description: "How many subjects a run would take, on every page, those under a legal hold included."}
+        held_count: {type: integer, format: int32, description: "How many of them an active legal hold covers, on every page: a run started now skips them (`skip_reason` `legal_hold`)."}
         items:
           type: array
           items: {$ref: "#/components/schemas/PersonalDataDeletionSubject"}
@@ -78088,8 +79074,9 @@ components:
       examples:
         - configuration_version: 12
           count: 1
+          held_count: 0
           items:
-            - {partner_id: 0192a000-0000-7000-8000-000000000301, partner_number: BP00000042, personal_data_blocked_at: "2026-11-15T10:00:00Z", retention_years: 0, retention_ends: "2026-11-15"}
+            - {partner_id: 0192a000-0000-7000-8000-000000000301, partner_number: BP00000042, personal_data_blocked_at: "2026-11-15T10:00:00Z", retention_years: 0, retention_ends: "2026-11-15", legal_hold: false}
     PersonalDataDeletionSubject:
       type: object
       description: "A business partner a deletion run blanks, by id and number; never its name."
@@ -78102,14 +79089,15 @@ components:
         retention_ends: {type: string, format: date, description: "The day that rule's years ended, counted from the block's day on the company's date: from that day on it is eligible.", readOnly: true}
         status:
           type: string
-          description: "In a run: `pending`, `blanked`, or `skipped` when its block was lifted or set again since the run was asked for, or an item of it was open; absent in a preview. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "In a run: `pending`, `blanked`, or `skipped` when its block was lifted or set again since the run was asked for, an item of it was open or a legal hold covered it; absent in a preview. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum: [pending, blanked, skipped]
           readOnly: true
         settled_at: {type: string, format: date-time, description: "In a run: when it was blanked or skipped.", readOnly: true}
+        legal_hold: {type: boolean, description: "In a preview: whether an active legal hold covers the partner, so that a run started now skips it (`skip_reason` `legal_hold`); absent in a run.", readOnly: true}
         skip_reason:
           type: string
-          description: "Skipped: why: `already_deleted` (its personal data was blanked already), `block_lifted` (its block was lifted), `blocked_again` (its block was lifted and set again since the run was asked for) or `open_item` (it has an open item, which keeps its data until it is cleared); absent otherwise, and on a subject skipped before reasons were kept. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
-          x-extensible-enum: [already_deleted, block_lifted, blocked_again, open_item]
+          description: "Skipped: why: `already_deleted` (its personal data was blanked already), `block_lifted` (its block was lifted), `blocked_again` (its block was lifted and set again since the run was asked for), `open_item` (it has an open item, which keeps its data until it is cleared) or `legal_hold` (an active legal hold covers it, `listLegalHolds`); absent otherwise, and on a subject skipped before reasons were kept. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum: [already_deleted, block_lifted, blocked_again, open_item, legal_hold]
           readOnly: true
     PersonalDataDeletionSubjectPage:
       type: object
@@ -78329,7 +79317,7 @@ components:
         credit_note_reason: {$ref: "#/components/schemas/CreditNoteReason"}
     CreditNoteReason:
       type: object
-      description: "Why a tax credit note is issued (PINT AE BTAE-03, compulsory on a credit note): required for a customer credit memo and refused for an invoice. The code is rendered as given; PINT AE's code list for it is to confirm with the tax specialist, so it is not checked against one yet."
+      description: "Why a tax credit note is issued (PINT AE BTAE-03, compulsory on a credit note): required for a customer credit memo and refused for an invoice. The code is rendered as given and checked against PINT AE Billing 1.0.4's list (IBR-001-AE: `DL8.61.1.A` to `DL8.61.1.E`, the cases of Federal Decree-Law No. 8 of 2017 Art. 61(1), or `VD`, a volume discount, which names no preceding invoice, IBR-055-AE): another code keeps the e-invoice invalid (`einvoicing.pint_ae.credit_reason`; ADR-0061 As built A001)."
       required: [code, text]
       additionalProperties: false
       properties:

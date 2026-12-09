@@ -20,6 +20,7 @@ func TestDatabaseFailures(t *testing.T) {
 	id := uuid.MustParse(e.create(t, office)["id"].(string))
 	active := e.create(t, yearly)["id"].(string)
 	e.Must(200, "POST", contracts+"/"+active+":activate", "", `"1"`)
+	other := e.CostCenterFrom(t, e.DE, "CC-OTHER", "2026-01-01", nil)
 	calls := map[string]func(ctx context.Context) error{
 		"create": func(ctx context.Context) error {
 			_, err := h.CreateLeaseContract(ctx, &gen.LeaseContractCreate{LegalEntityID: e.DE, LessorID: e.Supplier, CostCenterID: e.center,
@@ -35,12 +36,26 @@ func TestDatabaseFailures(t *testing.T) {
 			_, err := h.ActivateLeaseContract(ctx, gen.ActivateLeaseContractParams{ID: id, IfMatch: `"1"`})
 			return err
 		},
+		"correct a draft": func(ctx context.Context) error {
+			_, err := h.UpdateLeaseContract(ctx, &gen.LeaseContractUpdate{TermMonths: gen.NewOptInt32(24), LessorID: gen.NewOptUUID(e.Vendor),
+				CostCenterID: gen.NewOptUUID(other)}, gen.UpdateLeaseContractParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
+		"correct an active contract": func(ctx context.Context) error {
+			_, err := h.UpdateLeaseContract(ctx, &gen.LeaseContractUpdate{CostCenterID: gen.NewOptUUID(other), Reason: gen.NewOptString("r")},
+				gen.UpdateLeaseContractParams{ID: uuid.MustParse(active), IfMatch: `"2"`})
+			return err
+		},
 		"schedule of a draft": func(ctx context.Context) error {
 			_, err := h.GetLeaseSchedule(ctx, gen.GetLeaseScheduleParams{ID: id})
 			return err
 		},
 		"schedule of an active contract": func(ctx context.Context) error {
 			_, err := h.GetLeaseSchedule(ctx, gen.GetLeaseScheduleParams{ID: uuid.MustParse(active)})
+			return err
+		},
+		"liability split": func(ctx context.Context) error {
+			_, err := h.GetLeaseLiabilitySplit(ctx, gen.GetLeaseLiabilitySplitParams{LegalEntityID: e.DE, KeyDate: time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)})
 			return err
 		},
 		"list": func(ctx context.Context) error {

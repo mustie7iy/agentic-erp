@@ -116,6 +116,15 @@ var (
 	taxCategories = []string{"S", "Z", "E", "AE", "K", "G", "O", "L", "M", "B"}
 )
 
+// ReverseChargeSupply reports whether a code of the direction and kind is
+// a supplier's of a supply under the reverse charge, whose recipient
+// accounts for the tax: an output code of kind reverse_charge (ADR-0049
+// As built A004). It is the one test: A004's posting guards read it
+// through ledger.TaxCode, the configuration's guard (A012) directly.
+func ReverseChargeSupply(direction, kind string) bool {
+	return direction == TaxOutput && kind == TaxReverseCharge
+}
+
 // IsTaxKind reports whether kind is a tax code's kind, and so a tax
 // item's.
 func IsTaxKind(kind string) bool { return slices.Contains(taxKinds, kind) }
@@ -237,7 +246,7 @@ func (v *validator) taxCode(tp string, t TaxCode, account func(string) string) {
 
 // singleRate checks the single-rate form: a rate below 100% with up
 // to three decimals and an account; it is one input or output component,
-// so no reverse charge.
+// so no input reverse charge, which owes and recovers the tax.
 func (v *validator) singleRate(tp string, t TaxCode, account func(string) string) {
 	if r, ok := v.amount(tp+".rate_percent", t.RatePercent, 3); ok && r >= 100_000 {
 		v.err(tp+".rate_percent", "a rate below 100%%")
@@ -245,12 +254,12 @@ func (v *validator) singleRate(tp string, t TaxCode, account func(string) string
 	if msg := account(t.Account); msg != "" {
 		v.err(tp+".account", "%s", msg)
 	}
-	switch kind := t.KindOrStandard(); {
-	case kind == TaxReverseCharge:
-		v.err(tp+".components", "a reverse_charge code needs self_output and self_input components")
-	case rateless(kind):
+	switch {
+	case selfAssessedReverseCharge(t):
+		v.err(tp+".components", "an input reverse_charge code needs self_output and self_input components")
+	case rateless(t):
 		if r, err := money.ParseDecimal(t.RatePercent, 3); err == nil && r != 0 {
-			v.err(tp+".rate_percent", "a %s code has a rate of 0", kind)
+			v.err(tp+".rate_percent", "%s has a rate of 0", ratelessName(t))
 		}
 	}
 }
@@ -276,7 +285,7 @@ func (v *validator) components(tp string, t TaxCode, account func(string) string
 			v.err(cp+".account_key", "a %s code's components are %s", t.DirectionOrInput(), strings.Join(allowed, ", "))
 		}
 		pairs[c.AccountKey]++
-		v.component(cp, kind, c, account)
+		v.component(cp, t, c, account)
 		if c.JurisdictionOnLine && (t.DirectionOrInput() != TaxOutput || !countryRe.MatchString(c.Jurisdiction)) {
 			v.err(cp+".jurisdiction_on_line", "a component of an output code whose jurisdiction is a country (CA, AE) levies its lines' subdivisions")
 		}
@@ -288,8 +297,8 @@ func (v *validator) components(tp string, t TaxCode, account func(string) string
 		v.err(tp+".kind", "self_output and self_input components are for reverse_charge and import codes")
 	case pairs[KeySelfOutput] != pairs[KeySelfInput]:
 		v.err(tp+".components", "self_output and self_input components come in pairs")
-	case kind == TaxReverseCharge && pairs[KeySelfOutput] == 0:
-		v.err(tp+".components", "a reverse_charge code needs self_output and self_input components")
+	case selfAssessedReverseCharge(t) && pairs[KeySelfOutput] == 0:
+		v.err(tp+".components", "an input reverse_charge code needs self_output and self_input components")
 	}
 }
 
@@ -315,7 +324,7 @@ func (v *validator) subdivisions(cp string, c TaxComponent) {
 
 // component checks one component: its jurisdiction, recoverable share, its
 // account (none when non-deductible) and its rates.
-func (v *validator) component(cp, kind string, c TaxComponent, account func(string) string) {
+func (v *validator) component(cp string, t TaxCode, c TaxComponent, account func(string) string) {
 	if c.Jurisdiction != "" && !jurisdictionRe.MatchString(c.Jurisdiction) {
 		v.err(cp+".jurisdiction", "an ISO 3166 country or subdivision code (CA, CA-BC)")
 	}
@@ -332,14 +341,39 @@ func (v *validator) component(cp, kind string, c TaxComponent, account func(stri
 			v.err(cp+".account", "%s", msg)
 		}
 	}
-	v.rates(cp+".rates", kind, c.Rates)
+	v.rates(cp+".rates", t, c.Rates)
 }
 
-// rateless reports whether a code of the kind charges no tax: its rates
-// are 0. A zero-rated, exempt or out-of-scope base is recorded for the
-// return; an adjustment's tax is what the entry posts.
-func rateless(kind string) bool {
-	return slices.Contains([]string{TaxZero, TaxExempt, TaxOutOfScope, TaxAdjustment}, kind)
+// rateless reports whether a code charges no tax: its rates are 0. A
+// zero-rated, exempt or out-of-scope base is recorded for the return; an
+// adjustment's tax is what the entry posts. So is the base of an output
+// reverse-charge code, a supply whose recipient accounts for the tax
+// (UAE Federal Decree-Law No. 8 of 2017 Art. 48; ADR-0049 As built A004):
+// the supplier charges none.
+func rateless(t TaxCode) bool {
+	return slices.Contains([]string{TaxZero, TaxExempt, TaxOutOfScope, TaxAdjustment}, t.KindOrStandard()) || outputReverseCharge(t)
+}
+
+// ratelessName names a rateless code's kind for its findings.
+func ratelessName(t TaxCode) string {
+	if outputReverseCharge(t) {
+		return "an output reverse_charge code"
+	}
+	return "a " + t.KindOrStandard() + " code"
+}
+
+// outputReverseCharge reports whether the code is a supplier's of a
+// supply under the reverse charge: of kind reverse_charge and direction
+// output (ADR-0049 As built A004).
+func outputReverseCharge(t TaxCode) bool {
+	return t.KindOrStandard() == TaxReverseCharge && t.DirectionOrInput() == TaxOutput
+}
+
+// selfAssessedReverseCharge reports whether the code is a recipient's
+// reverse charge, which owes and recovers the tax (self_output and
+// self_input components).
+func selfAssessedReverseCharge(t TaxCode) bool {
+	return t.KindOrStandard() == TaxReverseCharge && t.DirectionOrInput() == TaxInput
 }
 
 // period is the dates a rate is in force.
@@ -350,13 +384,13 @@ type period struct {
 
 // rates checks each rate (rate) and that they do not overlap: in date
 // order, each ends before the next begins.
-func (v *validator) rates(p, kind string, rates []TaxRate) {
+func (v *validator) rates(p string, t TaxCode, rates []TaxRate) {
 	if len(rates) == 0 {
 		v.err(p, "at least one rate is required")
 	}
 	var periods []period
 	for _, r := range rates {
-		if per, ok := v.rate(p+"["+r.ValidFrom+"]", kind, r); ok {
+		if per, ok := v.rate(p+"["+r.ValidFrom+"]", t, r); ok {
 			periods = append(periods, per)
 		}
 	}
@@ -371,12 +405,12 @@ func (v *validator) rates(p, kind string, rates []TaxRate) {
 // rate checks one rate, 0 to below 100% with up to three decimals (0 on a
 // rateless code) and its dates, and returns its period when
 // the dates read.
-func (v *validator) rate(rp, kind string, r TaxRate) (period, bool) {
+func (v *validator) rate(rp string, t TaxCode, r TaxRate) (period, bool) {
 	switch m, err := money.ParseDecimal(r.RatePercent, 3); {
 	case err != nil || m < 0 || m >= 100_000: // the ledger keeps rates below 100% (ledger.tax_rate)
 		v.err(rp+".rate_percent", "rate %q must be a percentage from 0 to below 100 with at most three decimals", r.RatePercent)
-	case m != 0 && rateless(kind):
-		v.err(rp+".rate_percent", "a %s code has a rate of 0", kind)
+	case m != 0 && rateless(t):
+		v.err(rp+".rate_percent", "%s has a rate of 0", ratelessName(t))
 	}
 	from, ok := v.date(rp+".valid_from", r.ValidFrom)
 	if !ok {

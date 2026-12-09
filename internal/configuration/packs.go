@@ -61,7 +61,12 @@ func packToAPI(lib *countrypack.Library, p *countrypack.Pack) gen.CountryPack {
 	out := gen.CountryPack{Country: m.Country, Version: m.Version, Name: m.Name, ValidFrom: from, Hash: lib.Hash(p), SignedOff: p.SignedOff(),
 		Sources: make([]gen.CountryPackSource, 0, len(m.Sources)),
 		Contents: gen.CountryPackContents{Accounts: int32(len(p.Accounts.Accounts)), TaxCodes: int32(len(p.Tax.TaxCodes)),
-			Holidays: int32(len(p.Calendar.Holidays)), NumberRanges: int32(len(p.Numbering.NumberRanges)), PaymentTerms: int32(len(p.Payments.PaymentTerms))}}
+			Holidays: int32(len(p.Calendar.Holidays)), NumberRanges: int32(len(p.Numbering.NumberRanges)), PaymentTerms: int32(len(p.Payments.PaymentTerms)),
+			RetentionRules: int32(len(p.Retention.Rules))},
+		Retention: make([]gen.CountryPackRetention, 0, len(p.Retention.Rules))}
+	for _, r := range p.Retention.Rules {
+		out.Retention = append(out.Retention, gen.CountryPackRetention{Kind: r.Kind, Years: int32(*r.Years), Source: r.Source}) // a loaded pack's years are set (Validate)
+	}
 	if p.SignedOff() {
 		out.SignOff.SetTo(gen.CountryPackSignOff{TaxSpecialist: m.SignOff.TaxSpecialist, Date: m.SignOff.Date})
 	}
@@ -73,9 +78,8 @@ func packToAPI(lib *countrypack.Library, p *countrypack.Pack) gen.CountryPack {
 
 // ApplyCountryPack implements POST /v1/country-pack-applications.
 func (e *Endpoints) ApplyCountryPack(ctx context.Context, req *gen.CountryPackApplication, _ gen.ApplyCountryPackParams) (gen.ApplyCountryPackRes, error) {
-	c, err := ApplyCountryPack(ctx, e.Dependencies, e.Packs, PackApplication{Country: req.Country, Version: req.Version, Company: req.Company,
-		On: req.AppliedOn, FiscalYear: int(req.FiscalYear), Title: req.Title.Value, Rationale: req.Rationale.Value,
-		RequireSignOff: e.RefuseUnsignedPacks})
+	c, err := ApplyCountryPack(ctx, e.Dependencies, PackApplication{Country: req.Country, Version: req.Version, Company: req.Company,
+		On: req.AppliedOn, FiscalYear: int(req.FiscalYear), Title: req.Title.Value, Rationale: req.Rationale.Value})
 	if err != nil {
 		return nil, err
 	}
@@ -89,9 +93,6 @@ type PackApplication struct {
 	On               time.Time // the date of application
 	FiscalYear       int       // the year the pack's number ranges are created for
 	Title, Rationale string    // an empty title names the pack and the company
-	// RequireSignOff refuses a pack no tax specialist has signed off
-	// (production); elsewhere it is applied with a note, to be tried.
-	RequireSignOff bool
 }
 
 // ApplyCountryPack merges a pack version into the active document for one
@@ -101,12 +102,12 @@ type PackApplication struct {
 // the request is submitted, evidenced, approved and activated like any
 // other, so its tier is the draft's (ADR-0048). The active version stays
 // locked until the request is stored, as for every new request.
-func ApplyCountryPack(ctx context.Context, deps Dependencies, lib *countrypack.Library, in PackApplication) (ChangeRequest, error) {
+func ApplyCountryPack(ctx context.Context, deps Dependencies, in PackApplication) (ChangeRequest, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return ChangeRequest{}, err
 	}
-	pack, err := applicable(lib, in)
+	pack, err := deps.applicable(in)
 	if err != nil {
 		return ChangeRequest{}, err
 	}
@@ -123,7 +124,7 @@ func ApplyCountryPack(ctx context.Context, deps Dependencies, lib *countrypack.L
 	if err != nil {
 		return ChangeRequest{}, err
 	}
-	draft, notes, err := countrypack.Apply(cur, pack, lib, countrypack.Options{Company: in.Company, On: in.On, FiscalYear: in.FiscalYear})
+	draft, notes, err := countrypack.Apply(cur, pack, deps.Packs, countrypack.Options{Company: in.Company, On: in.On, FiscalYear: in.FiscalYear})
 	if err != nil {
 		return ChangeRequest{}, packProblem(err)
 	}
@@ -134,17 +135,18 @@ func ApplyCountryPack(ctx context.Context, deps Dependencies, lib *countrypack.L
 	}
 	return create(ctx, NewChangeRequest{Title: title, Rationale: in.Rationale, BaseVersion: active, Proposed: proposed}, notes,
 		map[string]any{"notes": len(notes), "country_pack": map[string]any{"country": pack.Manifest.Country, "version": pack.Manifest.Version,
-			"hash": lib.Hash(pack), "company": in.Company, "applied_on": in.On.Format(time.DateOnly), "fiscal_year": in.FiscalYear}})
+			"hash": deps.Packs.Hash(pack), "company": in.Company, "applied_on": in.On.Format(time.DateOnly), "fiscal_year": in.FiscalYear}})
 }
 
-// applicable is the pack to apply: one in the image and, where sign-off is
-// required, signed off by a tax specialist (the pilot gate, ADR-0048).
-func applicable(lib *countrypack.Library, in PackApplication) (*countrypack.Pack, error) {
-	pack := lib.Get(in.Country, in.Version)
+// applicable is the pack to apply: one in the image and, in production
+// (RefuseUnsignedPacks), signed off by a tax specialist (the pilot gate,
+// ADR-0048); elsewhere an unsigned one is applied with a note, to be tried.
+func (d Dependencies) applicable(in PackApplication) (*countrypack.Pack, error) {
+	pack := d.Packs.Get(in.Country, in.Version)
 	switch {
 	case pack == nil:
 		return nil, problem.NotFoundOf("country pack")
-	case in.RequireSignOff && !pack.SignedOff():
+	case d.RefuseUnsignedPacks && !pack.SignedOff():
 		return nil, problem.Conflict("config.pack_not_signed_off", fmt.Sprintf(
 			"No tax specialist has signed off the %s country pack %s; it cannot be applied until one has.", pack.Manifest.Country, pack.Manifest.Version))
 	}

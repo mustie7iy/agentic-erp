@@ -257,6 +257,107 @@ two expenses and an asset (contra) that reconcile nothing; a company
 without them, or without the lease liability, runs no lease accounting
 (422 `leases.no_lease_accounts`).
 
+### 10. A contract entered wrong is corrected (V092)
+
+The product owner approved correcting a lease contract after entry
+(2026-12-02, V092, "good"). A correction is of an **entry error**: the
+contract was entered otherwise than agreed. It is not a lease
+modification, which IFRS 16 Appendix A defines as "A change in the scope
+of a lease, or the consideration for a lease, that was not part of the
+original terms and conditions of the lease" (Commission Regulation (EU)
+2017/1986, Annex, read 2026-12-05); modifications and reassessments
+stay with V093 and V105.
+
+- `PATCH /v1/lease-contracts/{id}` (merge patch, `If-Match`, idempotent,
+  human-only, `leases.contract.write`), under the contract's row lock.
+  A field sent with the value the contract has changes nothing; a request
+  that changes nothing answers the contract unchanged.
+- A **draft** has posted nothing, so each of its terms is corrected,
+  checked as its entry checks it. When the payments follow from a changed
+  field (commencement date, term, payment, frequency, timing), they are
+  written again from the corrected terms as the contract's next
+  **revision** (`payments_revision`); the earlier revision is kept,
+  superseded and no longer read, since no row of the context is deleted.
+  The reason is optional.
+- An **active** contract's activation and runs posted from its figures.
+  It takes only the fields no figure follows from: the lessor (the
+  lessor's invoices are posted by a person, §2) and the cost center the
+  runs post the expenses on, in force on the company's date today; what
+  was posted stays. The reason is required (422
+  `leases.reason_required`).
+- A figure of an active contract (commencement date, term, payment,
+  frequency, timing, rate) is **not corrected**: 409
+  `leases.terms_fixed_once_active` names the field. Correcting an entry
+  error once posted is IAS 8's correction of an error (IAS 8.5, 41, 42:
+  material prior period errors are corrected retrospectively), and how
+  the system would do it (reversing the activation and runs in open
+  periods and posting again, a catch-up in the first open period for
+  closed ones, or re-entering the contract) is a money rule that neither
+  the plan nor this ADR settles: it waits for the product owner.
+- The company is never corrected: the contract's number is its
+  company's; a contract entered in the wrong company is entered again.
+- Audited with each field's value before and the reason; published as
+  LeaseContractChanged with the names of the fields corrected and the
+  cost center (both added within v1, not required), never the reason.
+
+### 11. The lease liability split into current and non-current (V103)
+
+The product owner approved the split (2026-12-02, V103, "good"). IAS 1.60
+has an entity "present current and non-current assets, and current and
+non-current liabilities, as separate classifications"; IAS 1.69 (as
+amended, Commission Regulation (EU) 2023/2822) classifies a liability as
+current when, among others, "(c) the liability is due to be settled within
+12 months after the reporting period", and "all other liabilities as
+non-current"; IAS 1.61 asks for "the amount expected to be recovered or
+settled after more than twelve months"; IAS 1.71 names "the current
+portion of non-current financial liabilities". IFRS 16.47(b) has a lessee
+present or disclose "lease liabilities separately from other
+liabilities" (Commission Regulations (EU) 2023/1803 and 2017/1986, read
+2026-12-05 on EUR-Lex).
+
+- `GET /v1/lease-liability-split` (`leases.contract.read`, a report read
+  from one snapshot) gives, for a company, a key date and a ledger (the
+  leading one by default), each active contract commenced by the key date
+  with its liability, current and non-current part, and their totals.
+- **Method.** A contract's liability on a day is what its stored schedule
+  leaves outstanding at the end of it: the right-of-use amount its
+  activation credited to the lease liability account (the liability at
+  commencement and the payment due that day), plus the interest of the
+  schedule lines whose interval ended by the day, less the payments due
+  by the day. The liability at the key date is split by the schedule:
+  **non-current** is the liability the schedule leaves at the end of the
+  twelve months after the key date (the last day of the twelfth month
+  after it: a month's end reaches the same month's end a year later);
+  **current** is the liability less it, which is the principal of the
+  payments due within the twelve months (their amount less the interest of
+  the intervals ending within them, which is not yet a liability at the
+  key date). Current is computed as the remainder, so current plus
+  non-current is the liability to the minor unit for every contract and
+  for the totals; no amount is rounded, the schedule's being already in
+  minor units (§8). Interest accrued within an interval not yet ended at
+  the key date is in neither, as the schedule accrues interest per
+  interval. This method is the agent's reading of IAS 1.69(c) and 1.61
+  on the schedule of §8; like §2's statements it awaits the accounting
+  specialist.
+- **Reconciliation.** The split is reconciled to the ledger's balance of
+  the company's lease liability account at the key date (every line
+  posted by then, in local currency, shown as a credit). The interest of
+  lines due by the key date that no run dated by then posted is shown
+  (`interest_not_posted`); the liability less it is what the lease
+  postings and the payments due leave on the account
+  (`posted_liability`), and the account's balance less that is the
+  `difference`: the payments due whose lessor's invoice is not posted
+  against the account (§2: a person posts it), and anything else posted
+  there. Lease postings go to every ledger the company keeps (§9), so the
+  split is the same in each; the ledger asked for selects the balance.
+- **No reclassification is posted.** Neither the plan nor this ADR gives
+  a current lease liability account or a reclassification entry, so the
+  split is a read only; whether one is posted, and on which accounts,
+  waits for the product owner.
+- At most `MaxRunContracts` (2,000) active contracts commenced by the key
+  date are read, as a run reads (422 `leases.split_too_large` beyond);
+  sums beyond an amount are 422 `leases.amount_too_large`.
+
 ## Consequences
 
 - A lease is a document of its own beside the ledger, as a revenue
@@ -420,3 +521,68 @@ without them, or without the lease liability, runs no lease accounting
   and depreciation to 6730 against 1669 on CC-1100, read back and listed;
   a second run of the period refused. The pilot's settings add the three
   accounts.
+
+### V092 (2026-12-05)
+
+- Migration 000580: `leases.contract.payments_revision` (1 or more,
+  `contract_payments_revision_check`) and `leases.payment.revision`,
+  the payments' key and their one-a-day rule taken per revision
+  (`payment_pkey`, `payment_date_once`); payments written for a draft's
+  current revision alone (`lease_payment_of_current_draft`, a trigger,
+  which the owner meets too); an active contract changes its lessor and
+  cost center alone (`lease_contract_fixed_once_active` rewritten to
+  compare the row without them); column grants for the terms. Expand
+  only. The down refuses while a revision above 1 exists.
+- `PATCH /v1/lease-contracts/{id}` (`updateLeaseContract`) as §10 says;
+  every read of a contract, its payments and its stored schedule reads
+  the current revision. The activation's answer shares its generated
+  response type with the correction's (ogen merges equal shapes); the
+  wire is unchanged.
+- Decided by default: an active contract's new cost center must be in
+  force on the company's date today (the runs to come post on it; the
+  ledger checks each posting's day again), a draft's on the commencement
+  date as at entry; a field sent with its current value is no change
+  (a client may send back what it read); a rate is compared as a number
+  ("6" and "6.0" are one).
+- An active contract's correction checks its terms as entry does before
+  refusing a figure (422 `leases.invalid_discount_rate` for a rate that
+  is no rate, as a draft's), so a malformed value is named as such
+  (found in V103's review).
+- Not built, for the product owner: the correction of a figure of an
+  active contract (above); a description or reference on the contract,
+  which it does not have.
+- Walkthrough step 96 extended: the draft entered with the offer's
+  5,500.00 and corrected to 5,000.00 with a reason (its 36 payments
+  written again), the active contract's cost center corrected to CC-1300
+  after the run, and a correction of its payment refused naming
+  `payment_amount`.
+
+### V103 (2026-12-05)
+
+- `GET /v1/lease-liability-split` (`getLeaseLiabilitySplit`) as §11
+  says; no migration. A new ledger port, `ledger.Accounts.LedgerBalance`,
+  reads one account's balance in one ledger the company keeps (the
+  leading one by default; 422 `ledger.ledger_not_kept` otherwise) from
+  every line posted on or before a day, in local currency, with the
+  account's number and name; leases' `Accounts` port gained it.
+- Decided by default: the key date is read at its end; the twelve months
+  after a month's last day end on the same month's last day a year later
+  (28 February 2027 reaches 29 February 2028), after any other day on the
+  same day a year later (28 February 2028 reaches 28 February 2029); a
+  contract whose liability
+  is zero and whose interest is all posted has no line; the interest not
+  posted counts a contract's lines up to the last line a run dated by the
+  key date posted.
+- Known limit: the split reads at most 2,000 active contracts of a
+  company, without paging, the bound a lease run has (422
+  `leases.split_too_large`); a larger company waits for the run as a
+  workflow, as the run does.
+- Not built, for the product owner: a reclassification posting of the
+  current part (no accounts given); a maturity analysis (IFRS 16.58),
+  which stays in the later schedule-variants leaf.
+- Walkthrough step 96 extended (`lease_split`): at the run's period end
+  the contract's liability is its first closing liability, its
+  non-current part line 13's, current the rest exactly; the account's
+  balance is the activation's and the run's credits to the cent, and the
+  difference is the 5,000.00 due on the commencement date, Tyrell's
+  invoice for it not being posted against 2650 in the story.

@@ -26,12 +26,13 @@ func sale() Sale {
 		DueDate: &due, Currency: "USD", Exponent: 2, Net: 300000, Tax: 10000, Gross: 310000, LocalTax: 36725, LocalCurrency: "AED", Location: "AE",
 		Lines: []SaleLine{{No: 1, Description: "Chairs", Net: 200000, Tax: 10000, TaxCode: "S5", Category: "S", Percent: "5.000000"},
 			{No: 2, Description: "Export freight", Net: 100000, TaxCode: "Z0", Category: "Z", Percent: "0.000000"}},
-		LocalCodes: map[string]LocalAmounts{"S5": {Base: 734500, Tax: 36725}, "Z0": {Base: 367250}}}
+		LocalCodes: map[string]LocalAmounts{"S5": {Base: 734500, Tax: 36725}, "Z0": {Base: 367250}}, Rate: "3.672500000000"}
 }
 
 func seller() Seller {
 	return Seller{Company: Company{Code: "5000", Name: "Maple Gulf Trading"}, TRN: "100234567800003",
-		Address: &Address{Line1: "Gulf Tower", City: "Dubai", Subentity: "AE-DU", Country: "AE"}}
+		Address: &Address{Line1: "Gulf Tower", City: "Dubai", Subentity: "AE-DU", Country: "AE"},
+		Legal:   &Legal{ID: "DED-123456", Type: "TL", Agency: "Dubai Department of Economy and Tourism"}, Account: "AE070331234567890123456"}
 }
 
 func buyer() Buyer {
@@ -73,7 +74,7 @@ func TestRoundTrip(t *testing.T) {
 	for name, d := range map[string]Document{
 		"a tax invoice in USD": valid(t),
 		"a tax credit note in AED": func() Document {
-			d, _ := buildDocument(credit, seller(), buyer(), &Reason{Code: "CR-01", Text: "Price reduced & <corrected>"})
+			d, _ := buildDocument(credit, seller(), buyer(), &Reason{Code: "DL8.61.1.C", Text: "Price reduced & <corrected>"})
 			return d
 		}(),
 	} {
@@ -264,17 +265,30 @@ func TestBuildFindings(t *testing.T) {
 		t.Errorf("findings: got %v, want IBT-034 IBG-07", got)
 	}
 	unposted := sale()
-	unposted.LocalCodes = nil
-	if _, found := buildDocument(unposted, seller(), buyer(), nil); len(found) != 2 || found[0].Term != "BTAE-08" || found[1].Term != "BTAE-10" {
-		t.Errorf("a document not in AED without local amounts: got %v, want BTAE-08 and BTAE-10 not rendered", found)
+	unposted.LocalCodes, unposted.Rate = nil, ""
+	var terms []string
+	u, _ := buildDocument(unposted, seller(), buyer(), nil)
+	for _, f := range Check(u) {
+		terms = append(terms, f.Rule+" "+f.Term)
+	}
+	if got, want := strings.Join(terms, ", "), "einvoicing.pint_ae.exchange_rate BTAE-04, einvoicing.pint_ae.aed_total BTAE-20, "+
+		"einvoicing.pint_ae.line_aed BTAE-08, einvoicing.pint_ae.line_aed BTAE-08, einvoicing.pint_ae.line_aed BTAE-10, "+
+		"einvoicing.pint_ae.line_aed BTAE-10"; got != want {
+		t.Errorf("a document not in AED not posted: got %s, want %s", got, want)
 	}
 	exempt := sale()
 	exempt.Currency = "AED"
 	exempt.Lines = append(exempt.Lines, SaleLine{No: 3, Description: "Bare land", Net: 1, TaxCode: "E0", Category: "E", Percent: "0"},
 		SaleLine{No: 4, Description: "Gold", Net: 1, TaxCode: "RC", Category: "AE", Percent: "5"})
 	ex, found := buildDocument(exempt, seller(), buyer(), nil)
-	if got := words(len(found), found[0].Rule, found[0].Term, strings.HasPrefix(found[0].Message, "line 4:")); got != "1 einvoicing.pint_ae.reverse_charge BTAE-09 true" {
-		t.Errorf("an exempt and a reverse-charge line: got %s, want 1 einvoicing.pint_ae.reverse_charge BTAE-09 true", got)
+	var rc []string
+	for _, f := range Check(ex) {
+		if f.Rule == "einvoicing.pint_ae.reverse_charge" && strings.HasPrefix(f.Message, "line 4:") {
+			rc = append(rc, f.Term)
+		}
+	}
+	if got := words(len(found), rc); got != "0 [BTAE-09 IBT-157]" {
+		t.Errorf("a reverse-charge line without its goods type and GTIN: got %s findings and %s, want none and BTAE-09 IBT-157 from the rules", got, rc)
 	}
 	if l := ex.Lines[2]; l.AccountingTax != nil || l.AccountingAmount == nil || *l.AccountingAmount != 1 {
 		t.Errorf("an exempt line in AED: got BTAE-08 %v BTAE-10 %v, want no VAT in AED (IBR-163-AE) and its amount", l.AccountingTax, l.AccountingAmount)

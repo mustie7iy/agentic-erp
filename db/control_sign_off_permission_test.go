@@ -11,7 +11,6 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
-	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 // TestControlSignOffPermission (T98e, migration 000555; ADR-0078 §14 and
@@ -216,34 +215,9 @@ func TestControlSignOffBarredAfterTheExpand(t *testing.T) {
 	ctx := t.Context()
 	migrateBefore(t, conn, "000555_control_sign_off_permission")
 	tenant, barred, free := id(), id(), id()
-	for _, s := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, $2, $3, $3, 'active', $1, $1)`,
-			[]any{tenant, barred, "treasury"}},
-		{`INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, $2, $3, $3, 'active', $1, $1)`,
-			[]any{tenant, free, "compliance"}},
-		{`INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), $2, 'grc.control.write', current_date - 30, $1), ($1, gen_random_uuid(), $2, 'payments.run.release', current_date - 30, $1),
-			($1, gen_random_uuid(), $3, 'grc.control.write', current_date - 30, $1)`, []any{tenant, barred, free}},
-		{`INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-			VALUES ($1, $2, 'human', 'https://idp.example.com', 'idp|p', 'P', 'active', $1, $1)`,
-			[]any{tenant, barred}},
-		{`INSERT INTO identity.principal (tenant_id, id, kind, external_issuer, external_subject, display_name, status, created_by, updated_by)
-			VALUES ($1, $2, 'human', 'https://idp.example.com', 'idp|q', 'Q', 'active', $1, $1)`,
-			[]any{tenant, free}},
-		{`INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), $2, $2, current_date - 30, $1), ($1, gen_random_uuid(), $3, $3, current_date - 30, $1)`,
-			[]any{tenant, barred, free}},
-		{`INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), 'grc.control.write', 'payments.run.release', 'Controls apart from releases', current_date - 30, $1)`,
-			[]any{tenant}},
-	} {
-		if _, err := conn.Exec(ctx, s.sql, s.args...); err != nil {
-			t.Fatalf("%s: %v", s.sql, err)
-		}
-	}
+	seedPeopleUnderRule(t, conn, tenant, [2]string{"grc.control.write", "payments.run.release"},
+		person{barred, "treasury", []string{"grc.control.write", "payments.run.release"}},
+		person{free, "compliance", []string{"grc.control.write"}})
 	if _, err := migrate(ctx, conn, Migrations()); err != nil {
 		t.Fatal(err)
 	}
@@ -252,9 +226,7 @@ func TestControlSignOffBarredAfterTheExpand(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	as := func(p uuid.UUID) context.Context {
-		return reqctx.WithTx(reqctx.WithPrincipal(ctx, reqctx.Principal{ID: p, TenantID: tenant, Kind: reqctx.KindHuman}), tx)
-	}
+	as := func(p uuid.UUID) context.Context { return asPerson(ctx, tx, tenant, p) }
 	var pr *problem.Problem
 	if err := authz.Require(as(barred), "grc.control.sign_off"); !errors.As(err, &pr) || pr.Code != "identity.sod_conflict" {
 		t.Errorf("the barred person's sign-off: got %v, want identity.sod_conflict", err)

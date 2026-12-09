@@ -99,13 +99,17 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // (cycles by actual values), of 000569 and 000567 (cycles of several
 // senders and segments; 000568's index goes with the column it names) and
 // of 000571 and 000570 (exports and commercial e-invoices), batch
+// 113F's of 000574 (legal holds), 000575 (partners' legal
+// registrations) and 000577 (items' goods types and GTINs), batch
 // 113S's of 000579 and 000578 (an invoice difference's posting date),
-// bidcurrency's of 000583 (a quotation's own currency) and matstatus's of
-// 000584 (the tenant's own units of measure; its foreign keys' exact
-// return is TestTenantUnitDownRestoresForeignKeys's) revert what their
-// ups added, so that each up applies again after its down (06 §6.4: a
-// down reverts its up, and TestMigrationsRevertCleanly, reverting the
-// whole chain, would not see one that left its columns behind).
+// batch 114F's of 000580 (a lease contract corrected) and of 000582 and
+// 000581 (plan lines without a center), bidcurrency's of 000583 (a
+// quotation's own currency) and matstatus's of 000584 (the tenant's own
+// units of measure; its foreign keys' exact return is
+// TestTenantUnitDownRestoresForeignKeys's) revert what their ups added,
+// so that each up applies again after its down (06 §6.4: a down reverts
+// its up, and TestMigrationsRevertCleanly, reverting the whole chain,
+// would not see one that left its columns behind).
 func TestDownsRevert(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := context.Background()
@@ -185,7 +189,14 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000566_allocation_actual_values_validate", "000565_allocation_actual_values"}, "controlling", "allocation_cycle", "basis_account_ids", ""},
 		{[]string{"000569_allocation_segments_validate", "000567_allocation_segments"}, "controlling", "allocation_receiver", "segment", ""},
 		{[]string{"000571_validate_outgoing_einvoice_export", "000570_outgoing_einvoice_export"}, "einvoicing", "outgoing_einvoice", "transaction_type", ""},
+		{[]string{"000574_records_legal_hold"}, "records", "legal_hold", "release_reason", ""},
+		{[]string{"000575_partner_legal_registration"}, "partner", "legal_registration", "type", ""},
+		{[]string{"000577_customer_invoice_item_reverse_charge"}, "receivables", "customer_invoice_item", "goods_type", ""},
 		{[]string{"000579_validate_invoice_difference_posting_date", "000578_invoice_difference_posting_date"}, "inventory", "invoice_difference", "posting_date", ""},
+		{[]string{"000580_lease_contract_correction"}, "leases", "payment", "revision", ""},
+		{names: []string{"000582_validate_plan_line_account_level", "000581_plan_line_account_level"}, schema: "controlling", table: "plan_line",
+			column: "cost_center_id", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'controlling.plan_line'::regclass
+				AND conname = 'plan_line_at_most_one_center')`},
 		{[]string{"000583_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
 		{[]string{"000584_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
 	} {

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/cash"
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
+	"github.com/mustie7iy/agentic-erp/internal/countrypack"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/integration"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
@@ -39,6 +41,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/procurement"
 	"github.com/mustie7iy/agentic-erp/internal/taxfiling"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
+	"github.com/mustie7iy/agentic-erp/packs"
 )
 
 // ApprovalPermissions are added to every fixture tenant's human role.
@@ -131,6 +134,19 @@ func Approvals() approvals.Approvals {
 	return approvals.Approvals{Settings: configuration.Settings{}, Roles: identity.Directory{}, Rates: rates}
 }
 
+// countryPacks are the image's country packs, loaded once, as the API
+// outside production reads them (ADR-0048): a UAE company's output
+// reverse-charge code needs a pack version carrying one (A012). The image
+// fails to start without them, and so does every test that uses them.
+var countryPacks = sync.OnceValue(func() *countrypack.Library {
+	lib, err := countrypack.LoadAll(packs.FS)
+	if err != nil {
+		//nolint:forbidigo // test support with no *testing.T to fail: the image's packs not loading is a broken build, which stops every test that reads them instead of letting the rule refuse a code for a reason no test shows
+		panic(fmt.Sprintf("fixture: country packs: %v", err))
+	}
+	return lib
+})
+
 // Deps is what the API wires into the configuration context.
 func Deps() configuration.Dependencies {
 	return configuration.Dependencies{LegalEntities: tenancy.Directory{}, Approvals: Approvals(),
@@ -144,7 +160,7 @@ func Deps() configuration.Dependencies {
 		Regressor: payables.Regression{LegalEntities: tenancy.Directory{}, Orders: procurement.Orders{}, Rates: rates}, Actors: identity.Actors{},
 		RuleSamplers: map[string]rules.Sampler{"supplier_invoice": payables.RuleSamples{}, "purchase_order": procurement.RuleSamples{},
 			"business_partner": partner.RuleSamples{}},
-		Disclosures: []configuration.Disclosure{payables.Disclosure{}, ledger.AssignmentDisclosure{}}}
+		Disclosures: []configuration.Disclosure{payables.Disclosure{}, ledger.AssignmentDisclosure{}}, Packs: countryPacks()}
 }
 
 // Env is a configured tenant.

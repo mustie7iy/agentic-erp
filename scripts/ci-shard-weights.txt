@@ -27,13 +27,21 @@
 # header).
 #
 # cmd/erp: the walkthrough's one run (ONCE) took 1687 to 2493 s in the
-# three runs of 5 and 6 December. Its weight only has to keep its piece a
-# shard of its own (half as much again, 2400, is above CAP, 2300); a
-# higher figure would only add an empty shard to the plan's count. The
-# package's other tests took 1869 s for three runs as one part (623 a
-# run, rounded up to 624 as every line here is), so cmd/erp is 1600 + 624.
-1600 cmd/erp TestWalkthrough
-2224 cmd/erp
+# three runs of 5 and 6 December, and was stopped at go test's 45 minutes
+# twice on PR #186 (batch 113 F). Two thirds of a run were `erp call`
+# decoding the YAML contract in each of its 6000 processes; since
+# walkrace (2026-12-07) erp decodes its JSON form, and the run took 976 s
+# (`go test -race -run '^TestWalkthrough$'`, the binaries' build
+# included) on a 10-core laptop shared with other runs, where the script
+# alone took 1579 s before and 943 s after. That figure is local until
+# the pull request's own run gives a runner's: at 976 the walkthrough is
+# no longer a shard of its own, but shares one with some 740 planned
+# seconds of whole packages, which run before it in their own go test.
+# The package's other tests took 1869 s for three runs as one part (623
+# a run, rounded up to 624 as every line here is), so cmd/erp is
+# 976 + 624.
+976 cmd/erp TestWalkthrough
+1600 cmd/erp
 # internal/integration: PR #182's tests, one race run of the package alone
 # on a 10-core laptop (2530 s; TestMigratedStockDatabaseFailures 335 s
 # there, 280 to 331 s on runners, so about a runner's time), as GitHub's
@@ -45,7 +53,20 @@
 # (444 s), which `check` refuses to name in a tree without them
 # (raceshards, from main); PR #182 brings them and their lines, so they
 # run apart too.
-2530 internal/integration
+# Refreshed 2026-12-08 (batch 114 F): with batches 113 F and 113 S on main
+# the package's two parts no longer fit go test's 45 minutes on a slow
+# runner. Part 1/2 (planned 1955) was stopped there with no test failed
+# on main's run 48084458906 and on PR #189's run 48172045935 (2704 and
+# 2703 s, still running), and took about 2100 s where it passed. The
+# tests outside the five named below therefore take about 1750 s a run,
+# not 869: 2530 + 881, rounded down to 3400. In four parts (PR #189's run
+# 48197826695) three took 18 to 21 minutes as jobs and the fourth was
+# stopped at 45 minutes inside batch 113 S's
+# TestCustomerCreditDatabaseFailures, 661 s into one run of it: 628 s
+# alone on a 10-core laptop, so 700 on a runner, and it runs apart like
+# the other database-failure tests.
+3400 internal/integration
+700 internal/integration TestCustomerCreditDatabaseFailures
 492 internal/integration TestCustomerItemDatabaseFailures
 444 internal/integration TestCustomerDatabaseFailures
 335 internal/integration TestMigratedStockDatabaseFailures

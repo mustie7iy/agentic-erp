@@ -95,14 +95,28 @@ func NewSeparate(tb testing.TB) *Issuer {
 // start makes a signing key and serves discovery and the keys; stop closes
 // the server.
 func start() (is *Issuer, stop func(), err error) {
+	srv := httptest.NewUnstartedServer(nil)
+	is, h, err := Handler("http://" + srv.Listener.Addr().String())
+	if err != nil {
+		srv.Close()
+		return nil, nil, err
+	}
+	srv.Config.Handler = h
+	srv.Start()
+	return is, srv.Close, nil
+}
+
+// Handler makes an identity provider whose issuer is url, and the handler
+// that serves it at that URL, for a program that serves it on a listener
+// of its own (scripts/try-it.sh's sign-in stand-in, signinstub); New and
+// NewSeparate serve theirs themselves.
+func Handler(url string) (*Issuer, http.Handler, error) {
 	k, err := newKey("k1")
 	if err != nil {
 		return nil, nil, err
 	}
-	is = &Issuer{keys: []signingKey{k}, bodies: map[string][]byte{}, as: newAuthorization()}
+	is := &Issuer{URL: url, keys: []signingKey{k}, bodies: map[string][]byte{}, as: newAuthorization()}
 	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
-	is.URL = srv.URL
 	mux.HandleFunc(DiscoveryPath, is.serve(DiscoveryPath, func() any {
 		return map[string]any{
 			"issuer": is.URL, "jwks_uri": is.URL + KeysPath,
@@ -123,7 +137,7 @@ func start() (is *Issuer, stop func(), err error) {
 		}
 		return set
 	}))
-	return is, srv.Close, nil
+	return is, mux, nil
 }
 
 // The paths the issuer serves.

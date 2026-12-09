@@ -100,7 +100,10 @@ the leading ledger, in the company's currency as they were booked
 reduces it). It is negative when the customer's credits exceed what it
 owes. Nothing is revalued, and whether an item is due does not matter:
 the customer owes it either way. Open orders, deliveries and billing do
-not count (the plan's "Later", with week 2's sales orders).
+not count (the plan's "Later", with week 2's sales orders). A received
+customer advance counts at the gross amount received, its special G/L
+item with the output tax its receipt charged (the product owner,
+2026-12-05; ADR-0063 As built A011).
 
 The exposure is computed when it is asked for and stored nowhere, so it
 is never stale and there is nothing to keep in step with the ledger.
@@ -655,3 +658,22 @@ area in another currency, of an area spanning several company codes, or
 checked against another customer's is reported, not loaded. The approval
 bypass for migrated limits alone was kept by the product owner on 6
 December 2026 (security posture).
+
+### A011 An advance at the gross amount received (po:2026-12-05)
+
+The product owner decided on 2026-12-05 that a received customer advance
+counts in the exposure at the gross amount received (ADR-0063 As built
+A011, where the rule and its tests are). In credit: `measure` takes what
+the customer owes from `owed`, which adds to each open special G/L item
+the output tax its advance still holds. Credit declares the port
+`credit.Advances` (`AdvanceTax`: the tax left in the company's currency
+as booked, keyed by the special item each advance has open), answered by
+`receivables.Endpoints.AdvanceTax`, which the composition root wires
+(`app.salesAndCredit`), as `credit.OpenOrders` is answered by sales.
+Credit imports nothing of receivables and stays a leaf; no dependency
+direction changed and `internal/layout`'s table is unchanged. The tax is
+read after the open items and counted only beside the item it is keyed
+by among them, so a change committed between the two reads counts the
+advance as booked, never its tax alone nor twice. Every reader of the
+exposure, the read, the check at confirmation and on a raising change,
+and the credit agent through the read, gets it from that one place.

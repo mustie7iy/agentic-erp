@@ -323,6 +323,12 @@ func (AssetReads) Entries(ctx context.Context, fiscalYear int16, entry uuid.UUID
 	return out, errs.Wrapf(err, "ledger: entries of the posting group of %s", entry)
 }
 
+// companyAccountsByNumber reads the number and id of the accounts set up
+// in company $1 among the numbers $2 (Accounts, PlanCodes).
+const companyAccountsByNumber = `SELECT a.number, a.id FROM ledger.gl_account a
+	JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $1
+	WHERE a.number = ANY($2)`
+
 // Accounts returns the ids of the company's accounts by number: those the
 // configuration's asset accounts name (ADR-0057 §3), which activation sets
 // up in the company; a number it has no account for is left out.
@@ -331,9 +337,7 @@ func (AssetReads) Accounts(ctx context.Context, legalEntity uuid.UUID, numbers [
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT a.number, a.id FROM ledger.gl_account a
-		JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $1
-		WHERE a.number = ANY($2)`, legalEntity, numbers)
+	rows, _ := tx.Query(ctx, companyAccountsByNumber, legalEntity, numbers)
 	out := map[string]uuid.UUID{}
 	var number string
 	var id uuid.UUID

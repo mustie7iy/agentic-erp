@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
@@ -653,6 +654,44 @@ func (Accounts) Balances(ctx context.Context, legalEntity, account uuid.UUID, cu
 	return out, nil
 }
 
+// LedgerBalance is an account's balance in one ledger: Balance is in the
+// legal entity's local currency, debit positive.
+type LedgerBalance struct {
+	Ledger  LedgerRef
+	Account AccountRef
+	Balance money.Minor
+}
+
+// LedgerBalance returns the account's balance in the ledger (nil: the
+// leading ledger) from every line posted on or before the date, in the
+// legal entity's local currency, debit positive, with the account's number
+// and name: what a subledger kept in another context reconciles to
+// (leases' liability split, ADR-0073 §11). ok is false when the ledger is
+// not one the legal entity keeps, or the account is unknown. The ledger
+// posts no year-end carry-forward entries, so every year's lines are
+// summed.
+func (Accounts) LedgerBalance(ctx context.Context, legalEntity uuid.UUID, ledgerID *uuid.UUID, account uuid.UUID, date time.Time) (LedgerBalance, bool, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return LedgerBalance{}, false, err
+	}
+	var b LedgerBalance
+	err = tx.QueryRow(ctx, `SELECT g.id, g.code, g.name, g.is_leading, a.id, a.number, a.name,
+			coalesce((SELECT sum(l.amount_lc) FROM ledger.journal_line l
+				WHERE l.legal_entity_id = $1 AND l.ledger_id = g.id AND l.account_id = a.id AND l.posting_date <= $4), 0)::bigint
+		FROM ledger.ledger g, ledger.gl_account a
+		WHERE (($2::uuid IS NULL AND g.is_leading) OR g.id = $2) AND ledger.company_keeps($1, g.id) AND a.id = $3`,
+		legalEntity, ledgerID, account, date).Scan(&b.Ledger.ID, &b.Ledger.Code, &b.Ledger.Name, &b.Ledger.Leading,
+		&b.Account.ID, &b.Account.Number, &b.Account.Name, &b.Balance)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LedgerBalance{}, false, nil
+	}
+	if err != nil {
+		return LedgerBalance{}, false, fmt.Errorf("ledger: balance of account %s in %s on %s: %w", account, legalEntity, date.Format(time.DateOnly), err)
+	}
+	return b, true, nil
+}
+
 // OpenLine is an open line of the leading ledger on an open-item managed
 // account, in its entry's transaction currency, with the document the
 // entry was posted for.
@@ -728,6 +767,13 @@ type TaxCode struct {
 	Kind       string // standard, zero, exempt, out_of_scope, reverse_charge, import or adjustment
 	Category   string // UN/CEFACT 5305, "" when none
 	Components []TaxComponent
+}
+
+// ReverseChargeSupply reports whether the code is a supplier's of a
+// supply under the reverse charge, whose recipient accounts for the tax
+// (config.ReverseChargeSupply, the one test; ADR-0049 As built A004).
+func (t TaxCode) ReverseChargeSupply() bool {
+	return config.ReverseChargeSupply(t.Direction, t.Kind)
 }
 
 // TaxComponent is a component of a tax code with its rate on the date.

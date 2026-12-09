@@ -221,8 +221,8 @@ func (closingPlans) Category(ctx context.Context, code string) (closing.PlanCate
 	return closing.PlanCategory{ID: c.ID, Code: c.Code, Name: c.Name}, ok, err
 }
 
-func (closingPlans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, profit bool) (map[uuid.UUID]money.Minor, error) {
-	return controlling.Plans{}.Amounts(ctx, legalEntity, category, fiscalYear, period, profit)
+func (closingPlans) Amounts(ctx context.Context, legalEntity, category uuid.UUID, fiscalYear, period int16, centers string) (map[uuid.UUID]money.Minor, error) {
+	return controlling.Plans{}.Amounts(ctx, legalEntity, category, fiscalYear, period, centers)
 }
 
 // closingDepreciation gives the closing context the assets context's

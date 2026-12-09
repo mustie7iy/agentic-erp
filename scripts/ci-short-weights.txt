@@ -1,0 +1,52 @@
+# Seconds one run of a package in short mode without the race detector
+# took in ci.yml's short job (`go test -short -count=1 -timeout 20m`, the
+# packages four at a time, and since shortsplit the parts' lane beside
+# them), for the packages over a quarter of that 20-
+# minute limit; scripts/ci-shards.sh's short plan counts any other as 10 s.
+# The figure is the package's `ok … <seconds>` line in the job's log,
+# rounded up. A package over SHORT_SPLIT (600 s, half the limit) is run in
+# parts by test function (ci-shards.sh's header), so the figures need
+# refreshing when a package nears 600 or a part nears it: take the time
+# from the log (a split package's parts added up) and change its line. A
+# line of three fields gives one run of a test function on its own, which
+# the plan then runs apart from its package's other tests.
+#
+# internal/integration and internal/ledger from shortsplit's own short job
+# (PR #185, run 47723966827, 2026-12-07), five test binaries at a time:
+# each piece's `ok` line, the package's first after the `ci-shards: short:
+# <dir> <piece>` line that names it, rounded up; part 2/2's 397 is its
+# whole run, as go test runs the part's other tests after a failed one.
+# integration's five database-failure tests run apart: dealt by name with
+# the others they would gather in one part, which moves with every test
+# added. Its 1522 is the sum of its rounded pieces (the other tests' 693 s
+# are two parts). ledger took 665.3 s, over SHORT_SPLIT, so its one line
+# makes two parts of 333 s, which run in the parts' lane after
+# integration's (the plan lists the pieces by package): the lane is then
+# some 36 minutes of tests (1522 + 666 s), under the whole packages' (on
+# #185 49 minutes with ledger, at least 41.6 without: 9992 s on four
+# cores), so the job's time stays theirs, and five binaries at most run
+# at a time.
+# integration was planned at 1300 s before (PR #184's slow runner stopped
+# its one go test at the 1200 s limit, 1206 and 1207 s, run 47691434030).
+#
+# The other lines are PR #182's (run 47669245984, 2026-12-06), four
+# binaries at a time; they show how near SHORT_SPLIT each package is. On
+# #185, beside the parts' lane and short of connections, they took more:
+# cmd/erp 852 s, inventory 603, assets 543, controlling 485, payments
+# 472. Those are not applied here: split, cmd/erp and inventory would add
+# 1455 s to the lane, some 61 minutes in all, longer than the whole
+# packages' and past 70 of the job's 90; the next run's times decide.
+# `check` fails on planned seconds, these lines, never on measured ones;
+# go test stops a package only at 1200 s.
+1522 internal/integration
+232 internal/integration TestCustomerItemDatabaseFailures
+199 internal/integration TestCustomerDatabaseFailures
+172 internal/integration TestMigratedStockDatabaseFailures
+119 internal/integration TestGRIRDatabaseFailures
+107 internal/integration TestDatabaseFailures
+666 internal/ledger
+463 internal/inventory
+396 internal/payments
+348 internal/assets
+319 internal/controlling
+307 cmd/erp

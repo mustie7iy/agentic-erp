@@ -10,3 +10,4 @@
 package api
 
 //go:generate go tool ogen --target gen --package gen --clean openapi.yaml
+//go:generate go run ../cmd/specjson openapi.yaml gen/openapi.json

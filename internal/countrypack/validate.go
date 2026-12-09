@@ -33,7 +33,26 @@ func Validate(p *Pack) []config.Finding {
 	v.paymentTerms(p.Payments.PaymentTerms)
 	v.out = append(v.out, config.CheckLiquidityItems("cash.yaml: liquidity_items", p.Cash.LiquidityItems)...)
 	v.returns(p.Returns.Returns)
+	v.retention(p.Retention.Rules)
 	return v.out
+}
+
+// retention checks the pack's retention periods as a company's rules are
+// checked, and that each names its legal source: a period is shipped only
+// with the law it rests on (ADR-0079 §2). No pack suggests one for
+// personal data, whose deletion runs only under a rule the tenant set
+// (ADR-0079 §5).
+func (v *validator) retention(rules []config.RetentionRule) {
+	v.out = append(v.out, config.CheckRetentionRules("retention.yaml: retention", rules)...)
+	for _, r := range rules {
+		p := "retention.yaml: retention[" + r.Kind + "]"
+		if r.Kind == config.RetentionPersonalData {
+			v.err(p+".kind", "a pack suggests no period for personal data: its deletion runs only under a rule the tenant set")
+		}
+		if strings.TrimSpace(r.Source) == "" {
+			v.err(p+".source", "a retention period needs the legal source it rests on")
+		}
+	}
 }
 
 type validator struct{ out []config.Finding }

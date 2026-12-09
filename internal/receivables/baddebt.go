@@ -97,9 +97,13 @@ type WriteOffs interface {
 	WrittenOff(ctx context.Context, writeOffEntry uuid.UUID, invoiceYear int16, invoiceEntry uuid.UUID) (WrittenOff, bool, error)
 }
 
-// TaxItems reads an entry's tax items by item number (ledger context).
+// TaxItems reads an entry's tax items by item number, and what is left of
+// a down payment's output tax in the company's currency, from the entry
+// that received it and the entries of its clearings in force (ledger
+// context).
 type TaxItems interface {
 	Of(ctx context.Context, entryID uuid.UUID) ([]ledger.TaxItem, error)
+	DownPaymentTaxLeft(ctx context.Context, received ledger.ItemRef, cleared []ledger.ItemRef) (money.Minor, error)
 }
 
 // ReliefInput is a claim of bad debt relief as a client makes it: the
