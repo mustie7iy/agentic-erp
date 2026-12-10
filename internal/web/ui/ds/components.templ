@@ -227,7 +227,7 @@ templ (t Timeline) view() {
 				<div>
 					<p>
 						if !e.Who.Empty() {
-							<b>
+							<b translate="no" hx-disable>
 								@e.Who
 							</b>
 							@Value(" ")
@@ -246,7 +246,7 @@ templ (t Timeline) view() {
 						</small>
 					}
 					if !e.Quote.Empty() {
-						<blockquote>
+						<blockquote translate="no" hx-disable>
 							@e.Quote
 						</blockquote>
 					}
