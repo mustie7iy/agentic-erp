@@ -40,7 +40,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosePath, Label: i18n.JobClose, Icon: "calendar-checkmark", Any: []string{"ledger.period.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}, Planned: true},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}, Planned: true},
-	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}, Planned: true},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navTax, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
 	{Module: i18n.ModuleFinance, Group: navConsolidation, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}, Planned: true},
 	{Module: i18n.ModuleFinance, Group: navReports, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
