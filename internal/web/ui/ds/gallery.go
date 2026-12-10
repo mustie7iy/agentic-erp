@@ -21,7 +21,7 @@ type Exhibit struct {
 func Gallery() []Exhibit {
 	s := newSamples()
 	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions(),
-		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit()})
+		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit(), signedChartExhibit(), statementExhibit()})
 }
 
 // samples are the sample data the exhibits share.

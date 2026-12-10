@@ -31,9 +31,18 @@ type Assets struct {
 // screens do not exist yet: its row is shown, and is not a link.
 type NavRow struct {
 	Module i18n.Key // the group's heading; "": none (home)
-	Path   string
-	Label  i18n.Key
-	Icon   string
+	// Group is the row's group within its module, a name the navigation
+	// never shows: a rule is drawn where it changes between two rows of
+	// one module that the person sees, so a long module reads as a few
+	// short lists. "": the module has one group.
+	Group string
+	Path  string
+	// Planned is a screen whose route does not exist yet: its row is
+	// shown by its name to the people who will read it, and is not a
+	// link. The lane that builds the screen takes the word away.
+	Planned bool
+	Label   i18n.Key
+	Icon    string
 	// Any are the permissions any one of which lets a person read the
 	// screen (advisory, ADR-0052 §7: the API decides each call); none:
 	// every signed-in person.
@@ -142,10 +151,17 @@ func (s Shell) heading(i int) templ.Component {
 	return when(m != "" && s.Nav[i].Path != "" && (i == 0 || s.Nav[i-1].Module != m), navHead(m))
 }
 
+// rule is the rule before the i-th row: where the group changes within a
+// module, between two rows the person sees.
+func (s Shell) rule(i int) templ.Component {
+	return when(i > 0 && s.Nav[i-1].Module == s.Nav[i].Module && s.Nav[i-1].Group != s.Nav[i].Group, navRule())
+}
+
 // entry is a row's entry: a link, the current page's marked and with the
-// filled icon, or for a module without screens its name alone.
+// filled icon, or for a module without screens, and for a screen still
+// planned, its name alone.
 func (s Shell) entry(r NavRow) templ.Component {
-	if r.Path == "" {
+	if r.Path == "" || r.Planned {
 		return navSoon(r)
 	}
 	return navLink(r, r.Path == s.Current)

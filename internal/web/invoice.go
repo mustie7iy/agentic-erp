@@ -78,6 +78,11 @@ func (s *Server) showInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	names := s.names(r.Context(), p, principalsOf(inv, match, recs))
 	companies := s.companies(r.Context(), m)
 	ip.Header = headerOf(inv, names, companies)
+	// The supplier's page, for who may read suppliers: no read more, the
+	// invoice names its supplier's id.
+	if m.may(permReadSuppliers) {
+		ip.Header.Supplier.Path = supplierPath(inv.SupplierID)
+	}
 	ip.AgentMade = ip.Header.EnteredBy.Agent
 	if match != nil {
 		ip.Match = matchOf(*match, names)

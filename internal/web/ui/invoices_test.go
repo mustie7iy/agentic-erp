@@ -121,6 +121,14 @@ func TestInvoiceData(t *testing.T) {
 			t.Errorf("got %s, want it to hold %s", got, want)
 		}
 	}
+	for path, want := range map[string]string{"": `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt; (BP1)</bdi></dd>`,
+		"/suppliers/s1": `href="/suppliers/s1"`} {
+		h := invoicePage(true).Header
+		h.Supplier.Name, h.Supplier.Path = "<b>N</b>", path
+		if got := markup(t, invoiceFacts(h)); !strings.Contains(got, want) || strings.Contains(got, "<b>N</b>") {
+			t.Errorf("the supplier with page %q: got %s, want it to hold %s and the name as inert data", path, got, want)
+		}
+	}
 	rec := recommendation(false)
 	rec.Content = `<script>x</script>`
 	if got := markup(t, invoiceRec(rec)); !strings.Contains(got, `<bdi class="erp-data" translate="no" hx-disable>&lt;script&gt;x&lt;/script&gt;</bdi>`) {

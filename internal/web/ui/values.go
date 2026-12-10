@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/a-h/templ"
@@ -89,4 +90,14 @@ func statusTabs(label i18n.Key, tabs []StatusTab) ds.Tabs {
 // own idempotency key (ADR-0052 §7).
 func sentHidden(etag, key string) []ds.Hidden {
 	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
+}
+
+// columns are a table's columns by their labels in order, those named
+// numeric right-aligned.
+func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {
+	out := make([]ds.Column, 0, len(labels))
+	for _, l := range labels {
+		out = append(out, ds.Column{Label: ds.M(l), Numeric: slices.Contains(numeric, l)})
+	}
+	return out
 }

@@ -9986,6 +9986,34 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "New Finance screens on the design system (batch 117), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row linked: tax (registrations, a registration's periods and returns, a period's draft return with its boxes and items and its preparation, a prepared return with its filing and withdrawal); year-end (year closes with their tasks, checks and sign-off, balance carry-forward runs and a run's balances); suppliers (list, a supplier with company data, addresses, bank accounts as the API masks them and changes, block and request to unblock, the new supplier's form); the close cockpit (period closes and the start of one, a close's tasks, sign-off and variances, the worklist of tasks, accrual proposals and their rejection); master data (chart of accounts and an account with its balances, exchange rates and the form that records one, companies, read only); cash (position, liquidity forecast, the flows behind a period or item); clearings (list, a clearing, the form that clears open items) and recurring entries (templates, a template, an entry parked from it, its retirement); consolidation (runs and the start of one, a run with its companies, translated balances and elimination entries, finalization and discarding, intercompany differences and their acceptance, the group's balance sheet and profit and loss); a supplier invoice links its supplier's page and the open items' report the clearing form, by permission; ds.SignedChart for a balance that goes below zero and ds.Statement for a financial statement",
+      "r": "ADR-0085 As built (batch 117) · internal/web/{tax,yearend,suppliers,closing,accounts,cash,clearings,consolidation}*.go · internal/web/ui · internal/web/e2e · TestNavFor · TestScreensAgainstTheContract",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 117's screens (guarded files): name the lanes' problem maps (i18n.TaxProblems, YearEndProblems, SupplierProblems, ClosingProblems, MasterProblems, CashProblems, ClearingProblems, ConsolProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a tax return's, a supplier's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 117)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Navigation for a person who holds only the second permission of a Finance area: the Cash row leads to /cash, which cash.position.read reads, so a holder of cash.forecast.read alone has no row to the liquidity forecast; the Year-end row leads to /year-end, which closing.close.read reads, so a holder of ledger.entry.read alone has no row to the balance carry-forwards (/carry-forwards). Each needs a row of its own or a row whose path follows the permission",
+      "r": "internal/web/ui/nav.go · TestNavFor · TestNavigationAgainstTheContract · ADR-0085 As built (batch 117)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Test data for the batch 117 screens that the screens-only lanes could not add (internal/platform/fixture is not a screens path): a second fiscal year, so a balance carry-forward run is made in the browser test and not only refused; fixtures for tax registrations with periods and returns, period closes with tasks and accrual proposals, year closes, clearings and entry templates, in place of data made through the API in each test or stubs",
+      "r": "internal/platform/fixture · internal/web/e2e/{yearend,tax,closing,clearings}_test.go · finance-lane-recipe (fixtures)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
       "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",

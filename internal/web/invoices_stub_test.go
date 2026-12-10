@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/net/html"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // invoiceJSON is an invoice on an order, of a status and a kind the
@@ -77,18 +79,26 @@ func TestInvoicesStubbed(t *testing.T) {
 	if !strings.Contains(s.logs.String(), "the companies could not be read") {
 		t.Error("the companies' failure is not logged")
 	}
-	inv := b.get(invoicePath(id)).page(t).mainText()
+	invoice := b.get(invoicePath(id)).page(t)
+	if linked(invoice, ui.SuppliersPath+"/") {
+		t.Error("the supplier's page is linked for a person who may not read suppliers")
+	}
+	inv := invoice.mainText()
 	holds(t, "the invoice", inv, "SI9 in_review", "Kind new_kind", "Tax date 2026-03-11", "How it was entered Electronic data interchange",
 		"Three-way match You do not have the permission this needs.", "You may not decide agents' recommendations. new_kind", "Nothing is left to do on this invoice.")
 	_, b2, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":                 answer(200, meJSON(permReadInvoices, permReadRecommendations)),
+		"GET /v1/me":                 answer(200, meJSON(permReadInvoices, permReadRecommendations, permReadSuppliers)),
 		"GET /v1/principal-names":    answer(200, `{"items":[]}`),
 		"GET /v1/supplier-invoices/": answer(200, invoiceJSON(id)),
 		"GET /v1/supplier-invoices/" + id.String() + "/match-results": answer(200, `{"items":[]}`),
 		"GET /v1/recommendations":                                     answer(403, problemJSON(403, "identity.permission_missing")),
 	}})
-	holds(t, "the recommendations refused", b2.get(invoicePath(id)).page(t).mainText(), "The recommendations could not be shown",
+	refused := b2.get(invoicePath(id)).page(t)
+	holds(t, "the recommendations refused", refused.mainText(), "The recommendations could not be shown",
 		"You do not have the permission this needs.", "Not matched yet.")
+	if !linked(refused, ui.SuppliersPath+"/") {
+		t.Error("the supplier's page is not linked for a person who may read suppliers")
+	}
 }
 
 // TestInvoicesUnavailable: an API that cannot answer, limits the rate or

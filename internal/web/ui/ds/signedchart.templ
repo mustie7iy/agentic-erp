@@ -1,0 +1,19 @@
+package ds
+
+templ (c SignedChart) view() {
+	<figure { c.attrs()... }>
+		<figcaption>
+			<h2 class="erp-chart-title">
+				@c.Title
+			</h2>
+			@c.sub()
+		</figcaption>
+		@c.svg()
+		<details class="erp-chart-table">
+			<summary>
+				@tableLabel()
+			</summary>
+			@c.table()
+		</details>
+	</figure>
+}

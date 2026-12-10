@@ -46,7 +46,7 @@ func homePage(s Shell, h HomePage) ds.DashboardPage {
 func homeScreens(nav []ds.NavRow) []ds.NavRow {
 	var rows []ds.NavRow
 	for _, r := range nav {
-		if r.Path != "" && r.Path != "/" {
+		if r.Path != "" && r.Path != "/" && !r.Planned {
 			rows = append(rows, r)
 		}
 	}

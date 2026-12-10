@@ -18,6 +18,9 @@ func OpenItems(s Shell, op OpenItemsPage) templ.Component {
 // and a page of the items.
 func openItemsPage(op OpenItemsPage) ds.ListPage {
 	p := ds.ListPage{Header: reportHeader(i18n.OpenItemsTitle, i18n.OpenItemsLead), Filters: itemFilters(op.Filters)}
+	if op.Clear != "" {
+		p.Header.Actions = ds.Button{Label: ds.M(i18n.ClearingNew), Icon: "add", Href: op.Clear}
+	}
 	if op.Supplier != "" {
 		p.Header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.OpenItemsOf), Value: ds.Data(op.Supplier)}}}
 	}

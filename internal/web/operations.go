@@ -1,6 +1,10 @@
 package web
 
-import "github.com/mustie7iy/agentic-erp/internal/web/ui"
+import (
+	"maps"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+)
 
 // The workspace's inventory of the API operations its screens call
 // (ADR-0052 §10, contract drift). The ogen client makes a call that no
@@ -339,6 +343,13 @@ var Screens = func() map[string][]Operation {
 	}
 	for verb, op := range parkedOps {
 		screens["POST /journal/parked/{id}/"+verb] = append([]Operation{op}, opParkedEntry...)
+	}
+	// The Finance lanes of batch 117 list their routes in their own files
+	// (consolidation.go, cash.go, closing.go, suppliers.go, accounts.go,
+	// tax.go, yearend.go, clearings.go).
+	for _, lane := range []map[string][]Operation{consolidationScreens, cashScreens, closingScreens, supplierScreens, masterdataScreens,
+		taxScreens, yearEndScreens, clearingScreens} {
+		maps.Copy(screens, lane)
 	}
 	return screens
 }()

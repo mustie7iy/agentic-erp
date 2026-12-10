@@ -121,6 +121,13 @@ func components() map[string]templ.Component {
 	for name, c := range downPaymentComponents() {
 		out[name] = c
 	}
+	// The Finance lanes of batch 117, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{consolidationComponents, cashComponents, closingComponents, supplierComponents,
+		masterdataComponents, taxComponents, yearEndComponents, clearingComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
 	return out
 }
 
@@ -802,9 +809,10 @@ func TestAmountWithoutLocale(t *testing.T) {
 }
 
 // TestNavFor: each screen's row joins the navigation of a person who may
-// read it, under its module, between home and the service's status; a
-// module without screens is named and is no link; before sign-in the
-// public rows alone are shown.
+// read it, under its module, between home and the service's status, a
+// screen still planned (ds.NavRow.Planned) like one built, so a lane that
+// builds one changes nothing here; a module without screens is named and
+// is no link; before sign-in the public rows alone are shown.
 func TestNavFor(t *testing.T) {
 	paths := func(nav []ds.NavRow) string {
 		var out []string
@@ -819,14 +827,22 @@ func TestNavFor(t *testing.T) {
 		permission string
 		want       string
 	}{
-		"none":      {"", "/ /health"},
-		"approvals": {"workflow.request.read", "/ /approvals /health"},
-		"invoices":  {"payables.invoice.read", "/ /invoices /health"},
-		"bank":      {"payments.statement.read", "/ /bank /reports /health"},
-		"payments":  {"payments.run.read", "/ /payments /health"},
-		"close":     {"ledger.period.read", "/ /close /health"},
-		"journal":   {"ledger.entry.read", "/ /journal /reports /health"},
-		"audit":     {"audit.event.read", "/ /reports /health"},
+		"none":          {"", "/ /health"},
+		"approvals":     {"workflow.request.read", "/ /approvals /health"},
+		"invoices":      {"payables.invoice.read", "/ /invoices /health"},
+		"bank":          {"payments.statement.read", "/ /bank /reports /health"},
+		"payments":      {"payments.run.read", "/ /payments /health"},
+		"close":         {"ledger.period.read", "/ /close /health"},
+		"journal":       {"ledger.entry.read", "/ /journal /templates /clearings /reports /health"},
+		"audit":         {"audit.event.read", "/ /reports /health"},
+		"accounts":      {"ledger.account.read", "/ /accounts /health"},
+		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
+		"companies":     {"tenancy.org.read", "/ /companies /health"},
+		"suppliers":     {"partner.supplier.read", "/ /suppliers /health"},
+		"cash":          {"cash.position.read", "/ /cash /health"},
+		"closing":       {"closing.close.read", "/ /closing /accruals /year-end /health"},
+		"tax":           {"tax.registration.read", "/ /tax /health"},
+		"consolidation": {"consolidation.read", "/ /consolidation /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -834,8 +850,10 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	if got := paths(NavFor(func(string) bool { return true })); got != "/ /approvals /invoices /bank /payments /journal /close /reports /health" {
-		t.Errorf("every permission: got %q", got)
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /payments /bank /cash" +
+		" /close /closing /accruals /year-end /tax /consolidation /reports /health"
+	if got := paths(NavFor(func(string) bool { return true })); got != all {
+		t.Errorf("every permission: got %q, want %q", got, all)
 	}
 	if got := paths(Shell{}.shell(true).Nav); got != "/ /health" {
 		t.Errorf("before sign-in: got %q, want the public rows", got)
@@ -845,12 +863,33 @@ func TestNavFor(t *testing.T) {
 		if !ds.HasIcon(row.Icon) {
 			t.Errorf("%s: icon %q is not in the design system's set", row.Path, row.Icon)
 		}
-		if row.Path == "" && (row.Label != row.Module || len(row.Any) > 0 || row.Public) {
+		if row.Path == "" && (row.Label != row.Module || len(row.Any) > 0 || row.Public || row.Planned) {
 			t.Errorf("%s: a module without screens is its name alone", row.Label)
 		}
 		if row.Path != "" && seen[row.Path] {
 			t.Errorf("%s: listed twice", row.Path)
 		}
 		seen[row.Path] = true
+	}
+}
+
+// TestNavPlanned: a person who may read everything is shown every row, a
+// screen still planned by its name and never as a link, in the side
+// navigation and on the home page, and every other screen as a link.
+func TestNavPlanned(t *testing.T) {
+	s := shell()
+	s.Person = &Person{CSRF: "token-1"}
+	s.Nav = NavFor(func(string) bool { return true })
+	var out bytes.Buffer
+	if err := Home(s, HomePage{}).Render(locale(t), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range Navigation {
+		if row.Path == "" {
+			continue
+		}
+		if got := strings.Contains(out.String(), `href="`+row.Path+`"`); got == row.Planned {
+			t.Errorf("%s: planned %v, linked %v, want a link exactly to a screen that is built", row.Path, row.Planned, got)
+		}
 	}
 }

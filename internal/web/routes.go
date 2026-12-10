@@ -24,6 +24,15 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 	s.closeRoutes(route)
 	s.journalRoutes(route)
 	s.reportRoutes(route)
+	// The Finance lanes of batch 117, each in its own file.
+	s.consolidationRoutes(route)
+	s.cashRoutes(route)
+	s.closingRoutes(route)
+	s.supplierRoutes(route)
+	s.masterdataRoutes(route)
+	s.taxRoutes(route)
+	s.yearEndRoutes(route)
+	s.clearingRoutes(route)
 }
 
 // approvalRoutes routes the approvals' pages (T73d).

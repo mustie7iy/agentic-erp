@@ -152,6 +152,7 @@ type OpenItemsPage struct {
 	Rows     []OpenItemRow
 	More     string
 	CSV      string
+	Clear    string // the form that clears the company's open items; "" for a person who may not clear
 	Refusal  *Refusal
 	Invalid  bool
 }

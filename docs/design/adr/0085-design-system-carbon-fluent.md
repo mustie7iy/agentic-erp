@@ -221,3 +221,112 @@ component of each thing several lanes had added.
   form's last row, not sticky. Checked by the browser suite on Debian's
   Chromium with DejaVu Sans and with a forced wider font (Verdana,
   letter-spacing 0.15em), not committed.
+
+## As built (batch 117 scaffold, 2026-12-10)
+
+- The navigation table's rows gained two fields (`ds.NavRow`). `Group`
+  names a row's group within its module and is never shown: the shell
+  draws a rule (`erp-sidenav-rule`) where it changes between two rows of
+  one module that the person sees, so Finance, some twenty rows once
+  batch 117's screens exist, reads as the ledger and its master data,
+  payables, bank and cash, the closes, tax, consolidation and reports.
+  Headed sub-groups were not built: three of the seven groups are one
+  row. `Planned` marks a screen whose route does not exist yet: the row
+  has its path and permissions (held to the contract by
+  `TestNavigationAgainstTheContract`) and is shown by its name with the
+  "Planned" tag to the people who will read it, never as a link, as a
+  module without screens is, and the home page's list of work leaves it
+  out. The lane that builds the screen deletes the word.
+- Each Finance lane of batch 117 has its own files, which the central
+  ones already call: its routes and inventory (`internal/web/<lane>.go`,
+  called by `routes.go` and merged into `operations.go`'s `Screens`),
+  its views and their paths (`internal/web/ui/<lane>.go`), its
+  components for `TestComponentsRender` (`ui/<lane>_test.go`) and a block
+  of keys under its prefix in `i18n/keys.go`.
+
+## As built (batch 117, 2026-12-10)
+
+New Finance screens, each built from the page templates and calling only
+operations that exist; a figure, a count and a status shown are the
+API's, the workspace adds no amounts up and converts none.
+
+- **Ledger and master data.** Clearings: `/clearings`, `/clearings/{id}`
+  and the form that clears open items, `/clearings/new` (the API alone
+  decides whether the items balance; its refusal keeps the choice).
+  Recurring entries: `/templates`, `/templates/{id}`, an entry parked
+  from a template and its retirement. Chart of accounts: `/accounts`,
+  `/accounts/{id}` with the account's period totals. Exchange rates:
+  `/exchange-rates` and `/exchange-rates/new` (a rate is the API's
+  decimal string from the form to the API and back). Companies:
+  `/companies`, `/companies/{id}`, read only.
+- **Payables.** Suppliers: `/suppliers`, `/suppliers/{id}` (company
+  data, addresses, tax identifiers and bank accounts as the API masks
+  them, changes, block and the request to unblock) and `/suppliers/new`
+  (an identifier's value and an account number are never written back
+  into the page).
+- **Bank and cash.** `/cash` (the position, a dashboard),
+  `/cash/forecast` and `/cash/forecast/flows`; two currencies never
+  share a figure.
+- **Closes.** The close cockpit: `/closing`, `/closing/tasks`,
+  `/closing/{id}` (one task at a time, its check's result, the sign-off)
+  and `/closing/{id}/variances`; accrual proposals `/accruals`,
+  `/accruals/{id}` (the API has no operation that accepts one: a person
+  accepts it by posting its parked entry, and the page leads there).
+  Year-end: `/year-end`, `/year-end/{id}`, and the balance
+  carry-forwards `/carry-forwards`, `/carry-forwards/{id}`.
+- **Tax.** `/tax`, `/tax/registrations/{id}`, its period's draft
+  (`…/draft`) and preparation, `/tax/returns/{id}` with its filing and
+  withdrawal; a prepared return is approved in the approvals inbox.
+- **Consolidation.** `/consolidation` (the runs and the start of one),
+  `/consolidation/{id}` (a run's companies, translated balances and
+  elimination entries, its finalization and discarding),
+  `/consolidation/{id}/differences` (the intercompany differences and
+  the acceptance of an open one at its version) and
+  `/consolidation/{id}/statements/{statement}` (the group's balance
+  sheet and profit and loss from `getConsolidatedStatement`, in sections
+  with the API's totals).
+
+Decisions of the integration:
+
+- Two components were added, each in the gallery: `ds.SignedChart`, a
+  bar chart of one series whose values may be below zero (a balance by
+  period), bars from a zero line, the exact amounts in the tooltips and
+  the table; and `ds.Statement`, a financial statement as one table:
+  sections with a heading row, lines indented under them, subtotal and
+  total rows as given (no arithmetic), scrolling in its own frame.
+- A cash tile shows the amount as the API wrote it, every digit and its
+  sign, not a compact figure (the review: a compact figure showed -0.75
+  as 0, and a tile's title is not read on a phone). `ds.Stat`'s compact
+  figure stays for counts.
+- A form's page is not drawn for a person who may not send it: the
+  clearing form answers 403 with a notice, as the exchange rate's does.
+  The supplier's and the older entry form still draw and leave the
+  refusal to the API (January).
+- Navigation: the rows keep one permission each where the row's page is
+  read with it alone. The Cash row leads to `/cash`, which
+  `cash.position.read` reads, so `cash.forecast.read` was not added to
+  it; the Year-end row leads to `/year-end`, which `closing.close.read`
+  reads, so `ledger.entry.read` (the carry-forwards') was not added. A
+  row shown to a person whose page then refuses them would be worse than
+  no row; the tracker holds the leaf for rows of their own.
+- Screens lead to one another only where no read more is needed: a
+  supplier invoice's page links its supplier's name to the supplier's
+  page for a holder of `partner.supplier.read`; the open items' report
+  offers the clearing form to a holder of `ledger.clearing.post`; a
+  close's ledgers lead to their periods' pages under `/close`.
+- What two lanes wrote alike is one helper each: a list's next page
+  (`nextList`), a filter that is an id (`idParam`), a list's choice of
+  company (`companyChoice`), a select's choices from an enumeration
+  (`choices`), and what an action on a close asks, a period's or a
+  year's (`taskSpec`). The two closes' pages themselves stay different
+  (one task at a time, and every task folded): not redesigned.
+- French: a company is a *société*, a ledger a *grand livre*, a close a
+  *clôture* (a period is *fermée*), a close's checklist a *liste de
+  tâches*, a sign-off an *approbation*, a clearing a *lettrage*, an
+  accrual a *régularisation*, a carry-forward a *report*, a house bank
+  the *banque de la société*, a currency a *devise*, a consolidation
+  run a *cycle*.
+- Left for a change with the full gate (guarded files): the lanes'
+  problem maps (`i18n.ConsolProblems` among them) in
+  `operations_test.go`'s list, and the way from an
+  approval request to the new pages (`approval_object.go`).

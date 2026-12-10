@@ -15,15 +15,35 @@ import (
 // icon of the design system's set. A module whose screens do not exist yet
 // has one row without a path, shown and not a link: the first screen of
 // the module replaces it.
+//
+// Finance's rows are in their final order (batch 117), in the groups a
+// finance person works by, a rule between them: the ledger and its master
+// data, payables, bank and cash, the closes, tax, consolidation, reports.
+// A row marked Planned is a screen a lane of batch 117 is building: it
+// has its path and its permissions already and is shown by its name, not
+// as a link, until the lane, with the screen's route, deletes
+// "Planned: true" from its row. That is the lane's whole change here.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
-	{Module: i18n.ModuleFinance, Path: InvoicesPath, Label: i18n.NavInvoices, Icon: "receipt", Any: []string{"payables.invoice.read"}},
-	{Module: i18n.ModuleFinance, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
-	{Module: i18n.ModuleFinance, Path: PaymentsPath, Label: i18n.JobPayments, Icon: "payment", Any: []string{"payments.run.read"}},
-	{Module: i18n.ModuleFinance, Path: JournalPath, Label: i18n.JobJournal, Icon: "book-open", Any: []string{"ledger.entry.read"}},
-	{Module: i18n.ModuleFinance, Path: ClosePath, Label: i18n.JobClose, Icon: "calendar-checkmark", Any: []string{"ledger.period.read"}},
-	{Module: i18n.ModuleFinance, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: JournalPath, Label: i18n.JobJournal, Icon: "book-open", Any: []string{"ledger.entry.read"}},
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: TemplatesPath, Label: i18n.ClearingNavTemplates, Icon: "arrow-repeat-all", Any: []string{"ledger.entry.read"}},
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: ClearingsPath, Label: i18n.ClearingNav, Icon: "link", Any: []string{"ledger.entry.read"}},
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: AccountsPath, Label: i18n.MasterNavAccounts, Icon: "notebook", Any: []string{"ledger.account.read"}},
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: ExchangeRatesPath, Label: i18n.MasterNavRates, Icon: "currency-dollar-euro", Any: []string{"ledger.rate.read"}},
+	{Module: i18n.ModuleFinance, Group: navLedger, Path: CompaniesPath, Label: i18n.MasterNavCompanies, Icon: "building", Any: []string{"tenancy.org.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: SuppliersPath, Label: i18n.SupplierNav, Icon: "contact-card", Any: []string{"partner.supplier.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: InvoicesPath, Label: i18n.InvoicesTitle, Icon: "receipt", Any: []string{"payables.invoice.read"}},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: PaymentsPath, Label: i18n.JobPayments, Icon: "payment", Any: []string{"payments.run.read"}},
+	{Module: i18n.ModuleFinance, Group: navCash, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
+	{Module: i18n.ModuleFinance, Group: navCash, Path: CashPath, Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosePath, Label: i18n.JobClose, Icon: "calendar-checkmark", Any: []string{"ledger.period.read"}},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}},
+	{Module: i18n.ModuleFinance, Group: navTax, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
+	{Module: i18n.ModuleFinance, Group: navConsolidation, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
+	{Module: i18n.ModuleFinance, Group: navReports, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
 		Any: []string{"ledger.entry.read", "payments.statement.read", "audit.event.read"}},
 	{Module: i18n.ModulePurchasing, Label: i18n.ModulePurchasing, Icon: "cart"},
 	{Module: i18n.ModuleSales, Label: i18n.ModuleSales, Icon: "handshake"},
@@ -31,6 +51,17 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
+
+// Finance's groups (ds.NavRow.Group): names the navigation never shows.
+const (
+	navLedger        = "ledger"
+	navPayables      = "payables"
+	navCash          = "cash"
+	navClose         = "close"
+	navTax           = "tax"
+	navConsolidation = "consolidation"
+	navReports       = "reports"
+)
 
 // NavFor are the navigation's rows a signed-in person sees: those one of
 // whose permissions may allows (getCurrentPrincipal's, advisory: the API
