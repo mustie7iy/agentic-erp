@@ -1,10 +1,12 @@
 package ds
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/a-h/templ"
 	templruntime "github.com/a-h/templ/runtime"
 )
 
@@ -40,6 +42,11 @@ func TestStatement(t *testing.T) {
 		t.Errorf("tables: got %d, want 1 (a statement without sections draws nothing)", n)
 	}
 	cancelledRefused(t, Statement{Sections: []StatementSection{{}}})
+	// Rendered inside another component's children, which it does not draw.
+	var out bytes.Buffer
+	if err := statementExhibit().View.Render(templ.WithChildren(ctx, nil), &out); err != nil || out.String() != got {
+		t.Errorf("with no children: got %v and %d bytes, want the same %d", err, out.Len(), len(got))
+	}
 }
 
 // TestStatementWrites: every write of the statement's template that the
