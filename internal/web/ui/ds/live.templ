@@ -1,0 +1,13 @@
+package ds
+
+templ (l Live) view() {
+	<div class="erp-stack" role="status">
+		@slot(l.Body)
+	</div>
+}
+
+templ (p Poll) view() {
+	<div { p.attrs()... }>
+		@slot(p.Body)
+	</div>
+}

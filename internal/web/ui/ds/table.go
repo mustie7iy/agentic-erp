@@ -168,6 +168,18 @@ func (t Table) caption(ctx context.Context) templ.Attributes {
 	return templ.Attributes{"aria-label": t.Caption.String(ctx)}
 }
 
+// frame is the table's frame, which scrolls sideways on its own where the
+// table is wider than the page (a phone, a card): a tab stop, so the
+// keyboard scrolls it too (WCAG 2.1.1; a table without a link in it had
+// none), and a region named as the table is.
+func (t Table) frame(ctx context.Context) templ.Attributes {
+	a := templ.Attributes{"class": "erp-table-wrap", "tabindex": "0"}
+	if !t.Caption.Empty() {
+		a["role"], a["aria-label"] = "region", t.Caption.String(ctx)
+	}
+	return a
+}
+
 // sortLabel names what following a sortable header does.
 func (c Column) sortLabel(ctx context.Context) templ.Attributes {
 	return templ.Attributes{"class": "erp-th-sort", "href": href(c.Sort), "title": i18n.T(ctx, i18n.DSSortBy, c.Label.String(ctx))}

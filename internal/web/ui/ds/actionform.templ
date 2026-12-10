@@ -1,0 +1,16 @@
+package ds
+
+templ (f ActionForm) view() {
+	<form { f.attrs()... }>
+		for _, h := range f.hidden() {
+			<input { h.attrs()... }/>
+		}
+		@f.help()
+		for _, field := range f.Fields {
+			@field
+		}
+		<div class="erp-row">
+			@slot(f.Actions)
+		</div>
+	</form>
+}
