@@ -114,6 +114,7 @@ func (s samples) basics() []Exhibit {
 			{Label: Raw("Date"), Value: Date(day)}, {Label: Raw("Time"), Value: DateTime(day)}, {Label: Raw("Not yet"), Value: Date(time.Time{})},
 			{Label: Raw("IBAN"), Value: Code("AE07 0331 2345 6789 0123 456")}, {Label: Raw("Empty"), Value: OrDash("")}, {Label: Raw("Reference"), Value: OrDash("INV-2026-0931")},
 			{Label: Raw("Person"), Value: Principal{Name: "Carla Controller"}}, {Label: Raw("Agent"), Value: Principal{Name: "Matching agent", Agent: true}}, {Label: Raw("No name"), Value: Principal{}}}}},
+		{"Data", Facts{Rows: true, Items: []Fact{{Label: Raw("Supplier's reference"), Value: Data("INV-2026-0931")}, {Label: Raw("No text"), Value: Data("")}}}},
 		{"MessageBar", Group(Message{Body: Raw("Period 11/2026 closes on 2026-12-12.")},
 			Message{Tone: Success, Title: Raw("Payment run released."), Body: Raw("42 payments were sent to the bank."), Actions: Button{Label: Raw("View bank file"), Size: "xs"}},
 			Message{Tone: Warning, Body: Raw("3 invoices lose their cash discount if they are not paid today."), Page: true},

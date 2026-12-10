@@ -1,7 +1,7 @@
 package ds
 
 templ (t Table) view() {
-	<div class="erp-table-wrap">
+	<div { t.frame(ctx)... }>
 		@t.body()
 		@t.Pagination
 	</div>
