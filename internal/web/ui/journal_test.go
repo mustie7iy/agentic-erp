@@ -272,7 +272,7 @@ func TestParkedListPage(t *testing.T) {
 	for _, want := range []string{
 		`class="erp-btn erp-btn--primary" href="/journal/new"`, `<span class="erp-tag erp-tag--info">Parked</span>`,
 		`<span class="erp-tag erp-tag--info">No one yet: an agent&#39;s proposal</span>`, `<span class="erp-tag">frozen</span>`,
-		`<th scope="col">Company</th>`, `<th class="erp-num" scope="col">Debits</th>`, `<bdi class="erp-amount" translate="no">10.00<small translate="no">EUR</small></bdi>`,
+		`<th scope="col">Company</th>`, `<th class="erp-num" scope="col">Debits</th>`, `<bdi class="erp-amount" translate="no">10.00<small>EUR</small></bdi>`,
 		`href="/journal?page=t"`, `aria-label="Who parked the entries"`, `href="/journal/parked/1"`,
 	} {
 		if !strings.Contains(full, want) {
@@ -338,11 +338,11 @@ func TestEntryDocument(t *testing.T) {
 	for _, want := range []string{
 		`Journal entry<bdi class="erp-code" translate="no">100001</bdi><span class="erp-tag">Reversed</span>`,
 		`<a class="erp-link" href="/journal/entries">Journal</a>`, `<li aria-current="page">Entry 100001</li>`,
-		`<bdi class="erp-amount erp-amount--lg" translate="no">10.00<small translate="no">EUR</small></bdi>`,
+		`<bdi class="erp-amount erp-amount--lg" translate="no">10.00<small>EUR</small></bdi>`,
 		`class="erp-message erp-message--success" id="entry-done" role="status"`, `role="alert"`,
 		`href="/reports/audit?object_id=1"`, `href="/journal/parked/1"`, `href="/journal/entries/2"`, `href="/journal/entries/3"`,
-		`<table aria-label="Lines" class="erp-table erp-table--compact">`, `<th class="erp-num" scope="col">In the company&#39;s currency</th>`,
-		`<bdi class="erp-amount erp-neg" translate="no">(10.00)<small translate="no">EUR</small></bdi>`, `<td>None</td>`,
+		`<table aria-label="Lines" class="erp-table erp-table--compact" data-num="`, `<th class="erp-num" scope="col">In the company&#39;s currency</th>`,
+		`<bdi class="erp-amount erp-neg" translate="no">(10.00)<small>EUR</small></bdi>`, `<td>None</td>`,
 		`<form action="/journal/entries/1/reverse" class="erp-form" method="post" novalidate>`,
 		`<input name="csrf_token" type="hidden" value="c"><input name="if_match" type="hidden" value="&#34;1&#34;"><input name="idempotency_key" type="hidden" value="k">`,
 		`aria-describedby="reverse-date-help reverse-date-error" aria-invalid="true" class="erp-input" id="reverse-date" name="posting_date"`,
@@ -457,7 +457,7 @@ func TestEntryFormPage(t *testing.T) {
 		`aria-describedby="entry-lines-help" aria-labelledby="entry-lines-r1 entry-lines-c1" autocomplete="off" class="erp-input erp-input--code" id="line-1-line_account" list="entry-accounts" name="line_account" translate="no" type="text" value="520000"`,
 		`hx-post="/journal/new" hx-swap="innerHTML" hx-target="#entry-totals" hx-trigger="change" hx-vals="{&#34;op&#34;:&#34;totals&#34;}" id="line-1-line_amount" inputmode="decimal" name="line_amount"`,
 		`<input aria-labelledby="entry-lines-r2 entry-lines-c13" hx-post="/journal/new" hx-swap="outerHTML" hx-target="#entry-lines" hx-trigger="change" id="line-2-line_remove" name="line_remove" type="checkbox" value="2">`,
-		`<div aria-live="polite" id="entry-totals">`, `<dt>Difference</dt><dd><bdi class="erp-amount" translate="no">1.00<small translate="no">CAD</small></bdi></dd>`,
+		`<div aria-live="polite" id="entry-totals">`, `<dt>Difference</dt><dd><bdi class="erp-amount" translate="no">1.00<small>CAD</small></bdi></dd>`,
 		`2 lines&#39; amounts cannot be read: they are not counted.`,
 		`accept=".csv,text/csv" aria-describedby="entry-file-help entry-file-error" aria-invalid="true" class="erp-input" id="entry-file" name="file" type="file"`,
 		`Row 2, amount:`, `3 more rows are to be corrected.`, `Choose the file again before you send the form.`,

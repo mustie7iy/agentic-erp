@@ -359,3 +359,52 @@ Decisions of the integration:
     `TaxSale` and `TaxReturn` (a return with figures), `CloseCockpit`,
     `PeriodClose`, `AccrualProposal`, `YearTasks`, `YearClose`,
     `OpenItem`, `PaidByHand`, `ClearedInvoice` and `EntryTemplate`.
+
+## As built (b117guard, page weight, 2026-12-10)
+
+`make ci-local`'s budgets step failed on the reports' pages: the trial
+balance 102,849 bytes, the open items 110,298 and the ledger
+reconciliation 102,593 against ADR-0052 §10's 100 KB of HTML. Batch 116
+had moved them to `ds.Table` and batch 117 added the navigation's rows;
+the screens' gate ran no budget test, so only the full gate saw it. What
+changed, each in `ds` so every screen is lighter, and nothing a page
+shows:
+
+- **Icons are references on a page** (decision 4 stands: the set is
+  embedded in the binary). The server serves the set as one SVG file of
+  symbols (`ds.IconSprite`, `/static/img/icons.<hash>.svg`, cached for a
+  year like the stylesheets, built from the set and not read from the
+  static tree, whose rule of stylesheets and scripts alone stands) and
+  gives every request its path (`ds.WithIconSprite`, `Server.iconed`);
+  an icon is then `<svg><use href="…#name"/></svg>`, about 125 bytes
+  where its drawing was about 500. The Content Security Policy is
+  unchanged: the file is this origin's (`default-src 'self'`), it is
+  served under the same headers, and no script is involved. A component
+  rendered outside a request still draws inline. The browser suite's
+  audit waits on every page for an icon drawn from the file, so a
+  reference the browser or the policy refuses fails it. A navigation row
+  is about 230 bytes (was about 780), and the shell with all 24 rows
+  8.5 KB (was 14.6 KB with 13).
+- **A table names its numeric columns once** (`data-num="4 5"`,
+  `ds.NumericColumns` places) and `erpds.css` aligns each by its place;
+  a body cell carries no class. `ds.Table` writes one cell per column
+  and no spanning cell, which is what makes the place reliable;
+  `EditLines` and `Statement`, which span cells, keep `erp-num` on
+  theirs.
+- **An amount's currency inherits `translate="no"`** from the amount
+  instead of repeating it, and **a date the API gives as a date** (UTC's
+  midnight) is a `time` element without `datetime`: its text is the
+  machine-readable value. A day of an instant and `ds.DateTime` keep
+  the instant.
+- `TestReportBudgets` now measures a person who may read every screen,
+  so the shell is at its largest: 83,815, 85,995 and 86,657 bytes for
+  the three pages (a table row 718, 706 and 741 bytes; was 842, 880 and
+  834). The twenty rows Purchasing and Sales will add cost about 4.6 KB.
+- The screens' gate runs `internal/web`'s budget tests
+  (`scripts/budgets.sh of internal/web`, locally and in the `screens`
+  job; 06 §6.5).
+
+For the product owner to overrule: the icons' file is a new kind of
+static file (an SVG document of this origin); the alternative that keeps
+every drawing inline costs about 550 bytes more per navigation row on
+every page.

@@ -10000,6 +10000,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Page weight back under ADR-0052 §10's 100 KB (b117guard, fix forward of make ci-local's budgets step: the trial balance 102,849 bytes, the open items 110,298, the ledger reconciliation 102,593): a page's icons are references to the set's one file of symbols (ds.IconSprite, /static/img/icons.<hash>.svg; the CSP unchanged), a table names its numeric columns once (data-num) and its cells carry no class, an amount's currency and a plain date carry no repeated attribute; the three pages are 83,815, 85,995 and 86,657 bytes with every navigation row shown, a row about 230 bytes (was about 780); the screens' gate runs internal/web's budget tests (scripts/budgets.sh of internal/web, ci-local's screens form and the screens job)",
+      "r": "internal/web/ui/ds/icons.go · table.go · format.go · internal/web/assets.go · TestReportBudgets · TestIconSprite · TestIconsByReference · TestNumericColumns · scripts/budgets.sh · ADR-0085 As built (b117guard, page weight)",
+      "src": "review:batch117",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Navigation for a person who holds only the second permission of a Finance area: the Cash row leads to /cash, which cash.position.read reads, so a holder of cash.forecast.read alone has no row to the liquidity forecast; the Year-end row leads to /year-end, which closing.close.read reads, so a holder of ledger.entry.read alone has no row to the balance carry-forwards (/carry-forwards). Each needs a row of its own or a row whose path follows the permission",
       "r": "internal/web/ui/nav.go · TestNavFor · TestNavigationAgainstTheContract · ADR-0085 As built (batch 117)",

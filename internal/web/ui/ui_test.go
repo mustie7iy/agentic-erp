@@ -360,9 +360,9 @@ func TestPaymentScreens(t *testing.T) {
 		"stopped": {progressBody(progressView(false)), []string{`role="status"`, "4 done", `id="resume-button"`, "payments.other"}, []string{"hx-get", "<progress", "cancel-operation"}},
 		"lazy": {runDocument(runPage(true)), []string{`<div class="erp-live" hx-get="/payments/1/progress" hx-swap="outerHTML" hx-trigger="load">`, `href="/payments/1/progress"`,
 			`<div class="erp-live" hx-get="/payments/1/files" hx-swap="outerHTML" hx-trigger="load">`, `href="/payments/1/files"`, `href="/payments/1?payments_page=p"`,
-			`href="/payments/1?exclusions_page=e"`, `href="/approvals/1"`, `119.00<small translate="no">EUR</small>`, "sanctions_hit", "2100000001"}, nil},
+			`href="/payments/1?exclusions_page=e"`, `href="/approvals/1"`, `119.00<small>EUR</small>`, "sanctions_hit", "2100000001"}, nil},
 		"runs": {runsPage(runList(true)), []string{`href="/payments/1"`, "PR100001", `href="/payments?page=t"`, `aria-current="page"`,
-			`119.00<small translate="no">EUR</small>`, `id="refusal-title"`}, nil},
+			`119.00<small>EUR</small>`, `id="refusal-title"`}, nil},
 		"files": {FilesSection(FilesView{Files: []BankFileView{fileView(true), fileView(false)}}), []string{"pain.001.001.03", `id="file-1-button"`, hidden(FieldBankFile, "f1")}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {

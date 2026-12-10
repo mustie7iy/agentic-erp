@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# budgets.sh [go test flags]: every performance budget test (a Test...Budget
-# or Test...Perf function) in every package that has one, without the race
-# detector, one package at a time so their timings do not load each other.
+# budgets.sh [of DIR] [go test flags]: every performance budget test (a
+# Test...Budget or Test...Perf function) in every package that has one,
+# without the race detector, one package at a time so their timings do not
+# load each other. With "of DIR" (the screens' gate: of internal/web) only
+# the packages under DIR, and a failure when none of them has one: the
+# reports' pages went over their 100 KB in batches 116 and 117 while the
+# screens' gate ran no budget at all.
 # The list is found, not kept: TestGoodsReceiptBudget broke on 2026-10-16
 # and no gate saw it for ten days, because the gates named their packages
 # (ledger and nfr) and the budget tests skip under -race (06 §6.5).
@@ -14,10 +18,16 @@ cd "$(dirname "$0")/.."
 # test beside other packages, a wall-clock budget fails on the machine's
 # load, not on the code (batch 52).
 export ERP_MEASURE_BUDGETS=1
+roots=(internal cmd)
+if [ "${1:-}" = of ]; then
+  [ -d "${2:-}" ] || { echo "usage: budgets.sh [of DIR] [go test flags]" >&2; exit 2; }
+  roots=("${2%/}")
+  shift 2
+fi
 pkgs=()
-while IFS= read -r p; do pkgs+=("./$p"); done < <(grep -rlE --include='*_test.go' 'func Test[A-Za-z0-9]*(Budget|Perf)[A-Za-z0-9]*\(' internal cmd |
+while IFS= read -r p; do pkgs+=("./$p"); done < <(grep -rlE --include='*_test.go' 'func Test[A-Za-z0-9]*(Budget|Perf)[A-Za-z0-9]*\(' "${roots[@]}" |
   xargs -n1 dirname | sort -u)
-[ "${#pkgs[@]}" -gt 0 ] || { echo "budgets.sh: no budget tests found" >&2; exit 1; }
+[ "${#pkgs[@]}" -gt 0 ] || { echo "budgets.sh: no budget tests found in ${roots[*]}" >&2; exit 1; }
 echo "budgets in: ${pkgs[*]}"
 # Compile the test binaries in parallel first (-exec true runs none), so
 # only the measured runs are one package at a time.
