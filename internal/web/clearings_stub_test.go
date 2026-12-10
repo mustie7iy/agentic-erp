@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/net/html"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // clearingJSON is a clearing of two lines of company, reset when reset.
@@ -341,4 +343,30 @@ func TestCreateClearingStubbed(t *testing.T) {
 	status(t, "the API unavailable", b.do(http.MethodPost, "/clearings/new", form(nil)), http.StatusServiceUnavailable)
 	st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "who am I, unavailable", b.do(http.MethodPost, "/clearings/new", form(nil)), http.StatusServiceUnavailable)
+}
+
+// TestOpenItemsOfferClearing: the open items' report leads to the form
+// that clears the company's items for a person who may clear, and to
+// nothing for one who may only read.
+func TestOpenItemsOfferClearing(t *testing.T) {
+	company := uuid.New()
+	for name, tc := range map[string]struct {
+		perms []string
+		want  bool
+	}{
+		"may clear": {[]string{permReadEntries, permPostClearings}, true},
+		"may read":  {[]string{permReadEntries}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
+				"GET /v1/me":         answer(200, meJSON(tc.perms...)),
+				"GET /v1/open-items": answer(200, `{"items":[]}`),
+			}})
+			r := b.get(ui.OpenItemsPath + "?" + url.Values{ui.FieldCompany: {company.String()}}.Encode())
+			status(t, "the open items", r, http.StatusOK)
+			if got := linked(r.page(t), ui.NewClearingPath+"?"+ui.FieldCompany+"="+company.String()); got != tc.want {
+				t.Errorf("the new clearing offered: got %v, want %v", got, tc.want)
+			}
+		})
+	}
 }

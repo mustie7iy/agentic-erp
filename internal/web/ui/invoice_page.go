@@ -73,7 +73,7 @@ func invoiceFacts(h InvoiceHeader) ds.Facts {
 	if h.HoldReason != "" {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceHold), Value: ds.Data(h.HoldReason)})
 	}
-	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceSupplier), Value: ds.Data(supplierText(h.Supplier))},
+	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceSupplier), Value: supplierValue(h.Supplier)},
 		ds.Fact{Label: ds.M(i18n.InvoiceReference), Value: ds.Data(h.Reference)})
 	if h.Company != "" {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(h.Company)})

@@ -39,7 +39,7 @@ func reportComponents() map[string]templ.Component {
 		"open items invalid": openItemsPage(OpenItemsPage{Invalid: true}),
 		"open items refused": openItemsPage(OpenItemsPage{Filters: ItemFilters{Supplier: "BP1", SupplierError: i18n.EntryLookupRefused}, Refusal: &r}),
 		"open items empty":   openItemsPage(OpenItemsPage{}),
-		"open items plain":   openItemsPage(OpenItemsPage{Rows: []OpenItemRow{{Number: "1"}}}),
+		"open items plain":   openItemsPage(OpenItemsPage{Rows: []OpenItemRow{{Number: "1"}}, Clear: "/clearings/new"}),
 		"GRIRReport":         GRIRReport(signedIn(), GRIRPage{Companies: []Option{{Value: "c1"}}, All: true, Positions: []GRIRPosition{grirPosition()}, More: "/m", CSV: "/x.csv"}),
 		"grir invalid":       grirPage(GRIRPage{Invalid: true}),
 		"grir refused":       grirPage(GRIRPage{Refusal: &r}),
@@ -116,8 +116,8 @@ func TestReportsKeepTheirForms(t *testing.T) {
 		"trial balance": {trialBalancePage(TrialBalancePage{Filters: ledgers, Rows: []BalanceRow{{Account: "a"}}, CSV: "/x.csv"}), []string{
 			`method="get"`, `action="/reports/ledger-reconciliation"`, `id="report-company" name="legal_entity_id"`, `id="report-ledger" name="ledger_id"`,
 			`id="report-compare" name="compare_ledger_id"`, `id="report-year"`, `name="fiscal_year"`, `id="report-period"`, `name="period"`, `download href="/x.csv"`}},
-		"open items": {openItemsPage(OpenItemsPage{Filters: ItemFilters{Companies: companies, Accounts: companies, Suppliers: true}}), []string{
-			`action="/reports/open-items"`, `id="items-company" name="legal_entity_id"`, `id="items-account" name="account_id"`, `name="supplier"`,
+		"open items": {openItemsPage(OpenItemsPage{Filters: ItemFilters{Companies: companies, Accounts: companies, Suppliers: true}, Clear: "/clearings/new?legal_entity_id=c1"}), []string{
+			`href="/clearings/new?legal_entity_id=c1"`, `action="/reports/open-items"`, `id="items-company" name="legal_entity_id"`, `id="items-account" name="account_id"`, `name="supplier"`,
 			`name="posting_date_to"`, `name="due_date_to"`, `name="key_date"`, `name="aging_days"`, `type="date"`}},
 		"gr/ir": {grirPage(GRIRPage{Companies: companies, All: true}), []string{`action="/reports/gr-ir"`, `id="grir-company" name="legal_entity_id"`,
 			`type="checkbox"`, `id="grir-all" name="all"`, ` checked`}},

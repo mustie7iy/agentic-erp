@@ -6,16 +6,30 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/a-h/templ"
+
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // InvoicesPath is the supplier invoices' path (T73e).
 const InvoicesPath = "/invoices"
 
 // Supplier is an invoice's supplier as the API's expansion names it: its
-// number and name, both "" when it did not.
+// number and name, both "" when it did not. Path is the supplier's page,
+// "" for a person who may not read suppliers.
 type Supplier struct {
 	ID, Number, Name string
+	Path             string
+}
+
+// supplierValue is a supplier's name and number as data, linked to the
+// supplier's page when the person may read it.
+func supplierValue(s Supplier) templ.Component {
+	if s.Path == "" {
+		return ds.Data(supplierText(s))
+	}
+	return ds.DataLink{Text: supplierText(s), Href: s.Path}
 }
 
 // supplierText is a supplier's name and number, or its id when the API's

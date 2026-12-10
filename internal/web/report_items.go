@@ -88,6 +88,9 @@ func (s *Server) openItems(w http.ResponseWriter, r *http.Request, p *person) {
 	ctx, q := r.Context(), r.URL.Query()
 	op := ui.OpenItemsPage{}
 	iq, valid := s.itemQuery(ctx, m, q, &op)
+	if m.may(permPostClearings) {
+		op.Clear = ui.NewClearingFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
+	}
 	status := http.StatusOK
 	switch {
 	case !valid:
