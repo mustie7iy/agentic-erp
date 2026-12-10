@@ -214,7 +214,7 @@ func TestAccountEntries(t *testing.T) {
 	status(t, "the account's entries", r, http.StatusOK)
 	p := r.page(t)
 	holds(t, "the account's entries", p.mainText(), "The account's entries", "211000 Accounts Payable - Domestic", "0L", "2026", "2026-03-10 3",
-		"EUR -119.00 EUR -119.00", "USD -100.00 EUR -80.00")
+		"(119.00) EUR (119.00) EUR", "(100.00) USD (80.00) EUR")
 	entry := linkTo(p, "/journal/entries/")
 	if entry == "" || b.get(entry).status != http.StatusOK {
 		t.Errorf("a line's entry: link %q", entry)
@@ -227,7 +227,7 @@ func TestAccountEntries(t *testing.T) {
 	status(t, "no account", b.get("/reports/trial-balance/entries?"+companyQuery(d, "fiscal_year", "2026")), http.StatusBadRequest)
 	status(t, "a period that is none", b.get("/reports/trial-balance/entries?"+companyQuery(d, "period", "17", "account_id", payables)),
 		http.StatusBadRequest)
-	holds(t, "French", b.get(path, "Accept-Language", "fr-CA").page(t).mainText(), "Écritures du compte", "Retour à la balance de vérification")
+	holds(t, "French", b.get(path, "Accept-Language", "fr-CA").page(t).mainText(), "Écritures du compte", "Rapports Balance de vérification Écritures du compte")
 	refused := s.as(d.outsider).get(path)
 	status(t, "the outsider's entries", refused, http.StatusForbidden)
 	holds(t, "the outsider's entries", refused.page(t).mainText(), "The report could not be shown")
@@ -244,10 +244,10 @@ func TestOpenItemsReport(t *testing.T) {
 	r := b.get("/reports/open-items?" + companyQuery(d, "key_date", "2026-04-15"))
 	status(t, "the open items", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "the open items", p.mainText(), "Supplier open items", "Aging on 2026-04-15", "Overdue 1 to 30 EUR 1 EUR -119.00",
-		"No due date None EUR 1 EUR -80.00", "BP90000001 BP90000001 INV-1 2026-03-10 2026-04-09 None 6 EUR -119.00 EUR -119.00")
+	holds(t, "the open items", p.mainText(), "Supplier open items", "Aging on 2026-04-15", "Overdue 1 to 30 EUR 1 (119.00) EUR",
+		"No due date None EUR 1 (80.00) EUR", "BP90000001 BP90000001 INV-1 2026-03-10 2026-04-09 None 6 (119.00) EUR (119.00) EUR")
 	buckets := b.get("/reports/open-items?" + companyQuery(d, "key_date", "2026-04-15", "aging_days", "5, 10")).page(t)
-	holds(t, "buckets of 5 and 10 days", buckets.mainText(), "Overdue 6 to 10 EUR 1 EUR -119.00")
+	holds(t, "buckets of 5 and 10 days", buckets.mainText(), "Overdue 6 to 10 EUR 1 (119.00) EUR")
 	if got := field(buckets.form("/reports/open-items"), "aging_days"); got != "5, 10" {
 		t.Errorf("the buckets kept: got %q", got)
 	}
@@ -273,7 +273,7 @@ func TestOpenItemsReport(t *testing.T) {
 	holds(t, "an unknown supplier", unknown.page(t).mainText(), "No supplier has this number.")
 	status(t, "a key date, none", b.get("/reports/open-items?"+companyQuery(d, "key_date", "15.04.2026")), http.StatusUnprocessableEntity)
 	other := b.get("/reports/open-items?" + companyQuery(d, "key_date", "2026-04-15", "account_id", d.f.Account(t, "1000", "211000").String()))
-	holds(t, "another company's account", other.page(t).mainText(), "Overdue 1 to 30 EUR 1 EUR -119.00")
+	holds(t, "another company's account", other.page(t).mainText(), "Overdue 1 to 30 EUR 1 (119.00) EUR")
 	records := sheet(t, "the download", b.get(linkTo(p, "/reports/open-items.csv?")))
 	holds(t, "the download", strings.Join(records[0], "|"), "Supplier open items|account_id=", "key_date=2026-04-15")
 	holds(t, "the download's rows", strings.Join(records[len(records)-1], "|")+strings.Join(records[len(records)-2], "|"),
@@ -287,7 +287,7 @@ func TestGRIRReport(t *testing.T) {
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	p := b.get("/reports/gr-ir?" + companyQuery(d)).page(t)
-	holds(t, "the positions", p.mainText(), "GR/IR positions", d.order.String()+" 1 10 EA 4 EA EUR -72.00 2026-03-05")
+	holds(t, "the positions", p.mainText(), "GR/IR positions", d.order.String()+" 1 10 EA 4 EA (72.00) EUR 2026-03-05")
 	all := b.get("/reports/gr-ir?" + companyQuery(d, "all", "1")).page(t)
 	if got := linkTo(all, "/reports/gr-ir.csv?"); !strings.Contains(got, "all=1") {
 		t.Errorf("every position's download: got %q", got)
@@ -310,13 +310,13 @@ func TestLedgerReconReport(t *testing.T) {
 	b := s.as(d.accountant)
 	p := b.get("/reports/ledger-reconciliation?" + companyQuery(d, "fiscal_year", "2026")).page(t)
 	holds(t, "the reconciliation", p.mainText(), "Ledger 0L compared with ledger 2L.", "Debits and credits net to zero",
-		"100000 Bank - Operating EUR EUR 0.00 EUR 25.00 EUR -25.00")
+		"100000 Bank - Operating EUR 0.00 EUR 25.00 EUR (25.00) EUR")
 	entries := linkTo(p, "/reports/ledger-reconciliation/entries?")
 	if entries == "" {
 		t.Fatal("the difference: not linked to its entries")
 	}
 	ep := b.get(entries).page(t)
-	holds(t, "the entries", ep.mainText(), "Entries behind the difference", "2L", "2026-03-16 3 EUR 25.00 EUR 25.00")
+	holds(t, "the entries", ep.mainText(), "Entries behind the difference", "2L", "2026-03-16 3 25.00 EUR 25.00 EUR")
 	if to := linkTo(ep, "/journal/entries/"); to == "" || b.get(to).status != http.StatusOK {
 		t.Errorf("the entry behind the difference: link %q", to)
 	}
@@ -413,7 +413,7 @@ func TestAuditHistory(t *testing.T) {
 		t.Fatal("the entry's page: no audit history")
 	}
 	h := b.get(history).page(t).mainText()
-	holds(t, "the entry's history", h, "Audit history", "ledger.journal_entry.post", "Kind Person", "Outcome succeeded", "document_number",
+	holds(t, "the entry's history", h, "Audit history", "ledger.journal_entry.post", "Person succeeded", "document_number 100000",
 		"source_context payables")
 	auditDownload(t, b, b.get(history).page(t))
 	period := b.get(periodPath(periodOfReports(t, d))).page(t)

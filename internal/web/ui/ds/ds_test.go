@@ -286,7 +286,7 @@ func TestEscaped(t *testing.T) {
 	ctx := locale(t)
 	for name, c := range map[string]templ.Component{
 		"value": Value(`<script>alert("x")</script>`), "text": pages()["text"], "raw": Raw("<b>"), "principal": Principal{Name: "<b>"},
-		"tag": Tag{Label: Raw("<b>")}, "code": Code("<b>"), "amount": Money("<b>", "<b>"),
+		"tag": Tag{Label: Raw("<b>")}, "code": Code("<b>"), "amount": Money("<b>", "<b>"), "data": Data("<b>"),
 	} {
 		if got := html(t, ctx, c); strings.Contains(got, "<b>") || strings.Contains(got, "<script>") {
 			t.Errorf("%s: got %q, want it escaped", name, got)
