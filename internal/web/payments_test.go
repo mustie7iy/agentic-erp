@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -626,10 +627,12 @@ func TestTwoPersonReleaseRejected(t *testing.T) {
 	}
 }
 
-// approvalRequestOf is the release's approval request a run's page links.
+// approvalRequestOf is the approval request a page links: a run's, for
+// its release, on the design system, and a posting period's, for its
+// unlock, on the sheet until that screen moves.
 func approvalRequestOf(t *testing.T, p page) uuid.UUID {
 	t.Helper()
-	for _, a := range p.all("a", "erp-link") {
+	for _, a := range slices.Concat(p.all("a", "erp-link"), p.all("a", "button")) {
 		if id, ok := strings.CutPrefix(attrOf(a, "href"), "/approvals/"); ok {
 			return uuid.MustParse(id)
 		}
