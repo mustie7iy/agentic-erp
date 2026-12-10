@@ -64,7 +64,7 @@ func (s *Server) apiFailed(w http.ResponseWriter, r *http.Request, p *person, op
 		return
 	}
 	if err != nil {
-		s.Log.ErrorContext(r.Context(), "web: the API could not be reached", "operation", operation, "error", err)
+		s.Log.ErrorContext(r.Context(), "web: the API could not be reached", unanswered(operation, nil, err)...)
 	} else {
 		s.Log.WarnContext(r.Context(), "web: the API refused a page's call", unanswered(operation, res, nil)...)
 	}

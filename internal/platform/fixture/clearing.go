@@ -11,7 +11,7 @@ import (
 )
 
 // OpenItem is the open item of the amount among company 2000's, as the
-// API lists it (getOpenItems' JSON: its account, partner, entry and
+// API lists it (listOpenItems' JSON: its account, partner, entry and
 // line), read as the requester (ledger.entry.read).
 func (e Env) OpenItem(tb testing.TB, amount string) map[string]any {
 	tb.Helper()

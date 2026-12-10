@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -28,6 +30,12 @@ func TestUnansweredLogsNoAnswer(t *testing.T) {
 			nil, []string{`"status":401`, `"code":"authn.invalid_token"`}},
 		"another answer": {&gen.BusinessPartnerPage{Items: []gen.BusinessPartner{{Name: secret}}}, nil, []string{`"answer_type":"*gen.BusinessPartnerPage"`}},
 		"no answer":      {nil, errors.New("connection refused"), []string{`"operation":"getBusinessPartner"`, `"error":"connection refused"`}},
+		// net/http's error names the address called, with what the person
+		// typed in its query: the query is not logged.
+		"the address's query": {nil, fmt.Errorf("do request: %w", &url.Error{Op: "Get", URL: "http://user:pw@api.internal/v1/business-partners?name_prefix=" + secret + "#x",
+			Err: errors.New("dial tcp: connection refused")}), []string{`Get \"http://api.internal/v1/business-partners\": dial tcp: connection refused`}},
+		"an address that is none": {nil, &url.Error{Op: "Get", URL: "http://[::1/v1/x?number=" + secret, Err: errors.New("no such host")},
+			[]string{`Get \"http://[::1/v1/x\": no such host`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, logs := testServer(t)

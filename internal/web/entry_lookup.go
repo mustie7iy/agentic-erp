@@ -239,7 +239,7 @@ func (s *Server) lookupError(ctx context.Context, what string, res any, err erro
 	if prob, ok := problemOf(res); ok && prob.Status == http.StatusForbidden {
 		return i18n.EntryLookupRefused
 	}
-	s.Log.WarnContext(ctx, "web: a line's code could not be looked up", unanswered(what, res, err)...)
+	s.Log.WarnContext(ctx, "web: a line's code could not be looked up", append([]any{"what", what}, answerAttrs(res, err)...)...)
 	return i18n.EntryLookupFailed
 }
 

@@ -64,7 +64,11 @@ func (e Env) ClosePeriods(tb testing.TB, legalEntity uuid.UUID, year, last int) 
 	page, _ := e.Must(200, "GET", path, "", "")
 	for _, it := range apitest.List(tb, page, "items") {
 		p := it.(map[string]any)
-		if n, err := strconv.Atoi(jsonNumber(p["period"])); err != nil || n > last {
+		n, err := strconv.Atoi(jsonNumber(p["period"]))
+		if err != nil {
+			tb.Fatalf("fiscal period %v: its number: %v", p["id"], err)
+		}
+		if n > last {
 			continue
 		}
 		period := "/v1/fiscal-periods/" + apitest.String(tb, p, "id")

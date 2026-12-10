@@ -345,8 +345,10 @@ Decisions of the integration:
     alone of any other answer) and the transport's error
     (`unanswered`, `refusal.go`), never the answer: a problem's detail
     and an answer of another shape can hold a party's name, an identity
-    number or a bank account. Every such line of `internal/web` uses
-    it, the older handlers' and `apiFailed`'s included.
+    number or a bank account. The transport's error is logged without
+    the query of the address it names, which holds what the person
+    typed (the review's finding). Every such line of `internal/web`
+    uses it, the older handlers' and `apiFailed`'s included.
   - `/suppliers/new` answers 403 with a notice and no form to a person
     without `partner.supplier.create`, on GET and on POST, and reads
     nothing for it. The other forms batch 117 added are actions on

@@ -1,10 +1,13 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -40,18 +43,44 @@ func problemOf(res any) (gen.Problem, bool) {
 // error. Never the answer itself: a problem's detail and an answer of
 // another shape can hold what the API showed the person (a party's name,
 // an identity number, a bank account), and none of it belongs in a log
-// (batch 117's review).
+// (batch 117's review). Nor the query of the address called, which the
+// transport's error quotes and which holds what the person typed (a
+// name's prefix, a partner's number): the error is logged without it.
 func unanswered(operation string, res any, err error) []any {
-	attrs := []any{"operation", operation}
+	return append([]any{"operation", operation}, answerAttrs(res, err)...)
+}
+
+// answerAttrs are unanswered's attributes after the operation.
+func answerAttrs(res any, err error) []any {
+	var attrs []any
 	if prob, ok := problemOf(res); ok {
 		attrs = append(attrs, "status", prob.Status, "code", prob.Code, "trace_id", prob.TraceID.Or(""))
 	} else if res != nil {
 		attrs = append(attrs, "answer_type", fmt.Sprintf("%T", res))
 	}
 	if err != nil {
-		attrs = append(attrs, "error", err)
+		attrs = append(attrs, "error", withoutQuery(err))
 	}
 	return attrs
+}
+
+// withoutQuery is a transport error as a log may hold it: net/http's
+// error names the whole address it called, so its query is cut and the
+// method, the address's path and the cause are kept; any other error is
+// itself.
+func withoutQuery(err error) string {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err.Error()
+	}
+	address := ue.URL
+	if u, perr := url.Parse(ue.URL); perr == nil {
+		u.RawQuery, u.Fragment, u.User = "", "", nil
+		address = u.String()
+	} else if i := strings.IndexAny(address, "?#"); i >= 0 {
+		address = address[:i]
+	}
+	return fmt.Sprintf("%s %q: %v", ue.Op, address, ue.Err)
 }
 
 // refusal is the API's refusal of a page's call when the person is to be
