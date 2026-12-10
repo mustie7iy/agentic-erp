@@ -121,82 +121,87 @@ What the design already settles:
   the upstream file at hand (no network in the lane); the tracker item on
   fonts and licences checks it against
   github.com/microsoft/fluentui-system-icons.
-- Reports lane (s-reports, 2026-12-10). Moved: the reports' index
-  (dashboard template: a card of the ledger's reports, one of the house
-  banks, one of the audit history's form) and the trial balance, an
-  account's entries, the supplier open items, the GR/IR positions, the
-  ledger reconciliation, the entries behind a difference and the audit
-  history (list template: the parameters as the FilterBar, the CSV
-  download in the table's Toolbar, the way back as the Breadcrumb, "more
-  rows" as the Pagination's next page). A summary above a list (the open
-  items' aging, the ledgers' trial balance checks) is a Card in the
-  template's Notice. No report has a totals row: the API returns none and
-  the workspace computes no figure (ADR-0052 §2), so no table has a foot.
-  Amounts follow the design system (a negative one in parentheses, the
-  code after it), where the old screens wrote "EUR -119.00"; a quantity
-  is `Money(value, unit)`. Added to `ds`: `Data` (another party's text:
-  `bdi`, never translated, htmx off in it, the dash when empty); and the
-  `Table`'s frame takes the keyboard's focus as a named region when it
-  has rows, because a table without a link in it could not be scrolled
-  sideways by keyboard at 390 px (axe scrollable-region-focusable, which
-  the period list passed only through its row links). Six texts left the
-  catalogs with the markup that showed them (reports.back, report.filters,
-  report.more, reconentries.back, accountentries.back, audit.show).
-  `AuditLinkView` stays in reports.templ for the journal's and the
-  period's pages until their lanes move them.
 
-## As built (s-payments, batch 116, 2026-12-10)
+## As built (batch 116, 2026-12-10)
 
-- Moved: the payment runs' list (list template; the proposal of a run is
-  a form in a card above the filters, its button the list's primary
-  action), a payment run (document template: summary as the header's
-  facts, then progress, second approval, decisions, payments, what was
-  left out, bank files, each a card), its progress and bank files as
-  pages of their own for a browser without htmx (document template), and
-  the clearing of down payments (form template while a down payment may
-  be chosen, document template otherwise). Routes, forms, fields and htmx
-  behaviour are unchanged: the progress is still loaded into the run's
-  page and polled every two seconds inside its status region.
-- Added to `ds`, each in a file of its own: `ActionForm` (one action on a
-  document or a row as a small form: CSRF token, hidden fields, a hint,
-  its fields, its button), `Progress` (the browser's progress element, so
-  no inline style sets a width), `Live` and `Poll` (a status region and
-  content htmx asks for again every two seconds) with `Lazy` (the
-  attributes of a link htmx follows once the page loaded), `Check` (one
-  box of several under a name, for the rows chosen in a table), and
-  `Paragraph` and `Hint` (running text in a card).
-- `Table`'s frame is a tab stop, and a region named by the table's
-  caption: a table wider than its card scrolls sideways in its frame, and
-  one without a link in it could not be scrolled by keyboard (axe
-  `scrollable-region-focusable`).
-- A run's rejection and an operation's cancellation are default buttons,
-  not `DangerKind` in a `Dialog`: each is a form of its own with a hint
-  (and the rejection a required reason), and the dialog needs script.
-- `OperationStatusTag` stays on the sheet (payments.templ) for the
-  capture screen, which shows an operation's state until it moves.
+Six lanes moved the existing finance screens; integration made one
+component of each thing several lanes had added.
 
-## As built (s-invoices, batch 116, 2026-12-10)
-
-- Moved: the supplier invoice queue (list template), the invoice's page,
-  its order's page and section and its document's refusal (document
-  template), and the parked invoice's change (form template). Their rules
-  left `workspace.css`; the sheet's helpers that other screens still use
-  stay in `ui/invoices.templ` until those screens move.
-- Added to `ds`, each in a file of its name with its exhibit: `Data` and
-  `DataLink` (another party's text: never translated, inert to htmx),
-  `Frame` (a sandboxed document), `Lazy` (a section htmx loads in place of
-  its link), `Region` (a part htmx replaces, or swaps out of band),
-  `Radios`, `Check`, `Fieldset` (a form's repeated group of fields: a
-  line), `Datalist` and `InlineForm` (an action's small form in a card:
-  several share a page, so its buttons do not stick).
-- Changed in `ds`: `Amount` is marked `translate="no"` (its digits are
-  data; the pseudo-locale tests refuse them otherwise); a `Table` with a
-  caption is a region the keyboard reaches (its frame scrolls sideways on
-  a phone, and a table without a link had nothing to focus: axe's
-  scrollable-region-focusable); a form's action bar wraps.
-- An action that stops or undoes an invoice (hold, cancel, reverse) is a
-  danger button whose required reason confirms it; there is no dialog,
-  which would need a page of its own without script.
-- The document is a card under the lines, not beside the invoice: the
-  document template's aside holds the approval panel and the history
-  alone.
+- **Moved** (routes, forms, fields, permissions, API calls and htmx
+  behaviour unchanged):
+  - approvals: the inbox (list) and a request (document), the invoice
+    capture and its wait (form, document);
+  - period close: a period's page, its checks, the revaluation and a
+    revaluation run (document; the checks are still loaded into the page);
+  - journal: the parked entries and the entries (list), an entry and a
+    parked entry (document), the entry form with its lines (form);
+  - reports: the index (dashboard) and the trial balance, an account's
+    entries, the supplier open items, the GR/IR positions, the ledger
+    reconciliation, the entries behind a difference and the audit history
+    (list: the parameters as the FilterBar, the CSV download in the
+    Toolbar, "more rows" as the Pagination's next page; a summary above a
+    list is a Card in the template's Notice). No report has a totals row:
+    the API returns none and the workspace computes no figure (ADR-0052
+    §2);
+  - bank: the statements with the upload (list), a statement and its
+    lines' decisions, the payment search and the reconciliation report
+    (document);
+  - payments: the runs with the proposal (list), a run, its progress and
+    its bank files (document; the progress is still polled every two
+    seconds inside its status region), the clearing of down payments
+    (form while one may be chosen, document otherwise);
+  - supplier invoices: the queue (list), an invoice, its order's page and
+    section and its document's refusal (document), the parked invoice's
+    change (form).
+- **Added to `ds`**, one component each, with its exhibit and tests:
+  `Data`, `DataLink`, `Inert` and `Count` (another party's text and
+  values: escaped, never translated, htmx off in them; an empty text is
+  the dash), `Note` (a paragraph; muted, or data), `ActionForm` (one
+  action on a document as a form of its own: CSRF token, hidden fields,
+  title, help, fields, a body, one button), `File` (a field that chooses
+  a file), `Check` (one box of several under a name), `Choices` (radio
+  buttons under a legend, named by position), `Fieldset` (a form's
+  repeated group of fields), `EditLines` (a form's lines as a table of
+  inputs), `Suggestions` (a text input's datalist), `Accordion`, `Region`
+  (a part with an id that a link goes to or htmx replaces, also out of
+  band; `Live` says its changes, `Row` and `Stack` lay it out), `Live` (a
+  part the server draws again: asked for once when the page has loaded,
+  or every few seconds, in a status region when `Status`), `Progress`
+  (the browser's progress element: no inline style) and `Frame` (a
+  sandboxed document).
+- **Changed in `ds`**: an `Amount` and the required mark of a `Field` are
+  `translate="no"`; a `Table`'s frame takes the keyboard's focus when it
+  has rows and is a region named by the caption when it has one (a table
+  without a link in it could not be scrolled sideways by keyboard: axe's
+  scrollable-region-focusable); a form's action bar wraps on a phone; the
+  `Pagination`'s step without a page is an element that is no link.
+- **Decided at integration** where the lanes differed: an empty value of
+  another party is the dash on every screen (the invoice lane had drawn
+  nothing); a section loaded in place is a `Live` whose link stays for a
+  browser without script (the lanes' `Lazy` and `Poll` are gone, as are
+  `InlineForm`, `Radios`, `Datalist`, `Paragraph` and `Hint`); the
+  payment search pages with the `Pagination` in place of a "more
+  payments" link.
+- Amounts follow the design system on every moved screen (a negative one
+  in parentheses, the code after it), where the old screens wrote
+  "EUR -119.00"; the approval request's object card still writes its
+  amount the old way (`approval_draft_test.go`, a guarded test, holds it).
+- An action that stops or undoes a document (an invoice's hold, cancel
+  and reverse; a run's rejection; an operation's cancellation) is a form
+  of its own whose required reason confirms it, not a `Dialog`, which
+  needs script.
+- An invoice's document is a card under the lines, not beside the
+  invoice: the document template's aside holds the approval panel and
+  the history alone.
+- The values every screen writes the same way have one helper each in
+  `internal/web/ui/values.go`.
+- **Still on the sheet** (`ui.Layout`, `workspace.css`, which keeps only
+  their rules): the status, sign-in, not-found, problem and continue
+  pages, and `ui.RefusalPage`, the page of a refusal alone that the
+  journal entry, the payment run, the bank statement and its payment
+  search and the reports' downloads answer with. The tracker's leaf for
+  them removes `workspace.css` and `ui.Layout`.
+- Not built, for the backlog: a side slot of the document template for
+  something other than the approval and the history; `Tag`, `Breadcrumb`
+  and a header's `Sub` taking a component, not only a message; a
+  `Dialog` that confirms without script.

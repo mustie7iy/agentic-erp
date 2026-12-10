@@ -7,8 +7,10 @@ import (
 
 // The supplier invoices' own screens are built from the design system
 // (invoice_list.go, invoice_page.go, invoice_form.go; ADR-0085). What
-// stays here are the helpers of the sheet that the screens not yet moved
-// still use; each goes with the last screen that uses it.
+// stays here is the page of a refusal alone on the sheet (RefusalPage),
+// which the journal's, the payments', the bank's and the reports'
+// handlers still answer with, and what RefusalNotice draws in it; they go
+// when that page moves.
 
 // HeaderCell is a column's heading.
 templ HeaderCell(k i18n.Key) {

@@ -153,7 +153,6 @@ func (s samples) parts() []Exhibit {
 			Choices{ID: "gallery-outcome", Legend: Raw("Outcome"), Items: []Choice{{Value: "accept", Label: Raw("Accept")}}})},
 		{"Note", Group(Note{Body: Raw("Posting the line books it on the date below.")}, Note{Body: Raw("Shown in the company's currency."), Muted: true},
 			Note{Body: Raw("CHARGES Q4 REF 4711"), Data: true})},
-		{"Data", Group(Data("INV-2026-0931 <b>"), Value(" "), DataLink{Text: "Gulf Star Retail (100482)", Href: "#"})},
 		{"Frame", Frame{Src: "#", Title: Raw("The document the invoice was captured from")}},
 		{"Fieldset", Group(Fieldset{Legend: Raw("Line 1"), Hidden: []Hidden{{Name: "item_from", Value: "1"}},
 			Fields: []Field{{ID: "gallery-line-account", Label: Raw("G/L account"), Value: "400100", Code: true, Attrs: templ.Attributes{"list": "gallery-accounts"}},

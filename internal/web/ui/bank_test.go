@@ -13,8 +13,7 @@ import (
 )
 
 // bankComponents are the bank statement screens (T73g) as pages of the
-// design system, with the variants their branches need, and what the
-// screens not yet moved still take from the bank's legacy markup.
+// design system, with the variants their branches need.
 func bankComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
@@ -40,7 +39,6 @@ func bankComponents() map[string]templ.Component {
 		"reconciliation none":    reconDocument(ReconciliationPage{Summary: &ReconSummary{}}),
 		"reconciliation invalid": reconDocument(ReconciliationPage{Filters: ReconFilters{Path: "/r", From: "x", FromError: i18n.FilterDateInvalid,
 			Statuses: []KeyOption{{Value: "posted", Label: i18n.LineStatusPosted, Selected: true}}}}),
-		// Kept for the screens not yet moved (reports, period close).
 	}
 }
 

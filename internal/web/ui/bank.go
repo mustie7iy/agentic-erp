@@ -77,14 +77,6 @@ var UploadFormats = []Option{{Value: "camt.053"}, {Value: "mt940"}}
 // formatText names an upload's format.
 var formatText = map[string]i18n.Key{"camt.053": i18n.BankFormatCamt, "mt940": i18n.BankFormatMT940}
 
-// uploadSelect, fileInput, statementKind, dated and space below, with
-// HouseBankItem, StatementCard, StatementStatusTag and amountOn of
-// bank.templ, are what the screens not yet moved still take from here
-// (the reports', the period close's, the payments', the journal's and the
-// capture's); the bank's own screens are built from the design system
-// (bank_list.go, bank_statement.go, bank_search.go, bank_recon.go) and
-// use none of them.
-
 // UploadPath is where a statement file is posted.
 const UploadPath = BankPath + "/statements"
 

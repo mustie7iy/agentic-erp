@@ -84,7 +84,7 @@ func components() map[string]templ.Component {
 		"RefusalNotice":   RefusalNotice(refusal()),
 		"refusal other":   RefusalNotice(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
 		// The supplier invoices (T73e), on the design system (ADR-0085), and
-		// the sheet's helpers the screens not yet moved still use.
+		// the sheet's helpers the page of a refusal alone still uses.
 		"HeaderCell":         HeaderCell(i18n.LineNo),
 		"IssueItem":          IssueItem(Issue{Label: Label{Key: i18n.MatchIssuePrice}, Line: 1, Message: "m"}),
 		"issue bare":         IssueItem(Issue{Label: Label{Raw: "new_issue"}, Message: "m"}),

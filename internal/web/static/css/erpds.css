@@ -773,69 +773,65 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-gallery > section { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; }
 .erp-gallery > section > h2 { flex-basis: 100%; margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-secondary); }
 
-/* Another party's text (Data): as written, with its line breaks. */
+/* Components the finance screens brought (ADR-0085 As built, batch 116),
+   one group each. */
+
+/* Data, Inert: another party's text as written, with its line breaks; a
+   block of another party's values has no box of its own. */
 .erp-data { white-space: pre-line; overflow-wrap: anywhere; }
 .erp-timeline blockquote { white-space: pre-line; overflow-wrap: anywhere; }
+.erp-inert { display: contents; }
 
-/* A part the server draws again (Live). */
+/* Note: a paragraph of a card, a form or a fold. */
+.erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }
+.erp-card > p, .erp-stack > p { margin: 0; }
+
+/* Live: a part the server draws again. */
 .erp-live { display: flex; flex-direction: column; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
 
-/* One action on a document as a form of its own (ActionForm). */
+/* Progress: the browser's own element, whose value is an attribute, so
+   no inline style sets the bar's width. */
+progress.erp-progress-track { appearance: none; display: block; inline-size: 100%; border: 0; color: var(--brand); }
+progress.erp-progress-track::-webkit-progress-bar { background: transparent; }
+progress.erp-progress-track::-webkit-progress-value { background: var(--brand); border-radius: var(--radius-pill); }
+progress.erp-progress-track::-moz-progress-bar { background: var(--brand); border-radius: var(--radius-pill); }
+
+/* ActionForm: one action on a document as a form of its own. */
 .erp-action-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
 .erp-action-form + .erp-action-form { padding-block-start: var(--space-12); border-block-start: 1px solid var(--border-subtle); }
 .erp-action-form > p { margin: 0; color: var(--text-secondary); }
 .erp-action-form .erp-field { max-inline-size: 480px; }
 .erp-action-form-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
 
-/* The choice of a file (File). */
+/* File: the choice of a file. */
 .erp-input[type="file"] { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); }
 
-/* A block of another party's values (Inert) has no box of its own. */
-.erp-inert { display: contents; }
+/* Fieldset: a form's repeated group of fields. */
+.erp-fieldset--group { padding-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
+.erp-fieldset--group > legend { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
 
-/* A table's frame is reached with the keyboard where it scrolls. */
-.erp-table-wrap:focus-visible { outline-offset: -2px; }
-
-/* Editable lines (EditLines): a form's lines as a table of inputs, under
-   their title and how to type them; what is wrong with a line is said in
-   the row under it. */
+/* EditLines: a form's lines as a table of inputs, under their title and
+   how to type them; what is wrong with a line is said in the row under
+   it. */
 .erp-edit-lines { display: flex; flex-direction: column; gap: var(--space-12); min-inline-size: 0; }
 .erp-edit-lines > header { display: flex; flex-direction: column; gap: var(--space-4); }
 .erp-edit-lines > header h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
 .erp-table td.erp-cell-edit .erp-input { min-inline-size: 104px; }
 .erp-table tr.erp-row-child .erp-error + .erp-error { margin-block-start: var(--space-4); }
 
-/* A form on a phone: its buttons wrap under one another rather than
-   shrink below their words, and a section's fields never set the
-   section wider than the page (a file's input, a long word of a help). */
+/* Frame: a document beside what was entered from it. */
+.erp-frame { display: block; inline-size: 100%; block-size: 36rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--layer-01); }
+
+/* Table: its frame is reached with the keyboard where it scrolls. */
+.erp-table-wrap:focus-visible { outline-offset: -2px; }
+
+/* Form on a phone: its buttons wrap under one another rather than shrink
+   below their words; a section's fields never set the section wider than
+   the page (a file's input, a long word of a help), its one column is as
+   wide as the form; and a form whose body holds a table shrinks to the
+   page, so the table scrolls in its own frame and the page does not. */
+.erp-form { min-inline-size: 0; }
 .erp-form-actions { flex-wrap: wrap; }
 .erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
 .erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }
-
-/* Note: a paragraph of a card, a form or a fold. */
-.erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }
-
-/* Progress as the browser's own element (ds.Progress): its value is an
-   attribute, so no inline style sets the bar's width. */
-progress.erp-progress-track { appearance: none; display: block; inline-size: 100%; border: 0; color: var(--brand); }
-progress.erp-progress-track::-webkit-progress-bar { background: transparent; }
-progress.erp-progress-track::-webkit-progress-value { background: var(--brand); border-radius: var(--radius-pill); }
-progress.erp-progress-track::-moz-progress-bar { background: var(--brand); border-radius: var(--radius-pill); }
-
-/* Running text and small forms in a card (ds.Paragraph, ds.Hint, ds.ActionForm). */
-.erp-card > p, .erp-stack > p { margin: 0; }
-
-/* A form whose body holds a table (the rows to choose from) shrinks to
-   the page, so the table scrolls in its own frame and the page does not. */
-.erp-form { min-inline-size: 0; }
-/* On a phone a section's one column is as wide as the form, whatever the
-   longest unbroken run of its help text. */
 @media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }
-
-/* A document in its frame, a section loaded in place, a part htmx
-   replaces and a form's repeated group of fields (ADR-0085, batch 116). */
-.erp-frame { display: block; inline-size: 100%; block-size: 36rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--layer-01); }
-.erp-fieldset--group { padding-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
-.erp-fieldset--group > legend { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
-/* A form's buttons wrap on a phone rather than run out of its bar. */
-.erp-form-actions { flex-wrap: wrap; }
