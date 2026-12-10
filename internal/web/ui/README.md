@@ -74,7 +74,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Empty and refused states**: `Table.Empty` (a `ds.Empty` saying what to
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
-  points; give `Exact` when the value is an amount. No other chart type.
+  points; give `Exact` when the value is an amount. `ds.SignedChart` for
+  one series that goes below zero. No other chart type.
 - **Width**: a page never scrolls sideways, whatever font the browser
   shows (none is served: Linux's is wider than macOS's). The components
   wrap or scroll inside their own box; a screen adds nothing that holds
@@ -94,7 +95,9 @@ All of `ds`; `/dev/design-system` shows each with sample data.
   server draws again: loaded in place, or polled), `Frame` (a sandboxed
   document).
 - **Data**: `Table` with `Column`, `Row` and `Pagination`, `LineItems`,
-  `Facts`, `List`, `Timeline`, `Approval`, `Chart`, `Progress`.
+  `Facts`, `List`, `Timeline`, `Approval`, `Chart`, `SignedChart` (one
+  series whose values may be below zero: a balance by period),
+  `Progress`.
 - **Forms**: `Form` with `Section` and `Field` (text, amount, date,
   select, checkbox, text area, search; `File(field, accept)` for an
   upload), `Fieldset` (a repeated group of fields), `EditLines` (lines

@@ -243,3 +243,69 @@ component of each thing several lanes had added.
   its views and their paths (`internal/web/ui/<lane>.go`), its
   components for `TestComponentsRender` (`ui/<lane>_test.go`) and a block
   of keys under its prefix in `i18n/keys.go`.
+
+## As built (batch 117, 2026-12-10)
+
+New Finance screens, each built from the page templates and calling only
+operations that exist; a figure, a count and a status shown are the
+API's, the workspace adds no amounts up and converts none.
+
+- **Ledger and master data.** Clearings: `/clearings`, `/clearings/{id}`
+  and the form that clears open items, `/clearings/new` (the API alone
+  decides whether the items balance; its refusal keeps the choice).
+  Recurring entries: `/templates`, `/templates/{id}`, an entry parked
+  from a template and its retirement. Chart of accounts: `/accounts`,
+  `/accounts/{id}` with the account's period totals. Exchange rates:
+  `/exchange-rates` and `/exchange-rates/new` (a rate is the API's
+  decimal string from the form to the API and back). Companies:
+  `/companies`, `/companies/{id}`, read only.
+- **Payables.** Suppliers: `/suppliers`, `/suppliers/{id}` (company
+  data, addresses, tax identifiers and bank accounts as the API masks
+  them, changes, block and the request to unblock) and `/suppliers/new`
+  (an identifier's value and an account number are never written back
+  into the page).
+- **Bank and cash.** `/cash` (the position, a dashboard),
+  `/cash/forecast` and `/cash/forecast/flows`; two currencies never
+  share a figure.
+- **Closes.** The close cockpit: `/closing`, `/closing/tasks`,
+  `/closing/{id}` (one task at a time, its check's result, the sign-off)
+  and `/closing/{id}/variances`; accrual proposals `/accruals`,
+  `/accruals/{id}` (the API has no operation that accepts one: a person
+  accepts it by posting its parked entry, and the page leads there).
+  Year-end: `/year-end`, `/year-end/{id}`, and the balance
+  carry-forwards `/carry-forwards`, `/carry-forwards/{id}`.
+- **Tax.** `/tax`, `/tax/registrations/{id}`, its period's draft
+  (`…/draft`) and preparation, `/tax/returns/{id}` with its filing and
+  withdrawal; a prepared return is approved in the approvals inbox.
+
+Decisions of the integration:
+
+- One component was added: `ds.SignedChart`, a bar chart of one series
+  whose values may be below zero (a balance by period), bars from a zero
+  line, the exact amounts in the tooltips and the table.
+- Navigation: the rows keep one permission each where the row's page is
+  read with it alone. The Cash row leads to `/cash`, which
+  `cash.position.read` reads, so `cash.forecast.read` was not added to
+  it; the Year-end row leads to `/year-end`, which `closing.close.read`
+  reads, so `ledger.entry.read` (the carry-forwards') was not added. A
+  row shown to a person whose page then refuses them would be worse than
+  no row; the tracker holds the leaf for rows of their own.
+- Screens lead to one another only where no read more is needed: a
+  supplier invoice's page links its supplier's name to the supplier's
+  page for a holder of `partner.supplier.read`; the open items' report
+  offers the clearing form to a holder of `ledger.clearing.post`; a
+  close's ledgers lead to their periods' pages under `/close`.
+- What two lanes wrote alike is one helper each: a list's next page
+  (`nextList`), a filter that is an id (`idParam`), a list's choice of
+  company (`companyChoice`), a select's choices from an enumeration
+  (`choices`), and what an action on a close asks, a period's or a
+  year's (`taskSpec`). The two closes' pages themselves stay different
+  (one task at a time, and every task folded): not redesigned.
+- French: a company is a *société*, a ledger a *grand livre*, a close a
+  *clôture* (a period is *fermée*), a close's checklist a *liste de
+  tâches*, a sign-off an *approbation*, a clearing a *lettrage*, an
+  accrual a *régularisation*, a carry-forward a *report*, a house bank
+  the *banque de la société*.
+- Left for a change with the full gate (guarded files): the lanes'
+  problem maps in `operations_test.go`'s list, and the way from an
+  approval request to the new pages (`approval_object.go`).
