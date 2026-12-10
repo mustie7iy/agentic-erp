@@ -115,7 +115,7 @@ func TestCaptureByUpload(t *testing.T) {
 		t.Fatalf("sent: got %d to %q %s, want the new invoice", sent.status, sent.location(), sent.body)
 	}
 	invoice := uuid.MustParse(strings.TrimPrefix(sent.location(), ui.InvoicesPath+"/"))
-	holds(t, "the invoice", b.get(sent.location()).page(t).mainText(), "Supplier's reference SCAN-1", "Status Parked")
+	holds(t, "the invoice", b.get(sent.location()).page(t).mainText(), "Supplier's reference SCAN-1", "Parked")
 	var upload uuid.UUID
 	var via, upStatus string
 	pgtest.Scan(t, `SELECT id, via, status FROM payables.upload WHERE used_by = $1`, []any{invoice}, &upload, &via, &upStatus)

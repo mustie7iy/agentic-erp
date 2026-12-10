@@ -23,6 +23,18 @@ func Data(text string) templ.Component {
 	})
 }
 
+// DataLink is a link whose text is another party's (a supplier's name
+// that filters a list by it).
+type DataLink struct {
+	Text string
+	Href string
+}
+
+// Render draws the link.
+func (l DataLink) Render(ctx context.Context, w io.Writer) error {
+	return draw(ctx, w, rowLink(l.Href, Data(l.Text)))
+}
+
 // Inert holds a block of another party's values (a summary's rows, a
 // table whose names are data): htmx reads no attribute anywhere in it,
 // whatever a value holds (ADR-0052 §8). It has no box of its own.

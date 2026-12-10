@@ -515,30 +515,6 @@
   outline-offset: 0;
 }
 
-/* An invoice beside its document on a wide screen, above it on a
-   narrow one. */
-.ws .invoice {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-}
-
-.ws .invoice__main {
-  min-inline-size: 0;
-}
-
-.ws .invoice__document {
-  min-inline-size: 0;
-}
-
-.ws .document {
-  display: block;
-  inline-size: 100%;
-  block-size: 36rem;
-  border: 1px solid var(--border);
-  background: var(--background);
-}
-
 /* A table scrolls sideways within its region, never the page. */
 .ws .table-wrap {
   position: relative; /* holds the visually hidden caption within it */
@@ -581,7 +557,7 @@
   border: 0;
 }
 
-/* A match's issues and an agent's recommendations. */
+/* A match's issues. */
 .ws .issue {
   padding-block: 0.5rem;
   border-block-end: 1px solid var(--border);
@@ -594,22 +570,6 @@
 
 .ws .issue__message {
   margin-block: 0.25rem 0;
-}
-
-.ws .recommendation {
-  margin-block-end: 1.5rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-inline-start: 5px solid #6e3619;
-}
-
-.ws .recommendation__title {
-  margin-block: 0 0.5rem;
-  font-size: 1.125rem;
-}
-
-.ws .recommendation__content {
-  margin-block: 0.75rem;
 }
 
 /* A fieldset is as wide as its content at least (min-inline-size:
@@ -642,16 +602,6 @@
 
 .ws .order {
   margin-block-end: 1.5rem;
-}
-
-@media (min-width: 64rem) {
-  .ws .invoice {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  }
-
-  .ws .document {
-    block-size: 48rem;
-  }
 }
 
 /* Bank statements (T73g), for the screens not yet moved that show a

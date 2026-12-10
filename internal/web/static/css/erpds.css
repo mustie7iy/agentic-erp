@@ -831,3 +831,11 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 /* On a phone a section's one column is as wide as the form, whatever the
    longest unbroken run of its help text. */
 @media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }
+
+/* A document in its frame, a section loaded in place, a part htmx
+   replaces and a form's repeated group of fields (ADR-0085, batch 116). */
+.erp-frame { display: block; inline-size: 100%; block-size: 36rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--layer-01); }
+.erp-fieldset--group { padding-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
+.erp-fieldset--group > legend { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
+/* A form's buttons wrap on a phone rather than run out of its bar. */
+.erp-form-actions { flex-wrap: wrap; }

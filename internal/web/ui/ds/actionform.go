@@ -9,7 +9,8 @@ import (
 
 // ActionForm is one action on a document as a form of its own, where a
 // page offers several (approve and reject, open and close): what the
-// action does, the few fields it needs (a reason), and its one button. It
+// action does, the few fields it needs (a reason), what else it asks for
+// (a choice), and its one button. It
 // is a POST with the session's CSRF token first, then the hidden fields
 // in their order (the document's version as If-Match, the form's
 // idempotency key). The page's one primary action is the form whose
@@ -22,7 +23,8 @@ type ActionForm struct {
 	Title  Msg // a heading, where the action is a section of its own
 	Help   Msg // what the action does and what follows from it
 	Fields []Field
-	Submit Button // the form's button; it always submits
+	Body   templ.Component // what it asks for besides, under its fields
+	Submit Button          // the form's button; it always submits
 	Attrs  templ.Attributes
 }
 

@@ -115,7 +115,6 @@ func (s samples) basics() []Exhibit {
 			{Label: Raw("Date"), Value: Date(day)}, {Label: Raw("Time"), Value: DateTime(day)}, {Label: Raw("Not yet"), Value: Date(time.Time{})},
 			{Label: Raw("IBAN"), Value: Code("AE07 0331 2345 6789 0123 456")}, {Label: Raw("Empty"), Value: OrDash("")}, {Label: Raw("Reference"), Value: OrDash("INV-2026-0931")},
 			{Label: Raw("Person"), Value: Principal{Name: "Carla Controller"}}, {Label: Raw("Agent"), Value: Principal{Name: "Matching agent", Agent: true}}, {Label: Raw("No name"), Value: Principal{}}}}},
-		{"Data", Facts{Rows: true, Items: []Fact{{Label: Raw("Supplier's reference"), Value: Data("INV-2026-0931")}, {Label: Raw("No text"), Value: Data("")}}}},
 		{"MessageBar", Group(Message{Body: Raw("Period 11/2026 closes on 2026-12-12.")},
 			Message{Tone: Success, Title: Raw("Payment run released."), Body: Raw("42 payments were sent to the bank."), Actions: Button{Label: Raw("View bank file"), Size: "xs"}},
 			Message{Tone: Warning, Body: Raw("3 invoices lose their cash discount if they are not paid today."), Page: true},
@@ -154,6 +153,13 @@ func (s samples) parts() []Exhibit {
 			Choices{ID: "gallery-outcome", Legend: Raw("Outcome"), Items: []Choice{{Value: "accept", Label: Raw("Accept")}}})},
 		{"Note", Group(Note{Body: Raw("Posting the line books it on the date below.")}, Note{Body: Raw("Shown in the company's currency."), Muted: true},
 			Note{Body: Raw("CHARGES Q4 REF 4711"), Data: true})},
+		{"Data", Group(Data("INV-2026-0931 <b>"), Value(" "), DataLink{Text: "Gulf Star Retail (100482)", Href: "#"})},
+		{"Frame", Frame{Src: "#", Title: Raw("The document the invoice was captured from")}},
+		{"Fieldset", Group(Fieldset{Legend: Raw("Line 1"), Hidden: []Hidden{{Name: "item_from", Value: "1"}},
+			Fields: []Field{{ID: "gallery-line-account", Label: Raw("G/L account"), Value: "400100", Code: true, Attrs: templ.Attributes{"list": "gallery-accounts"}},
+				{Kind: AmountField, ID: "gallery-line-amount", Label: Raw("Net amount"), Value: "9,600.00", Unit: "AED"}},
+			Below: Check{ID: "gallery-line-remove", Name: "item_remove", Value: "1", Label: Raw("Leave this line out")}},
+			Fieldset{Legend: Raw("Line 2")})},
 	}
 }
 

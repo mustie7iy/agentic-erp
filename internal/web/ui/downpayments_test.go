@@ -30,6 +30,6 @@ func downPaymentComponents() map[string]templ.Component {
 		"down payments none offered": downPaymentsPage(shown),
 		"down payments form, plain":  downPaymentsForm(DownPaymentsPage{Items: []DownPaymentChoice{{Value: "v", Posting: offered.Posting}}}),
 		"down payment not offered":   downPaymentChoice(1, refused, ""),
-		"actions with down payments": ActionsSection(InvoicePage{DownPayments: "/invoices/1/down-payments", Why: i18n.ActionsNone}),
+		"actions with down payments": invoiceDocument(InvoicePage{DownPayments: "/invoices/1/down-payments", Why: i18n.ActionsNone}),
 	}
 }

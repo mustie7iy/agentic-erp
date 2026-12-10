@@ -304,7 +304,7 @@ func (s *Server) document(w http.ResponseWriter, r *http.Request, p *person) {
 		case prob.Status == http.StatusNotFound:
 			s.notFound(w, r)
 		default:
-			s.render(w, r, int(prob.Status), ui.RefusalPage(s.shell(i18n.DocumentTitle, ""), i18n.DocumentTitle, invoicePath(id), i18n.OrderBack,
+			s.render(w, r, int(prob.Status), ui.InvoiceRefused(s.shell(i18n.DocumentTitle, ""), i18n.DocumentTitle, invoicePath(id),
 				*explainIn(i18n.InvoiceProblems, i18n.DocumentTitle, prob, me{})))
 		}
 		return

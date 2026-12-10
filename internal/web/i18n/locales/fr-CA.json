@@ -356,6 +356,7 @@
   "problem.agents.already_decided": "Quelqu'un a déjà décidé de cette recommandation.",
   "filter.number.hint": "Le numéro de document de l'ERP, par exemple SI100001.",
   "order.back": "Retour à la facture",
+  "filter.supplier.chip": "Fournisseur : %s",
   "nav.bank": "Banque",
   "bank.title": "Relevés bancaires",
   "bank.lead": "Les relevés des banques de vos sociétés, ligne par ligne, rapprochés de ce que contient le grand livre, et le rapprochement de chaque banque avec son compte au grand livre.",

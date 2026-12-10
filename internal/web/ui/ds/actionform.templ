@@ -10,6 +10,7 @@ templ (f ActionForm) view() {
 		for _, field := range f.Fields {
 			@field
 		}
+		@slot(f.Body)
 		<div class="erp-row">
 			@f.submit()
 		</div>

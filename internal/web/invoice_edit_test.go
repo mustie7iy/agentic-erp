@@ -55,7 +55,7 @@ func TestChangeInvoice(t *testing.T) {
 	b.signIn()
 	page := b.get(invoicePath(d.account)).page(t)
 	edit := ""
-	for _, a := range page.all("a", "button") {
+	for _, a := range page.all("a", "erp-btn") {
 		if strings.HasSuffix(attrOf(a, "href"), "/edit") {
 			edit = attrOf(a, "href")
 		}
@@ -244,8 +244,8 @@ func TestTaxCorrected(t *testing.T) {
 	b.signIn()
 	r := act(b, d.taxWrong, "post", "", "")
 	status(t, "refused", r, http.StatusUnprocessableEntity)
-	holds(t, "refused", r.page(t).mainText(), "payables.tax_mismatch", "Tax the invoice states EUR 20.00", "Tax at its codes' rates EUR 19.00",
-		"Tax at each code's rates Tax code Calculated tax V1 EUR 19.00")
+	holds(t, "refused", r.page(t).mainText(), "payables.tax_mismatch", "Tax the invoice states 20.00 EUR Tax at its codes' rates 19.00 EUR",
+		"Tax code Calculated tax V1 19.00 EUR")
 	frPage := b.do(http.MethodPost, invoicePath(d.taxWrong)+"/post", values(b.get(invoicePath(d.taxWrong)).page(t).form(invoicePath(d.taxWrong)+"/post"), ""),
 		"Accept-Language", "fr-CA")
 	holds(t, "French", frPage.page(t).mainText(), "Taxe indiquée sur la facture 20,00 EUR", "Taxe aux taux de ses codes 19,00 EUR", "V1 19,00 EUR")
@@ -574,8 +574,8 @@ func TestTaxAndIssuesShown(t *testing.T) {
 	}})
 	b := s.browser()
 	b.signIn()
-	holds(t, "the tax per code", b.get(invoicePath(first)).page(t).mainText(), "Tax per code Tax the invoice states EUR 22.80",
-		"Tax at its codes' rates EUR 22.80", "V1 EUR 22.80")
+	holds(t, "the tax per code", b.get(invoicePath(first)).page(t).mainText(), "Tax per code Tax the invoice states 22.80 EUR",
+		"Tax at its codes' rates 22.80 EUR", "V1 22.80 EUR")
 	// Each matched clean before either posts; the first posts.
 	for _, id := range []uuid.UUID{first, second} {
 		status(t, "matched", act(b, id, "match", "", ""), http.StatusSeeOther)

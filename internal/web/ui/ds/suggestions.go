@@ -11,7 +11,8 @@ import (
 // company's accounts by number): the browser's own list, which needs no
 // script. An input takes them by its list attribute
 // (Field.Attrs or EditCell.Attrs: "list": ID); any other value may still
-// be typed, and the server validates it.
+// be typed, and the server validates it. They are data, never
+// translated.
 type Suggestions struct {
 	ID      string
 	Options []Option // Value is what is filled in, Label what is shown beside it

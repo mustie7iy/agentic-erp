@@ -455,7 +455,7 @@ func TestEntryFormPage(t *testing.T) {
 		`aria-describedby="entry-currency-help entry-currency-error" aria-invalid="true" class="erp-input erp-input--code" id="entry-currency" name="currency" translate="no"`,
 		`<option value="">Every ledger the company keeps</option><option selected value="ledger:l1">Ledger 0L Leading</option><option value="group:ALL">Ledger group ALL Every</option>`,
 		`id="entry-postingdate" name="posting_date" translate="no" type="date"`, `id="entry-header" name="header_text"`,
-		`<datalist id="entry-accounts"><option value="520000">520000 Office Supplies</option></datalist>`,
+		`<datalist translate="no" id="entry-accounts"><option value="520000">520000 Office Supplies</option></datalist>`,
 		`<section class="erp-edit-lines" id="entry-lines">`, `<th id="entry-lines-r2" scope="row">Line 2</th>`,
 		`aria-describedby="entry-lines-help" aria-labelledby="entry-lines-r1 entry-lines-c1" autocomplete="off" class="erp-input erp-input--code" id="line-1-line_account" list="entry-accounts" name="line_account" translate="no" type="text" value="520000"`,
 		`hx-post="/journal/new" hx-swap="innerHTML" hx-target="#entry-totals" hx-trigger="change" hx-vals="{&#34;op&#34;:&#34;totals&#34;}" id="line-1-line_amount" inputmode="decimal" name="line_amount"`,
