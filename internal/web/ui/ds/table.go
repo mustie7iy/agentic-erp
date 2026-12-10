@@ -160,6 +160,18 @@ func (t Total) attrs() templ.Attributes {
 	return templ.Attributes{}
 }
 
+// wrap is the table's frame, which scrolls sideways where the table is
+// wider than its place (a phone, a card): a region named as the table is
+// and reached with the keyboard, so its columns can be scrolled to
+// without a pointer (WCAG 2.1.1).
+func (t Table) wrap(ctx context.Context) templ.Attributes {
+	a := class("erp-table-wrap")
+	if !t.Caption.Empty() {
+		a["role"], a["tabindex"], a["aria-label"] = "region", "0", t.Caption.String(ctx)
+	}
+	return a
+}
+
 // caption names the table.
 func (t Table) caption(ctx context.Context) templ.Attributes {
 	if t.Caption.Empty() {

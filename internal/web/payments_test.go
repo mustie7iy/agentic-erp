@@ -538,7 +538,7 @@ func TestTwoPersonRelease(t *testing.T) {
 	request := approvalRequestOf(t, waiting)
 	second := s.as(d.f.Approver2)
 	inbox := second.get("/approvals").page(t).mainText()
-	holds(t, "the second person's inbox", inbox, "Payment run release", "EUR 119.00", "approver1")
+	holds(t, "the second person's inbox", inbox, "Payment run release", "119.00 EUR", "approver1")
 	approve := second.get(requestPath(request)).page(t).form(requestPath(request) + "/approve")
 	if a := second.do(http.MethodPost, requestPath(request)+"/approve", values(approve, "Within the cash plan")); a.status != http.StatusSeeOther {
 		t.Fatalf("the approval: got %d %s", a.status, a.page(t).mainText())

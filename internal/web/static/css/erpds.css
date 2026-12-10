@@ -792,3 +792,6 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 
 /* A block of another party's values (Inert) has no box of its own. */
 .erp-inert { display: contents; }
+
+/* A table's frame is reached with the keyboard where it scrolls. */
+.erp-table-wrap:focus-visible { outline-offset: -2px; }

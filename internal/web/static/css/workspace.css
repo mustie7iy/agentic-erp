@@ -300,24 +300,6 @@
   font-size: 1.25rem;
 }
 
-/* Decisions recorded on a request. */
-.ws .decision {
-  padding-block: 0.5rem;
-  border-block-end: 1px solid var(--border);
-}
-
-.ws .decision__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin: 0;
-}
-
-.ws .decision__comment {
-  margin-block: 0.4rem 0;
-}
-
 /* The decision forms: approve, then reject, one after the other. */
 .ws .decide {
   max-inline-size: 40rem;

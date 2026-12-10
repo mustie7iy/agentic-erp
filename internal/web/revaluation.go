@@ -275,7 +275,7 @@ func (s *Server) revaluationRunRefused(w http.ResponseWriter, r *http.Request, p
 	case prob.Status == http.StatusNotFound:
 		s.notFound(w, r)
 	default:
-		s.render(w, r, int(prob.Status), ui.RefusalPage(s.page(i18n.RevaluationRunTitle, ui.ClosePath, p, m), i18n.RevaluationRunsRefusedTitle,
+		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.RevaluationRunTitle, ui.ClosePath, p, m), i18n.RevaluationRunsRefusedTitle,
 			ui.RevaluationPath, i18n.RevaluationRunBack, *explainIn(i18n.RevaluationProblems, i18n.RevaluationRunsRefusedTitle, prob, m)))
 	}
 }
