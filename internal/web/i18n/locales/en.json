@@ -1326,6 +1326,7 @@
   "object.notplaced": "The request does not say where its object is, so it is not shown; its kind and number are shown above.",
   "request.unsent.title": "Your decision was not sent",
   "request.unsent.body": "While you signed in again the request changed, and it no longer takes this decision. What you wrote:",
+  "request.history": "Decisions and steps",
   "invoice.downpayments": "Clear down payments",
   "invoice.done.cleared": "The down payments are cleared against the invoice. The next payment run pays what remains.",
   "downpayments.title": "Clear down payments",

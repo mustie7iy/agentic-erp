@@ -12,6 +12,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // A request's object as it says itself (ADR-0052 §2, T73d2): the request's
@@ -176,19 +177,19 @@ var objectReads = map[string]objectRead{
 // the limit asked for beside the limit before, and the validity asked for,
 // which a change may move alone (T77d).
 func creditLimitSummary(c gen.CreditLimitChange) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.SummaryKind, Value: ui.Code(c.Kind)},
-		{Key: i18n.SummaryTitle, Value: ui.Data(c.CustomerNumber + " " + c.CustomerName + ", " + c.CompanyCode)}}
+	rows := []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
+		{Key: i18n.SummaryTitle, Value: ds.Data(c.CustomerNumber + " " + c.CustomerName + ", " + c.CompanyCode)}}
 	if before, ok := c.LimitBefore.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.SummaryTotalBefore, Value: ui.Amount(moneyOf(before))})
 	}
 	rows = append(rows, ui.Row{Key: i18n.SummaryTotalAfter, Value: ui.Amount(moneyOf(c.Limit))})
 	if d, ok := c.ValidFrom.Get(); ok {
-		rows = append(rows, ui.Row{Key: i18n.SummaryFrom, Value: ui.Day(d)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryFrom, Value: ds.Date(d)})
 	}
 	if d, ok := c.ValidTo.Get(); ok {
-		rows = append(rows, ui.Row{Key: i18n.SummaryTo, Value: ui.Day(d)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryTo, Value: ds.Date(d)})
 	}
-	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryStatus, Value: ui.Code(c.Status)})}
+	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)})}
 }
 
 // objectOps are the object reads in the inventory: a request's page calls
@@ -244,36 +245,36 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 		return countSummary(v.Response), true
 	case *gen.GetPartnerChangeOKHeaders:
 		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ui.Code(c.Kind)},
-			{Key: i18n.SummaryStatus, Value: ui.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ui.Data(c.Reason)}}}, true
+		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
+			{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}, true
 	case *gen.GetChangeRequestOKHeaders:
 		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(c.Number)}, {Key: i18n.SummaryTitle, Value: ui.Data(c.Title)},
-			{Key: i18n.SummaryStatus, Value: ui.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ui.Number(c.Tier)}}}, true
+		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryTitle, Value: ds.Data(c.Title)},
+			{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ds.Count(c.Tier)}}}, true
 	case *gen.GetSupplierInvoiceOKHeaders:
 		return invoiceSummary(v.Response), true
 	case *gen.FiscalPeriodHeaders:
 		fp := v.Response
 		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryPeriod, Value: ui.T(i18n.SummaryPeriodOf, fp.Period, strconv.Itoa(int(fp.FiscalYear)))},
-			{Key: i18n.SummaryFrom, Value: ui.Day(fp.StartDate)}, {Key: i18n.SummaryTo, Value: ui.Day(fp.EndDate)},
+			{Key: i18n.SummaryFrom, Value: ds.Date(fp.StartDate)}, {Key: i18n.SummaryTo, Value: ds.Date(fp.EndDate)},
 			{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(periodStatuses, fp.Status))}},
 			Link: ui.PeriodsBase + "/" + fp.ID.String(), LinkText: i18n.ObjectOpenPeriod}, true
 	case *gen.GetParkedJournalEntryOKHeaders:
 		return entrySummary(v.Response), true
 	case *gen.GetPurchaseOrderOKHeaders:
 		po := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(po.DocumentNumber)},
-			{Key: i18n.SummaryDate, Value: ui.Day(po.OrderDate)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(po.TotalAmount))},
-			{Key: i18n.SummaryItems, Value: ui.Number(int32(len(po.Items)))}, {Key: i18n.SummaryStatus, Value: ui.Code(po.Status)}}}, true
+		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(po.DocumentNumber)},
+			{Key: i18n.SummaryDate, Value: ds.Date(po.OrderDate)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(po.TotalAmount))},
+			{Key: i18n.SummaryItems, Value: ds.Count(len(po.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(po.Status)}}}, true
 	case *gen.CenterChangeHeaders:
 		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ui.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ui.Code(c.Status)},
-			{Key: i18n.SummaryReason, Value: ui.Data(c.Reason)}}}, true
+		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+			{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}, true
 	case *gen.GrIrClearingHeaders:
 		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryOrder, Value: ui.Code(c.PurchaseOrderNumber)},
-			{Key: i18n.SummaryPosting, Value: ui.Day(c.PostingDate)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(c.Total))},
-			{Key: i18n.SummaryStatus, Value: ui.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ui.Data(c.Reason)}}}, true
+		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryOrder, Value: ds.Code(c.PurchaseOrderNumber)},
+			{Key: i18n.SummaryPosting, Value: ds.Date(c.PostingDate)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(c.Total))},
+			{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}, true
 	case *gen.PaymentRunHeaders:
 		return runSummary(v.Response), true
 	case *gen.GetTaxReturnOKHeaders:
@@ -288,16 +289,16 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 
 // materialChangeSummary is a material change's summary.
 func materialChangeSummary(c gen.MaterialChange) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ui.Code(c.Kind)},
-		{Key: i18n.SummaryTitle, Value: ui.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ui.Code(c.Status)},
-		{Key: i18n.SummaryReason, Value: ui.Data(c.Reason)}}}
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
+		{Key: i18n.SummaryTitle, Value: ds.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
 }
 
 // countSummary is a physical inventory count document's summary, with the
 // value of its differences once they wait for approval.
 func countSummary(d gen.PhysicalInventoryDocument) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(d.Number)},
-		{Key: i18n.SummaryTitle, Value: ui.Data(d.CompanyCode + " " + d.PlantCode + "/" + d.StorageLocationCode)}, {Key: i18n.SummaryStatus, Value: ui.Code(d.Status)}}
+	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(d.Number)},
+		{Key: i18n.SummaryTitle, Value: ds.Data(d.CompanyCode + " " + d.PlantCode + "/" + d.StorageLocationCode)}, {Key: i18n.SummaryStatus, Value: ds.Code(d.Status)}}
 	if value, ok := d.DifferenceValue.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(value))})
 	}
@@ -306,65 +307,65 @@ func countSummary(d gen.PhysicalInventoryDocument) *ui.ObjectSummary {
 
 // requisitionSummary is a requisition's summary.
 func requisitionSummary(q gen.Requisition) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(q.DocumentNumber)}, {Key: i18n.SummaryDate, Value: ui.Day(q.RequisitionDate)}}
+	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(q.DocumentNumber)}, {Key: i18n.SummaryDate, Value: ds.Date(q.RequisitionDate)}}
 	if d, ok := q.NeededBy.Get(); ok {
-		rows = append(rows, ui.Row{Key: i18n.SummaryNeededBy, Value: ui.Day(d)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryNeededBy, Value: ds.Date(d)})
 	}
 	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(q.TotalAmount))},
-		ui.Row{Key: i18n.SummaryItems, Value: ui.Number(int32(len(q.Items)))},
-		ui.Row{Key: i18n.SummaryStatus, Value: ui.Code(q.Status)})}
+		ui.Row{Key: i18n.SummaryItems, Value: ds.Count(len(q.Items))},
+		ui.Row{Key: i18n.SummaryStatus, Value: ds.Code(q.Status)})}
 }
 
 // invoiceSummary is a supplier invoice's summary, linked to its page.
 func invoiceSummary(v gen.SupplierInvoice) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(v.DocumentNumber)}, {Key: i18n.SummaryReference, Value: ui.Data(v.SupplierReference)},
-		{Key: i18n.SummaryDate, Value: ui.Day(v.InvoiceDate)}, {Key: i18n.SummaryGross, Value: ui.Amount(moneyOf(v.GrossAmount))},
+	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(v.DocumentNumber)}, {Key: i18n.SummaryReference, Value: ds.Data(v.SupplierReference)},
+		{Key: i18n.SummaryDate, Value: ds.Date(v.InvoiceDate)}, {Key: i18n.SummaryGross, Value: ui.Amount(moneyOf(v.GrossAmount))},
 		{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(invoiceStatuses, v.Status))}}
 	if h, ok := v.HoldReason.Get(); ok && h != "" {
-		rows = append(rows, ui.Row{Key: i18n.SummaryHold, Value: ui.Data(h)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryHold, Value: ds.Data(h)})
 	}
 	return &ui.ObjectSummary{Rows: rows, Link: invoicePath(v.ID), LinkText: i18n.ObjectOpenInvoice}
 }
 
 // entrySummary is a parked journal entry's summary, linked to its page.
 func entrySummary(pe gen.ParkedJournalEntry) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.SummaryDocType, Value: ui.Code(pe.DocumentType)}, {Key: i18n.SummaryPosting, Value: ui.Day(pe.PostingDate)},
-		{Key: i18n.SummaryCurrency, Value: ui.Code(pe.Currency)}}
+	rows := []ui.Row{{Key: i18n.SummaryDocType, Value: ds.Code(pe.DocumentType)}, {Key: i18n.SummaryPosting, Value: ds.Date(pe.PostingDate)},
+		{Key: i18n.SummaryCurrency, Value: ds.Code(pe.Currency)}}
 	if ref, ok := pe.Reference.Get(); ok && ref != "" {
-		rows = append(rows, ui.Row{Key: i18n.SummaryEntryReference, Value: ui.Data(ref)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryEntryReference, Value: ds.Data(ref)})
 	}
 	if h, ok := pe.HeaderText.Get(); ok && h != "" {
-		rows = append(rows, ui.Row{Key: i18n.SummaryHeader, Value: ui.Data(h)})
+		rows = append(rows, ui.Row{Key: i18n.SummaryHeader, Value: ds.Data(h)})
 	}
-	rows = append(rows, ui.Row{Key: i18n.SummaryLines, Value: ui.Number(int32(len(pe.Lines)))},
+	rows = append(rows, ui.Row{Key: i18n.SummaryLines, Value: ds.Count(len(pe.Lines))},
 		ui.Row{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(parkedStatuses, pe.Status))})
 	return &ui.ObjectSummary{Rows: rows, Link: parkedPath(pe.ID), LinkText: i18n.ObjectOpenEntry}
 }
 
 // runSummary is a payment run's summary, linked to its page.
 func runSummary(pr gen.PaymentRun) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ui.Code(pr.DocumentNumber)}, {Key: i18n.SummaryRunDate, Value: ui.Day(pr.RunDate)},
-		{Key: i18n.SummaryDueBy, Value: ui.Day(pr.DueBy)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(pr.TotalAmount))},
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(pr.DocumentNumber)}, {Key: i18n.SummaryRunDate, Value: ds.Date(pr.RunDate)},
+		{Key: i18n.SummaryDueBy, Value: ds.Date(pr.DueBy)}, {Key: i18n.SummaryTotal, Value: ui.Amount(moneyOf(pr.TotalAmount))},
 		{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(runStatuses, pr.Status))}}, Link: runPath(pr.ID), LinkText: i18n.ObjectOpenRun}
 }
 
 // returnSummary is a tax return's summary; the workspace has no page of
 // its own for a return.
 func returnSummary(tr gen.TaxReturn) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryTitle, Value: ui.Data(tr.ReturnName)},
-		{Key: i18n.SummaryRegistration, Value: ui.Code(tr.RegistrationCode)}, {Key: i18n.SummaryReturnKind, Value: ui.Code(tr.Kind)},
-		{Key: i18n.SummaryFrom, Value: ui.Day(tr.PeriodStart)}, {Key: i18n.SummaryTo, Value: ui.Day(tr.PeriodEnd)},
-		{Key: i18n.SummaryItems, Value: ui.Data(strconv.FormatInt(tr.ItemCount, 10))}, {Key: i18n.SummaryStatus, Value: ui.Code(tr.Status)}}}
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryTitle, Value: ds.Data(tr.ReturnName)},
+		{Key: i18n.SummaryRegistration, Value: ds.Code(tr.RegistrationCode)}, {Key: i18n.SummaryReturnKind, Value: ds.Code(tr.Kind)},
+		{Key: i18n.SummaryFrom, Value: ds.Date(tr.PeriodStart)}, {Key: i18n.SummaryTo, Value: ds.Date(tr.PeriodEnd)},
+		{Key: i18n.SummaryItems, Value: ds.Count(tr.ItemCount)}, {Key: i18n.SummaryStatus, Value: ds.Code(tr.Status)}}}
 }
 
 // changeSummary is an order change's summary: the order as it is to read
 // against what it read; the workspace has no page of its own for an
 // order.
 func changeSummary(ch gen.PurchaseOrderChange) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryReason, Value: ui.Data(ch.Reason)},
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryReason, Value: ds.Data(ch.Reason)},
 		{Key: i18n.SummaryTotalBefore, Value: ui.Amount(moneyOf(ch.TotalBefore))}, {Key: i18n.SummaryTotalAfter, Value: ui.Amount(moneyOf(ch.TotalAfter))},
-		{Key: i18n.SummaryDate, Value: ui.Day(ch.OrderDate)}, {Key: i18n.SummaryTerms, Value: ui.Code(ch.PaymentTermCode)},
-		{Key: i18n.SummaryItems, Value: ui.Number(int32(len(ch.Items)))}, {Key: i18n.SummaryStatus, Value: ui.Code(ch.Status)}}}
+		{Key: i18n.SummaryDate, Value: ds.Date(ch.OrderDate)}, {Key: i18n.SummaryTerms, Value: ds.Code(ch.PaymentTermCode)},
+		{Key: i18n.SummaryItems, Value: ds.Count(len(ch.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(ch.Status)}}}
 }
 
 // clearingSummary is a bank clearing's summary: the statement line's match
@@ -372,16 +373,16 @@ func changeSummary(ch gen.PurchaseOrderChange) *ui.ObjectSummary {
 // of an agent's proposal a person accepted), linked to the line on its
 // statement's page.
 func clearingSummary(m gen.StatementMatch) *ui.ObjectSummary {
-	rows := []ui.Row{{Key: i18n.LineNo, Value: ui.Number(m.LineNo)}, {Key: i18n.SummaryMatched, Value: ui.Labelled(labelOf(matchKinds, m.Kind))}}
+	rows := []ui.Row{{Key: i18n.LineNo, Value: ds.Count(m.LineNo)}, {Key: i18n.SummaryMatched, Value: ui.Labelled(labelOf(matchKinds, m.Kind))}}
 	if rule, ok := m.Rule.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.MatchRule, Value: ui.Labelled(labelOf(matchRules, rule))})
 	}
-	rows = append(rows, ui.Row{Key: i18n.SummaryReason, Value: ui.Data(m.Reason)}, ui.Row{Key: i18n.SummaryClears, Value: clears(m.Targets)})
+	rows = append(rows, ui.Row{Key: i18n.SummaryReason, Value: ds.Data(m.Reason)}, ui.Row{Key: i18n.SummaryClears, Value: clears(m.Targets)})
 	if d, ok := m.PostingDate.Get(); ok {
-		rows = append(rows, ui.Row{Key: i18n.MatchPostingDay, Value: ui.Day(d)})
+		rows = append(rows, ui.Row{Key: i18n.MatchPostingDay, Value: ds.Date(d)})
 	}
 	if why, ok := m.PostingReason.Get(); ok && why != "" {
-		rows = append(rows, ui.Row{Key: i18n.MatchPostingReason, Value: ui.Data(why)})
+		rows = append(rows, ui.Row{Key: i18n.MatchPostingReason, Value: ds.Data(why)})
 	}
 	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryStatus, Value: ui.Labelled(labelOf(matchStatuses, m.Status))}),
 		Link: statementPath(m.BankStatementID) + "#" + lineAnchor(m.LineNo), LinkText: i18n.ObjectOpenLine}

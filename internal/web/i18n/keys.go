@@ -1324,6 +1324,7 @@ const (
 	ObjectNotPlaced          Key = "object.notplaced"
 	UnsentTitle              Key = "request.unsent.title"
 	UnsentBody               Key = "request.unsent.body"
+	RequestHistory           Key = "request.history"
 )
 
 // The cancel of a revaluation run (T73i2).

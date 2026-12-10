@@ -154,7 +154,7 @@ func TestInboxPage(t *testing.T) {
 		t.Fatalf("inbox: got %d %s", r.status, r.body)
 	}
 	p := r.page(t)
-	cards := p.all("li", "card")
+	cards := p.rows()
 	if len(cards) != 4 {
 		t.Fatalf("cards: got %d, want 4: %s", len(cards), p.mainText())
 	}
@@ -163,9 +163,9 @@ func TestInboxPage(t *testing.T) {
 		byLink[attrOf(p.cardLink(c), "href")] = text(c)
 	}
 	for id, want := range map[uuid.UUID][]string{
-		sd.requisition: {"Purchase requisition", "EUR 12,000.00", "Requested by human", "Step 1 of 2"},
-		sd.partner:     {"Business partner change", "Requested by human", "Step 1 of 1"},
-		sd.agent:       {"Purchase requisition", "EUR 5,000.00", "agent Agent", "An agent wrote this", "Pay now <script>"},
+		sd.requisition: {"Purchase requisition", "12,000.00 EUR human", "Step 1 of 2"},
+		sd.partner:     {"Business partner change", "human", "Step 1 of 1"},
+		sd.agent:       {"Purchase requisition", "5,000.00 EUR agent", "Pay now <script>"},
 	} {
 		got, ok := byLink[requestPath(id)]
 		if !ok {
@@ -176,6 +176,19 @@ func TestInboxPage(t *testing.T) {
 			if !strings.Contains(got, w) {
 				t.Errorf("request %s: got %q, want %q in it", id, got, w)
 			}
+		}
+	}
+	// An agent's request carries the bot beside the agent's name; a
+	// person's does not.
+	for _, c := range cards {
+		bots := 0
+		walk(c, func(n *html.Node) {
+			if attrOf(n, "role") == "img" && attrOf(n, "aria-label") == "Agent" {
+				bots++
+			}
+		})
+		if agent := attrOf(p.cardLink(c), "href") == requestPath(sd.agent); (bots == 1) != agent {
+			t.Errorf("row %q: got %d bots, want one on the agent's request alone", text(c), bots)
 		}
 	}
 	checkInert(t, p)
@@ -196,8 +209,8 @@ func TestInboxPage(t *testing.T) {
 		t.Errorf("cached names: the agent is %+v", got)
 	}
 	fr := b.get("/approvals", "Accept-Language", "fr-CA")
-	if !strings.Contains(fr.body, "12\u00a0000,00 EUR") || !strings.Contains(fr.body, "Demande d&#39;achat") {
-		t.Errorf("French: got %q, want the amount and kind in French", fr.page(t).mainText())
+	if got := fr.page(t).mainText(); !strings.Contains(fr.body, "12\u00a0000,00<") || !strings.Contains(got, "12 000,00 EUR") || !strings.Contains(got, "Demande d'achat") {
+		t.Errorf("French: got %q, want the amount and kind in French", got)
 	}
 }
 
@@ -276,7 +289,7 @@ func TestRequestPage(t *testing.T) {
 		t.Fatalf("request: got %d %s", r.status, r.body)
 	}
 	p := r.page(t)
-	for _, want := range []string{"Purchase requisition", "Waiting", "EUR 12,000.00", "human", "Step 1 Approvals: 0 of 1 Current step", "Step 2 Approvals: 0 of 1", "No decision yet."} {
+	for _, want := range []string{"Purchase requisition", "Waiting", "Amount 12,000.00 EUR", "Requested by human", "Step 1 Approvals: 0 of 1 Current step", "Step 2 Approvals: 0 of 1", "No decision yet."} {
 		if !strings.Contains(p.mainText(), want) {
 			t.Errorf("page: no %q in %q", want, p.mainText())
 		}
@@ -327,11 +340,11 @@ func TestDecide(t *testing.T) {
 	}
 	inbox := b.get("/approvals?done=approved").page(t)
 	holds(t, "inbox after approving", inbox.mainText(), "You approved the request.")
-	if got := inbox.mainText(); strings.Contains(got, "EUR 12,000.00") {
+	if got := inbox.mainText(); strings.Contains(got, "12,000.00") {
 		t.Errorf("inbox after approving: got %q, want the requisition gone", got)
 	}
 	after := b.get(requestPath(sd.requisition)).page(t).mainText()
-	for _, want := range []string{"Approved approver1", "Checked against the budget", "You have already approved this request.", "Step 2 Approvals: 0 of 1 Current step"} {
+	for _, want := range []string{"approver1 Approved", "Checked against the budget", "You have already approved this request.", "Step 2 Approvals: 0 of 1 Current step"} {
 		if !strings.Contains(after, want) {
 			t.Errorf("after approving: no %q in %q", want, after)
 		}
@@ -349,7 +362,7 @@ func TestDecide(t *testing.T) {
 	}
 	rejected := b.get(requestPath(sd.partner)).page(t)
 	checkInert(t, rejected)
-	holds(t, "rejected", rejected.mainText(), "Rejected approver1", "Nothing is left to decide")
+	holds(t, "rejected", rejected.mainText(), "approver1 Rejected", "Nothing is left to decide")
 
 	stale := values(b.get(requestPath(sd.partner2)).page(t).form(requestPath(sd.partner2)+"/approve"), "My comment")
 	stale.Set("if_match", `"999"`)
@@ -380,14 +393,14 @@ func TestDecideRefusals(t *testing.T) {
 	if got := ownPage.mainText(); !strings.Contains(got, "You asked for this approval. Someone else decides it.") {
 		t.Errorf("own request: got %q", got)
 	}
-	for _, f := range ownPage.all("form", "decide") {
+	for _, f := range ownPage.all("form", "erp-action-form") {
 		if a := attrOf(f, "action"); !strings.HasSuffix(a, "/cancel") {
 			t.Errorf("own request: a decision form to %s offered, want the withdrawal alone", a)
 		}
 	}
 	// The requester holds none of the steps' roles: nothing waits for them.
 	ownInbox := own.get("/approvals").page(t)
-	if got := len(ownInbox.all("li", "card")); got != 0 {
+	if got := len(ownInbox.rows()); got != 0 {
 		t.Errorf("the requester's inbox: got %d requests, want none", got)
 	}
 	holds(t, "the requester's inbox", ownInbox.mainText(), "Nothing is waiting for your decision.")
@@ -464,7 +477,7 @@ func TestSegregationOfDuties(t *testing.T) {
 	}
 	req := b.get(requestPath(sd.partner)).page(t)
 	holds(t, "request", req.mainText(), "You may not decide this request")
-	if got := len(req.all("form", "decide")); got != 0 {
+	if got := len(req.all("form", "erp-action-form")); got != 0 {
 		t.Errorf("request: got %d decision forms, want none", got)
 	}
 	r := b.do(http.MethodPost, requestPath(sd.partner)+"/approve", form)

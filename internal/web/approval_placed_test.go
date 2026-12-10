@@ -79,7 +79,7 @@ func TestPlacedObjects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := tc.b.get(requestPath(tc.id), "Accept-Language", tc.lang)
 			status(t, name, r, http.StatusOK)
-			sections := r.page(t).all("section", "object")
+			sections := r.page(t).objects()
 			if len(sections) != 1 {
 				t.Fatalf("object sections: got %d, want 1", len(sections))
 			}

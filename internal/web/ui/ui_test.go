@@ -60,52 +60,18 @@ func components() map[string]templ.Component {
 		"statusContent":   statusContent(Status{Version: "devel"}),
 		"NotFound":        NotFound(shell()),
 		"notFoundContent": notFoundContent(),
-		"Inbox":           Inbox(signedIn(), inboxFull()),
-		"inbox empty":     inboxContent(InboxPage{}),
-		"inbox refused":   inboxContent(InboxPage{Refusal: &Refusal{Title: i18n.InboxRefusedTitle, Message: i18n.ProblemPermission, Code: "identity.permission_missing"}}),
-		"inbox last page": inboxContent(InboxPage{Approvals: []Approval{approval(false)}}),
-		"Card":            Card(approval(true)),
-		"card plain":      Card(Approval{Path: "/approvals/2", Title: "t", Kind: Label{Raw: "new_kind"}}),
 		"Fact":            Fact(i18n.ApprovalKind, Value("v")),
 		"Amount":          Amount(Money{Amount: "1.00", Currency: "EUR"}),
 		"Principal":       Principal(Name{Text: "Avery"}),
 		"principal agent": Principal(Name{Text: "Matcher", Agent: true}),
 		"principal none":  Principal(Name{}),
 		"Date":            Date(day),
-		"StatusTag":       StatusTag(Label{Key: i18n.StatusApproved}),
-		"status raw":      StatusTag(Label{Raw: "on_hold"}),
 		"Barred":          Barred(i18n.InboxBarredBody, []string{"a.b", "c.d"}),
 		"RefusalNotice":   RefusalNotice(refusal()),
 		"refusal other":   RefusalNotice(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
-		"Request":         Request(signedIn(), requestPage(true)),
-		"request own":     requestContent(ownRequest()),
-		"ApprovalTabs":    ApprovalTabs([]StatusTab{{Label: i18n.TabDecide, Path: "/approvals", Current: true}, {Label: i18n.TabMine, Path: "/approvals?view=mine"}}),
-		"ApprovalFilterForm": ApprovalFilterForm(ApprovalFilters{View: ViewAll, Clear: "/approvals?view=all",
-			Statuses: []LabelOption{{Value: "pending", Label: Label{Key: i18n.StatusPending}, Selected: true}},
-			Kinds:    []LabelOption{{Value: "new_kind", Label: Label{Raw: "new_kind"}}}}),
-		"inbox filters": ApprovalFilterForm(ApprovalFilters{Clear: "/approvals"}),
-		"labelSelect":   labelSelect("s", "status", i18n.ApprovalsFilterStatus, i18n.ApprovalsFilterAnyStatus, []LabelOption{{Value: "a", Label: Label{Raw: "a"}}}),
-		"ObjectSection": ObjectSection(RequestPage{Approval: approval(false), Object: &ObjectSummary{Rows: []Row{{Key: i18n.SummaryNumber, Value: Value("1")}},
-			Link: "/invoices/1", LinkText: i18n.ObjectOpenInvoice}}),
-		"object no link": ObjectSection(RequestPage{Approval: approval(false), Object: &ObjectSummary{}}),
-		"object refused": ObjectSection(RequestPage{Approval: approval(false), ObjectRefusal: new(refusal())}),
-		"object note":    ObjectSection(RequestPage{Approval: approval(false), ObjectNote: i18n.ObjectHidden}),
-		"WithdrawForm":   WithdrawForm(DecideForms{Action: "/approvals/1", CSRF: "c", ETag: `"1"`, WithdrawKey: "k3", Withdrawal: "x", WithdrawError: i18n.WithdrawReasonNeeded}),
-		"inbox mine":     inboxContent(InboxPage{View: ViewMine, Approvals: []Approval{approval(false)}}),
-		"inbox all":      inboxContent(InboxPage{View: ViewAll}),
-		"inboxList":      inboxList(inboxFull()),
-		"request unsent": requestContent(RequestPage{Approval: approval(false), Why: i18n.DecideClosed, Unsent: "x"}),
-		"unsentText":     unsentText("x"),
-		"request closed": requestContent(requestPage(false)),
-		"StepItem":       StepItem(Step{No: 1, Required: 2, Approvals: 1, Current: true}),
-		"step done":      StepItem(Step{No: 1, Required: 1, Approvals: 1}),
-		"DecisionItem":   DecisionItem(Decision{Label: Label{Key: i18n.StatusRejected}, By: Name{Text: "B"}, At: day, Comment: "No"}),
-		"decision bare":  DecisionItem(Decision{Label: Label{Key: i18n.StatusApproved}, By: Name{Text: "B"}, At: day}),
-		"DecideForm":     DecideForm(forms(), true),
-		"decide reject":  DecideForm(forms(), false),
-		"decideHidden":   decideHidden("c", `"1"`, "k"),
-		"CommentField":   CommentField("f", i18n.DecideComment, i18n.DecideCommentHint, "text", i18n.DecideTooLong),
-		"comment plain":  CommentField("f", i18n.DecideComment, i18n.DecideCommentHint, "", ""),
+		"decideHidden":    decideHidden("c", `"1"`, "k"),
+		"CommentField":    CommentField("f", i18n.DecideComment, i18n.DecideCommentHint, "text", i18n.DecideTooLong),
+		"comment plain":   CommentField("f", i18n.DecideComment, i18n.DecideCommentHint, "", ""),
 		// The supplier invoices (T73e).
 		"Invoices":           Invoices(signedIn(), invoiceList()),
 		"queue invalid":      invoicesContent(InvoiceList{Invalid: true}),
@@ -192,6 +158,9 @@ func components() map[string]templ.Component {
 		out[name] = c
 	}
 	for name, c := range paymentComponents() {
+		out[name] = c
+	}
+	for name, c := range approvalComponents() {
 		out[name] = c
 	}
 	for name, c := range closeComponents() {
@@ -1043,16 +1012,6 @@ func TestEscaped(t *testing.T) {
 	}
 }
 
-// TestStatusKind: a status's tag colour.
-func TestStatusKind(t *testing.T) {
-	for k, want := range map[i18n.Key]string{i18n.StatusApproved: "success", i18n.StatusRejected: "inactive", i18n.StatusCancelled: "inactive",
-		i18n.StatusPending: "", "": ""} {
-		if got := statusKind(Label{Key: k}); got != want {
-			t.Errorf("%s: got %q, want %q", k, got, want)
-		}
-	}
-}
-
 // TestAmountWithoutLocale: outside a request with a locale an amount is
 // the API's.
 func TestAmountWithoutLocale(t *testing.T) {
@@ -1113,21 +1072,6 @@ func TestNavFor(t *testing.T) {
 			t.Errorf("%s: listed twice", row.Path)
 		}
 		seen[row.Path] = true
-	}
-}
-
-// TestDecideFormFields: a form's comment names its hint and error, and is
-// marked invalid with one.
-func TestDecideFormFields(t *testing.T) {
-	doc := parse(t, locale(t), DecideForm(forms(), false))
-	ta := find(doc, "textarea")
-	for key, want := range map[string]string{"id": "reject-reason", "name": "comment", "aria-describedby": "reject-reason-hint reject-reason-error", "aria-invalid": "true"} {
-		if got, _ := attr(ta, key); got != want {
-			t.Errorf("textarea %s: got %q, want %q", key, got, want)
-		}
-	}
-	if got, _ := attr(find(doc, "form"), "action"); got != "/approvals/1/reject" {
-		t.Errorf("action: got %q", got)
 	}
 }
 

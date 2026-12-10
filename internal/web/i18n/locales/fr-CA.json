@@ -1326,6 +1326,7 @@
   "object.notplaced": "La demande ne dit pas où se trouve son objet; il n'est donc pas affiché. Son type et son numéro sont affichés ci-dessus.",
   "request.unsent.title": "Votre décision n'a pas été envoyée",
   "request.unsent.body": "Pendant que vous vous connectiez de nouveau, la demande a changé et elle n'accepte plus cette décision. Ce que vous aviez écrit :",
+  "request.history": "Décisions et étapes",
   "invoice.downpayments": "Lettrer des acomptes",
   "invoice.done.cleared": "Les acomptes sont lettrés avec la facture. Le prochain cycle de paiement paie le solde.",
   "downpayments.title": "Lettrer des acomptes",

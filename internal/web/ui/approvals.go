@@ -43,18 +43,6 @@ type Approval struct {
 	ObjectID  string
 }
 
-// statusKind colours a request's status tag; the text says it.
-func statusKind(status Label) string {
-	switch status.Key {
-	case i18n.StatusApproved:
-		return "success"
-	case i18n.StatusRejected, i18n.StatusCancelled:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
 // Refusal is the API's refusal of what the person asked (ADR-0052 §8):
 // the code's message in the person's language, or, for a code the catalog
 // does not hold, the API's own title; the code and the trace id for
@@ -233,21 +221,6 @@ const (
 	VerbWithdraw = "cancel"
 )
 
-// labelOption is a select's option whose text is the catalog's.
-func labelOption(o LabelOption) templ.Attributes {
-	a := templ.Attributes{"value": o.Value}
-	if o.Selected {
-		a["selected"] = true
-	}
-	return a
-}
-
-// selectAttrs are a select's id and name.
-func selectAttrs(id, name string) templ.Attributes { return templ.Attributes{"id": id, "name": name} }
-
-// Labelled is a Label's text as a value of a summary's row.
-func Labelled(l Label) templ.Component { return labelText(l) }
-
 // labelText is a Label's text.
 func labelText(l Label) templ.Component {
 	if l.Key == "" {
@@ -284,17 +257,6 @@ func refusalID(r Refusal) string {
 	return r.ID + "-title"
 }
 
-// approvalRows are a request's summary.
-func approvalRows(a Approval) []Row {
-	rows := []Row{{Key: i18n.ApprovalKind, Value: labelText(a.Kind)}, {Key: i18n.ApprovalStatus, Value: StatusTag(a.Status)}}
-	if a.Amount != nil {
-		rows = append(rows, Row{Key: i18n.ApprovalAmount, Value: Amount(*a.Amount)})
-	}
-	return append(rows, Row{Key: i18n.ApprovalRequester, Value: Principal(a.Requester)},
-		Row{Key: i18n.ApprovalRequested, Value: Date(a.Requested)},
-		Row{Key: i18n.ApprovalObject, Value: Code(a.ObjectID)})
-}
-
 // field is a form field's attributes: its id, its hint and error by id,
 // and aria-invalid with an error.
 func field(id string, err i18n.Key) templ.Attributes {
@@ -307,11 +269,6 @@ func field(id string, err i18n.Key) templ.Attributes {
 
 // forAttr names a label's field.
 func forAttr(id string) templ.Attributes { return templ.Attributes{"for": id} }
-
-// action is a decision form's target.
-func action(base, verb string) templ.Attributes {
-	return templ.Attributes{"method": "post", "action": string(templ.URL(base + "/" + verb))}
-}
 
 // ListPath is a list's path with the query, "" values left out.
 func ListPath(base string, q url.Values) string { return listPath(base, q) }
