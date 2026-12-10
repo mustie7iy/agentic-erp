@@ -20,10 +20,20 @@ const (
 	CSSFile    = "css/workspace.css"
 )
 
-// static is what the workspace serves besides its pages: the stylesheet
-// and htmx, the only script (a test walks the tree for any other).
+// The design system's files (ADR-0085): its tokens, its components'
+// stylesheet and its own script, written for this origin's Content
+// Security Policy (no inline handler or style, loaded with the nonce).
+const (
+	ThemeFile        = "css/tokens.css"
+	DesignCSSFile    = "css/erpds.css"
+	DesignScriptFile = "js/erpds.js"
+)
+
+// static is what the workspace serves besides its pages: the stylesheets,
+// htmx and the design system's script, the only scripts (a test walks the
+// tree for any other).
 //
-//go:embed static/css/*.css static/vendor/*.js
+//go:embed static/css/*.css static/vendor/*.js static/js/*.js
 var static embed.FS
 
 // asset is one static file.
@@ -35,9 +45,12 @@ type asset struct {
 // Assets are the static files by their content-hashed paths, so a
 // response can be cached for a year: a changed file has a new path.
 type Assets struct {
-	CSS    string // the stylesheet's path
-	Script string // htmx's path
-	files  map[string]asset
+	CSS          string // the path of the stylesheet of the screens not yet moved to the design system
+	Script       string // htmx's path
+	Tokens       string // the design system's tokens' path
+	DesignCSS    string // the design system's stylesheet's path
+	DesignScript string // the design system's script's path
+	files        map[string]asset
 }
 
 // LoadAssets reads the embedded static files.
@@ -47,7 +60,8 @@ func LoadAssets() (*Assets, error) {
 }
 
 // loadAssets reads the static files of fsys, each a stylesheet or a
-// script, checking htmx against its pinned hash.
+// script, checking htmx against its pinned hash; every file a page links
+// must be there.
 func loadAssets(fsys fs.FS) (*Assets, error) {
 	a := &Assets{files: map[string]asset{}}
 	paths := map[string]string{}
@@ -62,7 +76,7 @@ func loadAssets(fsys fs.FS) (*Assets, error) {
 		types := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 		ext := path.Ext(name)
 		if types[ext] == "" {
-			return fmt.Errorf("%s: only stylesheets and htmx are served", name)
+			return fmt.Errorf("%s: only stylesheets and scripts are served", name)
 		}
 		sum := sha256.Sum256(body)
 		if name == HTMXFile && hex.EncodeToString(sum[:]) != HTMXSHA256 {
@@ -76,10 +90,13 @@ func loadAssets(fsys fs.FS) (*Assets, error) {
 	if err != nil {
 		return nil, fmt.Errorf("web: static files: %w", err)
 	}
-	a.CSS, a.Script = paths[CSSFile], paths[HTMXFile]
-	if a.CSS == "" || a.Script == "" {
-		return nil, fmt.Errorf("web: static files: want %s and %s", CSSFile, HTMXFile)
+	for _, name := range []string{CSSFile, HTMXFile, ThemeFile, DesignCSSFile, DesignScriptFile} {
+		if paths[name] == "" {
+			return nil, fmt.Errorf("web: static files: want %s", name)
+		}
 	}
+	a.CSS, a.Script = paths[CSSFile], paths[HTMXFile]
+	a.Tokens, a.DesignCSS, a.DesignScript = paths[ThemeFile], paths[DesignCSSFile], paths[DesignScriptFile]
 	return a, nil
 }
 

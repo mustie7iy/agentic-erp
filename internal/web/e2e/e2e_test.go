@@ -507,7 +507,7 @@ func audit(t *testing.T, ctx context.Context, src, lang, dir string, width int64
 	if got.Overflow {
 		t.Errorf("the page scrolls sideways at %d px", width)
 	}
-	if got.Focus != "skip-link" {
+	if got.Focus != "erp-skip-link" {
 		t.Errorf("first tab stop: got %q, want the skip link", got.Focus)
 	}
 	for _, v := range violations {
@@ -574,7 +574,9 @@ func TestSignInInTheBrowser(t *testing.T) {
 	if seen, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.cookie`)); err != nil || strings.Contains(seen, "erp-session") {
 		t.Errorf("document.cookie: got %q, want the session out of reach", seen)
 	}
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("header form button"))); err != nil {
+	// Sign-out is in the shell's account menu (ADR-0085 §5).
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("header details.erp-menu > summary")),
+		chromedp.Click(chromedp.CSS("header form button"))); err != nil {
 		t.Fatal(err)
 	}
 	pgtest.Eventually(t, 20*time.Second, func() bool {

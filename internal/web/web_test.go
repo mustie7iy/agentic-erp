@@ -210,8 +210,8 @@ func TestScripts(t *testing.T) {
 					}
 				}
 			})
-			if !slices.Equal(scripts, []string{s.Assets.Script}) {
-				t.Errorf("scripts: got %v, want htmx alone (%s)", scripts, s.Assets.Script)
+			if want := []string{s.Assets.DesignScript, s.Assets.Script}; !slices.Equal(scripts, want) {
+				t.Errorf("scripts: got %v, want the design system's and htmx alone (%v)", scripts, want)
 			}
 		})
 	}
@@ -231,10 +231,11 @@ func checkHTMXConfig(t *testing.T, n *html.Node) {
 	}
 }
 
-// TestOnlyHTMX: the vendored htmx is the pinned file and the only script
-// erp-web holds, and the repository holds no other JavaScript outside
-// test tooling (ADR-0052 §10: no hand-written JavaScript).
-func TestOnlyHTMX(t *testing.T) {
+// TestOnlyFirstPartyScripts: the vendored htmx is the pinned file; it and
+// the design system's script (ADR-0085 §3) are the only scripts erp-web
+// holds, and the repository holds no other JavaScript outside test
+// tooling (ADR-0052 §10).
+func TestOnlyFirstPartyScripts(t *testing.T) {
 	body, err := fs.ReadFile(static, "static/"+HTMXFile)
 	if err != nil {
 		t.Fatal(err)
@@ -251,14 +252,14 @@ func TestOnlyHTMX(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(served, []string{"static/" + HTMXFile}) {
-		t.Errorf("embedded scripts: got %v, want htmx alone", served)
+	if want := []string{"static/" + DesignScriptFile, "static/" + HTMXFile}; !slices.Equal(served, want) {
+		t.Errorf("embedded scripts: got %v, want %v alone", served, want)
 	}
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"internal/web/static/vendor": true, "internal/web/e2e/testdata": true}
+	allowed := map[string]bool{"internal/web/static/vendor": true, "internal/web/static/js": true, "internal/web/e2e/testdata": true}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -272,7 +273,7 @@ func TestOnlyHTMX(t *testing.T) {
 			return nil
 		}
 		if ext := filepath.Ext(p); slices.Contains([]string{".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"}, ext) && !allowed[filepath.ToSlash(filepath.Dir(rel))] {
-			t.Errorf("%s: JavaScript outside the vendored htmx and test tooling (ADR-0052 §4)", rel)
+			t.Errorf("%s: JavaScript outside the vendored htmx, the design system's script and test tooling (ADR-0052 §4, ADR-0085 §3)", rel)
 		}
 		return nil
 	})
@@ -281,19 +282,73 @@ func TestOnlyHTMX(t *testing.T) {
 	}
 }
 
-// TestLogicalProperties: the stylesheet uses no physical direction, so
-// a right-to-left page mirrors (ADR-0052 §10).
+// TestLogicalProperties: no stylesheet uses a physical direction, so a
+// right-to-left page mirrors (ADR-0052 §10): the design system's tokens
+// and components and the stylesheet of the screens not yet moved.
 func TestLogicalProperties(t *testing.T) {
-	css, err := fs.ReadFile(static, "static/"+CSSFile)
+	for file, least := range map[string]int{CSSFile: 50, ThemeFile: 50, DesignCSSFile: 500} {
+		t.Run(file, func(t *testing.T) {
+			css, err := fs.ReadFile(static, "static/"+file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found, problems := physical(string(css))
+			if found < least {
+				t.Fatalf("found %d declarations: the check judged nothing", found)
+			}
+			for _, p := range problems {
+				t.Error(p)
+			}
+		})
+	}
+}
+
+// TestNoExternalRequests: nothing a page loads names another origin: no
+// stylesheet imports one and no script or stylesheet holds an address of
+// one (ADR-0085 §2; the Content Security Policy would refuse it).
+func TestNoExternalRequests(t *testing.T) {
+	for _, file := range []string{CSSFile, ThemeFile, DesignCSSFile, DesignScriptFile} {
+		body, err := fs.ReadFile(static, "static/"+file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(body), "http://www.w3.org/2000/svg", "") // an XML namespace, never fetched
+		for _, banned := range []string{"@import", "http://", "https://", "url(//"} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s: holds %q", file, banned)
+			}
+		}
+	}
+}
+
+// TestGallery: the developer page of the design system is served in
+// development alone (ADR-0085 §8), with the security headers of every
+// page; elsewhere its address is no page.
+func TestGallery(t *testing.T) {
+	s, _ := testServer(t)
+	if rec := get(t, s.Handler(), ui.GalleryPath, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("outside development: got %d, want 404", rec.Code)
+	}
+	s.Gallery = true
+	rec := get(t, s.Handler(), ui.GalleryPath, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `class="erp-gallery"`) {
+		t.Errorf("in development: got %d, want the gallery", rec.Code)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "style-src 'self'") || strings.Contains(rec.Body.String(), ` style="`) {
+		t.Errorf("the gallery: policy %q, and no inline style", csp)
+	}
+	api, err := url.Parse("http://127.0.0.1:1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, problems := physical(string(css))
-	if found < 50 {
-		t.Fatalf("found %d declarations: the check judged nothing", found)
-	}
-	for _, p := range problems {
-		t.Error(p)
+	for env, want := range map[string]bool{"development": true, "production": false, "": false} {
+		got, err := newServer(Config{APIURL: api, Environment: env}, buildinfo.Info{}, slog.New(slog.DiscardHandler), i18n.Load, LoadAssets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Gallery != want {
+			t.Errorf("ERP_ENV=%q: gallery %v, want %v", env, got.Gallery, want)
+		}
 	}
 }
 
@@ -542,7 +597,8 @@ func TestLoadAssetsRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	good := fstest.MapFS{CSSFile: {Data: []byte("a{}")}, HTMXFile: {Data: htmx}}
+	good := fstest.MapFS{CSSFile: {Data: []byte("a{}")}, ThemeFile: {Data: []byte(":root{}")}, DesignCSSFile: {Data: []byte("b{}")},
+		DesignScriptFile: {Data: []byte("0")}, HTMXFile: {Data: htmx}}
 	with := func(name string, f *fstest.MapFile) fstest.MapFS {
 		m := fstest.MapFS{}
 		for k, v := range good {
@@ -560,9 +616,12 @@ func TestLoadAssetsRefuses(t *testing.T) {
 		want string
 	}{
 		"htmx changed":       {with(HTMXFile, &fstest.MapFile{Data: []byte("alert(1)")}), "want the pinned"},
-		"another kind":       {with("img/logo.svg", &fstest.MapFile{Data: []byte("<svg/>")}), "only stylesheets and htmx"},
-		"no stylesheet":      {with(CSSFile, nil), "want css/workspace.css and"},
-		"no htmx":            {with(HTMXFile, nil), "want css/workspace.css and"},
+		"another kind":       {with("img/logo.svg", &fstest.MapFile{Data: []byte("<svg/>")}), "only stylesheets and scripts"},
+		"no stylesheet":      {with(CSSFile, nil), "want " + CSSFile},
+		"no tokens":          {with(ThemeFile, nil), "want " + ThemeFile},
+		"no components":      {with(DesignCSSFile, nil), "want " + DesignCSSFile},
+		"no design script":   {with(DesignScriptFile, nil), "want " + DesignScriptFile},
+		"no htmx":            {with(HTMXFile, nil), "want " + HTMXFile},
 		"unreadable listing": {brokenFS{MapFS: good, readDir: true}, "permission denied"},
 		"unreadable file":    {brokenFS{MapFS: good, readFile: true}, "permission denied"},
 	} {
@@ -576,8 +635,11 @@ func TestLoadAssetsRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`^/static/css/workspace\.[0-9a-f]{12}\.css$`).MatchString(a.CSS) {
-		t.Errorf("stylesheet path: got %q, want it content-hashed", a.CSS)
+	for got, want := range map[string]string{a.CSS: `css/workspace\.[0-9a-f]{12}\.css`, a.Tokens: `css/tokens\.[0-9a-f]{12}\.css`,
+		a.DesignCSS: `css/erpds\.[0-9a-f]{12}\.css`, a.DesignScript: `js/erpds\.[0-9a-f]{12}\.js`} {
+		if !regexp.MustCompile(`^/static/` + want + `$`).MatchString(got) {
+			t.Errorf("path: got %q, want /static/%s, content-hashed", got, want)
+		}
 	}
 }
 

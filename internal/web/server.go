@@ -9,8 +9,9 @@
 // person's own access token.
 //
 // Every response carries a strict Content Security Policy with a fresh
-// nonce, HSTS and the other headers of ADR-0052 §8; the only script is the
-// vendored htmx, pinned by its SHA-256; every string goes through the
+// nonce, HSTS and the other headers of ADR-0052 §8; the only scripts are
+// the vendored htmx, pinned by its SHA-256, and the design system's own
+// (ADR-0085), both files of this origin; every string goes through the
 // message catalog (internal/web/i18n). internal/layout holds the package
 // to the platform packages without database or tenant scope: no context,
 // unit of work or database package may be imported here.
@@ -57,6 +58,9 @@ type Server struct {
 	Clients *session.Clients
 	OIDC    *OIDC
 	Now     func() time.Time // nil: the wall clock
+	// Gallery serves the design system's components with sample data at
+	// ui.GalleryPath (ADR-0085): in development only, never in production.
+	Gallery bool
 
 	nameCache nameCache // principals' names per session (ADR-0052 G3)
 	relay     relay     // where a captured document's bytes go: the API's signed upload path (capture_relay.go)
@@ -101,7 +105,7 @@ func (s *Server) Close() {
 }
 
 func newServer(cfg Config, build buildinfo.Info, log *slog.Logger, catalog func(pseudo bool) (*i18n.Catalog, error), assets func() (*Assets, error)) (*Server, error) {
-	s := &Server{Build: build, Log: log}
+	s := &Server{Build: build, Log: log, Gallery: cfg.Environment == string(authn.Development)}
 	var err error
 	if s.Catalog, err = catalog(cfg.PseudoLocales); err != nil {
 		return nil, err
@@ -190,6 +194,12 @@ func (s *Server) mux() *http.ServeMux {
 		s.render(w, r, http.StatusOK, ui.StatusPage(s.shell(i18n.StatusTitle, "/health"), st))
 	})
 	route("GET /static/", s.Assets.ServeHTTP)
+	if s.Gallery {
+		// The developer page: sample data alone, nothing of a tenant's.
+		route("GET "+ui.GalleryPath, func(w http.ResponseWriter, r *http.Request) {
+			s.render(w, r, http.StatusOK, ui.Gallery(s.shell(i18n.DSGallery, "")))
+		})
+	}
 	route("/", s.anyone(s.notFound))
 	return mux
 }
@@ -291,7 +301,8 @@ func (s *Server) reportRoutes(route func(string, http.HandlerFunc)) {
 }
 
 func (s *Server) shell(title i18n.Key, current string) ui.Shell {
-	return ui.Shell{Title: title, Current: current, CSS: s.Assets.CSS, Script: s.Assets.Script}
+	return ui.Shell{Title: title, Current: current, CSS: s.Assets.CSS, Script: s.Assets.Script,
+		Design: ui.Design{Tokens: s.Assets.Tokens, CSS: s.Assets.DesignCSS, Script: s.Assets.DesignScript}}
 }
 
 // localized gives the request the person's locale, from Accept-Language

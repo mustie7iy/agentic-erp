@@ -135,7 +135,7 @@ func TestInvoiceQueue(t *testing.T) {
 	p := r.page(t)
 	checkInert(t, p)
 	current := ""
-	for _, a := range p.all("a", "navigation__link") {
+	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -639,7 +639,7 @@ func TestInvoicesAsOthers(t *testing.T) {
 	status(t, "the viewer's hold", r, http.StatusForbidden)
 	holds(t, "the viewer's hold", r.page(t).mainText(), "You do not have the permission this needs.", "identity.permission_missing")
 	outsider := s.as(d.outsider)
-	for _, a := range outsider.get("/").page(t).all("a", "navigation__link") {
+	for _, a := range outsider.get("/").page(t).all("a", "erp-sidenav-item") {
 		if attrOf(a, "href") == "/invoices" {
 			t.Error("navigation: the invoices offered to a person who may not read them")
 		}

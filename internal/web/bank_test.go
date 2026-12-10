@@ -190,7 +190,7 @@ func TestStatementList(t *testing.T) {
 		t.Fatalf("cards: got %d, want S1's", len(cards))
 	}
 	current := ""
-	for _, a := range p.all("a", "navigation__link") {
+	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -641,7 +641,7 @@ func TestBankAsOthers(t *testing.T) {
 	r := outsider.get("/bank")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The statements could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).all("a", "navigation__link") {
+	for _, a := range r.page(t).all("a", "erp-sidenav-item") {
 		if attrOf(a, "href") == "/bank" {
 			t.Error("the outsider's navigation offers the bank")
 		}
