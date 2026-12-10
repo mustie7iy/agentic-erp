@@ -40,7 +40,9 @@
 #     run here) merges all the same, judged by the full run before it (the screens
 #     merge several times a day, and would otherwise stall each night for
 #     the run's length); a red run before it still refuses, and so does a
-#     manual run under way, for every pull request. A full run counts as green when it
+#     manual run under way, for every pull request; an answer about the
+#     full runs with a line that is not a run, in a status GitHub has,
+#     refuses the merge. A full run counts as green when it
 #     succeeded, or when its ci-ok never ran (it is absent or has no
 #     conclusion) and the jobs ci-ok requires of a manual run each ran and
 #     succeeded (changes, tracker, shards, every race and coverage shard,

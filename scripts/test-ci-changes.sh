@@ -248,7 +248,7 @@ screens_is "a guarded name in other letters is guarded" false internal/web/CSRF_
 screens_is "(the configuration's)" false internal/web/Config_Flags_test.go
 screens_is "the browser suite's harness is not a screen" false internal/web/e2e/e2e_test.go
 screens_is "nor its pinned axe-core" false internal/web/e2e/testdata/axe-4.14.0.min.js
-for f in internal/web/e2e/go.mod internal/web/e2e/go.sum internal/web/i18n/go.mod internal/web/ui/go.work internal/web/ui/x/go.mod; do
+for f in internal/web/e2e/go.mod internal/web/e2e/go.sum internal/web/i18n/go.mod internal/web/ui/go.work internal/web/e2e/go.work.sum internal/web/ui/x/go.mod; do
   screens_is "$f, which would take a package out of the module, is not a screen" false "$f"
   screens_is "$f beside a screen is not screens-only" false internal/web/orders.go "$f"
 done

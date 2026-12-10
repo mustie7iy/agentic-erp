@@ -170,7 +170,7 @@ fi
 # (documentation under deploy/, say) is not screens-only either: the
 # screens' gates do not run those checks.
 screen='^(docs/|internal/web/(ui|static/css|i18n|e2e)/|internal/web/[^/]+\.go$)|\.md$'
-guarded='^internal/web/((server|signin|oidc|csrf|config|session|auth|security|cookie)[^/]*|(api|assets|home|me|refusal|capture_relay|approval_draft)(_test)?|(routes_guard|stack|web|forward|inventory|operations|capture_deadline)_test)\.go$|^internal/web/e2e/(e2e_test\.go$|testdata/)|(^|/)go\.(mod|sum|work)$'
+guarded='^internal/web/((server|signin|oidc|csrf|config|session|auth|security|cookie)[^/]*|(api|assets|home|me|refusal|capture_relay|approval_draft)(_test)?|(routes_guard|stack|web|forward|inventory|operations|capture_deadline)_test)\.go$|^internal/web/e2e/(e2e_test\.go$|testdata/)|(^|/)go\.(mod|sum|work(\.sum)?)$'
 if [ -n "$files" ] && [ "$deploy" = false ] && [ "$promotion" = false ] &&
   [ -z "$(grep -Ev "$screen" <<<"$files" || true)" ] && [ -z "$(grep -Ei "$guarded" <<<"$files" || true)" ]; then
   screens=true
