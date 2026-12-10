@@ -202,43 +202,64 @@ func TestReportsStubbed(t *testing.T) {
 	}}
 	_, b, _ := stubStack(t, st)
 	co := url.Values{"legal_entity_id": {company.String()}, "fiscal_year": {"2026"}, "page": {"p2"}}
-	ae := b.get("/reports/trial-balance/entries?" + url.Values{"legal_entity_id": {company.String()}, "ledger_id": {ledger.String()}, "fiscal_year": {"2026"},
-		"period": {"3"}, "account_id": {account.String()}, "page": {"p2"}}.Encode()).page(t).mainText()
-	holds(t, "the account's entries, its ledger and account unread", ae, account.String(), ledger.String(), "100009 2 2026-03-15 3 <b>freight</b> EUR 10.00",
-		"100009 2 2026-03-15 3 Freight in EUR 10.00", "More rows")
+	aep := b.get("/reports/trial-balance/entries?" + url.Values{"legal_entity_id": {company.String()}, "ledger_id": {ledger.String()}, "fiscal_year": {"2026"},
+		"period": {"3"}, "account_id": {account.String()}, "page": {"p2"}}.Encode()).page(t)
+	nextPage(t, "the account's entries", aep, "j2")
+	ae := aep.mainText()
+	holds(t, "the account's entries, its ledger and account unread", ae, account.String(), ledger.String(), "100009 2 2026-03-15 3 <b>freight</b> 10.00 EUR",
+		"100009 2 2026-03-15 3 Freight in 10.00 EUR")
 	if strings.Contains(ae, "-10.00") {
 		t.Errorf("the account's entries: got %q, want no line on another account", ae)
 	}
 	tb := b.get("/reports/trial-balance?" + co.Encode()).page(t)
-	holds(t, "the trial balance", tb.mainText(), "EUR 1.00", "More rows")
+	holds(t, "the trial balance", tb.mainText(), "1.00 EUR")
+	nextPage(t, "the trial balance", tb, "b2")
 	if strings.Contains(tb.mainText(), "Ledger 0L") {
 		t.Error("the trial balance offers ledgers it could not read")
 	}
 	items := b.get("/reports/open-items?" + url.Values{"legal_entity_id": {company.String()}, "key_date": {"2026-04-15"}, "page": {"p2"}}.Encode())
 	status(t, "the open items", items, http.StatusOK)
-	holds(t, "the open items", items.page(t).mainText(), "disputed None EUR 2 EUR 5.00", "5100000123 Down payment", "2026-05-01 2026-04-20 None",
-		"=HYPERLINK(1)", "More rows")
+	holds(t, "the open items", items.page(t).mainText(), "disputed None EUR 2 5.00 EUR", "5100000123 Down payment", "2026-05-01 2026-04-20 None",
+		"=HYPERLINK(1)")
+	nextPage(t, "the open items", items.page(t), "o2")
 	if strings.Contains(items.page(t).mainText(), "Reconciliation account") {
 		t.Error("the open items offer accounts the chart does not hold")
 	}
 	status(t, "an account, no id", b.get("/reports/open-items?"+url.Values{"legal_entity_id": {company.String()}, "account_id": {"211000"}}.Encode()),
 		http.StatusBadRequest)
-	holds(t, "the GR/IR positions", b.get("/reports/gr-ir?"+co.Encode()).page(t).mainText(), "3 KG 0 KG", "More rows")
+	grir := b.get("/reports/gr-ir?" + co.Encode()).page(t)
+	holds(t, "the GR/IR positions", grir.mainText(), "3 KG 0 KG")
+	nextPage(t, "the GR/IR positions", grir, "g2")
 	unknown := b.get("/reports/ledger-reconciliation?" + co.Encode()).page(t).mainText()
 	holds(t, "the reconciliation, its ledgers unread", unknown, "The company's ledgers could not be read")
 	co.Set("ledger_id", ledger.String())
 	co.Set("compare_ledger_id", compare.String())
 	recon := b.get("/reports/ledger-reconciliation?" + co.Encode()).page(t)
-	holds(t, "the reconciliation by the address's ledgers", recon.mainText(), "Ledger "+ledger.String()+" compared with ledger "+compare.String(), "More rows")
+	holds(t, "the reconciliation by the address's ledgers", recon.mainText(), "Ledger "+ledger.String()+" compared with ledger "+compare.String())
+	nextPage(t, "the reconciliation", recon, "l2")
 	status(t, "a ledger, no id, the ledgers unread", b.get("/reports/ledger-reconciliation?"+url.Values{"legal_entity_id": {company.String()},
 		"ledger_id": {"0L"}, "compare_ledger_id": {compare.String()}}.Encode()), http.StatusBadRequest)
 	co.Set("account_id", uuid.NewString())
 	co.Set("currency", "EUR")
-	entries := b.get("/reports/ledger-reconciliation/entries?" + co.Encode()).page(t).mainText()
-	holds(t, "the entries", entries, ledger.String()+" 100042 1 2026-03-16 3 EUR 5.00", "More rows")
-	audit := b.get("/reports/audit?page=p2&object_id=" + uuid.NewString()).page(t).mainText()
-	holds(t, "the history", audit, "Who Unknown", "Kind robot", "From the address 203.0.113.24", "lines 2", "text <script>x</script>", "More rows")
+	entries := b.get("/reports/ledger-reconciliation/entries?" + co.Encode()).page(t)
+	holds(t, "the entries", entries.mainText(), ledger.String()+" 100042 1 2026-03-16 3 5.00 EUR")
+	nextPage(t, "the entries", entries, "e2")
+	audit := b.get("/reports/audit?page=p2&object_id=" + uuid.NewString()).page(t)
+	holds(t, "the history", audit.mainText(), "ledger.journal_entry.post Unknown robot succeeded 203.0.113.24", "lines 2", "text <script>x</script>")
+	nextPage(t, "the history", audit, "a2")
 	holds(t, "the index, its banks unread", b.get("/reports").page(t).mainText(), "The house banks could not be listed.")
+}
+
+// nextPage checks that the page links to the report's next page, by the
+// API's token.
+func nextPage(t *testing.T, what string, p page, token string) {
+	t.Helper()
+	for to := range links(p) {
+		if strings.Contains(to, "page="+token) {
+			return
+		}
+	}
+	t.Errorf("%s: got links %v, want one to the next page %q", what, links(p), token)
 }
 
 // TestReportRefusals: a report the API refuses says so in its place; a

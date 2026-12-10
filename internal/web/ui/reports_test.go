@@ -2,11 +2,13 @@ package ui
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // reportComponents are the reports' components (T73j), with the variants
@@ -20,83 +22,58 @@ func reportComponents() map[string]templ.Component {
 	items := ItemFilters{Companies: []Option{{Value: "c1", Text: "Acme GmbH"}}, Accounts: []Option{{Value: "a1", Text: "211000"}}, Supplier: "BP1",
 		SupplierError: i18n.OpenItemsSupplierUnknown, Suppliers: true, KeyDate: "2026-04-15"}
 	return map[string]templ.Component{
-		"Reports":             Reports(signedIn(), ReportLinks{TrialBalance: "/t", OpenItems: "/o", GRIR: "/g", LedgerRecon: "/l", Banks: []HouseBank{{Code: "MAIN"}}, Audit: true}),
-		"reports unread":      reportsContent(ReportLinks{BanksUnread: true}),
-		"reports none":        reportsContent(ReportLinks{}),
-		"DownloadLink":        DownloadLink("/x.csv"),
-		"LedgerFilterForm":    LedgerFilterForm(filters),
-		"ledger filters bare": LedgerFilterForm(LedgerFilters{Action: LedgerReconPath}),
-		"TrialBalance": TrialBalance(signedIn(), TrialBalancePage{Filters: filters, Rows: []BalanceRow{{Account: "211000", Period: 3, Currency: "EUR",
+		"Reports":        Reports(signedIn(), ReportLinks{TrialBalance: "/t", OpenItems: "/o", GRIR: "/g", LedgerRecon: "/l", Banks: []HouseBank{{Code: "MAIN"}, {Code: "OLD", Inactive: true}}, Audit: true}),
+		"reports unread": reportsPage(ReportLinks{BanksUnread: true}),
+		"reports none":   reportsPage(ReportLinks{}),
+		"TrialBalance": TrialBalance(signedIn(), TrialBalancePage{Filters: filters, Rows: []BalanceRow{{Account: "211000", Entries: "/e", Period: 3, Currency: "EUR",
 			Debit: m, Credit: m, DebitLC: m, CreditLC: m}}, More: "/more", CSV: "/x.csv"}),
-		"trial balance plain":   trialBalanceContent(TrialBalancePage{Rows: []BalanceRow{{Account: "a"}}}),
-		"trial balance invalid": trialBalanceContent(TrialBalancePage{Invalid: true}),
-		"trial balance refused": trialBalanceContent(TrialBalancePage{Refusal: &r}),
-		"trial balance empty":   trialBalanceContent(TrialBalancePage{}),
+		"trial balance plain":   trialBalancePage(TrialBalancePage{Filters: LedgerFilters{Action: LedgerReconPath}, Rows: []BalanceRow{{Account: "a"}}}),
+		"trial balance invalid": trialBalancePage(TrialBalancePage{Invalid: true}),
+		"trial balance refused": trialBalancePage(TrialBalancePage{Refusal: &r}),
+		"trial balance empty":   trialBalancePage(TrialBalancePage{}),
 		"OpenItems": OpenItems(signedIn(), OpenItemsPage{Filters: items, Supplier: "BP1 Supplier", Aging: []AgingRow{
 			{Bucket: Label{Key: i18n.AgingNotDue}, Currency: "EUR", Items: 1, Amount: m}, {Bucket: Label{Key: i18n.AgingOverdue}, From: 1, To: 30, Items: 2},
 			{Bucket: Label{Key: i18n.AgingOverdue}, From: 91, Items: 3}, {Bucket: Label{Key: i18n.AgingNoDue}}, {Bucket: Label{Raw: "disputed"}}},
 			Rows: []OpenItemRow{{Entry: "/journal/entries/1", Number: "5100000123", Partner: "BP1", Reference: "INV-1", Posting: day, Due: &day, Discount: &day,
 				Overdue: 6, DownPay: true, Amount: m, AmountLC: m}, {Number: "2"}}, More: "/more", CSV: "/x.csv"}),
-		"open items invalid": openItemsContent(OpenItemsPage{Invalid: true}),
-		"open items refused": openItemsContent(OpenItemsPage{Refusal: &r}),
-		"open items empty":   openItemsContent(OpenItemsPage{}),
-		"open items plain":   openItemsContent(OpenItemsPage{Rows: []OpenItemRow{{Number: "1"}}}),
+		"open items invalid": openItemsPage(OpenItemsPage{Invalid: true}),
+		"open items refused": openItemsPage(OpenItemsPage{Filters: ItemFilters{Supplier: "BP1", SupplierError: i18n.EntryLookupRefused}, Refusal: &r}),
+		"open items empty":   openItemsPage(OpenItemsPage{}),
+		"open items plain":   openItemsPage(OpenItemsPage{Rows: []OpenItemRow{{Number: "1"}}}),
 		"GRIRReport":         GRIRReport(signedIn(), GRIRPage{Companies: []Option{{Value: "c1"}}, All: true, Positions: []GRIRPosition{grirPosition()}, More: "/m", CSV: "/x.csv"}),
-		"grir invalid":       grirContent(GRIRPage{Invalid: true}),
-		"grir refused":       grirContent(GRIRPage{Refusal: &r}),
-		"grir empty":         grirContent(GRIRPage{}),
-		"grir plain":         grirContent(GRIRPage{Positions: []GRIRPosition{grirPosition()}}),
-		"LedgerRecon": LedgerRecon(signedIn(), LedgerReconPage{Filters: filters, Ledger: "0L", Compare: "2L", Trials: []TrialView{{Ledger: "0L", Balanced: true}},
-			Differences: []DifferenceView{difference()}, More: "/m"}),
-		"recon invalid":          ledgerReconContent(LedgerReconPage{Invalid: true}),
-		"recon unknown":          ledgerReconContent(LedgerReconPage{Unknown: true}),
-		"recon single":           ledgerReconContent(LedgerReconPage{Single: true}),
-		"recon refused":          ledgerReconContent(LedgerReconPage{Refusal: &r}),
-		"recon clean":            ledgerReconContent(LedgerReconPage{Ledger: "0L", Compare: "2L"}),
-		"recon plain":            ledgerReconContent(LedgerReconPage{Differences: []DifferenceView{difference()}}),
-		"recon same, no select":  ledgerReconContent(LedgerReconPage{Filters: LedgerFilters{CompareError: i18n.LedgerReconSameLedger}}),
-		"recon same, the select": ledgerReconContent(LedgerReconPage{Filters: LedgerFilters{Compare: []Option{{Value: "l2"}}, CompareError: i18n.LedgerReconSameLedger}}),
+		"grir invalid":       grirPage(GRIRPage{Invalid: true}),
+		"grir refused":       grirPage(GRIRPage{Refusal: &r}),
+		"grir empty":         grirPage(GRIRPage{}),
+		"grir plain":         grirPage(GRIRPage{Positions: []GRIRPosition{grirPosition()}}),
+		"LedgerRecon": LedgerRecon(signedIn(), LedgerReconPage{Filters: filters, Ledger: "0L", Compare: "2L", Trials: []TrialView{{Ledger: "0L", Balanced: true}, {Ledger: "2L"}},
+			Differences: []DifferenceView{difference()}, More: "/m", CSV: "/x.csv"}),
+		"recon invalid":          ledgerReconPage(LedgerReconPage{Invalid: true}),
+		"recon unknown":          ledgerReconPage(LedgerReconPage{Unknown: true}),
+		"recon single":           ledgerReconPage(LedgerReconPage{Single: true}),
+		"recon refused":          ledgerReconPage(LedgerReconPage{Refusal: &r}),
+		"recon clean":            ledgerReconPage(LedgerReconPage{Ledger: "0L", Compare: "2L"}),
+		"recon plain":            ledgerReconPage(LedgerReconPage{Differences: []DifferenceView{difference()}}),
+		"recon same, no select":  ledgerReconPage(LedgerReconPage{Filters: LedgerFilters{CompareError: i18n.LedgerReconSameLedger}}),
+		"recon same, the select": ledgerReconPage(LedgerReconPage{Filters: LedgerFilters{Compare: []Option{{Value: "l2"}}, CompareError: i18n.LedgerReconSameLedger}}),
 		"AccountEntries": AccountEntries(signedIn(), AccountEntriesPage{Back: "/b", Account: "211000", Ledger: "0L", Year: "2026", Period: "3",
 			Rows: []AccountEntryRow{{Entry: "/journal/entries/1", Number: "100042", Line: 1, Posting: day, Period: 3, Text: "freight", Amount: m, AmountLC: m}}, More: "/m"}),
-		"account entries invalid": accountEntriesContent(AccountEntriesPage{Invalid: true}),
-		"account entries refused": accountEntriesContent(AccountEntriesPage{Refusal: &r}),
-		"account entries empty":   accountEntriesContent(AccountEntriesPage{Year: "2026"}),
-		"account entries plain":   accountEntriesContent(AccountEntriesPage{Rows: []AccountEntryRow{{Number: "1"}}}),
-		"AccountEntriesTable":     AccountEntriesTable([]AccountEntryRow{{Number: "1"}}),
-		"AccountEntryRowView":     AccountEntryRowView(AccountEntryRow{Number: "1"}),
-		"errorSelect":             errorSelect("s", "n", i18n.ReconCompareLedger, []Option{{Value: "a"}}, ""),
-		"errorSelect failing":     errorSelect("s", "n", i18n.ReconCompareLedger, []Option{{Value: "a"}}, i18n.LedgerReconSameLedger),
+		"account entries invalid": accountEntriesPage(AccountEntriesPage{Invalid: true}),
+		"account entries refused": accountEntriesPage(AccountEntriesPage{Refusal: &r}),
+		"account entries empty":   accountEntriesPage(AccountEntriesPage{Year: "2026"}),
 		"ReconEntries": ReconEntries(signedIn(), ReconEntriesPage{Back: "/b", Account: "100000", Currency: "EUR", Ledger: "0L", Compare: "2L",
 			Rows: []ReconEntryRow{{Ledger: "2L", Entry: "/journal/entries/1", Number: "100042", Line: 1, Posting: day, Period: 3, Amount: m, AmountLC: m}}, More: "/m"}),
-		"recon entries invalid": reconEntriesContent(ReconEntriesPage{Invalid: true}),
-		"recon entries refused": reconEntriesContent(ReconEntriesPage{Refusal: &r}),
-		"recon entries empty":   reconEntriesContent(ReconEntriesPage{}),
-		"recon entries plain":   reconEntriesContent(ReconEntriesPage{Rows: []ReconEntryRow{{Number: "1"}}}),
-		"AuditForm":             AuditForm("x", i18n.AuditObjectInvalid),
+		"recon entries invalid": reconEntriesPage(ReconEntriesPage{Invalid: true}),
+		"recon entries refused": reconEntriesPage(ReconEntriesPage{Refusal: &r}),
+		"recon entries empty":   reconEntriesPage(ReconEntriesPage{}),
 		"Audit": Audit(signedIn(), AuditPage{Object: "1", Rows: []AuditRow{{Seq: 1, At: day, Actor: Name{Text: "Avery"}, Kind: Label{Key: i18n.AuditKindHuman},
-			Action: "ledger.journal_entry.post", Outcome: "succeeded", Address: "203.0.113.24", Details: []AuditDetail{{Name: "lines", Value: "2"}}},
-			{Action: "x.y"}}, More: "/m"}),
-		"audit refused":        auditContent(AuditPage{Object: "1", Refusal: &r}),
-		"audit empty":          auditContent(AuditPage{Object: "1"}),
-		"audit form alone":     auditContent(AuditPage{}),
-		"audit invalid":        auditContent(AuditPage{Object: "x", ObjectError: i18n.AuditObjectInvalid}),
-		"AuditLinkView":        AuditLinkView("/reports/audit?object_id=1"),
-		"Tally":                Tally(10000),
-		"checkReport":          checkReport("/reports/gr-ir"),
-		"reportItem":           reportItem("/t", i18n.TrialBalanceTitle, i18n.ReportsTrialBalanceLead),
-		"reportBack":           reportBack(),
-		"BalancesTable":        BalancesTable([]BalanceRow{{Account: "a"}}),
-		"BalanceRowView":       BalanceRowView(BalanceRow{Account: "a", Period: 3}),
-		"OpenItemFilterForm":   OpenItemFilterForm(items),
-		"item filters refused": OpenItemFilterForm(ItemFilters{Supplier: "BP1", SupplierError: i18n.EntryLookupRefused}),
-		"item filters bare":    OpenItemFilterForm(ItemFilters{}),
-		"AgingTable":           AgingTable([]AgingRow{{Bucket: Label{Key: i18n.AgingNotDue}}}),
-		"AgingRowView":         AgingRowView(AgingRow{Bucket: Label{Key: i18n.AgingOverdue}, From: 1, To: 30}),
-		"OpenItemsTable":       OpenItemsTable([]OpenItemRow{{Number: "1"}}),
-		"OpenItemRowView":      OpenItemRowView(OpenItemRow{Number: "1", Due: &day, Overdue: 2}),
-		"ReconEntriesTable":    ReconEntriesTable([]ReconEntryRow{{Number: "1"}}),
-		"ReconEntryRowView":    ReconEntryRowView(ReconEntryRow{Number: "1"}),
-		"AuditCard":            AuditCard(AuditRow{Action: "x.y", Address: "203.0.113.24", Details: []AuditDetail{{Name: "n", Value: "v"}}}),
+			Action: "ledger.journal_entry.post", Outcome: "succeeded", Address: "203.0.113.24", Details: []AuditDetail{{Name: "lines", Value: "2"}, {Name: "text", Value: "freight"}}},
+			{Action: "x.y"}}, More: "/m", CSV: "/x.csv"}),
+		"audit refused":    auditPage(AuditPage{Object: "1", Refusal: &r}),
+		"audit empty":      auditPage(AuditPage{Object: "1"}),
+		"audit form alone": auditPage(AuditPage{}),
+		"audit invalid":    auditPage(AuditPage{Object: "x", ObjectError: i18n.AuditObjectInvalid}),
+		"AuditLinkView":    AuditLinkView("/reports/audit?object_id=1"),
+		"checkReport":      checkReport("/reports/gr-ir"),
 	}
 }
 
@@ -108,12 +85,72 @@ func TestReportFor(t *testing.T) {
 	}
 }
 
-// TestAgingKind: each bucket's colour, none for one the catalog does not
+// TestAgingTone: each bucket's tone, none for one the catalog does not
 // name.
-func TestAgingKind(t *testing.T) {
-	for k, want := range map[i18n.Key]string{i18n.AgingNotDue: "success", i18n.AgingOverdue: "warning", i18n.AgingNoDue: "", "": ""} {
-		if got := agingKind(Label{Key: k}); got != want {
-			t.Errorf("agingKind(%q): got %q, want %q", k, got, want)
+func TestAgingTone(t *testing.T) {
+	for k, want := range map[i18n.Key]string{i18n.AgingNotDue: ds.Success, i18n.AgingOverdue: ds.Warning, i18n.AgingNoDue: ds.Neutral, "": ds.Neutral} {
+		if got := agingTone(Label{Key: k}); got != want {
+			t.Errorf("agingTone(%q): got %q, want %q", k, got, want)
+		}
+	}
+}
+
+// reportText is a report's page as its text.
+func reportText(t *testing.T, c templ.Component) string {
+	t.Helper()
+	var out strings.Builder
+	if err := c.Render(locale(t), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+// TestReportsKeepTheirForms: each report's parameters are a GET form to
+// the report's own address with the fields the handlers read, under the
+// ids the browser tests use, and the download is a link that downloads.
+func TestReportsKeepTheirForms(t *testing.T) {
+	companies := []Option{{Value: "c1", Text: "Acme GmbH"}}
+	ledgers := LedgerFilters{Action: LedgerReconPath, Companies: companies, Ledgers: companies, Compare: companies}
+	for name, tc := range map[string]struct {
+		page templ.Component
+		want []string
+	}{
+		"trial balance": {trialBalancePage(TrialBalancePage{Filters: ledgers, Rows: []BalanceRow{{Account: "a"}}, CSV: "/x.csv"}), []string{
+			`method="get"`, `action="/reports/ledger-reconciliation"`, `id="report-company" name="legal_entity_id"`, `id="report-ledger" name="ledger_id"`,
+			`id="report-compare" name="compare_ledger_id"`, `id="report-year"`, `name="fiscal_year"`, `id="report-period"`, `name="period"`, `download href="/x.csv"`}},
+		"open items": {openItemsPage(OpenItemsPage{Filters: ItemFilters{Companies: companies, Accounts: companies, Suppliers: true}}), []string{
+			`action="/reports/open-items"`, `id="items-company" name="legal_entity_id"`, `id="items-account" name="account_id"`, `name="supplier"`,
+			`name="posting_date_to"`, `name="due_date_to"`, `name="key_date"`, `name="aging_days"`, `type="date"`}},
+		"gr/ir": {grirPage(GRIRPage{Companies: companies, All: true}), []string{`action="/reports/gr-ir"`, `id="grir-company" name="legal_entity_id"`,
+			`type="checkbox"`, `id="grir-all" name="all"`, ` checked`}},
+		"audit": {auditPage(AuditPage{}), []string{`action="/reports/audit"`, `id="audit-object"`, `name="object_id"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := reportText(t, tc.page)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("got %s, want %s in it", got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestReportAmountsAsTheAPIGivesThem: a report's amounts keep every digit
+// and their currency, a negative one in parentheses, and a quantity its
+// unit.
+func TestReportAmountsAsTheAPIGivesThem(t *testing.T) {
+	m := Money{Amount: "-1234567.89", Currency: "EUR"}
+	got := reportText(t, trialBalancePage(TrialBalancePage{Rows: []BalanceRow{{Account: "a", Debit: m, CreditLC: Money{Amount: "0.10", Currency: "USD"}}}}))
+	for _, want := range []string{`(1,234,567.89)<small translate="no">EUR</small>`, `0.10<small translate="no">USD</small>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the trial balance: got %s, want %s in it", got, want)
+		}
+	}
+	got = reportText(t, grirPage(GRIRPage{Positions: []GRIRPosition{{Order: "4500000001", Received: "10.500", Invoiced: "4.000", Unit: "KG"}}}))
+	for _, want := range []string{`10.500<small translate="no">KG</small>`, `4.000<small translate="no">KG</small>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the GR/IR positions: got %s, want %s in it", got, want)
 		}
 	}
 }

@@ -121,3 +121,26 @@ What the design already settles:
   the upstream file at hand (no network in the lane); the tracker item on
   fonts and licences checks it against
   github.com/microsoft/fluentui-system-icons.
+- Reports lane (s-reports, 2026-12-10). Moved: the reports' index
+  (dashboard template: a card of the ledger's reports, one of the house
+  banks, one of the audit history's form) and the trial balance, an
+  account's entries, the supplier open items, the GR/IR positions, the
+  ledger reconciliation, the entries behind a difference and the audit
+  history (list template: the parameters as the FilterBar, the CSV
+  download in the table's Toolbar, the way back as the Breadcrumb, "more
+  rows" as the Pagination's next page). A summary above a list (the open
+  items' aging, the ledgers' trial balance checks) is a Card in the
+  template's Notice. No report has a totals row: the API returns none and
+  the workspace computes no figure (ADR-0052 §2), so no table has a foot.
+  Amounts follow the design system (a negative one in parentheses, the
+  code after it), where the old screens wrote "EUR -119.00"; a quantity
+  is `Money(value, unit)`. Added to `ds`: `Data` (another party's text:
+  `bdi`, never translated, htmx off in it, the dash when empty); and the
+  `Table`'s frame takes the keyboard's focus as a named region when it
+  has rows, because a table without a link in it could not be scrolled
+  sideways by keyboard at 390 px (axe scrollable-region-focusable, which
+  the period list passed only through its row links). Six texts left the
+  catalogs with the markup that showed them (reports.back, report.filters,
+  report.more, reconentries.back, accountentries.back, audit.show).
+  `AuditLinkView` stays in reports.templ for the journal's and the
+  period's pages until their lanes move them.

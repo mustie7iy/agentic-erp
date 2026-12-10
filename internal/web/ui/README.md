@@ -51,7 +51,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   `Column.Numeric`.
 - **Dates**: `ds.Date(t)`, `ds.DateTime(t)`. **Codes** (document numbers,
   accounts, IBANs): `ds.Code(s)`. **People and agents**: `ds.Principal`;
-  an agent always shows the bot.
+  an agent always shows the bot. **Another party's text** (a reference, a
+  line's text, a reason someone wrote): `ds.Data(s)`, never translated.
 - **Status** is a `ds.Tag` or `ds.Status` with a tone (`ds.Success`,
   `ds.Warning`, `ds.Danger`, …) and always its word: never colour alone.
 - **Icons**: `ds.Icon("name")`; `ds.IconNames()` lists the set. An unknown

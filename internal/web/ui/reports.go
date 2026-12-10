@@ -2,10 +2,7 @@ package ui
 
 import (
 	"net/url"
-	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -277,28 +274,3 @@ type AuditPage struct {
 	CSV         string // the history's download
 	Refusal     *Refusal
 }
-
-// allBox is the GR/IR report's choice of every position, the settled ones
-// besides those still open.
-func allBox(checked bool) templ.Attributes {
-	a := templ.Attributes{"class": "checkbox__input", "type": "checkbox", "id": "grir-all", "name": FieldAllGRIR, "value": "1"}
-	if checked {
-		a["checked"] = true
-	}
-	return a
-}
-
-// agingKind colours an aging bucket.
-func agingKind(l Label) string {
-	switch l.Key {
-	case i18n.AgingNotDue:
-		return "success"
-	case i18n.AgingOverdue:
-		return "warning"
-	default:
-		return ""
-	}
-}
-
-// countText is a number of things as it is written.
-func countText(n int64) string { return strconv.FormatInt(n, 10) }
