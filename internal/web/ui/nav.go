@@ -36,7 +36,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: InvoicesPath, Label: i18n.InvoicesTitle, Icon: "receipt", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: PaymentsPath, Label: i18n.JobPayments, Icon: "payment", Any: []string{"payments.run.read"}},
 	{Module: i18n.ModuleFinance, Group: navCash, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
-	{Module: i18n.ModuleFinance, Group: navCash, Path: CashPath, Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}, Planned: true},
+	{Module: i18n.ModuleFinance, Group: navCash, Path: CashPath, Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosePath, Label: i18n.JobClose, Icon: "calendar-checkmark", Any: []string{"ledger.period.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}},

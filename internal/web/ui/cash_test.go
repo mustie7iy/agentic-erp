@@ -1,10 +1,185 @@
 package ui
 
-import "github.com/a-h/templ"
+import (
+	"bytes"
+	"context"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/a-h/templ"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
+)
 
 // cashComponents are the lane cash's screens and their parts, with the
 // variants their branches need: components() takes them in, so
-// TestComponentsRender runs every write's error path. None yet.
+// TestComponentsRender runs every write's error path.
 func cashComponents() map[string]templ.Component {
-	return map[string]templ.Component{}
+	r := refusal()
+	return map[string]templ.Component{
+		"Cash":              Cash(signedIn(), cashPosition(true)),
+		"cash plain":        cashPage(cashPosition(false)),
+		"cash no company":   cashPage(CashPage{CashState: CashState{NoCompany: true}}),
+		"cash invalid":      cashPage(CashPage{Companies: []Option{}, CashState: CashState{Invalid: true}}),
+		"cash refused":      cashPage(CashPage{CashState: CashState{Refusal: &r}}),
+		"CashForecast":      CashForecast(signedIn(), forecast(true)),
+		"forecast plain":    forecastPage(forecast(false)),
+		"forecast empty":    forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day, TimeZone: "UTC"}}),
+		"forecast to error": forecastPage(ForecastPage{Filters: ForecastFilters{Grain: "week", To: "x", ToError: i18n.FilterDateInvalid}}),
+		"CashFlows":         CashFlows(signedIn(), forecastFlows(true)),
+		"flows plain":       cashFlowsPage(forecastFlows(false)),
+		"flows to choose":   cashFlowsPage(ForecastFlowsPage{Forecast: CashForecastPath}),
+		"flows refused":     cashFlowsPage(ForecastFlowsPage{CashState: CashState{Refusal: &r}}),
+		"flows none":        cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{ReadDate: day}}),
+	}
+}
+
+// cashMarkup is the component's markup.
+func cashMarkup(t *testing.T, ctx context.Context, c templ.Component) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := c.Render(ctx, &out); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	return out.String()
+}
+
+// aed is an amount in dirhams.
+func aed(amount string) Money { return Money{Amount: amount, Currency: "AED"} }
+
+// cashPosition is the position's page: two currencies with a converted
+// total that leaves one out, and banks in every state; or one currency
+// and a bank without a day.
+func cashPosition(full bool) CashPage {
+	days := []CashDay{{Date: day, Opening: aed("1000.00"), Closing: aed("-250.50"), Available: aed("4749.50"), Flows: []CashFlow{
+		{Source: Label{Key: i18n.CashSourcePayable}, Certainty: Label{Key: i18n.CashCertaintyExpected}, Count: 2, Amount: aed("-1250.50")},
+		{Source: Label{Raw: "lottery"}, Certainty: Label{Raw: "hoped"}, Late: true, Count: 1, Amount: aed("0.00")}}}}
+	if !full {
+		return CashPage{Days: 14, Tabs: CashTabs{Position: CashPath}, Position: &CashPosition{ReadDate: day, TimeZone: "UTC",
+			Currencies: []CashCurrency{{Currency: "AED"}}, Banks: []CashBank{{Code: "MAIN", Account: Masked("4321"), Currency: "AED", Opening: aed("0.00")}}}}
+	}
+	closing, line := aed("-250.50"), aed("5000.00")
+	return CashPage{Days: 7, Tabs: CashTabs{Position: CashPath + "?legal_entity_id=c1", Forecast: CashForecastPath + "?legal_entity_id=c1"},
+		Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}},
+		Position: &CashPosition{ReadDate: day, TimeZone: "Asia/Dubai",
+			Currencies: []CashCurrency{{Currency: "AED", Days: days}, {Currency: "USD", Days: []CashDay{{Date: day, Opening: Money{"5.00", "USD"},
+				Closing: Money{"5.00", "USD"}, Available: Money{"5.00", "USD"}}}}},
+			Converted: &CashConverted{Day: day, Closing: aed("-232.14"), Incomplete: []string{"USD", "JPY"}},
+			Banks: []CashBank{
+				{Code: "MAIN", Account: Masked("4321"), Currency: "AED", BIC: "EBILAEAD", StatementDate: day, Opening: aed("1000.00"), Closing: &closing,
+					Available: &closing, CreditLine: &line},
+				{Code: "OLD", Account: Masked("0001"), Currency: "USD", Stale: true, Gap: true, Inactive: true, Opening: Money{"5.00", "USD"}}}}}
+}
+
+// forecast is the forecast's page: a currency whose balance goes below
+// zero, with blocked items counted, an unclassified row and orders dated
+// by a fallback; or a plain one.
+func forecast(full bool) ForecastPage {
+	periods := []ForecastPeriod{
+		{Start: day, End: day, Grain: Label{Key: i18n.CashGrainDay}, Net: aed("-1250.50"), Closing: aed("-250.50"), Flows: CashFlowsPath + "?currency=AED&from=2026-10-22"},
+		{Start: day.AddDate(0, 0, 1), Grain: Label{Raw: "fortnight"}, Net: aed("900.00"), Closing: aed("649.50"), Flows: CashFlowsPath + "?currency=AED"}}
+	c := ForecastCurrency{Currency: "AED", Opening: aed("1000.00"), Banks: 1, Total: aed("-350.50"), Beyond: aed("0.00"), Periods: periods,
+		Items: []ForecastItem{{Code: "OPS", Name: "Operating", Total: aed("-350.50"), Beyond: aed("0.00"), Flows: CashFlowsPath + "?liquidity_item=OPS"}}}
+	if !full {
+		return ForecastPage{Tabs: CashTabs{Forecast: CashForecastPath}, Forecast: &Forecast{ReadDate: day, TimeZone: "UTC", Currencies: []ForecastCurrency{c}}}
+	}
+	stale, gap := c, c
+	stale.Currency, stale.Stale = "USD", true
+	gap.Currency, gap.Gap, gap.Stale = "EUR", true, true
+	gap.Items = append(gap.Items, ForecastItem{Level: 1, Total: aed("0.00"), Beyond: aed("12.00"), Flows: CashFlowsPath + "?unclassified=true"})
+	gap.BlockedPayables = ForecastBlocked{Amount: aed("-75.00"), Count: 3}
+	return ForecastPage{Tabs: CashTabs{Position: CashPath, Forecast: CashForecastPath},
+		Filters:  ForecastFilters{Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Grain: "week", To: "2027-01-31", Certainty: "expected", Blocked: true},
+		Forecast: &Forecast{ReadDate: day, TimeZone: "Asia/Dubai", Blocked: true, TermExceptions: 2, Currencies: []ForecastCurrency{c, stale, gap}}}
+}
+
+// forecastFlows is the flows' page: flows of every kind with a next
+// page; or one plain flow.
+func forecastFlows(full bool) ForecastFlowsPage {
+	plain := ForecastFlowRow{Date: day, Source: Label{Key: i18n.CashSourcePayable}, Certainty: Label{Key: i18n.CashCertaintyExpected}, Counted: true,
+		Amount: aed("-119.00"), Share: aed("-119.00")}
+	if !full {
+		return ForecastFlowsPage{Forecast: CashForecastPath, Flows: &ForecastFlowList{ReadDate: day, TimeZone: "UTC", Total: aed("-119.00"), Count: 1,
+			Rows: []ForecastFlowRow{plain}}}
+	}
+	blocked := plain
+	blocked.Source, blocked.Late, blocked.Counted, blocked.Partner = Label{Raw: "lottery"}, true, false, "100482 Gulf Star Retail"
+	blocked.Documents = []ForecastFlowDocument{{Kind: Label{Key: i18n.CashDocJournalEntry}, Number: "1900000001"}, {Kind: Label{Raw: "voucher"}}}
+	blocked.Further = 3
+	more := plain
+	more.Further = 1
+	return ForecastFlowsPage{Forecast: CashForecastPath + "?legal_entity_id=c1",
+		Filters: ForecastFlowFilters{Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Currency: "aed", From: "x", To: "y", Item: "OPS",
+			Unclassified: true, Certainty: "planned", Blocked: true, CurrencyError: i18n.CashCurrencyInvalid, FromError: i18n.FilterDateInvalid,
+			ToError: i18n.FilterDateInvalid},
+		Flows: &ForecastFlowList{ReadDate: day, TimeZone: "Asia/Dubai", Total: aed("-238.00"), Count: 51, Rows: []ForecastFlowRow{plain, blocked, more},
+			More: CashFlowsPath + "?page=p2"}}
+}
+
+// TestCashScreens: the cash position names each currency's balance in a
+// tile of its own with its exact amount, each bank's state in words and
+// the movements expected; the forecast draws each currency's balance by
+// period with the amounts as the API wrote them and links a period and
+// an item to their flows; the flows say what is not counted and total
+// what the API totals.
+func TestCashScreens(t *testing.T) {
+	ctx := locale(t)
+	for name, tc := range map[string]struct {
+		view  templ.Component
+		wants []string
+	}{
+		"position": {cashPage(cashPosition(true)), []string{`title="-250.50 AED"`, "−250", `title="5.00 USD"`, "Every currency, converted",
+			"Without USD, JPY: no exchange rate", "at the end of 2026-10-22", "Statement out of date", "Statement missing", "Inactive", "Up to date",
+			"EBILAEAD", "•••• 4321", "AED by day", "Expected movements in USD", "Supplier open items", "lottery", "hoped", "Late",
+			"No movement is expected in these days.", `href="/cash/forecast?legal_entity_id=c1"`, `aria-current="page"`, "7 days", "Asia/Dubai"}},
+		"position alone": {cashPage(cashPosition(false)), []string{"House bank accounts", "MAIN", "Up to date"}},
+		"no company":     {cashPage(CashPage{CashState: CashState{NoCompany: true}}), []string{"No company to show"}},
+		"forecast": {forecastPage(forecast(true)), []string{"Balance at period end in AED", `aria-label="2026-10-22: Balance (250.50) AED"`, `class="c-neg"`,
+			"2 sales orders name a payment term that is not configured.", "of 1 house bank account", "Statement out of date", "Statement missing",
+			"Counted in the totals", "3 flows", `href="/cash/forecast/flows?currency=AED&amp;from=2026-10-22"`, `href="/cash/forecast/flows?liquidity_item=OPS"`,
+			"Not classified", "fortnight", "EUR by liquidity item", "USD by period", "Operating"}},
+		"forecast plain": {forecastPage(forecast(false)), []string{"Not counted", "0 flows"}},
+		"forecast empty": {forecastPage(ForecastPage{Forecast: &Forecast{ReadDate: day}}), []string{"No currency has a balance or a flow."}},
+		"flows": {cashFlowsPage(forecastFlows(true)), []string{"51 flows", "100482 Gulf Star Retail", "Journal entry", "1900000001", "voucher", "and 3 more",
+			"and 1 more", "Not counted", "Late", "Total of the shares counted", "(238.00)", `href="/cash/forecast/flows?page=p2"`,
+			"Enter a currency as three capital letters, for example AED.", `href="/cash/forecast?legal_entity_id=c1"`}},
+		"flows to choose": {cashFlowsPage(ForecastFlowsPage{}), []string{"Choose a currency"}},
+		"flows none":      {cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{}}), []string{"No flow in this selection.", "0 flows"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := cashMarkup(t, ctx, tc.view)
+			for _, want := range tc.wants {
+				if !strings.Contains(got, want) {
+					t.Errorf("got %s, want %q in it", got, want)
+				}
+			}
+		})
+	}
+	alone := cashMarkup(t, ctx, cashPage(cashPosition(false)))
+	if strings.Contains(alone, `aria-current="page"`) || strings.Contains(alone, "erp-stat-value") {
+		t.Errorf("a position alone, without a day: got tabs or a tile in %s", alone)
+	}
+	if got := cashMarkup(t, ctx, cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{}})); strings.Contains(got, "<tfoot") {
+		t.Errorf("no flows: got a total row in %s", got)
+	}
+}
+
+// TestWholeUnits: an amount's whole units are its digits before the
+// point, towards zero, never rounded; what is no number is zero.
+func TestWholeUnits(t *testing.T) {
+	for amount, want := range map[string]int64{"1284330.99": 1284330, "-250.50": -250, "-0.99": 0, "7": 7, "": 0, "x.5": 0,
+		"99999999999999999999.00": 9223372036854775807} {
+		if got := wholeUnits(amount); got != want {
+			t.Errorf("%q: got %d, want %d", amount, got, want)
+		}
+	}
+	if got := CashFor(CashFlowsPath, url.Values{FieldCurrency: {"AED"}, FieldItem: {""}}); got != "/cash/forecast/flows?currency=AED" {
+		t.Errorf("address: got %q, want the query without its empty values", got)
+	}
+	tile := cashTile(ds.M(i18n.CashTileClosing), aed("1284330.99"), ds.Msg{}, 4)
+	if tile.Value.Text != "1.2M" || tile.Exact != "1284330.99 AED" || tile.Unit.Text != "AED" {
+		t.Errorf("tile: got %+v, want 1.2M AED with the exact amount", tile)
+	}
 }
