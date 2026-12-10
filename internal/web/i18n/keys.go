@@ -2685,4 +2685,52 @@ const (
 	// Spend: the lane spend (spend.go).
 	SpendNav         Key = "spend.nav"
 	SpendNavDelivery Key = "spend.nav.delivery"
+
+	// The Sales lanes of batch 119: one block for each lane, as the
+	// Purchasing lanes' above, with the same rule: a lane adds its keys at
+	// the end of its own block, each named with the block's prefix (the
+	// constant and, in lower case, the key), and its texts in the locale
+	// files after the last line of the same prefix. "arreceipt." is the
+	// incoming payments' prefix: "receipt." and "receipts." are the goods
+	// receipts' on a supplier's invoice, "gr." Purchasing's; "arinvoice."
+	// is the customer invoices', "invoice." and "invoices." the suppliers';
+	// "orderentry." is not "order."; "aging." is the open items report's.
+
+	// Customer: the lane customers (customers.go). A customer's page links
+	// to the form that sets its credit limit by CustomerCreditLimit.
+	CustomerNav         Key = "customer.nav"
+	CustomerCreditLimit Key = "customer.creditlimit"
+
+	// Quotation: the lane quotations (quotations.go).
+	QuotationNav Key = "quotation.nav"
+
+	// SalesOrder: the lane salesorders (salesorders.go).
+	SalesOrderNav             Key = "salesorder.nav"
+	SalesOrderNavCreditBlocks Key = "salesorder.nav.creditblocks"
+
+	// OrderEntry: the lane orderentry (orderentry.go). The orders' list
+	// links to the form by OrderEntryNew, an order's page by OrderEntryEdit.
+	OrderEntryNavPrices Key = "orderentry.nav.prices"
+	OrderEntryNew       Key = "orderentry.new"
+	OrderEntryEdit      Key = "orderentry.edit"
+
+	// Billing: the lane billing (billing.go). An order's page links to the
+	// form that bills it by BillingNew.
+	BillingNav Key = "billing.nav"
+	BillingNew Key = "billing.new"
+
+	// ArInvoice: the lane arinvoices (arinvoices.go).
+	ArInvoiceNav Key = "arinvoice.nav"
+
+	// ArReceipt: the lane receipts (arreceipts.go).
+	ArReceiptNav Key = "arreceipt.nav"
+
+	// Receivable: the lane receivables (receivables.go).
+	ReceivableNavAging     Key = "receivable.nav.aging"
+	ReceivableNavStatement Key = "receivable.nav.statement"
+
+	// Collection: the lane collections (collections.go).
+	CollectionNav         Key = "collection.nav"
+	CollectionNavDunning  Key = "collection.nav.dunning"
+	CollectionNavDisputes Key = "collection.nav.disputes"
 )

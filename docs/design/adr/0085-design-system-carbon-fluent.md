@@ -361,3 +361,37 @@ Decisions of the integration:
   by its id and permission, not by its method, so a GET page lists it as
   any other read, one of its six for each query it runs; the page sends a
   new `Idempotency-Key` with each query, as the operation requires.
+
+## As built (batch 119 scaffold, 2026-12-10)
+
+- Sales' screens (order to cash) are built by nine lanes as Purchasing's
+  were (batch 118 scaffold above), each with its own files, which the
+  central ones already call. The stems are `customers`, `quotations`,
+  `salesorders`, `orderentry`, `billing`, `arinvoices`, `arreceipts`,
+  `receivables` and `collections`. Their pages are at the top level
+  (`/customers`, `/quotations`, `/sales-orders`, `/credit-blocks`,
+  `/sales-prices`, `/billing`, `/customer-invoices`, `/receipts`,
+  `/receivables/…`, `/collections`, `/dunning`, `/disputes`), beside
+  payables' `/suppliers`, `/invoices` and `/payments`.
+- The incoming payments' lane is named `arreceipts`, with the key prefix
+  `ArReceipt` (`arreceipt.`) and the paths `ArReceipt…`, although its
+  pages are under `/receipts`: `Receipt…` and `receipts.` are already the
+  goods receipts' on a supplier's invoice, `goodsreceipts` and `GR`
+  Purchasing's lane. The customer invoices' names begin with `ArInvoice`
+  for the same reason (`Invoice…` is the suppliers').
+- The module's placeholder row is replaced by thirteen rows, all
+  `Planned` until their lanes build them, in five groups: master
+  (customers), orders (quotations, sales orders, credit blocks, prices),
+  billing (billing documents, customer invoices), receivables (incoming
+  payments, aging, account statement) and collections (the worklist,
+  dunning, disputes). Each is shown by the x-permission of its list's
+  operation. The customers' is `partner.supplier.read`, which the
+  contract gives `listBusinessPartners` in either role, so a person who
+  reads suppliers is shown both rows.
+- The pages the lanes link to each other by have their paths from the
+  start, each in its own lane's `ui/<stem>.go` (`TestSalesPaths`): a
+  customer and the form of its credit limit, a quotation, an order and
+  its form, the billing of an order (`/billing/new?order=`), a billing
+  document, a customer invoice, an incoming payment, a customer's
+  account statement (`/receivables/statement?customer=`), a dunning run
+  and a dispute.
