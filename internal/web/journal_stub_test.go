@@ -96,7 +96,10 @@ func TestJournalStubbed(t *testing.T) {
 		t.Error("the list names a company it could not read")
 	}
 	j := b.get("/journal/entries?legal_entity_id=" + company.String()).page(t)
-	holds(t, "the journal", j.mainText(), "100009", "treasury", "A reversal", "More entries")
+	holds(t, "the journal", j.mainText(), "100009", "treasury", "A reversal")
+	if next := nextPage(j); !strings.Contains(next, "page=j2") {
+		t.Errorf("the journal: the next page is %q, want the API's token", next)
+	}
 	if strings.Contains(j.mainText(), "Cost center") || strings.Contains(j.mainText(), "Debits") {
 		t.Error("the journal offers centers it could not read, or sums what does not sum")
 	}

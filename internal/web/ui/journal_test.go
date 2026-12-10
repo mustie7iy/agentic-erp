@@ -24,14 +24,10 @@ func journalComponents() map[string]templ.Component {
 		"parked empty":        parkedListPage(ParkedList{Entries: "/journal/entries"}),
 		"ParkedStatusTag":     ParkedStatusTag(Label{Key: i18n.ParkedStatusPosted}),
 		"Entries":             Entries(signedIn(), entryList(true)),
-		"entries plain":       entriesContent(entryList(false)),
-		"entries invalid":     entriesContent(EntryList{Invalid: true}),
-		"entries refused":     entriesContent(EntryList{Refusal: &r}),
-		"entries empty":       entriesContent(EntryList{}),
-		"EntryFilterForm":     EntryFilterForm(entryList(true).Filters),
-		"centerSelect":        centerSelect("c", FieldCostCenter, i18n.EntryLineCostCenter, []Option{{Value: "c1", Text: "CC100", Selected: true}}),
-		"EntryCard":           EntryCard(entryRow(true)),
-		"entry card plain":    EntryCard(entryRow(false)),
+		"entries plain":       entriesPage(entryList(false)),
+		"entries invalid":     entriesPage(EntryList{Invalid: true}),
+		"entries refused":     entriesPage(EntryList{Refusal: &r}),
+		"entries empty":       entriesPage(EntryList{}),
 		"Entry":               Entry(signedIn(), entryPage(true)),
 		"entry plain":         entryContent(entryPage(false)),
 		"entry read only":     entryContent(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
@@ -274,12 +270,6 @@ func TestJournalHelpers(t *testing.T) {
 			t.Errorf("the ledgers' choice %q: got %q (%v), want %q", value, b.String(), err, want)
 		}
 	}
-	if !anyChosen([]Option{{Value: "a"}}) || anyChosen([]Option{{Value: "a", Selected: true}}) {
-		t.Error("anyChosen: none chosen is any")
-	}
-	if a := emptyOption(false); a["selected"] != nil {
-		t.Errorf("emptyOption, another chosen: got %v", a)
-	}
 	if (EntryForm{Lines: make([]LineInput, MaxFormLines)}).CanAdd() {
 		t.Error("CanAdd: a full form takes no more lines")
 	}
@@ -343,5 +333,37 @@ func TestParkedListPage(t *testing.T) {
 		if strings.Contains(plain, not) {
 			t.Errorf("a page of one plain entry holds %s", not)
 		}
+	}
+}
+
+// TestEntriesPage: the journal is a list of the design system under the
+// parked entries: its filters a GET form to its own address, a center's
+// choice led by any, chosen unless a center is; a date in error says so
+// on its field; a reversed entry and a reversal tagged; the debits a
+// column only where an entry of the page has them; and a choice that
+// could not be listed not offered.
+func TestEntriesPage(t *testing.T) {
+	full := markup(t, entriesPage(entryList(true)))
+	for _, want := range []string{
+		`<form action="/journal/entries" aria-label="Filters" class="erp-filterbar" method="get" role="search">`,
+		`<li><a class="erp-link" href="/journal">Manual journal entries</a></li>`,
+		`<select class="erp-select" id="entries-cost-center" name="cost_center_id"><option selected value="">Any</option><option value="cc1">CC100</option></select>`,
+		`id="entries-profit-center" name="profit_center_id"><option value="">Any</option><option selected value="c1">Acme</option>`,
+		`aria-describedby="entries-from-help entries-from-error" aria-invalid="true"`, `name="posting_date_from" translate="no" type="date" value="x"`,
+		`<span class="erp-tag">Reversed</span>`, `<span class="erp-tag erp-tag--info">A reversal</span>`, `<th class="erp-num" scope="col">Debits</th>`,
+		`<a class="erp-link" href="/journal/entries/1"><bdi class="erp-code" translate="no">100001</bdi></a>`, `href="/journal/entries?page=t"`,
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("the journal lacks %s", want)
+		}
+	}
+	plain := markup(t, entriesPage(EntryList{Filters: EntryFilters{To: "y", ToError: i18n.FilterDateInvalid}, Rows: []EntryRow{entryRow(false)}}))
+	for _, not := range []string{"entries-company", "entries-ledger", "entries-cost-center", "entries-profit-center", "Debits"} {
+		if strings.Contains(plain, not) {
+			t.Errorf("a journal whose choices could not be listed holds %s", not)
+		}
+	}
+	if !strings.Contains(plain, `aria-describedby="entries-to-help entries-to-error"`) {
+		t.Error("the last day in error is not described by its error")
 	}
 }

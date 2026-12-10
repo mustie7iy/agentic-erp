@@ -799,7 +799,7 @@ func TestJournalBrowse(t *testing.T) {
 	q := url.Values{"legal_entity_id": {d.f.DE.String()}}
 	list := b.get("/journal/entries?" + q.Encode())
 	status(t, "the journal", list, http.StatusOK)
-	holds(t, "the journal", list.page(t).mainText(), "Journal", "Office supplies", "Debits EUR 250.00", "Origin A manual entry", "A supplier invoice",
+	holds(t, "the journal", list.page(t).mainText(), "Journal", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
 		"CC100 Cost center hundred", "PC10 Profit center ten")
 	q.Set("cost_center_id", d.centers.Cost.String())
 	byCost := b.get("/journal/entries?" + q.Encode()).page(t).mainText()

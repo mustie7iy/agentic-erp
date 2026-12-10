@@ -680,22 +680,3 @@ func parkedStatusKind(l Label) string {
 		return ""
 	}
 }
-
-// emptyOption is a select's choice of none: any center.
-func emptyOption(chosen bool) templ.Attributes {
-	a := templ.Attributes{"value": ""}
-	if chosen {
-		a["selected"] = true
-	}
-	return a
-}
-
-// anyChosen reports whether none of the options is chosen.
-func anyChosen(options []Option) bool {
-	for _, o := range options {
-		if o.Selected {
-			return false
-		}
-	}
-	return true
-}
