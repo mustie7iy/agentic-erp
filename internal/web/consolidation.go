@@ -138,15 +138,15 @@ func regularPeriod(v string) (int32, i18n.Key) {
 	return numberIn(v, 1, 12, i18n.ConsolPeriodInvalid)
 }
 
-func numberIn(v string, lowest, highest int, invalid i18n.Key) (int32, i18n.Key) {
+func numberIn(v string, lowest, highest int64, invalid i18n.Key) (int32, i18n.Key) {
 	if v == "" {
 		return 0, ""
 	}
-	n, err := strconv.Atoi(v)
+	n, err := strconv.ParseInt(v, 10, 32)
 	if err != nil || n < lowest || n > highest {
 		return 0, invalid
 	}
-	return int32(n), "" //nolint:gosec // G115: within lowest..highest, at most 2999
+	return int32(n), ""
 }
 
 // groupOptions are the groups as a select's choices, by code: nil when
