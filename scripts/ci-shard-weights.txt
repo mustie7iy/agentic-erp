@@ -80,7 +80,6 @@
 474 internal/sales
 460 internal/assets
 447 internal/payments
-419 internal/web/ui
 411 internal/cash
 404 internal/controlling
 402 internal/web/e2e
@@ -110,6 +109,12 @@
 81 internal/grc
 78 internal/offboarding
 77 cmd/erp-server
+# internal/web/ui, 2026-12-10 (batch 115's fix forward): 74.1 s for one race
+# run on a 10-core laptop with other gates running, once its failing writer
+# takes a string in one write; it was 419 here, and PR #193's race (19) was
+# stopped at 60 minutes with the package's three runs past go test's 45.
+# internal/web/ui/ds takes 5.3 s and needs no line.
+75 internal/web/ui
 62 internal/analytics/watchers
 46 internal/audit
 45 internal/credit

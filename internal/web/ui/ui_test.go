@@ -32,6 +32,25 @@ func (f *failAfter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// WriteString takes a template's string in one write and leaves its last
+// byte to templ's buffer (a bufio.Writer, one byte long in these tests),
+// which hands that byte over at the template's next write: so every write
+// of the generated code reaches this writer, a write of a single byte too,
+// and can be refused. Without this method the buffer hands a string over
+// byte by byte, with the same effect and one rendering for each byte of a
+// page rather than two for each of its writes (the statement page: 23,728
+// renderings where 2,895 do), and a race run of this package took some 20
+// minutes once the design system's shell was around every page (batch 115).
+// The short count without an error is what bufio's WriteString goes on
+// from; were that to change, the coverage gate would show the paths lost.
+func (f *failAfter) WriteString(s string) (int, error) {
+	if f.n == 0 {
+		return 0, errWrite
+	}
+	f.n--
+	return len(s) - 1, nil
+}
+
 func shell() Shell {
 	return Shell{Title: i18n.HomeTitle, Current: "/", CSS: "/static/css/workspace.0.css", Script: "/static/vendor/htmx.0.js",
 		Design: Design{Tokens: "/static/css/tokens.0.css", CSS: "/static/css/erpds.0.css", Script: "/static/js/erpds.0.js"}}
