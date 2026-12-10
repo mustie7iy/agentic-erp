@@ -1,9 +1,14 @@
 /*
- * The workspace's components (ADR-0052 P7): plain CSS, no preprocessor,
- * following the GOV.UK Design System's accessibility-tested patterns
- * (skip link, header and service navigation, notification banner, summary
- * list, tag, button, footer) in our own small set, with neutral colours
- * until the product owner gives the brand. Logical properties only
+ * The stylesheet of the screens not yet moved to the design system
+ * (ADR-0085): the workspace's first components (ADR-0052 P7), plain CSS
+ * after the GOV.UK Design System's accessibility-tested patterns
+ * (notification banner, summary list, tag, button). Every rule is scoped
+ * to .ws, the sheet the shell puts such a screen's content on, so nothing
+ * here reaches the shell or a screen built from the design system; its
+ * custom properties are set on the sheet too, where they stand in for the
+ * design system's tokens of the same names. A screen that moves to a page
+ * template (internal/web/ui/README.md) stops using this file; the file
+ * goes when the last has moved. Logical properties only
  * (margin-inline-start, never margin-left): the layout mirrors for a
  * right-to-left language with dir="rtl", and a test refuses physical
  * direction properties. Colours meet WCAG 2.2 AA contrast on their
@@ -11,7 +16,7 @@
  * every background.
  */
 
-:root {
+.ws {
   --text: #0b0c0c;
   --text-secondary: #484949;
   --background: #ffffff;
@@ -35,38 +40,29 @@
   --error: #d4351c;
   --gutter: 1rem;
   --page-width: 75rem;
-}
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
+  /* The sheet: a white page in both themes until its screen moves. */
+  inline-size: 100%;
+  max-inline-size: var(--page-width);
+  padding: 1.5rem var(--gutter);
+  border-radius: var(--radius-lg);
   background: var(--background);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", Arial, sans-serif;
-  font-size: 100%;
+  /* The root's size, not the shell's 14px: these screens were drawn in rem. */
+  font-size: 1rem;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-block-size: 100vh;
-  display: flex;
-  flex-direction: column;
   /* A word longer than a phone's line breaks rather than widen the page
      (WCAG 1.4.10). */
   overflow-wrap: break-word;
 }
 
 /* Focus: never removed, never obscured (WCAG 2.4.7, 2.4.11). */
-a:focus-visible,
-button:focus-visible,
-.button:focus-visible {
+.ws a:focus-visible,
+.ws button:focus-visible,
+.ws .button:focus-visible {
   outline: 3px solid transparent;
   background-color: var(--focus);
   color: var(--focus-text);
@@ -74,162 +70,58 @@ button:focus-visible,
   text-decoration: none;
 }
 
-a {
+.ws a {
   color: var(--link);
   text-decoration-thickness: max(1px, 0.0625rem);
   text-underline-offset: 0.15em;
 }
 
-a:visited {
+.ws a:visited {
   color: var(--link-visited);
 }
 
-a:hover {
+.ws a:hover {
   color: var(--link-hover);
   text-decoration-thickness: max(3px, 0.1875rem);
 }
 
 /* Codes, numbers and identifiers keep their order in a right-to-left
    page: they are isolated and shown left to right. */
-code,
-.ltr {
+.ws code,
+.ws .ltr {
   direction: ltr;
   unicode-bidi: isolate;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.95em;
 }
 
-/* Skip link: hidden until focused, the first stop on every page. Focused,
-   it covers the whole header, out of the page's flow: it covers nothing
-   that has focus (WCAG 2.4.11), the header's links are hidden whole, not
-   left as part-covered targets (WCAG 2.5.8), and neither its showing nor
-   its hiding moves the page. In the page's flow, a mouse press elsewhere
-   took its focus, hid it and moved the page up under the pointer, so the
-   release landed beside the button pressed and no click happened (the
-   browser tests' presses after an audit; found in T73h). */
-.skip-link {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.skip-link:focus-visible {
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  inline-size: auto;
-  block-size: auto;
-  padding: 0.6rem var(--gutter);
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-}
-
-.width-container {
-  inline-size: 100%;
-  max-inline-size: var(--page-width);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-/* Header and service navigation. */
-.header {
-  position: relative;
-  background: var(--header);
-  color: var(--header-text);
-  border-block-end: 0.5rem solid var(--brand);
-}
-
-.header__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding-block: 0.75rem;
-}
-
-.header__name {
-  display: inline-block;
-  min-block-size: 2.75rem;
-  padding-block: 0.4rem;
-  color: var(--header-text);
-  font-size: 1.25rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.header__name:visited,
-.header__name:hover {
-  color: var(--header-text);
-}
-
-.navigation__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.navigation__link {
-  display: inline-block;
-  min-block-size: 2.75rem;
-  padding-block: 0.6rem;
-  color: var(--header-text);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.navigation__link:visited,
-.navigation__link:hover {
-  color: var(--header-text);
-}
-
-.navigation__link:hover,
-.navigation__link[aria-current="page"] {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-}
-
-/* Main content. */
-.main {
-  flex: 1 0 auto;
-  padding-block: 2rem 3rem;
-}
-
-h1,
-.heading-xl {
+.ws h1,
+.ws .heading-xl {
   margin-block: 0 1.5rem;
   font-size: 2rem;
   line-height: 1.2;
 }
 
-h2,
-.heading-l {
+.ws h2,
+.ws .heading-l {
   margin-block: 2rem 1rem;
   font-size: 1.5rem;
   line-height: 1.25;
 }
 
-p,
-.body {
+.ws p,
+.ws .body {
   margin-block: 0 1rem;
   max-inline-size: 40rem;
 }
 
-.list {
+.ws .list {
   margin-block: 0 1rem;
   padding-inline-start: 0;
   list-style: none;
 }
 
-.list__item {
+.ws .list__item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -240,13 +132,13 @@ p,
 
 /* Notification banner: a heading the screen reader announces as a
    region, a short message. */
-.notice {
+.ws .notice {
   margin-block-end: 2rem;
   border: 5px solid var(--notice);
   max-inline-size: 48rem;
 }
 
-.notice__title {
+.ws .notice__title {
   margin: 0;
   padding: 0.25rem 0.75rem 0.4rem;
   background: var(--notice);
@@ -255,21 +147,21 @@ p,
   font-weight: 700;
 }
 
-.notice__body {
+.ws .notice__body {
   padding: 1rem 0.75rem;
 }
 
-.notice__body > :last-child {
+.ws .notice__body > :last-child {
   margin-block-end: 0;
 }
 
 /* Summary list: key and value pairs. */
-.summary-list {
+.ws .summary-list {
   margin-block: 0 2rem;
   max-inline-size: 48rem;
 }
 
-.summary-list__row {
+.ws .summary-list__row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
@@ -277,19 +169,19 @@ p,
   border-block-end: 1px solid var(--border);
 }
 
-.summary-list__key {
+.ws .summary-list__key {
   flex: 0 0 12rem;
   margin: 0;
   font-weight: 700;
 }
 
-.summary-list__value {
+.ws .summary-list__value {
   flex: 1 1 16rem;
   margin: 0;
 }
 
 /* Tag: a status, never colour alone (its text says it). */
-.tag {
+.ws .tag {
   display: inline-block;
   padding: 0.1rem 0.5rem;
   background: var(--tag-background);
@@ -299,18 +191,18 @@ p,
   line-height: 1.4;
 }
 
-.tag--success {
+.ws .tag--success {
   background: var(--success-background);
   color: var(--success-text);
 }
 
-.tag--inactive {
+.ws .tag--inactive {
   background: #f3f2f1;
   color: #383f43;
 }
 
 /* An agent's work is marked as such (ADR-0052 §7). */
-.tag--agent {
+.ws .tag--agent {
   margin-inline-start: 0.4rem;
   background: #fcd6c3;
   color: #6e3619;
@@ -319,24 +211,24 @@ p,
 /* Text from outside the workspace (an agent's, a supplier's): plain
    text with its line breaks, broken anywhere so a long token cannot
    widen a phone's page. */
-.untrusted {
+.ws .untrusted {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.caption {
+.ws .caption {
   margin-block-end: 0.25rem;
   color: var(--text-secondary);
   font-size: 1.125rem;
 }
 
-.hint {
+.ws .hint {
   color: var(--text-secondary);
 }
 
 /* The inbox: one card per request, stacked, full width on a phone
    (ADR-0052 P8: approvals at 390 px). */
-.cards {
+.ws .cards {
   display: grid;
   gap: 1rem;
   margin-block: 0 1.5rem;
@@ -345,76 +237,76 @@ p,
   max-inline-size: 48rem;
 }
 
-.card {
+.ws .card {
   padding: 1rem;
   border: 1px solid var(--border);
   border-inline-start: 5px solid var(--brand);
 }
 
-.card__title {
+.ws .card__title {
   margin-block: 0 0.5rem;
   font-size: 1.25rem;
 }
 
-.card__title a {
+.ws .card__title a {
   display: inline-block;
   min-block-size: 1.5rem;
 }
 
-.card__step {
+.ws .card__step {
   margin-block: 0.5rem 0;
   color: var(--text-secondary);
 }
 
-.facts {
+.ws .facts {
   margin: 0;
 }
 
-.facts__row {
+.ws .facts__row {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.75rem;
   padding-block: 0.15rem;
 }
 
-.facts__key {
+.ws .facts__key {
   flex: 0 0 9rem;
   margin: 0;
   color: var(--text-secondary);
 }
 
-.facts__value {
+.ws .facts__value {
   flex: 1 1 10rem;
   margin: 0;
   min-inline-size: 0;
   overflow-wrap: anywhere; /* a trace id or code is one long word */
 }
 
-.amount {
+.ws .amount {
   font-weight: 700;
   white-space: nowrap;
 }
 
 /* A refusal: GOV.UK's error summary, announced as an alert. */
-.refusal {
+.ws .refusal {
   margin-block-end: 2rem;
   padding: 1rem;
   border: 5px solid var(--error);
   max-inline-size: 48rem;
 }
 
-.refusal__title {
+.ws .refusal__title {
   margin-block: 0 0.75rem;
   font-size: 1.25rem;
 }
 
 /* Decisions recorded on a request. */
-.decision {
+.ws .decision {
   padding-block: 0.5rem;
   border-block-end: 1px solid var(--border);
 }
 
-.decision__head {
+.ws .decision__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -422,17 +314,17 @@ p,
   margin: 0;
 }
 
-.decision__comment {
+.ws .decision__comment {
   margin-block: 0.4rem 0;
 }
 
 /* The decision forms: approve, then reject, one after the other. */
-.decide {
+.ws .decide {
   max-inline-size: 40rem;
   margin-block-end: 1.5rem;
 }
 
-.textarea {
+.ws .textarea {
   display: block;
   box-sizing: border-box;
   inline-size: 100%;
@@ -444,11 +336,11 @@ p,
   resize: vertical;
 }
 
-.field--error .textarea {
+.ws .field--error .textarea {
   border-color: var(--error);
 }
 
-.textarea:focus-visible {
+.ws .textarea:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 0;
   box-shadow: inset 0 0 0 2px var(--text);
@@ -457,7 +349,7 @@ p,
 
 /* Button: a real button or a link styled as one; at least 44 px high
    (WCAG 2.5.8 asks for 24). */
-.button {
+.ws .button {
   display: inline-block;
   min-block-size: 2.75rem;
   margin: 0 0 1.5rem;
@@ -475,73 +367,66 @@ p,
   cursor: pointer;
 }
 
-.button:visited,
-.button:hover {
+.ws .button:visited,
+.ws .button:hover {
   color: #ffffff;
 }
 
-.button:hover {
+.ws .button:hover {
   background: var(--button-hover);
 }
 
 /* A decision that turns a request down. */
-.button--warning {
+.ws .button--warning {
   background: var(--error);
   box-shadow: 0 2px 0 #55150b;
 }
 
-.button--warning:hover {
+.ws .button--warning:hover {
   background: #aa2a16;
 }
 
-/* The header's sign-out: a real form's button, quiet beside the
-   navigation, at its far end. */
-.header__signout {
-  margin: 0;
-  margin-inline-start: auto;
-}
-
-.button--secondary {
+.ws .button--secondary {
   margin: 0;
   background: var(--header-text);
   box-shadow: 0 2px 0 var(--border);
   color: var(--text);
 }
 
-.button--secondary:visited,
-.button--secondary:hover {
+.ws .button--secondary:visited,
+.ws .button--secondary:hover {
   background: #f3f2f1;
   color: var(--text);
 }
 
 /* Form fields: a label, a hint, an error and the input, in that order. */
-.field {
+.ws .field {
   margin-block-end: 1.5rem;
 }
 
-.field--error {
+.ws .field--error {
   padding-inline-start: 0.9rem;
   border-inline-start: 5px solid var(--error);
 }
 
-.field__label {
+.ws .field__label {
   display: block;
   margin-block-end: 0.3rem;
   font-weight: 700;
 }
 
-.field__hint {
+.ws .field__hint {
   margin-block: 0 0.5rem;
   color: var(--text-secondary);
 }
 
-.field__error {
+.ws .field__error {
   margin-block: 0 0.5rem;
   color: var(--error);
   font-weight: 700;
 }
 
-.input {
+.ws .input {
   box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: 20em;
@@ -552,11 +437,11 @@ p,
   font: inherit;
 }
 
-.field--error .input {
+.ws .field--error .input {
   border-color: var(--error);
 }
 
-.input:focus-visible {
+.ws .input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 0;
   box-shadow: inset 0 0 0 2px var(--text);
@@ -564,14 +449,14 @@ p,
 
 /* Supplier invoices (T73e). An invoice on hold is an exception: its tag
    is amber, its words say it. */
-.tag--warning {
+.ws .tag--warning {
   background: #fff2b3;
   color: #594d00;
 }
 
 /* The queue's statuses: links in a row that wraps, the current one
    underlined thick. */
-.tabs__list {
+.ws .tabs__list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
@@ -581,20 +466,20 @@ p,
   border-block-end: 1px solid var(--border);
 }
 
-.tabs__link {
+.ws .tabs__link {
   display: inline-block;
   min-block-size: 2.75rem;
   padding-block: 0.6rem;
 }
 
-.tabs__link[aria-current="page"] {
+.ws .tabs__link[aria-current="page"] {
   color: var(--text);
   font-weight: 700;
   text-decoration-thickness: 3px;
 }
 
 /* The queue's filters: fields side by side where they fit. */
-.filters {
+.ws .filters {
   margin-block-end: 1.5rem;
   padding: 1rem;
   background: #f3f2f1;
@@ -602,37 +487,37 @@ p,
 
 /* An error said in a filter, on its grey: the error red darkened to keep
    4.5:1 against #f3f2f1 (6.3:1), as axe holds it (T73g2). */
-.filters .field__error {
+.ws .filters .field__error {
   color: #a8280f;
 }
 
-.filters__title {
+.ws .filters__title {
   margin-block: 0 1rem;
   font-size: 1.25rem;
 }
 
-.filters__fields {
+.ws .filters__fields {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1.5rem;
 }
 
-.filters__fields .field {
+.ws .filters__fields .field {
   flex: 1 1 12rem;
 }
 
-.filters__buttons {
+.ws .filters__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
   align-items: flex-start;
 }
 
-.filters__buttons .button {
+.ws .filters__buttons .button {
   margin: 0;
 }
 
-.select {
+.ws .select {
   inline-size: 100%;
   max-inline-size: 20em;
   min-block-size: 2.75rem;
@@ -643,28 +528,28 @@ p,
   font: inherit;
 }
 
-.select:focus-visible {
+.ws .select:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 0;
 }
 
 /* An invoice beside its document on a wide screen, above it on a
    narrow one. */
-.invoice {
+.ws .invoice {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
 }
 
-.invoice__main {
+.ws .invoice__main {
   min-inline-size: 0;
 }
 
-.invoice__document {
+.ws .invoice__document {
   min-inline-size: 0;
 }
 
-.document {
+.ws .document {
   display: block;
   inline-size: 100%;
   block-size: 36rem;
@@ -673,36 +558,36 @@ p,
 }
 
 /* A table scrolls sideways within its region, never the page. */
-.table-wrap {
+.ws .table-wrap {
   position: relative; /* holds the visually hidden caption within it */
   max-inline-size: 100%;
   margin-block-end: 1.5rem;
   overflow-x: auto;
 }
 
-.table-wrap:focus-visible {
+.ws .table-wrap:focus-visible {
   outline: 3px solid var(--focus);
 }
 
-.table {
+.ws .table {
   border-collapse: collapse;
   min-inline-size: 100%;
 }
 
-.table th,
-.table td {
+.ws .table th,
+.ws .table td {
   padding: 0.5rem 0.75rem;
   border-block-end: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
 }
 
-.table th:first-child,
-.table td:first-child {
+.ws .table th:first-child,
+.ws .table td:first-child {
   padding-inline-start: 0;
 }
 
-.visually-hidden {
+.ws .visually-hidden {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -715,74 +600,74 @@ p,
 }
 
 /* A match's issues and an agent's recommendations. */
-.issue {
+.ws .issue {
   padding-block: 0.5rem;
   border-block-end: 1px solid var(--border);
 }
 
-.issue__line {
+.ws .issue__line {
   margin-inline-start: 0.75rem;
   color: var(--text-secondary);
 }
 
-.issue__message {
+.ws .issue__message {
   margin-block: 0.25rem 0;
 }
 
-.recommendation {
+.ws .recommendation {
   margin-block-end: 1.5rem;
   padding: 1rem;
   border: 1px solid var(--border);
   border-inline-start: 5px solid #6e3619;
 }
 
-.recommendation__title {
+.ws .recommendation__title {
   margin-block: 0 0.5rem;
   font-size: 1.125rem;
 }
 
-.recommendation__content {
+.ws .recommendation__content {
   margin-block: 0.75rem;
 }
 
 /* A fieldset is as wide as its content at least (min-inline-size:
    min-content), so a table in one widened the page on a phone instead of
    scrolling in its own region (T73e4's down payments). */
-.fieldset {
+.ws .fieldset {
   margin: 0;
   padding: 0;
   border: 0;
   min-inline-size: 0;
 }
 
-.radio {
+.ws .radio {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-block-size: 2.75rem;
 }
 
-.radio__input {
+.ws .radio__input {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   margin: 0;
 }
 
-.radio__input:focus-visible {
+.ws .radio__input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
 
-.order {
+.ws .order {
   margin-block-end: 1.5rem;
 }
 
 @media (min-width: 64rem) {
-  .invoice {
+  .ws .invoice {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 
-  .document {
+  .ws .document {
     block-size: 48rem;
   }
 }
@@ -790,58 +675,58 @@ p,
 /* Bank statements (T73g): a house bank's links beside its name, a
    statement's lines as cards, each line's match and its decisions folded
    until opened, the lines' counts by status in a row that wraps. */
-.bank {
+.ws .bank {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.75rem;
 }
 
-.bank__links {
+.ws .bank__links {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
 }
 
-.lines {
+.ws .lines {
   max-inline-size: 56rem;
 }
 
 /* A card is a grid item: it shrinks to the page, so a table in it
    scrolls in its own region rather than widen the page. */
-.cards > .card {
+.ws .cards > .card {
   min-inline-size: 0;
 }
 
-.match {
+.ws .match {
   margin-block: 0.75rem 0;
   padding-block-start: 0.75rem;
   border-block-start: 1px solid var(--border);
 }
 
-.match__title {
+.ws .match__title {
   margin-block: 0 0.5rem;
   font-size: 1.125rem;
 }
 
-.match__reason {
+.ws .match__reason {
   margin-block: 0.5rem;
 }
 
-.target__candidate {
+.ws .target__candidate {
   margin-inline-end: 0.5rem;
   font-weight: 700;
 }
 
-.line__decisions {
+.ws .line__decisions {
   margin-block-start: 0.75rem;
 }
 
-.disclosure {
+.ws .disclosure {
   margin-block-end: 0.5rem;
 }
 
-.disclosure__summary {
+.ws .disclosure__summary {
   display: list-item;
   min-block-size: 2.75rem;
   padding-block: 0.6rem;
@@ -852,7 +737,7 @@ p,
   text-underline-offset: 0.15em;
 }
 
-.disclosure__summary:focus-visible {
+.ws .disclosure__summary:focus-visible {
   outline: 3px solid transparent;
   background-color: var(--focus);
   color: var(--focus-text);
@@ -860,11 +745,11 @@ p,
   text-decoration: none;
 }
 
-.disclosure[open] > .disclosure__summary {
+.ws .disclosure[open] > .disclosure__summary {
   margin-block-end: 0.5rem;
 }
 
-.counts {
+.ws .counts {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
@@ -873,36 +758,24 @@ p,
   list-style: none;
 }
 
-.counts__item {
+.ws .counts__item {
   display: flex;
   align-items: center;
   gap: 0.4rem;
 }
 
-.recon {
+.ws .recon {
   margin-block-end: 1.5rem;
   max-inline-size: 48rem;
 }
 
-/* Footer: help in the same place on every page (WCAG 3.2.6). */
-.footer {
-  padding-block: 1.5rem;
-  border-block-start: 1px solid var(--border);
-  background: #f3f2f1;
-  color: var(--text-secondary);
-}
-
-.footer p {
-  margin: 0;
-}
-
 @media (min-width: 48rem) {
-  :root {
+  .ws {
     --gutter: 1.875rem;
   }
 
-  h1,
-  .heading-xl {
+  .ws h1,
+  .ws .heading-xl {
     font-size: 2.5rem;
   }
 }
@@ -914,7 +787,7 @@ p,
 }
 
 /* A payment run's operation (T73f): its progress, as far as its total is known. */
-.progress {
+.ws .progress {
   display: block;
   inline-size: 100%;
   max-inline-size: 30rem;
@@ -923,7 +796,7 @@ p,
 }
 
 /* A payment run's bank file. */
-.file {
+.ws .file {
   margin-block-end: 1rem;
   padding: 1rem;
   border: 1px solid var(--border);
@@ -932,61 +805,61 @@ p,
 /* The entry form (T73h): its header's fields as the filters' are, and
    each line a fieldset whose fields sit in a grid, two to a row on a
    phone and eight on a desktop, so a line reads across as in a table. */
-.entry {
+.ws .entry {
   margin-block-end: 1.5rem;
 }
 
-.entry__header {
+.ws .entry__header {
   margin-block-end: 1rem;
   padding: 1rem;
   background: #f3f2f1;
 }
 
-.entry-line {
+.ws .entry-line {
   margin: 0 0 1rem;
   padding: 0.75rem;
   border: 1px solid var(--border);
 }
 
-.entry-line__legend {
+.ws .entry-line__legend {
   padding-inline: 0.25rem;
   font-weight: 700;
 }
 
-.entry-line__fields {
+.ws .entry-line__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 0.75rem;
 }
 
-.entry-line__fields .field {
+.ws .entry-line__fields .field {
   margin-block-end: 0.75rem;
 }
 
-.entry-line__fields .field__label {
+.ws .entry-line__fields .field__label {
   font-size: 0.875rem;
 }
 
 @media (min-width: 64rem) {
-  .entry-line__fields {
+  .ws .entry-line__fields {
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
 
-.checkbox {
+.ws .checkbox {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-block-size: 2.75rem;
 }
 
-.checkbox__input {
+.ws .checkbox__input {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   margin: 0;
 }
 
-.checkbox__input:focus-visible {
+.ws .checkbox__input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }

@@ -52,6 +52,33 @@ func contract(t *testing.T) (map[string]specOperation, []string) {
 	return ops, doc.Codes
 }
 
+// TestNavigationAgainstTheContract: every permission a row of the
+// navigation table (ui.Navigation) is shown by is the x-permission of an
+// operation of the contract, so a mistyped one, which would hide the
+// screen from everyone, fails here; a row is public, or names a
+// permission, or is a module's placeholder without a path. The table
+// changes under the screens' lighter gates; this file takes the full ones.
+func TestNavigationAgainstTheContract(t *testing.T) {
+	ops, _ := contract(t)
+	known := map[string]bool{}
+	for _, op := range ops {
+		known[op.Permission] = true
+	}
+	delete(known, "")
+	for i, row := range ui.Navigation {
+		t.Run(string(row.Label), func(t *testing.T) {
+			for _, p := range row.Any {
+				if !known[p] {
+					t.Errorf("row %d: got the permission %q, want an operation's x-permission", i, p)
+				}
+			}
+			if open := row.Public || row.Path == ""; open != (len(row.Any) == 0) {
+				t.Errorf("row %d (%s): public or placeholder %v with %d permissions, want a permission exactly on a screen that is not public", i, row.Path, open, len(row.Any))
+			}
+		})
+	}
+}
+
 // TestScreensAgainstTheContract is ADR-0052 §10's contract-drift test:
 // every operation a screen calls is in the contract, the permission a
 // screen hides an action by is that operation's x-permission, an x-agent:

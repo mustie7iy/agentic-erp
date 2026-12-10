@@ -1,0 +1,153 @@
+package ds
+
+import "github.com/mustie7iy/agentic-erp/internal/web/i18n"
+
+templ (f Field) view() {
+	<div { f.fieldClass()... }>
+		<label class="erp-label" { templ.Attributes{"for": f.ID}... }>
+			@f.Label
+			@f.mark()
+		</label>
+		@f.control()
+		@f.help()
+		@f.problem()
+	</div>
+}
+
+templ (f Field) checkbox() {
+	<div { f.fieldClass()... }>
+		<label class="erp-check">
+			<input type="checkbox" value="true" { merge(f.described(ctx), templ.Attributes{"checked": f.Checked})... }/>
+			<span>
+				@f.Label
+			</span>
+		</label>
+		@f.help()
+		@f.problem()
+	</div>
+}
+
+templ (f Field) textInput() {
+	<input { f.input(ctx)... }/>
+}
+
+templ (f Field) amount() {
+	<div { f.group()... }>
+		<input { f.input(ctx)... }/>
+		if f.Unit != "" {
+			<span class="erp-affix erp-affix--divided" translate="no">
+				@Value(f.Unit)
+			</span>
+		}
+	</div>
+}
+
+templ (f Field) selectBox() {
+	<select class="erp-select" { f.described(ctx)... }>
+		for _, o := range f.Options {
+			<option { o.attrs()... }>
+				@o.Label
+			</option>
+		}
+	</select>
+}
+
+templ (f Field) textArea() {
+	<textarea class="erp-textarea" rows="3" { merge(f.described(ctx), templ.Attributes{"readonly": f.ReadOnly})... }>
+		@Value(f.Value)
+	</textarea>
+}
+
+templ requiredMark() {
+	<span class="erp-req" aria-hidden="true">*</span>
+}
+
+templ optionalMark() {
+	<span class="erp-opt">
+		@T(i18n.DSOptional)
+	</span>
+}
+
+templ fieldHelp(id string, m Msg) {
+	<span class="erp-help" { idAttr(id)... }>
+		@m
+	</span>
+}
+
+templ fieldError(id string, m Msg) {
+	<span class="erp-error" { idAttr(id)... }>
+		@Glyph{Name: "error-circle", Filled: true, Small: true}
+		<span>
+			@m
+		</span>
+	</span>
+}
+
+templ paragraph(m Msg) {
+	<p>
+		@m
+	</p>
+}
+
+templ (f Form) view() {
+	<form { f.attrs()... }>
+		for _, h := range f.hidden() {
+			<input { h.attrs()... }/>
+		}
+		@f.errors()
+		for _, s := range f.Sections {
+			<section class="erp-form-section">
+				<header>
+					<h2>
+						@s.Title
+					</h2>
+					@s.help()
+				</header>
+				<div class="erp-form-grid">
+					for _, field := range s.Fields {
+						@field
+					}
+				</div>
+			</section>
+		}
+		@slot(f.Body)
+		<div class="erp-form-actions">
+			<span class="erp-grow">
+				@f.Note
+			</span>
+			@slot(f.Actions)
+		</div>
+	</form>
+}
+
+templ (f FilterBar) view() {
+	<form { f.attrs(ctx)... }>
+		for _, h := range f.Hidden {
+			<input { h.attrs()... }/>
+		}
+		for _, field := range f.Fields {
+			@field
+		}
+		<div class="erp-filterbar-end">
+			@Button{Label: M(i18n.DSShowResults), Submit: true}
+			@f.clear()
+		</div>
+	</form>
+	@f.chips()
+}
+
+templ filterChips(f FilterBar) {
+	<div class="erp-filter-chips">
+		<span>
+			@f.Summary
+		</span>
+		for _, c := range f.Chips {
+			<span class="erp-chip">
+				@c.Label
+				<a { c.remove(ctx)... }>
+					@Glyph{Name: "dismiss", Small: true}
+				</a>
+			</span>
+		}
+	</div>
+}

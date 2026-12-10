@@ -3,7 +3,9 @@ package ui
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -16,14 +18,13 @@ func closeComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
 		"Periods":              Periods(signedIn(), periodList(true)),
-		"periods plain":        periodsContent(periodList(false)),
-		"periods invalid":      periodsContent(PeriodList{Invalid: true}),
-		"periods refused":      periodsContent(PeriodList{Refusal: &r}),
-		"periods empty":        periodsContent(PeriodList{}),
-		"PeriodFilterForm":     PeriodFilterForm(PeriodFilters{Year: "26", YearError: i18n.PeriodYearInvalid}),
+		"periods plain":        periodsPage(periodList(false)),
+		"periods invalid":      periodsPage(PeriodList{Invalid: true}),
+		"periods refused":      periodsPage(PeriodList{Refusal: &r}),
+		"periods empty":        periodsPage(PeriodList{Filters: PeriodFilters{Year: "26", YearError: i18n.PeriodYearInvalid}}),
+		"periods closed":       periodsTable(PeriodList{Rows: []PeriodRow{{Status: Label{Key: i18n.PeriodStatusClosed}}, {Status: Label{Raw: "frozen"}, UpdatedBy: Name{Text: "Closer", Agent: true}}}}),
+		"RefusalMessage":       RefusalMessage(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
 		"optionSelect":         optionSelect("s", FieldLedger, i18n.PeriodLedger, []Option{{Value: "l1", Text: "0L", Selected: true}}),
-		"PeriodsTable":         PeriodsTable([]PeriodRow{periodRow(true), periodRow(false)}),
-		"PeriodRowView":        PeriodRowView(periodRow(true)),
 		"PeriodStatusTag":      PeriodStatusTag(Label{Key: i18n.PeriodStatusLocked}),
 		"period status raw":    PeriodStatusTag(Label{Raw: "frozen"}),
 		"Period":               Period(signedIn(), periodPage(true)),
@@ -245,5 +246,20 @@ func TestCloseHelpers(t *testing.T) {
 	}
 	if got := yearText(2026); got != "2026" {
 		t.Errorf("yearText: got %q", got)
+	}
+}
+
+// TestPeriodsTableUpdatedDay: the list shows the day of a period's last
+// change in UTC and no time of day (no screen states a time's zone yet):
+// an instant late on the 22nd in Toronto is the 23rd.
+func TestPeriodsTableUpdatedDay(t *testing.T) {
+	r := periodRow(false)
+	r.UpdatedAt = time.Date(2026, 10, 22, 23, 30, 0, 0, time.FixedZone("EST", -5*60*60))
+	var out strings.Builder
+	if err := periodsTable(PeriodList{Rows: []PeriodRow{r}}).Render(locale(t), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `datetime="2026-10-23T04:30:00Z">2026-10-23</time>`; !strings.Contains(out.String(), want) {
+		t.Errorf("got %s, want the updated-at cell %s", out.String(), want)
 	}
 }

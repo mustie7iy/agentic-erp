@@ -1404,4 +1404,31 @@ const (
 	DownPaymentsOtherOrder       Key = "downpayments.other_order"
 	DownPaymentsOtherCurrency    Key = "downpayments.other_currency"
 	DownPaymentsNoRequest        Key = "downpayments.no_request"
+	// The design system's own words (ADR-0085): its components' labels,
+	// the shell's modules and the home dashboard.
+	DSClose              Key = "ds.close"
+	DSBreadcrumb         Key = "ds.breadcrumb"
+	DSPagination         Key = "ds.pagination"
+	DSPreviousPage       Key = "ds.page.previous"
+	DSNextPage           Key = "ds.page.next"
+	DSAutomated          Key = "ds.automated" // on everything an agent did or suggests
+	DSSortBy             Key = "ds.sort"      // a column's label
+	DSOptional           Key = "ds.optional"
+	DSFilters            Key = "ds.filters"
+	DSShowResults        Key = "ds.filters.apply"
+	DSClearFilters       Key = "ds.filters.clear"
+	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
+	DSViewAsTable        Key = "ds.chart.table"
+	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation
+	DSNavClose           Key = "ds.nav.close"
+	DSDarkTheme          Key = "ds.theme.dark" // the theme switch: pressed when the dark theme is on
+	DSAccountMenu        Key = "ds.account"
+	ModuleFinance        Key = "module.finance" // the side navigation's modules
+	ModulePurchasing     Key = "module.purchasing"
+	ModuleSales          Key = "module.sales"
+	ModuleStock          Key = "module.stock"
+	ModuleControlling    Key = "module.controlling"
+	ModuleAdministration Key = "module.administration"
+	HomeScreens          Key = "home.screens.title"
+	DSGallery            Key = "ds.gallery" // the developer page of the components (development only)
 )

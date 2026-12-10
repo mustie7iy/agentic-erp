@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 var errWrite = errors.New("write refused")
@@ -29,8 +32,28 @@ func (f *failAfter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// WriteString takes a template's string in one write and leaves its last
+// byte to templ's buffer (a bufio.Writer, one byte long in these tests),
+// which hands that byte over at the template's next write: so every write
+// of the generated code reaches this writer, a write of a single byte too,
+// and can be refused. Without this method the buffer hands a string over
+// byte by byte, with the same effect and one rendering for each byte of a
+// page rather than two for each of its writes (the statement page: 23,728
+// renderings where 2,895 do), and a race run of this package took some 20
+// minutes once the design system's shell was around every page (batch 115).
+// The short count without an error is what bufio's WriteString goes on
+// from; were that to change, the coverage gate would show the paths lost.
+func (f *failAfter) WriteString(s string) (int, error) {
+	if f.n == 0 {
+		return 0, errWrite
+	}
+	f.n--
+	return len(s) - 1, nil
+}
+
 func shell() Shell {
-	return Shell{Title: i18n.HomeTitle, Current: "/", CSS: "/static/css/workspace.0.css", Script: "/static/vendor/htmx.0.js"}
+	return Shell{Title: i18n.HomeTitle, Current: "/", CSS: "/static/css/workspace.0.css", Script: "/static/vendor/htmx.0.js",
+		Design: Design{Tokens: "/static/css/tokens.0.css", CSS: "/static/css/erpds.0.css", Script: "/static/js/erpds.0.js"}}
 }
 
 // components are every component, rendered alone.
@@ -44,8 +67,8 @@ func components() map[string]templ.Component {
 		"Code":            Code("v1.0.0"),
 		"Paragraph":       Paragraph(i18n.HomeJobsCount, 2),
 		"Home":            Home(signedIn(), HomePage{Companies: []string{"Acme GmbH"}}),
-		"homeContent":     homeContent(HomePage{}),
-		"SignOut":         SignOut("token"),
+		"home alone":      homePage(Shell{}, HomePage{}),
+		"Screen":          Screen(continuing(), Value("page")),
 		"SignIn":          SignIn(shell(), SignInForm{Code: "acme", Return: "/"}),
 		"signInContent":   signInContent(SignInForm{Code: "Acme", Error: i18n.SignInInvalid}),
 		"Problem":         Problem(shell(), i18n.SignInFailedTitle, i18n.SignInFailedBody, "/login", i18n.SignInAgain),
@@ -845,6 +868,9 @@ func parse(t *testing.T, ctx context.Context, c templ.Component) *html.Node {
 func signedIn() Shell {
 	s := shell()
 	s.Person = &Person{CSRF: "token-1"}
+	// One screen's row: every page is rendered write by write, and the
+	// navigation is part of each.
+	s.Nav = NavFor(func(p string) bool { return p == "workflow.request.read" })
 	return s
 }
 
@@ -912,19 +938,76 @@ func TestLayout(t *testing.T) {
 			t.Errorf("html %s: got %q, want %q", key, got, want)
 		}
 	}
-	script := find(doc, "script")
-	for key, want := range map[string]string{"src": "/static/vendor/htmx.0.js", "nonce": "nonce-value", "defer": ""} {
-		if got, ok := attr(script, key); !ok || got != want {
-			t.Errorf("script %s: got %q (%v), want %q", key, got, ok, want)
+	var scripts, sheets, current []string
+	walkAll(doc, func(n *html.Node) {
+		src, _ := attr(n, "src")
+		nonce, _ := attr(n, "nonce")
+		_, deferred := attr(n, "defer")
+		href, _ := attr(n, "href")
+		rel, _ := attr(n, "rel")
+		switch {
+		case n.Data == "script":
+			scripts = append(scripts, fmt.Sprint(src, " ", nonce, " ", deferred))
+		case n.Data == "link" && rel == "stylesheet":
+			sheets = append(sheets, href)
 		}
+		if v, _ := attr(n, "aria-current"); v == "page" && n.Data == "a" {
+			current = append(current, href)
+		}
+	})
+	// The design system's script runs before the page is drawn (the theme);
+	// htmx is deferred. Both carry the response's nonce.
+	if want := []string{"/static/js/erpds.0.js nonce-value false", "/static/vendor/htmx.0.js nonce-value true"}; !slices.Equal(scripts, want) {
+		t.Errorf("scripts: got %v, want %v", scripts, want)
 	}
-	nav := find(find(doc, "nav"), "a")
-	if got, _ := attr(nav, "aria-current"); got != "page" {
-		t.Errorf("the current page's navigation entry: aria-current %q, want page", got)
+	// A screen built from the design system does not load the stylesheet of
+	// the screens not yet moved; one of those does, after the design system's.
+	if want := []string{"/static/css/tokens.0.css", "/static/css/erpds.0.css"}; !slices.Equal(sheets, want) {
+		t.Errorf("a screen's stylesheets: got %v, want %v", sheets, want)
+	}
+	if got := sheetsOf(parse(t, locale(t), StatusPage(shell(), Status{}))); !slices.Equal(got, []string{"/static/css/tokens.0.css", "/static/css/erpds.0.css", "/static/css/workspace.0.css"}) {
+		t.Errorf("a screen not yet moved: stylesheets %v", got)
+	}
+	if !slices.Equal(current, []string{"/"}) {
+		t.Errorf("the current page's navigation entry: got %v, want / alone", current)
 	}
 	if got := find(doc, "title").FirstChild.Data; got != "Your workspace – ERP workspace" {
 		t.Errorf("title: got %q", got)
 	}
+}
+
+// TestGallery: the developer page shows every exhibit inside the shell,
+// as a screen of the design system. Its parts' write errors are the ds
+// package's tests'; the whole page is too long to refuse write by write.
+func TestGallery(t *testing.T) {
+	doc := parse(t, locale(t), Gallery(shell()))
+	sections := 0
+	walkAll(doc, func(n *html.Node) {
+		if n.Data != "section" {
+			return
+		}
+		if class, _ := attr(n.Parent, "class"); class == "erp-gallery" {
+			sections++
+		}
+	})
+	if want := len(ds.Gallery()); sections != want {
+		t.Errorf("exhibits: got %d sections, want %d", sections, want)
+	}
+	if got := sheetsOf(doc); len(got) != 2 {
+		t.Errorf("stylesheets: got %v, want the design system's two", got)
+	}
+}
+
+// sheetsOf are the stylesheets a page links, in order.
+func sheetsOf(doc *html.Node) []string {
+	var out []string
+	walkAll(doc, func(n *html.Node) {
+		if rel, _ := attr(n, "rel"); n.Data == "link" && rel == "stylesheet" {
+			href, _ := attr(n, "href")
+			out = append(out, href)
+		}
+	})
+	return out
 }
 
 // TestNoLocale: outside a request with a locale the page still says its
@@ -937,9 +1020,6 @@ func TestNoLocale(t *testing.T) {
 	}
 	if got := strong.FirstChild.Data; got != string(i18n.TagPlanned) {
 		t.Errorf("text: got %q, want the key", got)
-	}
-	if got := htmlAttrs(context.Background()); got["lang"] != "en" || got["dir"] != "ltr" {
-		t.Errorf("html attributes without a locale: got %v, want en, ltr", got)
 	}
 }
 
@@ -1001,39 +1081,57 @@ func TestAmountWithoutLocale(t *testing.T) {
 	}
 }
 
-// TestSignedInNav: each job's screen joins the navigation of a person
-// who may read it: the inbox, the invoices, the bank statements.
-func TestSignedInNav(t *testing.T) {
-	paths := func(nav []NavItem) string {
+// TestNavFor: each screen's row joins the navigation of a person who may
+// read it, under its module, between home and the service's status; a
+// module without screens is named and is no link; before sign-in the
+// public rows alone are shown.
+func TestNavFor(t *testing.T) {
+	paths := func(nav []ds.NavRow) string {
 		var out []string
 		for _, n := range nav {
-			out = append(out, n.Path)
+			if n.Path != "" {
+				out = append(out, n.Path)
+			}
 		}
 		return strings.Join(out, " ")
 	}
 	for name, tc := range map[string]struct {
-		jobs NavJobs
-		want string
+		permission string
+		want       string
 	}{
-		"none":      {NavJobs{}, "/ /health"},
-		"approvals": {NavJobs{Approvals: true}, "/ /approvals /health"},
-		"invoices":  {NavJobs{Invoices: true}, "/ /invoices /health"},
-		"bank":      {NavJobs{Bank: true}, "/ /bank /health"},
-		"payments":  {NavJobs{Payments: true}, "/ /payments /health"},
-		"close":     {NavJobs{Close: true}, "/ /close /health"},
-		"journal":   {NavJobs{Journal: true}, "/ /journal /health"},
-		"reports":   {NavJobs{Reports: true}, "/ /reports /health"},
-		"all": {NavJobs{Approvals: true, Invoices: true, Bank: true, Payments: true, Journal: true, Close: true, Reports: true},
-			"/ /approvals /invoices /bank /payments /journal /close /reports /health"},
+		"none":      {"", "/ /health"},
+		"approvals": {"workflow.request.read", "/ /approvals /health"},
+		"invoices":  {"payables.invoice.read", "/ /invoices /health"},
+		"bank":      {"payments.statement.read", "/ /bank /reports /health"},
+		"payments":  {"payments.run.read", "/ /payments /health"},
+		"close":     {"ledger.period.read", "/ /close /health"},
+		"journal":   {"ledger.entry.read", "/ /journal /reports /health"},
+		"audit":     {"audit.event.read", "/ /reports /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := paths(SignedInNav(tc.jobs)); got != tc.want {
+			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
 	}
-	if got := navOf(Shell{Nav: SignedInNav(NavJobs{Approvals: true, Invoices: true})}); len(got) != 4 {
-		t.Errorf("a shell's own: got %v", got)
+	if got := paths(NavFor(func(string) bool { return true })); got != "/ /approvals /invoices /bank /payments /journal /close /reports /health" {
+		t.Errorf("every permission: got %q", got)
+	}
+	if got := paths(Shell{}.shell(true).Nav); got != "/ /health" {
+		t.Errorf("before sign-in: got %q, want the public rows", got)
+	}
+	seen := map[string]bool{}
+	for _, row := range Navigation {
+		if !ds.HasIcon(row.Icon) {
+			t.Errorf("%s: icon %q is not in the design system's set", row.Path, row.Icon)
+		}
+		if row.Path == "" && (row.Label != row.Module || len(row.Any) > 0 || row.Public) {
+			t.Errorf("%s: a module without screens is its name alone", row.Label)
+		}
+		if row.Path != "" && seen[row.Path] {
+			t.Errorf("%s: listed twice", row.Path)
+		}
+		seen[row.Path] = true
 	}
 }
 

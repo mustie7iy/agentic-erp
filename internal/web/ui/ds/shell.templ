@@ -1,0 +1,130 @@
+package ds
+
+import "github.com/mustie7iy/agentic-erp/internal/web/i18n"
+
+// Page is a page's document inside the shell: language and direction from
+// the locale, the design system's files and htmx (each script with the
+// request's nonce), the skip link first, the header, the side navigation,
+// the page's content and help in the same place on every page.
+templ (s Shell) Page(content templ.Component) {
+	<!DOCTYPE html>
+	<html { htmlAttrs(ctx)... }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta { htmxMeta()... }/>
+			<link rel="icon" href="data:,"/>
+			<title>
+				@s.title(ctx)
+			</title>
+			<link { stylesheet(s.Assets.Tokens)... }/>
+			<link { stylesheet(s.Assets.CSS)... }/>
+			@s.sheet()
+			<script { script(ctx, s.Assets.Script, false)... }></script>
+			<script { script(ctx, s.Assets.HTMX, true)... }></script>
+			@s.redirect()
+		</head>
+		<body { s.bodyAttrs()... }>
+			<div class="erp-shell">
+				<header class="erp-shell-header">
+					<a class="erp-skip-link" href="#main">
+						@T(i18n.SkipLink)
+					</a>
+					<a class="erp-shell-action" href="#erp-nav" data-erp-nav aria-controls="erp-nav" { label(ctx, i18n.DSNavToggle)... }>
+						@Icon("navigation")
+					</a>
+					<a class="erp-shell-product" href="/">
+						@T(i18n.AppName)
+					</a>
+					<span class="erp-grow"></span>
+					@slot(s.Company)
+					<button class="erp-shell-action" type="button" data-erp-theme hidden { label(ctx, i18n.DSDarkTheme)... }>
+						@Icon("dark-theme")
+					</button>
+					@s.account()
+				</header>
+				<nav class="erp-sidenav" id="erp-nav" { label(ctx, i18n.NavLabel)... }>
+					<a class="erp-sidenav-close" href="#main">
+						@Icon("dismiss")
+						<span>
+							@T(i18n.DSNavClose)
+						</span>
+					</a>
+					for i, row := range s.Nav {
+						@s.heading(i)
+						@s.entry(row)
+					}
+				</nav>
+				<main class="erp-shell-main" id="main" tabindex="-1">
+					@s.content(content)
+					<footer class="erp-shell-foot">
+						<p>
+							@T(i18n.FooterHelp)
+						</p>
+					</footer>
+				</main>
+			</div>
+		</body>
+	</html>
+}
+
+templ sheetLink(path string) {
+	<link { stylesheet(path)... }/>
+}
+
+templ refreshMeta(path string) {
+	<meta { refresh(path)... }/>
+}
+
+templ sheet(content templ.Component) {
+	<div class="ws">
+		@content
+	</div>
+}
+
+templ navHead(module i18n.Key) {
+	<p class="erp-sidenav-head">
+		@T(module)
+	</p>
+}
+
+templ navLink(r NavRow, current bool) {
+	<a { navAttrs(r, current)... }>
+		@Glyph{Name: r.Icon, Filled: current}
+		<span class="erp-sidenav-label">
+			@T(r.Label)
+		</span>
+	</a>
+}
+
+templ navSoon(r NavRow) {
+	<span class="erp-sidenav-item erp-sidenav-item--soon">
+		@Icon(r.Icon)
+		<span class="erp-sidenav-label">
+			@T(r.Label)
+		</span>
+		<span class="erp-tag erp-tag--sm erp-sidenav-soon">
+			@T(i18n.TagPlanned)
+		</span>
+	</span>
+}
+
+// accountMenu is the header's account menu: sign-out is a form, so it is a
+// POST that carries the CSRF token, never a link a page elsewhere could
+// follow.
+templ accountMenu(csrf string) {
+	<details class="erp-menu erp-menu--end">
+		<summary class="erp-shell-action" { label(ctx, i18n.DSAccountMenu)... }>
+			@Icon("person-circle")
+		</summary>
+		<div class="erp-pop">
+			<form class="erp-shell-signout" method="post" action="/logout">
+				<input { Hidden{Name: CSRFField, Value: csrf}.attrs()... }/>
+				<button class="erp-menu-item" type="submit">
+					@Icon("sign-out")
+					@T(i18n.NavSignOut)
+				</button>
+			</form>
+		</div>
+	</details>
+}

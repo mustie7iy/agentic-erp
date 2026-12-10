@@ -137,7 +137,7 @@ func TestPeriodList(t *testing.T) {
 		t.Errorf("the default year: got %q, want this year", got)
 	}
 	current := ""
-	for _, a := range p.all("a", "navigation__link") {
+	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -528,7 +528,7 @@ func TestCloseAsOthers(t *testing.T) {
 	r := outsider.get("/close")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The periods could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).all("a", "navigation__link") {
+	for _, a := range r.page(t).all("a", "erp-sidenav-item") {
 		if attrOf(a, "href") == "/close" {
 			t.Error("the outsider's navigation offers the period close")
 		}

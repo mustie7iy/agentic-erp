@@ -3,8 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"crypto/subtle"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -244,33 +242,6 @@ func bankOptions(banks map[uuid.UUID]gen.HouseBank, chosen string, active bool) 
 func uploadForm(p *person, banks map[uuid.UUID]gen.HouseBank, up uploaded) *ui.UploadForm {
 	return &ui.UploadForm{CSRF: p.CSRF, Key: uuid.NewString(), Banks: bankOptions(banks, up.bank, true), Format: up.format,
 		BankError: up.bankErr, FormatError: up.formatErr, FileError: up.fileErr, Again: up.sent && up.fileErr == ""}
-}
-
-// csrfUpload is csrf for the upload's multipart form: its body is read
-// up to the largest file the API takes, in memory, and the token is
-// checked as csrf checks it. A body too large is answered at once, with
-// no API call: nothing is acted on before the token is checked.
-func (s *Server) csrfUpload(next func(http.ResponseWriter, *http.Request, *person)) func(http.ResponseWriter, *http.Request, *person) {
-	return func(w http.ResponseWriter, r *http.Request, p *person) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
-		var tooLarge *http.MaxBytesError
-		if err := r.ParseMultipartForm(maxUploadBody); errors.As(err, &tooLarge) {
-			s.render(w, r, http.StatusRequestEntityTooLarge, ui.Problem(s.chrome(r, i18n.UploadRefusedTitle), i18n.UploadRefusedTitle,
-				i18n.UploadFileTooLarge, ui.BankPath, i18n.StatementBack))
-			return
-		}
-		if !tokenOK(r.PostForm.Get(ui.CSRFField), p) {
-			s.Log.WarnContext(r.Context(), "web: an upload without the session's CSRF token was refused", "path", r.URL.Path)
-			s.refused(w, r)
-			return
-		}
-		next(w, r, p)
-	}
-}
-
-// tokenOK reports whether token is the session's CSRF token.
-func tokenOK(token string, p *person) bool {
-	return p.CSRF != "" && subtle.ConstantTimeCompare([]byte(token), []byte(p.CSRF)) == 1
 }
 
 // importStatement imports a bank's file for a house bank

@@ -218,7 +218,7 @@ func TestPagesKeepNavigation(t *testing.T) {
 	b.signIn()
 	nav := func(r response) []string {
 		var out []string
-		for _, a := range r.page(t).all("a", "navigation__link") {
+		for _, a := range r.page(t).all("a", "erp-sidenav-item") {
 			out = append(out, attrOf(a, "href"))
 		}
 		return out
@@ -237,7 +237,7 @@ func TestPagesKeepNavigation(t *testing.T) {
 			if got := nav(tc.r); !strings.Contains(strings.Join(got, " "), "/approvals") {
 				t.Errorf("navigation: got %v, want the person's", got)
 			}
-			if len(tc.r.page(t).all("form", "header__signout")) != 1 {
+			if len(tc.r.page(t).all("form", "erp-shell-signout")) != 1 {
 				t.Error("no sign-out")
 			}
 		})

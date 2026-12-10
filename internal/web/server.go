@@ -9,8 +9,9 @@
 // person's own access token.
 //
 // Every response carries a strict Content Security Policy with a fresh
-// nonce, HSTS and the other headers of ADR-0052 §8; the only script is the
-// vendored htmx, pinned by its SHA-256; every string goes through the
+// nonce, HSTS and the other headers of ADR-0052 §8; the only scripts are
+// the vendored htmx, pinned by its SHA-256, and the design system's own
+// (ADR-0085), both files of this origin; every string goes through the
 // message catalog (internal/web/i18n). internal/layout holds the package
 // to the platform packages without database or tenant scope: no context,
 // unit of work or database package may be imported here.
@@ -57,6 +58,9 @@ type Server struct {
 	Clients *session.Clients
 	OIDC    *OIDC
 	Now     func() time.Time // nil: the wall clock
+	// Gallery serves the design system's components with sample data at
+	// ui.GalleryPath (ADR-0085): in development only, never in production.
+	Gallery bool
 
 	nameCache nameCache // principals' names per session (ADR-0052 G3)
 	relay     relay     // where a captured document's bytes go: the API's signed upload path (capture_relay.go)
@@ -101,7 +105,7 @@ func (s *Server) Close() {
 }
 
 func newServer(cfg Config, build buildinfo.Info, log *slog.Logger, catalog func(pseudo bool) (*i18n.Catalog, error), assets func() (*Assets, error)) (*Server, error) {
-	s := &Server{Build: build, Log: log}
+	s := &Server{Build: build, Log: log, Gallery: cfg.Environment == string(authn.Development)}
 	var err error
 	if s.Catalog, err = catalog(cfg.PseudoLocales); err != nil {
 		return nil, err
@@ -173,125 +177,26 @@ func (s *Server) mux() *http.ServeMux {
 	route("GET /login/{code}", s.login)
 	route("GET /callback", s.callback)
 	route("POST /logout", s.signedIn(s.csrf(s.logout)))
-	route("GET "+ui.ApprovalsPath, s.signedIn(s.inbox))
-	route("GET "+ui.ApprovalsPath+"/{id}", s.signedIn(s.request))
-	for verb := range decideOps {
-		route("POST "+ui.ApprovalsPath+"/{id}/"+verb, s.signedIn(s.csrf(s.decide(verb))))
-	}
-	s.invoiceRoutes(route)
-	s.bankRoutes(route)
-	s.paymentRoutes(route)
-	s.closeRoutes(route)
-	s.journalRoutes(route)
-	s.reportRoutes(route)
+	s.screenRoutes(route)
 	route("GET /signed-out", s.signedOut)
 	route("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		st := ui.Status{Version: s.Build.Version, Revision: s.Build.Revision}
 		s.render(w, r, http.StatusOK, ui.StatusPage(s.shell(i18n.StatusTitle, "/health"), st))
 	})
 	route("GET /static/", s.Assets.ServeHTTP)
+	if s.Gallery {
+		// The developer page: sample data alone, nothing of a tenant's.
+		route("GET "+ui.GalleryPath, func(w http.ResponseWriter, r *http.Request) {
+			s.render(w, r, http.StatusOK, ui.Gallery(s.shell(i18n.DSGallery, "")))
+		})
+	}
 	route("/", s.anyone(s.notFound))
 	return mux
 }
 
-// invoiceRoutes routes the supplier invoices' pages (T73e), the capture
-// by upload's included.
-func (s *Server) invoiceRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.InvoicesPath, s.signedIn(s.invoices))
-	route("GET "+ui.CapturePath, s.signedIn(s.capture))
-	route("POST "+ui.CapturePath, s.signedIn(s.csrfStream(s.captureDocument)))
-	route("GET "+ui.InvoicesPath+"/{id}", s.signedIn(s.invoice))
-	route("GET "+ui.InvoicesPath+"/{id}/order", s.signedIn(s.order))
-	route("GET "+ui.InvoicesPath+"/{id}/document", s.signedIn(s.document))
-	route("GET "+ui.InvoicesPath+"/{id}/edit", s.signedIn(s.editInvoice))
-	route("POST "+ui.InvoicesPath+"/{id}/edit", s.signedIn(s.csrf(s.saveInvoice)))
-	route("GET "+ui.InvoicesPath+"/{id}/"+ui.DownPaymentsVerb, s.signedIn(s.downPayments))
-	route("POST "+ui.InvoicesPath+"/{id}/"+ui.DownPaymentsVerb, s.signedIn(s.csrf(s.clearDownPayments)))
-	for verb := range actionOps {
-		route("POST "+ui.InvoicesPath+"/{id}/"+verb, s.signedIn(s.csrf(s.act(verb))))
-	}
-	route("POST "+ui.InvoicesPath+"/{id}/recommendations/{rec}/decide", s.signedIn(s.csrf(s.decideRecommendation)))
-}
-
-// bankRoutes routes the bank statements' pages (T73g).
-func (s *Server) bankRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.BankPath, s.signedIn(s.statements))
-	route("POST "+ui.UploadPath, s.signedIn(s.csrfUpload(s.importStatement)))
-	route("GET "+ui.UploadPath+"/{id}", s.signedIn(s.statement))
-	for verb := range lineOps {
-		route("POST "+ui.UploadPath+"/{id}/"+verb, s.signedIn(s.csrf(s.decideLine(verb))))
-	}
-	route("POST "+ui.UploadPath+"/{id}/"+rulesVerb, s.signedIn(s.csrf(s.rerunRules)))
-	route("GET "+ui.UploadPath+"/{id}/lines/{line}/payments", s.signedIn(s.linePayments))
-	route("GET "+ui.UploadPath+"/{id}/file", s.signedIn(s.statementFile))
-	route("GET "+ui.BankPath+"/house-banks/{id}/reconciliation", s.signedIn(s.reconciliation))
-}
-
-// paymentRoutes routes the payment runs' pages (T73f).
-func (s *Server) paymentRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.PaymentsPath, s.signedIn(s.runs))
-	route("POST "+ui.ProposePath, s.signedIn(s.csrf(s.propose)))
-	route("GET "+ui.PaymentsPath+"/{id}", s.signedIn(s.run))
-	route("GET "+ui.PaymentsPath+"/{id}/progress", s.signedIn(s.progress))
-	route("GET "+ui.PaymentsPath+"/{id}/files", s.signedIn(s.files))
-	route("POST "+ui.PaymentsPath+"/{id}/cancel", s.signedIn(s.csrf(s.cancelRunOperation)))
-	for verb := range runOps {
-		route("POST "+ui.PaymentsPath+"/{id}/"+verb, s.signedIn(s.csrf(s.decideRun(verb))))
-	}
-}
-
-// closeRoutes routes the period close's pages (T73i).
-func (s *Server) closeRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.ClosePath, s.signedIn(s.periods))
-	route("GET "+ui.PeriodsBase+"/{id}", s.signedIn(s.period))
-	for verb := range periodOps {
-		route("POST "+ui.PeriodsBase+"/{id}/"+verb, s.signedIn(s.csrf(s.decidePeriod(verb))))
-	}
-	route("GET "+ui.ChecksPath, s.signedIn(s.checks))
-	route("GET "+ui.RevaluationPath, s.signedIn(s.revaluation))
-	route("POST "+ui.PreviewPath, s.signedIn(s.csrf(s.previewRevaluation)))
-	route("POST "+ui.RevaluePostPath, s.signedIn(s.csrf(s.postRevaluation)))
-	route("GET "+ui.RevaluationPath+"/{id}", s.signedIn(s.revaluationRun))
-	route("POST "+ui.RevaluationPath+"/{id}/cancel", s.signedIn(s.csrf(s.cancelRevaluation)))
-}
-
-// journalRoutes routes the manual journal entries' pages (T73h).
-func (s *Server) journalRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.JournalPath, s.signedIn(s.parkedEntries))
-	route("GET "+ui.NewEntryPath, s.signedIn(s.newEntry))
-	route("POST "+ui.NewEntryPath, s.signedIn(s.csrf(s.parkEntry)))
-	route("POST "+ui.NewEntryFile, s.signedIn(s.csrfUpload(s.parkFile)))
-	route("GET "+ui.ParkedBase+"/{id}", s.signedIn(s.parkedEntry))
-	route("GET "+ui.ParkedBase+"/{id}/edit", s.signedIn(s.editEntry))
-	route("POST "+ui.ParkedBase+"/{id}/edit", s.signedIn(s.csrf(s.saveEntry)))
-	route("POST "+ui.ParkedBase+"/{id}/lines", s.signedIn(s.csrfUpload(s.uploadLines)))
-	for verb := range parkedOps {
-		route("POST "+ui.ParkedBase+"/{id}/"+verb, s.signedIn(s.csrf(s.decideParked(verb))))
-	}
-	route("GET "+ui.EntriesPath, s.signedIn(s.journalEntries))
-	route("GET "+ui.EntriesPath+"/{id}", s.signedIn(s.journalEntry))
-	route("POST "+ui.EntriesPath+"/{id}/reverse", s.signedIn(s.csrf(s.reverseEntry)))
-}
-
-// reportRoutes routes the reports' pages and downloads (T73j).
-func (s *Server) reportRoutes(route func(string, http.HandlerFunc)) {
-	route("GET "+ui.ReportsPath, s.signedIn(s.reports))
-	route("GET "+ui.TrialBalancePath, s.signedIn(s.trialBalance))
-	route("GET "+ui.TrialBalancePath+ui.CSVSuffix, s.signedIn(s.trialBalanceCSV))
-	route("GET "+ui.AccountEntriesPath, s.signedIn(s.accountEntries))
-	route("GET "+ui.OpenItemsPath, s.signedIn(s.openItems))
-	route("GET "+ui.OpenItemsPath+ui.CSVSuffix, s.signedIn(s.openItemsCSV))
-	route("GET "+ui.GRIRPath, s.signedIn(s.grirReport))
-	route("GET "+ui.GRIRPath+ui.CSVSuffix, s.signedIn(s.grirCSV))
-	route("GET "+ui.LedgerReconPath, s.signedIn(s.ledgerRecon))
-	route("GET "+ui.LedgerReconPath+ui.CSVSuffix, s.signedIn(s.ledgerReconCSV))
-	route("GET "+ui.ReconEntriesPath, s.signedIn(s.reconEntries))
-	route("GET "+ui.AuditPath, s.signedIn(s.audit))
-	route("GET "+ui.AuditPath+ui.CSVSuffix, s.signedIn(s.auditCSV))
-}
-
 func (s *Server) shell(title i18n.Key, current string) ui.Shell {
-	return ui.Shell{Title: title, Current: current, CSS: s.Assets.CSS, Script: s.Assets.Script}
+	return ui.Shell{Title: title, Current: current, CSS: s.Assets.CSS, Script: s.Assets.Script,
+		Design: ui.Design{Tokens: s.Assets.Tokens, CSS: s.Assets.DesignCSS, Script: s.Assets.DesignScript}}
 }
 
 // localized gives the request the person's locale, from Accept-Language
