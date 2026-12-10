@@ -584,6 +584,7 @@
   "bank.more": "More statements",
   "recon.filters": "Choose the period",
   "line.goto": "Go to line %d",
+  "bank.gap.notice": "A statement with a gap does not open on the closing balance of the statement before it. Nothing posts for its bank until the missing statement is imported.",
   "payments.title": "Payment runs",
   "payments.lead": "The payment runs of your companies: propose one, follow its progress, release or reject it, and send its bank files to the bank.",
   "payments.refused.title": "The payment runs could not be shown",

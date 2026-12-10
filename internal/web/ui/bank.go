@@ -1,9 +1,7 @@
 package ui
 
 import (
-	"maps"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -81,6 +79,14 @@ var UploadFormats = []Option{{Value: "camt.053"}, {Value: "mt940"}}
 // formatText names an upload's format.
 var formatText = map[string]i18n.Key{"camt.053": i18n.BankFormatCamt, "mt940": i18n.BankFormatMT940}
 
+// uploadSelect, fileInput, statementKind, dated and space below, with
+// HouseBankItem, StatementCard, StatementStatusTag and amountOn of
+// bank.templ, are what the screens not yet moved still take from here
+// (the reports', the period close's, the payments', the journal's and the
+// capture's); the bank's own screens are built from the design system
+// (bank_list.go, bank_statement.go, bank_search.go, bank_recon.go) and
+// use none of them.
+
 // uploadSelect is one of the upload's selects: its id and name, and its
 // error by id.
 func uploadSelect(id, name string, err i18n.Key) templ.Attributes {
@@ -152,24 +158,6 @@ type StatementHeader struct {
 	Previous     string // the previous statement's page, "" for the bank's first
 	ReconciledAt *time.Time
 	ReconciledBy *Name
-}
-
-// statementRows are a statement's summary rows.
-func statementRows(h StatementHeader) []Row {
-	rows := []Row{{Key: i18n.StatementStatus, Value: StatementStatusTag(h.Status)}, {Key: i18n.StatementBank, Value: Data(headerBank(h.Bank, h.Account))},
-		{Key: i18n.StatementSequence, Value: Data(h.Sequence)}, {Key: i18n.StatementFormat, Value: Code(h.Format)},
-		{Key: i18n.StatementOpening, Value: dated(h.Opening, h.OpeningDay)}, {Key: i18n.StatementClosing, Value: dated(h.Closing, h.ClosingDay)},
-		{Key: i18n.StatementLineCount, Value: Number(h.Lines)}}
-	if h.Previous != "" {
-		rows = append(rows, Row{Key: i18n.StatementPrevious, Value: ButtonLink(h.Previous, i18n.StatementPreviousOpen)})
-	}
-	if h.ReconciledAt != nil {
-		rows = append(rows, Row{Key: i18n.StatementReconciledAt, Value: Date(*h.ReconciledAt)})
-	}
-	if h.ReconciledBy != nil {
-		rows = append(rows, Row{Key: i18n.StatementReconciledBy, Value: Principal(*h.ReconciledBy)})
-	}
-	return rows
 }
 
 // Target is one thing a match clears: a payment (with the bank file of a
@@ -290,56 +278,19 @@ type lineSpec struct {
 	Text, TextHint i18n.Key
 	Required       bool
 	Date, DateHint i18n.Key
-	Warning        bool
 }
 
 var lineSpecs = map[string]lineSpec{
 	LineAccept:  {Button: i18n.LineAccept, Hint: i18n.LineAcceptHint, Text: i18n.ActionReleaseComment, TextHint: i18n.ActionCommentHint},
-	LineReject:  {Button: i18n.LineReject, Hint: i18n.LineRejectHint, Text: i18n.LineRejectReason, TextHint: i18n.ActionReasonHint, Required: true, Warning: true},
+	LineReject:  {Button: i18n.LineReject, Hint: i18n.LineRejectHint, Text: i18n.LineRejectReason, TextHint: i18n.ActionReasonHint, Required: true},
 	LineMatch:   {Button: i18n.LineMatch, Hint: i18n.LineMatchHint, Text: i18n.LineMatchReason, TextHint: i18n.ActionReasonHint, Required: true},
-	LineExclude: {Button: i18n.LineExclude, Hint: i18n.LineExcludeHint, Text: i18n.LineExcludeReason, TextHint: i18n.ActionReasonHint, Required: true, Warning: true},
+	LineExclude: {Button: i18n.LineExclude, Hint: i18n.LineExcludeHint, Text: i18n.LineExcludeReason, TextHint: i18n.ActionReasonHint, Required: true},
 	LinePost: {Button: i18n.LinePost, Hint: i18n.LinePostHint, Date: i18n.LinePostDate, DateHint: i18n.LinePostDateHint, Text: i18n.LinePostReason,
 		TextHint: i18n.LinePostReasonHint},
 }
 
 // LineRequires reports whether the decision's text is a required reason.
 func LineRequires(verb string) bool { return lineSpecs[verb].Required }
-
-// lineButton is a decision's button: a warning for one that turns
-// something down.
-func lineButton(verb string) templ.Attributes {
-	if lineSpecs[verb].Warning {
-		return templ.Attributes{"class": "button button--warning", "type": "submit"}
-	}
-	return templ.Attributes{"class": "button", "type": "submit"}
-}
-
-// disclosure is a decision's fold: open when it holds what the person
-// typed, so a refusal or an error is in view.
-func disclosure(open bool) templ.Attributes {
-	a := templ.Attributes{"class": "disclosure"}
-	if open {
-		a["open"] = true
-	}
-	return a
-}
-
-// choiceRadio is one choice of a manual match.
-func choiceRadio(id string, c Choice, chosen string) templ.Attributes {
-	a := templ.Attributes{"type": "radio", "id": id, "name": FieldChoice, "value": c.Value}
-	if c.Value == chosen {
-		a["checked"] = true
-	}
-	return a
-}
-
-// choiceFieldset names the choice's error, when it has one.
-func choiceFieldset(f MatchForm) templ.Attributes {
-	if f.ChoiceError == "" {
-		return templ.Attributes{}
-	}
-	return templ.Attributes{"aria-describedby": f.ID + "-choice-error"}
-}
 
 // LineView is one line of a statement: the bank's booking, its status,
 // its live match, the outcome of the agent's last proposal a person
@@ -363,29 +314,6 @@ type LineView struct {
 	Manual      *MatchForm
 	Exclude     *LineForm
 	Post        *LineForm
-}
-
-// lineRows are a line's facts.
-func lineRows(l LineView) []Row {
-	rows := []Row{{Key: i18n.LineStatus, Value: LineStatusTag(l.Status)}, {Key: i18n.LineAmountLabel, Value: Amount(l.Amount)},
-		{Key: i18n.LineBooked, Value: Day(l.BookingDay)}, {Key: i18n.LineValue, Value: Day(l.ValueDay)},
-		{Key: i18n.LineCode, Value: Code(l.Code)}}
-	if l.Reversal {
-		rows = append(rows, Row{Key: i18n.LineReversal, Value: T(i18n.LineReversalYes)})
-	}
-	rows = append(rows, Row{Key: i18n.LineBankRef, Value: Data(l.BankRef)}, Row{Key: i18n.LineOwnerRef, Value: Data(l.OwnerRef)})
-	if l.Text != "" {
-		rows = append(rows, Row{Key: i18n.LineText, Value: Data(l.Text)})
-	}
-	if l.LastOutcome != nil {
-		rows = append(rows, Row{Key: i18n.LineLastProposal, Value: labelText(*l.LastOutcome)})
-	}
-	return rows
-}
-
-// decided reports whether the line offers the person no decision.
-func decided(l LineView) bool {
-	return l.Accept == nil && l.Reject == nil && l.Manual == nil && l.Exclude == nil && l.Post == nil
 }
 
 // StatementPage is one statement: its summary and lines, the bank's
@@ -452,15 +380,6 @@ const (
 	FieldRunTo     = "run_date_to"
 )
 
-// searchForm is the filter's attributes: a plain GET form, which htmx
-// sends for the results alone and puts in the address bar.
-func searchForm(path string) templ.Attributes {
-	a := get(path)
-	maps.Copy(a, templ.Attributes{"hx-get": string(templ.URL(path)), "hx-target": "#" + PaymentSearchID, "hx-swap": "outerHTML",
-		"hx-push-url": "true"})
-	return a
-}
-
 // Figures are a statement's figures on a date (ADR-0047, T49h): the
 // bank's closing balance against the ledger's, and what explains the
 // difference.
@@ -472,27 +391,6 @@ type Figures struct {
 	InTransit   Money
 	PostedLater Money
 	Unexplained *Money
-}
-
-// figureRows are the figures as a summary: the bank against the book,
-// then what explains the difference, then what is left unexplained.
-func figureRows(f Figures) []Row {
-	rows := []Row{{Key: i18n.ReconAsOf, Value: Day(f.AsOf)}, {Key: i18n.ReconClosing, Value: Amount(f.Closing)}}
-	if f.Ledger == nil {
-		rows = append(rows, Row{Key: i18n.ReconLedger, Value: T(i18n.ReconNoLedger)})
-	} else {
-		rows = append(rows, Row{Key: i18n.ReconLedger, Value: Amount(*f.Ledger)})
-	}
-	rows = append(rows, Row{Key: i18n.ReconExcluded, Value: Amount(f.Excluded)}, Row{Key: i18n.ReconInTransit, Value: Amount(f.InTransit)},
-		Row{Key: i18n.ReconPostedLater, Value: Amount(f.PostedLater)})
-	switch {
-	case f.Unexplained == nil:
-	case Zero(f.Unexplained.Amount):
-		rows = append(rows, Row{Key: i18n.ReconUnexplained, Value: Tag(i18n.ReconExplained, "success")})
-	default:
-		rows = append(rows, Row{Key: i18n.ReconUnexplained, Value: unexplained(*f.Unexplained)})
-	}
-	return rows
 }
 
 // Zero reports whether a decimal amount as the API gives it is zero.
@@ -586,20 +484,6 @@ func statementKind(l Label) string {
 	}
 }
 
-// lineKind colours a line's status.
-func lineKind(l Label) string {
-	switch l.Key {
-	case i18n.LineStatusPosted:
-		return "success"
-	case i18n.LineStatusExcluded:
-		return "inactive"
-	case i18n.LineStatusPending, i18n.LineStatusProposed:
-		return "warning"
-	default:
-		return ""
-	}
-}
-
 // dated is an amount on its date.
 func dated(m Money, day time.Time) templ.Component { return amountOn(m, day) }
 
@@ -618,8 +502,3 @@ func headerBank(code, account string) string {
 // space is a space between two parts of one text (a word and a code),
 // which templ writes none of between components.
 func space() templ.Component { return Value(" ") }
-
-// lineLink is a link to a line of the page.
-func lineLink(no int32) templ.Attributes {
-	return templ.Attributes{"href": "#line-" + strconv.Itoa(int(no))}
-}

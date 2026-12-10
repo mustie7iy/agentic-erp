@@ -568,6 +568,7 @@ const (
 	BankMore                   Key = "bank.more"
 	ReconFilters               Key = "recon.filters"
 	LineGoTo                   Key = "line.goto"
+	BankGapNotice              Key = "bank.gap.notice"
 
 	// Payment runs (T73f).
 	PaymentsTitle              Key = "payments.title"

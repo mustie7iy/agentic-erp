@@ -672,9 +672,9 @@
   }
 }
 
-/* Bank statements (T73g): a house bank's links beside its name, a
-   statement's lines as cards, each line's match and its decisions folded
-   until opened, the lines' counts by status in a row that wraps. */
+/* Bank statements (T73g), for the screens not yet moved that show a
+   house bank or a match: a house bank's links beside its name, a match
+   under what it belongs to. */
 .ws .bank {
   display: flex;
   flex-wrap: wrap;
@@ -686,10 +686,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-}
-
-.ws .lines {
-  max-inline-size: 56rem;
 }
 
 /* A card is a grid item: it shrinks to the page, so a table in it
@@ -707,66 +703,6 @@
 .ws .match__title {
   margin-block: 0 0.5rem;
   font-size: 1.125rem;
-}
-
-.ws .match__reason {
-  margin-block: 0.5rem;
-}
-
-.ws .target__candidate {
-  margin-inline-end: 0.5rem;
-  font-weight: 700;
-}
-
-.ws .line__decisions {
-  margin-block-start: 0.75rem;
-}
-
-.ws .disclosure {
-  margin-block-end: 0.5rem;
-}
-
-.ws .disclosure__summary {
-  display: list-item;
-  min-block-size: 2.75rem;
-  padding-block: 0.6rem;
-  color: var(--link);
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-thickness: max(1px, 0.0625rem);
-  text-underline-offset: 0.15em;
-}
-
-.ws .disclosure__summary:focus-visible {
-  outline: 3px solid transparent;
-  background-color: var(--focus);
-  color: var(--focus-text);
-  box-shadow: 0 -2px var(--focus), 0 4px var(--focus-text);
-  text-decoration: none;
-}
-
-.ws .disclosure[open] > .disclosure__summary {
-  margin-block-end: 0.5rem;
-}
-
-.ws .counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin: 0 0 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.ws .counts__item {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.ws .recon {
-  margin-block-end: 1.5rem;
-  max-inline-size: 48rem;
 }
 
 @media (min-width: 48rem) {
