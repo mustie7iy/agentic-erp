@@ -189,6 +189,7 @@ func decisionEvent(d Decision) ds.Event {
 		e.Icon = "checkmark"
 	case i18n.StatusRejected:
 		e.Icon = "dismiss"
+	default: // an escalation, a withdrawal: the tag says it, without a mark
 	}
 	return e
 }

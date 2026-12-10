@@ -189,6 +189,7 @@ func statementState(r StatementRow) templ.Component {
 		tone = ds.Success
 	case i18n.StatementStatusGap:
 		tone = ds.Warning
+	default: // imported, or a status the workspace does not know: the word says it
 	}
 	state := []templ.Component{ds.Tag{Label: labelMsg(r.Status), Tone: tone}}
 	if r.Gap {

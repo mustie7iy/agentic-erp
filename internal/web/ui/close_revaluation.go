@@ -102,6 +102,7 @@ func direction(l Label) ds.Tag {
 		tone = ds.Success
 	case i18n.DirectionLoss:
 		tone = ds.Warning
+	default: // no difference, or a direction the workspace does not know
 	}
 	return ds.Tag{Label: labelMsg(l), Tone: tone}
 }
