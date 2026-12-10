@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strconv"
+
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -119,13 +121,16 @@ func reconStatement(st ReconStatement) ds.Region {
 		{Label: ds.M(i18n.StatementOpening), Value: balanceOn(st.Opening, st.OpeningDay)},
 	}}
 	return ds.Region{ID: st.Anchor, Body: ds.Card{Title: ds.Raw(st.Ref), Aside: statementTag(st.Status),
-		Body: ds.Group(facts, lineCounts(st.Counts), ds.LineItems{Table: reconLines(st.Lines), Totals: figureTotals(st.Figures)})}}
+		Body: ds.Group(facts, lineCounts(st.Counts), ds.LineItems{Table: reconLines(st.Path, st.Lines), Totals: figureTotals(st.Figures)})}}
 }
 
 // reconLines are a statement's lines in the report: each with its match
 // by kind and rule, the agent's last proposal's outcome, and its posting
-// date or the approval request it waits for. None draws no table.
-func reconLines(lines []ReconLine) ds.Table {
+// date or the approval request it waits for. A line's number is the way
+// to it on its statement's page, where it is decided; the links also
+// give the keyboard the table's region when it scrolls sideways on a
+// phone. None draws no table.
+func reconLines(statement string, lines []ReconLine) ds.Table {
 	if len(lines) == 0 {
 		return ds.Table{}
 	}
@@ -135,7 +140,7 @@ func reconLines(lines []ReconLine) ds.Table {
 			{Label: ds.M(i18n.ReconMatch)}, {Label: ds.M(i18n.MatchPostingDay)}, {Label: ds.M(i18n.LineAmountLabel), Numeric: true}},
 	}
 	for _, l := range lines {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(l.No), ds.Date(l.BookingDay), reconCode(l), lineTag(l.Status), reconMatch(l),
+		t.Rows = append(t.Rows, ds.Row{Href: statement + "#line-" + strconv.Itoa(int(l.No)), Cells: []templ.Component{number(l.No), ds.Date(l.BookingDay), reconCode(l), lineTag(l.Status), reconMatch(l),
 			reconPosting(l), money(l.Amount)}})
 	}
 	return t
