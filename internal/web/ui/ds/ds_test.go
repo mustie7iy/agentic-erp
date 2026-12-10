@@ -105,6 +105,7 @@ func parts() map[string]templ.Component {
 		"breadcrumb": Breadcrumb{{Label: Raw("Finance"), Href: "/"}, {Label: Raw("Invoice")}}, "current crumb": currentCrumb(Raw("Invoice")),
 		"crumb link": crumbLink(Link{Label: Raw("Finance"), Href: "/"}), "tabs": Tabs{Label: Raw("Sections"), Items: []Tab{{Label: Raw("Overview"), Href: "/x", Count: "2"}}},
 		"badge": badge("2"), "toolbar": Toolbar{Start: Raw("start"), End: Raw("end")}, "pagination": Pagination{Range: Raw("1–2"), Prev: "/p", Next: "/n"},
+		"page step": pageStep("/n", i18n.DSNextPage, "chevron-right"), "page step none": pageStep("", i18n.DSPreviousPage, "chevron-left"),
 		"facts": Facts{Items: []Fact{{Label: Raw("Date"), Value: Raw("today")}}}, "timeline": Timeline{{Who: Raw("Amira"), What: Raw("created"), Note: Raw("n"), Quote: Raw("q")}},
 		"approval": approval, "agent note": agentNote(*approval.Note), "dialog": Dialog{ID: "d", Title: Raw("Sure?"), Body: Raw("b"), Actions: Raw("a")},
 		"page header": PageHeader{Title: Raw("Invoice"), Actions: Raw("a")}, "page actions": pageActions(Raw("a")), "small": small(Raw("s")), "span": span1(Raw("s")),

@@ -176,7 +176,7 @@ func refusalPageContent(heading i18n.Key, back string, backText i18n.Key, r Refu
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templ.RenderAttributes(ctx, templ_7745c5c3_Buffer, link(back, ""))
+		templ_7745c5c3_Err = templ.RenderAttributes(ctx, templ_7745c5c3_Buffer, link(back))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

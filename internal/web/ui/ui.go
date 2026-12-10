@@ -113,13 +113,9 @@ func Text(value func(context.Context) string) templ.Component { return ds.Text(v
 func Value(s string) templ.Component { return ds.Value(s) }
 
 // link is an href, sanitised by templ (a javascript: URL becomes
-// about:invalid), with aria-current on the page's own entry.
-func link(path, current string) templ.Attributes {
-	a := templ.Attributes{"href": string(templ.URL(path))}
-	if path == current {
-		a["aria-current"] = "page"
-	}
-	return a
+// about:invalid).
+func link(path string) templ.Attributes {
+	return templ.Attributes{"href": string(templ.URL(path))}
 }
 
 // labelledBy names an element's label by id.

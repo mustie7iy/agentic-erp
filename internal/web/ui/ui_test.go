@@ -776,7 +776,7 @@ func TestStatusRows(t *testing.T) {
 
 // TestLinksSanitised: a link templ cannot trust is replaced.
 func TestLinksSanitised(t *testing.T) {
-	if got := link("javascript:alert(1)", "")["href"]; got != "about:invalid#TemplFailedSanitizationURL" {
+	if got := link("javascript:alert(1)")["href"]; got != "about:invalid#TemplFailedSanitizationURL" {
 		t.Errorf("href: got %v, want templ's replacement", got)
 	}
 }

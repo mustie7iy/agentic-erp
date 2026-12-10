@@ -34,7 +34,7 @@ templ Tag(text i18n.Key, kind string) {
 // ButtonLink is a link that looks like a button, for a navigation that
 // is the page's main action.
 templ ButtonLink(path string, text i18n.Key) {
-	<a class="button" draggable="false" { link(path, "")... }>
+	<a class="button" draggable="false" { link(path)... }>
 		@T(text)
 	</a>
 }

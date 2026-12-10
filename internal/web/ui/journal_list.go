@@ -80,7 +80,7 @@ func parkedTable(l ParkedList) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.ParkedListLabel), Columns: cols, Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.ParkedEmpty)},
 		Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
-		var owner templ.Component = none
+		owner := none
 		if r.Unowned {
 			owner = ds.Tag{Label: ds.M(i18n.ParkedNoOwner), Tone: ds.Info}
 		}

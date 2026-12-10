@@ -43,7 +43,7 @@ templ RefusalPage(s Shell, heading i18n.Key, back string, backText i18n.Key, r R
 
 templ refusalPageContent(heading i18n.Key, back string, backText i18n.Key, r Refusal) {
 	<p>
-		<a { link(back, "")... }>
+		<a { link(back)... }>
 			@T(backText)
 		</a>
 	</p>
