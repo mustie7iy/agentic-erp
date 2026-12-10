@@ -57,12 +57,7 @@ func stubChangesJSON(partner, request, duplicate uuid.UUID) string {
 // supplierForm is the form a supplier's page posts to the verb, nil when
 // it offers none.
 func supplierForm(p page, id uuid.UUID, verb string) *html.Node {
-	for _, f := range p.all("form", "") {
-		if attrOf(f, "action") == supplierPath(id)+"/"+verb {
-			return f
-		}
-	}
-	return nil
+	return offeredForm(p, supplierPath(id)+"/"+verb)
 }
 
 // TestSuppliersStubbed: the API's rarer answers, from a stub behind the

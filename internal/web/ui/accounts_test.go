@@ -110,16 +110,6 @@ func companyPageOf(full bool) CompanyPage {
 	return cp
 }
 
-// renderMaster is the component's markup in English.
-func renderMaster(t *testing.T, c templ.Component) string {
-	t.Helper()
-	var b strings.Builder
-	if err := c.Render(locale(t), &b); err != nil {
-		t.Fatal(err)
-	}
-	return b.String()
-}
-
 // TestMasterdataViews: what the lane's views hold to: a rate is written
 // with every digit the API returned, grouped by no float; the rate form
 // posts the CSRF token and its idempotency key and keeps what was sent;
@@ -149,7 +139,7 @@ func TestMasterdataViews(t *testing.T) {
 		"company no ledgers": {companyDocument(CompanyPage{Ledgers: []CompanyLedger{}}), []string{"The company keeps no ledger you can see."}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := renderMaster(t, tc.view)
+			got := markupOf(t, locale(t), tc.view)
 			for _, want := range tc.holds {
 				if !strings.Contains(got, want) {
 					t.Errorf("got no %q, want it in the page", want)

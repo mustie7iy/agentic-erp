@@ -87,8 +87,10 @@ func taxReturnJSON(id, reg uuid.UUID, kind, status, extra string) string {
 // the companies' names, the entries a tax item links and the approvals.
 var taxPerms = []string{permReadRegistrations, permReadReturns, permPrepareReturns, permFileReturns, permReadCompanies, permReadEntries, permReadApprovals}
 
-// taxForm is the page's form posting to action, nil when it has none.
-func taxForm(p page, action string) *html.Node {
+// offeredForm is the page's form posting to action, nil when it has
+// none (page.form fails the test instead): what a lane's test asks to
+// hold that an action is not offered.
+func offeredForm(p page, action string) *html.Node {
 	for _, f := range p.all("form", "") {
 		if attrOf(f, "action") == action {
 			return f
@@ -194,7 +196,7 @@ func TestTaxStubbed(t *testing.T) {
 		"file":     {"confirmation_number": {" CRA-1 "}, "filed_on": {"2026-10-15"}},
 		"withdraw": {"comment": {"Prepared too early"}},
 	} {
-		f := taxForm(a, taxReturnPath(approved)+"/"+verb)
+		f := offeredForm(a, taxReturnPath(approved)+"/"+verb)
 		if f == nil || field(f, "if_match") != `"7"` {
 			t.Fatalf("%s: no form at the return's ETag", verb)
 		}

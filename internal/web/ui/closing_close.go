@@ -116,12 +116,21 @@ func ledgersTable(ledgers []CloseLedger) ds.Table {
 	return t
 }
 
-// taskSpec is what a task's form asks: its button and hint, and its note
-// or reason, "" for none.
+// taskSpec is what an action on a close asks, a period's or a year's: its
+// button and hint, and its note or reason, "" for none, which Required
+// makes a reason; Primary is the page's primary action whenever offered.
 type taskSpec struct {
 	Button, Hint   i18n.Key
 	Text, TextHint i18n.Key
 	Required       bool
+	Primary        bool
+}
+
+// textField is the note or reason the action takes, named after the
+// form's id, with what the person typed and its error.
+func (spec taskSpec) textField(id, text string, textError i18n.Key) []ds.Field {
+	return []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: id + "-text", Name: FieldComment, Label: ds.M(spec.Text),
+		Help: ds.M(spec.TextHint), Value: text, Required: spec.Required, Optional: !spec.Required}, textError)}
 }
 
 var taskSpecs = map[string]taskSpec{
@@ -239,8 +248,7 @@ func taskForm(f TaskForm) ds.ActionForm {
 	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: append(sentHidden(f.ETag, f.Key), ds.Hidden{Name: FieldTask, Value: f.Task}),
 		Help: ds.M(spec.Hint), Submit: button}
 	if spec.Text != "" {
-		form.Fields = []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: "task-" + f.Verb + "-text", Name: FieldComment, Label: ds.M(spec.Text),
-			Help: ds.M(spec.TextHint), Value: f.Text, Required: spec.Required, Optional: !spec.Required}, f.TextError)}
+		form.Fields = spec.textField("task-"+f.Verb, f.Text, f.TextError)
 	}
 	return form
 }

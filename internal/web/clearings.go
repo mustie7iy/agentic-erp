@@ -87,11 +87,7 @@ func clearingPath(id uuid.UUID) string { return ui.ClearingsPath + "/" + id.Stri
 // companyAndPage are a list's company and page as its address names them:
 // the company unset for every company; valid is false when it is no id.
 func companyAndPage(q url.Values) (company gen.OptUUID, token gen.OptString, valid bool) {
-	valid = true
-	if v := q.Get(ui.FieldCompany); v != "" {
-		id, err := uuid.Parse(v)
-		company, valid = gen.NewOptUUID(id), err == nil
-	}
+	company, valid = idParam(q.Get(ui.FieldCompany))
 	if v := q.Get(ui.FieldPage); v != "" {
 		token = gen.NewOptString(v)
 	}

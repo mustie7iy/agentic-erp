@@ -153,11 +153,7 @@ type yearEndQuery struct {
 func yearEndQueryOf(q url.Values, companies map[uuid.UUID]string) yearEndQuery {
 	out := yearEndQuery{valid: true, filters: ui.YearEndFilters{Status: q.Get(ui.FieldStatus), Companies: companyOptions(companies, q.Get(ui.FieldCompany)),
 		Year: strings.TrimSpace(q.Get(ui.FieldYear))}}
-	if v := q.Get(ui.FieldCompany); v != "" {
-		id, err := uuid.Parse(v)
-		out.valid = err == nil
-		out.company = gen.NewOptUUID(id)
-	}
+	out.company, out.valid = idParam(q.Get(ui.FieldCompany))
 	if out.filters.Year != "" {
 		var year int32
 		_, year, out.filters.YearError = yearOf(out.filters.Year)
@@ -225,7 +221,7 @@ func (s *Server) showYearCloses(w http.ResponseWriter, r *http.Request, p *perso
 			PageSize: gen.NewOptInt32(yearEndPageSize), PageToken: yq.page, OrderBy: gen.NewOptString("year_end desc")})
 		page, ok := res.(*gen.YearClosePage)
 		if ok {
-			l.Rows, l.More = yearCloseRows(page.Items), yearEndMore(ui.YearClosesPath, q, page.NextPageToken)
+			l.Rows, l.More = yearCloseRows(page.Items), nextList(ui.YearClosesPath, yearEndKept(q), page.NextPageToken)
 		}
 		return res, ok, err
 	})
@@ -273,15 +269,6 @@ func (s *Server) yearEndRead(w http.ResponseWriter, r *http.Request, p *person, 
 		}
 	}
 	return out, true
-}
-
-// yearEndMore is a year-end list's next page, keeping the filters; ""
-// on the last page.
-func yearEndMore(list func(url.Values) string, q url.Values, next gen.OptString) string {
-	if next.Or("") == "" {
-		return ""
-	}
-	return list(with(yearEndKept(q), "page", next.Value))
 }
 
 // yearCloseRows are a page of year closes, each as the API names and

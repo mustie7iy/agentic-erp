@@ -64,7 +64,7 @@ func (s *Server) showCarryForwards(w http.ResponseWriter, r *http.Request, p *pe
 			Status: yq.status, PageSize: gen.NewOptInt32(yearEndPageSize), PageToken: yq.page, OrderBy: gen.NewOptString("created_at desc")})
 		page, ok := res.(*gen.BalanceCarryForwardPage)
 		if ok {
-			l.Rows, l.More = carryRows(page.Items), yearEndMore(ui.CarryForwardsFor, q, page.NextPageToken)
+			l.Rows, l.More = carryRows(page.Items), nextList(ui.CarryForwardsFor, yearEndKept(q), page.NextPageToken)
 		}
 		return res, ok, err
 	})

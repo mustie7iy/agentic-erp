@@ -186,8 +186,7 @@ func yearEndFormView(f YearEndForm) ds.ActionForm {
 		form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldYearTask, Value: f.Task})
 	}
 	if spec.Text != "" {
-		form.Fields = []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: f.ID + "-text", Name: FieldComment, Label: ds.M(spec.Text),
-			Help: ds.M(spec.TextHint), Value: f.Text, Required: spec.Required, Optional: !spec.Required}, f.TextError)}
+		form.Fields = spec.textField(f.ID, f.Text, f.TextError)
 	}
 	form.Submit = ds.Button{Label: ds.M(spec.Button), Submit: true, Attrs: templ.Attributes{"id": f.ID + "-button"}}
 	if spec.Primary {

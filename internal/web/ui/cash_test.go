@@ -36,8 +36,8 @@ func cashComponents() map[string]templ.Component {
 	}
 }
 
-// cashMarkup is the component's markup.
-func cashMarkup(t *testing.T, ctx context.Context, c templ.Component) string {
+// markupOf is the component's markup.
+func markupOf(t *testing.T, ctx context.Context, c templ.Component) string {
 	t.Helper()
 	var out bytes.Buffer
 	if err := c.Render(ctx, &out); err != nil {
@@ -149,7 +149,7 @@ func TestCashScreens(t *testing.T) {
 		"flows none":      {cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{}}), []string{"No flow in this selection.", "0 flows"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := cashMarkup(t, ctx, tc.view)
+			got := markupOf(t, ctx, tc.view)
 			for _, want := range tc.wants {
 				if !strings.Contains(got, want) {
 					t.Errorf("got %s, want %q in it", got, want)
@@ -157,11 +157,11 @@ func TestCashScreens(t *testing.T) {
 			}
 		})
 	}
-	alone := cashMarkup(t, ctx, cashPage(cashPosition(false)))
+	alone := markupOf(t, ctx, cashPage(cashPosition(false)))
 	if strings.Contains(alone, `aria-current="page"`) || strings.Contains(alone, "erp-stat-value") {
 		t.Errorf("a position alone, without a day: got tabs or a tile in %s", alone)
 	}
-	if got := cashMarkup(t, ctx, cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{}})); strings.Contains(got, "<tfoot") {
+	if got := markupOf(t, ctx, cashFlowsPage(ForecastFlowsPage{Flows: &ForecastFlowList{}})); strings.Contains(got, "<tfoot") {
 		t.Errorf("no flows: got a total row in %s", got)
 	}
 }

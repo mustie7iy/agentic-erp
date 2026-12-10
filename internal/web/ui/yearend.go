@@ -28,16 +28,16 @@ const (
 )
 
 // YearEndSignOff is the route of a year close's sign-off, under its page.
-const YearEndSignOff = "sign-off"
+const YearEndSignOff = CloseSignOff
 
 // FieldYearTask names the task a year close's form acts on, by its code.
-const FieldYearTask = "task"
+const FieldYearTask = FieldTask
 
 // The actions on a year close's task, by the verb of their route.
 const (
-	YearTaskComplete = "complete"
-	YearTaskCheck    = "check"
-	YearTaskReopen   = "reopen"
+	YearTaskComplete = TaskComplete
+	YearTaskCheck    = TaskCheck
+	YearTaskReopen   = TaskReopen
 )
 
 // YearClosesPath is the year closes' list with the query, "" values left
@@ -195,16 +195,9 @@ type YearClosePage struct {
 	Audit         string // its audit history; "" when the person may not read the audit trail
 }
 
-// yearEndSpec is what an action on a year close asks: its button and
-// hint, and its text, "" for none, which Required makes a reason.
-type yearEndSpec struct {
-	Button, Hint   i18n.Key
-	Text, TextHint i18n.Key
-	Required       bool
-	Primary        bool
-}
-
-var yearEndSpecs = map[string]yearEndSpec{
+// yearEndSpecs are what the actions on a year close ask, as a period
+// close's (taskSpec); the sign-off is the page's primary action.
+var yearEndSpecs = map[string]taskSpec{
 	YearTaskComplete: {Button: i18n.YearEndCompleteButton, Hint: i18n.YearEndCompleteHint, Text: i18n.YearEndNote, TextHint: i18n.YearEndNoteHint},
 	YearTaskCheck:    {Button: i18n.YearEndCheckButton, Hint: i18n.YearEndCheckHint},
 	YearTaskReopen: {Button: i18n.YearEndReopenButton, Hint: i18n.YearEndReopenHint, Text: i18n.YearEndReopenReason, TextHint: i18n.ActionReasonHint,
