@@ -1251,6 +1251,8 @@ const (
 	ObjectOpenEntry          Key = "object.open.entry"
 	ObjectOpenPeriod         Key = "object.open.period"
 	ObjectOpenRun            Key = "object.open.run"
+	ObjectOpenSupplier       Key = "object.open.supplier"
+	ObjectOpenReturn         Key = "object.open.return"
 	SummaryNumber            Key = "summary.number"
 	SummaryStatus            Key = "summary.status"
 	SummaryDate              Key = "summary.date"

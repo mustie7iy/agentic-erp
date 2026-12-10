@@ -152,7 +152,7 @@ func TestObjectSummaries(t *testing.T) {
 		id   uuid.UUID
 		want []string
 	}{
-		"requisition": {sd.requisition, []string{"Purchase requisition", "Total EUR 12,000.00", "Items 1"}},
+		"requisition": {sd.requisition, []string{"Purchase requisition", "Total 12,000.00 EUR", "Items 1"}},
 		"partner":     {sd.partner, []string{"Business partner change", "Reason given New", "Status pending"}},
 		"no object":   {sd.agent, []string{"The object could not be shown", "The object does not exist, or you may not see it.", "request.not_found"}},
 	} {
@@ -168,6 +168,16 @@ func TestObjectSummaries(t *testing.T) {
 			holds(t, "request", p.mainText(), "Decisions and steps", "Your decision")
 		})
 	}
+	// A partner change leads to its partner's page (batch 117), which the
+	// permission that read the change reads.
+	section := b.get(requestPath(sd.partner)).page(t).objects()[0]
+	link := page{t: t, doc: section}.cardLink(section)
+	if link == nil || text(link) != "Open the supplier" || !strings.HasPrefix(attrOf(link, "href"), "/suppliers/") {
+		t.Fatalf("a partner change's link: got %v, want the way to its supplier", link)
+	}
+	supplier := b.get(attrOf(link, "href"))
+	status(t, "the partner's page", supplier, http.StatusOK)
+	holds(t, "the partner's page", supplier.page(t).mainText(), "Northwind Traders")
 }
 
 // TestEveryObjectRead: every kind of object a request may be for is read

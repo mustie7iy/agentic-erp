@@ -1253,6 +1253,8 @@
   "object.open.entry": "Open the parked entry",
   "object.open.period": "Open the period",
   "object.open.run": "Open the payment run",
+  "object.open.supplier": "Open the supplier",
+  "object.open.return": "Open the tax return",
   "summary.number": "Number",
   "summary.status": "Status",
   "summary.date": "Date",
