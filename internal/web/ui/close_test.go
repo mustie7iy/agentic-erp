@@ -60,7 +60,7 @@ func closeComponents() map[string]templ.Component {
 		"direction gain":          direction(Label{Key: i18n.DirectionGain}),
 		"revaluation posted":      revaluationState(Label{Key: i18n.RevaluationPosted}),
 		"RevaluationRun":          RevaluationRun(signedIn(), revaluationRunPage(true)),
-		"revaluation run":         runDocument(revaluationRunPage(false)),
+		"revaluation run":         revaluationRunDocument(revaluationRunPage(false)),
 	}
 }
 

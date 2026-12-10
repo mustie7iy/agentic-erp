@@ -197,11 +197,11 @@ func revaluationState(l Label) ds.Tag {
 // summary, its entries, the cancel of a posted run, its totals and
 // items.
 func RevaluationRun(s Shell, rp RevaluationRunPage) templ.Component {
-	return Screen(s, runDocument(rp))
+	return Screen(s, revaluationRunDocument(rp))
 }
 
-// runDocument fills the run's page.
-func runDocument(rp RevaluationRunPage) ds.DocumentPage {
+// revaluationRunDocument fills the run's page.
+func revaluationRunDocument(rp RevaluationRunPage) ds.DocumentPage {
 	h := rp.Header
 	facts := ds.Facts{}
 	if h.Company != "" {

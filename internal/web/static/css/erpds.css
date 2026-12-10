@@ -814,3 +814,20 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 
 /* Note: a paragraph of a card, a form or a fold. */
 .erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }
+
+/* Progress as the browser's own element (ds.Progress): its value is an
+   attribute, so no inline style sets the bar's width. */
+progress.erp-progress-track { appearance: none; display: block; inline-size: 100%; border: 0; color: var(--brand); }
+progress.erp-progress-track::-webkit-progress-bar { background: transparent; }
+progress.erp-progress-track::-webkit-progress-value { background: var(--brand); border-radius: var(--radius-pill); }
+progress.erp-progress-track::-moz-progress-bar { background: var(--brand); border-radius: var(--radius-pill); }
+
+/* Running text and small forms in a card (ds.Paragraph, ds.Hint, ds.ActionForm). */
+.erp-card > p, .erp-stack > p { margin: 0; }
+
+/* A form whose body holds a table (the rows to choose from) shrinks to
+   the page, so the table scrolls in its own frame and the page does not. */
+.erp-form { min-inline-size: 0; }
+/* On a phone a section's one column is as wide as the form, whatever the
+   longest unbroken run of its help text. */
+@media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }

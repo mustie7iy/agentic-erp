@@ -144,3 +144,33 @@ What the design already settles:
   report.more, reconentries.back, accountentries.back, audit.show).
   `AuditLinkView` stays in reports.templ for the journal's and the
   period's pages until their lanes move them.
+
+## As built (s-payments, batch 116, 2026-12-10)
+
+- Moved: the payment runs' list (list template; the proposal of a run is
+  a form in a card above the filters, its button the list's primary
+  action), a payment run (document template: summary as the header's
+  facts, then progress, second approval, decisions, payments, what was
+  left out, bank files, each a card), its progress and bank files as
+  pages of their own for a browser without htmx (document template), and
+  the clearing of down payments (form template while a down payment may
+  be chosen, document template otherwise). Routes, forms, fields and htmx
+  behaviour are unchanged: the progress is still loaded into the run's
+  page and polled every two seconds inside its status region.
+- Added to `ds`, each in a file of its own: `ActionForm` (one action on a
+  document or a row as a small form: CSRF token, hidden fields, a hint,
+  its fields, its button), `Progress` (the browser's progress element, so
+  no inline style sets a width), `Live` and `Poll` (a status region and
+  content htmx asks for again every two seconds) with `Lazy` (the
+  attributes of a link htmx follows once the page loaded), `Check` (one
+  box of several under a name, for the rows chosen in a table), and
+  `Paragraph` and `Hint` (running text in a card).
+- `Table`'s frame is a tab stop, and a region named by the table's
+  caption: a table wider than its card scrolls sideways in its frame, and
+  one without a link in it could not be scrolled by keyboard (axe
+  `scrollable-region-focusable`).
+- A run's rejection and an operation's cancellation are default buttons,
+  not `DangerKind` in a `Dialog`: each is a form of its own with a hint
+  (and the rejection a required reason), and the dialog needs script.
+- `OperationStatusTag` stays on the sheet (payments.templ) for the
+  capture screen, which shows an operation's state until it moves.

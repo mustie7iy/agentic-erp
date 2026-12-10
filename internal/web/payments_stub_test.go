@@ -93,26 +93,20 @@ func TestRunsStubbed(t *testing.T) {
 	}}
 	_, b, token := stubStack(t, st)
 	l := b.get("/payments?status=on_hold&page=r1").page(t)
-	holds(t, "the list", l.mainText(), "Status on_hold", "Proposed by Unknown", "Total AED 1,250.00")
-	more := ""
-	for _, a := range l.all("a", "button") {
-		more = attrOf(a, "href")
-	}
-	if more != "/payments?page=r2&status=on_hold" {
+	holds(t, "the list", l.mainText(), "PR900001 on_hold –", "2026-10-23 2026-10-31 1,250.00 AED Unknown")
+	if more := nextPageOf(l, 0); more != "/payments?page=r2&status=on_hold" {
 		t.Errorf("next page: got %q", more)
 	}
 	p := b.get(runPath(releasing)).page(t)
-	holds(t, "the run being released", p.mainText(), "Status Being released", "House bank Chosen per payment by the suppliers' payment methods",
-		"Tyrell Down payment None AED 1,250.00 AED 25.00 AED 12.50 T 0 E2E-1 Yes", "Tyrell sanctions_hit AED 5.00 DP100000", "More payments", "More left out")
+	holds(t, "the run being released", p.mainText(), "Payment run PR900001 Being released", "House bank Chosen per payment by the suppliers' payment methods",
+		"Tyrell Down payment – 1,250.00 AED 25.00 AED 12.50 AED T 0 E2E-1 Yes", "Tyrell sanctions_hit 5.00 AED DP100000")
 	if strings.Contains(p.mainText(), "Company") {
 		t.Error("the run of a company the API did not name: names one")
 	}
 	files := b.get(filesPath(releasing), "HX-Request", "true").page(t)
-	holds(t, "the run's files", text(files.doc), "Status Not sent", "Format pain.001.001.09", "Payment method T", "Status on_hold")
-	links := map[string]bool{}
-	for _, a := range p.all("a", "button") {
-		links[attrOf(a, "href")] = true
-	}
+	holds(t, "the run's files", text(files.doc), "Format Payment method Status Written on", "pain.001.001.09 T Not sent 2026-10-22",
+		"pain.001.001.03 – on_hold 2026-10-22")
+	links := map[string]bool{nextPageOf(p, 0): true, nextPageOf(p, 1): true}
 	for _, want := range []string{runPath(releasing) + "?payments_page=p2", runPath(releasing) + "?exclusions_page=e2"} {
 		if !links[want] {
 			t.Errorf("next page link %q: not in %v", want, links)
@@ -174,7 +168,7 @@ func TestRunsRefusedInPlace(t *testing.T) {
 			}
 		}
 	}
-	holds(t, "the run", p.mainText(), "Status Released", "You do not have the permission this needs.")
+	holds(t, "the run", p.mainText(), "Payment run PR900001 Released", "You do not have the permission this needs.")
 	holds(t, "the progress refused", text(b.get(progressPath(run), "HX-Request", "true").page(t).doc), "The progress could not be shown")
 	poll := b.get(progressPath(run)+"?part=status", "HX-Request", "true")
 	if got := poll.header.Get("HX-Redirect"); got != runPath(run) {

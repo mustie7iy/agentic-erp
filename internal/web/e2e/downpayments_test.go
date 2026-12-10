@@ -77,7 +77,11 @@ func TestDownPaymentsInTheBrowser(t *testing.T) {
 	if checked, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll('input[name="down_payment"]:checked').length`)); err != nil || checked != 2 {
 		t.Errorf("the choice after the refusal: got %d checked (%v), want both kept", checked, err)
 	}
+	// The form's actions stay in view at the foot of the window, over
+	// whatever of the list is under them: the box is brought to the middle
+	// first, as a person scrolls to it.
 	if err := chromedp.Do(ctx,
+		chromedp.Evaluate[chromedp.Void](`document.querySelector('`+downPaymentBox(s.small)+`').scrollIntoView({block: "center"})`),
 		chromedp.Click(chromedp.CSS(downPaymentBox(s.small))),
 		chromedp.Click(submit),
 	); err != nil {
