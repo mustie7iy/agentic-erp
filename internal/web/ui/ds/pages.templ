@@ -1,0 +1,57 @@
+package ds
+
+templ (p ListPage) view() {
+	<div class="erp-page">
+		@p.Header
+		@slot(p.Notice)
+		<div class="erp-page-list">
+			@p.Filters
+			@p.Toolbar
+			@p.Table
+		</div>
+	</div>
+}
+
+templ (p DocumentPage) view() {
+	<div class="erp-page">
+		@p.Header
+		@slot(p.Notice)
+		<div class="erp-page-document">
+			<div class="erp-page-document-main">
+				@slot(p.Body)
+				@p.lines()
+			</div>
+			@p.aside()
+		</div>
+	</div>
+}
+
+templ documentAside(p DocumentPage) {
+	<aside class="erp-page-document-aside">
+		@p.approval()
+		@p.history()
+	</aside>
+}
+
+templ (p FormPage) view() {
+	<div class="erp-page">
+		@p.Header
+		@slot(p.Notice)
+		@p.Form
+	</div>
+}
+
+templ (p DashboardPage) view() {
+	<div class="erp-page">
+		@p.Header
+		@slot(p.Notice)
+		<div class="erp-dashboard">
+			for i := range p.Tiles {
+				@p.tile(i)
+			}
+			for _, card := range p.Cards {
+				@slot(card)
+			}
+		</div>
+	</div>
+}

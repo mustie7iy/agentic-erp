@@ -1,0 +1,15 @@
+package ds
+
+// GalleryPage is the gallery as a page's content.
+templ GalleryPage(exhibits []Exhibit) {
+	<div class="erp-gallery">
+		for _, e := range exhibits {
+			<section>
+				<h2 translate="no">
+					@Value(e.Name)
+				</h2>
+				@e.View
+			</section>
+		}
+	</div>
+}

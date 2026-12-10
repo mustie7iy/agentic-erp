@@ -1,0 +1,25 @@
+package ds
+
+templ (c Chart) view() {
+	<figure { c.attrs()... }>
+		<figcaption>
+			<h2 class="erp-chart-title">
+				@c.Title
+			</h2>
+			@c.sub()
+		</figcaption>
+		@c.svg()
+		<details class="erp-chart-table">
+			<summary>
+				@tableLabel()
+			</summary>
+			@c.table(ctx)
+		</details>
+	</figure>
+}
+
+templ chartSub(m Msg) {
+	<p class="erp-chart-sub">
+		@m
+	</p>
+}
