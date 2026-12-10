@@ -281,7 +281,7 @@ func TestConsolidationDifferencesStubbed(t *testing.T) {
 		t.Error("no difference chosen: a form is shown")
 	}
 	offered := b.get(list + "?status=open&accept=" + open.String()).page(t)
-	form := offered.form(list + "/accept")
+	form := offered.form(list + "/accept?status=open")
 	if field(form, "if_match") != `"7"` || field(form, "idempotency_key") == "" || field(form, "difference") != open.String() {
 		t.Errorf("the acceptance: If-Match %q, want the difference's version, and a key", field(form, "if_match"))
 	}
@@ -304,6 +304,20 @@ func TestConsolidationDifferencesStubbed(t *testing.T) {
 	holds(t, "the refusal", refused.page(t).mainText(), "The difference was not accepted", "The difference is not open any more.", "consolidation.difference_not_open")
 	if got := textarea(refused.page(t).form(list + "/accept")); got != "Timing" {
 		t.Errorf("the reason typed: got %q, want it kept", got)
+	}
+	// Refused from a page further on of one status: that page is read
+	// again, and the form on it keeps the reason and its address.
+	st.mu.Lock()
+	st.queries = nil
+	st.mu.Unlock()
+	further := b.do(http.MethodPost, list+"/accept?page=d1&status=open", url.Values{"csrf_token": {token}, "if_match": {`"7"`},
+		"idempotency_key": {uuid.NewString()}, "difference": {open.String()}, "comment": {"Later"}})
+	status(t, "refused on a further page", further, http.StatusConflict)
+	if !asked(st, "page_token", "d1") || !asked(st, "status", "open") {
+		t.Error("refused on a further page: the page the form was on is not read again")
+	}
+	if got := textarea(further.page(t).form(list + "/accept?page=d1&status=open")); got != "Later" {
+		t.Errorf("refused on a further page: the reason typed: got %q, want it kept", got)
 	}
 	st.routes[accept] = answer(200, consolDifferenceJSON(open, "accepted", ""))
 	done := send("Timing")

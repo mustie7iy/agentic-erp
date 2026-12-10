@@ -98,7 +98,13 @@ func (s *Server) showDifferences(w http.ResponseWriter, r *http.Request, p *pers
 			v.Accept = differencesPath(id, chosen) + "#accept-difference"
 		}
 		if v.Accept != "" && d.ID == a.difference {
-			dp.Accept = &ui.ConsolAcceptForm{Action: ui.ConsolAcceptPath(id.String()), ID: d.ID.String(), CSRF: p.CSRF,
+			// The form posts to the page it is on, its status and its page
+			// in the address: refused, the same page of differences is read
+			// again and the form is drawn with what was typed (the review:
+			// without them the first page of every status was read, and a
+			// difference further on lost its form and its reason).
+			on := url.Values{ui.FieldStatus: {q.Get(ui.FieldStatus)}, "page": {q.Get("page")}}
+			dp.Accept = &ui.ConsolAcceptForm{Action: ui.ListPath(ui.ConsolAcceptPath(id.String()), on), ID: d.ID.String(), CSRF: p.CSRF,
 				ETag: etag.Format(d.Version), Key: uuid.NewString(), Difference: v, Text: a.text, TextError: a.textErr,
 				Cancel: differencesPath(id, q)}
 		}
@@ -133,7 +139,7 @@ func differenceView(d gen.IntercompanyDifference) ui.ConsolDifference {
 	return ui.ConsolDifference{Elimination: spaced(d.Elimination.Code, d.Elimination.Name), Company: d.CompanyCode, CompanyName: d.CompanyName,
 		Partner: tradingPartner(d.Partner), Status: labelOf(consolDiffs, d.Status), Amount: moneyOf(d.Amount), PartnerAmount: optionalAmount(d.PartnerAmount),
 		Difference: optionalAmount(d.Difference), Tolerance: optionalAmount(d.Tolerance), AcceptedBy: d.AcceptedByName.Or(""),
-		AcceptedAt: optionalTime(d.AcceptedAt), Reason: d.Reason.Or("")}
+		AcceptedAt: instantOf(d.AcceptedAt), Reason: d.Reason.Or("")}
 }
 
 // acceptDifference accepts an open difference with a reason

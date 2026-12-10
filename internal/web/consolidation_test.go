@@ -215,9 +215,9 @@ func TestConsolidationJob(t *testing.T) {
 			offer = attrOf(a, "href")
 		}
 	}
-	form := b.get(offer).page(t).form(path + "/differences/accept")
+	form := b.get(offer).page(t).form(path + "/differences/accept?status=open")
 	rec.take()
-	accepted := b.do(http.MethodPost, path+"/differences/accept", url.Values{"csrf_token": {field(form, "csrf_token")}, "if_match": {field(form, "if_match")},
+	accepted := b.do(http.MethodPost, path+"/differences/accept?status=open", url.Values{"csrf_token": {field(form, "csrf_token")}, "if_match": {field(form, "if_match")},
 		"idempotency_key": {field(form, "idempotency_key")}, "difference": {field(form, "difference")}, "comment": {"Goods in transit at the period end"}})
 	inventoried(t, "POST /consolidation/{id}/differences/accept", rec.take())
 	if accepted.status != http.StatusSeeOther || accepted.location() != path+"/differences?done=accepted" {

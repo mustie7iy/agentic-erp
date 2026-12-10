@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -65,20 +64,12 @@ func (s *Server) noConsolidationRun(w http.ResponseWriter, r *http.Request, p *p
 		ui.ConsolidationPath, i18n.ConsolBack, *explainIn(i18n.ConsolProblems, i18n.ConsolRefusedTitle, prob, m)))
 }
 
-// optionalTime is an optional time, nil for none.
-func optionalTime(t gen.OptDateTime) *time.Time {
-	if v, ok := t.Get(); ok {
-		return &v
-	}
-	return nil
-}
-
 // consolHeader is the run as the top of its pages shows it, on the tab.
 func consolHeader(run gen.ConsolidationRun, tab string) ui.ConsolRunHeader {
 	h := ui.ConsolRunHeader{ID: run.ID.String(), Group: run.GroupCode, GroupName: run.GroupName, Year: run.FiscalYear, Period: run.Period,
 		Start: run.PeriodStart, End: run.PeriodEnd, Status: labelOf(consolStatuses, run.Status), Stale: run.Stale.Or(false), Currency: run.GroupCurrency,
-		RateType: run.RateType, ConfigVersion: run.ConfigVersion, ComputedAt: optionalTime(run.ComputedAt), FinalizedBy: run.FinalizedByName.Or(""),
-		FinalizedAt: optionalTime(run.FinalizedAt), Tab: tab}
+		RateType: run.RateType, ConfigVersion: run.ConfigVersion, ComputedAt: instantOf(run.ComputedAt), FinalizedBy: run.FinalizedByName.Or(""),
+		FinalizedAt: instantOf(run.FinalizedAt), Tab: tab}
 	if by, ok := run.SupersededBy.Get(); ok {
 		h.SupersededBy = consolRunPath(by)
 	}
