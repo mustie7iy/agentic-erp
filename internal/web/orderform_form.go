@@ -42,7 +42,7 @@ func (s *Server) orderFormNew(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	q := r.URL.Query()
-	t := orderTyped{v: map[string]string{ui.FieldCompany: q.Get(ui.FieldCompany)}, requisition: q.Get(ui.FieldPORequisition), focus: true}
+	t := orderTyped{v: map[string]string{ui.FieldCompany: q.Get(ui.FieldCompany)}, requisition: q.Get(ui.FieldPORequisition)}
 	var ch *chart
 	if t.requisition != "" {
 		if ch, ok = s.fromRequisition(w, r, p, m, &t); !ok {

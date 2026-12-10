@@ -30,14 +30,14 @@ func orderFormComponents() map[string]templ.Component {
 // requisition, or refused, with everything that can be wrong said.
 func poFormOf2(refused bool) POForm {
 	f := POForm{Action: NewPurchaseOrderPath, Back: PurchaseOrdersPath, CSRF: "t", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}},
-		FilledFor: "c1", FilledOn: "2026-03-10", Requisition: "0192-r", Focus: true, Suggest: POFormSuggestionsFor("c1"),
+		FilledFor: "c1", FilledOn: "2026-03-10", Requisition: "0192-r", Suggest: POFormSuggestionsFor("c1"),
 		Values:   map[string]string{FieldSupplier: "100001", FieldCurrency: "EUR", FieldPOOrderDate: "2026-03-10", FieldPODefault + FieldPOPlant: "P1"},
 		Accounts: []Option{{Value: "520000", Text: "520000 Office supplies"}},
 		Lines: []POFormLine{{No: 1, Values: map[string]string{FieldPODescription: "Paper", FieldPOQuantity: "10", FieldPOUnit: "EA"}, Kept: "5|"},
 			{No: 2, Values: map[string]string{}, Focus: true}}}
 	if refused {
 		r := refusal()
-		f.Local, f.Changed, f.Focus, f.Refusal, f.LinesError = "EUR", true, false, &r, i18n.POFormLinesNeeded
+		f.Local, f.Changed, f.Refusal, f.LinesError = "EUR", true, &r, i18n.POFormLinesNeeded
 		f.Errors = map[string]POFormSaid{FieldSupplier: {Key: i18n.POFormSupplierUnknown}, FieldCurrency: {Code: "procurement.other"}}
 		f.Lines[0].Errors = map[string]i18n.Key{FieldPOPrice: i18n.POFormPriceNeeded}
 		f.Lines[0].Refused = []POFormRefusal{{Field: i18n.POFormTaxCode, Why: POFormSaid{Key: i18n.POFormProblemTaxCode}}, {Why: POFormSaid{Code: "procurement.other"}}}

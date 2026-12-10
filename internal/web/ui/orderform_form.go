@@ -33,7 +33,8 @@ func poFormPage(f POForm) templ.Component {
 	if f.Total != nil {
 		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.POFormTotalSaved), Value: money(*f.Total)}}}
 	}
-	header.Title, header.Breadcrumb = ds.M(title), append(crumbs, ds.Crumb{Label: ds.M(title)})
+	crumbs = append(crumbs, ds.Crumb{Label: ds.M(title)})
+	header.Title, header.Breadcrumb = ds.M(title), crumbs
 	switch {
 	case f.Barred:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.POFormBarredTitle), Body: ds.M(i18n.POFormBarred)}}
@@ -114,9 +115,6 @@ func poHeaderFields(f POForm) []ds.Field {
 		currencyHelp = ds.M(i18n.POFormCurrencyOf, f.Local)
 	}
 	supplier := templ.Attributes{"list": poSuppliers, "autocomplete": "off"}
-	if f.Focus {
-		supplier["autofocus"] = true
-	}
 	return append(fields,
 		poField(f, ds.Field{ID: "poform-supplier", Name: FieldSupplier, Label: ds.M(i18n.POFormSupplier), Help: ds.M(i18n.POFormSupplierHint), Code: true,
 			Attrs: supplier}),

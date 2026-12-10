@@ -179,7 +179,6 @@ type POForm struct {
 	LinesError                           i18n.Key
 	Accounts                             []Option
 	Suggest                              string // the suggestions' address, "" for none
-	Focus                                bool   // a form just opened: the supplier is focused
 	Refusal                              *Refusal
 }
 

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,6 +21,8 @@ type orderFormData struct {
 	centers         fixture.JournalCenters
 	plant, location uuid.UUID
 	bolt            string // the number of a stock material kept at the plant: "Bolt M8", in EA
+	requisition     string // an approved requisition of company 2000: 2 EA of "Laptop stand" at EUR 10.00 on CC100, of the supplier
+	released        uuid.UUID
 }
 
 // orderFormStack is the workspace in front of a configured tenant whose
@@ -36,6 +39,15 @@ func orderFormStack(t *testing.T) (*stack, *orderFormData) {
 		d.plant, d.location = f.Plant(t, f.DE, "P100")
 		_, d.bolt = f.Stock(t, f.DE, d.plant, d.location, fixture.StockItem{Description: "Bolt M8", Unit: "EA", Group: "BOLTS", Control: "moving_average",
 			Price: "2.50", Currency: "EUR", Quantity: "100"})
+		req, _ := f.Must(201, "POST", "/v1/requisitions", fmt.Sprintf(`{"legal_entity_id": %q, "currency": "EUR", "supplier_id": %q, "items": [
+			{"description": "Laptop stand", "quantity": {"value": "2", "unit": "EA"}, "unit_price": {"amount": "10.00", "currency": "EUR"},
+			"account_id": %q, "cost_center_id": %q}]}`, f.DE, f.Supplier, f.Account(t, "2000", "520000"), d.centers.Cost), "")
+		d.requisition = req["id"].(string)
+		_, tag := f.Must(200, "GET", "/v1/requisitions/"+d.requisition, "", "")
+		if got, _ := f.Must(200, "POST", "/v1/requisitions/"+d.requisition+":submit", "", tag); got["status"] != "approved" {
+			f.Approve(t, d.requisition)
+		}
+		d.released = f.Order(t, f.Supplier, "4500000099")
 		d.buyer = f.Person(t, "buyer")
 		d.viewer = roleHolder(t, f, "viewer", permReadOrders, permReadCompanies)
 	}})
@@ -145,5 +157,134 @@ func TestOrderFormCreatesAndChanges(t *testing.T) {
 		[]any{id}, &left)
 	if !strings.HasPrefix(left, "Paper 20") || strings.Contains(left, ",") {
 		t.Errorf("the order changed: got items %q, want 20 of the paper alone", left)
+	}
+}
+
+// TestOrderFormFromARequisition: the form opened from an approved
+// requisition holds its company, currency, supplier and items by their
+// codes; saved, the order is the requisition's, which is then ordered. A
+// requisition that is none is said above a form that orders none.
+func TestOrderFormFromARequisition(t *testing.T) {
+	s, d := orderFormStack(t)
+	b := s.as(d.buyer)
+	path := ui.NewPurchaseOrderFor(d.requisition)
+	p := b.get(path).page(t)
+	holds(t, "the form from a requisition", p.mainText(), "This order is created from a requisition")
+	v := formValues(p.form(ui.NewPurchaseOrderPath))
+	for name, want := range map[string]string{ui.FieldCompany: d.f.DE.String(), ui.FieldSupplier: "BP90000001", ui.FieldCurrency: "EUR",
+		ui.FieldPODescription: "Laptop stand", ui.FieldPOQuantity: "2", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "10.00", ui.FieldPOAccount: "520000",
+		ui.FieldPOCostCenter: "CC100", ui.FieldPORequisition: d.requisition} {
+		if got := v.Get(name); got != want {
+			t.Errorf("the form from a requisition, %s: got %q, want %q", name, got, want)
+		}
+	}
+	id := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, v), ui.PurchaseOrdersPath+"/", "")
+	var of, status string
+	pgtest.Scan(t, `SELECT o.requisition_id::text, r.status FROM procurement.purchase_order o JOIN procurement.requisition r ON r.id = o.requisition_id WHERE o.id = $1`,
+		[]any{id}, &of, &status)
+	if of != d.requisition || status != "ordered" {
+		t.Errorf("the order from the requisition: got requisition %s, now %s, want %s, ordered", of, status, d.requisition)
+	}
+	r := b.do(http.MethodPost, ui.NewPurchaseOrderPath, orderForm(t, b, path, nil, orderLineTyped{ui.FieldPODescription: "Again", ui.FieldPOQuantity: "1",
+		ui.FieldPOUnit: "EA", ui.FieldPOPrice: "1.00", ui.FieldPOAccount: "520000"}))
+	status2 := r.page(t).mainText()
+	holds(t, "a requisition ordered already", status2, "The order was not saved", "no longer in the status")
+	gone := b.get(ui.NewPurchaseOrderFor(uuid.NewString()))
+	if gone.status != http.StatusOK {
+		t.Errorf("a requisition that is none: got status %d, want the form, 200", gone.status)
+	}
+	gp := gone.page(t)
+	holds(t, "a requisition that is none", gp.mainText(), "The requisition could not be read")
+	if got := formValues(gp.form(ui.NewPurchaseOrderPath)).Get(ui.FieldPORequisition); got != "" {
+		t.Errorf("a requisition that is none: the form still orders %q", got)
+	}
+}
+
+// TestOrderFormRefusals: a person who may not create orders gets no form
+// and no suggestions, on GET or POST, with 403; what is wrong is said
+// before the API is called and what the API refuses beside the field it
+// names, with what was typed kept; an order that is no draft leads to its
+// page; each route calls only what its inventory lists.
+func TestOrderFormRefusals(t *testing.T) {
+	s, d := orderFormStack(t)
+	b := s.as(d.buyer)
+	line := orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000"}
+	header := url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"}}
+	draft := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, orderForm(t, b, newOrderPath(d.f.DE), header, line)), ui.PurchaseOrdersPath+"/", "")
+	edit := ui.PurchaseOrderEditPath(draft.String())
+	rec := recordCalls(t, s)
+	with := func(k, v string) orderLineTyped {
+		out := orderLineTyped{k: v}
+		for name, value := range line {
+			if name != k {
+				out[name] = value
+			}
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		header url.Values
+		line   orderLineTyped
+		status int
+		wants  []string
+	}{
+		"nothing typed":                       {url.Values{ui.FieldSupplier: {""}, ui.FieldCurrency: {"eu"}, ui.FieldPOOrderDate: {"soon"}, ui.FieldPOPaymentTerm: {"net 30"}}, orderLineTyped{}, 422, []string{"Enter the supplier's number", "Enter the currency as three capital letters", "Enter a date as year-month-day", "Payment terms are a code", "An order has at least one line."}},
+		"a line of nothing right":             {header, orderLineTyped{ui.FieldPOQuantity: "ten", ui.FieldPOUnit: "each!", ui.FieldPOPriceUnit: "0", ui.FieldPOTaxCode: "V1234", ui.FieldPODelivery: "soon", ui.FieldPOContractItem: "x", ui.FieldPODescription: strings.Repeat("x", 201)}, 422, []string{"Enter the quantity as digits", "A unit has 1 to 6 capital letters", "Enter the price.", "Enter a whole number of at least 1.", "A tax code has 1 to 4 letters or digits.", "Enter the account's number.", "A text has at most 200 characters."}},
+		"a line that names nothing":           {header, orderLineTyped{ui.FieldPOAccount: "520000"}, 422, []string{"Enter a description or a material.", "Enter the unit, for example EA.", "Enter the quantity."}},
+		"codes no list holds":                 {url.Values{ui.FieldSupplier: {"NOBODY"}, ui.FieldPOOrderDate: {"2026-03-10"}, ui.FieldPOPurchasingOrg: {"NOPE"}}, orderLineTyped{ui.FieldPOMaterial: "NO-SUCH", ui.FieldPOQuantity: "1", ui.FieldPOPrice: "1.00", ui.FieldPOAccount: "999999", ui.FieldPOCostCenter: "CC999", ui.FieldPOPlant: "P999", ui.FieldPOLocation: "S1"}, 422, []string{"No supplier has this number or a name that begins so.", "The company has no purchasing organization with this code.", "No material has this number.", "No account of the company's chart has this number.", "The company has no cost center with this code.", "The company has no plant with this code.", "Enter a description or a material."}},
+		"several suppliers":                   {url.Values{ui.FieldSupplier: {"BP9000000"}, ui.FieldPOOrderDate: {"2026-03-10"}, ui.FieldPOContract: {"C-1"}}, with(ui.FieldPOLocation, "P100S"), 422, []string{"Several suppliers' names begin so.", "A storage location needs its plant."}},
+		"a location and a contract unknown":   {url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"}, ui.FieldPOContract: {"C-1"}}, orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000", ui.FieldPOPlant: "P100", ui.FieldPOLocation: "S9"}, 422, []string{"The plant has no storage location with this code.", "The company has no contract with this supplier under this number."}},
+		"a tax code the API does not know":    {header, with(ui.FieldPOTaxCode, "ZZ"), 422, []string{"The order was not saved", "procurement.unknown_tax_code", "Tax code: The company has no input tax code"}},
+		"payment terms the API does not know": {url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"}, ui.FieldPOPaymentTerm: {"XX99"}}, line, 422, []string{"The configuration holds no payment terms with this code."}},
+		"a currency the API does not know":    {url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"}, ui.FieldCurrency: {"XXQ"}}, line, 422, []string{"The ERP does not know this currency."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, path := range []string{ui.NewPurchaseOrderPath, edit} {
+				from := path
+				if path == ui.NewPurchaseOrderPath {
+					from = newOrderPath(d.f.DE)
+				}
+				form := orderForm(t, b, from, tc.header, tc.line)
+				rec.take()
+				r := b.do(http.MethodPost, path, form)
+				status(t, path, r, tc.status)
+				inventoried(t, "POST "+strings.Replace(path, draft.String(), "{id}", 1), rec.take())
+				rp := r.page(t)
+				holds(t, path, rp.mainText(), tc.wants...)
+				got := formValues(rp.form(path))
+				for field, want := range tc.line {
+					if g := got.Get(field); !strings.EqualFold(g, want) {
+						t.Errorf("%s, %s kept: got %q, want %q", path, field, g, want)
+					}
+				}
+			}
+		})
+	}
+	for route, path := range map[string]string{"GET " + ui.NewPurchaseOrderPath: newOrderPath(d.f.DE), "GET " + ui.PurchaseOrdersPath + "/{id}/edit": edit,
+		"GET " + ui.POFormSuggestionsPath: ui.POFormSuggestionsFor(d.f.DE.String())} {
+		rec.take()
+		status(t, route, b.get(path), http.StatusOK)
+		inventoried(t, route, rec.take())
+	}
+	holds(t, "the suggestions", b.get(ui.POFormSuggestionsFor(d.f.DE.String())).body, "BP90000001", d.bolt+" Bolt M8", "CC100 Cost center hundred", "P100 Unit P100",
+		"P100S Unit P100S", `value="EA"`)
+	if r := b.get(ui.PurchaseOrderEditPath(d.released.String())); r.status != http.StatusSeeOther || r.location() != ui.PurchaseOrderPath(d.released.String()) {
+		t.Errorf("a released order's form: got %d to %q, want the way to the order", r.status, r.location())
+	}
+	status(t, "an order that is none", b.get(ui.PurchaseOrderEditPath(uuid.NewString())), http.StatusNotFound)
+	status(t, "an id that is none", b.get(ui.PurchaseOrderEditPath("x")), http.StatusNotFound)
+	v := s.as(d.viewer)
+	sent := url.Values{"csrf_token": {v.csrf()}, ui.FieldIdempotency: {uuid.NewString()}}
+	for name, r := range map[string]response{"the new form": v.get(ui.NewPurchaseOrderPath), "the draft's form": v.get(edit),
+		"a new order sent": v.do(http.MethodPost, ui.NewPurchaseOrderPath, sent), "a change sent": v.do(http.MethodPost, edit, sent)} {
+		status(t, "a viewer, "+name, r, http.StatusForbidden)
+		rp := r.page(t)
+		holds(t, "a viewer, "+name, rp.mainText(), "You cannot create or change purchase orders")
+		if byID(rp, "poform") != nil {
+			t.Errorf("a viewer, %s: the page holds the form", name)
+		}
+	}
+	if got := v.get(ui.POFormSuggestionsFor(d.f.DE.String())).body; strings.Contains(got, "<option") {
+		t.Errorf("a viewer's suggestions: got %q, want none", got)
 	}
 }
