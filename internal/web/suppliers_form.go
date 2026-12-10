@@ -283,7 +283,9 @@ func (s *Server) createSupplier(w http.ResponseWriter, r *http.Request, p *perso
 	body := d.body(account)
 	res, err := s.API.CreateBusinessPartner(r.Context(), &body, gen.CreateBusinessPartnerParams{IdempotencyKey: key})
 	if created, ok := res.(*gen.BusinessPartnerHeaders); ok {
-		http.Redirect(w, r, supplierPath(created.Response.ID)+"?done=created", http.StatusSeeOther)
+		// The address is the workspace's own path with the id the API gave
+		// the supplier, a UUID: nothing the form sent is in it.
+		http.Redirect(w, r, supplierPath(created.Response.ID)+"?done=created", http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createBusinessPartner", res, err); show {
