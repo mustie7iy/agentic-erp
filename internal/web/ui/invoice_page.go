@@ -211,6 +211,7 @@ func invoiceRec(r RecommendationView) ds.Card {
 		outcome.Tone = ds.Success
 	case i18n.RecOpen:
 		outcome.Tone = ds.Info
+	default: // decided otherwise, or a value the catalog does not name: no tone
 	}
 	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.RecBy), Value: ds.Principal{Name: r.Agent.Text, Agent: r.Agent.Agent}},
 		{Label: ds.M(i18n.RecAt), Value: ds.Date(r.At.UTC())}, {Label: ds.M(i18n.RecOutcome), Value: outcome}}}

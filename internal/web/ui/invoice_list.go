@@ -124,16 +124,16 @@ func invoiceLabel(l Label) templ.Component {
 // invoiceStatus is an invoice's status as a tag: its word, and a tone for
 // the posted and the held.
 func invoiceStatus(l Label) ds.Tag {
-	tone := ds.Neutral
 	switch l.Key {
 	case i18n.InvoiceStatusPosted:
-		tone = ds.Success
+		return ds.Tag{Label: labelMsg(l), Tone: ds.Success}
 	case i18n.InvoiceStatusOnHold:
-		tone = ds.Warning
+		return ds.Tag{Label: labelMsg(l), Tone: ds.Warning}
 	case i18n.InvoiceStatusParked:
-		tone = ds.Info
+		return ds.Tag{Label: labelMsg(l), Tone: ds.Info}
+	default:
+		return ds.Tag{Label: labelMsg(l)}
 	}
-	return ds.Tag{Label: labelMsg(l), Tone: tone}
 }
 
 // invoiceRefusal is the API's refusal on an invoice's screens: the
