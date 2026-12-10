@@ -27,6 +27,19 @@ func (f *failAfter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// WriteString takes a template's string in one write and leaves its last
+// byte to templ's buffer, which hands it over at the template's next write:
+// every write of the generated code still reaches this writer, and a
+// component is rendered twice for each of its writes rather than once for
+// each of its bytes (internal/web/ui's failAfter has the reasoning).
+func (f *failAfter) WriteString(s string) (int, error) {
+	if f.n == 0 {
+		return 0, errWrite
+	}
+	f.n--
+	return len(s) - 1, nil
+}
+
 // locale is a request's context: the default locale and a nonce.
 func locale(t *testing.T) context.Context {
 	t.Helper()
