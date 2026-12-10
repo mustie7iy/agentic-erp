@@ -112,7 +112,7 @@ func contractPage(c gen.Contract, m me) ui.ContractPage {
 	if by, ok := c.RenewedByID.Get(); ok {
 		cp.RenewedBy = contractPath(by)
 	}
-	if rfq, ok := c.RfqID.Get(); ok && m.may(permReadRfqsContract) {
+	if rfq, ok := c.RfqID.Get(); ok && m.may(permReadRfqs) {
 		cp.Rfq = ui.RfqPath(rfq.String())
 	}
 	if day, ok := c.ExpiryAlertedOn.Get(); ok {
@@ -153,7 +153,7 @@ func (s *Server) contractSchedule(w http.ResponseWriter, r *http.Request, p *per
 		cp.ScheduleRefusal = refusal
 		return refusalStatus(res), true
 	}
-	callOff := c.Status == "active" && m.may(permCreateOrdersContract)
+	callOff := c.Status == "active" && m.may(permCreateOrders)
 	for _, l := range page.Items {
 		row := ui.ScheduleRow{No: l.LineNo, Item: l.ContractItemNo, Key: l.MaterialKey, Description: l.Description, Date: l.DeliveryDate,
 			Quantity: l.Quantity.Value, Unit: l.Quantity.Unit, Amount: moneyOf(l.Amount), Status: labelOf(scheduleStatuses, l.Status),

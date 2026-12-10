@@ -19,13 +19,9 @@ import (
 // converts none and never puts two currencies into one figure, so each
 // query is broken down by currency.
 
-// The permissions the lane's reads are hidden by, each the x-permission
-// of its operation. Named after the lane: another lane may declare the
-// same permission under its own name, and integration makes them one.
-const (
-	permSpendAnalytics = "analytics.query.run"
-	permSpendMaterials = "materials.material.read"
-)
+// permSpendAnalytics is runAnalyticsQuery's x-permission, which the
+// dashboard's reads are hidden by.
+const permSpendAnalytics = "analytics.query.run"
 
 // The most rows the dashboard asks for: the suppliers with the most
 // spend, and the fiscal months (five years of one currency).
@@ -67,8 +63,8 @@ func (s *Server) spendRoutes(route func(string, http.HandlerFunc)) {
 // that first page does not hold it.
 var spendScreens = map[string][]Operation{
 	"GET " + ui.SpendPath: {opMe, opCompanies, opSpendQuery, opSpendQuery, opSpendQuery},
-	"GET " + ui.DeliveryPerformancePath: {opMe, {ID: "listOrgUnits", HiddenBy: permReadCompanies}, {ID: "listMaterials", HiddenBy: permSpendMaterials},
-		{ID: "listMaterials", HiddenBy: permSpendMaterials}, {ID: "getSupplierDeliveryPerformance", HiddenBy: permReadOrders}},
+	"GET " + ui.DeliveryPerformancePath: {opMe, {ID: "listOrgUnits", HiddenBy: permReadCompanies}, {ID: "listMaterials", HiddenBy: permReadMaterials},
+		{ID: "listMaterials", HiddenBy: permReadMaterials}, {ID: "getSupplierDeliveryPerformance", HiddenBy: permReadOrders}},
 }
 
 // spendScope is the dashboard's company filter: its choices, and the

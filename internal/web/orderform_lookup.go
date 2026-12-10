@@ -343,7 +343,7 @@ func (s *Server) centerCodes(ctx context.Context, m me, company uuid.UUID) map[u
 // materials are a page of the tenant's materials, none when the person
 // may not read them or they could not be read.
 func (s *Server) materials(ctx context.Context, m me) []gen.Material {
-	page, ok := listed[*gen.MaterialPage](ctx, s, m, permReadMaterialsForm, "listMaterials", func() (any, error) {
+	page, ok := listed[*gen.MaterialPage](ctx, s, m, permReadMaterials, "listMaterials", func() (any, error) {
 		return s.API.ListMaterials(ctx, gen.ListMaterialsParams{PageSize: gen.NewOptInt32(maxSuggestions)})
 	})
 	if !ok {
@@ -371,7 +371,7 @@ func (s *Server) orderFormSuggestions(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	var l ui.POFormLists
-	if company, err := uuid.Parse(r.URL.Query().Get(ui.FieldCompany)); err == nil && m.may(permCreateOrdersForm) {
+	if company, err := uuid.Parse(r.URL.Query().Get(ui.FieldCompany)); err == nil && m.may(permCreateOrders) {
 		l = s.orderLists(r.Context(), m, company)
 	}
 	s.render(w, r, http.StatusOK, ui.POFormSuggestions(l))
@@ -400,7 +400,7 @@ func (s *Server) orderLists(ctx context.Context, m me, company uuid.UUID) ui.POF
 			l.Centers = append(l.Centers, option(c.Code, c.Name))
 		}
 	}
-	if list, ok := listed[*gen.UnitOfMeasureList](ctx, s, m, permReadMaterialsForm, "listUnitsOfMeasure", func() (any, error) {
+	if list, ok := listed[*gen.UnitOfMeasureList](ctx, s, m, permReadMaterials, "listUnitsOfMeasure", func() (any, error) {
 		return s.API.ListUnitsOfMeasure(ctx)
 	}); ok {
 		for _, u := range list.Items {

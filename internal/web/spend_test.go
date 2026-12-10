@@ -36,7 +36,7 @@ func spendStack(t *testing.T) (*stack, *spendData) {
 		d.plant = plant.String()
 		_, d.material = f.Stock(t, f.DE, plant, location, fixture.StockItem{Description: "Bracket", Unit: "EA", Group: "BRACKETS", Control: "moving_average",
 			Price: "2.50", Currency: "EUR", Quantity: "10"})
-		d.outsider = roleHolder(t, f, "outsider", permReadCompanies, permSpendMaterials)
+		d.outsider = roleHolder(t, f, "outsider", permReadCompanies, permReadMaterials)
 	}})
 	return s, d
 }

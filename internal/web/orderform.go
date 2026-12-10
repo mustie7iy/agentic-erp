@@ -20,15 +20,10 @@ import (
 // the API computed when the draft was last saved. A refusal keeps what
 // was typed and says the API's reason beside the field it names.
 
-// The permissions the form hides by, each its operation's x-permission.
-// procurement.order.create is declared under the lane's own name (the
-// lanes orders, requisitions, orderchanges and contracts need it too;
-// the integration makes them one).
-const (
-	permCreateOrdersForm     = "procurement.order.create"
-	permReadRequisitionsForm = "procurement.requisition.read"
-	permReadMaterialsForm    = "materials.material.read"
-)
+// permReadMaterials is the x-permission of the materials' and the units'
+// lookups (the form's, and delivery performance's filter); the order's
+// own permissions are purchaseorders.go's.
+const permReadMaterials = "materials.material.read"
 
 // orderFormRoutes routes the lane's pages; routes.go's screenRoutes calls it.
 func (s *Server) orderFormRoutes(route func(string, http.HandlerFunc)) {
@@ -49,19 +44,18 @@ func (s *Server) orderFormRoutes(route func(string, http.HandlerFunc)) {
 // the form has loaded, so each page keeps to six reads. Sending a form
 // looks its codes up besides.
 var orderFormScreens = func() map[string][]Operation {
-	order := Operation{ID: "getPurchaseOrder", HiddenBy: permReadOrders}
 	orgs := Operation{ID: "listOrgUnits", HiddenBy: permReadCompanies}
 	centers := Operation{ID: "listCostCenters", HiddenBy: permReadCenters}
-	materials := Operation{ID: "listMaterials", HiddenBy: permReadMaterialsForm}
+	materials := Operation{ID: "listMaterials", HiddenBy: permReadMaterials}
 	lookups := []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listOrgUnits", Lookup: true}, {ID: "listAccounts", Lookup: true},
 		{ID: "listCostCenters", Lookup: true}, {ID: "listMaterials", Lookup: true}, {ID: "listContracts", Lookup: true}}
 	edit := ui.PurchaseOrdersPath + "/{id}/" + ui.PurchaseOrderEdit
 	return map[string][]Operation{
-		"GET " + ui.NewPurchaseOrderPath: {opMe, opCompanies, opToday, opAccounts, {ID: "getRequisition", HiddenBy: permReadRequisitionsForm}, centers},
-		"POST " + ui.NewPurchaseOrderPath: append([]Operation{{ID: "createPurchaseOrder", HiddenBy: permCreateOrdersForm}, opMe, opCompanies, opToday,
+		"GET " + ui.NewPurchaseOrderPath: {opMe, opCompanies, opToday, opAccounts, {ID: "getRequisition", HiddenBy: permReadRequisitions}, centers},
+		"POST " + ui.NewPurchaseOrderPath: append([]Operation{{ID: "createPurchaseOrder", HiddenBy: permCreateOrders}, opMe, opCompanies, opToday,
 			opAccounts}, lookups...),
-		"GET " + ui.POFormSuggestionsPath: {opMe, opSupplier, materials, centers, {ID: "listUnitsOfMeasure", HiddenBy: permReadMaterialsForm}, orgs},
-		"GET " + edit:                     {opMe, order, opAccounts, orgs, centers, materials},
-		"POST " + edit:                    append([]Operation{{ID: "updatePurchaseOrder", HiddenBy: permCreateOrdersForm}, opMe, order, opAccounts}, lookups...),
+		"GET " + ui.POFormSuggestionsPath: {opMe, opSupplier, materials, centers, {ID: "listUnitsOfMeasure", HiddenBy: permReadMaterials}, orgs},
+		"GET " + edit:                     {opMe, opReadOrder, opAccounts, orgs, centers, materials},
+		"POST " + edit:                    append([]Operation{{ID: "updatePurchaseOrder", HiddenBy: permCreateOrders}, opMe, opReadOrder, opAccounts}, lookups...),
 	}
 }()

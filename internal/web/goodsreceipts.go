@@ -38,7 +38,6 @@ const permPostReceipts = "procurement.receipt.post"
 // when its items are one order's, that order's number; the forms read
 // the order with its supplier and the company's date today.
 var (
-	opReadOrder     = Operation{ID: "getPurchaseOrder", HiddenBy: permReadOrders}
 	opGoodsReceipts = []Operation{opMe, opCompanies, {ID: "listGoodsReceipts", HiddenBy: permReadReceipts}}
 	opGoodsReceipt  = []Operation{opMe, {ID: "getGoodsReceipt", HiddenBy: permReadReceipts}, opReadOrder, opCompanies, opNames}
 	opGoodsForm     = []Operation{opMe, opReadOrder, opToday}

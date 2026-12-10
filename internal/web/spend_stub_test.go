@@ -353,7 +353,7 @@ func (d *deliveryStub) read() (performance, materials []url.Values) {
 // know as it is, and each supplier's name as a link to its page; a
 // material beyond the first page is found by its number.
 func TestDeliveryStubbed(t *testing.T) {
-	d := newDeliveryStub(permReadOrders, permReadCompanies, permSpendMaterials, permReadSuppliers)
+	d := newDeliveryStub(permReadOrders, permReadCompanies, permReadMaterials, permReadSuppliers)
 	_, b, _ := stubStack(t, d.stubbed)
 
 	first := b.get("/purchasing/delivery-performance")
@@ -395,7 +395,7 @@ func TestDeliveryStubbed(t *testing.T) {
 // and the API's refusals in the page's words; a person who may not read
 // suppliers gets their names without links.
 func TestDeliveryStates(t *testing.T) {
-	all := []string{permReadOrders, permReadCompanies, permSpendMaterials}
+	all := []string{permReadOrders, permReadCompanies, permReadMaterials}
 	down := answer(500, problemJSON(500, "platform.internal"))
 	for name, tc := range map[string]struct {
 		permissions []string

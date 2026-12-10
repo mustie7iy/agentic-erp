@@ -20,13 +20,6 @@ import (
 // So a change's page shows what the change holds beside the order as
 // getPurchaseOrder reads it now, compares nothing and computes nothing.
 
-// permCreateOrdersChange is the permission every write of a change
-// needs (the x-permission of create-, update-, submit- and
-// cancelPurchaseOrderChange). The lanes orders, orderform and
-// requisitions declare the same permission under their own names;
-// integration makes them one.
-const permCreateOrdersChange = "procurement.order.create"
-
 // orderChangePageSize is how many changes the list shows at a time.
 const orderChangePageSize = 25
 
@@ -59,19 +52,18 @@ func (s *Server) orderChangeRoutes(route func(string, http.HandlerFunc)) {
 // looks an added item's account and cost center up by their codes
 // (entry_lookup.go).
 var orderChangeScreens = func() map[string][]Operation {
-	order := Operation{ID: "getPurchaseOrder", HiddenBy: permReadOrders}
 	change := Operation{ID: "getPurchaseOrderChange", HiddenBy: permReadOrders}
-	write := func(id string) Operation { return Operation{ID: id, HiddenBy: permCreateOrdersChange} }
+	write := func(id string) Operation { return Operation{ID: id, HiddenBy: permCreateOrders} }
 	lookups := []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}}
-	page := []Operation{opMe, change, order, opNames, opAccounts}
+	page := []Operation{opMe, change, opReadOrder, opNames, opAccounts}
 	changes, one := "/purchasing/orders/{id}/changes", "/purchasing/orders/{id}/changes/{change}"
 	return map[string][]Operation{
-		"GET " + changes:           {opMe, order, {ID: "listPurchaseOrderChanges", HiddenBy: permReadOrders}, opNames},
-		"GET " + changes + "/new":  {opMe, order},
-		"POST " + changes + "/new": append([]Operation{write("createPurchaseOrderChange"), opMe, order}, lookups...),
+		"GET " + changes:           {opMe, opReadOrder, {ID: "listPurchaseOrderChanges", HiddenBy: permReadOrders}, opNames},
+		"GET " + changes + "/new":  {opMe, opReadOrder},
+		"POST " + changes + "/new": append([]Operation{write("createPurchaseOrderChange"), opMe, opReadOrder}, lookups...),
 		"GET " + one:               page,
-		"GET " + one + "/edit":     {opMe, change, order},
-		"POST " + one + "/edit":    append([]Operation{write("updatePurchaseOrderChange"), opMe, change, order}, lookups...),
+		"GET " + one + "/edit":     {opMe, change, opReadOrder},
+		"POST " + one + "/edit":    append([]Operation{write("updatePurchaseOrderChange"), opMe, change, opReadOrder}, lookups...),
 		"POST " + one + "/submit":  append([]Operation{write("submitPurchaseOrderChange")}, page...),
 		"POST " + one + "/cancel":  append([]Operation{write("cancelPurchaseOrderChange")}, page...),
 	}
@@ -155,7 +147,7 @@ func (s *Server) orderChanges(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	l := ui.POChangeList{Order: orderOf(po), Unreleased: po.Status != "released"}
-	if !l.Unreleased && m.may(permCreateOrdersChange) {
+	if !l.Unreleased && m.may(permCreateOrders) {
 		l.New = ui.NewPurchaseOrderChangePath(l.Order.ID)
 	}
 	params := gen.ListPurchaseOrderChangesParams{ID: id, PageSize: gen.NewOptInt32(orderChangePageSize), OrderBy: gen.NewOptString("created_at desc")}
@@ -241,7 +233,7 @@ func (s *Server) showOrderChange(w http.ResponseWriter, r *http.Request, p *pers
 	if request, asked := ch.ApprovalRequestID.Get(); asked && m.may(permReadApprovals) {
 		c.Approval = ui.ApprovalsPath + "/" + request.String()
 	}
-	if ch.Status == "draft" && m.may(permCreateOrdersChange) {
+	if ch.Status == "draft" && m.may(permCreateOrders) {
 		path := ui.PurchaseOrderChangePath(c.Order.ID, id.String())
 		c.Edit = ui.POChangeEditPath(c.Order.ID, id.String())
 		c.Submit = &ui.POChangeAction{Action: path + "/" + ui.POChangeSubmitSegment, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}

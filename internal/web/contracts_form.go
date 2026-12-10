@@ -36,7 +36,6 @@ const (
 	freshContractItems     = 3
 	maxSupplierSuggestions = 50
 	maxMaterialKey         = 40
-	maxItemDescription     = 200
 )
 
 // contractHeaderFields are the form's header fields by name.

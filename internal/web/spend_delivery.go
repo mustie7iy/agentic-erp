@@ -77,7 +77,7 @@ func (s *Server) plantMaterials(ctx context.Context, plant uuid.UUID, number str
 // read by (none typed, or the materials cannot be listed), unknown that
 // the plant has no material of that number.
 func (s *Server) deliveryMaterial(ctx context.Context, m me, plant uuid.UUID, f *ui.DeliveryFilters) (found *gen.Material, hint i18n.Key, unknown bool) {
-	if !m.may(permSpendMaterials) {
+	if !m.may(permReadMaterials) {
 		return nil, i18n.SpendDeliveryNoMaterials, false
 	}
 	first, ok := s.plantMaterials(ctx, plant, "")

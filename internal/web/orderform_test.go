@@ -32,7 +32,7 @@ type orderFormData struct {
 func orderFormStack(t *testing.T) (*stack, *orderFormData) {
 	t.Helper()
 	d := &orderFormData{}
-	permissions := append([]string{permCreateOrdersForm, permReadOrders, "procurement.contract.read"}, fixture.JournalPermissions...)
+	permissions := append([]string{permCreateOrders, permReadOrders, "procurement.contract.read"}, fixture.JournalPermissions...)
 	s := newStack(t, stackOptions{permissions: append(permissions, fixture.InventoryPermissions...), extend: fixture.Inventory, seed: func(f fixture.Env) {
 		d.f = f
 		d.centers = f.Centers(t)

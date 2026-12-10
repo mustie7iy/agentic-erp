@@ -33,7 +33,6 @@ import (
 
 const (
 	maxChangeReason     = 2000    // PurchaseOrderChangeCreate.reason
-	maxItemDescription  = 200     // PurchaseOrderItem.description
 	blankAddedLines     = 2       // empty lines for items to add, after those typed
 	maxAddedLines       = 20      // lines for items to add the form takes at once
 	changeItemsListName = "items" // the list a problem's field errors name items by
@@ -419,7 +418,7 @@ func (c changeTarget) closed() i18n.Key {
 // notice, no form, nothing read (hiding the form's link is not enough).
 // It reports whether it answered.
 func (s *Server) changeBarred(w http.ResponseWriter, r *http.Request, p *person, m me, title i18n.Key) bool {
-	if m.may(permCreateOrdersChange) {
+	if m.may(permCreateOrders) {
 		return false
 	}
 	s.render(w, r, http.StatusForbidden, ui.POChangeFormPage(s.page(title, ui.PurchaseOrdersPath, p, m), ui.POChangeForm{Barred: true, Edit: title == i18n.POChangeEditTitle}))

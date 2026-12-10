@@ -29,7 +29,7 @@ type orderChangeData struct {
 func orderChangeStack(t *testing.T) (*stack, *orderChangeData) {
 	t.Helper()
 	d := &orderChangeData{}
-	s := newStack(t, stackOptions{permissions: []string{permReadOrders, permCreateOrdersChange, permReadAccounts, permReadCenters},
+	s := newStack(t, stackOptions{permissions: []string{permReadOrders, permCreateOrders, permReadAccounts, permReadCenters},
 		seed: func(f fixture.Env) {
 			supplier := f.NewSupplier(t, "70001")
 			d.request = f.OrderChange(t, supplier, "4500000901")

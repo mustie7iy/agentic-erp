@@ -117,8 +117,8 @@ func linksOf(p page) map[string]bool {
 
 // poAllPermissions are the permissions of a buyer who may do everything
 // the order's pages offer.
-var poAllPermissions = []string{permReadOrders, permPOCreate, permPORelease, permPOPostReceipts, permReadReceipts, permReadInvoices, permReadEntries,
-	permReadSuppliers, permReadCompanies, permReadApprovals, permPOReadRequisitions, permPOReadContracts}
+var poAllPermissions = []string{permReadOrders, permCreateOrders, permReleaseOrders, permPostReceipts, permReadReceipts, permReadInvoices, permReadEntries,
+	permReadSuppliers, permReadCompanies, permReadApprovals, permReadRequisitions, permReadContracts}
 
 // poStub answers an order's pages: the order released, through GR/IR,
 // with everything, its lists each with a next page.
@@ -145,7 +145,7 @@ func poStub(id, company, supplier uuid.UUID, order string) *stubbed {
 func TestPurchaseOrdersStubbed(t *testing.T) {
 	id, other, company, supplier := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":             answer(200, meJSON(permReadOrders, permPOCreate, permReadCompanies)),
+		"GET /v1/me":             answer(200, meJSON(permReadOrders, permCreateOrders, permReadCompanies)),
 		"GET /v1/legal-entities": answer(200, stubCompanyJSON(company)),
 		"GET /v1/purchase-orders": answer(200, `{"items":[`+poJSON(id, company, supplier, "archived", poExpanded(supplier))+`,`+
 			poJSON(other, uuid.New(), supplier, "released", "")+`],"next_page_token":"p2"}`),
@@ -248,7 +248,7 @@ func TestPurchaseOrderStubbed(t *testing.T) {
 		links       []string
 	}{
 		"a draft":                  {"draft", poAllPermissions, []string{ui.PORelease, ui.POCancel}, []string{ui.PurchaseOrderEditPath(oid)}},
-		"a draft, release alone":   {"draft", []string{permReadOrders, permPORelease}, []string{ui.PORelease}, nil},
+		"a draft, release alone":   {"draft", []string{permReadOrders, permReleaseOrders}, []string{ui.PORelease}, nil},
 		"waiting for its approval": {"pending_approval", poAllPermissions, []string{ui.POCancel}, nil},
 		"closed":                   {"closed", poAllPermissions, nil, []string{ui.PurchaseOrderDocumentPath(oid)}},
 		"cancelled":                {"cancelled", poAllPermissions, nil, nil},

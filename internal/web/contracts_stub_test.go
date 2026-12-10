@@ -89,7 +89,7 @@ func newContractStub(permissions ...string) *contractStub {
 
 // contractPermissions are those of a buyer who manages contracts and
 // calls schedule lines off.
-var contractPermissions = []string{permReadContracts, permManageContracts, permCreateOrdersContract, permReadOrders, permReadRfqsContract, permReadCompanies,
+var contractPermissions = []string{permReadContracts, permManageContracts, permCreateOrders, permReadOrders, permReadRfqs, permReadCompanies,
 	permReadSuppliers, permReadAccounts}
 
 // TestContractsStubbed: the contracts' list and a contract's page from a

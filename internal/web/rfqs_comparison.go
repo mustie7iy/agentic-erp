@@ -144,7 +144,7 @@ func (s *Server) rfqAwardForm(w http.ResponseWriter, r *http.Request, p *person,
 	if !rfq.RequisitionID.Set {
 		targets = append(targets, ui.RfqToContract)
 	}
-	if m.may(permCreateOrdersRfq) {
+	if m.may(permCreateOrders) {
 		targets = append(targets, ui.RfqToOrder)
 	}
 	if targets == nil {

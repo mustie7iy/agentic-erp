@@ -27,7 +27,7 @@ import (
 // page that says so with 403 and no form.
 func (s *Server) orderFormMay(w http.ResponseWriter, r *http.Request, p *person, title i18n.Key) (me, bool) {
 	m, ok := s.whoami(w, r, p)
-	if ok && !m.may(permCreateOrdersForm) {
+	if ok && !m.may(permCreateOrders) {
 		s.render(w, r, http.StatusForbidden, ui.POFormPage(s.page(title, ui.PurchaseOrdersPath, p, m), ui.POForm{Barred: true, Edit: title == i18n.POFormEdit}))
 		return m, false
 	}

@@ -26,7 +26,7 @@ type rfqData struct {
 func rfqStack(t *testing.T) (*stack, *rfqData) {
 	t.Helper()
 	d := &rfqData{}
-	permissions := []string{permReadRfqs, permManageRfqs, permAwardRfqs, permCreateOrdersRfq, permReadContracts, permReadAccounts, "ledger.rate.maintain"}
+	permissions := []string{permReadRfqs, permManageRfqs, permAwardRfqs, permCreateOrders, permReadContracts, permReadAccounts, "ledger.rate.maintain"}
 	s := newStack(t, stackOptions{permissions: permissions, seed: func(f fixture.Env) {
 		d.f = f
 		number := func(id string) string {

@@ -37,8 +37,6 @@ var (
 	poValuations   = map[string]i18n.Key{"direct": i18n.POValuationDirect, "gr_ir": i18n.POValuationGRIR}
 	poDownStatuses = map[string]i18n.Key{"open": i18n.PODownOpen, "paid": i18n.PODownPaid, "cleared": i18n.PODownCleared,
 		"cancelled": i18n.PODownCancelled}
-	poEditStatuses = map[string]i18n.Key{"draft": i18n.POEditDraft, "pending_approval": i18n.POEditPending, "applied": i18n.POEditApplied,
-		"rejected": i18n.POEditRejected, "cancelled": i18n.POEditCancelled}
 	poDone = map[string]i18n.Key{ui.PORelease: i18n.PODoneReleased, poWaits: i18n.PODonePending, ui.POClose: i18n.PODoneClosed,
 		ui.POCancel: i18n.PODoneCancelled}
 )
@@ -118,10 +116,10 @@ func poHeader(po gen.PurchaseOrder, m me, names map[uuid.UUID]ui.Name) ui.POHead
 		l := labelOf(poValuations, v)
 		h.Valuation = &l
 	}
-	if req, ok := po.RequisitionID.Get(); ok && m.may(permPOReadRequisitions) {
+	if req, ok := po.RequisitionID.Get(); ok && m.may(permReadRequisitions) {
 		h.Requisition = ui.RequisitionPath(req.String())
 	}
-	if c, ok := po.ContractID.Get(); ok && m.may(permPOReadContracts) {
+	if c, ok := po.ContractID.Get(); ok && m.may(permReadContracts) {
 		h.Contract = ui.ContractPath(c.String())
 	}
 	if req, ok := po.ReleaseRequestID.Get(); ok && m.may(permReadApprovals) {
@@ -168,15 +166,15 @@ func poLinks(po gen.PurchaseOrder, m me) ui.POLinks {
 	}
 	switch po.Status {
 	case "draft":
-		if m.may(permPOCreate) {
+		if m.may(permCreateOrders) {
 			l.Edit = ui.PurchaseOrderEditPath(id)
 		}
 	case "released":
 		l.Document = ui.PurchaseOrderDocumentPath(id)
-		if m.may(permPOCreate) {
+		if m.may(permCreateOrders) {
 			l.NewChange = ui.NewPurchaseOrderChangePath(id)
 		}
-		if m.may(permPOPostReceipts) {
+		if m.may(permPostReceipts) {
 			l.Receive, l.Return = ui.NewGoodsReceiptFor(id), ui.ReturnGoodsReceiptFor(id)
 		}
 	case "closed":
@@ -295,8 +293,8 @@ func (s *Server) poChanges(w http.ResponseWriter, r *http.Request, p *person, m 
 	}
 	for _, c := range page.Items {
 		pp.Changes = append(pp.Changes, ui.POChangeRow{Path: ui.PurchaseOrderChangePath(id.String(), c.ID.String()), Reason: c.Reason,
-			Status: labelOf(poEditStatuses, c.Status), Base: c.BaseRevision, Revision: c.Revision.Or(0), Before: moneyOf(c.TotalBefore),
-			After: moneyOf(c.TotalAfter), Created: c.CreatedAt})
+			Status: labelOf(orderChangeStatuses, c.Status), Base: c.BaseRevision, Revision: revisionOf(c.Revision), Before: moneyOf(c.TotalBefore),
+			After: moneyOf(c.TotalAfter), At: c.CreatedAt})
 	}
 	return true
 }

@@ -31,7 +31,7 @@ type contractData struct {
 func contractStack(t *testing.T) (*stack, *contractData) {
 	t.Helper()
 	d := &contractData{}
-	permissions := []string{permReadContracts, permManageContracts, permCreateOrdersContract, permReadOrders, permReadAccounts}
+	permissions := []string{permReadContracts, permManageContracts, permCreateOrders, permReadOrders, permReadAccounts}
 	s := newStack(t, stackOptions{permissions: permissions, seed: func(f fixture.Env) {
 		d.f = f
 		bp, _ := f.Must(200, "GET", "/v1/business-partners/"+f.Supplier.String(), "", "")

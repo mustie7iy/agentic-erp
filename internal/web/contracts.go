@@ -30,15 +30,12 @@ func (s *Server) contractRoutes(route func(string, http.HandlerFunc)) {
 // The permissions the lane's screens hide by (advisory, ADR-0052 §7),
 // each its operation's x-permission: the contracts' reads; their
 // creation, release and termination; a schedule line's call-off, which
-// creates a purchase order (the orders' lanes declare the same permission
-// under their own names; integration makes them one); and the requests
+// creates a purchase order (permCreateOrders, purchaseorders.go); and the requests
 // for quotation's read, by which a contract links to the one that
 // awarded it.
 const (
-	permReadContracts        = "procurement.contract.read"
-	permManageContracts      = "procurement.contract.manage"
-	permCreateOrdersContract = "procurement.order.create"
-	permReadRfqsContract     = "procurement.rfq.read"
+	permReadContracts   = "procurement.contract.read"
+	permManageContracts = "procurement.contract.manage"
 )
 
 // The lane's reads, a page's at most six (ADR-0052 §10): the list names
@@ -64,7 +61,7 @@ var contractScreens = map[string][]Operation{
 	"GET /purchasing/contracts/{id}":            opContract,
 	"POST /purchasing/contracts/{id}/release":   append([]Operation{{ID: "releaseContract", HiddenBy: permManageContracts}}, opContract...),
 	"POST /purchasing/contracts/{id}/terminate": append([]Operation{{ID: "terminateContract", HiddenBy: permManageContracts}}, opContract...),
-	"POST /purchasing/contracts/{id}/call-off":  append([]Operation{{ID: "callOffScheduleLine", HiddenBy: permCreateOrdersContract}}, opContract...),
+	"POST /purchasing/contracts/{id}/call-off":  append([]Operation{{ID: "callOffScheduleLine", HiddenBy: permCreateOrders}}, opContract...),
 }
 
 // contractPageSize is how many contracts a list page shows, and how many

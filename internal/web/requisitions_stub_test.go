@@ -15,7 +15,7 @@ import (
 // requisitionPerms are every permission the requisitions' screens ask
 // about.
 var requisitionPerms = []string{permReadRequisitions, permWriteRequisitions, permReadCompanies, permReadSuppliers, permReadAccounts, permReadCenters,
-	permReadApprovals, permCreateOrdersRequisition, permReadRfqsRequisition}
+	permReadApprovals, permCreateOrders, permReadRfqs}
 
 // requisitionItemJSON is a requisition's item on account: a quantity of
 // EA at EUR 1,200.00 (extra: further fields, a leading comma each).

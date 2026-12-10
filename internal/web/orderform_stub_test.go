@@ -101,8 +101,8 @@ func orderSent(token string, header map[string]string, lines ...orderLineTyped) 
 	return v
 }
 
-var buyerPermissions = []string{permCreateOrdersForm, permReadOrders, permReadCompanies, permReadAccounts, permReadCenters, permReadSuppliers,
-	permReadMaterialsForm, permReadRequisitionsForm}
+var buyerPermissions = []string{permCreateOrders, permReadOrders, permReadCompanies, permReadAccounts, permReadCenters, permReadSuppliers,
+	permReadMaterials, permReadRequisitions}
 
 // TestOrderEditStubbed: a draft's form names what no list holds by its
 // id (the supplier unexpanded, a cost center, the purchasing organization
@@ -262,7 +262,7 @@ func TestOrderNewStubbed(t *testing.T) {
 // up one by one are said on the lines beyond; the suggestions hold only
 // the lists the person may read and that could be read.
 func TestOrderLookupsStubbed(t *testing.T) {
-	o := newOrderStub(t, permCreateOrdersForm, permReadOrders, permReadAccounts, permReadSuppliers, permReadMaterialsForm)
+	o := newOrderStub(t, permCreateOrders, permReadOrders, permReadAccounts, permReadSuppliers, permReadMaterials)
 	_, b, token := stubStack(t, o.stubbed)
 	edit := ui.PurchaseOrderEditPath(o.draft.String())
 	failed := answer(500, problemJSON(500, "platform.internal"))

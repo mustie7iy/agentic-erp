@@ -60,18 +60,6 @@ type PODownPayment struct {
 	Due               time.Time
 }
 
-// POChangeRow is one change to the order: its page (the lane
-// orderchanges'), its status, why it was asked, the revision it was
-// based on and the one it made (0 until applied), and the order's total
-// before and after.
-type POChangeRow struct {
-	Path, Reason   string
-	Status         Label
-	Base, Revision int32
-	Before, After  Money
-	Created        time.Time
-}
-
 // POAction is one decision on the order: a real form with the order's
 // ETag and its own idempotency key. Close and cancel cannot be undone,
 // so each asks for a ticked box, whose absence is ConfirmError.
@@ -369,30 +357,12 @@ func poChangesCard(pp POPage) ds.Card {
 		Empty: ds.Empty{Icon: "history", Title: ds.M(i18n.POEditsNone)},
 	}
 	for _, c := range pp.Changes {
-		revision := none
-		if c.Revision != 0 {
-			revision = number(c.Revision)
-		}
-		t.Rows = append(t.Rows, ds.Row{Href: c.Path, Cells: []templ.Component{ds.Date(c.Created.UTC()), labelTag(c.Status, poChangeTone(c.Status)),
-			ds.Data(c.Reason), number(c.Base), revision, money(c.Before), money(c.After)}})
+		t.Rows = append(t.Rows, ds.Row{Href: c.Path, Cells: []templ.Component{ds.Date(c.At.UTC()), poChangeStatus(c.Status),
+			ds.Data(c.Reason), number(c.Base), poChangeRevision(c.Revision), money(c.Before), money(c.After)}})
 	}
 	card := ds.Card{Title: ds.M(i18n.POEditsTitle), Body: poSectionBody(pp.ChangesList, t)}
 	if pp.Links.Changes != "" {
 		card.Foot = ds.Link{Label: ds.M(i18n.POEditsAll), Href: pp.Links.Changes, Standalone: true}
 	}
 	return card
-}
-
-// poChangeTone is the tone of a change's status; the word says it.
-func poChangeTone(l Label) string {
-	switch l.Key {
-	case i18n.POEditPending:
-		return ds.Warning
-	case i18n.POEditApplied:
-		return ds.Success
-	case i18n.POEditRejected:
-		return ds.Danger
-	default:
-		return ds.Neutral
-	}
 }

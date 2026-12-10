@@ -41,13 +41,11 @@ func (s *Server) requisitionRoutes(route func(string, http.HandlerFunc)) {
 // The lane's permissions, each an operation's x-permission: the reads,
 // the requester's writes (create, update, submit and cancel share one),
 // and those the page offers the ways on by (advisory, ADR-0052 §7): the
-// new purchase order's form and the RFQ's page. procurement.order.create
-// is declared by other lanes of the batch under their own names too.
+// new purchase order's form (permCreateOrders, purchaseorders.go) and the
+// RFQ's page (rfqs.go's permissions).
 const (
-	permReadRequisitions        = "procurement.requisition.read"
-	permWriteRequisitions       = "procurement.requisition.create"
-	permCreateOrdersRequisition = "procurement.order.create"
-	permReadRfqsRequisition     = "procurement.rfq.read"
+	permReadRequisitions  = "procurement.requisition.read"
+	permWriteRequisitions = "procurement.requisition.create"
 )
 
 // The lane's reads, a page's at most six (ADR-0052 §10): the list names
@@ -119,10 +117,10 @@ func (m me) suppliersExpanded() []string {
 	return nil
 }
 
-// supplierText is the supplier an expansion names, by number and name;
+// expandedSupplier is the supplier an expansion names, by number and name;
 // by its id where the answer names it without one (a person who may not
 // read suppliers is not told there is none); "" without a supplier.
-func supplierText(exp gen.OptExpanded, id gen.OptUUID) string {
+func expandedSupplier(exp gen.OptExpanded, id gen.OptUUID) string {
 	if sup, ok := exp.Value.Supplier.Get(); ok && exp.Set {
 		return sup.Number + " " + sup.Name
 	}
@@ -193,7 +191,7 @@ func (s *Server) requisitionRows(r *http.Request, p *person, items []gen.Requisi
 	out := make([]ui.RequisitionRow, 0, len(items))
 	for _, it := range items {
 		row := ui.RequisitionRow{Path: requisitionPath(it.ID), Number: it.DocumentNumber, Status: labelOf(requisitionStatuses, it.Status),
-			Company: companies[it.LegalEntityID], Requester: names[it.RequesterID], Supplier: supplierText(it.Expanded, it.SupplierID), Date: it.RequisitionDate,
+			Company: companies[it.LegalEntityID], Requester: names[it.RequesterID], Supplier: expandedSupplier(it.Expanded, it.SupplierID), Date: it.RequisitionDate,
 			Total: moneyOf(it.TotalAmount)}
 		if d, ok := it.NeededBy.Get(); ok {
 			row.NeededBy = &d
@@ -249,7 +247,7 @@ func (s *Server) showRequisition(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	ctx := r.Context()
 	d := ui.RequisitionDoc{Number: req.DocumentNumber, Status: labelOf(requisitionStatuses, req.Status), Company: s.companies(ctx, m)[req.LegalEntityID],
-		Requester: s.names(ctx, p, []uuid.UUID{req.RequesterID})[req.RequesterID], Supplier: supplierText(req.Expanded, req.SupplierID), Currency: req.Currency,
+		Requester: s.names(ctx, p, []uuid.UUID{req.RequesterID})[req.RequesterID], Supplier: expandedSupplier(req.Expanded, req.SupplierID), Currency: req.Currency,
 		Date: req.RequisitionDate, Total: moneyOf(req.TotalAmount), Created: req.CreatedAt, RfqNumber: req.RfqDocumentNumber.Or(""),
 		Done: requisitionDone[r.URL.Query().Get("done")], Refusal: refused}
 	if day, ok := req.NeededBy.Get(); ok {
@@ -282,10 +280,10 @@ func requisitionWays(d *ui.RequisitionDoc, req gen.Requisition, m me) {
 	if request, ok := req.WorkflowRequestID.Get(); ok && m.may(permReadApprovals) {
 		d.Approval = ui.ApprovalsPath + "/" + request.String()
 	}
-	if rfq, ok := req.RfqID.Get(); ok && m.may(permReadRfqsRequisition) {
+	if rfq, ok := req.RfqID.Get(); ok && m.may(permReadRfqs) {
 		d.Rfq = ui.RfqPath(rfq.String())
 	}
-	if req.Status == "approved" && m.may(permCreateOrdersRequisition) {
+	if req.Status == "approved" && m.may(permCreateOrders) {
 		d.Order = ui.OrderRequisitionPath(req.ID.String())
 	}
 }

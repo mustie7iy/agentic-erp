@@ -129,7 +129,7 @@ func valuesOf(form *html.Node, name string) []string {
 	return out
 }
 
-var changeWriter = []string{permReadOrders, permCreateOrdersChange, permReadAccounts, permReadApprovals}
+var changeWriter = []string{permReadOrders, permCreateOrders, permReadAccounts, permReadApprovals}
 
 // TestOrderChangesStubbed: the list of an order's changes from a stub
 // behind the real sign-in: a change with who proposed it, a status the
@@ -257,7 +257,7 @@ func TestOrderChangeStubbed(t *testing.T) {
 		link, decide  bool
 	}{
 		"waiting":              {"pending_approval", asked, nil, changeWriter, []string{"Waiting for approval", "Open the approval request"}, true, false},
-		"waiting, no requests": {"pending_approval", asked, nil, []string{permReadOrders, permCreateOrdersChange}, []string{"Waiting for approval"}, false, false},
+		"waiting, no requests": {"pending_approval", asked, nil, []string{permReadOrders, permCreateOrders}, []string{"Waiting for approval"}, false, false},
 		"applied":              {"applied", asked + `,"revision":2`, nil, changeWriter, []string{"Applied", "Made revision 2"}, true, false},
 		"a status not known":   {"on_hold", "", nil, changeWriter, []string{"on_hold"}, false, false},
 		"a reader's draft":     {"draft", "", nil, []string{permReadOrders}, []string{"Draft", "1 This change Paper 100 EA 12.00 EUR 1 V1 – –"}, false, false},

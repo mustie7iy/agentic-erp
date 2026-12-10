@@ -35,16 +35,11 @@ func (s *Server) rfqRoutes(route func(string, http.HandlerFunc)) {
 // The lane's permissions, each an operation's x-permission: the reads;
 // creating, publishing, closing and cancelling a request and recording a
 // quotation; the award. An award to a purchase order needs the orders'
-// own besides, as the API says (permCreateOrdersRfq: other lanes of
-// batch 118 declare the same permission under their own names, made one
-// at integration).
+// own besides, as the API says (permCreateOrders, purchaseorders.go).
 const (
-	permReadRfqs        = "procurement.rfq.read"
-	permManageRfqs      = "procurement.rfq.manage"
-	permAwardRfqs       = "procurement.rfq.award"
-	permCreateOrdersRfq = "procurement.order.create"
-	permReadContracts   = "procurement.contract.read"
-	permReadRequests    = "procurement.requisition.read"
+	permReadRfqs   = "procurement.rfq.read"
+	permManageRfqs = "procurement.rfq.manage"
+	permAwardRfqs  = "procurement.rfq.award"
 )
 
 // The lane's reads, a page's at most six (ADR-0052 §10): the list names

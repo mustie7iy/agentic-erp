@@ -22,22 +22,24 @@ import (
 // answers (ADR-0052 §7), and a page that has none shows the dash.
 
 // The permissions the lane's screens hide by (advisory, ADR-0052 §7):
-// each the x-permission of the operation it stands for, the lane's own
-// names until integration makes the lanes' constants one.
+// each the x-permission of the operation it stands for. Every Purchasing
+// screen that offers an order's write uses these: the order's form, its
+// changes, a requisition's and an award's order, a contract's call-off.
 const (
-	permPOCreate           = "procurement.order.create"
-	permPORelease          = "procurement.order.release"
-	permPOPostReceipts     = "procurement.receipt.post"
-	permPOReadRequisitions = "procurement.requisition.read"
-	permPOReadContracts    = "procurement.contract.read"
+	permCreateOrders  = "procurement.order.create"
+	permReleaseOrders = "procurement.order.release"
 )
+
+// opReadOrder is the read of one purchase order, which the order's own
+// pages, its form, its changes and a goods receipt's form all make.
+var opReadOrder = Operation{ID: "getPurchaseOrder", HiddenBy: permReadOrders}
 
 // purchaseOrderOps are the operations of the decisions on an order, by
 // verb, each hidden by its x-permission.
 var purchaseOrderOps = map[string]Operation{
-	ui.PORelease: {ID: "releasePurchaseOrder", HiddenBy: permPORelease},
-	ui.POClose:   {ID: "closePurchaseOrder", HiddenBy: permPORelease},
-	ui.POCancel:  {ID: "cancelPurchaseOrder", HiddenBy: permPOCreate},
+	ui.PORelease: {ID: "releasePurchaseOrder", HiddenBy: permReleaseOrders},
+	ui.POClose:   {ID: "closePurchaseOrder", HiddenBy: permReleaseOrders},
+	ui.POCancel:  {ID: "cancelPurchaseOrder", HiddenBy: permCreateOrders},
 }
 
 // purchaseOrderRoutes routes the lane's pages; routes.go's screenRoutes calls it.
@@ -58,14 +60,13 @@ func (s *Server) purchaseOrderRoutes(route func(string, http.HandlerFunc)) {
 // read's own expansion, and its company is not named, which would take a
 // seventh; the match is a page of its own for the same reason.
 var purchaseOrderScreens = func() map[string][]Operation {
-	get := Operation{ID: "getPurchaseOrder", HiddenBy: permReadOrders}
 	receipts := Operation{ID: "listGoodsReceipts", HiddenBy: permReadReceipts}
-	page := []Operation{opMe, get, receipts, {ID: "listDownPaymentRequests", HiddenBy: permReadInvoices},
+	page := []Operation{opMe, opReadOrder, receipts, {ID: "listDownPaymentRequests", HiddenBy: permReadInvoices},
 		{ID: "listPurchaseOrderChanges", HiddenBy: permReadOrders}, opNames}
 	screens := map[string][]Operation{
 		"GET /purchasing/orders":               {opMe, {ID: "listPurchaseOrders", HiddenBy: permReadOrders}, opCompanies},
 		"GET /purchasing/orders/{id}":          page,
-		"GET /purchasing/orders/{id}/match":    {opMe, get, receipts, {ID: "listSupplierInvoices", HiddenBy: permReadInvoices}, opListGRIR},
+		"GET /purchasing/orders/{id}/match":    {opMe, opReadOrder, receipts, {ID: "listSupplierInvoices", HiddenBy: permReadInvoices}, opListGRIR},
 		"GET /purchasing/orders/{id}/document": {opMe, {ID: "getPurchaseOrderDocument", HiddenBy: permReadOrders}},
 	}
 	for verb, op := range purchaseOrderOps {
@@ -101,7 +102,7 @@ func (s *Server) purchaseOrders(w http.ResponseWriter, r *http.Request, p *perso
 	l := ui.POList{Tabs: poStatusTabs(q), Filters: ui.POFilters{Status: q.Get(ui.FieldStatus), Number: strings.TrimSpace(q.Get(ui.FieldPONumber)),
 		From: strings.TrimSpace(q.Get(ui.FieldPOFrom)), To: strings.TrimSpace(q.Get(ui.FieldPOTo)),
 		Companies: companyOptions(companies, q.Get(ui.FieldCompany))}}
-	if m.may(permPOCreate) {
+	if m.may(permCreateOrders) {
 		l.New = ui.NewPurchaseOrderPath
 	}
 	status := http.StatusOK

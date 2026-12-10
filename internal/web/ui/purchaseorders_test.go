@@ -90,9 +90,9 @@ func poPage(full bool) POPage {
 		pp.DownPayments = append(pp.DownPayments, PODownPayment{Number: "DP-1", Reference: "Advance", Status: st, Amount: eur("50.00"), Due: day})
 	}
 	pp.ChangesList = POSection{Shown: true}
-	for i, st := range []Label{{Key: i18n.POEditPending}, {Key: i18n.POEditApplied}, {Key: i18n.POEditRejected}, {Key: i18n.POEditDraft}, {Raw: "expired"}} {
-		pp.Changes = append(pp.Changes, POChangeRow{Path: "/purchasing/orders/1/changes/1", Reason: "More paper", Status: st, Base: 1, Revision: int32(i % 2 * 2),
-			Before: eur("135.00"), After: eur("159.00"), Created: day})
+	for i, st := range []Label{{Key: i18n.POChangeStatusPending}, {Key: i18n.POChangeStatusApplied}, {Key: i18n.POChangeStatusRejected}, {Key: i18n.POChangeStatusDraft}, {Raw: "expired"}} {
+		pp.Changes = append(pp.Changes, POChangeRow{Path: "/purchasing/orders/1/changes/1", Reason: "More paper", Status: st, Base: 1, Revision: []*int32{nil, new(int32(2))}[i%2],
+			Before: eur("135.00"), After: eur("159.00"), At: day})
 	}
 	pp.Done, pp.Refusal = i18n.PODoneReleased, new(refusal())
 	return pp

@@ -83,7 +83,7 @@ func (s *Server) showRfq(w http.ResponseWriter, r *http.Request, p *person, m me
 		Comparison: ui.RfqComparisonPath(id.String()), Done: rfqDone[r.URL.Query().Get("done")], Refusal: refused}
 	rp.Contract = rfqLink(rfq.ContractID, rfq.ContractDocumentNumber, ui.ContractPath, m.may(permReadContracts))
 	rp.Order = rfqLink(rfq.PurchaseOrderID, rfq.PurchaseOrderDocumentNumber, ui.PurchaseOrderPath, m.may(permReadOrders))
-	rp.Requisition = rfqLink(rfq.RequisitionID, rfq.RequisitionDocumentNumber, ui.RequisitionPath, m.may(permReadRequests))
+	rp.Requisition = rfqLink(rfq.RequisitionID, rfq.RequisitionDocumentNumber, ui.RequisitionPath, m.may(permReadRequisitions))
 	for _, sup := range rfq.Suppliers {
 		link := ui.RfqLink{Number: sup.SupplierNumber, Name: sup.SupplierName}
 		if m.may(permReadSuppliers) {

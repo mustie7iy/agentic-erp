@@ -32,7 +32,7 @@ type requisitionData struct {
 func requisitionStack(t *testing.T) (*stack, *requisitionData) {
 	t.Helper()
 	d := &requisitionData{}
-	permissions := []string{permReadAccounts, permReadCenters, permCreateOrdersRequisition}
+	permissions := []string{permReadAccounts, permReadCenters, permCreateOrders}
 	s := newStack(t, stackOptions{permissions: permissions, seed: func(f fixture.Env) {
 		d.f = f
 		d.request = f.Requisition(t)

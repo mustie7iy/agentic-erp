@@ -36,7 +36,6 @@ const (
 // prices, their prices and price units; an award's quotation, what it
 // creates and the contract's last day.
 const (
-	FieldRequisition     = "requisition"
 	FieldDueDate         = "due_date"
 	FieldSuppliers       = "suppliers"
 	FieldRfqItemKey      = "item_key"

@@ -151,7 +151,7 @@ func TestRfqsStubbed(t *testing.T) {
 		r.RequisitionID, r.RequisitionDocumentNumber = gen.NewOptUUID(requisition), gen.NewOptString("PR100001")
 		r.AwardReason, r.ClosingReason = gen.NewOptString("Delivers sooner"), gen.NewOptString("Far above the estimate")
 	}
-	all := []string{permReadRfqs, permManageRfqs, permReadCompanies, permReadContracts, permReadOrders, permReadRequests, permReadSuppliers}
+	all := []string{permReadRfqs, permManageRfqs, permReadCompanies, permReadContracts, permReadOrders, permReadRequisitions, permReadSuppliers}
 	base := func(perms []string, status string, change func(*gen.Rfq)) map[string]http.HandlerFunc {
 		return map[string]http.HandlerFunc{
 			"GET /v1/me":             answer(200, meJSON(perms...)),
@@ -679,7 +679,7 @@ func TestRfqComparisonStubbed(t *testing.T) {
 			"GET /v1/rfqs/" + x.id.String() + "/comparison": answer(200, x.comparison(t, compared)),
 		}}
 	}
-	every := []string{permReadRfqs, permAwardRfqs, permCreateOrdersRfq}
+	every := []string{permReadRfqs, permAwardRfqs, permCreateOrders}
 	_, b, _ := stubStack(t, base(every, nil, nil))
 	r := b.get(path)
 	status(t, "the comparison", r, http.StatusOK)
@@ -771,7 +771,7 @@ func TestAwardRfqStubbed(t *testing.T) {
 	var sent string
 	award := ui.RfqActionPath(x.id.String(), ui.RfqAward)
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":    answer(200, meJSON(permReadRfqs, permAwardRfqs, permCreateOrdersRfq)),
+		"GET /v1/me":    answer(200, meJSON(permReadRfqs, permAwardRfqs, permCreateOrders)),
 		"GET /v1/rfqs/": answer(200, x.rfq(t, "published", nil)),
 		"GET /v1/rfqs/" + x.id.String() + "/comparison": answer(200, x.comparison(t, nil)),
 		"POST /v1/rfqs/" + x.id.String() + ":award":     sentTo(&sent, 200, x.rfq(t, "awarded", nil)),
