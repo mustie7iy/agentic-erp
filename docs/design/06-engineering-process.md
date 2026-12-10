@@ -269,7 +269,8 @@ larger or self-hosted ones:
     or `internal/web/e2e/`, or is a Go file directly in `internal/web`,
     or is documentation (`docs/`, Markdown). Not screens, whatever is
     beside them: `internal/web/session/`; `internal/web/static/vendor/`
-    (the pinned htmx); any other directory or non-Go file of
+    (the pinned htmx); `internal/web/static/js/` (the design system's
+    own script, ADR-0085); any other directory or non-Go file of
     `internal/web`; the files of `internal/web` that hold its security
     and its wiring — `server.go` (the handler chain, the headers, the
     CSP, the sign-in's routes), `signin.go` and `oidc.go`, `csrf.go`,

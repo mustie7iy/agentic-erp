@@ -3,7 +3,9 @@ package ui
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -244,5 +246,20 @@ func TestCloseHelpers(t *testing.T) {
 	}
 	if got := yearText(2026); got != "2026" {
 		t.Errorf("yearText: got %q", got)
+	}
+}
+
+// TestPeriodsTableUpdatedDay: the list shows the day of a period's last
+// change in UTC and no time of day (no screen states a time's zone yet):
+// an instant late on the 22nd in Toronto is the 23rd.
+func TestPeriodsTableUpdatedDay(t *testing.T) {
+	r := periodRow(false)
+	r.UpdatedAt = time.Date(2026, 10, 22, 23, 30, 0, 0, time.FixedZone("EST", -5*60*60))
+	var out strings.Builder
+	if err := periodsTable(PeriodList{Rows: []PeriodRow{r}}).Render(locale(t), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `datetime="2026-10-23T04:30:00Z">2026-10-23</time>`; !strings.Contains(out.String(), want) {
+		t.Errorf("got %s, want the updated-at cell %s", out.String(), want)
 	}
 }

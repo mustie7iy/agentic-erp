@@ -30,7 +30,9 @@
 # (signin, oidc), the CSRF checks (csrf), the configuration (config), the
 # API client and the person's token (api), the static files and the pinned
 # script (assets), the API's 401 and step-up (home), who the person is and
-# what the navigation shows (me), the refusals' common path (refusal), the
+# what the person may (me; the navigation's rows and their permissions
+# are a screen's file, internal/web/ui/nav.go, which operations_test's
+# TestNavigationAgainstTheContract holds to the contract), the refusals' common path (refusal), the
 # upload relay (capture_relay), the sealed draft cookies (approval_draft),
 # their tests, and the tests that hold every screen to the rules: the
 # routes' guards (routes_guard_test), the test stack (stack_test), the
