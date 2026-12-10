@@ -52,10 +52,7 @@ func TestClearDownPaymentsStubbed(t *testing.T) {
 	if offered, _ := boxes(p); len(offered) != 0 {
 		t.Errorf("a down payment without a request: got %v offered, want none", offered)
 	}
-	more := ""
-	for _, a := range p.all("a", "button") {
-		more = attrOf(a, "href")
-	}
+	more := nextPage(p, 0)
 	if want := downPaymentsPath(id) + "?page=t2"; more != want {
 		t.Errorf("next page: got %q, want %q", more, want)
 	}

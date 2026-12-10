@@ -90,6 +90,49 @@ func runForm(p page, run uuid.UUID, verb string) *html.Node {
 	return nil
 }
 
+// decisions counts the forms a run's page posts under the run's path: its
+// decisions, and its operation's cancellation.
+func decisions(p page, run uuid.UUID) int {
+	n := 0
+	for _, f := range p.all("form", "") {
+		if strings.HasPrefix(attrOf(f, "action"), runPath(run)+"/") {
+			n++
+		}
+	}
+	return n
+}
+
+// runRows are the rows of the page's first table: the list's runs.
+func runRows(p page) []*html.Node {
+	var rows []*html.Node
+	bodies := p.all("tbody", "")
+	if len(bodies) == 0 {
+		return nil
+	}
+	walk(bodies[0], func(n *html.Node) {
+		if n.Data == "tr" {
+			rows = append(rows, n)
+		}
+	})
+	return rows
+}
+
+// nextPage is where the page's i-th pagination goes on to, "" on the
+// last page.
+func nextPage(p page, i int) string {
+	bars := p.all("nav", "erp-pagination")
+	if i >= len(bars) {
+		return ""
+	}
+	next := ""
+	walk(bars[i], func(n *html.Node) {
+		if n.Data == "a" {
+			next = attrOf(n, "href")
+		}
+	})
+	return next
+}
+
 // decideRunAs posts the verb's form as the run's page offers it, with the
 // fields given besides its own.
 func decideRunAs(b *browser, run uuid.UUID, verb string, fields url.Values) response {
@@ -186,7 +229,7 @@ func TestPropose(t *testing.T) {
 	r := b.do(http.MethodPost, "/payments/propose", sent)
 	run := runIn(t, r)
 	p := b.get(r.location()).page(t)
-	holds(t, "the run being proposed", p.mainText(), "The run is being proposed.", "Status Being proposed", "Show the progress",
+	holds(t, "the run being proposed", p.mainText(), "The run is being proposed.", "Payment run PR100000 Being proposed", "Show the progress",
 		"The payments are listed once the proposal is built.")
 	section := b.get(progressPath(run), "HX-Request", "true")
 	holds(t, "the progress section", text(section.page(t).doc), "Progress", "Operation Building the proposal", "State Waiting to start", "0 done",
@@ -206,16 +249,16 @@ func TestPropose(t *testing.T) {
 	if got := pollOf(t, moved.page(t)); got != poll {
 		t.Errorf("the poller put in place: asks %q, want %q, the status it shows", got, poll)
 	}
-	holds(t, "the progress page", b.get(progressPath(run)).page(t).mainText(), "Back to the run", "Progress of the payment run",
+	holds(t, "the progress page", b.get(progressPath(run)).page(t).mainText(), "Payment runs Payment run Progress of the payment run",
 		"Waiting to start", "Refresh the progress")
 	fixture.RunProposals(t)
 	if got := b.get(progressPath(run)+"?part=status", "HX-Request", "true").header.Get("HX-Redirect"); got != runPath(run) {
 		t.Errorf("the status once it stopped: HX-Redirect %q, want the run's page", got)
 	}
 	built := b.get(runPath(run)).page(t)
-	holds(t, "the run proposed", built.mainText(), "Status Proposed", "Company Acme GmbH", "House bank MAIN", "Total EUR 119.00",
-		"Proposed by proposer", "You proposed this run, so another person releases or rejects it.", "BP90000001 MAIN EUR 119.00 None None None 1",
-		"Not yet", "BP90000002 The supplier has no bank account valid on the payment date EUR 59.50 None")
+	holds(t, "the run proposed", built.mainText(), "Payment run PR100000 Proposed", "Company Acme GmbH", "House bank MAIN", "Total 119.00 EUR",
+		"Proposed by proposer", "You proposed this run, so another person releases or rejects it.", "BP90000001 MAIN 119.00 EUR – – – 1",
+		"Not yet", "BP90000002 The supplier has no bank account valid on the payment date 59.50 EUR –")
 	if strings.Contains(built.mainText(), "Show the progress") {
 		t.Error("the proposer's built run: offers its progress")
 	}
@@ -303,12 +346,12 @@ func TestRunList(t *testing.T) {
 	r := b.get("/payments")
 	status(t, "the list", r, http.StatusOK)
 	p := r.page(t)
-	cards := p.all("li", "card")
-	if len(cards) != 1 || attrOf(p.cardLink(cards[0]), "href") != runPath(run) {
-		t.Fatalf("cards: got %d, want the run's", len(cards))
+	rows := runRows(p)
+	if len(rows) != 1 || attrOf(p.cardLink(rows[0]), "href") != runPath(run) {
+		t.Fatalf("rows: got %d, want the run's", len(rows))
 	}
-	holds(t, "the run's card", text(cards[0]), "Status Proposed", "Company Acme GmbH", "House bank MAIN", "Payment date 2026-04-15",
-		"Pays items due by 2026-04-15", "Total EUR 119.00", "Proposed by proposer")
+	holds(t, "the list's columns", text(p.all("thead", "")[0]), "Document number Status Company House bank Payment date Pays items due by Total Proposed by")
+	holds(t, "the run's row", text(rows[0]), "PR100000 Proposed Acme GmbH MAIN 2026-04-15 2026-04-15 119.00 EUR proposer")
 	current := ""
 	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
@@ -326,11 +369,11 @@ func TestRunList(t *testing.T) {
 		"released":        {"status=released", 0},
 		"the company":     {"legal_entity_id=" + d.f.DE.String(), 1},
 		"another company": {"legal_entity_id=" + d.f.US.String(), 0},
-		"its number":      {"document_number=" + text(p.cardLink(cards[0])), 1},
+		"its number":      {"document_number=" + text(p.cardLink(rows[0])), 1},
 		"another number":  {"document_number=PR999999", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := len(b.get("/payments?"+tc.query).page(t).all("li", "card")); got != tc.want {
+			if got := len(runRows(b.get("/payments?" + tc.query).page(t))); got != tc.want {
 				t.Errorf("got %d runs, want %d", got, tc.want)
 			}
 		})
@@ -355,26 +398,31 @@ func TestReleaseAndTransmit(t *testing.T) {
 	if r.status != http.StatusSeeOther || r.location() != runPath(run)+"?done=releasing" {
 		t.Fatalf("release: got %d to %q: %s", r.status, r.location(), r.body)
 	}
-	holds(t, "the run being released", b.get(r.location()).page(t).mainText(), "The release has started.", "Status Being released",
-		"Show the progress", "Bank files", "Show the bank files")
+	holds(t, "the run being released", b.get(r.location()).page(t).mainText(), "The release has started.", "Payment run PR100000 Being released",
+		"Show the progress", "Show the bank files")
 	holds(t, "its files' section", text(b.get(filesPath(run), "HX-Request", "true").page(t).doc), "Bank files", "The run has no bank file yet")
 	holds(t, "the release's progress", text(b.get(progressPath(run), "HX-Request", "true").page(t).doc), "Releasing the run", "Waiting to start")
 	if n := fixture.RunReleases(t, s.objects); n != 1 {
 		t.Fatalf("releases done: got %d, want 1", n)
 	}
 	released := b.get(runPath(run)).page(t)
-	holds(t, "the run released", released.mainText(), "Status Released", "Released or rejected by approver1", "Released or rejected on",
+	holds(t, "the run released", released.mainText(), "Payment run PR100000 Released", "Released or rejected by approver1", "Released or rejected on",
 		"2000-PR", "Yes", "Show the bank files")
 	section := b.get(filesPath(run), "HX-Request", "true")
 	if v := section.header.Values("Vary"); !strings.Contains(strings.Join(v, " "), "HX-Request") {
 		t.Errorf("the files' Vary: got %v, want HX-Request in it", v)
 	}
 	files := section.page(t)
-	holds(t, "the files' section", text(files.doc), "Bank files", "Status Written, not sent", "Format pain.001", "Send to the bank")
-	if strings.Contains(text(files.doc), "Back to the run") {
+	holds(t, "the files' section", text(files.doc), "Bank files", "Format Payment method Status Written on", "pain.001.001.03 – Written, not sent",
+		"Send to the bank")
+	if len(files.all("ol", "erp-breadcrumb")) != 0 {
 		t.Error("the files' section: holds the page's way back")
 	}
-	holds(t, "the files' page", b.get(filesPath(run)).page(t).mainText(), "Back to the run", "Bank files", "Status Written, not sent")
+	filesPage := b.get(filesPath(run)).page(t)
+	holds(t, "the files' page", filesPage.mainText(), "Payment runs Payment run Bank files", "pain.001.001.03 – Written, not sent")
+	if back := filesPage.all("ol", "erp-breadcrumb"); len(back) != 1 || !strings.Contains(filesPage.raw, `href="`+runPath(run)+`"`) {
+		t.Errorf("the files' page: %d breadcrumbs, want one with the way back to the run", len(back))
+	}
 	if strings.Contains(released.mainText(), "Show the progress") {
 		t.Error("the released run: offers its progress")
 	}
@@ -384,12 +432,12 @@ func TestReleaseAndTransmit(t *testing.T) {
 		t.Fatalf("transmit: got %d to %q: %s", sent.status, sent.location(), sent.body)
 	}
 	holds(t, "the file queued", b.get(sent.location()).page(t).mainText(), "The bank file is queued for the bank.")
-	holds(t, "the file queued", text(b.get(filesPath(run), "HX-Request", "true").page(t).doc), "Status Queued for the bank")
+	holds(t, "the file queued", text(b.get(filesPath(run), "HX-Request", "true").page(t).doc), "pain.001.001.03 – Queued for the bank")
 	if n := fixture.RunTransmissions(t, s.objects); n != 1 {
 		t.Fatalf("files sent: got %d, want 1", n)
 	}
 	after := b.get(filesPath(run), "HX-Request", "true").page(t)
-	holds(t, "the file sent", text(after.doc), "Status Sent to the bank")
+	holds(t, "the file sent", text(after.doc), "pain.001.001.03 – Sent to the bank")
 	if runForm(after, run, "transmit") != nil {
 		t.Error("a file sent is offered its transmission again")
 	}
@@ -430,8 +478,8 @@ func TestRejectRun(t *testing.T) {
 		t.Errorf("the form sent again: got %d to %q, want the first answer", again.status, again.location())
 	}
 	p := b.get(first.location()).page(t)
-	holds(t, "rejected", p.mainText(), "The run is rejected.", "Status Rejected", "Released or rejected by approver1")
-	if len(p.all("form", "decide")) != 0 {
+	holds(t, "rejected", p.mainText(), "The run is rejected.", "Payment run PR100000 Rejected", "Released or rejected by approver1")
+	if n := decisions(p, run); n != 0 {
 		t.Error("a rejected run offers a decision")
 	}
 	refused := postForm(b, form, runPath(run)+"/release", url.Values{"idempotency_key": {uuid.NewString()}, "if_match": {runTag(t, run)}})
@@ -455,7 +503,7 @@ func TestCancelAndResume(t *testing.T) {
 	if r.status != http.StatusSeeOther || r.location() != runPath(first)+"?done=cancelled" {
 		t.Fatalf("cancel: got %d to %q: %s", r.status, r.location(), r.body)
 	}
-	holds(t, "cancelled", b.get(r.location()).page(t).mainText(), "The operation is cancelled.", "Status Being proposed")
+	holds(t, "cancelled", b.get(r.location()).page(t).mainText(), "The operation is cancelled.", "Payment run PR100000 Being proposed")
 	waits := b.get(progressPath(first)+"?part=status", "HX-Request", "true")
 	if got := waits.header.Get("HX-Redirect"); got != "" {
 		t.Errorf("a cancelled proposal's run still being proposed: HX-Redirect %q, want none until the worker fails it", got)
@@ -465,7 +513,7 @@ func TestCancelAndResume(t *testing.T) {
 	if got := runStatus(t, first); got != "failed" {
 		t.Errorf("the run of a proposal cancelled: got %s, want failed", got)
 	}
-	holds(t, "the cancelled proposal", b.get(runPath(first)).page(t).mainText(), "Status Failed", "Show the progress")
+	holds(t, "the cancelled proposal", b.get(runPath(first)).page(t).mainText(), "Payment run PR100000 Failed", "Show the progress")
 	if got := b.get(progressPath(first)+"?part=status", "HX-Request", "true").header.Get("HX-Redirect"); got != runPath(first) {
 		t.Errorf("the failed run's status: HX-Redirect %q, want the run's page", got)
 	}
@@ -533,7 +581,7 @@ func TestTwoPersonRelease(t *testing.T) {
 	}
 	waiting := b.get(r.location()).page(t)
 	holds(t, "waiting", waiting.mainText(), "The second approval is asked for.", "Second approval of the release", "State of the request Waiting for approval",
-		"Asked for a total of EUR 119.00", "The release waits for the second approval", "Open the approval request")
+		"Asked for a total of 119.00 EUR", "The release waits for the second approval", "Open the approval request")
 	offers(t, "waiting", waiting, run, map[string]bool{"release": false, "reject": true})
 	request := approvalRequestOf(t, waiting)
 	second := s.as(d.f.Approver2)
@@ -572,8 +620,8 @@ func TestTwoPersonReleaseRejected(t *testing.T) {
 		t.Fatalf("the rejection: got %d %s", r.status, r.page(t).mainText())
 	}
 	p := b.get(runPath(run)).page(t)
-	holds(t, "rejected", p.mainText(), "Status Rejected", "State of the request Rejected", "Released or rejected by approver2")
-	if len(p.all("form", "decide")) != 0 {
+	holds(t, "rejected", p.mainText(), "Payment run PR100000 Rejected", "State of the request Rejected", "Released or rejected by approver2")
+	if n := decisions(p, run); n != 0 {
 		t.Error("a run rejected with its request offers a decision")
 	}
 }
@@ -581,7 +629,7 @@ func TestTwoPersonReleaseRejected(t *testing.T) {
 // approvalRequestOf is the release's approval request a run's page links.
 func approvalRequestOf(t *testing.T, p page) uuid.UUID {
 	t.Helper()
-	for _, a := range p.all("a", "button") {
+	for _, a := range p.all("a", "erp-link") {
 		if id, ok := strings.CutPrefix(attrOf(a, "href"), "/approvals/"); ok {
 			return uuid.MustParse(id)
 		}
@@ -604,7 +652,7 @@ func TestRunsAsOthers(t *testing.T) {
 	}
 	page := viewer.get(runPath(run)).page(t)
 	holds(t, "the viewer's run", page.mainText(), "You may read this run, but not release or reject it.")
-	if len(page.all("form", "decide")) != 0 {
+	if n := decisions(page, run); n != 0 {
 		t.Error("the viewer is offered a decision")
 	}
 	outsider := s.as(d.outsider)

@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // PaymentsPath is the payment runs' path (T73f): the runs by status, the
@@ -110,27 +111,6 @@ type RunHeader struct {
 	DecidedAt  *time.Time
 }
 
-// runRows are a run's summary rows.
-func runRows(h RunHeader) []Row {
-	rows := []Row{{Key: i18n.RunStatus, Value: RunStatusTag(h.Status)}}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	bank := T(i18n.RunBankByMethod)
-	if h.Bank != "" {
-		bank = Code(h.Bank)
-	}
-	rows = append(rows, Row{Key: i18n.RunBank, Value: bank}, Row{Key: i18n.RunDate, Value: Day(h.RunDate)},
-		Row{Key: i18n.RunDueBy, Value: Day(h.DueBy)}, Row{Key: i18n.RunTotal, Value: Amount(h.Total)}, Row{Key: i18n.RunProposedBy, Value: Principal(h.ProposedBy)})
-	if h.DecidedBy != nil {
-		rows = append(rows, Row{Key: i18n.RunDecidedBy, Value: Principal(*h.DecidedBy)})
-	}
-	if h.DecidedAt != nil {
-		rows = append(rows, Row{Key: i18n.RunDecidedAt, Value: Date(*h.DecidedAt)})
-	}
-	return rows
-}
-
 // ReleaseApproval is a run's request for a second person's approval of
 // its release (two-person release, ADR-0038 as amended by T72m), decided
 // in the approvals inbox.
@@ -141,18 +121,6 @@ type ReleaseApproval struct {
 	ApprovedAt *time.Time
 	Request    string // the request's page in the inbox
 	Pending    bool
-}
-
-// approvalFacts are the request's facts.
-func approvalFacts(a ReleaseApproval) []Row {
-	rows := []Row{{Key: i18n.RunApprovalState, Value: ApprovalStatusTag(a.Status)}, {Key: i18n.RunApprovalTotal, Value: Amount(a.Requested)}}
-	if a.ApprovedBy != nil {
-		rows = append(rows, Row{Key: i18n.RunApprovalBy, Value: Principal(*a.ApprovedBy)})
-	}
-	if a.ApprovedAt != nil {
-		rows = append(rows, Row{Key: i18n.RunApprovalAt, Value: Date(*a.ApprovedAt)})
-	}
-	return rows
 }
 
 // PaymentView is one payment of a run: to whom (the supplier's name),
@@ -230,33 +198,24 @@ type RunForm struct {
 }
 
 // runSpec is what a run's form asks: its button and hint, and its text
-// (a reason when required), "" for none.
+// (a reason when required), "" for none. The release is the run's page's
+// primary action.
 type runSpec struct {
 	Button, Hint   i18n.Key
 	Text, TextHint i18n.Key
 	Required       bool
-	Warning        bool
+	Primary        bool
 }
 
 var runSpecs = map[string]runSpec{
-	RunRelease:  {Button: i18n.RunReleaseButton, Hint: i18n.RunReleaseHint, Text: i18n.ActionReleaseComment, TextHint: i18n.ActionCommentHint},
-	RunReject:   {Button: i18n.RunRejectButton, Hint: i18n.RunRejectHint, Text: i18n.RunRejectReason, TextHint: i18n.ActionReasonHint, Required: true, Warning: true},
+	RunRelease:  {Button: i18n.RunReleaseButton, Hint: i18n.RunReleaseHint, Text: i18n.ActionReleaseComment, TextHint: i18n.ActionCommentHint, Primary: true},
+	RunReject:   {Button: i18n.RunRejectButton, Hint: i18n.RunRejectHint, Text: i18n.RunRejectReason, TextHint: i18n.ActionReasonHint, Required: true},
 	RunSubmit:   {Button: i18n.RunSubmitButton, Hint: i18n.RunSubmitHint},
 	RunTransmit: {Button: i18n.FileTransmit, Hint: i18n.FileTransmitHint},
 }
 
 // RunRequires reports whether the decision's text is a required reason.
 func RunRequires(verb string) bool { return runSpecs[verb].Required }
-
-// runButton is a decision's button, a warning for one that turns the run
-// down, named by id so focus stays on it across a swap.
-func runButton(f RunForm) templ.Attributes {
-	a := templ.Attributes{"class": "button", "type": "submit", "id": f.ID + "-button"}
-	if runSpecs[f.Verb].Warning {
-		a["class"] = "button button--warning"
-	}
-	return a
-}
 
 // RunPage is one payment run: its summary, its release's approval, its
 // operation's progress, its payments, exclusions and bank files, the
@@ -310,69 +269,78 @@ type CancelForm struct {
 	Operation string
 }
 
-// progressBar is the progress element's value and maximum, for an
-// operation whose total is known.
-func progressBar(v ProgressView) templ.Attributes {
-	return templ.Attributes{"value": strconv.FormatInt(v.Done, 10), "max": strconv.FormatInt(*v.Total, 10), "aria-labelledby": "progress-title"}
-}
-
 // ShownParam is the poll's parameter holding the digest of the status it
 // shows: the workspace answers 204 while the status is still that one.
 const ShownParam = "shown"
 
-// poll has htmx ask for the operation's status every two seconds, while
-// it runs, with the digest of the status shown, and put a status that
-// changed in its own place: the poller, inside the status region, which
-// stays, so the region is read out as it changes and the next poll sends
-// the new digest (ADR-0052 §8: htmx only replaces fragments; T73f2).
-func poll(self, shown string) templ.Attributes {
-	q := url.Values{"part": {"status"}, ShownParam: {shown}}
-	return templ.Attributes{"hx-get": string(templ.URL(self + "?" + q.Encode())), "hx-trigger": "every 2s", "hx-swap": "outerHTML"}
+// pollPath is where htmx asks for the operation's status while it runs:
+// the status alone, with the digest of the status shown. The answer takes
+// the poll's own place inside the status region, which stays, so the
+// region is read out as it changes and the next poll sends the new digest
+// (ADR-0052 §8: htmx only replaces fragments; T73f2).
+func pollPath(self, shown string) string {
+	return self + "?" + url.Values{"part": {"status"}, ShownParam: {shown}}.Encode()
 }
 
-// runStatusKind colours a run's status; the text says it.
-func runStatusKind(l Label) string {
+// runTone is the tone of a run's status; the word says it.
+func runTone(l Label) string {
 	switch l.Key {
 	case i18n.RunStatusReleased:
-		return "success"
+		return ds.Success
 	case i18n.RunStatusProposing, i18n.RunStatusReleasing:
-		return "warning"
-	case i18n.RunStatusRejected, i18n.RunStatusFailed:
-		return "inactive"
+		return ds.Info
+	case i18n.RunStatusFailed:
+		return ds.Danger
 	default:
-		return ""
+		return ds.Neutral
 	}
 }
 
-// fileStatusKind colours a bank file's status.
-func fileStatusKind(l Label) string {
+// fileTone is the tone of a bank file's status.
+func fileTone(l Label) string {
 	switch l.Key {
 	case i18n.FileStatusTransmitted, i18n.FileStatusAcknowledged:
-		return "success"
+		return ds.Success
 	case i18n.FileStatusToSend, i18n.FileStatusSending:
-		return "warning"
+		return ds.Info
 	case i18n.FileStatusFailed, i18n.FileStatusRejected:
-		return "inactive"
+		return ds.Danger
 	default:
-		return ""
+		return ds.Neutral
 	}
 }
 
-// approvalKind colours the state of a release's approval.
-func approvalKind(l Label) string {
+// releaseTone is the tone of the state of a release's approval.
+func releaseTone(l Label) string {
 	switch l.Key {
 	case i18n.ReleaseApprovalApproved:
-		return "success"
+		return ds.Success
 	case i18n.ReleaseApprovalPending:
-		return "warning"
-	case i18n.ReleaseApprovalRejected, i18n.ReleaseApprovalWithdrawn:
-		return "inactive"
+		return ds.Warning
+	case i18n.ReleaseApprovalRejected:
+		return ds.Danger
 	default:
-		return ""
+		return ds.Neutral
 	}
 }
 
-// operationKind colours an operation's state.
+// operationTone is the tone of an operation's state.
+func operationTone(l Label) string {
+	switch l.Key {
+	case i18n.OperationSucceeded:
+		return ds.Success
+	case i18n.OperationQueued, i18n.OperationRunning:
+		return ds.Info
+	case i18n.OperationFailed:
+		return ds.Danger
+	default:
+		return ds.Neutral
+	}
+}
+
+// operationKind colours an operation's state on the sheet of the screens
+// not yet moved: OperationStatusTag's (payments.templ), which the capture
+// screen shows until it moves.
 func operationKind(l Label) string {
 	switch l.Key {
 	case i18n.OperationSucceeded:
@@ -385,3 +353,42 @@ func operationKind(l Label) string {
 		return ""
 	}
 }
+
+// payTag is a status in words with its tone: the catalog's name for an
+// open enumeration's value, or the value as it is.
+func payTag(l Label, tone string) ds.Tag { return ds.Tag{Label: labelMsg(l), Tone: tone} }
+
+// payMoney is an amount as the API gives it, with its currency's code.
+func payMoney(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
+
+// payOptional is an amount, or the dash for none.
+func payOptional(m *Money) templ.Component {
+	if m == nil {
+		return ds.Dash
+	}
+	return payMoney(*m)
+}
+
+// payName is who someone is, by name; an agent carries the bot.
+func payName(n Name) ds.Principal { return ds.Principal{Name: n.Text, Agent: n.Agent} }
+
+// payData is a value from outside the workspace's catalog (a supplier's
+// name or reference): never translated, and htmx reads no attribute in
+// it; the dash for none.
+func payData(s string) templ.Component {
+	if s == "" {
+		return ds.Dash
+	}
+	return ds.Principal{Name: s}
+}
+
+// payCode is a code or number, or the dash for none.
+func payCode(s string) templ.Component {
+	if s == "" {
+		return ds.Dash
+	}
+	return ds.Code(s)
+}
+
+// payCount is a count of things.
+func payCount(n int32) ds.Msg { return ds.Raw(strconv.Itoa(int(n))) }

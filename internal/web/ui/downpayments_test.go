@@ -23,18 +23,13 @@ func downPaymentComponents() map[string]templ.Component {
 	shown := page
 	shown.Items = []DownPaymentChoice{refused}
 	return map[string]templ.Component{
-		"DownPayments":                 DownPayments(signedIn(), page),
-		"downPaymentsContent":          downPaymentsContent(page),
-		"down payments closed":         downPaymentsContent(DownPaymentsPage{Closed: true}),
-		"down payments refused":        downPaymentsContent(DownPaymentsPage{ItemsRefusal: &Refusal{Title: i18n.DownPaymentsRefusedTitle, Code: "x.y"}}),
-		"down payments none":           downPaymentsContent(DownPaymentsPage{}),
-		"down payments none offered":   downPaymentsContent(shown),
-		"down payments one page":       downPaymentsContent(DownPaymentsPage{Items: []DownPaymentChoice{refused}}),
-		"downPaymentsForm":             downPaymentsForm(page),
-		"down payments form, one page": downPaymentsForm(DownPaymentsPage{Items: []DownPaymentChoice{{Value: "v", Posting: offered.Posting}}}),
-		"DownPaymentsTable":            DownPaymentsTable(page.Items, ""),
-		"downPaymentRow":               downPaymentRow(0, offered, i18n.DownPaymentsChooseNeeded),
-		"down payment not offered":     downPaymentRow(1, refused, ""),
-		"actions with down payments":   ActionsSection(InvoicePage{DownPayments: "/invoices/1/down-payments", Why: i18n.ActionsNone}),
+		"DownPayments":               DownPayments(signedIn(), page),
+		"down payments closed":       downPaymentsPage(DownPaymentsPage{Closed: true, Back: "/invoices/1"}),
+		"down payments refused":      downPaymentsPage(DownPaymentsPage{ItemsRefusal: &Refusal{Title: i18n.DownPaymentsRefusedTitle, Code: "x.y"}}),
+		"down payments none":         downPaymentsPage(DownPaymentsPage{}),
+		"down payments none offered": downPaymentsPage(shown),
+		"down payments form, plain":  downPaymentsForm(DownPaymentsPage{Items: []DownPaymentChoice{{Value: "v", Posting: offered.Posting}}}),
+		"down payment not offered":   downPaymentChoice(1, refused, ""),
+		"actions with down payments": ActionsSection(InvoicePage{DownPayments: "/invoices/1/down-payments", Why: i18n.ActionsNone}),
 	}
 }

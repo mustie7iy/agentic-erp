@@ -786,22 +786,6 @@
   }
 }
 
-/* A payment run's operation (T73f): its progress, as far as its total is known. */
-.ws .progress {
-  display: block;
-  inline-size: 100%;
-  max-inline-size: 30rem;
-  block-size: 1rem;
-  margin-block: 0.5rem 1rem;
-}
-
-/* A payment run's bank file. */
-.ws .file {
-  margin-block-end: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--border);
-}
-
 /* The entry form (T73h): its header's fields as the filters' are, and
    each line a fieldset whose fields sit in a grid, two to a row on a
    phone and eight on a desktop, so a line reads across as in a table. */

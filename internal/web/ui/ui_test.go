@@ -212,59 +212,41 @@ func components() map[string]templ.Component {
 	return out
 }
 
-// paymentComponents are the payment run screens' components (T73f), with
-// the variants their branches need.
+// paymentComponents are the payment run screens (T73f) and their parts,
+// with the variants their branches need.
 func paymentComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
-		"Runs":                Runs(signedIn(), runList(true)),
-		"runs plain":          runsContent(runList(false)),
-		"runs invalid":        runsContent(RunList{Invalid: true}),
-		"runs refused":        runsContent(RunList{Refusal: &r}),
-		"runs empty":          runsContent(RunList{}),
-		"RunFilterForm":       RunFilterForm(RunFilters{Status: "proposed", Number: "PR1", Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}}),
-		"RunCard":             RunCard(runRow(true)),
-		"run card plain":      RunCard(runRow(false)),
-		"RunStatusTag":        RunStatusTag(Label{Key: i18n.RunStatusReleased}),
-		"run status raw":      RunStatusTag(Label{Raw: "on_hold"}),
-		"ProposeFormView":     ProposeFormView(proposeForm(true)),
-		"propose plain":       ProposeFormView(proposeForm(false)),
-		"Run":                 Run(signedIn(), runPage(true)),
-		"run plain":           runContent(runPage(false)),
-		"run building":        runContent(RunPage{Number: "PR1", Building: true, Progress: "/payments/1/progress"}),
-		"run refused lists":   runContent(RunPage{Number: "PR1", PaymentsError: &r, ExclusionsError: &r}),
-		"run empty lists":     runContent(RunPage{Number: "PR1", Files: "/payments/1/files"}),
-		"runLists":            runLists(runPage(true)),
-		"RunActions":          RunActions(RunPage{Why: i18n.RunOwn}),
-		"RunFormView":         RunFormView(RunForm{Verb: RunReject, ID: "run-reject", Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
-		"run form transmit":   RunFormView(RunForm{Verb: RunTransmit, ID: "file-1", Action: "/x", File: "f1"}),
-		"ApprovalBlock":       ApprovalBlock(approvalBlock(true)),
-		"approval plain":      ApprovalBlock(approvalBlock(false)),
-		"ApprovalStatusTag":   ApprovalStatusTag(Label{Key: i18n.ReleaseApprovalApproved}),
-		"PaymentsTable":       PaymentsTable([]PaymentView{paymentView(true), paymentView(false)}),
-		"PaymentRow":          PaymentRow(paymentView(true)),
-		"optionalAmount":      optionalAmount(nil),
-		"ExclusionsTable":     ExclusionsTable([]ExclusionView{exclusionView(true), exclusionView(false)}),
-		"ExclusionRow":        ExclusionRow(exclusionView(false)),
-		"FilesSection":        FilesSection(FilesView{Run: "/payments/1", Files: []BankFileView{fileView(true), fileView(false)}}),
-		"files refused":       FilesSection(FilesView{Run: "/payments/1", Error: &r}),
-		"files none":          FilesSection(FilesView{Run: "/payments/1"}),
-		"FilesLink":           FilesLink("/payments/1/files"),
-		"filesBody":           filesBody(FilesView{Run: "/payments/1", Error: &r}),
-		"filesPageContent":    filesPageContent(FilesView{Run: "/payments/1"}),
-		"FilesPage":           FilesPage(signedIn(), FilesView{Run: "/payments/1", Files: []BankFileView{fileView(false)}}),
-		"FileItem":            FileItem(fileView(true)),
-		"FileStatusTag":       FileStatusTag(Label{Key: i18n.FileStatusFailed}),
-		"ProgressLink":        ProgressLink("/payments/1/progress"),
-		"ProgressSection":     ProgressSection(progressView(true)),
-		"progress plain":      ProgressSection(progressView(false)),
-		"progressBody":        progressBody(progressView(false)),
-		"ProgressStatus":      ProgressStatus(progressView(true)),
-		"ProgressPoll":        ProgressPoll(progressView(true)),
-		"CancelFormView":      CancelFormView(CancelForm{Action: "/x", CSRF: "c", Key: "k", Operation: "o1"}),
-		"ProgressPage":        ProgressPage(signedIn(), progressView(true)),
-		"progressPageContent": progressPageContent(progressView(false)),
-		"OperationStatusTag":  OperationStatusTag(Label{Key: i18n.OperationRunning}),
+		"Runs":               Runs(signedIn(), runList(true)),
+		"runs plain":         runsPage(runList(false)),
+		"runs invalid":       runsPage(RunList{Invalid: true}),
+		"runs refused":       runsPage(RunList{Refusal: &r}),
+		"runs empty":         runsPage(RunList{}),
+		"propose plain":      proposeFormView(proposeForm(false)),
+		"Run":                Run(signedIn(), runPage(true)),
+		"run plain":          runDocument(runPage(false)),
+		"run building":       runDocument(RunPage{Number: "PR1", Building: true, Progress: "/payments/1/progress"}),
+		"run refused lists":  runDocument(RunPage{Number: "PR1", PaymentsError: &r, ExclusionsError: &r}),
+		"run empty lists":    runDocument(RunPage{Number: "PR1", Files: "/payments/1/files"}),
+		"run own":            runActions(RunPage{Why: i18n.RunOwn}),
+		"run form reject":    runFormView(RunForm{Verb: RunReject, ID: "run-reject", Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
+		"run form transmit":  runFormView(RunForm{Verb: RunTransmit, ID: "file-1", Action: "/x", File: "f1"}),
+		"approval approved":  approvalCard(approvalBlock(true)),
+		"approval pending":   approvalCard(approvalBlock(false)),
+		"payments":           paymentsTable([]PaymentView{paymentView(true), paymentView(false)}, ""),
+		"FilesSection":       FilesSection(FilesView{Run: "/payments/1", Files: []BankFileView{fileView(true), fileView(false)}}),
+		"files refused":      FilesSection(FilesView{Run: "/payments/1", Error: &r}),
+		"files none":         FilesSection(FilesView{Run: "/payments/1"}),
+		"FilesLink":          FilesLink("/payments/1/files"),
+		"FilesPage":          FilesPage(signedIn(), FilesView{Run: "/payments/1", Files: []BankFileView{fileView(false)}}),
+		"ProgressLink":       ProgressLink("/payments/1/progress"),
+		"ProgressSection":    ProgressSection(progressView(true)),
+		"progress plain":     ProgressSection(progressView(false)),
+		"ProgressStatus":     ProgressStatus(progressView(true)),
+		"ProgressPoll":       ProgressPoll(progressView(true)),
+		"cancel":             cancelFormView(CancelForm{Action: "/x", CSRF: "c", Key: "k", Operation: "o1"}),
+		"ProgressPage":       ProgressPage(signedIn(), progressView(true)),
+		"OperationStatusTag": OperationStatusTag(Label{Key: i18n.OperationRunning}),
 	}
 }
 
@@ -370,33 +352,38 @@ func progressView(full bool) ProgressView {
 	return v
 }
 
-// TestPaymentHelpers: each status has its colour, a rejection needs its
-// reason, and the list's path drops empty filters.
+// TestPaymentHelpers: each status has its tone, a rejection needs its
+// reason, the list's path drops empty filters, and a value that is not
+// there is the dash.
 func TestPaymentHelpers(t *testing.T) {
 	for name, tc := range map[string]struct {
-		kind func(Label) string
+		tone func(Label) string
 		l    Label
 		want string
 	}{
-		"run released":       {runStatusKind, Label{Key: i18n.RunStatusReleased}, "success"},
-		"run releasing":      {runStatusKind, Label{Key: i18n.RunStatusReleasing}, "warning"},
-		"run failed":         {runStatusKind, Label{Key: i18n.RunStatusFailed}, "inactive"},
-		"run raw":            {runStatusKind, Label{Raw: "x"}, ""},
-		"file sent":          {fileStatusKind, Label{Key: i18n.FileStatusAcknowledged}, "success"},
-		"file queued":        {fileStatusKind, Label{Key: i18n.FileStatusToSend}, "warning"},
-		"file refused":       {fileStatusKind, Label{Key: i18n.FileStatusRejected}, "inactive"},
-		"file raw":           {fileStatusKind, Label{Raw: "x"}, ""},
-		"approval approved":  {approvalKind, Label{Key: i18n.ReleaseApprovalApproved}, "success"},
-		"approval pending":   {approvalKind, Label{Key: i18n.ReleaseApprovalPending}, "warning"},
-		"approval withdrawn": {approvalKind, Label{Key: i18n.ReleaseApprovalWithdrawn}, "inactive"},
-		"approval raw":       {approvalKind, Label{Raw: "x"}, ""},
-		"operation done":     {operationKind, Label{Key: i18n.OperationSucceeded}, "success"},
-		"operation queued":   {operationKind, Label{Key: i18n.OperationQueued}, "warning"},
-		"operation cancel":   {operationKind, Label{Key: i18n.OperationCancelled}, "inactive"},
-		"operation raw":      {operationKind, Label{Raw: "x"}, ""},
+		"run released":       {runTone, Label{Key: i18n.RunStatusReleased}, ds.Success},
+		"run releasing":      {runTone, Label{Key: i18n.RunStatusReleasing}, ds.Info},
+		"run failed":         {runTone, Label{Key: i18n.RunStatusFailed}, ds.Danger},
+		"run raw":            {runTone, Label{Raw: "x"}, ds.Neutral},
+		"file sent":          {fileTone, Label{Key: i18n.FileStatusAcknowledged}, ds.Success},
+		"file queued":        {fileTone, Label{Key: i18n.FileStatusToSend}, ds.Info},
+		"file refused":       {fileTone, Label{Key: i18n.FileStatusRejected}, ds.Danger},
+		"file raw":           {fileTone, Label{Raw: "x"}, ds.Neutral},
+		"approval approved":  {releaseTone, Label{Key: i18n.ReleaseApprovalApproved}, ds.Success},
+		"approval pending":   {releaseTone, Label{Key: i18n.ReleaseApprovalPending}, ds.Warning},
+		"approval rejected":  {releaseTone, Label{Key: i18n.ReleaseApprovalRejected}, ds.Danger},
+		"approval withdrawn": {releaseTone, Label{Key: i18n.ReleaseApprovalWithdrawn}, ds.Neutral},
+		"operation done":     {operationTone, Label{Key: i18n.OperationSucceeded}, ds.Success},
+		"operation queued":   {operationTone, Label{Key: i18n.OperationQueued}, ds.Info},
+		"operation failed":   {operationTone, Label{Key: i18n.OperationFailed}, ds.Danger},
+		"operation cancel":   {operationTone, Label{Key: i18n.OperationCancelled}, ds.Neutral},
+		"sheet done":         {operationKind, Label{Key: i18n.OperationSucceeded}, "success"},
+		"sheet queued":       {operationKind, Label{Key: i18n.OperationQueued}, "warning"},
+		"sheet cancel":       {operationKind, Label{Key: i18n.OperationCancelled}, "inactive"},
+		"sheet raw":          {operationKind, Label{Raw: "x"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := tc.kind(tc.l); got != tc.want {
+			if got := tc.tone(tc.l); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
@@ -409,6 +396,89 @@ func TestPaymentHelpers(t *testing.T) {
 	}
 	if got := RunsPath(url.Values{"status": {""}}); got != PaymentsPath {
 		t.Errorf("RunsPath, nothing chosen: got %q", got)
+	}
+	ctx := locale(t)
+	for name, c := range map[string]templ.Component{"amount": payOptional(nil), "data": payData(""), "code": payCode("")} {
+		if got := markup(t, ctx, c); got != "–" {
+			t.Errorf("no %s: got %q, want the dash", name, got)
+		}
+	}
+}
+
+// markup is the component as it is written.
+func markup(t *testing.T, ctx context.Context, c templ.Component) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := c.Render(ctx, &out); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	return out.String()
+}
+
+// TestPaymentScreens: what the move to the design system must keep. A
+// decision's form posts the CSRF token, the run's ETag as If-Match and
+// its own idempotency key (a transmission its bank file too), with its
+// button named by id; the release alone is the run's primary action and
+// a rejection's reason is required; a cancellation names its operation;
+// the propose form keeps its fields; the progress is polled inside its
+// status region with the digest of what it shows; amounts carry every
+// decimal and their currency's code.
+func TestPaymentScreens(t *testing.T) {
+	ctx := locale(t)
+	hidden := func(name, value string) string {
+		return `<input name="` + name + `" type="hidden" value="` + value + `">`
+	}
+	for name, tc := range map[string]struct {
+		c    templ.Component
+		want []string
+		not  []string
+	}{
+		"release": {runFormView(RunForm{Verb: RunRelease, ID: "run-release", Action: "/payments/1/release", CSRF: "c1", ETag: "W3", Key: "k1"}),
+			[]string{`action="/payments/1/release"`, `method="post"`, hidden(CSRFField, "c1") + hidden(FieldIfMatch, "W3") + hidden(FieldIdempotency, "k1"),
+				`id="run-release-button"`, `erp-btn--primary`, `id="run-release-text"`, `name="comment"`}, []string{FieldBankFile, "aria-required"}},
+		"reject": {runFormView(RunForm{Verb: RunReject, ID: "run-reject", Action: "/x", Text: "late", TextError: i18n.ActionReasonNeeded}),
+			[]string{`id="run-reject-button"`, `aria-required="true"`, `aria-invalid="true"`, `id="run-reject-text-error"`, ">late</textarea>"}, []string{"erp-btn--primary"}},
+		"submit": {runFormView(RunForm{Verb: RunSubmit, ID: "run-submit", Action: "/x"}), []string{`id="run-submit-button"`}, []string{"<textarea", "erp-btn--primary"}},
+		"transmit": {runFormView(RunForm{Verb: RunTransmit, ID: "file-1", Action: "/x", ETag: "W1", Key: "k", File: "f1"}),
+			[]string{hidden(FieldIfMatch, "W1") + hidden(FieldIdempotency, "k") + hidden(FieldBankFile, "f1"), `id="file-1-button"`}, []string{"erp-btn--primary"}},
+		"cancel": {cancelFormView(CancelForm{Action: "/payments/1/cancel", CSRF: "c1", Key: "k1", Operation: "o1"}),
+			[]string{`action="/payments/1/cancel"`, hidden(CSRFField, "c1") + hidden(FieldIdempotency, "k1") + hidden(FieldOperation, "o1"), `id="cancel-operation"`}, nil},
+		"propose": {proposeFormView(proposeForm(true)),
+			[]string{`action="/payments/propose"`, hidden(CSRFField, "c") + hidden(FieldIdempotency, "k"), `id="propose-company"`, `name="legal_entity_id"`,
+				`id="propose-bank"`, `name="house_bank_id"`, `name="currency"`, `value="euro"`, `id="propose-rundate"`, `name="run_date"`, `id="propose-dueby"`,
+				`name="due_by"`, `id="propose-currency-error"`, `erp-btn--primary`}, nil},
+		"propose without banks": {proposeFormView(proposeForm(false)), []string{`id="propose-company"`}, []string{"propose-bank", "aria-invalid"}},
+		"filters": {runFilters(RunFilters{Status: "proposed", Number: "PR1", Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}}),
+			[]string{`method="get"`, `action="/payments"`, hidden("status", "proposed"), `name="legal_entity_id"`, `name="document_number"`, `value="PR1"`,
+				`href="/payments?status=proposed"`}, []string{CSRFField}},
+		"filters without companies": {runFilters(RunFilters{}), []string{`name="document_number"`}, []string{"legal_entity_id"}},
+		"poll": {progressBody(progressView(true)),
+			[]string{`role="status"><div class="erp-stack" hx-get="/payments/1/progress?part=status&amp;shown=d1" hx-swap="outerHTML" hx-trigger="every 2s"`,
+				`<progress`, `max="10"`, `value="4"`, "4 of 10 done", `id="cancel-operation"`}, []string{"resume-button"}},
+		"stopped": {progressBody(progressView(false)), []string{`role="status"`, "4 done", `id="resume-button"`, "payments.other"}, []string{"hx-get", "<progress", "cancel-operation"}},
+		"lazy": {runDocument(runPage(true)), []string{`href="/payments/1/progress" hx-get="/payments/1/progress" hx-swap="outerHTML" hx-trigger="load"`,
+			`href="/payments/1/files" hx-get="/payments/1/files" hx-swap="outerHTML" hx-trigger="load"`, `href="/payments/1?payments_page=p"`,
+			`href="/payments/1?exclusions_page=e"`, `href="/approvals/1"`, `119.00<small translate="no">EUR</small>`, "sanctions_hit", "2100000001"}, nil},
+		"runs": {runsPage(runList(true)), []string{`href="/payments/1"`, "PR100001", `href="/payments?page=t"`, `aria-current="page"`,
+			`119.00<small translate="no">EUR</small>`, `id="refusal-title"`}, nil},
+		"files": {FilesSection(FilesView{Files: []BankFileView{fileView(true), fileView(false)}}), []string{"pain.001.001.03", `id="file-1-button"`, hidden(FieldBankFile, "f1")}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := markup(t, ctx, tc.c)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("want %q in %q", want, got)
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(got, not) {
+					t.Errorf("want no %q in %q", not, got)
+				}
+			}
+		})
+	}
+	if got := markup(t, ctx, runDocument(runPage(true))); strings.Count(got, "erp-btn--primary") != 1 {
+		t.Errorf("a run's page: got %d primary buttons, want the release alone", strings.Count(got, "erp-btn--primary"))
 	}
 }
 
