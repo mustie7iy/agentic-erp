@@ -10,7 +10,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -138,69 +137,6 @@ func (s *Server) showCapture(w http.ResponseWriter, r *http.Request, p *person, 
 	f := ui.CaptureForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(r.Context(), m), c.company),
 		CompanyError: c.companyErr, FileError: c.fileErr, Again: c.sent && c.fileErr == "", Refusal: c.refusal, SentBefore: c.sentBefore}
 	s.render(w, r, status, ui.Capture(s.page(i18n.CaptureTitle, ui.InvoicesPath, p, m), f))
-}
-
-// streamedForm is a multipart form read up to its file: the fields before
-// it, and the file's part, unread (nil when none was chosen).
-type streamedForm struct {
-	fields url.Values
-	file   *multipart.Part
-}
-
-// maxStreamedFields bounds the fields before the file: the form has three.
-const maxStreamedFields = 8
-
-// errStreamedForm is a form that is no capture form.
-var errStreamedForm = errors.New("web: the form is not the capture's")
-
-// csrfStream is csrf for a form whose file is streamed rather than held:
-// its fields are read up to the file, which comes last, and the token is
-// checked as csrf checks it before the file is read or anything is acted
-// on. The whole body is bounded by the largest form; a form that is no
-// such multipart form, or whose token is not the session's, is refused.
-// csrfUpload, which holds a form of up to 4 MB in memory, stays for the
-// statement and entry files.
-func (s *Server) csrfStream(next func(http.ResponseWriter, *http.Request, *person, streamedForm)) func(http.ResponseWriter, *http.Request, *person) {
-	return func(w http.ResponseWriter, r *http.Request, p *person) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxCaptureForm)
-		form, err := readStreamed(r)
-		if err != nil || !tokenOK(form.fields.Get(ui.CSRFField), p) {
-			s.Log.WarnContext(r.Context(), "web: a streamed form without the session's CSRF token was refused", "path", r.URL.Path, "error", err)
-			s.refused(w, r)
-			return
-		}
-		next(w, r, p, form)
-	}
-}
-
-// readStreamed reads a multipart form's fields up to its file part.
-func readStreamed(r *http.Request) (streamedForm, error) {
-	mr, err := r.MultipartReader()
-	if err != nil {
-		return streamedForm{}, errStreamedForm
-	}
-	form := streamedForm{fields: url.Values{}}
-	for range maxStreamedFields {
-		part, err := mr.NextPart()
-		if errors.Is(err, io.EOF) {
-			return form, nil
-		}
-		if err != nil {
-			return streamedForm{}, errStreamedForm
-		}
-		if part.FormName() == ui.FieldFile {
-			if part.FileName() != "" {
-				form.file = part
-			}
-			return form, nil
-		}
-		value, err := io.ReadAll(io.LimitReader(part, maxForm+1))
-		if err != nil || len(value) > maxForm {
-			return streamedForm{}, errStreamedForm
-		}
-		form.fields.Add(part.FormName(), string(value))
-	}
-	return streamedForm{}, errStreamedForm
 }
 
 // captureDocument captures an invoice from the document the form streams:
