@@ -56,6 +56,7 @@ func requisitionDoc(full bool) RequisitionDoc {
 		d.Status, d.Company, d.Supplier, d.SupplierPath, d.NeededBy = Label{Key: i18n.RequisitionStatusDraft, Raw: "draft"}, "Acme GmbH", "100001 Office Supply", "/suppliers/9", &day
 		d.Items[0].Key, d.Items[0].CostCenter = "LAPTOP-15", "CC-100"
 		d.Approval, d.Rfq, d.RfqNumber, d.Order, d.Edit = "/approvals/7", RfqPath("8"), "6000000001", OrderRequisitionPath("1"), RequisitionEditPath("1")
+		d.Source = NewRfqFor("1", "2")
 		d.Actions = []RequisitionAction{{Verb: RequisitionSubmit, Action: RequisitionPath("1") + "/submit", CSRF: "c", ETag: `"3"`, Key: "k1"},
 			{Verb: RequisitionCancel, Action: RequisitionPath("1") + "/cancel", CSRF: "c", ETag: `"3"`, Key: "k2"}}
 		d.Why, d.Done, d.Refusal = i18n.RequisitionWhyOthers, i18n.RequisitionDoneChanged, &r
@@ -134,7 +135,7 @@ func TestRequisitionForms(t *testing.T) {
 func TestRequisitionDocument(t *testing.T) {
 	full, plainDoc := markup(t, requisitionDocument(requisitionDoc(true))), markup(t, requisitionDocument(requisitionDoc(false)))
 	for _, want := range []string{`href="/purchasing/orders/new?requisition=1"`, `href="/purchasing/requisitions/1/edit"`, `href="/approvals/7"`,
-		`href="/purchasing/rfqs/8"`, `href="/suppliers/9"`, "LAPTOP-15", "CC-100", "6000000001", "Only the person who raised a requisition"} {
+		`href="/purchasing/rfqs/8"`, `href="/purchasing/rfqs/new?legal_entity_id=2&amp;requisition=1"`, `href="/suppliers/9"`, "LAPTOP-15", "CC-100", "6000000001", "Only the person who raised a requisition"} {
 		if !strings.Contains(full, want) {
 			t.Errorf("a draft with every way on: got it without %q", want)
 		}

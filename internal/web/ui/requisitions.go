@@ -160,6 +160,7 @@ type RequisitionDoc struct {
 	Rfq          string
 	RfqNumber    string
 	Order        string
+	Source       string // the new request for quotation's form, for an approved requisition
 	Edit         string
 	Actions      []RequisitionAction
 	Why          i18n.Key

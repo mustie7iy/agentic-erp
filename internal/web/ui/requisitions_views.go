@@ -86,6 +86,9 @@ func requisitionDocument(d RequisitionDoc) ds.DocumentPage {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.RequisitionOrderButton), Kind: ds.Primary, Href: d.Order,
 			Attrs: templ.Attributes{"id": "requisition-order"}})
 	}
+	if d.Source != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.RequisitionSourceButton), Href: d.Source, Attrs: templ.Attributes{"id": "requisition-source"}})
+	}
 	body := []templ.Component{ds.Card{Title: ds.M(i18n.RequisitionFactsTitle), Body: requisitionFacts(d)}}
 	body = append(body, journalLinks(journalLink{d.Approval, i18n.RequisitionApprovalLink}, journalLink{d.Rfq, i18n.RequisitionRfqLink})...)
 	body = append(body, ds.Card{Title: ds.M(i18n.RequisitionItemsTitle), Body: requisitionItems(d)})

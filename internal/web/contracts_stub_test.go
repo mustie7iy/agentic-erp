@@ -438,7 +438,7 @@ func TestContractFormStubbed(t *testing.T) {
 		says  []string
 	}{
 		"nothing typed": {[]url.Values{{"legal_entity_id": {""}, "supplier": {""}, "currency": {"EURO"}, "valid_from": {""}, "valid_to": {"31.12.2026"}, "target_value": {""}}},
-			[]string{"Choose the company.", "Enter the supplier's number.", "Enter the currency as three letters", "Enter a date as year-month-day", "Enter the amount.",
+			[]string{"Choose the company.", "Enter the supplier's number or the beginning of its name.", "Enter the currency as three letters", "Enter a date as year-month-day", "Enter the amount.",
 				"A contract has at least one item."}},
 		"an item's shapes": {[]url.Values{{"target_value": {"1,000.00"}}, item("", strings.Repeat("x", 201), "12,5", "0", "by the piece", "")},
 			[]string{"Enter the amount as digits", "Enter the material key", "Enter the description", "Enter a whole number of 1 or more", "A unit has 1 to 6 capital letters",
@@ -498,7 +498,7 @@ func TestContractFormStubbed(t *testing.T) {
 	c.st.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
 	unknown := b.do(http.MethodPost, path, form(chairs))
 	status(t, "a supplier not known", unknown, http.StatusUnprocessableEntity)
-	holds(t, "a supplier not known", unknown.page(t).mainText(), "No supplier has this number.")
+	holds(t, "a supplier not known", unknown.page(t).mainText(), "No supplier has this number or a name that begins so.")
 	c.st.routes["GET /v1/business-partners"] = answer(500, problemJSON(500, "platform.internal"))
 	status(t, "the suppliers unread", b.get(path), http.StatusOK)
 	c.st.routes["GET /v1/me"] = answer(200, meJSON(permReadContracts, permManageContracts))

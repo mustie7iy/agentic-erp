@@ -100,10 +100,10 @@ func TestSpendScreens(t *testing.T) {
 	}{
 		"spend": {spendPage(spendFigures(true)), []string{`title="1999999.99 EUR"`, `title="-0.75 EUR"`, `title="5.00 USD"`, "Every fiscal year",
 			"Spend by supplier in EUR", "Spend by supplier in USD", "Spend by fiscal month in EUR", "Spend by fiscal month in USD", "2025-12", "2026-1",
-			`aria-label="BP8: Spend 800.00"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
+			`aria-label="BP8: Spend 800.00 EUR"`, `aria-label="2025-12: Spend (0.75) EUR"`, `href="/suppliers?number=BP1"`, "&lt;b&gt;Bold &amp; Co&lt;/b&gt;", "cache", "2026-10-21",
 			"The first 25 rows are shown", "The first 60 rows are shown", "What the figures cover", "Net amount of the items of posted supplier invoices.",
 			"never added together"}, []string{`aria-label="BP9: Spend`, "<b>Bold"}},
-		"spend of a year": {spendPage(spendFigures(false)), []string{"Fiscal year 2026", "Database", `aria-label="3: Spend 300.00"`, "Acme GmbH", "Tyrell Office Supply",
+		"spend of a year": {spendPage(spendFigures(false)), []string{"Fiscal year 2026", "Database", `aria-label="3: Spend 300.00 EUR"`, "Acme GmbH", "Tyrell Office Supply",
 			`value="2026"`}, []string{"rows are shown", `href="/suppliers`}},
 		"spend empty":   {spendPage(SpendPage{Figures: &SpendFigures{}}), []string{"No spend in this selection", "Choose another company or fiscal year."}, []string{"erp-chart"}},
 		"spend invalid": {spendPage(SpendPage{Invalid: true}), []string{"A filter in the address is not valid."}, []string{"What the figures cover"}},

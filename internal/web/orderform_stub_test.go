@@ -128,7 +128,7 @@ func TestOrderEditStubbed(t *testing.T) {
 	if got := formValues(b.get(edit).page(t).form(edit)).Get(ui.FieldPOPurchasingOrg); got != o.org.String() {
 		t.Errorf("a purchasing organization that cannot be read: got %q, want its id", got)
 	}
-	if !strings.Contains(s.logs.String(), "a list of the order form could not be read") || strings.Contains(s.logs.String(), "Stubbed") {
+	if !strings.Contains(s.logs.String(), "a list of a purchasing form could not be read") || strings.Contains(s.logs.String(), "Stubbed") {
 		t.Error("the org units' failure: want it logged by its operation, status and code, without the answer")
 	}
 	line := orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000",

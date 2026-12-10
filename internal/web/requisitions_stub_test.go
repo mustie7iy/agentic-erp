@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/net/html"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // requisitionPerms are every permission the requisitions' screens ask
@@ -223,6 +225,41 @@ func TestRequisitionDocStubbed(t *testing.T) {
 	}
 	_, b, _ := stubStack(t, &stubbed{routes: newRequisitionStub(requisitionPerms...).routes})
 	status(t, "a requisition that is no id", b.get("/purchasing/requisitions/x"), http.StatusNotFound)
+	// An approved requisition no request for quotation sources yet leads
+	// to the new request's form, for a person who may manage requests and
+	// for no other.
+	source := func(perms ...string) string {
+		rs := newRequisitionStub(perms...)
+		rs.with("GET /v1/requisitions/", answer(200, requisitionJSON(id, rs.company, rs.me, "approved", requisitionItemJSON(1, rs.account, ""), "")))
+		_, b, _ := stubStack(t, &stubbed{routes: rs.routes})
+		r := b.get(path)
+		status(t, "an approved requisition to source", r, http.StatusOK)
+		want := ui.NewRfqFor(id.String(), rs.company.String())
+		if !linksOf(r.page(t))[want] {
+			return ""
+		}
+		return want
+	}
+	if got := source(append([]string{permManageRfqs}, requisitionPerms...)...); got == "" {
+		t.Error("an approved requisition, a person who manages requests: got no way to source it, want the new request's form")
+	}
+	if got := source(requisitionPerms...); got != "" {
+		t.Errorf("an approved requisition, a person who may not manage requests: got the way to %q, want none", got)
+	}
+	if strings.Contains(markupOfApproved(t, id, links), "/purchasing/rfqs/new") {
+		t.Error("an approved requisition a request already sources: got the way to a second request, want none")
+	}
+}
+
+// markupOfApproved is the page of an approved requisition with more
+// (its links to other documents), as a person who may do everything
+// sees it.
+func markupOfApproved(t *testing.T, id uuid.UUID, more string) string {
+	t.Helper()
+	rs := newRequisitionStub(append([]string{permManageRfqs}, requisitionPerms...)...)
+	rs.with("GET /v1/requisitions/", answer(200, requisitionJSON(id, rs.company, rs.me, "approved", requisitionItemJSON(1, rs.account, ""), more)))
+	_, b, _ := stubStack(t, &stubbed{routes: rs.routes})
+	return b.get(requisitionPath(id)).body
 }
 
 // TestDecideRequisitionStubbed: a decision sent from a requisition's
@@ -418,7 +455,7 @@ func TestCreateRequisitionStubbed(t *testing.T) {
 			says: []string{"Enter the quantity as digits", "A unit has 1 to 6 capital letters or digits", "Enter the amount as digits", "whole number of 1 or more"}},
 		"codes no list holds": {form: requisitionLineValues(url.Values{"pr_account": {"999999"}, "pr_cost_center": {"CC-9"}, "supplier": {"BP9"}}), code: 422,
 			change: func(rs *requisitionStub) { rs.with("GET /v1/business-partners", answer(200, `{"items":[]}`)) },
-			says:   []string{"No account of the company's chart has this number.", "The company has no cost center with this code.", "No business partner has this number."}},
+			says:   []string{"No account of the company's chart has this number.", "The company has no cost center with this code.", "No supplier has this number or a name that begins so."}},
 		"the supplier's lookup refused": {form: requisitionLineValues(url.Values{"supplier": {"BP1"}}), code: 422,
 			change: func(rs *requisitionStub) {
 				rs.with("GET /v1/business-partners", answer(403, problemJSON(403, "identity.permission_missing")))
@@ -428,7 +465,7 @@ func TestCreateRequisitionStubbed(t *testing.T) {
 			change: func(rs *requisitionStub) {
 				rs.with("GET /v1/business-partners", answer(500, problemJSON(500, "platform.internal")))
 			},
-			says: []string{"The supplier could not be looked up just now."}},
+			says: []string{"This could not be looked up just now."}},
 		"no permission to look suppliers or accounts up": {perms: []string{permWriteRequisitions, permReadCompanies}, form: requisitionLineValues(url.Values{"supplier": {"BP1"}}), code: 422,
 			change: func(rs *requisitionStub) {
 				rs.with("GET /v1/accounts", answer(403, problemJSON(403, "identity.permission_missing")))

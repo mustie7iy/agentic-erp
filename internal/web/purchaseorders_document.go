@@ -26,7 +26,7 @@ import (
 // page, each paged by its own token, and the poChangesShown newest
 // changes, the rest on the changes' own page (the lane orderchanges').
 const (
-	poListSize     = 25
+	poListSize     = 10
 	poChangesShown = 10
 	poDownPage     = "down_page"
 )
@@ -156,6 +156,9 @@ func poLinks(po gen.PurchaseOrder, m me) ui.POLinks {
 	l := ui.POLinks{Match: ui.PurchaseOrderMatchPath(id), Changes: ui.PurchaseOrderChangesPath(id)}
 	if m.may(permReadInvoices) {
 		l.Invoices = l.Match + "#" + ui.POInvoicesAnchor
+	}
+	if m.may(permReadReceipts) {
+		l.Receipts = ui.GoodsReceiptsFor(url.Values{ui.GoodsReceiptOrder: {id}})
 	}
 	switch po.Status {
 	case "draft":

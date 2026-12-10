@@ -80,7 +80,7 @@ func poPage(full bool) POPage {
 	pp.Header.Plant, pp.Header.PlantCompany, pp.Header.Issue, pp.Header.IssueDate = "P100 Hamburg", "1000", "4900000001", &day
 	pp.Items = append(pp.Items, POItem{No: 2, Per: 100, Description: "Toner", Quantity: "5", Unit: "KG", Price: eur("3.00"), TaxCode: "V1", Delivery: &day,
 		Plant: "P200", Storage: "S001"})
-	pp.Links = POLinks{Edit: "/e", Match: "/m", Document: "/d", Changes: "/c", NewChange: "/n", Receive: "/r", Return: "/t", Invoices: "/m#i"}
+	pp.Links = POLinks{Edit: "/e", Match: "/m", Document: "/d", Changes: "/c", NewChange: "/n", Receive: "/r", Return: "/t", Invoices: "/m#i", Receipts: "/purchasing/receipts?order=1"}
 	pp.Actions = poActionsAll()
 	pp.Receipts, pp.ReceiptsList = poReceiptRows(), POSection{Shown: true, More: "/purchasing/orders/1?receipts_page=r"}
 	pp.DownList = POSection{Shown: true, More: "/purchasing/orders/1?down_page=d"}

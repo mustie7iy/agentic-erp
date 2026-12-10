@@ -286,6 +286,9 @@ func requisitionWays(d *ui.RequisitionDoc, req gen.Requisition, m me) {
 	if req.Status == "approved" && m.may(permCreateOrders) {
 		d.Order = ui.OrderRequisitionPath(req.ID.String())
 	}
+	if req.Status == "approved" && !req.RfqID.Set && m.may(permManageRfqs) {
+		d.Source = ui.NewRfqFor(req.ID.String(), req.LegalEntityID.String())
+	}
 }
 
 // requisitionForms are the requester's decisions on the requisition

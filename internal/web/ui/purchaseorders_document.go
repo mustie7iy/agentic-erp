@@ -72,7 +72,7 @@ type POAction struct{ Verb, Action, CSRF, ETag, Key string }
 // form of a new one, the goods receipt and the return for the order, and
 // its supplier invoices.
 type POLinks struct {
-	Edit, Match, Document, Changes, NewChange, Receive, Return, Invoices string
+	Edit, Match, Document, Changes, NewChange, Receive, Return, Invoices, Receipts string
 }
 
 // POSection is a page of one of an order's lists: whether it is shown
@@ -127,7 +127,11 @@ func purchaseOrderDocument(pp POPage) ds.DocumentPage {
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.POItemsTitle), Body: poItems(pp.Items, pp.Header.Total)})
 	if pp.ReceiptsList.Shown {
-		body = append(body, ds.Card{Title: ds.M(i18n.POReceiptsTitle), Body: poReceipts(pp.Receipts, pp.ReceiptsList)})
+		card := ds.Card{Title: ds.M(i18n.POReceiptsTitle), Body: poReceipts(pp.Receipts, pp.ReceiptsList)}
+		if pp.Links.Receipts != "" {
+			card.Foot = ds.Link{Label: ds.M(i18n.POReceiptsAll), Href: pp.Links.Receipts, Standalone: true}
+		}
+		body = append(body, card)
 	}
 	if pp.DownList.Shown {
 		body = append(body, ds.Card{Title: ds.M(i18n.PODownTitle), Body: poDownPayments(pp.DownPayments, pp.DownList)})

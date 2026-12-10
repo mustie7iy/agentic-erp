@@ -180,14 +180,15 @@ func spendTiles(t SpendTotal, period ds.Msg) []ds.Stat {
 // spendSeries are a chart's points in one currency.
 type spendSeries struct {
 	currency string
-	points   []ds.Point
+	points   []ds.SignedPoint
 }
 
 // spendPoint puts an amount into its currency's series, in the order the
 // currencies first appear, up to most points a series; an amount the API
 // could not compute is no point. A bar stands at the amount's whole
 // units, the exact amount in its tooltip and its table; an amount below
-// zero (credit memos above the invoices) is drawn as zero and said there.
+// zero (credit memos above the invoices) is a bar below the zero line,
+// which is why the charts are signed ones (ds.SignedChart).
 func spendPoint(series []spendSeries, label string, m *Money, most int) []spendSeries {
 	if m == nil {
 		return series
@@ -202,7 +203,7 @@ func spendPoint(series []spendSeries, label string, m *Money, most int) []spendS
 		series, at = append(series, spendSeries{currency: m.Currency}), len(series)
 	}
 	if len(series[at].points) < most {
-		series[at].points = append(series[at].points, ds.Point{Label: label, Value: wholeUnits(m.Amount), Exact: m.Amount})
+		series[at].points = append(series[at].points, ds.SignedPoint{Label: label, Value: wholeUnits(m.Amount), Exact: money(*m)})
 	}
 	return series
 }
@@ -224,11 +225,11 @@ func spendCharts(f SpendFigures, year string) []templ.Component {
 	}
 	var cards []templ.Component
 	for _, s := range vendors {
-		cards = append(cards, ds.Chart{Title: ds.M(i18n.SpendVendorsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendVendorNumber),
+		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendVendorsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendVendorNumber),
 			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
 	}
 	for _, s := range months {
-		cards = append(cards, ds.Chart{Title: ds.M(i18n.SpendMonthsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendMonth),
+		cards = append(cards, ds.SignedChart{Title: ds.M(i18n.SpendMonthsChart, s.currency), Sub: spendPeriod(year), Category: ds.M(i18n.SpendMonth),
 			Series: ds.M(i18n.SpendSpend), Points: s.points, Span: 6})
 	}
 	return cards

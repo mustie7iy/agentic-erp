@@ -219,7 +219,7 @@ func TestPurchaseOrderStubbed(t *testing.T) {
 	for _, want := range []string{ui.SuppliersPath + "/" + supplier.String(), ui.RequisitionPath(requisition.String()), ui.ContractPath(contract.String()),
 		ui.ApprovalsPath + "/" + request.String(), ui.PurchaseOrderMatchPath(oid), ui.PurchaseOrderMatchPath(oid) + "#" + ui.POInvoicesAnchor,
 		ui.PurchaseOrderDocumentPath(oid), ui.PurchaseOrderChangesPath(oid), ui.NewPurchaseOrderChangePath(oid), ui.NewGoodsReceiptFor(oid),
-		ui.ReturnGoodsReceiptFor(oid), path + "?down_page=d1&receipts_page=r2", path + "?down_page=d2&receipts_page=r1"} {
+		ui.ReturnGoodsReceiptFor(oid), ui.GoodsReceiptsPath + "?order=" + oid, path + "?down_page=d1&receipts_page=r2", path + "?down_page=d2&receipts_page=r1"} {
 		if !links[want] {
 			t.Errorf("link %q: not on the order's page: %v", want, links)
 		}
