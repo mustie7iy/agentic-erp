@@ -22,6 +22,18 @@ func consolListPage(l ConsolList) ds.ListPage {
 		Header:  ds.PageHeader{Title: ds.M(i18n.ConsolTitle), Sub: ds.M(i18n.ConsolLead), Tabs: statusTabs(i18n.ConsolStatusNav, l.Tabs)},
 		Filters: consolFilters(l.Filters),
 	}
+	notices := consolStartNotices(l)
+	if why := consolListRefusal(l); why != nil {
+		p.Notice = ds.Group(append(notices, why)...)
+		return p
+	}
+	p.Notice, p.Table = ds.Group(notices...), consolRunsTable(l)
+	return p
+}
+
+// consolStartNotices are the new run's form, where the person may start
+// one, under the API's refusal of the last one sent.
+func consolStartNotices(l ConsolList) []templ.Component {
 	var notices []templ.Component
 	if l.StartRefusal != nil {
 		notices = append(notices, RefusalMessage(*l.StartRefusal))
@@ -29,16 +41,19 @@ func consolListPage(l ConsolList) ds.ListPage {
 	if l.Start != nil {
 		notices = append(notices, ds.Card{Body: consolStartForm(*l.Start)})
 	}
-	switch {
-	case l.Invalid:
-		notices = append(notices, ds.Message{Tone: ds.Danger, Title: ds.M(i18n.ConsolRefusedTitle), Body: ds.M(i18n.FilterInvalid)})
-	case l.Refusal != nil:
-		notices = append(notices, RefusalMessage(*l.Refusal))
-	default:
-		p.Table = consolRunsTable(l)
+	return notices
+}
+
+// consolListRefusal says why the runs are not listed: a filter in the
+// address that is not valid, or the API's refusal; nil when they are.
+func consolListRefusal(l ConsolList) templ.Component {
+	if l.Invalid {
+		return ds.Message{Tone: ds.Danger, Title: ds.M(i18n.ConsolRefusedTitle), Body: ds.M(i18n.FilterInvalid)}
 	}
-	p.Notice = ds.Group(notices...)
-	return p
+	if l.Refusal != nil {
+		return RefusalMessage(*l.Refusal)
+	}
+	return nil
 }
 
 // consolFilters are the list's filters, keeping the status. The groups

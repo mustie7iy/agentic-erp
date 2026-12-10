@@ -73,13 +73,7 @@ func (s *Server) showDifferences(w http.ResponseWriter, r *http.Request, p *pers
 		}
 	}
 	dp := ui.ConsolDifferencesPage{Header: consolHeader(run, ui.ConsolDifferences), Done: consolDone[r.URL.Query().Get("done")], Refusal: refused}
-	for _, st := range consolDiffTabs {
-		k := consolDiffs[st]
-		if st == "" {
-			k = i18n.ConsolStatusAll
-		}
-		dp.Tabs = append(dp.Tabs, ui.StatusTab{Label: k, Path: differencesPath(id, with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
-	}
+	dp.Tabs = differenceTabs(id, q)
 	params := gen.ListIntercompanyDifferencesParams{ID: id, PageSize: gen.NewOptInt32(consolidationPageSize)}
 	setString(&params.Status, q.Get(ui.FieldStatus))
 	setString(&params.PageToken, q.Get("page"))
@@ -102,11 +96,11 @@ func (s *Server) showDifferences(w http.ResponseWriter, r *http.Request, p *pers
 			// On this page of this status: the form's difference is listed here.
 			chosen := url.Values{ui.AcceptParam: {d.ID.String()}, ui.FieldStatus: {q.Get(ui.FieldStatus)}, "page": {q.Get("page")}}
 			v.Accept = differencesPath(id, chosen) + "#accept-difference"
-			if d.ID == a.difference {
-				dp.Accept = &ui.ConsolAcceptForm{Action: ui.ConsolAcceptPath(id.String()), ID: d.ID.String(), CSRF: p.CSRF,
-					ETag: etag.Format(d.Version), Key: uuid.NewString(), Difference: v, Text: a.text, TextError: a.textErr,
-					Cancel: differencesPath(id, q)}
-			}
+		}
+		if v.Accept != "" && d.ID == a.difference {
+			dp.Accept = &ui.ConsolAcceptForm{Action: ui.ConsolAcceptPath(id.String()), ID: d.ID.String(), CSRF: p.CSRF,
+				ETag: etag.Format(d.Version), Key: uuid.NewString(), Difference: v, Text: a.text, TextError: a.textErr,
+				Cancel: differencesPath(id, q)}
 		}
 		dp.Rows = append(dp.Rows, v)
 	}
@@ -118,6 +112,20 @@ func (s *Server) showDifferences(w http.ResponseWriter, r *http.Request, p *pers
 		dp.More = differencesPath(id, with(q, "page", next))
 	}
 	s.render(w, r, status, ui.ConsolidationDifferences(s.page(i18n.ConsolRunTitle, ui.ConsolidationPath, p, m), dp))
+}
+
+// differenceTabs are the differences' statuses as tabs, the query's own
+// marked; a tab starts at the status' first page.
+func differenceTabs(id uuid.UUID, q url.Values) []ui.StatusTab {
+	var tabs []ui.StatusTab
+	for _, st := range consolDiffTabs {
+		k := consolDiffs[st]
+		if st == "" {
+			k = i18n.ConsolStatusAll
+		}
+		tabs = append(tabs, ui.StatusTab{Label: k, Path: differencesPath(id, with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
+	}
+	return tabs
 }
 
 // differenceView is a difference as the page shows it.
