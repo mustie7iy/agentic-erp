@@ -361,3 +361,105 @@ Decisions of the integration:
   by its id and permission, not by its method, so a GET page lists it as
   any other read, one of its six for each query it runs; the page sends a
   new `Idempotency-Key` with each query, as the operation requires.
+
+## As built (batch 118, 2026-12-10)
+
+Purchasing's screens, all under `/purchasing/`, each built from the page
+templates and calling only operations that exist; an amount, a quantity
+and a status shown are the API's, and the workspace computes none (the
+match, a contract's released value and an order's open quantities are
+read, never subtracted).
+
+- **Ordering.** Requisitions: `/requisitions` by status and company,
+  `/requisitions/new`, `/requisitions/{id}` with its approval, its
+  submission and cancellation, `/requisitions/{id}/edit` for a draft.
+  Purchase orders: `/orders` (status, company, number, dates),
+  `/orders/{id}` (items, goods movements, down payment requests, the ten
+  newest changes; release, close, cancel), `/orders/{id}/match` (ordered,
+  received and invoiced per item with the GR/IR position and the
+  invoices), `/orders/{id}/document` (the order's text as a download),
+  `/orders/new` and `/orders/{id}/edit` (the form, with
+  `/orders/new/suggestions` for its lists), and an order's changes:
+  `/orders/{id}/changes`, `/changes/new`, `/changes/{change}` with its
+  form, submission and cancellation.
+- **Sourcing.** Requests for quotation: `/rfqs`, `/rfqs/new` (from
+  scratch or from an approved requisition), `/rfqs/{id}` with its
+  quotations and its publication, closing and cancellation,
+  `/rfqs/{id}/quotations/new`, `/rfqs/{id}/comparison` with the award
+  (`awardRfq` is `x-agent: false`: `HumanOnly`). Contracts: `/contracts`,
+  `/contracts/new`, `/contracts/{id}` with release, termination and a
+  scheduling agreement's lines called off as orders.
+- **Receiving.** Goods receipts: `/receipts` (company, order, number,
+  dates), `/receipts/new?order=` and `/receipts/return?order=` (movement
+  122 with its reason), `/receipts/{id}` and its reversal.
+- **Analysis.** `/spend` (three analytics queries: totals, suppliers,
+  fiscal months, each per currency and never added across) and
+  `/delivery-performance` (a material at a plant, by supplier).
+
+Decided at integration:
+
+- **One name each.** The permissions and the read of one order that the
+  lanes declared under their own names are one constant each
+  (`permCreateOrders`, `permReleaseOrders`, `permReadRequisitions`,
+  `permReadRfqs`, `permReadContracts`, `permPostReceipts`,
+  `permReadMaterials`, `opReadOrder`). An order's page lists its changes
+  with the changes lane's row, statuses and tones.
+- **One helper each.** A supplier typed in a form is found by its
+  number, else as the one supplier whose name begins so
+  (`typedSupplier`: the order's, the requisition's and the contract's
+  form, with one set of texts; a request for quotation takes a list of
+  numbers through the journal's `lookUp`). The accounts and cost centers
+  a form's lines name are looked up by `accountsAndCenters` (order,
+  requisition, an order change's added items). A read that fails without
+  failing its page is logged by `warnUnread`: the operation, the status,
+  the problem's code and whether the API answered, never the answer or
+  the error. In `ui`: `barredPage` (a form's page for a person without
+  the write's permission: 403, the notice, no form, nothing read; the
+  clearings' form uses it too), `addLineButton` (one more line of a
+  `ds.EditLines` form by drawing it again, nothing sent to the API) and
+  `statusList` (a list by status tabs and company).
+- **A destructive action** is a `ds.ActionForm` with a `ds.DangerKind`
+  button whose help text says what follows and that it cannot be undone,
+  with a required reason where the API takes one (a contract's
+  termination, a request's cancellation, a return). The order's close
+  and cancellation had a box to tick besides; it is gone: no other
+  screen has one, the API takes no confirmation, and the box protected
+  nothing the text and the API's own rules do not.
+- **Links between the lanes' screens**, each shown by the target's read
+  permission and without a read more: an order to its form, match,
+  document, changes, new change, receipt, return and its movements in
+  the receipts' list (`?order=`); a requisition to the new order's form
+  (`?requisition=`), to the request sourcing it and, approved and not
+  yet sourced, to the new request's form (`ui.NewRfqFor`, for
+  `procurement.rfq.manage`); a request to its requisition and to the
+  order or contract its award created; a contract to the request that
+  awarded it and to its call-off orders; a goods movement to its order;
+  a supplier's spend to `/suppliers?number=`.
+- **Spend below zero.** A supplier's or a month's spend is negative when
+  credit memos exceed invoices; `ds.Chart` draws that as zero, so both
+  charts are `ds.SignedChart`.
+- **Page weight.** `TestPurchasingPagesWeigh` renders every list at its
+  25 rows and every document with 25 lines in the fullest navigation and
+  holds each under 80 KB (the heaviest, an order's page, at 65 KB with
+  ten receipts and ten changes; it asked for 25 receipts a page and
+  weighed 78 KB, so it reads ten, the rest by its own paging or in the
+  receipts' list).
+- **French.** A purchase order is a *bon de commande*, a requisition a
+  *demande d'achat*, a request for quotation a *demande de prix*, a
+  quotation an *offre*, a contract a *contrat* (a scheduling agreement a
+  *programme de livraison*), a goods receipt a *réception de
+  marchandises*, a return a *retour au fournisseur*, an order change a
+  *modification*, a call-off an *appel* (a line is *appelée*), spend
+  *dépenses*, a plant an *usine*, a company a *société*.
+- **Left for a change with the full gate** (guarded files): the lanes'
+  problem maps (`i18n.POProblems`, `POFormProblems`, `POChangeProblems`,
+  `GRProblems`, `RequisitionProblems`, `RfqProblems`,
+  `ContractProblems`, `SpendProblems`, `SpendDeliveryProblems`) in
+  `operations_test.go`'s list.
+- **What the API does not offer** (no screen invents it): a goods
+  movement does not say whether it was reversed; a receipt takes no
+  storage location of its own; an order change holds the values after
+  and the totals before and after, not each value before; materials are
+  found by exact number in a plant only; an order's document is plain
+  text; `order_by` is documented as a comma-separated list but every
+  keyset list takes one field (`internal/platform/pagination`).
