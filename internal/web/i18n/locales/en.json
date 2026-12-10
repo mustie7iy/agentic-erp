@@ -356,6 +356,7 @@
   "problem.agents.already_decided": "Someone has already decided this recommendation.",
   "filter.number.hint": "The ERP's document number, for example SI100001.",
   "order.back": "Back to the invoice",
+  "filter.supplier.chip": "Supplier: %s",
   "nav.bank": "Bank",
   "bank.title": "Bank statements",
   "bank.lead": "The statements of your companies' house banks, line by line, matched to what the ledger holds, and each bank's reconciliation with its account in the ledger.",

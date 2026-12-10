@@ -80,7 +80,7 @@ func TestClearDownPayments(t *testing.T) {
 	b.signIn()
 	path := downPaymentsPath(d.posted)
 	link := ""
-	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "button") {
+	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "erp-btn") {
 		if attrOf(a, "href") == path {
 			link = text(a)
 		}
@@ -206,7 +206,7 @@ func TestClearDownPaymentsInFrench(t *testing.T) {
 func TestClearDownPaymentsAsOthers(t *testing.T) {
 	s, d := downPaymentsStack(t)
 	b := s.as(d.viewer)
-	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "button") {
+	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "erp-btn") {
 		if attrOf(a, "href") == downPaymentsPath(d.posted) {
 			t.Error("a viewer is offered the clearing")
 		}

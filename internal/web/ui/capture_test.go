@@ -18,7 +18,7 @@ func captureComponents() map[string]templ.Component {
 	stopped := CaptureWait{Self: CaptureWaitPath("op-1"), Status: Label{Key: i18n.CaptureWaitTitle}, Error: &Refusal{Title: i18n.CaptureRefusedTitle, Code: "x.y"}}
 	return map[string]templ.Component{
 		"Capture":              Capture(signedIn(), form),
-		"queue with capture":   invoicesContent(InvoiceList{Capture: true}),
+		"queue with capture":   invoicesPage(InvoiceList{Capture: true}),
 		"capture sent before":  captureContent(CaptureForm{Companies: companies[:1], SentBefore: CapturePath}),
 		"capture no companies": captureContent(CaptureForm{}),
 		"CaptureFormView":      CaptureFormView(form),

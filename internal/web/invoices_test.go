@@ -96,8 +96,10 @@ func cards(t *testing.T, r response) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	p := r.page(t)
-	for _, c := range p.all("li", "card") {
-		out[text(p.cardLink(c))] = text(c)
+	for _, row := range p.all("tr", "") {
+		if link := p.cardLink(row); link != nil {
+			out[text(link)] = text(row)
+		}
 	}
 	return out
 }
@@ -126,9 +128,9 @@ func TestInvoiceQueue(t *testing.T) {
 		t.Fatalf("cards: got %d, want 5: %v", len(all), all)
 	}
 	for id, want := range map[uuid.UUID][]string{
-		d.clean:    {"Status Parked", "Supplier BP90000001 (BP90000001)", "INV-1", "Company Acme GmbH", "Invoice date 2026-03-10", "EUR 157.80"},
-		d.variance: {"On hold", "Why it is on hold Three-way match: 1 issue"},
-		d.captured: {"Entered by agent Agent", "C-1"},
+		d.clean:    {"Parked 157.80 EUR BP90000001 (BP90000001) INV-1 2026-03-10 Acme GmbH Invoice"},
+		d.variance: {"On hold 154.70 EUR", "Invoice Three-way match: 1 issue"},
+		d.captured: {"C-1", "Acme GmbH Invoice agent"},
 	} {
 		holds(t, "card "+number(t, id), all[number(t, id)], want...)
 	}
@@ -168,7 +170,7 @@ func TestInvoiceQueue(t *testing.T) {
 	}
 	held := b.get("/invoices?status=on_hold").page(t)
 	tabs := map[string]string{}
-	for _, a := range held.all("a", "tabs__link") {
+	for _, a := range held.all("a", "erp-tab") {
 		tabs[text(a)] = attrOf(a, "href") + " " + attrOf(a, "aria-current")
 	}
 	if got := tabs["On hold"]; got != "/invoices?status=on_hold page" {
@@ -178,7 +180,7 @@ func TestInvoiceQueue(t *testing.T) {
 		t.Errorf("every status: got %q", got)
 	}
 	supplier := b.get("/invoices?supplier_id=" + s.f.Supplier.String()).page(t)
-	holds(t, "a supplier's queue", supplier.mainText(), "Only the invoices of one supplier: BP90000001 (BP90000001) Show every supplier")
+	holds(t, "a supplier's queue", supplier.mainText(), "Supplier: BP90000001 (BP90000001)")
 	bad := b.get("/invoices?invoice_date_from=10.03.2026")
 	status(t, "a date that is no date", bad, http.StatusUnprocessableEntity)
 	holds(t, "a date that is no date", bad.page(t).mainText(), "Enter a date as year-month-day")
@@ -200,9 +202,9 @@ func TestInvoicePage(t *testing.T) {
 	r := b.get(invoicePath(d.clean))
 	status(t, "a clean invoice", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "a clean invoice", p.mainText(), number(t, d.clean), "Status Parked", "Supplier's reference INV-1", "Company Acme GmbH",
-		"Gross amount EUR 157.80", "Tax amount EUR 22.80", "How it was entered Entered by hand", "Entered by human",
-		"1 1 10 EA EUR 120.00 V1", "2 2 5 KG EUR 15.00 None", "Not matched yet.", "The invoice was not captured")
+	holds(t, "a clean invoice", p.mainText(), number(t, d.clean)+" Parked", "Supplier's reference INV-1", "Company Acme GmbH",
+		"Gross amount 157.80 EUR", "Tax amount 22.80 EUR", "How it was entered Entered by hand", "Entered by human",
+		"1 1 10 EA 120.00 EUR V1", "2 2 5 KG 15.00 EUR None", "Not matched yet.", "The invoice was not captured")
 	forms := map[string]*html.Node{}
 	for _, verb := range []string{"match", "post", "hold", "cancel"} {
 		forms[verb] = p.form(invoicePath(d.clean) + "/" + verb)
@@ -225,7 +227,7 @@ func TestInvoicePage(t *testing.T) {
 		}
 	}
 	order := ""
-	for _, div := range p.all("div", "order") {
+	for _, div := range p.all("div", "erp-lazy") {
 		order = attrOf(div, "hx-get") + " " + attrOf(div, "hx-trigger")
 	}
 	if want := invoicePath(d.clean) + "/order load"; order != want {
@@ -236,13 +238,15 @@ func TestInvoicePage(t *testing.T) {
 	checkInert(t, variance)
 	var request uuid.UUID
 	pgtest.Scan(t, `SELECT workflow_request_id FROM payables.supplier_invoice WHERE id = $1`, []any{d.variance}, &request)
-	holds(t, "the variance", variance.mainText(), "Status On hold", "The latest match found 1 issue:",
+	holds(t, "the variance", variance.mainText(), number(t, d.variance)+" On hold", "The latest match found 1 issue:",
 		"The price differs from the order beyond the tolerance Line 1", "order item 1: invoiced 130.00 but the order price gives 120.00", "Matched by human",
-		"Agents' recommendations", "Approve with the variance", "An agent wrote this", "Recommended by agent Agent", "Decision Open", "Pay now <script>",
+		"Agents' recommendations", "Approve with the variance", "An agent wrote this", "Recommended by agent", "Decision Open", "Pay now <script>",
 		"An exception's approval request is linked to the invoice. While it waits", "withdraws it")
 	exception := ""
-	for _, a := range variance.all("a", "button") {
-		exception = attrOf(a, "href")
+	for _, a := range variance.all("a", "erp-link--standalone") {
+		if strings.HasPrefix(attrOf(a, "href"), "/approvals/") {
+			exception = attrOf(a, "href")
+		}
 	}
 	if exception != "/approvals/"+request.String() {
 		t.Errorf("the exception's request: got %q", exception)
@@ -251,20 +255,20 @@ func TestInvoicePage(t *testing.T) {
 	variance.form(invoicePath(d.variance) + "/recommendations/" + d.rec.String() + "/decide")
 
 	account := b.get(invoicePath(d.account)).page(t)
-	holds(t, "an invoice on an account", account.mainText(), "Purchase order None: the invoice is posted to accounts", "1 None Fees 1 EA EUR 100.00 V1",
+	holds(t, "an invoice on an account", account.mainText(), "Purchase order None: the invoice is posted to accounts", "1 None Fees 1 EA 100.00 EUR V1",
 		"The invoice is not on a purchase order, so it is not matched.")
 	for _, f := range account.all("form", "") {
 		if strings.HasSuffix(attrOf(f, "action"), "/match") {
 			t.Error("an invoice on no order offers matching")
 		}
 	}
-	if len(account.all("div", "order")) != 0 {
+	if len(account.all("div", "erp-lazy")) != 0 {
 		t.Error("an invoice on no order links to an order")
 	}
 
 	captured := b.get(invoicePath(d.captured)).page(t)
-	holds(t, "a captured invoice", captured.mainText(), "An agent entered this invoice from a document.", "Captured from a document", "Entered by agent Agent")
-	frames := captured.all("iframe", "document")
+	holds(t, "a captured invoice", captured.mainText(), "An agent entered this invoice from a document.", "Captured from a document", "Entered by agent")
+	frames := captured.all("iframe", "erp-frame")
 	if len(frames) != 1 || attrOf(frames[0], "src") != invoicePath(d.captured)+"/document" || !hasAttr(frames[0], "sandbox") {
 		t.Errorf("the document's frame: got %v", frames)
 	}
@@ -287,7 +291,7 @@ func TestOrderSection(t *testing.T) {
 	path := invoicePath(d.clean) + "/order"
 	frag := b.get(path, "HX-Request", "true")
 	status(t, "the section", frag, http.StatusOK)
-	if strings.Contains(frag.body, "<html") || !strings.Contains(frag.body, `<section class="order"`) {
+	if strings.Contains(frag.body, "<html") || !strings.Contains(frag.body, `id="invoice-order"`) {
 		t.Errorf("the section: got %s, want the section alone", frag.body)
 	}
 	if got := strings.Join(frag.header.Values("Vary"), ", "); !strings.Contains(got, "HX-Request") {
@@ -295,8 +299,8 @@ func TestOrderSection(t *testing.T) {
 	}
 	full := b.get(path)
 	status(t, "the page", full, http.StatusOK)
-	holds(t, "the page", full.page(t).mainText(), "Back to the invoice", "Order PO-1", "Order status released", "Order total EUR 135.00",
-		"1 Paper 10 EA EUR 12.00 10 EA V1", "2 Toner 5 KG EUR 3.00 5 KG None", "GR-1 2026-03-05 1 10 EA", "GR-2 2026-03-05 2 5 KG")
+	holds(t, "the page", full.page(t).mainText(), "Back to the invoice", "Order PO-1", "Order status released", "Order total 135.00 EUR",
+		"1 Paper 10 EA 12.00 EUR 10 EA V1", "2 Toner 5 KG 3.00 EUR 5 KG None", "GR-1 2026-03-05 1 10 EA", "GR-2 2026-03-05 2 5 KG")
 	status(t, "an invoice on no order", b.get(invoicePath(d.account)+"/order"), http.StatusNotFound)
 	status(t, "no such invoice", b.get(invoicePath(uuid.New())+"/order"), http.StatusNotFound)
 	status(t, "no invoice id", b.get("/invoices/x/order"), http.StatusNotFound)

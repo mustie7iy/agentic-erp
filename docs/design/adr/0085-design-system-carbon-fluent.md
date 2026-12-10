@@ -121,3 +121,29 @@ What the design already settles:
   the upstream file at hand (no network in the lane); the tracker item on
   fonts and licences checks it against
   github.com/microsoft/fluentui-system-icons.
+
+## As built (s-invoices, batch 116, 2026-12-10)
+
+- Moved: the supplier invoice queue (list template), the invoice's page,
+  its order's page and section and its document's refusal (document
+  template), and the parked invoice's change (form template). Their rules
+  left `workspace.css`; the sheet's helpers that other screens still use
+  stay in `ui/invoices.templ` until those screens move.
+- Added to `ds`, each in a file of its name with its exhibit: `Data` and
+  `DataLink` (another party's text: never translated, inert to htmx),
+  `Frame` (a sandboxed document), `Lazy` (a section htmx loads in place of
+  its link), `Region` (a part htmx replaces, or swaps out of band),
+  `Radios`, `Check`, `Fieldset` (a form's repeated group of fields: a
+  line), `Datalist` and `InlineForm` (an action's small form in a card:
+  several share a page, so its buttons do not stick).
+- Changed in `ds`: `Amount` is marked `translate="no"` (its digits are
+  data; the pseudo-locale tests refuse them otherwise); a `Table` with a
+  caption is a region the keyboard reaches (its frame scrolls sideways on
+  a phone, and a table without a link had nothing to focus: axe's
+  scrollable-region-focusable); a form's action bar wraps.
+- An action that stops or undoes an invoice (hold, cancel, reverse) is a
+  danger button whose required reason confirms it; there is no dialog,
+  which would need a page of its own without script.
+- The document is a card under the lines, not beside the invoice: the
+  document template's aside holds the approval panel and the history
+  alone.

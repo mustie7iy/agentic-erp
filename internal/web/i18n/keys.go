@@ -371,6 +371,7 @@ const (
 	ProblemAlreadyDecided         Key = "problem.agents.already_decided"
 	FilterNumberHint              Key = "filter.number.hint"
 	OrderBack                     Key = "order.back"
+	FilterSupplierChip            Key = "filter.supplier.chip" // the queue's supplier filter, to remove: the supplier by name and number
 
 	// Bank statements and reconciliation (T73g).
 	NavBank                    Key = "nav.bank"

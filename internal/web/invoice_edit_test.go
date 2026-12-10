@@ -55,7 +55,7 @@ func TestChangeInvoice(t *testing.T) {
 	b.signIn()
 	page := b.get(invoicePath(d.account)).page(t)
 	edit := ""
-	for _, a := range page.all("a", "button") {
+	for _, a := range page.all("a", "erp-btn") {
 		if strings.HasSuffix(attrOf(a, "href"), "/edit") {
 			edit = attrOf(a, "href")
 		}

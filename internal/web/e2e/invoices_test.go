@@ -153,7 +153,7 @@ func TestInvoicesInTheBrowser(t *testing.T) {
 	signIn(t, browserCtx, s.stack)
 	checkInvoicePages(t, browserCtx, s, src, []lang{{"", "en", "ltr"}, {"fr-CA", "fr-CA", "ltr"}})
 	ctx, _ := tab(t, browserCtx, "", 1280)
-	if err := chromedp.Do(ctx, chromedp.Navigate(s.url+invoicePath(s.variance)), chromedp.WaitVisible(chromedp.CSS("section.order table"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(s.url+invoicePath(s.variance)), chromedp.WaitVisible(chromedp.CSS("#invoice-order table"))); err != nil {
 		t.Fatalf("the order's section: %v", err)
 	}
 	if ran, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.planted === 1 || document.querySelector("main a[href^='https:'], main a[href^='javascript:']") !== null`)); err != nil || ran {
@@ -294,7 +294,7 @@ func TestInvoicesAsViewer(t *testing.T) {
 // settled waits until htmx has loaded an invoice's order section, where
 // the page has one: until then the page's lower half moves, and a click
 // would land on what was there before.
-var settled = chromedp.Poll[chromedp.Void](`document.querySelector("div.order[hx-get]") === null`, chromedp.WithPollingTimeout(10*time.Second))
+var settled = chromedp.Poll[chromedp.Void](`document.querySelector("div.erp-lazy[hx-get]") === null`, chromedp.WithPollingTimeout(10*time.Second))
 
 // shoot saves path at width for the product owner, when
 // ERP_E2E_SCREENSHOTS names a directory.
@@ -355,7 +355,7 @@ func TestInvoiceChangeInTheBrowser(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, ctx, invoicePath(s.taxWrong)+"/post", "Taxe aux taux de chaque code")
+	waitFor(t, ctx, invoicePath(s.taxWrong)+"/post", "Taxe aux taux de ses codes")
 	audit(t, ctx, src, "fr-CA", "ltr", 390)
 	shot(t, ctx, "tax-refused-390")
 	if err := chromedp.Do(ctx,
