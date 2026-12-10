@@ -117,17 +117,6 @@ func TestJournalStubbed(t *testing.T) {
 	}
 }
 
-// nextPage is the address of the page's link to the next page of its
-// list, "" without one.
-func nextPage(p page) string {
-	for _, a := range p.all("a", "erp-btn") {
-		if href := attrOf(a, "href"); strings.Contains(href, "page=") {
-			return href
-		}
-	}
-	return ""
-}
-
 // TestEntryLookups: a chart longer than a page looks a line's account up
 // by its number; a lookup that fails says so on its line, and nothing is
 // sent; a partner named by its id is sent as it is; without the

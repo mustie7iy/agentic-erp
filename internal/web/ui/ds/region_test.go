@@ -14,6 +14,7 @@ func TestRegion(t *testing.T) {
 	}{
 		"live":        {Region{ID: "totals", Live: true, Body: Raw("1")}, `<div aria-live="polite" id="totals">1</div>`},
 		"row":         {Region{ID: "buttons", Row: true}, `<div class="erp-row" id="buttons"></div>`},
+		"stack":       {Region{ID: "line-3", Stack: true, Body: Raw("content")}, `<div class="erp-stack" id="line-3">content</div>`},
 		"out of band": {Region{Swap: "innerHTML:#totals", Body: Raw("2")}, `<div hx-swap-oob="innerHTML:#totals">2</div>`},
 	} {
 		t.Run(name, func(t *testing.T) {

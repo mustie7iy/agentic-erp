@@ -83,11 +83,8 @@ func TestBankStubbed(t *testing.T) {
 	l := b.get("/bank?status=in_review&page=t1")
 	status(t, "the list", l, http.StatusOK)
 	lp := l.page(t)
-	holds(t, "the list", lp.mainText(), "in_review", "House bank •••• 3456 Statement number 9")
-	more := ""
-	for _, a := range lp.all("a", "button") {
-		more = attrOf(a, "href")
-	}
+	holds(t, "the list", lp.mainText(), "STMT-9 in_review •••• 3456 – 9")
+	more := nextPage(lp)
 	if more != "/bank?page=t2&status=in_review" {
 		t.Errorf("next page: got %q", more)
 	}
@@ -98,7 +95,7 @@ func TestBankStubbed(t *testing.T) {
 		t.Error("the house banks' failure is not logged")
 	}
 	p := b.get(statementPath(id)).page(t)
-	holds(t, "the statement", p.mainText(), "Status in_review", "File format camt.053.001.08", "Previous statement Open the previous statement",
+	holds(t, "the statement", p.mainText(), "Bank statement STMT-9 in_review", "File format camt.053.001.08", "Previous statement Open the previous statement",
 		"Reconciled on 2026-10-21", "Reconciled by Unknown")
 	holds(t, "line 1", lineCard(p, 1), "Matched by a rule", "Matching rule Amount", "Candidate 1: Payment "+pay1.String(),
 		"Candidate 2: Payment "+pay2.String()+" in bank file", "Candidate 3: Posting rule X")
@@ -107,10 +104,7 @@ func TestBankStubbed(t *testing.T) {
 	if !strings.Contains(s.logs.String(), "a statement's rules could not be read") {
 		t.Error("the rules' failure is not logged")
 	}
-	var values []string
-	for _, in := range p.all("input", "radio__input") {
-		values = append(values, attrOf(in, "value"))
-	}
+	values, _ := radios(p)
 	if got, want := strings.Join(values, " "), "payments:"+pay1.String()+" payments:"+pay2.String()+","+pay3.String(); got != want {
 		t.Errorf("line 1's choices: got %q, want %q", got, want)
 	}
@@ -154,15 +148,12 @@ func TestReconciliationStubbed(t *testing.T) {
 	_, b, _ := stubStack(t, st)
 	p := b.get(reportPath(bank) + "?closing_date_from=2026-04-01").page(t)
 	holds(t, "the report", p.mainText(), bank.String(), "2 statements close in the period.",
-		"Ledger: balance of the bank's account None: the house bank has no main bank account", "Unexplained EUR -5.00 To investigate",
+		"Ledger: balance of the bank's account None: the house bank has no main bank account", "Unexplained (5.00) EUR To investigate",
 		"Gap before it", "Reverses an earlier booking", "Agent's last proposal: Overridden by hand", "Open the approval request")
 	if got := st.queries[len(st.queries)-1].Get("closing_date_from"); got != "2026-04-01" {
 		t.Errorf("the period asked: got %q", got)
 	}
-	more := ""
-	for _, a := range p.all("a", "button") {
-		more = attrOf(a, "href")
-	}
+	more := nextPage(p)
 	if more != reportPath(bank)+"?closing_date_from=2026-04-01&page=r2" {
 		t.Errorf("next page: got %q", more)
 	}

@@ -811,3 +811,6 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-form-actions { flex-wrap: wrap; }
 .erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
 .erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }
+
+/* Note: a paragraph of a card, a form or a fold. */
+.erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }

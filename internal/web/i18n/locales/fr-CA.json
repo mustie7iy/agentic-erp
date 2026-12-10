@@ -584,6 +584,7 @@
   "bank.more": "Plus de relevés",
   "recon.filters": "Choisir la période",
   "line.goto": "Aller à la ligne %d",
+  "bank.gap.notice": "Un relevé avec un écart ne s'ouvre pas sur le solde de clôture du relevé précédent. Rien n'est comptabilisé pour sa banque tant que le relevé manquant n'est pas importé.",
   "payments.title": "Cycles de paiement",
   "payments.lead": "Les cycles de paiement de vos sociétés : proposez-en un, suivez sa progression, libérez-le ou rejetez-le, et envoyez ses fichiers bancaires à la banque.",
   "payments.refused.title": "Les cycles de paiement n'ont pas pu être affichés",

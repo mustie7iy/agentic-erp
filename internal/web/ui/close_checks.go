@@ -157,15 +157,15 @@ func statementCheck(c StatementCheck) ds.Card {
 		return card
 	}
 	card.Aside = checkResult(len(c.Rows) == 0)
-	card.Body = ds.Group(more(c.More, []templ.Component{ds.Inert(statementsTable(c.Rows))})...)
+	card.Body = ds.Group(more(c.More, []templ.Component{ds.Inert(openStatementsTable(c.Rows))})...)
 	card.Foot = ds.Group(ds.Link{Label: ds.M(i18n.CheckStatementsImported), Href: c.Imported, Standalone: true},
 		ds.Link{Label: ds.M(i18n.CheckStatementsGap), Href: c.Gap, Standalone: true})
 	return card
 }
 
-// statementsTable is the statements not reconciled. A statement's
+// openStatementsTable is the statements not reconciled. A statement's
 // reference is the bank's: data.
-func statementsTable(rows []StatementRow) ds.Table {
+func openStatementsTable(rows []StatementRow) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.CheckStatementsTitle), Density: "compact",
 		Columns: []ds.Column{{Label: ds.M(i18n.StatementSequence)}, {Label: ds.M(i18n.StatementStatus)}, {Label: ds.M(i18n.StatementBank)},

@@ -1,0 +1,16 @@
+package ds
+
+templ (a Accordion) view() {
+	<div class="erp-accordion">
+		for _, f := range a {
+			<details { f.attrs()... }>
+				<summary>
+					@f.Summary
+				</summary>
+				<div class="erp-accordion-body">
+					@slot(f.Body)
+				</div>
+			</details>
+		}
+	</div>
+}
