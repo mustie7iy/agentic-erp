@@ -147,8 +147,11 @@ func TestClearings(t *testing.T) {
 	if n := strings.Count(page.body, `href="/journal/entries/`); n != 3 {
 		t.Errorf("links to entries: got %d, want the clearing entry's and each line's", n)
 	}
-	entry := page.body[strings.Index(page.body, `href="/journal/entries/`)+len(`href="`):]
-	status(t, "the clearing's entry", b.get(entry[:strings.Index(entry, `"`)]), http.StatusOK)
+	for _, a := range page.page(t).all("a", "") {
+		if href := attrOf(a, "href"); strings.HasPrefix(href, "/journal/entries/") {
+			status(t, "an entry the clearing links to", b.get(href), http.StatusOK)
+		}
+	}
 	holds(t, "the list", b.get("/clearings?legal_entity_id="+d.f.DE.String()).page(t).mainText(), "2026-03-20 Acme GmbH 2", "Cleared")
 	if offered, _ := itemBoxes(b.get(d.formPath()).page(t)); len(offered) != 1 || offered[0] != d.part {
 		t.Errorf("the items left open: got %v, want the debit of 50.00 alone", offered)

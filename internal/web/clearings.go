@@ -117,21 +117,41 @@ func (s *Server) clearingList(w http.ResponseWriter, r *http.Request, p *person)
 		l.Invalid, status = true, http.StatusBadRequest
 	} else {
 		res, err := s.API.ListClearings(ctx, params)
-		page, isPage := res.(*gen.ClearingPage)
-		if !isPage {
-			prob, show := s.refusal(w, r, p, "listClearings", res, err)
-			if !show {
-				return
-			}
-			l.Refusal, status = explainIn(clearingProblems, i18n.ClearingRefusedTitle, prob, m), int(prob.Status)
-		} else {
+		page, ok := readList[gen.ClearingPage](s, w, r, p, m, "listClearings", res, err, i18n.ClearingRefusedTitle, &l.Refusal, &status)
+		if !ok {
+			return
+		}
+		if page != nil {
 			l.Rows = s.clearingRows(r, p, page.Items, companies)
-			if next := page.NextPageToken.Or(""); next != "" {
-				l.More = ui.ClearingsFor(with(q, ui.FieldPage, next))
-			}
+			l.More = nextList(ui.ClearingsFor, q, page.NextPageToken)
 		}
 	}
 	s.render(w, r, status, ui.Clearings(s.page(i18n.ClearingTitle, ui.ClearingsPath, p, m), l))
+}
+
+// readList is a list's page as the API answered it, or nil with its
+// refusal explained in the lane's words and its status; ok is false when
+// the answer is already written (apiFailed).
+func readList[P any](s *Server, w http.ResponseWriter, r *http.Request, p *person, m me, operation string, res any, err error, title i18n.Key,
+	refused **ui.Refusal, status *int) (*P, bool) {
+	if page, isPage := res.(*P); isPage {
+		return page, true
+	}
+	prob, show := s.refusal(w, r, p, operation, res, err)
+	if !show {
+		return nil, false
+	}
+	*refused, *status = explainIn(clearingProblems, title, prob, m), int(prob.Status)
+	return nil, true
+}
+
+// nextList is the list's next page's path, "" on the last page.
+func nextList(list func(url.Values) string, q url.Values, token gen.OptString) string {
+	next := token.Or("")
+	if next == "" {
+		return ""
+	}
+	return list(with(q, ui.FieldPage, next))
 }
 
 // clearingRows are a page of clearings, each with its company and who

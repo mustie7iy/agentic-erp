@@ -63,18 +63,13 @@ func (s *Server) templateList(w http.ResponseWriter, r *http.Request, p *person)
 		l.Invalid, status = true, http.StatusBadRequest
 	} else {
 		res, err := s.API.ListEntryTemplates(ctx, params)
-		page, isPage := res.(*gen.EntryTemplatePage)
-		if !isPage {
-			prob, show := s.refusal(w, r, p, "listEntryTemplates", res, err)
-			if !show {
-				return
-			}
-			l.Refusal, status = explainIn(clearingProblems, i18n.ClearingTemplatesRefusedTitle, prob, m), int(prob.Status)
-		} else {
+		page, ok := readList[gen.EntryTemplatePage](s, w, r, p, m, "listEntryTemplates", res, err, i18n.ClearingTemplatesRefusedTitle, &l.Refusal, &status)
+		if !ok {
+			return
+		}
+		if page != nil {
 			l.Rows = s.templateRows(r, p, page.Items, companies)
-			if next := page.NextPageToken.Or(""); next != "" {
-				l.More = ui.TemplatesFor(with(q, ui.FieldPage, next))
-			}
+			l.More = nextList(ui.TemplatesFor, q, page.NextPageToken)
 		}
 	}
 	s.render(w, r, status, ui.Templates(s.page(i18n.ClearingTemplatesTitle, ui.TemplatesPath, p, m), l))
@@ -95,13 +90,15 @@ func (s *Server) templateRows(r *http.Request, p *person, items []gen.EntryTempl
 		row := ui.TemplateRow{Path: templatePath(t.ID), Name: t.Name, Company: companies[t.LegalEntityID], DocType: t.DocumentType, Currency: t.Currency,
 			Status: labelOf(templateStatuses, t.Status)}
 		if sc, ok := t.Schedule.Get(); ok {
-			row.Frequency = new(labelOf(templateFrequencies, sc.Frequency))
+			frequency := labelOf(templateFrequencies, sc.Frequency)
+			row.Frequency = &frequency
 		}
 		if due, ok := t.NextDueOn.Get(); ok {
 			row.NextDue = &due
 		}
 		if owner, ok := t.OwnerID.Get(); ok {
-			row.Owner = new(names[owner])
+			name := names[owner]
+			row.Owner = &name
 		}
 		out = append(out, row)
 	}
@@ -154,7 +151,8 @@ func (s *Server) showTemplate(w http.ResponseWriter, r *http.Request, p *person,
 		Lines: parkedLines(et.Lines, s.accounts(ctx, m, et.LegalEntityID), s.linePartners(ctx, m, et.Lines)),
 		Done:  templateDone[r.URL.Query().Get("done")], Refusal: refused}
 	if owned {
-		tp.Owner = new(names[owner])
+		name := names[owner]
+		tp.Owner = &name
 	}
 	if u, ok := et.LastRefusal.Get(); ok {
 		tp.Unparked = &ui.TemplateRefusal{Date: u.OccurrenceDate, Code: u.Code, Detail: u.Detail}
