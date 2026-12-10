@@ -9979,9 +9979,16 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The existing finance screens moved to the design system's page templates (batch 116): approvals (inbox, request), supplier invoices (queue, invoice, order, change, capture and its wait, down payments), bank (statements, statement, payment search, reconciliation), payments (runs, run, progress, bank files), journal (parked entries, entry form, parked entry, entries, entry), the period's page, its checks and the revaluation, and the reports; one component each in ds for what the six lanes added, the legacy helpers, sheet rules and catalog keys nothing uses any more deleted",
+      "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/ds · internal/web/ui/values.go",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "Move the screens still on the legacy sheet (approvals, invoices, bank, payments, journal, the period's page, checks, revaluation, reports, status and the sign-in pages) onto the design system's page templates, then remove workspace.css and ui.Layout",
-      "r": "ADR-0085 §7 · internal/web/ui/README.md",
+      "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
+      "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",
       "src": "po:2026-12-09",
       "c": []
      },

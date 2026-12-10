@@ -71,7 +71,7 @@ func (s *Server) readPeriod(w http.ResponseWriter, r *http.Request, p *person, m
 	case prob.Status == http.StatusNotFound:
 		s.notFound(w, r)
 	default:
-		s.render(w, r, int(prob.Status), ui.RefusalPage(s.page(i18n.PeriodTitle, ui.ClosePath, p, m), i18n.PeriodsRefusedTitle, ui.ClosePath,
+		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.PeriodTitle, ui.ClosePath, p, m), i18n.PeriodsRefusedTitle, ui.ClosePath,
 			i18n.PeriodBack, *explainIn(i18n.PeriodProblems, i18n.PeriodsRefusedTitle, prob, m)))
 	}
 	return gen.FiscalPeriod{}, "", false

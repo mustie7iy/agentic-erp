@@ -1,0 +1,12 @@
+package ds
+
+templ (p Progress) view() {
+	<div class="erp-progress">
+		<div class="erp-progress-head">
+			<span>
+				@p.Label
+			</span>
+		</div>
+		<progress { p.bar(ctx)... }></progress>
+	</div>
+}

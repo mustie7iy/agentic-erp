@@ -1,0 +1,92 @@
+package ui
+
+import (
+	"strconv"
+
+	"github.com/a-h/templ"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
+)
+
+// The values every screen writes the same way (ADR-0085): one helper
+// each, so an amount, a code, a name or a count reads alike on every
+// screen.
+
+// none stands where a value is missing: the dash, as data, so no
+// translation touches it (the pseudo-locale tests hold every text outside
+// data to the catalog).
+var none = ds.Data("")
+
+// money is an amount with its currency, as the API gives it.
+func money(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
+
+// optionalMoney is an amount, or the dash where there is none.
+func optionalMoney(m *Money) templ.Component {
+	if m == nil {
+		return none
+	}
+	return money(*m)
+}
+
+// principal is who someone is, an agent marked as one.
+func principal(n Name) ds.Principal { return ds.Principal{Name: n.Text, Agent: n.Agent} }
+
+// party is another party's name (a supplier's, a bank's), which is data,
+// or the dash where there is none.
+func party(name string) templ.Component {
+	if name == "" {
+		return none
+	}
+	return ds.Principal{Name: name}
+}
+
+// code is a code or a document's number, or the dash where there is none.
+func code(s string) templ.Component {
+	if s == "" {
+		return none
+	}
+	return ds.Code(s)
+}
+
+// codeOrNone is a code, or the word for none where a line has none (a
+// tax code, a cost center).
+func codeOrNone(s string) templ.Component {
+	if s == "" {
+		return ds.M(i18n.LineNone)
+	}
+	return ds.Code(s)
+}
+
+// number is a count, a period or a line's number as it is written, never
+// grouped.
+func number[N ~int | ~int32 | ~int64](n N) ds.Msg { return ds.Raw(strconv.FormatInt(int64(n), 10)) }
+
+// keyMsg is the catalog's message for k, and no message for no key (a
+// field without an error, an action without a hint).
+func keyMsg(k i18n.Key) ds.Msg {
+	if k == "" {
+		return ds.Msg{}
+	}
+	return ds.M(k)
+}
+
+// labelTag is a status in its words, with the tone its screen gives it.
+func labelTag(l Label, tone string) ds.Tag { return ds.Tag{Label: labelMsg(l), Tone: tone} }
+
+// statusTabs are a list's views as tabs, each a link; label names them
+// for assistive technology.
+func statusTabs(label i18n.Key, tabs []StatusTab) ds.Tabs {
+	out := ds.Tabs{Label: ds.M(label)}
+	for _, t := range tabs {
+		out.Items = append(out.Items, ds.Tab{Label: ds.M(t.Label), Href: t.Path, Current: t.Current})
+	}
+	return out
+}
+
+// sentHidden are the hidden fields a form that changes a document sends
+// after the CSRF token: the document's ETag, as If-Match, and the form's
+// own idempotency key (ADR-0052 §7).
+func sentHidden(etag, key string) []ds.Hidden {
+	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
+}

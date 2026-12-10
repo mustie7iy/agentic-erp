@@ -74,6 +74,18 @@ func periodStatus(t *testing.T, id uuid.UUID) string {
 	return st
 }
 
+// unlockRequestOf is the unlock's approval request a period's page links.
+func unlockRequestOf(t *testing.T, p page) uuid.UUID {
+	t.Helper()
+	for _, a := range p.all("a", "erp-link") {
+		if id, ok := strings.CutPrefix(attrOf(a, "href"), "/approvals/"); ok {
+			return uuid.MustParse(id)
+		}
+	}
+	t.Fatalf("no approval request linked in %s", p.mainText())
+	return uuid.Nil
+}
+
 // periodForm is the verb's form of the period's page, nil for none.
 func periodForm(p page, id uuid.UUID, verb string) *html.Node {
 	for _, f := range p.all("form", "") {
@@ -191,19 +203,19 @@ func TestCloseLockAndUnlock(t *testing.T) {
 	b := s.as(d.accountant)
 	march := periodOf(t, d, d.leading, 3)
 	p := b.get(periodPath(march)).page(t)
-	holds(t, "the open period", p.mainText(), "Posting period", "Period 3 of 2026", "Status Open", "Company Acme GmbH", "Ledger 0L Leading ledger",
+	holds(t, "the open period", p.mainText(), "Posting period", "Period 3 of 2026 Open", "Company Acme GmbH", "Ledger 0L Leading ledger",
 		"First day 2026-03-01", "Last day 2026-03-31", "Close the period", "Preview the revaluation at the period's end", "Show the pre-close checks")
 	offersPeriod(t, "the open period", p, march, map[string]bool{"close": true, "open": false, "lock": false, "unlock": false})
 	decided(t, "close", decidePeriodAs(b, march, "close", nil), march, "closed")
 	closed := b.get(periodPath(march) + "?done=closed").page(t)
-	holds(t, "the closed period", closed.mainText(), "The period is closed.", "Status Closed", "Last changed by accountant")
+	holds(t, "the closed period", closed.mainText(), "The period is closed.", "Period 3 of 2026 Closed", "Last changed by accountant")
 	offersPeriod(t, "the closed period", closed, march, map[string]bool{"close": false, "open": true, "lock": true, "unlock": false})
 	if strings.Contains(closed.mainText(), "Preview the revaluation") {
 		t.Error("a closed period offers its revaluation")
 	}
 	decided(t, "lock", decidePeriodAs(b, march, "lock", nil), march, "locked")
 	locked := b.get(periodPath(march)).page(t)
-	holds(t, "the locked period", locked.mainText(), "Status Locked", "Ask for the unlock")
+	holds(t, "the locked period", locked.mainText(), "Period 3 of 2026 Locked", "Ask for the unlock")
 	offersPeriod(t, "the locked period", locked, march, map[string]bool{"open": false, "lock": false, "unlock": true})
 	if strings.Contains(locked.mainText(), "Show the pre-close checks") {
 		t.Error("a locked period offers its pre-close checks")
@@ -216,7 +228,7 @@ func TestCloseLockAndUnlock(t *testing.T) {
 	holds(t, "the unlock asked for", waits.mainText(), "The unlock is asked for. It waits for the controller's approval.", "Unlock requested",
 		"Whoever asked for it may not approve it.", "Open the approval request")
 	offersPeriod(t, "the unlock asked for", waits, march, map[string]bool{"unlock": false})
-	request := approvalRequestOf(t, waits)
+	request := unlockRequestOf(t, waits)
 	own := b.get(requestPath(request)).page(t)
 	holds(t, "the accountant's own request", own.mainText(), "Period unlock", "Unlock period 2026/3: Audit adjustment")
 	refused := b.do(http.MethodPost, requestPath(request)+"/approve", url.Values{"csrf_token": {b.csrf()}, "if_match": {`"1"`},
@@ -231,7 +243,7 @@ func TestCloseLockAndUnlock(t *testing.T) {
 		t.Fatalf("approved: got %s, want closed", got)
 	}
 	reopened := b.get(periodPath(march)).page(t)
-	holds(t, "unlocked", reopened.mainText(), "Status Closed", "Open the period")
+	holds(t, "unlocked", reopened.mainText(), "Period 3 of 2026 Closed", "Open the period")
 	decided(t, "open", decidePeriodAs(b, march, "open", nil), march, "opened")
 	if got := periodStatus(t, march); got != "open" {
 		t.Errorf("opened: got %s, want open", got)
@@ -299,9 +311,9 @@ func TestPreCloseChecks(t *testing.T) {
 		t.Errorf("the section's Vary: got %v, want HX-Request in it", v)
 	}
 	got := text(section.page(t).doc)
-	holds(t, "company 2000's checks", got, "Pre-close checks", "GR/IR positions still open", "To look at", d.order.String()+" 1 10 EA 4 EA EUR -72.00 2026-03-05",
-		"4500000099 1 5 EA 0 EA EUR -60.00 2026-03-20", "Ledger 0L compared with ledger 2L in this period.", "Ledger 0L Debits", "Debits and credits net to zero",
-		"100000 Bank - Operating EUR EUR 0.00 EUR 25.00 EUR -25.00",
+	holds(t, "company 2000's checks", got, "Pre-close checks", "GR/IR positions still open", "To look at", d.order.String()+" 1 10 EA 4 EA (72.00) EUR 2026-03-05",
+		"4500000099 1 5 EA 0 EA (60.00) EUR 2026-03-20", "Ledger 0L compared with ledger 2L in this period.", "0L 140.00 EUR 140.00 EUR Debits and credits net to zero", "Debits and credits net to zero",
+		"100000 Bank - Operating EUR 0.00 EUR 25.00 EUR (25.00) EUR",
 		"Bank statements not reconciled", "S1", "Every statement imported, not reconciled")
 	if want := "key_date=2026-03-31"; !strings.Contains(path, want) {
 		t.Errorf("the checks' address: got %s, want the period's end in it (%s)", path, want)
@@ -373,7 +385,7 @@ func TestRevaluation(t *testing.T) {
 	b := s.as(d.accountant)
 	march := periodOf(t, d, d.leading, 3)
 	link := ""
-	for _, a := range b.get(periodPath(march)).page(t).all("a", "button") {
+	for _, a := range b.get(periodPath(march)).page(t).all("a", "erp-btn") {
 		if strings.HasPrefix(attrOf(a, "href"), "/close/revaluation?") {
 			link = attrOf(a, "href")
 		}
@@ -386,7 +398,7 @@ func TestRevaluation(t *testing.T) {
 	status(t, "the preview", r, http.StatusOK)
 	pv := r.page(t)
 	holds(t, "the preview", pv.mainText(), "What the revaluation would value", "Key date 2026-03-31", "Period of the key date Period 3 of 2026", "Rate type Bank selling rate",
-		"211000 Accounts Payable - Domestic USD Loss 1 USD -100.00 EUR -80.00 EUR -90.00 EUR -10.00", "line 2", "0.900000000000", "Post the revaluation")
+		"211000 Accounts Payable - Domestic USD Loss 1 (100.00) USD (80.00) EUR (90.00) EUR (10.00) EUR", "line 2", "0.900000000000", "Post the revaluation")
 	post := pv.form("/close/revaluation/post")
 	posted := postForm(b, post, "/close/revaluation/post", nil)
 	run, ok := strings.CutPrefix(strings.TrimSuffix(posted.location(), "?done=posted"), "/close/revaluation/")
@@ -397,8 +409,8 @@ func TestRevaluation(t *testing.T) {
 		t.Errorf("the form sent again: got %d to %q, want the first answer", again.status, again.location())
 	}
 	rp := b.get(posted.location()).page(t)
-	holds(t, "the run", rp.mainText(), "The revaluation is posted.", "Status Posted", "Company Acme GmbH", "Ledger 0L Leading ledger", "Key date 2026-03-31",
-		"Posted by accountant", "Valuation entry, on the key date", "Reset entry, on the next day", "EUR -10.00")
+	holds(t, "the run", rp.mainText(), "The revaluation is posted.", "Revaluation Posted", "Company Acme GmbH", "Ledger 0L Leading ledger", "Key date 2026-03-31",
+		"Posted by accountant", "Valuation entry, on the key date", "Reset entry, on the next day", "(10.00) EUR")
 	list := b.get("/close/revaluation?legal_entity_id=" + d.f.DE.String()).page(t)
 	found := false
 	for _, a := range list.all("a", "") {
@@ -434,7 +446,7 @@ func TestRevaluation(t *testing.T) {
 		status(t, "no run id", b.get("/close/revaluation/x"), http.StatusNotFound)
 		status(t, "no such run", b.get("/close/revaluation/"+uuid.NewString()), http.StatusNotFound)
 	})
-	holds(t, "French", b.get(posted.location(), "Accept-Language", "fr-CA").page(t).mainText(), "Réévaluation", "Comptabilisée", "-10,00 EUR")
+	holds(t, "French", b.get(posted.location(), "Accept-Language", "fr-CA").page(t).mainText(), "Réévaluation", "Comptabilisée", "(10,00) EUR")
 	// The open item's supplier and entry named, the entry linked (T73i2).
 	// The company keeps two ledgers, so the supplier's USD item is posted as
 	// an entry in each, under the one number: the run is the leading
@@ -485,7 +497,7 @@ func TestCancelRevaluation(t *testing.T) {
 		t.Fatalf("the cancel: got %d to %q, want %s?done=cancelled: %s", done.status, done.location(), runPath, done.body)
 	}
 	after := b.get(done.location()).page(t)
-	holds(t, "the cancelled run", after.mainText(), "The revaluation is cancelled: its entries are reversed.", "Status Cancelled")
+	holds(t, "the cancelled run", after.mainText(), "The revaluation is cancelled: its entries are reversed.", "Revaluation Cancelled")
 	for _, f := range after.all("form", "") {
 		if attrOf(f, "action") == cancel {
 			t.Error("the cancelled run: offers its cancel")
@@ -516,7 +528,7 @@ func TestCloseAsOthers(t *testing.T) {
 	}
 	p := viewer.get(periodPath(march)).page(t)
 	holds(t, "the viewer's period", p.mainText(), "You may read this period, but not change its status.")
-	if len(p.all("form", "decide")) != 0 || strings.Contains(p.mainText(), "Preview the revaluation") {
+	if len(p.all("form", "erp-action-form")) != 0 || strings.Contains(p.mainText(), "Preview the revaluation") {
 		t.Error("the viewer is offered a decision")
 	}
 	rv := viewer.get("/close/revaluation")

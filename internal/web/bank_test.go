@@ -76,15 +76,62 @@ func linesOfStatement(t *testing.T, statement uuid.UUID) string {
 	return strings.Join(out, " ")
 }
 
-// lineCard is the text of a statement's page's line card.
+// lineCard is the text of a statement's page's line card: the region the
+// links to the line go to.
 func lineCard(p page, line int) string {
-	for _, li := range p.all("li", "line") {
-		if attrOf(li, "id") == fmt.Sprintf("line-%d", line) {
-			return text(li)
+	for _, region := range p.all("div", "") {
+		if attrOf(region, "id") == fmt.Sprintf("line-%d", line) {
+			return text(region)
 		}
 	}
 	p.t.Fatalf("no line %d in %s", line, p.mainText())
 	return ""
+}
+
+// tableRows are the rows of the page's table with the caption, without
+// its heading.
+func tableRows(p page, caption string) []*html.Node {
+	var rows []*html.Node
+	for _, table := range p.all("table", "") {
+		if attrOf(table, "aria-label") != caption {
+			continue
+		}
+		walk(table, func(n *html.Node) {
+			if n.Data == "tr" && n.Parent.Data == "tbody" {
+				rows = append(rows, n)
+			}
+		})
+	}
+	return rows
+}
+
+// statementsShown are the statements the list's page shows.
+func statementsShown(p page) []*html.Node { return tableRows(p, "Bank statements") }
+
+// nextPage is where the pagination under a table goes on to, "" on the
+// last page.
+func nextPage(p page) string {
+	next := ""
+	for _, a := range p.all("a", "") {
+		if attrOf(a, "aria-label") == "Next page" {
+			next = attrOf(a, "href")
+		}
+	}
+	return next
+}
+
+// radios are the values of the page's radio buttons, and the one chosen.
+func radios(p page) (values []string, chosen string) {
+	for _, in := range p.all("input", "") {
+		if attrOf(in, "type") != "radio" {
+			continue
+		}
+		values = append(values, attrOf(in, "value"))
+		if hasAttr(in, "checked") {
+			chosen = attrOf(in, "value")
+		}
+	}
+	return values, chosen
 }
 
 // lineForm is the decision verb's form of the line, nil for none.
@@ -179,15 +226,14 @@ func TestStatementList(t *testing.T) {
 	p := r.page(t)
 	main := p.mainText()
 	holds(t, "the list", main, "MAIN •••• 3000 EUR Acme GmbH Its statements Reconciliation with the ledger",
-		"Status Imported", "House bank MAIN •••• 3000", "Company Acme GmbH", "Statement number 1", "Opening balance EUR 1,000.00 2026-04-16",
-		"Closing balance EUR 957.25 2026-04-17", "Lines 5", "Import a statement file")
+		"S1 Imported MAIN •••• 3000 Acme GmbH 1 1,000.00 EUR 2026-04-16 957.25 EUR 2026-04-17 5", "Import a statement file")
 	if strings.Contains(r.body, "DE89370400440532013000") {
 		t.Error("the list shows the whole account")
 	}
 	checkInert(t, p)
-	cards := p.all("li", "card")
+	cards := statementsShown(p)
 	if len(cards) != 1 || attrOf(p.cardLink(cards[0]), "href") != statementPath(d.statement) {
-		t.Fatalf("cards: got %d, want S1's", len(cards))
+		t.Fatalf("statements: got %d, want S1's", len(cards))
 	}
 	current := ""
 	for _, a := range p.all("a", "erp-sidenav-item") {
@@ -211,7 +257,7 @@ func TestStatementList(t *testing.T) {
 		"another":       {"legal_entity_id=" + d.us.String(), 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := len(b.get("/bank?"+tc.query).page(t).all("li", "card")); got != tc.want {
+			if got := len(statementsShown(b.get("/bank?" + tc.query).page(t))); got != tc.want {
 				t.Errorf("got %d statements, want %d", got, tc.want)
 			}
 		})
@@ -250,14 +296,15 @@ func TestStatementList(t *testing.T) {
 		status(t, "the gap's import", r, http.StatusSeeOther)
 		gap := uuid.MustParse(strings.TrimPrefix(strings.TrimSuffix(r.location(), "?done=imported"), "/bank/statements/"))
 		g := b.get("/bank?status=gap").page(t)
-		cards := g.all("li", "card")
+		cards := statementsShown(g)
 		if len(cards) != 1 || attrOf(g.cardLink(cards[0]), "href") != statementPath(gap) {
 			t.Fatalf("the gap tab: got %d statements, want S3", len(cards))
 		}
-		holds(t, "the gap", text(cards[0]), "Gap before it", "Its opening balance is not the closing balance of the statement before it.")
+		holds(t, "the gap", text(cards[0]), "S3 Gap before it")
+		holds(t, "the gap's notice", g.mainText(), "A statement with a gap does not open on the closing balance of the statement before it.")
 		gp := b.get(statementPath(gap)).page(t)
 		holds(t, "the gap's page", gp.mainText(), "A statement is missing before this one", "Previous statement Open the previous statement")
-		holds(t, "the gap's line", lineCard(gp, 1), "Status Matched")
+		holds(t, "the gap's line", lineCard(gp, 1), "Line 1 Matched")
 		if lineForm(gp, gap, 1, "post") != nil {
 			t.Error("a statement in gap offers its matched line's posting")
 		}
@@ -280,13 +327,13 @@ func TestStatementPage(t *testing.T) {
 		t.Error("the page shows the whole account")
 	}
 	checkInert(t, p)
-	holds(t, "the summary", p.mainText(), "Bank statement S1", "Status Imported", "House bank MAIN •••• 3000", "File format mt940",
-		"Opening balance EUR 1,000.00 2026-04-16", "Closing balance EUR 957.25 2026-04-17", "Lines 5", "The bank's reconciliation with the ledger")
+	holds(t, "the summary", p.mainText(), "Bank statement S1 Imported", "House bank MAIN •••• 3000", "File format mt940",
+		"Opening balance 1,000.00 EUR 2026-04-16", "Closing balance 957.25 EUR 2026-04-17", "Lines 5", "The bank's reconciliation with the ledger")
 	for line, want := range map[int][]string{
-		1: {"Line 1", "Status Posted", "EUR -10.50", "Transaction code NCHG", "Matched by a rule", "Matching rule Transaction code",
+		1: {"Line 1 Posted", "Amount (10.50) EUR", "Transaction code NCHG", "Matched by a rule", "Matching rule Transaction code",
 			"Posting rule NCHG Bank charges", "Posting date 2026-04-17", "Journal entry"},
-		2: {"Status Not matched", "EUR 40.00", "Bank's text", "CUSTOMER 4711", "Match by hand", "Exclude from reconciliation"},
-		4: {"Status Proposed", "The reconciliation agent's proposal Agent", "An agent proposed this.", "It proposes to Match the line",
+		2: {"Line 2 Not matched", "Amount 40.00 EUR", "Bank's text", "CUSTOMER 4711", "Match by hand", "Exclude from reconciliation"},
+		4: {"Line 4 Proposed", "The reconciliation agent's proposal Agent", "An agent proposed this.", "It proposes to Match the line",
 			"The bank booked 60.00 of charges for the quarter.", "Posting rule NCHG Bank charges", "Accept the agent's proposal", "Reject the agent's proposal"},
 		5: {"It proposes to Exclude the line", "Pay now <script>"},
 	} {
@@ -296,7 +343,7 @@ func TestStatementPage(t *testing.T) {
 		t.Errorf("line 1, posted: offers a decision: %q", got)
 	}
 	keys := map[string]bool{}
-	for _, f := range p.all("form", "decide") {
+	for _, f := range p.all("form", "erp-form") {
 		if got := field(f, "if_match"); got == "" {
 			t.Errorf("form %s: no If-Match", attrOf(f, "action"))
 		}
@@ -327,8 +374,8 @@ func TestStatementPage(t *testing.T) {
 	}
 	choices := func(line int) string {
 		var out []string
-		for _, in := range p.all("input", "radio__input") {
-			if strings.HasPrefix(attrOf(in, "id"), fmt.Sprintf("line-%d-", line)) {
+		for _, in := range p.all("input", "") {
+			if attrOf(in, "type") == "radio" && strings.HasPrefix(attrOf(in, "id"), fmt.Sprintf("line-%d-", line)) {
 				out = append(out, attrOf(in, "value"))
 			}
 		}
@@ -343,7 +390,7 @@ func TestStatementPage(t *testing.T) {
 	status(t, "no statement", b.get(statementPath(uuid.New())), http.StatusNotFound)
 	status(t, "no id", b.get("/bank/statements/x"), http.StatusNotFound)
 	fr := b.get(statementPath(d.statement), "Accept-Language", "fr-CA").page(t).mainText()
-	holds(t, "French", fr, "Relevé bancaire", "-10,50 EUR", "Non rapprochée", "Proposition de l'agent de rapprochement")
+	holds(t, "French", fr, "Relevé bancaire", "(10,50) EUR", "Non rapprochée", "Proposition de l'agent de rapprochement")
 }
 
 // TestLineDecisions: the reconciler's job on S1. An incoming payment is
@@ -385,10 +432,10 @@ func TestLineDecisions(t *testing.T) {
 	other := s.as(s.f.Approver2)
 	done("line 4 posted by another", decideOn(other, d.statement, 4, "post", nil), "pending", 4)
 	waiting := other.get(statementPath(d.statement)).page(t)
-	holds(t, "line 4 waiting", lineCard(waiting, 4), "Status Waiting for approval", "whoever matched the line by hand may not approve it",
+	holds(t, "line 4 waiting", lineCard(waiting, 4), "Line 4 Waiting for approval", "whoever matched the line by hand may not approve it",
 		"Open the approval request")
 	var request uuid.UUID
-	for _, a := range waiting.all("a", "button") {
+	for _, a := range waiting.all("a", "erp-link") {
 		if id, ok := strings.CutPrefix(attrOf(a, "href"), "/approvals/"); ok {
 			request = uuid.MustParse(id)
 		}
@@ -406,7 +453,7 @@ func TestLineDecisions(t *testing.T) {
 		t.Fatalf("lines after the approval: got %q", got)
 	}
 	final := b.get(statementPath(d.statement)).page(t).mainText()
-	holds(t, "reconciled", final, "Status Reconciled", "Reconciled on", "Reconciled by", "The statement is reconciled: its lines are decided for good.")
+	holds(t, "reconciled", final, "Reconciled", "Reconciled on", "Reconciled by", "The statement is reconciled: its lines are decided for good.")
 	if strings.Contains(final, "Match by hand") || strings.Contains(final, "Exclude from reconciliation") {
 		t.Error("a reconciled statement offers decisions")
 	}
@@ -467,7 +514,7 @@ func TestLineRefusals(t *testing.T) {
 		r := decideOn(b, d.statement, 3, "match", url.Values{"comment": {"Customer 4711"}})
 		p := r.page(t)
 		f := lineForm(p, d.statement, 3, "match")
-		if f == nil || !hasAttr(f.Parent, "open") || !strings.Contains(text(f), "Customer 4711") {
+		if f == nil || !hasAttr(f.Parent.Parent, "open") || !strings.Contains(text(f), "Customer 4711") {
 			t.Errorf("the match form: not open with the reason typed")
 		}
 	})
@@ -521,7 +568,7 @@ func TestStatementUpload(t *testing.T) {
 	if r.status != http.StatusSeeOther || !strings.HasSuffix(r.location(), "?done=imported") {
 		t.Fatalf("import: got %d to %q", r.status, r.location())
 	}
-	holds(t, "the new statement", b.get(r.location()).page(t).mainText(), "The file is imported.", "Bank statement S2", "Status Imported")
+	holds(t, "the new statement", b.get(r.location()).page(t).mainText(), "The file is imported.", "Bank statement S2 Imported")
 	again := upload(b, fields, s2)
 	if got, want := again.location(), strings.TrimSuffix(r.location(), "?done=imported")+"?done=reimported"; got != want {
 		t.Errorf("the same file again: got %d to %q, want %q", again.status, got, want)
@@ -590,17 +637,22 @@ func TestReconciliationReport(t *testing.T) {
 	p := r.page(t)
 	checkInert(t, p)
 	holds(t, "the report", p.mainText(), "Reconciliation with the ledger MAIN •••• 3000", "1 statement closes in the period.",
-		"Opening balance of the period EUR 1,000.00 2026-04-16", "On 2026-04-17", "Bank: closing balance EUR 957.25",
-		"Ledger: balance of the bank's account EUR 989.50", "Explained by lines excluded EUR 0.00", "Explained by lines not posted yet EUR -32.25",
-		"Explained by lines posted after the date EUR 0.00", "Unexplained Nothing unexplained", "Not matched 2 Proposed 2 Matched 0")
+		"Opening balance of the period 1,000.00 EUR 2026-04-16", "On 2026-04-17", "Bank: closing balance 957.25 EUR",
+		"Ledger: balance of the bank's account 989.50 EUR", "Explained by lines excluded 0.00 EUR", "Explained by lines not posted yet (32.25) EUR",
+		"Explained by lines posted after the date 0.00 EUR", "Unexplained Nothing unexplained", "Not matched 2 Proposed 2 Matched 0")
 	rows := p.all("tr", "")
 	if len(rows) != 6 { // the heading and five lines
 		t.Errorf("rows: got %d, want the heading and five lines", len(rows))
 	}
-	holds(t, "line 1", text(rows[1]), "1 2026-04-17 EUR -10.50 NCHG Posted Matched by a rule Transaction code 2026-04-17")
-	cards := p.all("li", "card")
-	if len(cards) != 1 || attrOf(p.cardLink(cards[0]), "href") != statementPath(d.statement) {
-		t.Fatalf("statements: got %d, want S1 linked", len(cards))
+	holds(t, "line 1", text(rows[1]), "1 2026-04-17 NCHG Posted Matched by a rule Transaction code 2026-04-17 (10.50) EUR")
+	linked := 0
+	for _, a := range p.all("a", "") {
+		if attrOf(a, "href") == statementPath(d.statement) {
+			linked++
+		}
+	}
+	if linked != 1 {
+		t.Fatalf("statements: got %d links to S1, want one", linked)
 	}
 	if got := len(b.get(path+"?line_status=unmatched").page(t).all("tr", "")); got != 3 {
 		t.Errorf("the unmatched lines: got %d rows, want the heading and two", got)
@@ -616,7 +668,7 @@ func TestReconciliationReport(t *testing.T) {
 	status(t, "no such bank", b.get(reportPath(uuid.New())), http.StatusNotFound)
 	status(t, "no id", b.get("/bank/house-banks/x/reconciliation"), http.StatusNotFound)
 	fr := b.get(path, "Accept-Language", "fr-CA").page(t).mainText()
-	holds(t, "French", fr, "Rapprochement avec le grand livre", "-32,25 EUR", "Rien d'inexpliqué")
+	holds(t, "French", fr, "Rapprochement avec le grand livre", "(32,25) EUR", "Rien d'inexpliqué")
 }
 
 // TestBankAsOthers: a person who may only read statements sees the list,
@@ -633,7 +685,7 @@ func TestBankAsOthers(t *testing.T) {
 	}
 	st := viewer.get(statementPath(d.statement)).page(t)
 	holds(t, "the viewer's statement", st.mainText(), "You may read this statement, but not decide its lines.")
-	if forms := st.all("form", "decide"); len(forms) != 0 {
+	if forms := st.all("form", "erp-form"); len(forms) != 0 {
 		t.Errorf("the viewer is offered %d decisions", len(forms))
 	}
 	status(t, "the viewer's report", viewer.get(reportPath(d.bank)), http.StatusOK)

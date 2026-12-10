@@ -1,0 +1,18 @@
+package ds
+
+templ (f Fieldset) view() {
+	<fieldset class="erp-fieldset erp-fieldset--group">
+		<legend>
+			@f.Legend
+		</legend>
+		for _, h := range f.Hidden {
+			<input { h.attrs()... }/>
+		}
+		<div class="erp-form-grid">
+			for _, field := range f.Fields {
+				@field
+			}
+		</div>
+		@slot(f.Below)
+	</fieldset>
+}

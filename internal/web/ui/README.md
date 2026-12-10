@@ -27,7 +27,8 @@ reference.
    ```
 
    `Screen` is for a screen built this way; `Layout` is only for the
-   screens not yet moved (it puts them on the legacy sheet).
+   pages not yet moved (the status, sign-in, not-found and problem pages
+   and `RefusalPage`: it puts them on the legacy sheet).
 3. **Add the screen's row to `Navigation`** in `nav.go`, under its module,
    with its icon and the permissions any one of which lets a person read
    it. A module's placeholder row (no path) goes when its first screen
@@ -51,7 +52,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   `Column.Numeric`.
 - **Dates**: `ds.Date(t)`, `ds.DateTime(t)`. **Codes** (document numbers,
   accounts, IBANs): `ds.Code(s)`. **People and agents**: `ds.Principal`;
-  an agent always shows the bot.
+  an agent always shows the bot. **Another party's text** (a reference, a
+  line's text, a reason someone wrote): `ds.Data(s)`, never translated.
 - **Status** is a `ds.Tag` or `ds.Status` with a tone (`ds.Success`,
   `ds.Warning`, `ds.Danger`, …) and always its word: never colour alone.
 - **Icons**: `ds.Icon("name")`; `ds.IconNames()` lists the set. An unknown
@@ -69,8 +71,45 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
   points; give `Exact` when the value is an amount. No other chart type.
+- **Width**: a page never scrolls sideways, whatever font the browser
+  shows (none is served: Linux's is wider than macOS's). The components
+  wrap or scroll inside their own box; a screen adds nothing that holds
+  a line together outside a table.
 - **No inline style, script or handler** (the Content Security Policy
   refuses them) and no physical direction in CSS (`TestLogicalProperties`).
+
+## The components
+
+All of `ds`; `/dev/design-system` shows each with sample data.
+
+- **Pages**: `ListPage`, `DocumentPage`, `FormPage`, `DashboardPage`, in
+  the `Shell` (through `Screen`).
+- **Page parts**: `PageHeader`, `Breadcrumb`, `Tabs`, `Toolbar`,
+  `FilterBar`, `Card`, `Stat`, `Accordion`, `Dialog`, `Region` (a part
+  with an id that a link goes to or htmx replaces), `Live` (a part the
+  server draws again: loaded in place, or polled), `Frame` (a sandboxed
+  document).
+- **Data**: `Table` with `Column`, `Row` and `Pagination`, `LineItems`,
+  `Facts`, `List`, `Timeline`, `Approval`, `Chart`, `Progress`.
+- **Forms**: `Form` with `Section` and `Field` (text, amount, date,
+  select, checkbox, text area, search; `File(field, accept)` for an
+  upload), `Fieldset` (a repeated group of fields), `EditLines` (lines
+  as a table of inputs), `Choices` (radio buttons), `Check` (one box of
+  several under a name), `Suggestions` (a text input's list), and
+  `ActionForm`: one action on a document as a small form of its own,
+  where a page offers several.
+- **Actions and state**: `Button`, `Link`, `Tag`, `Status`, `Message`,
+  `Empty`.
+- **Values**: `Money`/`Number`/`Amount`, `Date`, `DateTime`, `Code`,
+  `Principal`, `Count`, `Compact`, `Data` and `DataLink` (another party's
+  text), `Inert` (a block of another party's values), `Note` (a
+  paragraph), `Icon`, `Group` (several components in a row of a slot).
+
+The values every screen writes the same way have one helper each in
+`values.go` (`money`, `optionalMoney`, `principal`, `party`, `code`,
+`codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`); `labelMsg`
+and `RefusalMessage` are in `close_list.go`. Use them before writing
+another.
 
 ## When a component is missing
 

@@ -121,3 +121,103 @@ What the design already settles:
   the upstream file at hand (no network in the lane); the tracker item on
   fonts and licences checks it against
   github.com/microsoft/fluentui-system-icons.
+
+## As built (batch 116, 2026-12-10)
+
+Six lanes moved the existing finance screens; integration made one
+component of each thing several lanes had added.
+
+- **Moved** (routes, forms, fields, permissions, API calls and htmx
+  behaviour unchanged):
+  - approvals: the inbox (list) and a request (document), the invoice
+    capture and its wait (form, document);
+  - period close: a period's page, its checks, the revaluation and a
+    revaluation run (document; the checks are still loaded into the page);
+  - journal: the parked entries and the entries (list), an entry and a
+    parked entry (document), the entry form with its lines (form);
+  - reports: the index (dashboard) and the trial balance, an account's
+    entries, the supplier open items, the GR/IR positions, the ledger
+    reconciliation, the entries behind a difference and the audit history
+    (list: the parameters as the FilterBar, the CSV download in the
+    Toolbar, "more rows" as the Pagination's next page; a summary above a
+    list is a Card in the template's Notice). No report has a totals row:
+    the API returns none and the workspace computes no figure (ADR-0052
+    §2);
+  - bank: the statements with the upload (list), a statement and its
+    lines' decisions, the payment search and the reconciliation report
+    (document);
+  - payments: the runs with the proposal (list), a run, its progress and
+    its bank files (document; the progress is still polled every two
+    seconds inside its status region), the clearing of down payments
+    (form while one may be chosen, document otherwise);
+  - supplier invoices: the queue (list), an invoice, its order's page and
+    section and its document's refusal (document), the parked invoice's
+    change (form).
+- **Added to `ds`**, one component each, with its exhibit and tests:
+  `Data`, `DataLink`, `Inert` and `Count` (another party's text and
+  values: escaped, never translated, htmx off in them; an empty text is
+  the dash), `Note` (a paragraph; muted, or data), `ActionForm` (one
+  action on a document as a form of its own: CSRF token, hidden fields,
+  title, help, fields, a body, one button), `File` (a field that chooses
+  a file), `Check` (one box of several under a name), `Choices` (radio
+  buttons under a legend, named by position), `Fieldset` (a form's
+  repeated group of fields), `EditLines` (a form's lines as a table of
+  inputs), `Suggestions` (a text input's datalist), `Accordion`, `Region`
+  (a part with an id that a link goes to or htmx replaces, also out of
+  band; `Live` says its changes, `Row` and `Stack` lay it out), `Live` (a
+  part the server draws again: asked for once when the page has loaded,
+  or every few seconds, in a status region when `Status`), `Progress`
+  (the browser's progress element: no inline style) and `Frame` (a
+  sandboxed document).
+- **Changed in `ds`**: an `Amount` and the required mark of a `Field` are
+  `translate="no"`; a `Table`'s frame takes the keyboard's focus when it
+  has rows and is a region named by the caption when it has one (a table
+  without a link in it could not be scrolled sideways by keyboard: axe's
+  scrollable-region-focusable); a form's action bar wraps on a phone; the
+  `Pagination`'s step without a page is an element that is no link.
+- **Decided at integration** where the lanes differed: an empty value of
+  another party is the dash on every screen (the invoice lane had drawn
+  nothing); a section loaded in place is a `Live` whose link stays for a
+  browser without script (the lanes' `Lazy` and `Poll` are gone, as are
+  `InlineForm`, `Radios`, `Datalist`, `Paragraph` and `Hint`); the
+  payment search pages with the `Pagination` in place of a "more
+  payments" link.
+- Amounts follow the design system on every moved screen (a negative one
+  in parentheses, the code after it), where the old screens wrote
+  "EUR -119.00"; the approval request's object card still writes its
+  amount the old way (`approval_draft_test.go`, a guarded test, holds it).
+- An action that stops or undoes a document (an invoice's hold, cancel
+  and reverse; a run's rejection; an operation's cancellation) is a form
+  of its own whose required reason confirms it, not a `Dialog`, which
+  needs script.
+- An invoice's document is a card under the lines, not beside the
+  invoice: the document template's aside holds the approval panel and
+  the history alone.
+- The values every screen writes the same way have one helper each in
+  `internal/web/ui/values.go`.
+- **Still on the sheet** (`ui.Layout`, `workspace.css`, which keeps only
+  their rules): the status, sign-in, not-found, problem and continue
+  pages, and `ui.RefusalPage`, the page of a refusal alone that the
+  journal entry, the payment run, the bank statement and its payment
+  search and the reports' downloads answer with. The tracker's leaf for
+  them removes `workspace.css` and `ui.Layout`.
+- Not built, for the backlog: a side slot of the document template for
+  something other than the approval and the history; `Tag`, `Breadcrumb`
+  and a header's `Sub` taking a component, not only a message; a
+  `Dialog` that confirms without script.
+- No page's width depends on the font's metrics (fix forward, pull
+  request 194's `screens` job): the fonts are named, not served, so
+  Linux's Chrome showed DejaVu Sans, wider than macOS's system font, and
+  at 390 px a filter bar's two buttons, a card's footer button and an
+  action form's paragraph were wider than the page in French and the
+  pseudo-locale. The stylesheet's last section holds the rules for every
+  screen: words break anywhere (in a box's smallest width too); a button,
+  a tag and a status wrap inside their box and keep one line only in a
+  table, which scrolls in its own frame; rows of buttons wrap; the
+  templates' slots and the grids' columns shrink to the page. A form's
+  sticky action bar is above the form's body (`--z-sticky`: a table's
+  sticky header was painted over its button, which took no click), the
+  controls of a form scroll clear of it, and at a phone's width it is the
+  form's last row, not sticky. Checked by the browser suite on Debian's
+  Chromium with DejaVu Sans and with a forced wider font (Verdana,
+  letter-spacing 0.15em), not committed.

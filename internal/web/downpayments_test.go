@@ -80,7 +80,7 @@ func TestClearDownPayments(t *testing.T) {
 	b.signIn()
 	path := downPaymentsPath(d.posted)
 	link := ""
-	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "button") {
+	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "erp-btn") {
 		if attrOf(a, "href") == path {
 			link = text(a)
 		}
@@ -92,7 +92,7 @@ func TestClearDownPayments(t *testing.T) {
 	status(t, "the screen", r, http.StatusOK)
 	p := r.page(t)
 	holds(t, "the screen", p.mainText(), number(t, d.posted), "Clear down payments", "Gross amount", "238.00", "AB-1", "AB-2", "2026-03-05",
-		"Paid, tax included", "EUR 119.00", "EUR 19.00", "EUR 238.00", "EUR 38.00")
+		"Paid, tax included", "119.00 EUR", "19.00 EUR", "238.00 EUR", "38.00 EUR")
 	offered, _ := boxes(p)
 	want := []string{downPaymentOf(d.small), downPaymentOf(d.large)}
 	slices.Sort(want)
@@ -206,7 +206,7 @@ func TestClearDownPaymentsInFrench(t *testing.T) {
 func TestClearDownPaymentsAsOthers(t *testing.T) {
 	s, d := downPaymentsStack(t)
 	b := s.as(d.viewer)
-	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "button") {
+	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "erp-btn") {
 		if attrOf(a, "href") == downPaymentsPath(d.posted) {
 			t.Error("a viewer is offered the clearing")
 		}

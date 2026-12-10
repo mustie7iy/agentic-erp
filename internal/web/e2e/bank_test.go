@@ -194,7 +194,7 @@ func TestLineSearchInTheBrowser(t *testing.T) {
 		}
 		if err := chromedp.Do(ctx,
 			chromedp.SendKeys(chromedp.CSS(`#search-min`), "5,00"),
-			chromedp.Click(chromedp.CSS(`form.filters button`)),
+			chromedp.Click(chromedp.CSS(`#payment-search form[method="get"] button`)),
 		); err != nil {
 			t.Fatal(err)
 		}

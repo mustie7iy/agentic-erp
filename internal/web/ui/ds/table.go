@@ -57,6 +57,23 @@ func (t Table) Render(ctx context.Context, w io.Writer) error {
 	return draw(ctx, w, t.view())
 }
 
+// frame is the table's frame. A table with rows scrolls sideways in it
+// on a narrow screen, so the frame takes the keyboard's focus (WCAG
+// 2.1.1, axe's scrollable-region-focusable: a table without a link in it
+// could not be scrolled otherwise); a captioned one is a region named as
+// the table is.
+func (t Table) frame(ctx context.Context) templ.Attributes {
+	a := class("erp-table-wrap")
+	if len(t.Rows) == 0 {
+		return a
+	}
+	a["tabindex"] = "0"
+	if !t.Caption.Empty() {
+		a["role"], a["aria-label"] = "region", t.Caption.String(ctx)
+	}
+	return a
+}
+
 func (t Table) attrs() templ.Attributes {
 	zebra := ""
 	if t.Zebra {

@@ -1,0 +1,18 @@
+package ds
+
+templ (c Choices) view() {
+	<fieldset { c.attrs()... }>
+		<legend>
+			@c.Legend
+		</legend>
+		for i, item := range c.Items {
+			<label class="erp-radio">
+				<input type="radio" { c.radio(i)... }/>
+				<span>
+					@slot(item.Label)
+				</span>
+			</label>
+		}
+		@c.problem()
+	</fieldset>
+}

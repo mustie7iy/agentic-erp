@@ -1,13 +1,10 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"slices"
 	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -110,35 +107,6 @@ type InvoiceHeader struct {
 	NoOrder    bool   // the invoice is on accounts, not on a purchase order
 }
 
-// invoiceRows are an invoice's summary rows.
-func invoiceRows(h InvoiceHeader) []Row {
-	rows := []Row{{Key: i18n.InvoiceStatus, Value: InvoiceStatusTag(h.Status)}}
-	if h.HoldReason != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceHold, Value: Data(h.HoldReason)})
-	}
-	rows = append(rows, Row{Key: i18n.InvoiceSupplier, Value: SupplierName(h.Supplier)},
-		Row{Key: i18n.InvoiceReference, Value: Data(h.Reference)})
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.InvoiceKind, Value: labelText(h.Kind)}, Row{Key: i18n.InvoiceDate, Value: Day(h.Date)})
-	if h.NoOrder {
-		rows = append(rows, Row{Key: i18n.InvoiceOrder, Value: T(i18n.InvoiceNoOrder)})
-	}
-	if h.PostingDay != nil {
-		rows = append(rows, Row{Key: i18n.InvoicePosting, Value: Day(*h.PostingDay)})
-	}
-	if h.TaxDay != nil {
-		rows = append(rows, Row{Key: i18n.InvoiceTaxDate, Value: Day(*h.TaxDay)})
-	}
-	rows = append(rows, Row{Key: i18n.InvoiceGross, Value: Amount(h.Gross)}, Row{Key: i18n.InvoiceTax, Value: Amount(h.Tax)},
-		Row{Key: i18n.InvoiceSource, Value: labelText(h.Source)}, Row{Key: i18n.InvoiceEnteredBy, Value: Principal(h.EnteredBy)})
-	if h.Exception != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceException, Value: ButtonLink(h.Exception, i18n.InvoiceExceptionOpen)})
-	}
-	return rows
-}
-
 // Line is one invoice line.
 type Line struct {
 	No          int32
@@ -199,14 +167,6 @@ var RecommendationOutcomes = []Option{{Value: "accepted"}, {Value: "overridden"}
 // outcomeText is an outcome's choice in the decision form.
 var outcomeText = map[string]i18n.Key{"accepted": i18n.RecDecideAccepted, "overridden": i18n.RecDecideOverridden, "ignored": i18n.RecDecideIgnored}
 
-// fieldsetAttrs names the outcome's error, when it has one.
-func fieldsetAttrs(f RecommendationForm) templ.Attributes {
-	if f.OutcomeError == "" {
-		return templ.Attributes{}
-	}
-	return templ.Attributes{"aria-describedby": f.ID + "-outcome-error"}
-}
-
 // The actions a person may take on an invoice, by the verb of their route.
 const (
 	ActMatch   = "match"
@@ -255,15 +215,6 @@ var actionSpecs = map[string]actionSpec{
 // Requires reports whether the action's text is a required reason.
 func Requires(verb string) bool { return actionSpecs[verb].Required }
 
-// buttonClass is an action's button: a warning for one that stops or
-// undoes the invoice.
-func buttonClass(verb string) templ.Attributes {
-	if actionSpecs[verb].Warning {
-		return templ.Attributes{"class": "button button--warning", "type": "submit"}
-	}
-	return templ.Attributes{"class": "button", "type": "submit"}
-}
-
 // InvoicePage is one invoice: its summary and lines, the latest match,
 // the document beside it, the agents' recommendations, the person's
 // actions or why there are none, a notice of what was just done and the
@@ -302,12 +253,6 @@ type OrderHeader struct {
 	Total  Money
 }
 
-// orderRows are an order's summary rows.
-func orderRows(h OrderHeader) []Row {
-	return []Row{{Key: i18n.OrderNumber, Value: Code(h.Number)}, {Key: i18n.OrderStatus, Value: labelText(h.Status)},
-		{Key: i18n.OrderDate, Value: Day(h.Date)}, {Key: i18n.OrderTotal, Value: Amount(h.Total)}}
-}
-
 // OrderView is an invoice's purchase order and its goods receipts, or the
 // API's refusal to show them.
 type OrderView struct {
@@ -344,107 +289,6 @@ const (
 	FieldDate    = "date"
 	FieldOutcome = "outcome"
 )
-
-// get is a GET form's attributes.
-func get(path string) templ.Attributes {
-	return templ.Attributes{"method": "get", "action": string(templ.URL(path))}
-}
-
-// post is a form posting to path.
-func post(path string) templ.Attributes {
-	return templ.Attributes{"method": "post", "action": string(templ.URL(path))}
-}
-
-// inputAttrs are an input's attributes: its id, name, type and value, its
-// hint and error by id, and aria-invalid with an error.
-func inputAttrs(id, name, kind, value string, err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": id, "name": name, "type": kind, "value": value, "aria-describedby": id + "-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = id+"-hint "+id+"-error", "true"
-	}
-	return a
-}
-
-// option is a select's option.
-func option(o Option) templ.Attributes {
-	a := templ.Attributes{"value": o.Value}
-	if o.Selected {
-		a["selected"] = true
-	}
-	return a
-}
-
-// radio is one choice of the outcome.
-func radio(id, value, chosen string) templ.Attributes {
-	a := templ.Attributes{"type": "radio", "id": id, "name": FieldOutcome, "value": value}
-	if value == chosen {
-		a["checked"] = true
-	}
-	return a
-}
-
-// tab is a status tab's link, marked as the current one.
-func tab(t StatusTab) templ.Attributes {
-	a := templ.Attributes{"href": string(templ.URL(t.Path)), "class": "tabs__link"}
-	if t.Current {
-		a["aria-current"] = "page"
-	}
-	return a
-}
-
-// lazy has htmx load the order section in place of its link once the
-// page loaded; the link is the section for a browser without htmx
-// (ADR-0052 §8).
-func lazy(path string) templ.Attributes {
-	return templ.Attributes{"hx-get": string(templ.URL(path)), "hx-trigger": "load", "hx-swap": "outerHTML"}
-}
-
-// frame is the document's frame: sandboxed, so nothing in it runs or
-// reaches the workspace, besides the document's own sandboxing policy
-// (ADR-0052 §7).
-func frame(ctx context.Context, path string) templ.Attributes {
-	return templ.Attributes{"src": string(templ.URL(path)), "sandbox": "", "title": i18n.T(ctx, i18n.DocumentFrame)}
-}
-
-// invoiceStatusKind colours an invoice's status; the text says it.
-func invoiceStatusKind(l Label) string {
-	switch l.Key {
-	case i18n.InvoiceStatusPosted:
-		return "success"
-	case i18n.InvoiceStatusOnHold:
-		return "warning"
-	case i18n.InvoiceStatusCancelled, i18n.InvoiceStatusReversed, i18n.InvoiceStatusRejected:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
-// outcomeTag colours a recommendation's outcome.
-func outcomeTag(l Label) string {
-	switch l.Key {
-	case i18n.RecAccepted:
-		return "success"
-	case i18n.RecOpen:
-		return ""
-	default:
-		return "inactive"
-	}
-}
-
-// dayAttr is a business date's datetime.
-func dayAttr(t time.Time) templ.Attributes {
-	return templ.Attributes{"datetime": t.Format(time.DateOnly)}
-}
-
-// isoDay is a business date (format: date), as ISO 8601 until T73l.
-func isoDay(t time.Time) templ.Component { return Value(t.Format(time.DateOnly)) }
-
-// quantity is a quantity in the request's locale with its unit; outside a
-// request with a locale, as the API gives it.
-func quantity(value, unit string) templ.Component {
-	return Text(func(ctx context.Context) string { return decimal(ctx, value) + " " + unit })
-}
 
 // The fields of an invoice's change form (T73e2, T73e3), the API's names:
 // the header's, and each line's, repeated in the lines' order.
@@ -625,55 +469,6 @@ func ItemValue(it ItemInput, name string) string {
 	}
 }
 
-// itemInput is a line's input: its id, name and value, its hint and its
-// error by id, aria-invalid with an error, a number's input mode, the
-// accounts' suggestions on the account, and the focus on the first field
-// of a line just added.
-func itemInput(it ItemInput, name string, first bool) templ.Attributes {
-	id := itemID(it.No, name)
-	hint := id + "-hint"
-	a := templ.Attributes{"id": id, "name": name, "type": "text", "value": ItemValue(it, name), "class": "input", "translate": "no",
-		"autocomplete": "off", "aria-describedby": hint}
-	if it.Errors[name] != "" {
-		a["aria-describedby"], a["aria-invalid"] = hint+" "+id+"-error", "true"
-	}
-	switch name {
-	case FieldItemQuantity, FieldItemAmount:
-		a["inputmode"] = "decimal"
-	case FieldItemOrder:
-		a["inputmode"] = "numeric"
-	case FieldItemAccount:
-		a["list"] = "invoice-accounts"
-	}
-	if first && it.Focus {
-		a["autofocus"] = true
-	}
-	return a
-}
-
-// itemRemoveBox leaves the line out: on the next send without htmx, at
-// once with it, which posts the form for its lines (ADR-0052 §8).
-func itemRemoveBox(action string, it ItemInput) templ.Attributes {
-	return templ.Attributes{"type": "checkbox", "id": itemID(it.No, FieldItemRemove), "name": FieldItemRemove, "value": strconv.Itoa(it.No),
-		"class": "checkbox__input", "hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#invoice-items", "hx-swap": "outerHTML"}
-}
-
-// itemAddButton adds a line: a real submit without htmx, the lines'
-// section alone swapped with it.
-func itemAddButton(action string) templ.Attributes {
-	return templ.Attributes{"type": "submit", "name": FieldOp, "value": OpAdd, "class": "button button--secondary", "id": "invoice-add-button",
-		"hx-post": string(templ.URL(action)), "hx-target": "#invoice-items", "hx-swap": "outerHTML"}
-}
-
-// itemFrom is the hidden field of the invoice's line a line shows.
-func itemFrom(it ItemInput) templ.Attributes {
-	from := ""
-	if it.From > 0 {
-		from = strconv.Itoa(it.From)
-	}
-	return hidden(FieldItemFrom, from)
-}
-
 // TaxFigures are payables.tax_mismatch's figures (ADR-0052, decision D3):
 // the tax the invoice states, the tax its codes' rates give, and each
 // code's.
@@ -686,12 +481,4 @@ type TaxFigures struct {
 type CodeTax struct {
 	Code string
 	Tax  Money
-}
-
-// amountAttrs is an amount's input: inputAttrs with a number's input mode
-// and no autocompletion of figures from elsewhere.
-func amountAttrs(id, name, value string, err i18n.Key) templ.Attributes {
-	a := inputAttrs(id, name, "text", value, err)
-	a["class"], a["translate"], a["inputmode"], a["autocomplete"] = "input", "no", "decimal", "off"
-	return a
 }

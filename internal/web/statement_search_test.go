@@ -15,7 +15,7 @@ import (
 // rulesForm is the statement's page's form running the rules again, nil
 // for none.
 func rulesForm(p page, statement uuid.UUID) map[string]string {
-	for _, f := range p.all("form", "decide") {
+	for _, f := range p.all("form", "erp-form") {
 		if attrOf(f, "action") == statementPath(statement)+"/"+rulesVerb {
 			return map[string]string{"csrf_token": field(f, "csrf_token"), "if_match": field(f, "if_match"), "idempotency_key": field(f, "idempotency_key")}
 		}
@@ -120,7 +120,7 @@ func TestLineSearch(t *testing.T) {
 	status(t, "the search", r, http.StatusOK)
 	p := r.page(t)
 	checkInert(t, p)
-	holds(t, "the search", p.mainText(), "S1", "Find a payment for line 3", "EUR -5.00", "Payments to choose from",
+	holds(t, "the search", p.mainText(), "S1", "Find a payment for line 3", "(5.00) EUR", "Payments to choose from",
 		"No payment of this bank is left to match with these filters.")
 	for name, c := range map[string]struct {
 		query string
@@ -213,22 +213,16 @@ func TestLineSearchStubbed(t *testing.T) {
 	}
 	p := r.page(t)
 	checkInert(t, p)
-	holds(t, "the search", p.mainText(), "2000-PY1-000002", "Pay now <script>", "AED 20.00", "paid to the account ending 3000",
-		"journal entry 100042", "2000-PY1-000001 Tyrell AED 19.50")
+	holds(t, "the search", p.mainText(), "2000-PY1-000002", "Pay now <script>", "(20.00) AED", "paid to the account ending 3000",
+		"journal entry 100042", "2000-PY1-000001 Tyrell 19.50 AED")
 	if got := strings.Count(p.mainText(), "paid to the account ending"); got != 1 {
 		t.Errorf("accounts shown: got %d, want 1 (the payment without its bank details shows none)", got)
 	}
-	var values []string
-	for _, in := range p.all("input", "radio__input") {
-		values = append(values, attrOf(in, "value"))
-	}
+	values, _ := radios(p)
 	if got, want := strings.Join(values, " "), "payments:"+pay1.String()+" payments:"+pay2.String(); got != want {
 		t.Errorf("the choices: got %q, want %q", got, want)
 	}
-	more := ""
-	for _, a := range p.all("a", "button") {
-		more = attrOf(a, "href")
-	}
+	more := nextPage(p)
 	if want := search + "?amount_min=19.5&page=p2&run_date_from=2026-10-01"; more != want {
 		t.Errorf("next page: got %q, want %q", more, want)
 	}
@@ -236,7 +230,7 @@ func TestLineSearchStubbed(t *testing.T) {
 	status(t, "htmx's refused filter", refusedFilter, http.StatusOK)
 	holds(t, "htmx's refused filter", refusedFilter.body, "The search could not be run")
 	section := b.get(search, "HX-Request", "true")
-	if !strings.HasPrefix(section.body, `<div id="payment-search">`) {
+	if !strings.HasPrefix(section.body, `<div class="erp-stack" id="payment-search">`) {
 		t.Errorf("htmx's answer: got %q, want the filter and results alone", section.body)
 	}
 	if got := section.header.Values("Vary"); !strings.Contains(strings.Join(got, ","), "HX-Request") {
@@ -254,10 +248,8 @@ func TestLineSearchStubbed(t *testing.T) {
 	}
 	rp := refused.page(t)
 	holds(t, "the refusal", lineCard(rp, 1), "The payment you found "+pay2.String())
-	for _, in := range rp.all("input", "radio__input") {
-		if attrOf(in, "value") == "payments:"+pay2.String() && !hasAttr(in, "checked") {
-			t.Error("the payment chosen is not kept")
-		}
+	if _, chosen := radios(rp); chosen != "payments:"+pay2.String() {
+		t.Errorf("the payment chosen is not kept: got %q", chosen)
 	}
 }
 

@@ -86,20 +86,27 @@ func TestJournalStubbed(t *testing.T) {
 		},
 	}}
 	_, b, _ := stubStack(t, st)
-	l := b.get("/journal?page=n1").page(t).mainText()
-	holds(t, "the list", l, "frozen", "Unknown", "More entries")
+	lp := b.get("/journal?page=n1").page(t)
+	l := lp.mainText()
+	holds(t, "the list", l, "frozen", "Unknown")
+	if next := nextPage(lp); next != "/journal?page=n2" {
+		t.Errorf("the list: the next page is %q, want the API's token", next)
+	}
 	if strings.Contains(l, "Company") {
 		t.Error("the list names a company it could not read")
 	}
 	j := b.get("/journal/entries?legal_entity_id=" + company.String()).page(t)
-	holds(t, "the journal", j.mainText(), "100009", "treasury", "A reversal", "More entries")
+	holds(t, "the journal", j.mainText(), "100009", "treasury", "A reversal")
+	if next := nextPage(j); !strings.Contains(next, "page=j2") {
+		t.Errorf("the journal: the next page is %q, want the API's token", next)
+	}
 	if strings.Contains(j.mainText(), "Cost center") || strings.Contains(j.mainText(), "Debits") {
 		t.Error("the journal offers centers it could not read, or sums what does not sum")
 	}
 	e := b.get(entryPath(entry)).page(t).mainText()
 	holds(t, "the entry", e, "Tax date 2026-03-16", "Origin treasury", "Open the entry that reversed it", "Posted by Unknown")
 	p := b.get(parkedPath(parked)).page(t).mainText()
-	holds(t, "a posted entry", p, "Status Posted", "Tax date 2026-03-16", "Open the journal entry it was posted as")
+	holds(t, "a posted entry", p, "SA entry of 2026-03-15 Posted", "Tax date 2026-03-16", "Open the journal entry it was posted as")
 	w := b.get(parkedPath(waiting)).page(t)
 	holds(t, "a request that cannot be read", w.mainText(), "The entry waits for another person's approval in the approvals inbox.")
 	if parkedFormOf(w, waiting, "withdraw") != nil {

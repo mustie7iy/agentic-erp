@@ -105,6 +105,7 @@ func parts() map[string]templ.Component {
 		"breadcrumb": Breadcrumb{{Label: Raw("Finance"), Href: "/"}, {Label: Raw("Invoice")}}, "current crumb": currentCrumb(Raw("Invoice")),
 		"crumb link": crumbLink(Link{Label: Raw("Finance"), Href: "/"}), "tabs": Tabs{Label: Raw("Sections"), Items: []Tab{{Label: Raw("Overview"), Href: "/x", Count: "2"}}},
 		"badge": badge("2"), "toolbar": Toolbar{Start: Raw("start"), End: Raw("end")}, "pagination": Pagination{Range: Raw("1–2"), Prev: "/p", Next: "/n"},
+		"page step": pageStep("/n", i18n.DSNextPage, "chevron-right"), "page step none": pageStep("", i18n.DSPreviousPage, "chevron-left"),
 		"facts": Facts{Items: []Fact{{Label: Raw("Date"), Value: Raw("today")}}}, "timeline": Timeline{{Who: Raw("Amira"), What: Raw("created"), Note: Raw("n"), Quote: Raw("q")}},
 		"approval": approval, "agent note": agentNote(*approval.Note), "dialog": Dialog{ID: "d", Title: Raw("Sure?"), Body: Raw("b"), Actions: Raw("a")},
 		"page header": PageHeader{Title: Raw("Invoice"), Actions: Raw("a")}, "page actions": pageActions(Raw("a")), "small": small(Raw("s")), "span": span1(Raw("s")),
@@ -299,7 +300,7 @@ func TestEscaped(t *testing.T) {
 	ctx := locale(t)
 	for name, c := range map[string]templ.Component{
 		"value": Value(`<script>alert("x")</script>`), "text": pages()["text"], "raw": Raw("<b>"), "principal": Principal{Name: "<b>"},
-		"tag": Tag{Label: Raw("<b>")}, "code": Code("<b>"), "amount": Money("<b>", "<b>"),
+		"tag": Tag{Label: Raw("<b>")}, "code": Code("<b>"), "amount": Money("<b>", "<b>"), "data": Data("<b>"),
 	} {
 		if got := html(t, ctx, c); strings.Contains(got, "<b>") || strings.Contains(got, "<script>") {
 			t.Errorf("%s: got %q, want it escaped", name, got)
@@ -363,11 +364,11 @@ func TestAmount(t *testing.T) {
 		a    Amount
 		want string
 	}{
-		"money":     {Money("1284330.00", "AED"), `<bdi class="erp-amount">1,284,330.00<small translate="no">AED</small></bdi>`},
-		"negative":  {Money("-1200.00", "AED"), `<bdi class="erp-amount erp-neg">(1,200.00)<small translate="no">AED</small></bdi>`},
-		"number":    {Number("12480.00"), `<bdi class="erp-amount">12,480.00</bdi>`},
-		"long":      {Number("123456789012345678901234.56"), `<bdi class="erp-amount">123456789012345678901234.56</bdi>`},
-		"no digits": {Money("0", "JPY"), `<bdi class="erp-amount">0<small translate="no">JPY</small></bdi>`},
+		"money":     {Money("1284330.00", "AED"), `<bdi class="erp-amount" translate="no">1,284,330.00<small translate="no">AED</small></bdi>`},
+		"negative":  {Money("-1200.00", "AED"), `<bdi class="erp-amount erp-neg" translate="no">(1,200.00)<small translate="no">AED</small></bdi>`},
+		"number":    {Number("12480.00"), `<bdi class="erp-amount" translate="no">12,480.00</bdi>`},
+		"long":      {Number("123456789012345678901234.56"), `<bdi class="erp-amount" translate="no">123456789012345678901234.56</bdi>`},
+		"no digits": {Money("0", "JPY"), `<bdi class="erp-amount" translate="no">0<small translate="no">JPY</small></bdi>`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := html(t, ctx, tc.a); got != tc.want {
@@ -377,5 +378,24 @@ func TestAmount(t *testing.T) {
 	}
 	if got := html(t, context.Background(), Money("-1200.00", "AED")); !strings.Contains(got, "1200.00") {
 		t.Errorf("without a locale: got %q, want the API's digits", got)
+	}
+}
+
+// TestTableFrame: a table with rows scrolls sideways in its frame, which
+// takes the keyboard's focus and is a region named as the table is; an
+// empty table's frame is neither.
+func TestTableFrame(t *testing.T) {
+	ctx := locale(t)
+	table := Table{Caption: Raw("Open items"), Columns: []Column{{Label: Raw("A")}}, Rows: []Row{{Cells: []templ.Component{Raw("1")}}}}
+	if got, want := html(t, ctx, table), `<div aria-label="Open items" class="erp-table-wrap" role="region" tabindex="0">`; !strings.HasPrefix(got, want) {
+		t.Errorf("a table with rows: got %q, want it to begin %q", got, want)
+	}
+	table.Caption = Msg{}
+	if got, want := html(t, ctx, table), `<div class="erp-table-wrap" tabindex="0">`; !strings.HasPrefix(got, want) {
+		t.Errorf("a table without a caption: got %q, want it to begin %q", got, want)
+	}
+	table.Rows = nil
+	if got, want := html(t, ctx, table), `<div class="erp-table-wrap">`; !strings.HasPrefix(got, want) {
+		t.Errorf("an empty table: got %q, want it to begin %q", got, want)
 	}
 }

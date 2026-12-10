@@ -2,19 +2,6 @@ package ui
 
 import "github.com/mustie7iy/agentic-erp/internal/web/i18n"
 
-// Notice is a notification banner: a region named by its title, holding a
-// short message. id names the title, unique on the page.
-templ Notice(id string, title i18n.Key, message templ.Component) {
-	<section class="notice" role="region" { labelledBy(id)... }>
-		<h2 class="notice__title" { idAttr(id)... }>
-			@T(title)
-		</h2>
-		<div class="notice__body">
-			@message
-		</div>
-	</section>
-}
-
 // Row is one pair of a summary list.
 type Row struct {
 	Key   i18n.Key
@@ -47,7 +34,7 @@ templ Tag(text i18n.Key, kind string) {
 // ButtonLink is a link that looks like a button, for a navigation that
 // is the page's main action.
 templ ButtonLink(path string, text i18n.Key) {
-	<a class="button" draggable="false" { link(path, "")... }>
+	<a class="button" draggable="false" { link(path)... }>
 		@T(text)
 	</a>
 }

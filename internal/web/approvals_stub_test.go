@@ -146,16 +146,13 @@ func TestInboxReadsOn(t *testing.T) {
 		t.Fatalf("inbox: got %d %s", r.status, r.body)
 	}
 	p := r.page(t)
-	if got := len(p.all("li", "card")); got != 2 {
+	if got := len(p.rows()); got != 2 {
 		t.Errorf("cards: got %d, want 2 from three pages", got)
 	}
 	if got := p.mainText(); !strings.Contains(got, "Unknown") || !strings.Contains(got, "new_kind") {
 		t.Errorf("inbox: got %q, want the unknown name and kind as they are", got)
 	}
-	more := ""
-	for _, a := range p.all("a", "button") {
-		more = attrOf(a, "href")
-	}
+	more := p.nextPage()
 	if more != "/approvals?page=t4" {
 		t.Errorf("next page: got %q", more)
 	}

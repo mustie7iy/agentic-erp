@@ -188,9 +188,15 @@ func TestParkedList(t *testing.T) {
 	r := b.get("/journal")
 	status(t, "the list", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries", "SA entry of 2026-03-15",
-		"Status Parked", "Company Acme GmbH", "Header text Accrual the agent proposes", "Debits EUR 10.00", "Lines 2", "Agent",
-		"Owner No one yet: an agent's proposal")
+	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries",
+		"Parked entry Status Company Header text Debits Lines Parked by Parked on Owner",
+		"SA entry of 2026-03-15 Parked Acme GmbH Accrual the agent proposes 10.00 EUR 2 agent", "No one yet: an agent's proposal")
+	if len(p.all("span", "erp-avatar--agent")) != 1 {
+		t.Error("the list: the agent that parked the proposal is not marked as one")
+	}
+	if primary := p.all("a", "erp-btn--primary"); len(primary) != 1 || attrOf(primary[0], "href") != "/journal/new" {
+		t.Errorf("the list: got %d primary actions, want the new entry alone", len(primary))
+	}
 	current := ""
 	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
@@ -341,8 +347,8 @@ func TestEntryForm(t *testing.T) {
 		typedLine{}, typedLine{account: "211000", amount: "-1200,50", partner: "BP90000001"}), "Accept-Language", "fr-CA")
 	id := parkedIn(t, parked)
 	pe := b.get(parkedPath(id) + "?done=parked").page(t).mainText()
-	holds(t, "the entry parked", pe, "The entry is parked.", "Status Parked", "Reference ACCR-3", "Header text March accrual", "Debits EUR 1,200.50",
-		"520000 Office Supplies EUR 1,200.50 CC100 PC10 SEG1 None V0 Paper", "BP90000001 BP90000001", "Owner accountant")
+	holds(t, "the entry parked", pe, "The entry is parked.", "SA entry of 2026-03-15 Parked", "Reference ACCR-3", "Header text March accrual", "Debits 1,200.50 EUR",
+		"520000 Office Supplies 1,200.50 EUR CC100 PC10 SEG1 None V0 Paper", "211000 Accounts Payable - Domestic (1,200.50) EUR", "BP90000001 BP90000001", "Owner accountant")
 	status(t, "a form that is not the page's", b.do(http.MethodPost, "/journal/new", url.Values{"csrf_token": {b.csrf()}}), http.StatusBadRequest)
 	switched := newEntryForm(b, d, nil)
 	switched.Set("legal_entity_id", d.f.US.String())
@@ -399,11 +405,11 @@ func TestPostAndApprove(t *testing.T) {
 	b := s.as(d.accountant)
 	small := parkAs(b, d, pair("1200.00")...)
 	page := b.get(parkedPath(small)).page(t)
-	holds(t, "a parked entry", page.mainText(), "Change, post or cancel", "Change the entry", "Post the entry", "Cancel the entry",
+	holds(t, "a parked entry", page.mainText(), "Change the entry", "Post the entry", "Cancel the entry",
 		"Replace the lines from a CSV file")
 	parkedDecided(t, "post within the limit", decideParkedAs(b, small, "post", nil), small, "posted")
 	posted := b.get(parkedPath(small) + "?done=posted").page(t)
-	holds(t, "posted", posted.mainText(), "The entry is posted.", "Status Posted", "Open the journal entry it was posted as")
+	holds(t, "posted", posted.mainText(), "The entry is posted.", "SA entry of 2026-03-15 Posted", "Open the journal entry it was posted as")
 	var journal string
 	for _, a := range posted.all("a", "") {
 		if strings.HasPrefix(attrOf(a, "href"), "/journal/entries/") {
@@ -417,7 +423,7 @@ func TestPostAndApprove(t *testing.T) {
 	big := parkAs(b, d, pair("12000.00")...)
 	parkedDecided(t, "post above the limit", decideParkedAs(b, big, "post", nil), big, "submitted")
 	waits := b.get(parkedPath(big) + "?done=submitted").page(t)
-	holds(t, "waiting", waits.mainText(), "The entry is above the company's limit", "Status Waiting for approval", "Open its approval request",
+	holds(t, "waiting", waits.mainText(), "The entry is above the company's limit", "SA entry of 2026-03-15 Waiting for approval", "Open its approval request",
 		"You asked for it, so you may not approve it", "Withdraw the approval request")
 	request := requestOf(t, waits)
 	own := b.get(requestPath(request)).page(t)
@@ -433,7 +439,7 @@ func TestPostAndApprove(t *testing.T) {
 	if st, _ := parkedStatus(t, big); st != "posted" {
 		t.Errorf("approved: got %s, want posted", st)
 	}
-	holds(t, "approved", b.get(parkedPath(big)).page(t).mainText(), "Status Posted", "Open the journal entry it was posted as")
+	holds(t, "approved", b.get(parkedPath(big)).page(t).mainText(), "SA entry of 2026-03-15 Posted", "Open the journal entry it was posted as")
 	again := parkAs(b, d, pair("15000.00")...)
 	parkedDecided(t, "post the third", decideParkedAs(b, again, "post", nil), again, "submitted")
 	none := decideParkedAs(b, again, "withdraw", url.Values{"comment": {" "}})
@@ -444,7 +450,7 @@ func TestPostAndApprove(t *testing.T) {
 		t.Errorf("withdrawn: got %s, want parked", st)
 	}
 	parkedDecided(t, "cancel", decideParkedAs(b, again, "cancel", url.Values{"comment": {"Not needed"}}), again, "cancelled")
-	holds(t, "cancelled", b.get(parkedPath(again)+"?done=cancelled").page(t).mainText(), "The entry is cancelled.", "Status Cancelled")
+	holds(t, "cancelled", b.get(parkedPath(again)+"?done=cancelled").page(t).mainText(), "The entry is cancelled.", "SA entry of 2026-03-15 Cancelled")
 	if st, _ := parkedStatus(t, again); st != "cancelled" {
 		t.Errorf("cancelled: got %s, want cancelled", st)
 	}
@@ -551,7 +557,7 @@ func TestChangeEntry(t *testing.T) {
 		t.Errorf("stale: what was typed is not kept: %v", v)
 	}
 	parkedDecided(t, "changed", b.do(http.MethodPost, parkedPath(id)+"/edit", v), id, "changed")
-	holds(t, "changed", b.get(parkedPath(id)).page(t).mainText(), "530000 IT Services EUR 90.00 CC100", "Tax date 2026-03-14", "Reference R-9")
+	holds(t, "changed", b.get(parkedPath(id)).page(t).mainText(), "530000 IT Services 90.00 EUR CC100", "Tax date 2026-03-14", "Reference R-9")
 	if got := field(b.get(parkedPath(id)+"/edit").page(t).form(parkedPath(id)+"/edit"), "tax_date"); got != "2026-03-14" {
 		t.Errorf("the change's form: tax date %q, want the entry's", got)
 	}
@@ -618,12 +624,12 @@ func TestChangeAfterAnotherChange(t *testing.T) {
 			v.Set("header_text", "Sam's header")
 			return v
 		}, func(v url.Values) url.Values { return withLines(v, toner("60.00", "Mine")...) }, "60.00", "",
-			[]string{"Header text Sam's header", "EUR 60.00 CC100 None None None None Mine"}},
+			[]string{"Header text Sam's header", "60.00 EUR CC100 None None None None Mine"}},
 		{"both changed the lines", func(v url.Values) url.Values { return withLines(v, toner("90.00", "Sam's")...) },
 			func(v url.Values) url.Values {
 				v.Set("header_text", "My header")
 				return withLines(v, toner("70.00", "Mine")...)
-			}, "90.00", "The entry's lines changed since you opened this form.", []string{"Header text My header", "EUR 90.00 CC100 None None None None Sam's"}},
+			}, "90.00", "The entry's lines changed since you opened this form.", []string{"Header text My header", "90.00 EUR CC100 None None None None Sam's"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mine, theirs := changeForm(b, id), changeForm(b, id)
@@ -730,7 +736,7 @@ func TestUploadLines(t *testing.T) {
 	csv := "\xef\xbb\xbfaccount,amount,cost_center,line_text\n520000,300.00,CC100,Paper\n,,,\n530000,200.00,,\"IT, March\"\n100000,-500.00,,\n"
 	parkedDecided(t, "uploaded", uploadLinesAs(b, id, []byte(csv), nil), id, "uploaded")
 	holds(t, "uploaded", b.get(parkedPath(id)+"?done=uploaded").page(t).mainText(), "The file's lines replace the entry's lines.",
-		"1 520000 Office Supplies EUR 300.00 CC100", "IT, March", "3 100000 Bank - Operating EUR -500.00")
+		"1 520000 Office Supplies 300.00 EUR CC100", "IT, March", "3 100000 Bank - Operating (500.00) EUR")
 	french := "account;amount\n520000;12,50\n100000;-12,50\n"
 	r := uploadLinesAs(b, id, []byte(french), nil, "Accept-Language", "fr-CA")
 	status(t, "French, by semicolons", r, http.StatusSeeOther)
@@ -793,7 +799,7 @@ func TestJournalBrowse(t *testing.T) {
 	q := url.Values{"legal_entity_id": {d.f.DE.String()}}
 	list := b.get("/journal/entries?" + q.Encode())
 	status(t, "the journal", list, http.StatusOK)
-	holds(t, "the journal", list.page(t).mainText(), "Journal", "Office supplies", "Debits EUR 250.00", "Origin A manual entry", "A supplier invoice",
+	holds(t, "the journal", list.page(t).mainText(), "Journal", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
 		"CC100 Cost center hundred", "PC10 Profit center ten")
 	q.Set("cost_center_id", d.centers.Cost.String())
 	byCost := b.get("/journal/entries?" + q.Encode()).page(t).mainText()
@@ -823,15 +829,17 @@ func TestJournalBrowse(t *testing.T) {
 	}
 	e := b.get(entryPath(d.centered)).page(t)
 	holds(t, "the entry", e.mainText(), "Journal entry", "Company Acme GmbH", "Ledger 0L Leading ledger", "Period Period 3 of 2026", "Posted by human",
-		"1 520000 Office Supplies EUR 250.00 EUR 250.00 CC100 PC10 SEG1", "Reverse the entry")
+		"1 520000 Office Supplies 250.00 EUR 250.00 EUR CC100 PC10 SEG1", "2 100000 Bank - Operating (250.00) EUR (250.00) EUR",
+		"Reverse the entry")
 	reversed := postForm(b, e.form(entryPath(d.centered)+"/reverse"), entryPath(d.centered)+"/reverse", url.Values{"header_text": {"Wrong account"}})
 	rest, ok := strings.CutPrefix(reversed.location(), "/journal/entries/")
 	if reversed.status != http.StatusSeeOther || !ok || !strings.HasSuffix(rest, "?done=reversed") {
 		t.Fatalf("reverse: got %d to %q: %s", reversed.status, reversed.location(), reversed.body)
 	}
 	rp := b.get(reversed.location()).page(t)
-	holds(t, "the reversal", rp.mainText(), "The reversal is posted", "Header text Wrong account", "EUR -250.00", "Open the entry it reverses")
-	if len(rp.all("form", "decide")) != 0 {
+	holds(t, "the reversal", rp.mainText(), "The reversal is posted", "A reversal", "Header text Wrong account",
+		"1 520000 Office Supplies (250.00) EUR (250.00) EUR", "Open the entry it reverses")
+	if len(rp.all("form", "erp-form")) != 0 {
 		t.Error("the reversal: offered its reversal")
 	}
 	original := b.get(entryPath(d.centered)).page(t)
@@ -872,7 +880,7 @@ func TestJournalAsOthers(t *testing.T) {
 	}
 	vp := viewer.get(parkedPath(d.proposal)).page(t)
 	holds(t, "the viewer's entry", vp.mainText(), "You may read this entry, but not change or post it.")
-	if len(vp.all("form", "decide")) != 0 || strings.Contains(vp.mainText(), "An agent's proposal") {
+	if len(vp.all("form", "erp-form")) != 0 || strings.Contains(vp.mainText(), "An agent's proposal") {
 		t.Error("the viewer is offered a decision")
 	}
 	holds(t, "the viewer's journal entry", viewer.get(entryPath(d.centered)).page(t).mainText(), "You may read this entry, but not reverse it.")

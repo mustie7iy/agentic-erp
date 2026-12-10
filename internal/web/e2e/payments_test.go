@@ -222,7 +222,7 @@ func TestRunSectionsInTheBrowser(t *testing.T) {
 	ctx, c := tab(t, browserCtx, "", 390)
 	if err := chromedp.Do(ctx,
 		chromedp.Navigate(s.url+runPage(s.released)),
-		chromedp.WaitVisible(chromedp.CSS("#files-title")),
+		chromedp.WaitVisible(chromedp.CSS(`form[action$="/transmit"]`)),
 	); err != nil {
 		t.Fatal(err)
 	}

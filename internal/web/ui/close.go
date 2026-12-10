@@ -1,12 +1,9 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -91,20 +88,6 @@ type PeriodHeader struct {
 	UpdatedBy Name
 }
 
-// periodRows are a period's summary rows.
-func periodRows(h PeriodHeader) []Row {
-	rows := []Row{{Key: i18n.PeriodStatus, Value: PeriodStatusTag(h.Status)}}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.PeriodLedger, Value: Data(h.Ledger)}, Row{Key: i18n.PeriodStart, Value: Day(h.Start)},
-		Row{Key: i18n.PeriodEnd, Value: Day(h.End)})
-	if h.Special {
-		rows = append(rows, Row{Key: i18n.PeriodKind, Value: T(i18n.PeriodSpecial)})
-	}
-	return append(rows, Row{Key: i18n.PeriodUpdatedBy, Value: Principal(h.UpdatedBy)}, Row{Key: i18n.PeriodUpdatedAt, Value: Date(h.UpdatedAt)})
-}
-
 // The decisions on a period, by the verb of their route.
 const (
 	PeriodOpen   = "open"
@@ -144,17 +127,6 @@ var periodSpecs = map[string]periodSpec{
 // PeriodRequires reports whether the decision needs a reason: the unlock
 // request alone (ReasonInput).
 func PeriodRequires(verb string) bool { return periodSpecs[verb].Text != "" }
-
-// periodButton is a decision's button, a warning for the lock, which
-// only an approved unlock request undoes; named by id so focus stays on
-// it across a swap.
-func periodButton(f PeriodForm) templ.Attributes {
-	a := templ.Attributes{"class": "button", "type": "submit", "id": "period-" + f.Verb + "-button"}
-	if periodSpecs[f.Verb].Warning {
-		a["class"] = "button button--warning"
-	}
-	return a
-}
 
 // PeriodPage is one posting period: its summary, its pending unlock
 // request, the person's decisions or why there are none, the pre-close
@@ -387,77 +359,6 @@ type RunSummary struct {
 	CreatedAt time.Time
 }
 
-// revaluationRows are a run's summary rows.
-func revaluationRows(h RunSummary) []Row {
-	rows := []Row{{Key: i18n.RevaluationStatus, Value: RevaluationStatusTag(h.Status)}}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	return append(rows, Row{Key: i18n.PeriodLedger, Value: Data(h.Ledger)}, Row{Key: i18n.RevaluationKeyDate, Value: Day(h.KeyDate)},
-		Row{Key: i18n.RevaluationRateType, Value: labelText(h.RateType)}, Row{Key: i18n.RevaluationItemCount, Value: Number(h.Items)},
-		Row{Key: i18n.RevaluationPostedBy, Value: Principal(h.CreatedBy)}, Row{Key: i18n.RevaluationPostedAt, Value: Date(h.CreatedAt)})
-}
-
-// periodStatusKind colours a period's status; the text says it.
-func periodStatusKind(l Label) string {
-	switch l.Key {
-	case i18n.PeriodStatusOpen:
-		return "success"
-	case i18n.PeriodStatusClosed:
-		return "warning"
-	case i18n.PeriodStatusLocked:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
-// revaluationStatusKind colours a run's status.
-func revaluationStatusKind(l Label) string {
-	switch l.Key {
-	case i18n.RevaluationPosted:
-		return "success"
-	case i18n.RevaluationCancelled:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
-// directionKind colours a valued item's direction.
-func directionKind(l Label) string {
-	switch l.Key {
-	case i18n.DirectionGain:
-		return "success"
-	case i18n.DirectionLoss:
-		return "warning"
-	default:
-		return ""
-	}
-}
-
-// decimal is a decimal string in the request's locale; outside a request
-// with a locale, as the API gives it.
-func decimal(ctx context.Context, value string) string {
-	if l, ok := i18n.From(ctx); ok {
-		return l.Decimal(value)
-	}
-	return value
-}
-
-// rate is an exchange rate in the locale's digits.
-func rate(value string) templ.Component {
-	return Text(func(ctx context.Context) string { return decimal(ctx, value) })
-}
-
-// checked is a check's result: whether it found nothing to look at.
-func checked(ok bool) templ.Component {
-	if ok {
-		return Tag(i18n.CheckClear, "success")
-	}
-	return Tag(i18n.CheckAttention, "warning")
-}
-
 // yearText is a fiscal year as it is written, never grouped as a number.
 func yearText(y int32) string { return strconv.Itoa(int(y)) }
 
@@ -469,12 +370,4 @@ func balanced(trials []TrialView) bool {
 		}
 	}
 	return true
-}
-
-// trialResult is a ledger's trial balance check in words.
-func trialResult(ok bool) templ.Component {
-	if ok {
-		return T(i18n.CheckTrialBalanced)
-	}
-	return T(i18n.CheckTrialUnbalanced)
 }

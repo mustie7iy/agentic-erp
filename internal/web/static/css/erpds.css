@@ -679,7 +679,7 @@ figure.erp-chart { margin: 0; }
  * account menu, the page templates' frames, and headings by class where a
  * component's heading level follows the page's outline.
  */
-body { overflow-wrap: break-word; }
+body { overflow-wrap: anywhere; }
 .erp-shell { min-block-size: 100vh; }
 .erp-shell-header { position: relative; }
 .erp-shell-action { text-decoration: none; }
@@ -734,9 +734,6 @@ body { overflow-wrap: break-word; }
 .erp-page > .erp-page-header { inline-size: auto; margin-block-start: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-32)); }
 .erp-page-title .erp-code { font-size: 22px; }
 @media (max-width: 899px) {
-  /* A long action wraps inside the page instead of widening it. */
-  .erp-page-actions { flex-wrap: wrap; max-inline-size: 100%; }
-  .erp-page-actions .erp-btn { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); white-space: normal; text-align: start; }
   /* The header bleeds to the edges of the narrower padding. */
   .erp-page > .erp-page-header { margin-block-start: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); padding-inline: var(--space-16); }
 }
@@ -772,3 +769,110 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-gallery { display: flex; flex-direction: column; gap: var(--space-32); }
 .erp-gallery > section { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; }
 .erp-gallery > section > h2 { flex-basis: 100%; margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-secondary); }
+
+/* Components the finance screens brought (ADR-0085 As built, batch 116),
+   one group each. */
+
+/* Data, Inert: another party's text as written, with its line breaks; a
+   block of another party's values has no box of its own. */
+.erp-data { white-space: pre-line; overflow-wrap: anywhere; }
+.erp-timeline blockquote { white-space: pre-line; overflow-wrap: anywhere; }
+.erp-inert { display: contents; }
+
+/* Note: a paragraph of a card, a form or a fold. */
+.erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }
+.erp-card > p, .erp-stack > p { margin: 0; }
+
+/* Live: a part the server draws again. */
+.erp-live { display: flex; flex-direction: column; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
+
+/* Progress: the browser's own element, whose value is an attribute, so
+   no inline style sets the bar's width. */
+progress.erp-progress-track { appearance: none; display: block; inline-size: 100%; border: 0; color: var(--brand); }
+progress.erp-progress-track::-webkit-progress-bar { background: transparent; }
+progress.erp-progress-track::-webkit-progress-value { background: var(--brand); border-radius: var(--radius-pill); }
+progress.erp-progress-track::-moz-progress-bar { background: var(--brand); border-radius: var(--radius-pill); }
+
+/* ActionForm: one action on a document as a form of its own. */
+.erp-action-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
+.erp-action-form + .erp-action-form { padding-block-start: var(--space-12); border-block-start: 1px solid var(--border-subtle); }
+.erp-action-form > p { margin: 0; color: var(--text-secondary); }
+.erp-action-form .erp-field { max-inline-size: 480px; }
+.erp-action-form-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+
+/* File: the choice of a file. */
+.erp-input[type="file"] { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); }
+
+/* Fieldset: a form's repeated group of fields. */
+.erp-fieldset--group { padding-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
+.erp-fieldset--group > legend { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
+
+/* EditLines: a form's lines as a table of inputs, under their title and
+   how to type them; what is wrong with a line is said in the row under
+   it. */
+.erp-edit-lines { display: flex; flex-direction: column; gap: var(--space-12); min-inline-size: 0; }
+.erp-edit-lines > header { display: flex; flex-direction: column; gap: var(--space-4); }
+.erp-edit-lines > header h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
+.erp-table td.erp-cell-edit .erp-input { min-inline-size: 104px; }
+.erp-table tr.erp-row-child .erp-error + .erp-error { margin-block-start: var(--space-4); }
+
+/* Frame: a document beside what was entered from it. */
+.erp-frame { display: block; inline-size: 100%; block-size: 36rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--layer-01); }
+
+/* Table: its frame is reached with the keyboard where it scrolls. */
+.erp-table-wrap:focus-visible { outline-offset: -2px; }
+
+/* Form on a phone: its buttons wrap under one another rather than shrink
+   below their words; a section's fields never set the section wider than
+   the page (a file's input, a long word of a help), its one column is as
+   wide as the form; and a form whose body holds a table shrinks to the
+   page, so the table scrolls in its own frame and the page does not. */
+.erp-form { min-inline-size: 0; }
+.erp-form-actions { flex-wrap: wrap; }
+.erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
+.erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }
+
+/* No page's width depends on the font's metrics. The fonts are named, not
+   served, so a browser shows its own, and one wider than the designer's
+   (Linux's beside macOS's, a longer language) must not set a box wider
+   than the page at any width: a word breaks where it must (the body's
+   overflow-wrap above, which counts in a box's smallest width too); a
+   button, a tag and a status wrap their words inside the box they are in,
+   and keep to one line only in a table, which scrolls in its own frame; a
+   row of buttons wraps; a template's slot, a card's part and a grid's
+   column shrink to the page (:where, so a component's own smallest width
+   stays the stronger rule). */
+.erp-btn { max-inline-size: 100%; }
+.erp-btn:not(.erp-btn--icon) { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); white-space: normal; text-align: start; }
+.erp-btn--xs:not(.erp-btn--icon) { min-block-size: var(--control-xs); padding-block: var(--space-2); }
+.erp-btn--md:not(.erp-btn--icon) { min-block-size: var(--control-md); }
+.erp-btn--lg:not(.erp-btn--icon) { min-block-size: var(--control-lg); }
+.erp-input-group > .erp-btn { min-block-size: 0; padding-block: 0; }
+.erp-tag { flex-shrink: 0; block-size: auto; min-block-size: 24px; max-inline-size: 100%; white-space: normal; }
+.erp-tag--sm { min-block-size: 18px; }
+.erp-status { max-inline-size: 100%; white-space: normal; }
+.erp-table :is(.erp-btn, .erp-tag, .erp-status) { white-space: nowrap; }
+.erp-card-head, .erp-card-foot, .erp-filterbar-end, .erp-toolbar-end, .erp-page-actions, .erp-message-actions, .erp-dialog-foot { flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
+.erp-tabs--contained { max-inline-size: 100%; }
+.erp-shell-header { min-inline-size: 0; }
+.erp-shell-product { min-inline-size: 0; overflow: hidden; }
+:where(.erp-page, .erp-page-list, .erp-page-document, .erp-dashboard, .erp-page-header, .erp-page-header-main, .erp-card, .erp-stack, .erp-row, .erp-action-form, .erp-live, .erp-filterbar, .erp-toolbar, .erp-form-actions) > * { min-inline-size: 0; }
+.erp-action-form > * { max-inline-size: 100%; }
+.erp-dashboard { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.erp-dl { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.erp-dl--rows { grid-template-columns: minmax(0, 1fr); }
+.erp-dl--rows > div { grid-template-columns: minmax(96px, 40%) minmax(0, 1fr); }
+.erp-form-grid { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+/* A breadcrumb that wraps keeps its links 24px apart (WCAG 2.5.8). */
+.erp-breadcrumb { row-gap: var(--space-8); }
+
+/* A form's actions stay at the foot of the window above whatever the
+   form's body holds (a table's sticky header is above the body too, and
+   was above the bar: the button under it took no click), and a control
+   the keyboard reaches is scrolled clear of the bar. On a phone the bar's
+   buttons wrap under one another and it would hide much of the form: it
+   is the form's last row there. */
+.erp-form-actions { z-index: var(--z-sticky); }
+.erp-form :is(a, button, input, select, textarea, summary) { scroll-margin-block-end: calc(var(--control-lg) + var(--space-24)); }
+@media (max-width: 720px) { .erp-form-actions { position: static; box-shadow: none; } }

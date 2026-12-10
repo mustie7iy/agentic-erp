@@ -1,0 +1,24 @@
+package ds
+
+templ (f ActionForm) view() {
+	<form { f.attrs()... }>
+		for _, h := range f.hidden() {
+			<input { h.attrs()... }/>
+		}
+		@f.title()
+		@f.help()
+		for _, field := range f.Fields {
+			@field
+		}
+		@slot(f.Body)
+		<div class="erp-row">
+			@f.submit()
+		</div>
+	</form>
+}
+
+templ actionTitle(m Msg) {
+	<h3 class="erp-action-form-title">
+		@m
+	</h3>
+}

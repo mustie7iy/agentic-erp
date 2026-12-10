@@ -20,7 +20,8 @@ type Exhibit struct {
 // catalog messages: no person's screen shows them.
 func Gallery() []Exhibit {
 	s := newSamples()
-	return slices.Concat(s.basics(), s.parts(), s.pages())
+	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions(),
+		[]Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit(), progressExhibit(), checkExhibit()})
 }
 
 // samples are the sample data the exhibits share.
@@ -145,6 +146,19 @@ func (s samples) parts() []Exhibit {
 		{"Chart", Group(bars, line, Chart{})},
 		{"List", Group(waiting.Body, List{})},
 		{"PageHeader", Group(header, PageHeader{Title: Raw("Supplier invoices")})},
+		{"Accordion", Group(Accordion{{Summary: Raw("Reject the proposal"), Body: Note{Body: Raw("The line goes back to matching.")}, Open: true},
+			{Summary: Raw("Exclude from reconciliation"), Body: Note{Body: Raw("The line is left out of the difference."), Muted: true}}}, Accordion{})},
+		{"Choices", Group(Choices{ID: "gallery-choice", Name: "target", Legend: Raw("What the line clears"), Error: Raw("Choose what the line clears."),
+			Items: []Choice{{Value: "payments:1", Label: Group(Raw("Payment "), Code("2000-PY1-000001")), Checked: true}, {Value: "incoming", Label: Raw("An incoming payment")}}},
+			Choices{ID: "gallery-outcome", Legend: Raw("Outcome"), Items: []Choice{{Value: "accept", Label: Raw("Accept")}}})},
+		{"Note", Group(Note{Body: Raw("Posting the line books it on the date below.")}, Note{Body: Raw("Shown in the company's currency."), Muted: true},
+			Note{Body: Raw("CHARGES Q4 REF 4711"), Data: true})},
+		{"Frame", Frame{Src: "#", Title: Raw("The document the invoice was captured from")}},
+		{"Fieldset", Group(Fieldset{Legend: Raw("Line 1"), Hidden: []Hidden{{Name: "item_from", Value: "1"}},
+			Fields: []Field{{ID: "gallery-line-account", Label: Raw("G/L account"), Value: "400100", Code: true, Attrs: templ.Attributes{"list": "gallery-accounts"}},
+				{Kind: AmountField, ID: "gallery-line-amount", Label: Raw("Net amount"), Value: "9,600.00", Unit: "AED"}},
+			Below: Check{ID: "gallery-line-remove", Name: "item_remove", Value: "1", Label: Raw("Leave this line out")}},
+			Fieldset{Legend: Raw("Line 2")})},
 	}
 }
 

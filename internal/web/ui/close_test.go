@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -10,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // closeComponents are the period close screens' components (T73i), with
@@ -17,58 +17,40 @@ import (
 func closeComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
-		"Periods":              Periods(signedIn(), periodList(true)),
-		"periods plain":        periodsPage(periodList(false)),
-		"periods invalid":      periodsPage(PeriodList{Invalid: true}),
-		"periods refused":      periodsPage(PeriodList{Refusal: &r}),
-		"periods empty":        periodsPage(PeriodList{Filters: PeriodFilters{Year: "26", YearError: i18n.PeriodYearInvalid}}),
-		"periods closed":       periodsTable(PeriodList{Rows: []PeriodRow{{Status: Label{Key: i18n.PeriodStatusClosed}}, {Status: Label{Raw: "frozen"}, UpdatedBy: Name{Text: "Closer", Agent: true}}}}),
-		"RefusalMessage":       RefusalMessage(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
-		"optionSelect":         optionSelect("s", FieldLedger, i18n.PeriodLedger, []Option{{Value: "l1", Text: "0L", Selected: true}}),
-		"PeriodStatusTag":      PeriodStatusTag(Label{Key: i18n.PeriodStatusLocked}),
-		"period status raw":    PeriodStatusTag(Label{Raw: "frozen"}),
-		"Period":               Period(signedIn(), periodPage(true)),
-		"period plain":         periodContent(periodPage(false)),
-		"UnlockBlock":          UnlockBlock("/approvals/1"),
-		"PeriodFormView":       PeriodFormView(PeriodForm{Verb: PeriodUnlock, Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
-		"period form lock":     PeriodFormView(PeriodForm{Verb: PeriodLock, Action: "/x"}),
-		"ChecksLink":           ChecksLink("/close/checks?x=1"),
-		"ChecksSection":        ChecksSection(checksView(true)),
-		"checks plain":         ChecksSection(checksView(false)),
-		"checks invalid":       checksBody(ChecksView{Invalid: true}),
-		"ChecksPage":           ChecksPage(signedIn(), checksView(true)),
-		"checksPageContent":    checksPageContent(checksView(false)),
-		"GRIRCheckView":        GRIRCheckView(GRIRCheck{Refusal: &r}),
-		"GRIRTable":            GRIRTable([]GRIRPosition{grirPosition()}),
-		"GRIRRow":              GRIRRow(grirPosition()),
-		"LedgerCheckView":      LedgerCheckView(LedgerCheck{Unknown: true}),
-		"ledger check refused": LedgerCheckView(LedgerCheck{Refusal: &r}),
-		"ledger check clean":   LedgerCheckView(LedgerCheck{Ledger: "0L", Compare: "2L", Trials: []TrialView{{Ledger: "0L", Balanced: true}}}),
-		"TrialItem":            TrialItem(TrialView{Ledger: "0L", Balanced: true}),
-		"trial unbalanced":     TrialItem(TrialView{Ledger: "2L"}),
-		"DifferencesTable":     DifferencesTable([]DifferenceView{difference()}),
-		"DifferenceRow":        DifferenceRow(difference()),
-		"StatementCheckView":   StatementCheckView(StatementCheck{Refusal: &r}),
-		"Revaluation":          Revaluation(signedIn(), revaluationPage(true)),
-		"revaluation plain":    revaluationContent(revaluationPage(false)),
-		"revaluation refused":  revaluationContent(RevaluationPage{RunsError: &r}),
-		"RevaluationFormView":  RevaluationFormView(revaluationForm(true)),
-		"revaluation form":     RevaluationFormView(revaluationForm(false)),
-		"PreviewSection":       PreviewSection(previewView(true)),
-		"preview plain":        PreviewSection(previewView(false)),
-		"valuedLists":          valuedLists(nil, nil),
-		"PostFormView":         PostFormView(PostForm{CSRF: "c", Key: "k", Company: "c1", Ledger: "l1", KeyDate: "2026-03-31"}),
-		"TotalsTable":          TotalsTable([]TotalView{totalView()}),
-		"TotalRow":             TotalRow(totalView()),
-		"ItemsTable":           ItemsTable([]ItemView{itemView(true), itemView(false)}),
-		"ItemRow":              ItemRow(itemView(true)),
-		"item balance":         ItemRow(itemView(false)),
-		"DirectionTag":         DirectionTag(Label{Key: i18n.DirectionGain}),
-		"RevaluationCard":      RevaluationCard(revaluationRow()),
-		"RevaluationStatusTag": RevaluationStatusTag(Label{Key: i18n.RevaluationPosted}),
-		"RevaluationRun":       RevaluationRun(signedIn(), revaluationRunPage(true)),
-		"revaluation run":      revaluationRunContent(revaluationRunPage(false)),
-		"CancelRunView":        CancelRunView(CancelRunForm{Action: "/x"}),
+		"Periods":                 Periods(signedIn(), periodList(true)),
+		"periods plain":           periodsPage(periodList(false)),
+		"periods invalid":         periodsPage(PeriodList{Invalid: true}),
+		"periods refused":         periodsPage(PeriodList{Refusal: &r}),
+		"periods empty":           periodsPage(PeriodList{Filters: PeriodFilters{Year: "26", YearError: i18n.PeriodYearInvalid}}),
+		"periods closed":          periodsTable(PeriodList{Rows: []PeriodRow{{Status: Label{Key: i18n.PeriodStatusClosed}}, {Status: Label{Raw: "frozen"}, UpdatedBy: Name{Text: "Closer", Agent: true}}}}),
+		"RefusalMessage":          RefusalMessage(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
+		"Period":                  Period(signedIn(), periodPage(true)),
+		"period plain":            periodDocument(periodPage(false)),
+		"period form unlock":      periodForm(PeriodForm{Verb: PeriodUnlock, Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
+		"period form lock":        periodForm(PeriodForm{Verb: PeriodLock, Action: "/x"}),
+		"RefusalScreen":           RefusalScreen(signedIn(), i18n.PeriodsRefusedTitle, ClosePath, i18n.PeriodBack, r),
+		"ChecksLink":              ChecksLink("/close/checks?x=1"),
+		"ChecksSection":           ChecksSection(checksView(true)),
+		"checks plain":            ChecksSection(checksView(false)),
+		"checks invalid":          checksDocument(ChecksView{Invalid: true}),
+		"ChecksPage":              ChecksPage(signedIn(), checksView(true)),
+		"checks page plain":       checksDocument(checksView(false)),
+		"GR/IR check refused":     grirCheck(GRIRCheck{Refusal: &r}),
+		"ledger check unknown":    ledgerCheck(LedgerCheck{Unknown: true}),
+		"ledger check refused":    ledgerCheck(LedgerCheck{Refusal: &r}),
+		"ledger check clean":      ledgerCheck(LedgerCheck{Ledger: "0L", Compare: "2L", Trials: []TrialView{{Ledger: "0L", Balanced: true}}}),
+		"statement check refused": statementCheck(StatementCheck{Refusal: &r}),
+		"statement reconciled":    statementState(StatementRow{Status: Label{Key: i18n.StatementStatusReconciled}}),
+		"Revaluation":             Revaluation(signedIn(), revaluationPage(true)),
+		"revaluation plain":       revaluationDocument(revaluationPage(false)),
+		"revaluation refused":     revaluationDocument(RevaluationPage{RunsError: &r, Form: new(revaluationFields(true))}),
+		"preview plain":           ds.Group(previewCards(previewView(false))...),
+		"nothing valued":          ds.Group(valued(nil, nil)...),
+		"valued items":            itemsTable([]ItemView{itemView(true), itemView(false)}),
+		"direction gain":          direction(Label{Key: i18n.DirectionGain}),
+		"revaluation posted":      revaluationState(Label{Key: i18n.RevaluationPosted}),
+		"RevaluationRun":          RevaluationRun(signedIn(), revaluationRunPage(true)),
+		"revaluation run":         revaluationRunDocument(revaluationRunPage(false)),
 	}
 }
 
@@ -132,9 +114,9 @@ func checksView(full bool) ChecksView {
 	return v
 }
 
-// revaluationForm is the preview's form, with every error, or plain with
+// revaluationFields is the preview's form, with every error, or plain with
 // the ledgers.
-func revaluationForm(failed bool) RevaluationForm {
+func revaluationFields(failed bool) RevaluationForm {
 	f := RevaluationForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}, KeyDate: "2026-03-31"}
 	if failed {
 		f.KeyDate, f.CompanyError, f.KeyDateError = "x", i18n.ProposeCompanyNeeded, i18n.ActionDateInvalid
@@ -184,7 +166,7 @@ func revaluationPage(full bool) RevaluationPage {
 		return RevaluationPage{}
 	}
 	r := refusal()
-	return RevaluationPage{Form: new(revaluationForm(false)), Refusal: &r, Preview: new(previewView(true)), Runs: []RevaluationRow{revaluationRow()},
+	return RevaluationPage{Form: new(revaluationFields(false)), Refusal: &r, Preview: new(previewView(true)), Runs: []RevaluationRow{revaluationRow()},
 		RunsMore: "/close/revaluation?page=t"}
 }
 
@@ -202,33 +184,9 @@ func revaluationRunPage(full bool) RevaluationRunPage {
 		Cancel: &CancelRunForm{Action: "/close/revaluation/1/cancel", CSRF: "c", ETag: `"1"`, Key: "k", Text: "t", TextError: i18n.ActionReasonNeeded}}
 }
 
-// TestCloseHelpers: each status and direction has its colour, the unlock
-// alone needs a reason, the paths drop empty values, a decimal outside a
-// request is as the API gives it, and the trial balances and checks say
-// their result.
+// TestCloseHelpers: the unlock alone needs a reason, the paths drop empty
+// values, and the trial balances say their result.
 func TestCloseHelpers(t *testing.T) {
-	for name, tc := range map[string]struct {
-		kind func(Label) string
-		l    Label
-		want string
-	}{
-		"period open":           {periodStatusKind, Label{Key: i18n.PeriodStatusOpen}, "success"},
-		"period closed":         {periodStatusKind, Label{Key: i18n.PeriodStatusClosed}, "warning"},
-		"period locked":         {periodStatusKind, Label{Key: i18n.PeriodStatusLocked}, "inactive"},
-		"period raw":            {periodStatusKind, Label{Raw: "x"}, ""},
-		"revaluation posted":    {revaluationStatusKind, Label{Key: i18n.RevaluationPosted}, "success"},
-		"revaluation cancelled": {revaluationStatusKind, Label{Key: i18n.RevaluationCancelled}, "inactive"},
-		"revaluation raw":       {revaluationStatusKind, Label{Raw: "x"}, ""},
-		"gain":                  {directionKind, Label{Key: i18n.DirectionGain}, "success"},
-		"loss":                  {directionKind, Label{Key: i18n.DirectionLoss}, "warning"},
-		"none":                  {directionKind, Label{Key: i18n.DirectionNone}, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := tc.kind(tc.l); got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
 	if !PeriodRequires(PeriodUnlock) || PeriodRequires(PeriodLock) {
 		t.Error("PeriodRequires: an unlock needs its reason, a lock none")
 	}
@@ -238,14 +196,75 @@ func TestCloseHelpers(t *testing.T) {
 	if got := RevaluationFor(url.Values{"key_date": {""}}); got != RevaluationPath {
 		t.Errorf("RevaluationFor, nothing chosen: got %q", got)
 	}
-	if got := decimal(context.Background(), "1234.5"); got != "1234.5" {
-		t.Errorf("decimal without a locale: got %q", got)
-	}
 	if balanced([]TrialView{{Balanced: true}, {}}) || !balanced([]TrialView{{Balanced: true}}) {
 		t.Error("balanced: every ledger's trial balance must net to zero")
 	}
 	if got := yearText(2026); got != "2026" {
 		t.Errorf("yearText: got %q", got)
+	}
+}
+
+// TestCloseForms: each form of the close posts the CSRF token first, then
+// the version it was read at (If-Match) where it changes a document, its
+// idempotency key, and its own fields, in this order; its button keeps
+// its id.
+func TestCloseForms(t *testing.T) {
+	const preview = "csrf_token idempotency_key legal_entity_id ledger_id key_date"
+	const decide = "csrf_token if_match idempotency_key"
+	for name, tc := range map[string]struct {
+		form   templ.Component
+		action string
+		fields string
+		button string
+	}{
+		"close":   {periodForm(PeriodForm{Verb: PeriodClose, Action: "/p/close", CSRF: "c", ETag: `"3"`, Key: "k"}), "/p/close", decide, "period-close-button"},
+		"unlock":  {periodForm(PeriodForm{Verb: PeriodUnlock, Action: "/p/unlock", CSRF: "c", ETag: `"3"`, Key: "k"}), "/p/unlock", decide + " comment", "period-unlock-button"},
+		"preview": {revaluationForm(revaluationFields(false), true), PreviewPath, preview, "preview-button"},
+		"post":    {postForm(PostForm{CSRF: "c", Key: "k", Company: "c1", Ledger: "l1", KeyDate: "2026-03-31"}), RevaluePostPath, preview, "revaluation-post-button"},
+		"cancel":  {cancelForm(CancelRunForm{Action: "/r/cancel", CSRF: "c", ETag: `"3"`, Key: "k"}), "/r/cancel", decide + " comment", "revaluation-cancel-button"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			form := find(parse(t, locale(t), tc.form), "form")
+			if got, _ := attr(form, "action"); got != tc.action {
+				t.Errorf("action: got %q, want %q", got, tc.action)
+			}
+			if got, _ := attr(form, "method"); got != "post" {
+				t.Errorf("method: got %q, want post", got)
+			}
+			names, values := formFields(form)
+			if got := strings.Join(names, " "); got != tc.fields {
+				t.Errorf("fields: got %q, want %q", got, tc.fields)
+			}
+			if values[CSRFField] != "c" || values[FieldIdempotency] != "k" {
+				t.Errorf("hidden fields: got %v, want the token and the key", values)
+			}
+			if got, has := values[FieldIfMatch]; has && got != `"3"` {
+				t.Errorf("If-Match: got %q, want the version read", got)
+			}
+			button := find(form, "button")
+			if got, _ := attr(button, "id"); got != tc.button {
+				t.Errorf("button: got id %q, want %q", got, tc.button)
+			}
+			if got, _ := attr(button, "type"); got != "submit" {
+				t.Errorf("button: got type %q, want submit", got)
+			}
+		})
+	}
+}
+
+// TestChecksSwap: the period's page holds the checks as a link htmx
+// replaces once the page loaded, and the section that replaces it asks
+// for nothing again.
+func TestChecksSwap(t *testing.T) {
+	link := markup(t, ChecksLink("/close/checks?x=1"))
+	for _, want := range []string{`hx-get="/close/checks?x=1"`, `hx-trigger="load"`, `hx-swap="outerHTML"`, `href="/close/checks?x=1"`} {
+		if !strings.Contains(link, want) {
+			t.Errorf("the link: got %q, want %q in it", link, want)
+		}
+	}
+	section := markup(t, ChecksSection(checksView(true)))
+	if strings.Contains(section, "hx-get") || !strings.HasPrefix(section, `<div class="erp-live">`) {
+		t.Errorf("the section: got %q, want the part without another ask", section)
 	}
 }
 

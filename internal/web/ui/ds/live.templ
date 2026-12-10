@@ -1,0 +1,13 @@
+package ds
+
+templ (l Live) view() {
+	<div { l.attrs()... }>
+		@slot(l.Body)
+	</div>
+}
+
+templ liveStatus(part templ.Component) {
+	<div class="erp-live" role="status">
+		@part
+	</div>
+}

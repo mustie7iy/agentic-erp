@@ -117,8 +117,8 @@ func TestCloseJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, browserCtx, "", 1280)
 	if err := chromedp.Do(desk,
 		chromedp.Navigate(s.url+march),
-		chromedp.WaitVisible(chromedp.CSS(`a.button[href^="/close/revaluation?"]`)),
-		chromedp.Click(chromedp.CSS(`a.button[href^="/close/revaluation?"]`)),
+		chromedp.WaitVisible(chromedp.CSS(`a.erp-btn[href^="/close/revaluation?"]`)),
+		chromedp.Click(chromedp.CSS(`a.erp-btn[href^="/close/revaluation?"]`)),
 		chromedp.WaitVisible(chromedp.CSS("#preview-button")),
 		chromedp.Click(chromedp.CSS("#preview-button")),
 	); err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/html"
 )
 
 // invoiceJSON is an invoice on an order, of a status and a kind the
@@ -56,8 +57,12 @@ func TestInvoicesStubbed(t *testing.T) {
 	status(t, "the queue", q, http.StatusOK)
 	p := q.page(t)
 	more := ""
-	for _, a := range p.all("a", "button") {
-		more = attrOf(a, "href")
+	for _, nav := range p.all("nav", "erp-pagination") {
+		walk(nav, func(n *html.Node) {
+			if n.Data == "a" && attrOf(n, "href") != "" {
+				more = attrOf(n, "href")
+			}
+		})
 	}
 	if more != "/invoices?page=t2&status=in_review" {
 		t.Errorf("next page: got %q", more)
@@ -65,7 +70,7 @@ func TestInvoicesStubbed(t *testing.T) {
 	if len(p.all("select", "")) != 0 {
 		t.Error("the company filter offered without the companies")
 	}
-	holds(t, "the queue", p.mainText(), "in_review", "Kind new_kind")
+	holds(t, "the queue", p.mainText(), "SI9 in_review", "new_kind")
 	if got := st.queries[2].Get("page_token"); got != "t1" {
 		t.Errorf("the queue asked with token %q, want t1", got)
 	}
@@ -73,7 +78,7 @@ func TestInvoicesStubbed(t *testing.T) {
 		t.Error("the companies' failure is not logged")
 	}
 	inv := b.get(invoicePath(id)).page(t).mainText()
-	holds(t, "the invoice", inv, "Status in_review", "Kind new_kind", "Tax date 2026-03-11", "How it was entered Electronic data interchange",
+	holds(t, "the invoice", inv, "SI9 in_review", "Kind new_kind", "Tax date 2026-03-11", "How it was entered Electronic data interchange",
 		"Three-way match You do not have the permission this needs.", "You may not decide agents' recommendations. new_kind", "Nothing is left to do on this invoice.")
 	_, b2, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":                 answer(200, meJSON(permReadInvoices, permReadRecommendations)),

@@ -386,8 +386,8 @@ func (p Pagination) Render(ctx context.Context, w io.Writer) error {
 	return draw(ctx, w, p.view())
 }
 
-// pageLink is the link to the previous or next page: a link without an
-// address, disabled, where there is none.
+// pageLink are the attributes of the way to the previous or next page:
+// a link's, or where there is none a disabled one's in name only.
 func pageLink(ctx context.Context, to string, label i18n.Key) templ.Attributes {
 	a := templ.Attributes{"class": "erp-btn erp-btn--icon erp-btn--subtle", "aria-label": i18n.T(ctx, label)}
 	if to == "" {
@@ -428,7 +428,9 @@ func (f Facts) attrs() templ.Attributes {
 }
 
 // Event is one entry of a timeline: who did what, when. An agent's entry
-// says "Automated" and carries the bot (Agent).
+// says "Automated" and carries the bot (Agent). Who is a name and Quote
+// what someone wrote: another party's text, never translated, in which
+// htmx reads no attribute (ADR-0052 §7).
 type Event struct {
 	Icon  string // default "circle"; an agent's is the bot
 	Tone  string // Info, Success, Danger, "pending" or Neutral

@@ -1,0 +1,76 @@
+package ds
+
+templ (l EditLines) view() {
+	<section { l.attrs()... }>
+		<header>
+			<h2>
+				@l.Title
+			</h2>
+			@l.help()
+			@l.problem()
+		</header>
+		<div class="erp-table-wrap">
+			<table { l.caption(ctx)... }>
+				<thead>
+					<tr>
+						for i, c := range l.Columns {
+							<th { l.column(i)... }>
+								@c.head()
+							</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for n, line := range l.Lines {
+						<tr>
+							<th { l.head(n)... }>
+								@line.Head
+							</th>
+							for i, cell := range line.Cells {
+								if cell.Check {
+									<td class="erp-cell-check">
+										<label class="erp-check">
+											<input { l.check(n, i)... }/>
+										</label>
+									</td>
+								} else {
+									<td class="erp-cell-edit">
+										<input { l.input(n, i)... }/>
+									</td>
+								}
+							}
+						</tr>
+						if line.wrong() {
+							<tr class="erp-row-child">
+								<td { l.span()... }>
+									for i, cell := range line.Cells {
+										if !cell.Error.Empty() {
+											<span class="erp-error" { idAttr(cell.ID + "-error")... }>
+												@Glyph{Name: "error-circle", Filled: true, Small: true}
+												<span>
+													<b>
+														@l.label(i)
+													</b>
+													@Value(" ")
+													@cell.Error
+												</span>
+											</span>
+										}
+									}
+									for _, note := range line.Notes {
+										<span class="erp-error">
+											@Glyph{Name: "error-circle", Filled: true, Small: true}
+											<span>
+												@note
+											</span>
+										</span>
+									}
+								</td>
+							</tr>
+						}
+					}
+				</tbody>
+			</table>
+		</div>
+	</section>
+}

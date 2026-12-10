@@ -82,7 +82,7 @@ func periodsTable(l PeriodList) ds.Table {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
 			ds.M(i18n.PeriodHeading, r.Period, yearText(r.Year)),
 			ds.Date(r.Start), ds.Date(r.End), periodState(r),
-			ds.Principal{Name: r.UpdatedBy.Text, Agent: r.UpdatedBy.Agent}, ds.Date(r.UpdatedAt.UTC()),
+			principal(r.UpdatedBy), ds.Date(r.UpdatedAt.UTC()),
 		}})
 	}
 	return t
@@ -127,8 +127,7 @@ func labelMsg(l Label) ds.Msg {
 // person's language, or the API's own title for a code the catalog does
 // not hold; the permissions a segregation-of-duties rule bars; and the
 // code and trace id for support. The figures and issues an invoice's
-// refusal carries stay with RefusalNotice until the invoice's screens
-// move.
+// refusal carries are added by invoiceRefusal (invoice_list.go).
 func RefusalMessage(r Refusal) ds.Message {
 	body := []templ.Component{ds.M(i18n.RefusalOther, r.Fallback)}
 	if r.Message != "" {
