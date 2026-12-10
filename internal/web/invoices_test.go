@@ -416,7 +416,7 @@ func TestCleanPost(t *testing.T) {
 		t.Errorf("journal entries: got %d, want 1", entries)
 	}
 	posted := b.get(invoicePath(d.clean) + "?done=posted").page(t)
-	holds(t, "posted", posted.mainText(), "The invoice is posted.", "Status Posted", "Posting date 2026-03-15")
+	holds(t, "posted", posted.mainText(), "The invoice is posted.", "Posted Clear down payments", "Posting date 2026-03-15")
 	empty := act(b, d.clean, "reverse", " ", "")
 	status(t, "reverse without a reason", empty, http.StatusUnprocessableEntity)
 	holds(t, "reverse without a reason", empty.page(t).mainText(), "Enter the reason.")
@@ -426,7 +426,7 @@ func TestCleanPost(t *testing.T) {
 	if got := invoiceStatus(t, d.clean); got != "reversed" {
 		t.Errorf("status: got %s, want reversed", got)
 	}
-	holds(t, "reversed", b.get(invoicePath(d.clean)).page(t).mainText(), "Status Reversed", "Nothing is left to do on this invoice.")
+	holds(t, "reversed", b.get(invoicePath(d.clean)).page(t).mainText(), "Reversed Gross amount", "Nothing is left to do on this invoice.")
 }
 
 // TestExceptionDecidedElsewhere: an invoice held for a price variance is
@@ -441,7 +441,7 @@ func TestExceptionDecidedElsewhere(t *testing.T) {
 	if got := invoiceStatus(t, d.variance); got != "parked" {
 		t.Fatalf("after the exception's approval: got %s, want parked", got)
 	}
-	holds(t, "approved", b.get(invoicePath(d.variance)).page(t).mainText(), "Status Parked", "Open the approval request")
+	holds(t, "approved", b.get(invoicePath(d.variance)).page(t).mainText(), "Parked Change the invoice", "Open the approval request")
 	if r := act(b, d.variance, "post", "", ""); r.status != http.StatusSeeOther {
 		t.Fatalf("post: got %d %s", r.status, r.page(t).mainText())
 	}
@@ -475,7 +475,7 @@ func TestApprovedThenHeld(t *testing.T) {
 		t.Fatalf("hold: got %d %s", r.status, r.page(t).mainText())
 	}
 	got := b.get(invoicePath(d.variance)).page(t).mainText()
-	holds(t, "approved, then held", got, "Status On hold", "Why it is on hold Supplier dispute", "Open the approval request", "While it waits")
+	holds(t, "approved, then held", got, "On hold Gross amount", "Why it is on hold Supplier dispute", "Open the approval request", "While it waits")
 	if strings.Contains(got, "waits for its approval request") {
 		t.Errorf("approved, then held: the page says the request still waits: %s", got)
 	}
@@ -532,7 +532,7 @@ func TestHoldReleaseCancel(t *testing.T) {
 			t.Errorf("%s: status %s, want %s", step.verb, got, step.status)
 		}
 	}
-	holds(t, "cancelled", b.get(invoicePath(d.account)).page(t).mainText(), "Status Cancelled", "Nothing is left to do on this invoice.")
+	holds(t, "cancelled", b.get(invoicePath(d.account)).page(t).mainText(), "Cancelled Gross amount", "Nothing is left to do on this invoice.")
 }
 
 // TestInvoiceRefusals: the API's refusals are explained by their codes,
