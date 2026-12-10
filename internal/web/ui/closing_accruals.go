@@ -44,7 +44,7 @@ func accrualFilters(f AccrualFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: AccrualsPath, Hidden: []ds.Hidden{{Name: FieldStatus, Value: f.Status}, {Name: FieldClose, Value: f.Close}},
 		Clear: AccrualsFor(statusOnly(f.Status))}
 	if f.Companies != nil {
-		bar.Fields = append(bar.Fields, companyFilter("accruals-company", f.Companies))
+		bar.Fields = append(bar.Fields, companyChoice("accruals-company", f.Companies))
 	}
 	return bar
 }

@@ -42,8 +42,8 @@ func closesPage(l CloseList) ds.ListPage {
 	return p
 }
 
-// companyFilter is a list's choice of company, every company first.
-func companyFilter(id string, companies []Option) ds.Field {
+// companyChoice is a list's choice of company, every company first.
+func companyChoice(id string, companies []Option) ds.Field {
 	all := []ds.Option{{Value: "", Label: ds.M(i18n.FilterCompanyAll)}}
 	return ds.Field{Kind: ds.SelectField, ID: id, Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Options: append(all, options(companies)...)}
 }
@@ -53,7 +53,7 @@ func companyFilter(id string, companies []Option) ds.Field {
 func closeFilters(f CloseFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: ClosingPath, Hidden: []ds.Hidden{{Name: FieldStatus, Value: f.Status}}, Clear: ClosingFor(statusOnly(f.Status))}
 	if f.Companies != nil {
-		bar.Fields = append(bar.Fields, companyFilter("closes-company", f.Companies))
+		bar.Fields = append(bar.Fields, companyChoice("closes-company", f.Companies))
 	}
 	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "closes-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
 		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError))
@@ -159,7 +159,7 @@ func taskFilters(f TaskFilters) ds.FilterBar {
 		Fields: []ds.Field{{Kind: ds.SelectField, ID: "tasks-status", Name: FieldStatus, Label: ds.M(i18n.PeriodStatus),
 			Options: []ds.Option{status("", i18n.ClosingTaskOpen), status("done", i18n.ClosingTaskDone), status(StatusAll, i18n.InvoicesStatusAll)}}}}
 	if f.Companies != nil {
-		bar.Fields = append(bar.Fields, companyFilter("tasks-company", f.Companies))
+		bar.Fields = append(bar.Fields, companyChoice("tasks-company", f.Companies))
 	}
 	return bar
 }

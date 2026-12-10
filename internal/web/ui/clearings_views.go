@@ -43,8 +43,7 @@ func clearingsPage(l ClearingList) ds.ListPage {
 func companyFilter(action, id string, companies []Option, hidden []ds.Hidden) ds.FilterBar {
 	bar := ds.FilterBar{Action: action, Hidden: hidden}
 	if companies != nil {
-		all := []ds.Option{{Value: "", Label: ds.M(i18n.FilterCompanyAll)}}
-		bar.Fields = []ds.Field{{Kind: ds.SelectField, ID: id, Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Options: append(all, options(companies)...)}}
+		bar.Fields = []ds.Field{companyChoice(id, companies)}
 	}
 	return bar
 }

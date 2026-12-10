@@ -59,28 +59,12 @@ type SupplierForm struct {
 	Refusal            *Refusal
 }
 
-// supplierChoice is one choice of a select of the form, in the catalog's
-// words.
-type supplierChoice struct {
-	value string
-	label i18n.Key
-}
-
 // The kinds of partner and the account number schemes the form offers,
 // the first the default.
 var (
-	supplierKindChoices   = []supplierChoice{{"organization", i18n.SupplierKindOrganization}, {"person", i18n.SupplierKindPerson}}
-	supplierSchemeChoices = []supplierChoice{{"iban", i18n.SupplierSchemeIBAN}, {"domestic", i18n.SupplierSchemeDomestic}, {"ca", i18n.SupplierSchemeCA}}
+	supplierKindChoices   = []EnumValue{{"organization", i18n.SupplierKindOrganization}, {"person", i18n.SupplierKindPerson}}
+	supplierSchemeChoices = []EnumValue{{"iban", i18n.SupplierSchemeIBAN}, {"domestic", i18n.SupplierSchemeDomestic}, {"ca", i18n.SupplierSchemeCA}}
 )
-
-// choices are a select's choices, the one sent chosen.
-func choices(all []supplierChoice, chosen string) []ds.Option {
-	out := make([]ds.Option, 0, len(all))
-	for _, c := range all {
-		out = append(out, ds.Option{Value: c.value, Label: ds.M(c.label), Selected: c.value == chosen})
-	}
-	return out
-}
 
 // supplierInput is one field of the form: its name, label and hint, and
 // how it is typed.
@@ -198,9 +182,9 @@ func supplierField(f SupplierForm, in supplierInput) ds.Field {
 		Required: in.required, Code: in.code, Wide: in.wide}
 	switch in.name {
 	case FieldSupplierKind:
-		field.Options = choices(supplierKindChoices, field.Value)
+		field.Options = choices("", supplierKindChoices, field.Value)
 	case FieldSupplierBankScheme:
-		field.Options = choices(supplierSchemeChoices, field.Value)
+		field.Options = choices("", supplierSchemeChoices, field.Value)
 	case FieldCompany:
 		field.Options = append([]ds.Option{{Value: "", Label: ds.M(i18n.SupplierFormNoCompany)}}, options(f.Companies)...)
 	}
