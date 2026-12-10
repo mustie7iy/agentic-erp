@@ -39,23 +39,30 @@ func (s *Server) consolidationRun(w http.ResponseWriter, r *http.Request, p *per
 }
 
 // readConsolidationRun reads the run (getConsolidationRun) and its ETag.
-// ok is false when the answer is already written: not found, or the
-// refusal on a page of its own.
+// ok is false when the answer is already written (noConsolidationRun).
 func (s *Server) readConsolidationRun(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) (gen.ConsolidationRun, string, bool) {
 	res, err := s.API.GetConsolidationRun(r.Context(), gen.GetConsolidationRunParams{ID: id})
-	if got, ok := res.(*gen.ConsolidationRunHeaders); ok {
-		return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
+	got, ok := res.(*gen.ConsolidationRunHeaders)
+	if !ok {
+		s.noConsolidationRun(w, r, p, m, res, err)
+		return gen.ConsolidationRun{}, "", false
 	}
+	return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
+}
+
+// noConsolidationRun answers for a run the API did not give: not found,
+// or its refusal on a page of its own.
+func (s *Server) noConsolidationRun(w http.ResponseWriter, r *http.Request, p *person, m me, res any, err error) {
 	prob, show := s.refusal(w, r, p, "getConsolidationRun", res, err)
-	switch {
-	case !show:
-	case prob.Status == http.StatusNotFound:
-		s.notFound(w, r)
-	default:
-		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.ConsolRunTitle, ui.ConsolidationPath, p, m), i18n.ConsolRefusedTitle,
-			ui.ConsolidationPath, i18n.ConsolBack, *explainIn(i18n.ConsolProblems, i18n.ConsolRefusedTitle, prob, m)))
+	if !show {
+		return
 	}
-	return gen.ConsolidationRun{}, "", false
+	if prob.Status == http.StatusNotFound {
+		s.notFound(w, r)
+		return
+	}
+	s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.ConsolRunTitle, ui.ConsolidationPath, p, m), i18n.ConsolRefusedTitle,
+		ui.ConsolidationPath, i18n.ConsolBack, *explainIn(i18n.ConsolProblems, i18n.ConsolRefusedTitle, prob, m)))
 }
 
 // optionalTime is an optional time, nil for none.
