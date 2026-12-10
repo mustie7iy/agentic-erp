@@ -171,14 +171,14 @@ func problem(k i18n.Key) ds.Msg {
 // statementTag is a statement's status: a gap warns, a reconciled
 // statement is done; the word says it.
 func statementTag(l Label) ds.Tag {
-	tone := ds.Neutral
 	switch l.Key {
 	case i18n.StatementStatusGap:
-		tone = ds.Warning
+		return ds.Tag{Label: labelMsg(l), Tone: ds.Warning}
 	case i18n.StatementStatusReconciled:
-		tone = ds.Success
+		return ds.Tag{Label: labelMsg(l), Tone: ds.Success}
+	default:
+		return ds.Tag{Label: labelMsg(l)}
 	}
-	return ds.Tag{Label: labelMsg(l), Tone: tone}
 }
 
 // money is an amount as the API gives it, with its currency.
