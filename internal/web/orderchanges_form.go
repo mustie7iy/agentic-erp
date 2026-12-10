@@ -563,6 +563,12 @@ func (s *Server) sendChangeForm(w http.ResponseWriter, r *http.Request, p *perso
 		s.render(w, r, http.StatusBadRequest, ui.Problem(s.chrome(r, i18n.RefusedTitle), i18n.RefusedTitle, i18n.ProblemInvoiceBody, back, i18n.POChangeBack))
 		return
 	}
+	if edit {
+		// The form keeps the version it was opened with, not the one just
+		// read: its next send meets the 412 of a change meanwhile rather
+		// than overwrite it unseen.
+		c.etag = ifMatch
+	}
 	if c.closed() != "" {
 		s.showChangeForm(w, r, p, m, c, http.StatusConflict, t, nil)
 		return

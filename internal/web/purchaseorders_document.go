@@ -293,8 +293,7 @@ func (s *Server) poChanges(w http.ResponseWriter, r *http.Request, p *person, m 
 
 // decidePurchaseOrder takes the decision verb on the order: its release
 // (releasePurchaseOrder), its closing (closePurchaseOrder) or its
-// cancellation (cancelPurchaseOrder). A closing or a cancellation whose
-// box is not ticked is not sent. Done, the order's page says so (a
+// cancellation (cancelPurchaseOrder). Done, the order's page says so (a
 // release that waits for its approval says that); refused, the page is
 // rendered again, fresh from the API, with the refusal.
 func (s *Server) decidePurchaseOrder(verb string) func(http.ResponseWriter, *http.Request, *person) {

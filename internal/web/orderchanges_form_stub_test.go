@@ -295,6 +295,14 @@ func TestOrderChangeFormRefusalsStubbed(t *testing.T) {
 		})
 	}
 
+	// The draft is at "3" now; a form opened at "2" and refused here keeps
+	// "2", so its next send meets the 412 rather than overwrite unseen.
+	opened := b.do(http.MethodPost, edit, orderChangeForm(token, url.Values{"if_match": {`"2"`}, "reason": {" "}}))
+	status(t, "a draft changed meanwhile, refused here", opened, http.StatusUnprocessableEntity)
+	if got := field(formTo(opened.page(t), edit), "if_match"); got != `"2"` {
+		t.Errorf("a refused draft's version: got %q, want the opened %q", got, `"2"`)
+	}
+
 	twenty := make([]string, 21)
 	many := url.Values{}
 	for _, name := range ui.POChangeAddFields {
