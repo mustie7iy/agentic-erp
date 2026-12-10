@@ -7,18 +7,17 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // taxing is the stack of a configured tenant whose company 3000, Maple
 // Inc, adopted Canada's country pack and files its return quarterly with
-// the CRA from January 2026, set in the configuration as a tenant sets it;
-// its fiscal periods of the first quarter are closed, so that the
-// quarter's return can be prepared. The accountant prepares and files;
-// the tenant's approvers approve. With prepared, the first quarter's
-// return is prepared and approved.
+// the CRA from January 2026 (fixture.TaxFiling); it sold for CAD 2,000.00
+// with GST of 100.00 in January, and its fiscal periods of the first
+// quarter are closed, so that the quarter's return can be prepared. The
+// accountant prepares and files; the tenant's approvers approve. With
+// prepared, the first quarter's return is prepared and approved.
 type taxing struct {
 	stack
 	f            fixture.Env
@@ -28,21 +27,17 @@ type taxing struct {
 
 func newTaxing(t *testing.T, prepared bool) taxing {
 	t.Helper()
-	f := fixture.NewWith(t, []fixture.Company{fixture.MapleCompany}, func(doc *config.Config) {
-		fixture.Maple(doc)
-		doc.Company("3000").TaxRegistrations = []config.TaxRegistration{{Code: "GSTHST", Authority: "CRA", Number: "123456782 RT 0001", ReturnType: "GST34",
-			Frequency: config.TaxQuarterly, FirstPeriodStart: "2026-01-01"}}
-		doc.Packs = append(doc.Packs, config.PackAdoption{Company: "3000", Country: "CA", Version: "2026.6", AppliedOn: "2026-01-01"})
-	}, "tenancy.org.read", "tax.registration.read", "tax.return.read", "tax.return.prepare", "tax.return.file")
+	f := fixture.NewWith(t, []fixture.Company{fixture.MapleCompany}, fixture.TaxFiling, append([]string{"tenancy.org.read"}, fixture.TaxPermissions...)...)
 	s := taxing{f: f}
-	pgtest.Scan(t, `SELECT id FROM tax.registration WHERE tenant_id = $1 AND code = 'GSTHST'`, []any{f.Tenant.ID}, &s.registration)
-	pgtest.Exec(t, `UPDATE ledger.period_status SET status = 'closed', version = version + 1 WHERE tenant_id = $1
-		AND legal_entity_id = (SELECT id FROM tenancy.legal_entity WHERE tenant_id = $1 AND code = '3000') AND fiscal_year = 2026 AND period BETWEEN 1 AND 3`, f.Tenant.ID)
 	accountant := f.Person(t, "accountant")
+	f.TaxSale(t)
 	if prepared {
-		ret, _ := f.As(accountant).Must(201, "POST", "/v1/tax-registrations/"+s.registration.String()+"/returns", `{"period_start": "2026-01-01"}`, "")
-		s.ret = ret["id"].(string)
-		f.Approve(t, s.ret)
+		var ret uuid.UUID
+		s.registration, ret = f.TaxReturn(t, accountant, true)
+		s.ret = ret.String()
+	} else {
+		s.registration = f.TaxRegistration(t, "GSTHST")
+		f.ClosePeriods(t, f.Company(t, "3000"), 2026, 3)
 	}
 	s.stack = stackFor(t, f.Tenant, accountant)
 	return s

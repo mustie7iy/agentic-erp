@@ -11,6 +11,8 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // taxStack is the workspace in front of a configured tenant whose
@@ -18,9 +20,10 @@ import (
 // tenant sets them (companies[].tax_registrations): GST, quarterly with
 // the CRA from January 2026, and VAT, a tax group with company 2000,
 // monthly with the FTA from 15 January. Neither company adopted a country
-// pack, so the API computes no draft: the pages show its refusal. (The
-// states of a return need a pack's return, tax items and a closed year:
-// TestTaxStubbed shows them, and the browser suite a real return.)
+// pack, so the API computes no draft: the pages show its refusal. (A
+// return prepared from real tax items is TestTaxReturnAgainstTheAPI's, on
+// the fixture's tenant with Canada's pack; TestTaxStubbed shows the
+// states that tenant does not reach.)
 func taxStack(t *testing.T) *stack {
 	t.Helper()
 	return newStack(t, stackOptions{permissions: []string{permReadRegistrations, permReadReturns, permPrepareReturns, permFileReturns},
@@ -134,5 +137,66 @@ func TestTaxNavigation(t *testing.T) {
 	})
 	if current != "Tax" {
 		t.Errorf("the navigation on /tax: got the current row %q, want Tax", current)
+	}
+}
+
+// TestTaxReturnAgainstTheAPI: a return the API prepared from real tax
+// items, on the fixture's tenant whose company 3000 adopted Canada's pack
+// and sold for CAD 2,000.00 with GST of 100.00 in January 2026: the
+// registration's page lists the approved return, whose page shows the
+// lines the API computed, not zero; its approval request leads back to
+// it; the accountant records its filing through the workspace. Every
+// page calls only the operations its route's inventory lists.
+func TestTaxReturnAgainstTheAPI(t *testing.T) {
+	var f fixture.Env
+	var accountant pgtest.Actor
+	var registration, ret uuid.UUID
+	s := newStack(t, stackOptions{permissions: fixture.TaxPermissions, companies: []fixture.Company{fixture.MapleCompany}, extend: fixture.TaxFiling,
+		seed: func(env fixture.Env) {
+			f, accountant = env, env.Person(t, "accountant")
+			f.TaxSale(t)
+			registration, ret = f.TaxReturn(t, accountant, true)
+		}})
+	b := s.as(accountant)
+	rec := recordCalls(t, s)
+	p := b.get("/tax/registrations/" + registration.String()).page(t)
+	inventoried(t, "GET /tax/registrations/{id}", rec.take())
+	if !linked(p, taxReturnPath(ret)) {
+		t.Fatalf("the registration: no link to the return %s: %s", taxReturnPath(ret), p.mainText())
+	}
+	p = b.get(taxReturnPath(ret)).page(t)
+	inventoried(t, "GET /tax/returns/{id}", rec.take())
+	holds(t, "the return", p.mainText(), "Tax return GSTHST Approved", "Return's name GST/HST return (GST34 lines)", "Period starts 2026-01-01",
+		"Country pack CA 2026.6", "Tax items 1", "Prepared by accountant", "Approved by approver1",
+		"101 Sales and other revenue, zero-rated and exempt supplies included, without the GST/HST Sum of tax items 2,000.00 CAD 0.00 CAD 2,000.00 CAD 1",
+		"103 GST/HST collected or collectible Sum of tax items 100.00 CAD 0.00 CAD 100.00 CAD 1",
+		"109 Net tax: line 105 less line 108 Computed from other boxes 100.00 CAD", "Record as filed")
+
+	// The return's approval request leads back to the return's page
+	// (approval_object.go): the approver, who decided it, reads both.
+	var request uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM workflow.approval_request WHERE tenant_id = $1 AND object_id = $2`, []any{f.Tenant.ID, ret}, &request)
+	approver := s.browser()
+	approver.signIn()
+	section := approver.get(requestPath(request)).page(t).objects()[0]
+	holds(t, "the request's object", text(section), "Title GST/HST return (GST34 lines)", "Tax registration GSTHST", "Items 1", "Open the tax return")
+	link := page{t: t, doc: section}.cardLink(section)
+	if link == nil || attrOf(link, "href") != taxReturnPath(ret) {
+		t.Fatalf("the request's link: got %v, want %s", link, taxReturnPath(ret))
+	}
+	status(t, "the return from its request", approver.get(attrOf(link, "href")), http.StatusOK)
+
+	rec.take()
+	action := taxReturnPath(ret) + "/file"
+	r := postForm(b, p.form(action), action, url.Values{ui.FieldConfirmation: {"CRA-2026-0420-00042"}, ui.FieldFiledOn: {"2026-04-20"}})
+	inventoried(t, "POST /tax/returns/{id}/file", rec.take())
+	if r.status != http.StatusSeeOther || r.location() != taxReturnPath(ret)+"?done=filed" {
+		t.Fatalf("the filing: got %d to %q, want 303 to the return: %s", r.status, r.location(), r.body)
+	}
+	filed := b.get(r.location()).page(t)
+	holds(t, "the return filed", filed.mainText(), "The return is recorded as filed.", "Tax return GSTHST Filed",
+		"Authority's confirmation number CRA-2026-0420-00042", "2026-04-20")
+	if got := formsTo(filed, taxReturnPath(ret)+"/"); len(got) != 0 {
+		t.Errorf("the return filed: got the actions %v, want none", got)
 	}
 }
