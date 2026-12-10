@@ -97,7 +97,8 @@ All of `ds`; `/dev/design-system` shows each with sample data.
 - **Data**: `Table` with `Column`, `Row` and `Pagination`, `LineItems`,
   `Facts`, `List`, `Timeline`, `Approval`, `Chart`, `SignedChart` (one
   series whose values may be below zero: a balance by period),
-  `Progress`.
+  `Statement` (a financial statement: sections, indented lines,
+  subtotals and totals as given), `Progress`.
 - **Forms**: `Form` with `Section` and `Field` (text, amount, date,
   select, checkbox, text area, search; `File(field, accept)` for an
   upload), `Fieldset` (a repeated group of fields), `EditLines` (lines

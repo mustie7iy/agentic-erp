@@ -277,12 +277,31 @@ API's, the workspace adds no amounts up and converts none.
 - **Tax.** `/tax`, `/tax/registrations/{id}`, its period's draft
   (`…/draft`) and preparation, `/tax/returns/{id}` with its filing and
   withdrawal; a prepared return is approved in the approvals inbox.
+- **Consolidation.** `/consolidation` (the runs and the start of one),
+  `/consolidation/{id}` (a run's companies, translated balances and
+  elimination entries, its finalization and discarding),
+  `/consolidation/{id}/differences` (the intercompany differences and
+  the acceptance of an open one at its version) and
+  `/consolidation/{id}/statements/{statement}` (the group's balance
+  sheet and profit and loss from `getConsolidatedStatement`, in sections
+  with the API's totals).
 
 Decisions of the integration:
 
-- One component was added: `ds.SignedChart`, a bar chart of one series
-  whose values may be below zero (a balance by period), bars from a zero
-  line, the exact amounts in the tooltips and the table.
+- Two components were added, each in the gallery: `ds.SignedChart`, a
+  bar chart of one series whose values may be below zero (a balance by
+  period), bars from a zero line, the exact amounts in the tooltips and
+  the table; and `ds.Statement`, a financial statement as one table:
+  sections with a heading row, lines indented under them, subtotal and
+  total rows as given (no arithmetic), scrolling in its own frame.
+- A cash tile shows the amount as the API wrote it, every digit and its
+  sign, not a compact figure (the review: a compact figure showed -0.75
+  as 0, and a tile's title is not read on a phone). `ds.Stat`'s compact
+  figure stays for counts.
+- A form's page is not drawn for a person who may not send it: the
+  clearing form answers 403 with a notice, as the exchange rate's does.
+  The supplier's and the older entry form still draw and leave the
+  refusal to the API (January).
 - Navigation: the rows keep one permission each where the row's page is
   read with it alone. The Cash row leads to `/cash`, which
   `cash.position.read` reads, so `cash.forecast.read` was not added to
@@ -305,7 +324,9 @@ Decisions of the integration:
   *clôture* (a period is *fermée*), a close's checklist a *liste de
   tâches*, a sign-off an *approbation*, a clearing a *lettrage*, an
   accrual a *régularisation*, a carry-forward a *report*, a house bank
-  the *banque de la société*.
+  the *banque de la société*, a currency a *devise*, a consolidation
+  run a *cycle*.
 - Left for a change with the full gate (guarded files): the lanes'
-  problem maps in `operations_test.go`'s list, and the way from an
+  problem maps (`i18n.ConsolProblems` among them) in
+  `operations_test.go`'s list, and the way from an
   approval request to the new pages (`approval_object.go`).

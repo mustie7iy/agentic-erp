@@ -879,3 +879,18 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 
 /* Side navigation: a rule between the groups of one module (NavRow.Group). */
 .erp-sidenav-rule { margin: var(--space-4) var(--space-16); border: 0; border-block-start: 1px solid var(--shell-border); }
+
+/* f-consolidation: Statement: a financial statement as one table. A
+   section's title heads its lines, which are indented under it; a
+   subtotal is ruled off above, a total above and doubly below. A line's
+   name wraps, so the figures stay in view on a narrow screen. */
+.erp-statement tbody th { font-weight: 400; }
+.erp-statement th[scope="row"] { white-space: normal; overflow-wrap: anywhere; min-inline-size: 12rem; padding-block: var(--space-4); }
+.erp-statement tbody tr:last-child > * { border-block-end: 1px solid var(--border-subtle); }
+.erp-statement tbody:last-child tr:last-child > * { border-block-end: 0; }
+.erp-statement tr.erp-statement-head > th { background: var(--layer-02); font-weight: 600; }
+.erp-statement th.erp-statement-l1 { padding-inline-start: var(--space-32); }
+.erp-statement th.erp-statement-l2 { padding-inline-start: var(--space-48); }
+.erp-statement tr.erp-statement--subtotal > * { font-weight: 600; border-block-start: 1px solid var(--border-strong); }
+.erp-statement tr.erp-statement--total > * { font-weight: 600; background: var(--layer-02); border-block-start: 1px solid var(--border-strong); border-block-end: 3px double var(--border-strong); }
+.erp-statement tbody:last-child tr.erp-statement--total:last-child > * { border-block-end: 3px double var(--border-strong); }

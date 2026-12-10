@@ -1,0 +1,43 @@
+package ds
+
+templ (s Statement) view() {
+	<div { s.frame(ctx)... }>
+		<table class="erp-table erp-statement">
+			<thead>
+				<tr>
+					<th scope="col">
+						@s.Label
+					</th>
+					for _, c := range s.Columns {
+						<th scope="col" class="erp-num">
+							@c
+						</th>
+					}
+				</tr>
+			</thead>
+			for _, sec := range s.Sections {
+				<tbody>
+					if !sec.Title.Empty() {
+						<tr class="erp-statement-head">
+							<th { s.span()... }>
+								@sec.Title
+							</th>
+						</tr>
+					}
+					for _, l := range sec.Lines {
+						<tr { l.attrs()... }>
+							<th { l.head()... }>
+								@slot(l.Label)
+							</th>
+							for _, v := range l.Values {
+								<td class="erp-num">
+									@slot(v)
+								</td>
+							}
+						</tr>
+					}
+				</tbody>
+			}
+		</table>
+	</div>
+}
