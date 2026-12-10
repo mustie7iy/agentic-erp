@@ -96,7 +96,7 @@ func entriesTable(l EntryList) ds.Table {
 		Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.EntriesEmpty)}, Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
 		cells := journalCells{ds.Code(r.Number), ds.Code(r.DocType), ds.Date(r.Posting), ds.OrDash(r.Header)}
-		cells = cells.when(debits, journalAmount(r.Debits))
+		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, labelMsg(r.Source), reversalTag(r.Reversed, r.Reversal))})
 	}
 	return t

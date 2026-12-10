@@ -18,7 +18,7 @@ func Runs(s Shell, l RunList) templ.Component {
 // runsPage fills the list: the proposal and the refusals are its notices.
 func runsPage(l RunList) ds.ListPage {
 	p := ds.ListPage{
-		Header:  ds.PageHeader{Title: ds.M(i18n.PaymentsTitle), Sub: ds.M(i18n.PaymentsLead), Tabs: runTabs(l.Tabs)},
+		Header:  ds.PageHeader{Title: ds.M(i18n.PaymentsTitle), Sub: ds.M(i18n.PaymentsLead), Tabs: statusTabs(i18n.PaymentsStatusNav, l.Tabs)},
 		Filters: runFilters(l.Filters),
 	}
 	var notices []templ.Component
@@ -38,16 +38,6 @@ func runsPage(l RunList) ds.ListPage {
 	}
 	p.Notice = ds.Group(notices...)
 	return p
-}
-
-// runTabs are the run statuses as tabs, each a link keeping the other
-// filters.
-func runTabs(tabs []StatusTab) ds.Tabs {
-	out := ds.Tabs{Label: ds.M(i18n.PaymentsStatusNav)}
-	for _, t := range tabs {
-		out.Items = append(out.Items, ds.Tab{Label: ds.M(t.Label), Href: t.Path, Current: t.Current})
-	}
-	return out
 }
 
 // runFilters are the list's filters, a plain GET form keeping the status,
@@ -76,8 +66,8 @@ func runsTable(l RunList) ds.Table {
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
-			ds.Code(r.Number), payTag(r.Status, runTone(r.Status)), payData(r.Company), runBank(r.Bank),
-			ds.Date(r.RunDate), ds.Date(r.DueBy), payMoney(r.Total), payName(r.ProposedBy),
+			ds.Code(r.Number), labelTag(r.Status, runTone(r.Status)), party(r.Company), runBank(r.Bank),
+			ds.Date(r.RunDate), ds.Date(r.DueBy), money(r.Total), principal(r.ProposedBy),
 		}})
 	}
 	return t

@@ -222,10 +222,7 @@ func TestLineSearchStubbed(t *testing.T) {
 	if got, want := strings.Join(values, " "), "payments:"+pay1.String()+" payments:"+pay2.String(); got != want {
 		t.Errorf("the choices: got %q, want %q", got, want)
 	}
-	more := ""
-	for _, a := range p.all("a", "erp-link--standalone") {
-		more = attrOf(a, "href")
-	}
+	more := nextPage(p)
 	if want := search + "?amount_min=19.5&page=p2&run_date_from=2026-10-01"; more != want {
 		t.Errorf("next page: got %q, want %q", more, want)
 	}

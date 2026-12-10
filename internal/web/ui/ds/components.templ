@@ -192,14 +192,25 @@ templ (p Pagination) view() {
 			@p.Range
 		</span>
 		<span class="erp-row">
-			<a { pageLink(ctx, p.Prev, i18n.DSPreviousPage)... }>
-				@Glyph{Name: "chevron-left", Flip: true}
-			</a>
-			<a { pageLink(ctx, p.Next, i18n.DSNextPage)... }>
-				@Glyph{Name: "chevron-right", Flip: true}
-			</a>
+			@pageStep(p.Prev, i18n.DSPreviousPage, "chevron-left")
+			@pageStep(p.Next, i18n.DSNextPage, "chevron-right")
 		</span>
 	</nav>
+}
+
+// pageStep is the way to the previous or the next page: a link, or where
+// there is no such page an element that is none, named and disabled, so
+// a page holds no link without an address.
+templ pageStep(to string, label i18n.Key, glyph string) {
+	if to == "" {
+		<span { pageLink(ctx, to, label)... }>
+			@Glyph{Name: glyph, Flip: true}
+		</span>
+	} else {
+		<a { pageLink(ctx, to, label)... }>
+			@Glyph{Name: glyph, Flip: true}
+		</a>
+	}
 }
 
 templ (f Facts) view() {

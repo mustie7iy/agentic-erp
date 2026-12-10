@@ -20,7 +20,7 @@ func Inbox(s Shell, in InboxPage) templ.Component {
 // inboxPage fills the list.
 func inboxPage(in InboxPage) ds.ListPage {
 	p := ds.ListPage{
-		Header:  ds.PageHeader{Title: ds.M(ViewTitle(in.View)), Sub: ds.M(leadText(in.View)), Tabs: approvalTabs(in.Tabs)},
+		Header:  ds.PageHeader{Title: ds.M(ViewTitle(in.View)), Sub: ds.M(leadText(in.View)), Tabs: statusTabs(i18n.ApprovalsViewsNav, in.Tabs)},
 		Notice:  inboxNotices(in),
 		Filters: approvalFilters(in.Filters),
 	}
@@ -64,15 +64,6 @@ func barred(message i18n.Key, permissions []string) templ.Component {
 		out = append(out, ds.Value(" "), ds.Code(p))
 	}
 	return ds.Group(out...)
-}
-
-// approvalTabs are the approvals' lists, the current one marked.
-func approvalTabs(tabs []StatusTab) ds.Tabs {
-	out := ds.Tabs{Label: ds.M(i18n.ApprovalsViewsNav)}
-	for _, t := range tabs {
-		out.Items = append(out.Items, ds.Tab{Label: ds.M(t.Label), Href: t.Path, Current: t.Current})
-	}
-	return out
 }
 
 // approvalFilters are a list's filters: the status, on every list but the
@@ -129,7 +120,7 @@ func inboxTable(in InboxPage) ds.Table {
 	}
 	for _, a := range in.Approvals {
 		t.Rows = append(t.Rows, ds.Row{Href: a.Path, Cells: []templ.Component{
-			ds.Data(a.Title), Labelled(a.Kind), StatusTag(a.Status), amountOrDash(a.Amount), principal(a.Requester), ds.Date(a.Requested.UTC()),
+			ds.Data(a.Title), Labelled(a.Kind), StatusTag(a.Status), optionalMoney(a.Amount), principal(a.Requester), ds.Date(a.Requested.UTC()),
 			ds.M(i18n.ApprovalStepOf, a.Step, a.StepCount),
 		}})
 	}
@@ -164,21 +155,6 @@ func Labelled(l Label) templ.Component {
 	}
 	return ds.M(l.Key)
 }
-
-// moneyValue is an amount as the API gives it, written as the design
-// system writes amounts.
-func moneyValue(m Money) templ.Component { return ds.Money(m.Amount, m.Currency) }
-
-// amountOrDash is the amount, or the dash where there is none.
-func amountOrDash(m *Money) templ.Component {
-	if m == nil {
-		return ds.Data("")
-	}
-	return moneyValue(*m)
-}
-
-// principal is who someone is, by name; an agent carries the bot.
-func principal(n Name) templ.Component { return ds.Principal{Name: n.Text, Agent: n.Agent} }
 
 // facts are a summary's rows as a list of labelled values.
 func facts(rows []Row) ds.Facts {

@@ -304,7 +304,7 @@ func TestPaymentHelpers(t *testing.T) {
 	if got := RunsPath(url.Values{"status": {""}}); got != PaymentsPath {
 		t.Errorf("RunsPath, nothing chosen: got %q", got)
 	}
-	for name, c := range map[string]templ.Component{"amount": payOptional(nil), "data": payData(""), "code": payCode("")} {
+	for name, c := range map[string]templ.Component{"amount": optionalMoney(nil), "data": party(""), "code": code("")} {
 		if got := markup(t, c); got != "–" {
 			t.Errorf("no %s: got %q, want the dash", name, got)
 		}

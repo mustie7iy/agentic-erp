@@ -67,7 +67,7 @@ func agingTable(rows []AgingRow) ds.Table {
 		reportCol(i18n.BalanceCurrency), reportNum(i18n.AgingItems), reportNum(i18n.AgingAmount)}}
 	for _, a := range rows {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			ds.Tag{Label: labelMsg(a.Bucket), Tone: agingTone(a.Bucket)}, agingDays(a), ds.Code(a.Currency), reportCount(a.Items), reportMoney(a.Amount),
+			ds.Tag{Label: labelMsg(a.Bucket), Tone: agingTone(a.Bucket)}, agingDays(a), ds.Code(a.Currency), number(a.Items), money(a.Amount),
 		}})
 	}
 	return t
@@ -129,9 +129,9 @@ func openItemCells(r OpenItemRow) []templ.Component {
 		discount = ds.Date(*r.Discount)
 	}
 	if r.Overdue > 0 {
-		overdue = reportCount(int64(r.Overdue))
+		overdue = number(int64(r.Overdue))
 	}
-	return []templ.Component{document, partner, ds.Data(r.Reference), ds.Date(r.Posting), due, discount, overdue, reportMoney(r.Amount), reportMoney(r.AmountLC)}
+	return []templ.Component{document, partner, ds.Data(r.Reference), ds.Date(r.Posting), due, discount, overdue, money(r.Amount), money(r.AmountLC)}
 }
 
 // GRIRReport is a company's GR/IR positions (ADR-0052 §2, T73j): those
@@ -171,8 +171,8 @@ func grirReportTable(gp GRIRPage) ds.Table {
 	t.Empty = ds.Empty{Icon: "checkmark-circle", Title: ds.M(i18n.CheckGRIRNone)}
 	for _, pos := range gp.Positions {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			ds.Code(pos.Order), reportCount(int64(pos.Item)), ds.Money(pos.Received, pos.Unit), ds.Money(pos.Invoiced, pos.Unit),
-			reportMoney(pos.Balance), ds.Date(pos.Last),
+			ds.Code(pos.Order), number(int64(pos.Item)), ds.Money(pos.Received, pos.Unit), ds.Money(pos.Invoiced, pos.Unit),
+			money(pos.Balance), ds.Date(pos.Last),
 		}})
 	}
 	return t

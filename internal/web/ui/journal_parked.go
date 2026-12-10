@@ -132,8 +132,7 @@ func linesUploadForm(f LinesUpload) ds.Form {
 
 // csvField is a CSV file's field: one file, its hint and its error.
 func csvField(id string, hint, err i18n.Key) ds.Field {
-	file := ds.Field{ID: id, Name: FieldFile, Label: ds.M(i18n.UploadLinesFile), Help: ds.M(hint), Wide: true,
-		Attrs: templ.Attributes{"type": "file", "accept": ".csv,text/csv"}}
+	file := ds.File(ds.Field{ID: id, Name: FieldFile, Label: ds.M(i18n.UploadLinesFile), Help: ds.M(hint), Wide: true}, ".csv,text/csv")
 	if err != "" {
 		file.Error = ds.M(err)
 	}

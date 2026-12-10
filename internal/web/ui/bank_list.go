@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"strconv"
 	"time"
 
 	"github.com/a-h/templ"
@@ -59,16 +58,6 @@ func statementNotices(l StatementList) []templ.Component {
 		if r.Gap {
 			return append(out, ds.Message{Tone: ds.Warning, ID: "bank-gap", Body: ds.M(i18n.BankGapNotice)})
 		}
-	}
-	return out
-}
-
-// statusTabs are a list's statuses as the header's tabs, each a link
-// keeping the other filters.
-func statusTabs(label i18n.Key, tabs []StatusTab) ds.Tabs {
-	out := ds.Tabs{Label: ds.M(label)}
-	for _, t := range tabs {
-		out.Items = append(out.Items, ds.Tab{Label: ds.M(t.Label), Href: t.Path, Current: t.Current})
 	}
 	return out
 }
@@ -147,10 +136,9 @@ func uploadForm(f UploadForm) ds.Form {
 	form := ds.Form{
 		Action: UploadPath, Multipart: true, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.UploadTitle), Fields: []ds.Field{
-			{Kind: ds.SelectField, ID: "upload-bank", Name: FieldHouseBank, Label: ds.M(i18n.UploadBank), Options: options(f.Banks), Error: problem(f.BankError)},
-			{Kind: ds.SelectField, ID: "upload-format", Name: FieldFormat, Label: ds.M(i18n.UploadFormat), Options: formats, Error: problem(f.FormatError)},
-			{ID: "upload-file", Name: FieldFile, Label: ds.M(i18n.UploadFile), Help: ds.M(i18n.UploadFileHint), Error: problem(f.FileError), Wide: true,
-				Attrs: templ.Attributes{"type": "file"}},
+			{Kind: ds.SelectField, ID: "upload-bank", Name: FieldHouseBank, Label: ds.M(i18n.UploadBank), Options: options(f.Banks), Error: keyMsg(f.BankError)},
+			{Kind: ds.SelectField, ID: "upload-format", Name: FieldFormat, Label: ds.M(i18n.UploadFormat), Options: formats, Error: keyMsg(f.FormatError)},
+			ds.File(ds.Field{ID: "upload-file", Name: FieldFile, Label: ds.M(i18n.UploadFile), Help: ds.M(i18n.UploadFileHint), Error: keyMsg(f.FileError), Wide: true}, ""),
 		}}},
 		Actions: ds.Button{Label: ds.M(i18n.UploadSubmit), Kind: ds.Primary, Icon: "arrow-upload", Submit: true},
 	}
@@ -158,14 +146,6 @@ func uploadForm(f UploadForm) ds.Form {
 		form.Note = ds.M(i18n.UploadChooseAgain)
 	}
 	return form
-}
-
-// problem is what is wrong with a field, none for "".
-func problem(k i18n.Key) ds.Msg {
-	if k == "" {
-		return ds.Msg{}
-	}
-	return ds.M(k)
 }
 
 // statementTag is a statement's status: a gap warns, a reconciled
@@ -181,31 +161,7 @@ func statementTag(l Label) ds.Tag {
 	}
 }
 
-// money is an amount as the API gives it, with its currency.
-func money(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
-
 // balanceOn is a balance and the day it is of.
 func balanceOn(m Money, day time.Time) templ.Component {
 	return ds.Group(money(m), ds.Value(" "), ds.Date(day))
-}
-
-// number is a count or a line's number.
-func number(n int32) ds.Msg { return ds.Raw(strconv.Itoa(int(n))) }
-
-// code is a code or reference as another party gave it, the dash for
-// none.
-func code(s string) templ.Component {
-	if s == "" {
-		return ds.Dash
-	}
-	return ds.Code(s)
-}
-
-// party is a company or a payee by name, the dash for one that could not
-// be named.
-func party(name string) templ.Component {
-	if name == "" {
-		return ds.Dash
-	}
-	return ds.Principal{Name: name}
 }

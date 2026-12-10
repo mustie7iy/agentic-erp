@@ -141,19 +141,11 @@ func journalLines(lines []JournalLine, posted bool) ds.Card {
 	t := ds.Table{Caption: ds.M(i18n.EntryLinesTitle), Columns: cols}
 	for _, l := range lines {
 		cells := journalCells{ds.Raw(strconv.Itoa(int(l.No))), ds.Code(l.Account), ds.Money(l.Amount.Amount, l.Amount.Currency)}
-		cells = cells.when(posted, journalAmount(l.AmountLC))
-		t.Rows = append(t.Rows, ds.Row{Cells: append(cells, journalCode(l.CostCenter), journalCode(l.ProfitCenter), journalCode(l.Segment),
-			journalCode(l.Partner), journalCode(l.TaxCode), ds.OrDash(l.Text))})
+		cells = cells.when(posted, optionalMoney(l.AmountLC))
+		t.Rows = append(t.Rows, ds.Row{Cells: append(cells, codeOrNone(l.CostCenter), codeOrNone(l.ProfitCenter), codeOrNone(l.Segment),
+			codeOrNone(l.Partner), codeOrNone(l.TaxCode), ds.OrDash(l.Text))})
 	}
 	return ds.Card{Title: ds.M(i18n.EntryLinesTitle), Body: ds.LineItems{Table: t}}
-}
-
-// journalCode is a code, or that there is none.
-func journalCode(code string) templ.Component {
-	if code == "" {
-		return ds.M(i18n.LineNone)
-	}
-	return ds.Code(code)
 }
 
 // reverseForm reverses a posted entry: a real form posting the CSRF

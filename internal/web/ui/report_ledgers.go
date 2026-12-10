@@ -61,8 +61,8 @@ func balancesTable(tp TrialBalancePage) ds.Table {
 		reportNum(i18n.BalanceDebit), reportNum(i18n.BalanceCredit), reportNum(i18n.BalanceDebitLC), reportNum(i18n.BalanceCreditLC))
 	for _, r := range tp.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Entries, Cells: []templ.Component{
-			ds.Code(r.Account), reportCount(int64(r.Period)), ds.Code(r.Currency),
-			reportMoney(r.Debit), reportMoney(r.Credit), reportMoney(r.DebitLC), reportMoney(r.CreditLC),
+			ds.Code(r.Account), number(int64(r.Period)), ds.Code(r.Currency),
+			money(r.Debit), money(r.Credit), money(r.DebitLC), money(r.CreditLC),
 		}})
 	}
 	return t
@@ -114,8 +114,8 @@ func accountEntriesTable(ap AccountEntriesPage) ds.Table {
 		reportCol(i18n.AccountEntriesText), reportNum(i18n.EntryLineAmount), reportNum(i18n.EntryLineAmountLC))
 	for _, r := range ap.Rows {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			reportEntry(r.Number, r.Entry), reportCount(int64(r.Line)), ds.Date(r.Posting), reportCount(int64(r.Period)), ds.Data(r.Text),
-			reportMoney(r.Amount), reportMoney(r.AmountLC),
+			reportEntry(r.Number, r.Entry), number(int64(r.Line)), ds.Date(r.Posting), number(int64(r.Period)), ds.Data(r.Text),
+			money(r.Amount), money(r.AmountLC),
 		}})
 	}
 	return t
@@ -166,7 +166,7 @@ func ledgerTrials(lp LedgerReconPage) ds.Card {
 	t := ds.Table{Caption: ds.M(i18n.CheckTrialResult), Columns: []ds.Column{reportCol(i18n.CheckTrialLedger), reportNum(i18n.CheckTrialDebits),
 		reportNum(i18n.CheckTrialCredits), reportCol(i18n.CheckTrialResult)}}
 	for _, tb := range lp.Trials {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(tb.Ledger), reportMoney(tb.Debit), reportMoney(tb.Credit), trialStatus(tb.Balanced)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(tb.Ledger), money(tb.Debit), money(tb.Credit), trialStatus(tb.Balanced)}})
 	}
 	card.Body = t
 	return card
@@ -190,7 +190,7 @@ func differencesReportTable(lp LedgerReconPage) ds.Table {
 	t.Empty = ds.Empty{Icon: "checkmark-circle", Title: ds.M(i18n.CheckLedgerNone)}
 	for _, d := range lp.Differences {
 		t.Rows = append(t.Rows, ds.Row{Href: d.Entries, Cells: []templ.Component{
-			ds.Code(d.Account), ds.Code(d.Currency), reportMoney(d.Balance), reportMoney(d.Compare), reportMoney(d.Difference),
+			ds.Code(d.Account), ds.Code(d.Currency), money(d.Balance), money(d.Compare), money(d.Difference),
 		}})
 	}
 	return t
@@ -230,8 +230,8 @@ func reconEntriesTable(ep ReconEntriesPage) ds.Table {
 		reportCol(i18n.BalancePeriod), reportNum(i18n.EntryLineAmount), reportNum(i18n.EntryLineAmountLC))
 	for _, r := range ep.Rows {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			ds.Code(r.Ledger), reportEntry(r.Number, r.Entry), reportCount(int64(r.Line)), ds.Date(r.Posting), reportCount(int64(r.Period)),
-			reportMoney(r.Amount), reportMoney(r.AmountLC),
+			ds.Code(r.Ledger), reportEntry(r.Number, r.Entry), number(int64(r.Line)), ds.Date(r.Posting), number(int64(r.Period)),
+			money(r.Amount), money(r.AmountLC),
 		}})
 	}
 	return t

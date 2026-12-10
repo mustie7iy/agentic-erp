@@ -513,7 +513,6 @@ const (
 	SearchInvalidTitle         Key = "search.invalid.title"
 	SearchResults              Key = "search.results"
 	SearchEmpty                Key = "search.empty"
-	SearchMore                 Key = "search.more"
 	SearchNotOpen              Key = "search.notopen"
 	ReconTitle                 Key = "recon.title"
 	ReconLead                  Key = "recon.lead"

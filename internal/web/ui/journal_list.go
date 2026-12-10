@@ -87,7 +87,7 @@ func parkedTable(l ParkedList) ds.Table {
 		cells := journalCells{ds.M(i18n.ParkedCardTitle, r.DocType, isoDate(r.Posting)), parkedStatus(r.Status)}
 		cells = cells.when(companies, ds.OrDash(r.Company))
 		cells = append(cells, ds.OrDash(r.Header))
-		cells = cells.when(debits, journalAmount(r.Debits))
+		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, ds.Raw(strconv.Itoa(r.Lines)),
 			ds.Principal{Name: r.CreatedBy.Text, Agent: r.CreatedBy.Agent}, ds.Date(r.Created.UTC()), owner)})
 	}
@@ -130,13 +130,4 @@ func parkedTone(l Label) string {
 	default: // rejected, cancelled, or a status the catalog does not name
 		return ds.Neutral
 	}
-}
-
-// journalAmount is an entry's amount with its currency as the API gives
-// them, or the dash when the lines' amounts could not be summed.
-func journalAmount(m *Money) templ.Component {
-	if m == nil {
-		return ds.Dash
-	}
-	return ds.Money(m.Amount, m.Currency)
 }

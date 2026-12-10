@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strconv"
-
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -31,9 +29,9 @@ func homePage(s Shell, h HomePage) ds.DashboardPage {
 		Header: ds.PageHeader{Title: ds.M(i18n.HomeTitle)},
 		Notice: ds.Message{Tone: ds.Info, ID: "home-notice", Title: ds.M(i18n.HomeNotice), Body: ds.M(i18n.HomeNoticeMsg)},
 		Tiles: []ds.Stat{
-			{Label: ds.M(i18n.HomeCompanies), Value: count(len(h.Companies)), Span: 4},
-			{Label: ds.M(i18n.HomeScreens), Value: count(len(screens)), Span: 4},
-			{Label: ds.M(i18n.HomeJobs), Value: count(len(Jobs)), Span: 4},
+			{Label: ds.M(i18n.HomeCompanies), Value: number(len(h.Companies)), Span: 4},
+			{Label: ds.M(i18n.HomeScreens), Value: number(len(screens)), Span: 4},
+			{Label: ds.M(i18n.HomeJobs), Value: number(len(Jobs)), Span: 4},
 		},
 		Cards: []templ.Component{
 			ds.Card{Title: ds.M(i18n.HomeCompanies), Body: homeCompanies(h.Companies), Span: 4},
@@ -42,9 +40,6 @@ func homePage(s Shell, h HomePage) ds.DashboardPage {
 		},
 	}
 }
-
-// count is a count as a tile's figure.
-func count(n int) ds.Msg { return ds.Raw(strconv.Itoa(n)) }
 
 // homeScreens are the screens the person may open: the navigation's rows
 // that are links, without home itself.

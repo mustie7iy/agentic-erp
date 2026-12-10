@@ -529,7 +529,6 @@
   "search.invalid.title": "The search could not be run",
   "search.results": "Payments to choose from",
   "search.empty": "No payment of this bank is left to match with these filters.",
-  "search.more": "More payments",
   "search.notopen": "This line takes no match now: it is on its way to the ledger, posted, or its statement is reconciled.",
   "recon.title": "Reconciliation with the ledger",
   "recon.lead": "Each statement's closing balance against the ledger's balance of the bank's account on its closing date, and what explains the difference: lines excluded, lines not posted yet, lines posted after the date. What is left is unexplained.",

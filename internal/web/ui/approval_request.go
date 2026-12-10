@@ -61,7 +61,7 @@ func requestNotices(rp RequestPage) templ.Component {
 func requestFacts(a Approval) ds.Facts {
 	f := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.ApprovalKind), Value: Labelled(a.Kind)}}}
 	if a.Amount != nil {
-		f.Items = append(f.Items, ds.Fact{Label: ds.M(i18n.ApprovalAmount), Value: moneyValue(*a.Amount)})
+		f.Items = append(f.Items, ds.Fact{Label: ds.M(i18n.ApprovalAmount), Value: money(*a.Amount)})
 	}
 	f.Items = append(f.Items, ds.Fact{Label: ds.M(i18n.ApprovalRequester), Value: principal(a.Requester)},
 		ds.Fact{Label: ds.M(i18n.ApprovalRequested), Value: ds.Date(a.Requested.UTC())},

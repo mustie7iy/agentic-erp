@@ -120,7 +120,7 @@ func totalsTable(totals []TotalView) ds.Table {
 	}
 	for _, tv := range totals {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(tv.Account), ds.Code(tv.Currency), direction(tv.Direction), ds.Count(tv.Items),
-			moneyValue(tv.Amount), moneyValue(tv.Booked), moneyValue(tv.Valued), moneyValue(tv.Difference), moneyValue(tv.DifferenceGC)}})
+			money(tv.Amount), money(tv.Booked), money(tv.Valued), money(tv.Difference), money(tv.DifferenceGC)}})
 	}
 	return t
 }
@@ -136,8 +136,8 @@ func itemsTable(items []ItemView) ds.Table {
 			{Label: ds.M(i18n.RevaluationDifferenceGC), Numeric: true}, {Label: ds.M(i18n.RevaluationDirection)}},
 	}
 	for _, it := range items {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(it.Account), valuedItem(it), moneyValue(it.Amount), moneyValue(it.Booked),
-			itemRate(it.Rate), moneyValue(it.Valued), moneyValue(it.Difference), moneyValue(it.DifferenceGC), direction(it.Direction)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(it.Account), valuedItem(it), money(it.Amount), money(it.Booked),
+			itemRate(it.Rate), money(it.Valued), money(it.Difference), money(it.DifferenceGC), direction(it.Direction)}})
 	}
 	return t
 }

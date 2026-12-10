@@ -529,7 +529,6 @@
   "search.invalid.title": "La recherche n'a pas pu être faite",
   "search.results": "Paiements à choisir",
   "search.empty": "Aucun paiement de cette banque ne reste à rapprocher avec ces filtres.",
-  "search.more": "Plus de paiements",
   "search.notopen": "Cette ligne ne peut pas être rapprochée maintenant : elle est en voie de comptabilisation, comptabilisée, ou son relevé est rapproché.",
   "recon.title": "Rapprochement avec le grand livre",
   "recon.lead": "Le solde de clôture de chaque relevé comparé au solde du compte de la banque au grand livre à sa date de clôture, et ce qui explique l'écart : lignes exclues, lignes pas encore comptabilisées, lignes comptabilisées après la date. Le reste est inexpliqué.",

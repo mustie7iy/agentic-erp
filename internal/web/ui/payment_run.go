@@ -61,20 +61,20 @@ func runPageHeader(rp RunPage) ds.PageHeader {
 	h := rp.Header
 	var facts []ds.Fact
 	if h.Company != "" {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.InvoiceCompany), Value: payData(h.Company)})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.InvoiceCompany), Value: party(h.Company)})
 	}
 	facts = append(facts, ds.Fact{Label: ds.M(i18n.RunBank), Value: runBank(h.Bank)}, ds.Fact{Label: ds.M(i18n.RunDate), Value: ds.Date(h.RunDate)},
-		ds.Fact{Label: ds.M(i18n.RunDueBy), Value: ds.Date(h.DueBy)}, ds.Fact{Label: ds.M(i18n.RunTotal), Value: payMoney(h.Total)},
-		ds.Fact{Label: ds.M(i18n.RunProposedBy), Value: payName(h.ProposedBy)})
+		ds.Fact{Label: ds.M(i18n.RunDueBy), Value: ds.Date(h.DueBy)}, ds.Fact{Label: ds.M(i18n.RunTotal), Value: money(h.Total)},
+		ds.Fact{Label: ds.M(i18n.RunProposedBy), Value: principal(h.ProposedBy)})
 	if h.DecidedBy != nil {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunDecidedBy), Value: payName(*h.DecidedBy)})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunDecidedBy), Value: principal(*h.DecidedBy)})
 	}
 	if h.DecidedAt != nil {
 		// The day in UTC, as before the move: no screen states a time's zone yet.
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunDecidedAt), Value: ds.Date(h.DecidedAt.UTC())})
 	}
 	return ds.PageHeader{Breadcrumb: runCrumbs("", ds.Raw(rp.Number)), Title: ds.M(i18n.RunTitle), Code: rp.Number,
-		Status: payTag(h.Status, runTone(h.Status)), Facts: ds.Facts{Items: facts}}
+		Status: labelTag(h.Status, runTone(h.Status)), Facts: ds.Facts{Items: facts}}
 }
 
 // runActions are the person's decisions on the run in its status, or why
@@ -117,10 +117,10 @@ func runFormView(f RunForm) ds.ActionForm {
 // release: its state, the total it was asked for, who approved it and
 // when, and the request in the inbox, where it is decided.
 func approvalCard(a ReleaseApproval) ds.Card {
-	facts := []ds.Fact{{Label: ds.M(i18n.RunApprovalState), Value: payTag(a.Status, releaseTone(a.Status))},
-		{Label: ds.M(i18n.RunApprovalTotal), Value: payMoney(a.Requested)}}
+	facts := []ds.Fact{{Label: ds.M(i18n.RunApprovalState), Value: labelTag(a.Status, releaseTone(a.Status))},
+		{Label: ds.M(i18n.RunApprovalTotal), Value: money(a.Requested)}}
 	if a.ApprovedBy != nil {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunApprovalBy), Value: payName(*a.ApprovedBy)})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunApprovalBy), Value: principal(*a.ApprovedBy)})
 	}
 	if a.ApprovedAt != nil {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.RunApprovalAt), Value: ds.Date(a.ApprovedAt.UTC())})
@@ -161,15 +161,15 @@ func paymentsTable(payments []PaymentView, more string) ds.Table {
 		Pagination: ds.Pagination{Next: more},
 	}
 	for _, pv := range payments {
-		supplier, posted := payData(pv.Supplier), ds.M(i18n.PayPostedNo)
+		supplier, posted := party(pv.Supplier), ds.M(i18n.PayPostedNo)
 		if pv.DownPayment {
 			supplier = ds.Group(supplier, ds.Value(" "), ds.Tag{Label: ds.M(i18n.PayDownPayment), Small: true})
 		}
 		if pv.Posted {
 			posted = ds.M(i18n.PayPostedYes)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{supplier, payCode(pv.Bank), payMoney(pv.Amount), payOptional(pv.Discount),
-			payOptional(pv.Withholding), payCode(pv.Method), payCount(pv.Items), ds.Code(pv.EndToEnd), posted}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{supplier, code(pv.Bank), money(pv.Amount), optionalMoney(pv.Discount),
+			optionalMoney(pv.Withholding), code(pv.Method), number(pv.Items), ds.Code(pv.EndToEnd), posted}})
 	}
 	return t
 }
@@ -191,7 +191,7 @@ func exclusionsCard(rp RunPage) ds.Card {
 		Pagination: ds.Pagination{Next: rp.ExclusionsMore},
 	}
 	for _, ex := range rp.Exclusions {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{payData(ex.Supplier), labelMsg(ex.Reason), payMoney(ex.Amount), payCode(ex.DownPayment)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(ex.Supplier), labelMsg(ex.Reason), money(ex.Amount), code(ex.DownPayment)}})
 	}
 	c.Body = t
 	return c
@@ -235,7 +235,7 @@ func filesBody(v FilesView) templ.Component {
 		if f.Transmit != nil {
 			transmit = runFormView(*f.Transmit)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(f.Format), payCode(f.Method), payTag(f.Status, fileTone(f.Status)),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(f.Format), code(f.Method), labelTag(f.Status, fileTone(f.Status)),
 			ds.Date(f.Created.UTC()), transmit}})
 	}
 	return t

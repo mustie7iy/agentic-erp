@@ -36,10 +36,10 @@ func PaymentSearchBody(v PaymentSearch) templ.Component {
 func paymentFilter(f PaymentFilter) ds.Form {
 	amount := func(id, name string, label i18n.Key, value string, err i18n.Key) ds.Field {
 		return ds.Field{Kind: ds.AmountField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.SearchAmountHint), Value: value, Unit: f.Currency,
-			Error: problem(err)}
+			Error: keyMsg(err)}
 	}
 	day := func(id, name string, label i18n.Key, value string, err i18n.Key) ds.Field {
-		return ds.Field{Kind: ds.DateField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.FilterDateHint), Value: value, Error: problem(err)}
+		return ds.Field{Kind: ds.DateField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.FilterDateHint), Value: value, Error: keyMsg(err)}
 	}
 	return ds.Form{
 		Action: f.Action, Get: true,
@@ -81,7 +81,7 @@ func paymentResults(r PaymentResults) templ.Component {
 		body = append(body, found)
 	}
 	if r.More != "" {
-		body = append(body, ds.Link{Label: ds.M(i18n.SearchMore), Href: r.More, Standalone: true})
+		body = append(body, ds.Pagination{Next: r.More})
 	}
 	return ds.Group(body...)
 }

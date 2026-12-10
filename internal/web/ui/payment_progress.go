@@ -65,7 +65,7 @@ func ProgressPoll(v ProgressView) templ.Component {
 // and why it stopped.
 func ProgressStatus(v ProgressView) templ.Component {
 	status := []templ.Component{ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.ProgressKind), Value: labelMsg(v.Kind)},
-		{Label: ds.M(i18n.ProgressState), Value: payTag(v.Status, operationTone(v.Status))}}}}
+		{Label: ds.M(i18n.ProgressState), Value: labelTag(v.Status, operationTone(v.Status))}}}}
 	if v.Total != nil {
 		status = append(status, ds.Progress{Label: ds.M(i18n.ProgressCount, v.Done, *v.Total), Done: v.Done, Total: *v.Total})
 	} else {

@@ -28,7 +28,7 @@ func approvalComponents() map[string]templ.Component {
 		"inbox mine":      inboxPage(InboxPage{View: ViewMine, Approvals: []Approval{approval(false)}}),
 		"inbox all":       inboxPage(InboxPage{View: ViewAll, Filters: filters}),
 		"inbox table":     inboxTable(InboxPage{Approvals: []Approval{{Path: "/approvals/2", Title: "t", Kind: Label{Raw: "new_kind"}}}}),
-		"inbox tabs":      approvalTabs([]StatusTab{{Label: i18n.TabDecide, Path: "/approvals", Current: true}, {Label: i18n.TabMine, Path: "/approvals?view=mine"}}),
+		"inbox tabs":      statusTabs(i18n.ApprovalsViewsNav, []StatusTab{{Label: i18n.TabDecide, Path: "/approvals", Current: true}, {Label: i18n.TabMine, Path: "/approvals?view=mine"}}),
 		"inbox filters":   approvalFilters(filters),
 		"filters plain":   approvalFilters(ApprovalFilters{Clear: "/approvals", Kinds: []LabelOption{{Value: "requisition", Label: Label{Key: i18n.ObjectRequisition}}}}),
 		"StatusTag":       StatusTag(Label{Key: i18n.StatusApproved}),

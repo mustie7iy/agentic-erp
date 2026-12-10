@@ -52,9 +52,9 @@ func reconFilters(f ReconFilters) ds.Form {
 		Action: f.Path, Get: true,
 		Sections: []ds.Section{{Title: ds.M(i18n.ReconFilters), Fields: []ds.Field{
 			{Kind: ds.DateField, ID: "recon-from", Name: "closing_date_from", Label: ds.M(i18n.ReconFrom), Help: ds.M(i18n.FilterDateHint), Value: f.From,
-				Error: problem(f.FromError)},
+				Error: keyMsg(f.FromError)},
 			{Kind: ds.DateField, ID: "recon-to", Name: "closing_date_to", Label: ds.M(i18n.ReconTo), Help: ds.M(i18n.FilterDateHint), Value: f.To,
-				Error: problem(f.ToError)},
+				Error: keyMsg(f.ToError)},
 			{Kind: ds.SelectField, ID: "recon-status", Name: "line_status", Label: ds.M(i18n.ReconLineStatus), Options: statuses},
 		}}},
 		Actions: ds.Group(ds.Button{Label: ds.M(i18n.FilterApply), Submit: true}, ds.Button{Label: ds.M(i18n.FilterClear), Kind: ds.Subtle, Href: f.Path}),

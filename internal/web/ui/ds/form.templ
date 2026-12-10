@@ -58,8 +58,10 @@ templ (f Field) textArea() {
 	</textarea>
 }
 
+// requiredMark is decoration: the input says it is required itself
+// (aria-required), and the mark is no text of any language.
 templ requiredMark() {
-	<span class="erp-req" aria-hidden="true">*</span>
+	<span class="erp-req" aria-hidden="true" translate="no">*</span>
 }
 
 templ optionalMark() {

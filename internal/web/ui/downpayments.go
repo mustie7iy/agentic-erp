@@ -124,8 +124,8 @@ func downPaymentsHeader(v DownPaymentsPage) ds.PageHeader {
 	return ds.PageHeader{
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.NavInvoices), Href: InvoicesPath}, {Label: invoice, Href: v.Back}, {Label: ds.M(i18n.DownPaymentsTitle)}},
 		Title:      ds.M(i18n.DownPaymentsTitle),
-		Facts: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceSupplier), Value: payData(supplierText(v.Supplier))},
-			{Label: ds.M(i18n.InvoiceGross), Value: payMoney(v.Gross)}}},
+		Facts: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceSupplier), Value: party(supplierText(v.Supplier))},
+			{Label: ds.M(i18n.InvoiceGross), Value: money(v.Gross)}}},
 	}
 }
 
@@ -157,8 +157,8 @@ func downPaymentsTable(v DownPaymentsPage) ds.Table {
 		Pagination: ds.Pagination{Next: v.More},
 	}
 	for i, c := range v.Items {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{downPaymentChoice(i, c, v.ChooseError), ds.Code(c.Entry), payData(c.Reference),
-			ds.Date(c.Posting), payOptional(c.Amount), payOptional(c.Tax)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{downPaymentChoice(i, c, v.ChooseError), ds.Code(c.Entry), party(c.Reference),
+			ds.Date(c.Posting), optionalMoney(c.Amount), optionalMoney(c.Tax)}})
 	}
 	return t
 }
@@ -169,7 +169,7 @@ func downPaymentsTable(v DownPaymentsPage) ds.Table {
 // offered.
 func downPaymentChoice(i int, c DownPaymentChoice, err i18n.Key) templ.Component {
 	if c.Value == "" {
-		return ds.Group(payCode(c.Request), ds.Note{Body: ds.M(c.Why), Muted: true})
+		return ds.Group(code(c.Request), ds.Note{Body: ds.M(c.Why), Muted: true})
 	}
 	box := ds.Check{ID: downPaymentID(i), Name: FieldDownPayment, Value: c.Value, Label: ds.Code(c.Request), Checked: c.Chosen}
 	if err != "" {

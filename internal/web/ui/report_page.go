@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strconv"
-
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -78,25 +76,10 @@ func reportCol(label i18n.Key) ds.Column { return ds.Column{Label: ds.M(label)} 
 
 func reportNum(label i18n.Key) ds.Column { return ds.Column{Label: ds.M(label), Numeric: true} }
 
-// reportMoney is an amount with its currency, as the API gives it.
-func reportMoney(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
-
 // reportEntry is a document's number, linked to its journal entry.
 func reportEntry(number, entry string) ds.Link {
 	return ds.Link{Label: ds.Raw(number), Href: entry, Code: true}
 }
-
-// reportCode is a code, or the dash where there is none.
-func reportCode(code string) templ.Component {
-	if code == "" {
-		return ds.Dash
-	}
-	return ds.Code(code)
-}
-
-// reportCount is a period, a line number or a count as it is written,
-// never grouped.
-func reportCount(n int64) ds.Msg { return ds.Raw(strconv.FormatInt(n, 10)) }
 
 // reportChecked is a check's result in words: nothing to look at, or
 // something.

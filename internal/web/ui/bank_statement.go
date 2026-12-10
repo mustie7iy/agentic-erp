@@ -259,7 +259,7 @@ func lineFold(f LineForm) ds.Fold {
 	fields := []templ.Component{ds.Note{Body: ds.M(spec.Hint)}}
 	if spec.Date != "" {
 		fields = append(fields, ds.Field{Kind: ds.DateField, ID: f.ID + "-date", Name: FieldDate, Label: ds.M(spec.Date), Help: ds.M(spec.DateHint),
-			Value: f.Date, Error: problem(f.DateError)})
+			Value: f.Date, Error: keyMsg(f.DateError)})
 	}
 	fields = append(fields, reasonField(f))
 	return ds.Fold{Summary: ds.M(spec.Button), Open: f.Open, Body: decisionForm(f, ds.Group(fields...))}
@@ -277,7 +277,7 @@ func decisionForm(f LineForm, fields templ.Component) ds.Form {
 func reasonField(f LineForm) ds.Field {
 	spec := lineSpecs[f.Verb]
 	return ds.Field{Kind: ds.TextAreaField, ID: f.ID + "-text", Name: FieldComment, Label: ds.M(spec.Text), Help: ds.M(spec.TextHint),
-		Value: f.Text, Error: problem(f.TextError), Required: spec.Required}
+		Value: f.Text, Error: keyMsg(f.TextError), Required: spec.Required}
 }
 
 // matchFold is a line's manual match: one choice of what it clears, and
@@ -296,7 +296,7 @@ func matchFold(f MatchForm) ds.Fold {
 
 // matchForm is the form of a line's manual match.
 func matchForm(f MatchForm) ds.Form {
-	choices := ds.Choices{ID: f.ID + "-choice", Name: FieldChoice, Legend: ds.M(i18n.LineMatchLegend), Error: problem(f.ChoiceError)}
+	choices := ds.Choices{ID: f.ID + "-choice", Name: FieldChoice, Legend: ds.M(i18n.LineMatchLegend), Error: keyMsg(f.ChoiceError)}
 	for _, c := range f.Choices {
 		choices.Items = append(choices.Items, ds.Choice{Value: c.Value, Label: choiceText(c), Checked: c.Value == f.Choice})
 	}

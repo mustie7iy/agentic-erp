@@ -89,7 +89,7 @@ func grirTable(positions []GRIRPosition) ds.Table {
 	}
 	for _, p := range positions {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(p.Order), ds.Count(p.Item), ds.Money(p.Received, p.Unit), ds.Money(p.Invoiced, p.Unit),
-			moneyValue(p.Balance), ds.Date(p.Last)}})
+			money(p.Balance), ds.Date(p.Last)}})
 	}
 	return t
 }
@@ -126,7 +126,7 @@ func trialsTable(trials []TrialView) ds.Table {
 		if tb.Balanced {
 			result = ds.Status{Label: ds.M(i18n.CheckTrialBalanced), Tone: ds.Success}
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(tb.Ledger), moneyValue(tb.Debit), moneyValue(tb.Credit), result}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(tb.Ledger), money(tb.Debit), money(tb.Credit), result}})
 	}
 	return t
 }
@@ -141,8 +141,8 @@ func differencesTable(differences []DifferenceView) ds.Table {
 		Empty: ds.Empty{Icon: "checkmark-circle", Title: ds.M(i18n.CheckLedgerNone)},
 	}
 	for _, d := range differences {
-		t.Rows = append(t.Rows, ds.Row{Href: d.Entries, Cells: []templ.Component{ds.Code(d.Account), ds.Code(d.Currency), moneyValue(d.Balance),
-			moneyValue(d.Compare), moneyValue(d.Difference)}})
+		t.Rows = append(t.Rows, ds.Row{Href: d.Entries, Cells: []templ.Component{ds.Code(d.Account), ds.Code(d.Currency), money(d.Balance),
+			money(d.Compare), money(d.Difference)}})
 	}
 	return t
 }
@@ -174,7 +174,7 @@ func openStatementsTable(rows []StatementRow) ds.Table {
 	}
 	for _, r := range rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Data(r.Ref), statementState(r), ds.Data(headerBank(r.Bank, r.Account)),
-			ds.Group(moneyValue(r.Closing), ds.Value(" "), ds.Date(r.ClosingDay)), ds.Count(r.Lines),
+			ds.Group(money(r.Closing), ds.Value(" "), ds.Date(r.ClosingDay)), ds.Count(r.Lines),
 			ds.Link{Label: ds.M(i18n.BankItsReport), Href: r.BankReport}}})
 	}
 	return t

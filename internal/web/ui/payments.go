@@ -2,10 +2,7 @@ package ui
 
 import (
 	"net/url"
-	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
@@ -323,42 +320,3 @@ func releaseTone(l Label) string {
 		return ds.Neutral
 	}
 }
-
-// payTag is a status in words with its tone: the catalog's name for an
-// open enumeration's value, or the value as it is.
-func payTag(l Label, tone string) ds.Tag { return ds.Tag{Label: labelMsg(l), Tone: tone} }
-
-// payMoney is an amount as the API gives it, with its currency's code.
-func payMoney(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
-
-// payOptional is an amount, or the dash for none.
-func payOptional(m *Money) templ.Component {
-	if m == nil {
-		return ds.Dash
-	}
-	return payMoney(*m)
-}
-
-// payName is who someone is, by name; an agent carries the bot.
-func payName(n Name) ds.Principal { return ds.Principal{Name: n.Text, Agent: n.Agent} }
-
-// payData is a value from outside the workspace's catalog (a supplier's
-// name or reference): never translated, and htmx reads no attribute in
-// it; the dash for none.
-func payData(s string) templ.Component {
-	if s == "" {
-		return ds.Dash
-	}
-	return ds.Principal{Name: s}
-}
-
-// payCode is a code or number, or the dash for none.
-func payCode(s string) templ.Component {
-	if s == "" {
-		return ds.Dash
-	}
-	return ds.Code(s)
-}
-
-// payCount is a count of things.
-func payCount(n int32) ds.Msg { return ds.Raw(strconv.Itoa(int(n))) }

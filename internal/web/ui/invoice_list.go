@@ -19,7 +19,7 @@ func Invoices(s Shell, l InvoiceList) templ.Component {
 // invoicesPage fills the list.
 func invoicesPage(l InvoiceList) ds.ListPage {
 	p := ds.ListPage{
-		Header:  ds.PageHeader{Title: ds.M(i18n.InvoicesTitle), Sub: ds.M(i18n.InvoicesLead), Tabs: invoiceTabs(l.Tabs)},
+		Header:  ds.PageHeader{Title: ds.M(i18n.InvoicesTitle), Sub: ds.M(i18n.InvoicesLead), Tabs: statusTabs(i18n.InvoicesStatusNav, l.Tabs)},
 		Filters: invoiceFilters(l.Filters, l.Companies),
 	}
 	if l.Capture {
@@ -34,15 +34,6 @@ func invoicesPage(l InvoiceList) ds.ListPage {
 		p.Table = invoicesTable(l)
 	}
 	return p
-}
-
-// invoiceTabs are the queue's statuses, each a link keeping the filters.
-func invoiceTabs(tabs []StatusTab) ds.Tabs {
-	out := ds.Tabs{Label: ds.M(i18n.InvoicesStatusNav)}
-	for _, t := range tabs {
-		out.Items = append(out.Items, ds.Tab{Label: ds.M(t.Label), Href: t.Path, Current: t.Current})
-	}
-	return out
 }
 
 // invoiceFilters are the queue's filters; the status and the supplier
@@ -68,23 +59,15 @@ func invoiceFilterFields(bar ds.FilterBar, f InvoiceFilters) ds.FilterBar {
 		ds.Field{ID: "filter-number", Name: "document_number", Label: ds.M(i18n.FilterNumber), Help: ds.M(i18n.FilterNumberHint), Value: f.Number,
 			Attrs: invoiceTyped()},
 		ds.Field{Kind: ds.DateField, ID: "filter-from", Name: "invoice_date_from", Label: ds.M(i18n.FilterFrom), Help: ds.M(i18n.FilterDateHint),
-			Value: f.From, Error: invoiceMsg(f.FromError), Attrs: invoiceTyped()},
+			Value: f.From, Error: keyMsg(f.FromError), Attrs: invoiceTyped()},
 		ds.Field{Kind: ds.DateField, ID: "filter-to", Name: "invoice_date_to", Label: ds.M(i18n.FilterTo), Help: ds.M(i18n.FilterDateHint),
-			Value: f.To, Error: invoiceMsg(f.ToError), Attrs: invoiceTyped()})
+			Value: f.To, Error: keyMsg(f.ToError), Attrs: invoiceTyped()})
 	return bar
 }
 
 // invoiceTyped marks a control whose value is what a person typed or the
 // API's data: never translated.
 func invoiceTyped() templ.Attributes { return templ.Attributes{"translate": "no"} }
-
-// invoiceMsg is the message for k, none for no key.
-func invoiceMsg(k i18n.Key) ds.Msg {
-	if k == "" {
-		return ds.Msg{}
-	}
-	return ds.M(k)
-}
 
 // invoicesTable is a page of the queue. Its texts are data: the
 // supplier's reference and name may come from a captured document. The

@@ -70,11 +70,11 @@ func invoiceOpened(f InvoiceForm) []ds.Hidden {
 // what is wrong with it; an amount beside the invoice's currency.
 func invoiceHeaderFields(f InvoiceForm) []ds.Field {
 	text := func(kind, id, name string, label, hint i18n.Key, value string) ds.Field {
-		return ds.Field{Kind: kind, ID: id, Name: name, Label: ds.M(label), Help: ds.M(hint), Value: value, Error: invoiceMsg(f.Errors[name]), Attrs: invoiceTyped()}
+		return ds.Field{Kind: kind, ID: id, Name: name, Label: ds.M(label), Help: ds.M(hint), Value: value, Error: keyMsg(f.Errors[name]), Attrs: invoiceTyped()}
 	}
 	amount := func(id, name string, label i18n.Key, value string) ds.Field {
 		return ds.Field{Kind: ds.AmountField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.InvoiceEditAmountHint, f.Currency), Value: value,
-			Unit: f.Currency, Error: invoiceMsg(f.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
+			Unit: f.Currency, Error: keyMsg(f.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
 	}
 	return []ds.Field{
 		text(ds.TextField, "invoice-reference", FieldSupplierReference, i18n.InvoiceReference, i18n.InvoiceEditReferenceHint, f.Reference),
@@ -150,7 +150,7 @@ func invoiceItem(f InvoiceForm, it ItemInput) ds.Fieldset {
 // of a line just added.
 func invoiceItemField(currency string, it ItemInput, name string, first bool) ds.Field {
 	fd := ds.Field{ID: itemID(it.No, name), Name: name, Label: ds.M(itemLabel(name)), Help: ds.M(itemHint(name)), Value: ItemValue(it, name),
-		Error: invoiceMsg(it.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
+		Error: keyMsg(it.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
 	switch name {
 	case FieldItemQuantity:
 		fd.Attrs["inputmode"] = "decimal"

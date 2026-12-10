@@ -117,14 +117,6 @@ func invoiceCards(ip InvoicePage) []templ.Component {
 // invoiceNo is a line's or an item's number.
 func invoiceNo(n int32) templ.Component { return ds.Code(strconv.Itoa(int(n))) }
 
-// invoiceCodeOrNone is a code, or the word for none.
-func invoiceCodeOrNone(code string) templ.Component {
-	if code == "" {
-		return ds.M(i18n.LineNone)
-	}
-	return ds.Code(code)
-}
-
 // invoiceLines are the invoice's lines; a quantity carries its unit as an
 // amount its currency.
 func invoiceLines(lines []Line) ds.Table {
@@ -137,7 +129,7 @@ func invoiceLines(lines []Line) ds.Table {
 			item = invoiceNo(l.OrderItem)
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{invoiceNo(l.No), item, ds.Data(l.Description), ds.Money(l.Quantity, l.Unit),
-			ds.Money(l.Amount.Amount, l.Amount.Currency), invoiceCodeOrNone(l.TaxCode)}})
+			ds.Money(l.Amount.Amount, l.Amount.Currency), codeOrNone(l.TaxCode)}})
 	}
 	return t
 }
@@ -234,12 +226,12 @@ func invoiceSent(etag, key string) []ds.Hidden {
 // invoiceRecForm records what the person did with a recommendation
 // (decideRecommendation, human-only): one choice, an optional comment.
 func invoiceRecForm(f RecommendationForm) ds.ActionForm {
-	choice := ds.Choices{ID: f.ID, Name: FieldOutcome, Legend: ds.M(i18n.RecDecideLegend), Error: invoiceMsg(f.OutcomeError)}
+	choice := ds.Choices{ID: f.ID, Name: FieldOutcome, Legend: ds.M(i18n.RecDecideLegend), Error: keyMsg(f.OutcomeError)}
 	for _, o := range RecommendationOutcomes {
 		choice.Items = append(choice.Items, ds.Choice{Value: o.Value, Label: ds.M(outcomeText[o.Value]), Checked: o.Value == f.Outcome})
 	}
 	comment := ds.Field{Kind: ds.TextAreaField, ID: f.ID + "-comment", Name: FieldComment, Label: ds.M(i18n.ActionReleaseComment),
-		Help: ds.M(i18n.ActionCommentHint), Value: f.Comment, Error: invoiceMsg(f.CommentError)}
+		Help: ds.M(i18n.ActionCommentHint), Value: f.Comment, Error: keyMsg(f.CommentError)}
 	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: invoiceSent(f.ETag, f.Key), Body: ds.Group(choice, comment),
 		Submit: ds.Button{Label: ds.M(i18n.RecDecideSubmit)}}
 }
@@ -273,11 +265,11 @@ func invoiceActionForm(a ActionForm, primary bool) ds.ActionForm {
 	var fields []ds.Field
 	if spec.Text != "" {
 		fields = append(fields, ds.Field{Kind: ds.TextAreaField, ID: "act-" + a.Verb + "-text", Name: FieldComment, Label: ds.M(spec.Text),
-			Help: ds.M(spec.TextHint), Value: a.Text, Error: invoiceMsg(a.TextError)})
+			Help: ds.M(spec.TextHint), Value: a.Text, Error: keyMsg(a.TextError), Required: spec.Required})
 	}
 	if spec.Date != "" {
 		fields = append(fields, ds.Field{Kind: ds.DateField, ID: "act-" + a.Verb + "-date", Name: FieldDate, Label: ds.M(spec.Date),
-			Help: ds.M(spec.DateHint), Value: a.Date, Error: invoiceMsg(a.DateError), Attrs: invoiceTyped()})
+			Help: ds.M(spec.DateHint), Value: a.Date, Error: keyMsg(a.DateError), Attrs: invoiceTyped()})
 	}
 	button := ds.Button{Label: ds.M(spec.Button), Submit: true}
 	switch {
@@ -286,7 +278,7 @@ func invoiceActionForm(a ActionForm, primary bool) ds.ActionForm {
 	case primary:
 		button.Kind = ds.Primary
 	}
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: invoiceSent(a.ETag, a.Key), Fields: fields, Help: invoiceMsg(spec.Hint), Submit: button}
+	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: invoiceSent(a.ETag, a.Key), Fields: fields, Help: keyMsg(spec.Hint), Submit: button}
 }
 
 // OrderPage is an invoice's purchase order and receipts as a page of its
@@ -328,7 +320,7 @@ func invoiceOrder(o OrderView, titled bool) []templ.Component {
 			{Label: ds.M(i18n.OrderPrice), Numeric: true}, {Label: ds.M(i18n.OrderReceived), Numeric: true}, {Label: ds.M(i18n.LineTaxCode)}}}
 	for _, it := range o.Items {
 		items.Rows = append(items.Rows, ds.Row{Cells: []templ.Component{invoiceNo(it.No), ds.Data(it.Description), ds.Money(it.Ordered, it.Unit),
-			ds.Money(it.Price.Amount, it.Price.Currency), ds.Money(it.Received, it.Unit), invoiceCodeOrNone(it.TaxCode)}})
+			ds.Money(it.Price.Amount, it.Price.Currency), ds.Money(it.Received, it.Unit), codeOrNone(it.TaxCode)}})
 	}
 	receipts := ds.Table{Caption: ds.M(i18n.ReceiptsLabel), Empty: ds.Empty{Icon: "box", Title: ds.M(i18n.ReceiptsNone)},
 		Columns: []ds.Column{{Label: ds.M(i18n.ReceiptNumber)}, {Label: ds.M(i18n.ReceiptDate)}, {Label: ds.M(i18n.OrderItem)},
