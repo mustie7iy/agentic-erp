@@ -145,6 +145,14 @@ func (s samples) parts() []Exhibit {
 		{"Chart", Group(bars, line, Chart{})},
 		{"List", Group(waiting.Body, List{})},
 		{"PageHeader", Group(header, PageHeader{Title: Raw("Supplier invoices")})},
+		{"Accordion", Group(Accordion{{Summary: Raw("Reject the proposal"), Body: Note{Body: Raw("The line goes back to matching.")}, Open: true},
+			{Summary: Raw("Exclude from reconciliation"), Body: Note{Body: Raw("The line is left out of the difference."), Muted: true}}}, Accordion{})},
+		{"Choices", Group(Choices{ID: "gallery-choice", Name: "target", Legend: Raw("What the line clears"), Error: Raw("Choose what the line clears."),
+			Items: []Choice{{Value: "payments:1", Label: Group(Raw("Payment "), Code("2000-PY1-000001")), Checked: true}, {Value: "incoming", Label: Raw("An incoming payment")}}},
+			Choices{ID: "gallery-outcome", Legend: Raw("Outcome"), Items: []Choice{{Value: "accept", Label: Raw("Accept")}}})},
+		{"Note", Group(Note{Body: Raw("Posting the line books it on the date below.")}, Note{Body: Raw("Shown in the company's currency."), Muted: true},
+			Note{Body: Raw("CHARGES Q4 REF 4711"), Data: true})},
+		{"Region", Region{ID: "gallery-region", Body: Group(Note{Body: Raw("A link on the page goes here.")}, Tag{Label: Raw("Line 3")})}},
 	}
 }
 

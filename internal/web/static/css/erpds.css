@@ -772,3 +772,6 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-gallery { display: flex; flex-direction: column; gap: var(--space-32); }
 .erp-gallery > section { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; }
 .erp-gallery > section > h2 { flex-basis: 100%; margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-secondary); }
+
+/* Note: a paragraph of a card, a form or a fold. */
+.erp-note { margin: 0; max-inline-size: 72ch; overflow-wrap: anywhere; }
