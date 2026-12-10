@@ -32,7 +32,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navLedger, Path: AccountsPath, Label: i18n.MasterNavAccounts, Icon: "notebook", Any: []string{"ledger.account.read"}, Planned: true},
 	{Module: i18n.ModuleFinance, Group: navLedger, Path: ExchangeRatesPath, Label: i18n.MasterNavRates, Icon: "currency-dollar-euro", Any: []string{"ledger.rate.read"}, Planned: true},
 	{Module: i18n.ModuleFinance, Group: navLedger, Path: CompaniesPath, Label: i18n.MasterNavCompanies, Icon: "building", Any: []string{"tenancy.org.read"}, Planned: true},
-	{Module: i18n.ModuleFinance, Group: navPayables, Path: SuppliersPath, Label: i18n.SupplierNav, Icon: "contact-card", Any: []string{"partner.supplier.read"}, Planned: true},
+	{Module: i18n.ModuleFinance, Group: navPayables, Path: SuppliersPath, Label: i18n.SupplierNav, Icon: "contact-card", Any: []string{"partner.supplier.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: InvoicesPath, Label: i18n.InvoicesTitle, Icon: "receipt", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Group: navPayables, Path: PaymentsPath, Label: i18n.JobPayments, Icon: "payment", Any: []string{"payments.run.read"}},
 	{Module: i18n.ModuleFinance, Group: navCash, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
