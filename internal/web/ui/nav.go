@@ -53,7 +53,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navConsolidation, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
 	{Module: i18n.ModuleFinance, Group: navReports, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
 		Any: []string{"ledger.entry.read", "payments.statement.read", "audit.event.read"}},
-	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: RequisitionsPath, Label: i18n.RequisitionNav, Icon: "clipboard-text-ltr", Any: []string{"procurement.requisition.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: RequisitionsPath, Label: i18n.RequisitionNav, Icon: "clipboard-text-ltr", Any: []string{"procurement.requisition.read"}},
 	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: PurchaseOrdersPath, Label: i18n.PONav, Icon: "cart", Any: []string{"procurement.order.read"}},
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: RfqsPath, Label: i18n.RfqNav, Icon: "document-search", Any: []string{"procurement.rfq.read"}, Planned: true},
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: ContractsPath, Label: i18n.ContractNav, Icon: "signature", Any: []string{"procurement.contract.read"}, Planned: true},
