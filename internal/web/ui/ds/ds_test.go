@@ -366,3 +366,22 @@ func TestAmount(t *testing.T) {
 		t.Errorf("without a locale: got %q, want the API's digits", got)
 	}
 }
+
+// TestTableFrame: a table with rows scrolls sideways in its frame, which
+// takes the keyboard's focus and is a region named as the table is; an
+// empty table's frame is neither.
+func TestTableFrame(t *testing.T) {
+	ctx := locale(t)
+	table := Table{Caption: Raw("Open items"), Columns: []Column{{Label: Raw("A")}}, Rows: []Row{{Cells: []templ.Component{Raw("1")}}}}
+	if got, want := html(t, ctx, table), `<div aria-label="Open items" class="erp-table-wrap" role="region" tabindex="0">`; !strings.HasPrefix(got, want) {
+		t.Errorf("a table with rows: got %q, want it to begin %q", got, want)
+	}
+	table.Caption = Msg{}
+	if got, want := html(t, ctx, table), `<div class="erp-table-wrap" tabindex="0">`; !strings.HasPrefix(got, want) {
+		t.Errorf("a table without a caption: got %q, want it to begin %q", got, want)
+	}
+	table.Rows = nil
+	if got, want := html(t, ctx, table), `<div class="erp-table-wrap">`; !strings.HasPrefix(got, want) {
+		t.Errorf("an empty table: got %q, want it to begin %q", got, want)
+	}
+}

@@ -20,7 +20,7 @@ type Exhibit struct {
 // catalog messages: no person's screen shows them.
 func Gallery() []Exhibit {
 	s := newSamples()
-	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions())
+	return slices.Concat(s.basics(), s.parts(), s.pages(), s.actions(), []Exhibit{editLinesExhibit(), regionExhibit(), suggestionsExhibit()})
 }
 
 // samples are the sample data the exhibits share.

@@ -791,12 +791,6 @@
   margin-block-end: 1.5rem;
 }
 
-.ws .entry__header {
-  margin-block-end: 1rem;
-  padding: 1rem;
-  background: #f3f2f1;
-}
-
 .ws .entry-line {
   margin: 0 0 1rem;
   padding: 0.75rem;

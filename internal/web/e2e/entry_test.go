@@ -89,14 +89,14 @@ func TestEntryFormJobsInTheBrowser(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	totalsShow(t, desk, "Difference EUR 40.00")
+	totalsShow(t, desk, "Difference 40.00EUR")
 	if err := chromedp.Do(desk,
 		chromedp.SendKeys(chromedp.CSS("#line-2-line_account"), "100000"),
 		chromedp.SendKeys(chromedp.CSS("#line-2-line_amount"), "-40.00\t"),
 	); err != nil {
 		t.Fatal(err)
 	}
-	totalsShow(t, desk, "Difference EUR 0.00")
+	totalsShow(t, desk, "Difference 0.00EUR")
 	once, err := chromedp.Run(desk, chromedp.Evaluate[bool](`window.loadedOnce === true`))
 	if err != nil || !once {
 		t.Errorf("the company chosen and the totals said by loading the page again, not by htmx (%v)", err)
@@ -127,7 +127,7 @@ func TestEntryFormJobsInTheBrowser(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	totalsShow(t, phone, "Debits EUR 12,000.00")
+	totalsShow(t, phone, "Debits 12,000.00EUR")
 	refocus(t, phone)
 	audit(t, phone, src, "en", "ltr", 390)
 	if err := chromedp.Do(phone, chromedp.Click(chromedp.CSS("#entry-post-button"))); err != nil {

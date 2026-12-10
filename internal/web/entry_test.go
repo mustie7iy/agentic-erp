@@ -78,7 +78,7 @@ func TestPostAtOnce(t *testing.T) {
 	above.Set("op", "post")
 	r := b.do(http.MethodPost, "/journal/new", above)
 	wentTo(t, r, "/journal/parked/", "?done=limit")
-	holds(t, "above the limit", b.get(r.location()).page(t).mainText(), "The entry is above the company's limit for posting at once", "Status Parked")
+	holds(t, "above the limit", b.get(r.location()).page(t).mainText(), "The entry is above the company's limit for posting at once", "SA entry of 2026-03-15 Parked")
 	if again := b.do(http.MethodPost, "/journal/new", above); again.location() != r.location() {
 		t.Errorf("the same form sent again: got %q, want the entry parked once, %q", again.location(), r.location())
 	}
@@ -92,7 +92,7 @@ func TestPostAtOnce(t *testing.T) {
 	r = b.do(http.MethodPost, "/journal/new", refused)
 	status(t, "unbalanced", r, http.StatusUnprocessableEntity)
 	rp := r.page(t)
-	holds(t, "unbalanced", rp.mainText(), "The entry was not saved", "ledger.unbalanced", "Difference EUR 1.00")
+	holds(t, "unbalanced", rp.mainText(), "The entry was not saved", "ledger.unbalanced", "Difference 1.00 EUR")
 	if got := formValues(rp.form("/journal/new")).Get("line_text"); got != "Kept" {
 		t.Errorf("a refused post: the line's text %q, want what was typed", got)
 	}
@@ -152,7 +152,7 @@ func TestRunningTotals(t *testing.T) {
 	hx, headers := asHTMX(v, ui.OpTotals)
 	r := b.do(http.MethodPost, "/journal/new", hx, append(headers, "Accept-Language", "fr-CA")...)
 	status(t, "the totals", r, http.StatusOK)
-	if strings.Contains(r.body, "<html") || strings.Contains(r.body, `id="entry-totals"`) || !strings.Contains(r.body, "summary-list") {
+	if strings.Contains(r.body, "<html") || strings.Contains(r.body, `id="entry-totals"`) || !strings.Contains(r.body, "erp-dl") {
 		t.Errorf("the totals with htmx: got %q, want their contents alone, swapped inside their live region", r.body)
 	}
 	holds(t, "the totals", text(r.page(t).doc), "Débits 1 300,00 EUR", "Crédits 1 000,00 EUR", "Écart 300,00 EUR",
@@ -163,8 +163,8 @@ func TestRunningTotals(t *testing.T) {
 	id := parkAs(b, d, pair("7.25")...)
 	edit := formValues(b.get(parkedPath(id) + "/edit").page(t).form(parkedPath(id) + "/edit"))
 	hx, headers = asHTMX(edit, ui.OpTotals)
-	holds(t, "a change's totals", text(b.do(http.MethodPost, parkedPath(id)+"/edit", hx, headers...).page(t).doc), "Debits EUR 7.25",
-		"Difference EUR 0.00")
+	holds(t, "a change's totals", text(b.do(http.MethodPost, parkedPath(id)+"/edit", hx, headers...).page(t).doc), "Debits 7.25 EUR",
+		"Difference 0.00 EUR")
 }
 
 // TestLineTaxAndQuantity: a line's tax jurisdiction, declared tax base
@@ -257,7 +257,7 @@ func TestParkFromFile(t *testing.T) {
 	if lines != 3 {
 		t.Errorf("parked from a file: got %d lines, want the file's 3", lines)
 	}
-	holds(t, "parked from a file", b.get(parkedPath(id)).page(t).mainText(), "Header text From a file", "530000 IT Services EUR 200.00")
+	holds(t, "parked from a file", b.get(parkedPath(id)).page(t).mainText(), "Header text From a file", "530000 IT Services 200.00 EUR")
 	typed := withLines(newEntryForm(b, d, nil), typedLine{account: "520000", amount: "1.00", text: "Typed"})
 	switched := withLines(newEntryForm(b, d, nil), pair("1.00")...)
 	switched.Set("legal_entity_id", d.f.US.String())
@@ -373,7 +373,7 @@ func TestPartnersNamedOnEntries(t *testing.T) {
 		}
 	}
 	t.Run("parked", func(t *testing.T) {
-		read(t, b, parkedPath(id), "520000 Office Supplies EUR 5.00 None None None None None Freight", "BP90000001 BP90000001")
+		read(t, b, parkedPath(id), "520000 Office Supplies 5.00 EUR None None None None None Freight", "BP90000001 BP90000001")
 	})
 	parkedDecided(t, "posted", decideParkedAs(b, id, "post", nil), id, "posted")
 	var journal uuid.UUID

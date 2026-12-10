@@ -2,15 +2,14 @@ package ui
 
 import (
 	"context"
-	"maps"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // JournalPath is the manual journal entries' path (T73h): the parked
@@ -213,39 +212,6 @@ type EntryHeader struct {
 	Debits       *Money
 }
 
-// entryRows are a posted entry's summary rows.
-func entryRows(h EntryHeader) []Row {
-	rows := []Row{}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.PeriodLedger, Value: Data(h.Ledger)}, Row{Key: i18n.EntryPeriod, Value: T(i18n.PeriodHeading, h.Period, yearText(h.Year))},
-		Row{Key: i18n.EntryDocType, Value: Code(h.DocType)}, Row{Key: i18n.EntryDocDate, Value: Day(h.DocDate)}, Row{Key: i18n.EntryPostingDate, Value: Day(h.Posting)})
-	if h.TaxDate != nil {
-		rows = append(rows, Row{Key: i18n.EntryTaxDate, Value: Day(*h.TaxDate)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryCurrencies, Value: T(i18n.EntryCurrencyLine, h.Currency, h.Local, h.Group)},
-		Row{Key: i18n.EntryRates, Value: T(i18n.EntryRateLine, h.RateLC, h.RateGC)})
-	if h.Debits != nil {
-		rows = append(rows, Row{Key: i18n.EntryDebits, Value: Amount(*h.Debits)})
-	}
-	rows = append(rows, textRows(h.Reference, h.Header)...)
-	return append(rows, Row{Key: i18n.EntrySource, Value: labelText(h.Source)}, Row{Key: i18n.EntryPostedBy, Value: Principal(h.PostedBy)},
-		Row{Key: i18n.EntryPostedAt, Value: Date(h.PostedAt)})
-}
-
-// textRows are an entry's reference and header text, those it has.
-func textRows(reference, header string) []Row {
-	var rows []Row
-	if reference != "" {
-		rows = append(rows, Row{Key: i18n.EntryReference, Value: Data(reference)})
-	}
-	if header != "" {
-		rows = append(rows, Row{Key: i18n.EntryHeaderText, Value: Data(header)})
-	}
-	return rows
-}
-
 // ReverseForm reverses a posted entry (reverseJournalEntry): the entry's
 // ETag as If-Match, a fresh idempotency key, the reversal's posting date
 // (empty: the original's) and header text, and what is wrong with them.
@@ -292,30 +258,6 @@ type ParkedHeader struct {
 	Owner     *Name // nil: no person owns it yet, an agent's proposal
 }
 
-// parkedRows are a parked entry's summary rows.
-func parkedRows(h ParkedHeader) []Row {
-	rows := []Row{{Key: i18n.ParkedStatus, Value: ParkedStatusTag(h.Status)}}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryDocType, Value: Code(h.DocType)}, Row{Key: i18n.EntryDocDate, Value: Day(h.DocDate)},
-		Row{Key: i18n.EntryPostingDate, Value: Day(h.Posting)})
-	if h.TaxDate != nil {
-		rows = append(rows, Row{Key: i18n.EntryTaxDate, Value: Day(*h.TaxDate)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryCurrency, Value: Code(h.Currency)})
-	if h.Debits != nil {
-		rows = append(rows, Row{Key: i18n.EntryDebits, Value: Amount(*h.Debits)})
-	}
-	rows = append(rows, textRows(h.Reference, h.Header)...)
-	rows = append(rows, Row{Key: i18n.ParkedBy, Value: Principal(h.CreatedBy)}, Row{Key: i18n.ParkedAt, Value: Date(h.Created)})
-	owner := T(i18n.ParkedNoOwner)
-	if h.Owner != nil {
-		owner = Principal(*h.Owner)
-	}
-	return append(rows, Row{Key: i18n.ParkedOwner, Value: owner})
-}
-
 // The decisions on a parked entry, by the verb of their route.
 const (
 	ParkedPost     = "post"
@@ -338,33 +280,23 @@ type ParkedForm struct {
 	TextError i18n.Key
 }
 
-// parkedSpec is what a parked entry's form asks: its button and hint,
-// and its reason, "" for none.
+// parkedSpec is what a parked entry's form asks: its button, of the
+// design system's kind, and hint, and its reason, "" for none.
 type parkedSpec struct {
 	Button, Hint   i18n.Key
 	Text, TextHint i18n.Key
-	Warning        bool
+	Kind           string
 }
 
 var parkedSpecs = map[string]parkedSpec{
-	ParkedPost:     {Button: i18n.ParkedPostButton, Hint: i18n.ParkedPostHint},
-	ParkedCancel:   {Button: i18n.ParkedCancelButton, Hint: i18n.ParkedCancelHint, Text: i18n.ParkedCancelReason, TextHint: i18n.ActionReasonHint, Warning: true},
+	ParkedPost:     {Button: i18n.ParkedPostButton, Hint: i18n.ParkedPostHint, Kind: ds.Primary},
+	ParkedCancel:   {Button: i18n.ParkedCancelButton, Hint: i18n.ParkedCancelHint, Text: i18n.ParkedCancelReason, TextHint: i18n.ActionReasonHint, Kind: ds.DangerKind},
 	ParkedWithdraw: {Button: i18n.ParkedWithdrawButton, Hint: i18n.ParkedWithdrawHint, Text: i18n.ParkedWithdrawReason, TextHint: i18n.ActionReasonHint},
 }
 
 // ParkedRequires reports whether the decision needs a reason: the
 // cancellation (ReasonInput) and the withdrawal (CommentRequiredInput).
 func ParkedRequires(verb string) bool { return parkedSpecs[verb].Text != "" }
-
-// parkedButton is a decision's button, a warning for the cancellation,
-// which nothing undoes; named by id so a test and focus find it.
-func parkedButton(f ParkedForm) templ.Attributes {
-	a := templ.Attributes{"class": "button", "type": "submit", "id": "parked-" + f.Verb + "-button"}
-	if parkedSpecs[f.Verb].Warning {
-		a["class"] = "button button--warning"
-	}
-	return a
-}
 
 // LinesUpload replaces a parked entry's lines with a CSV file's: the
 // entry's ETag, a fresh idempotency key, and what is wrong with the file
@@ -496,112 +428,6 @@ func (f EntryForm) CanAdd() bool { return len(f.Lines) < MaxFormLines }
 // lineID is the id of a line's field.
 func lineID(no int, field string) string { return "line-" + strconv.Itoa(no) + "-" + field }
 
-// lineInput is a line's input: its id, name and value, the lines' hint
-// and its error by id, aria-invalid with an error, the accounts'
-// suggestions on the account, autofocus on the line just added, and on
-// the amount the running totals asked again when it changes (htmx).
-func lineInput(action string, l LineInput, name, value string) templ.Attributes {
-	id := lineID(l.No, name)
-	a := templ.Attributes{"id": id, "name": name, "type": "text", "value": value, "class": "input", "translate": "no", "aria-describedby": "lines-hint",
-		"autocomplete": "off"}
-	if l.Errors[name] != "" {
-		a["aria-describedby"], a["aria-invalid"] = "lines-hint "+id+"-error", "true"
-	}
-	switch name {
-	case FieldLineAccount:
-		a["list"] = "entry-accounts"
-		if l.Focus {
-			a["autofocus"] = true
-		}
-	case FieldLineAmount:
-		a["inputmode"] = "decimal"
-		maps.Copy(a, totalsAttrs(action))
-	case FieldLineTaxBase, FieldLineQuantity:
-		a["inputmode"] = "decimal"
-	}
-	return a
-}
-
-// totalsAttrs ask the form's running totals again, the totals' contents
-// alone swapped inside their live region, which stays in the page so a
-// screen reader says the change (htmx; without it they are those of the
-// form's last rendering).
-func totalsAttrs(action string) templ.Attributes {
-	return templ.Attributes{"hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-totals", "hx-swap": "innerHTML",
-		"hx-vals": `{"` + FieldOp + `":"` + OpTotals + `"}`}
-}
-
-// companySelect is a new entry's company: chosen with htmx, the form is
-// rendered again for it, its currency, dates, ledgers and accounts the
-// company's; without htmx, sending the form does so (FieldFilledFor).
-func companySelect(action string, err i18n.Key) templ.Attributes {
-	a := uploadSelect("entry-company", FieldCompany, err)
-	maps.Copy(a, templ.Attributes{"hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-form", "hx-swap": "outerHTML",
-		"hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`})
-	return a
-}
-
-// postToText is a ledgers' choice in words: every ledger, a ledger or a
-// ledger group, its code and name data.
-func postToText(o Option) templ.Component {
-	switch {
-	case strings.HasPrefix(o.Value, PostToLedger):
-		return T(i18n.EntryPostToLedger, o.Text)
-	case strings.HasPrefix(o.Value, PostToGroup):
-		return T(i18n.EntryPostToGroup, o.Text)
-	case o.Value == "":
-		return T(i18n.EntryPostToAll)
-	default: // a choice the form held that is none of these, refused on its field
-		return Value(o.Value)
-	}
-}
-
-// postToSelect is the ledgers' choice, its hint and error by id.
-func postToSelect(err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": "entry-post-to", "name": FieldPostTo, "aria-describedby": "entry-post-to-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = "entry-post-to-hint entry-post-to-error", "true"
-	}
-	return a
-}
-
-// entryFileInput is a new entry's file of lines, its hint and error by id.
-func entryFileInput(err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": "entry-file", "name": FieldFile, "type": "file", "aria-describedby": "entry-file-hint", "accept": ".csv,text/csv"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = "entry-file-hint entry-file-error", "true"
-	}
-	return a
-}
-
-// fileButton parks the new entry with a file's lines: the form sent as
-// a multipart form to the file's path, without htmx.
-func fileButton() templ.Attributes {
-	return templ.Attributes{"type": "submit", "class": "button button--secondary", "id": "entry-file-button",
-		"formaction": string(templ.URL(NewEntryFile)), "formenctype": "multipart/form-data", "formmethod": "post"}
-}
-
-// totalRows are the running totals as the form shows them.
-func totalRows(t EntryTotals) []Row {
-	return []Row{{Key: i18n.EntryDebits, Value: amount(Money{Amount: t.Debits, Currency: t.Currency})},
-		{Key: i18n.EntryCredits, Value: amount(Money{Amount: t.Credits, Currency: t.Currency})},
-		{Key: i18n.EntryDifference, Value: amount(Money{Amount: t.Difference, Currency: t.Currency})}}
-}
-
-// removeBox leaves the line out: on the next send without htmx, at once
-// with it, which posts the form for its lines (ADR-0052 §8).
-func removeBox(action string, l LineInput) templ.Attributes {
-	return templ.Attributes{"type": "checkbox", "id": lineID(l.No, FieldLineRemove), "name": FieldLineRemove, "value": strconv.Itoa(l.No),
-		"class": "checkbox__input", "hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-lines", "hx-swap": "outerHTML"}
-}
-
-// addButton adds a line: a real submit without htmx, the lines' section
-// alone swapped with it.
-func addButton(action string) templ.Attributes {
-	return templ.Attributes{"type": "submit", "name": FieldOp, "value": OpAdd, "class": "button button--secondary", "id": "entry-add-button",
-		"hx-post": string(templ.URL(action)), "hx-target": "#entry-lines", "hx-swap": "outerHTML"}
-}
-
 // The line fields, in their order, with their labels: a FieldError names
 // them as the API's JournalLineInput does.
 var lineFields = []struct {
@@ -665,37 +491,4 @@ func refusedText(rf FieldRefusal) templ.Component {
 	return Text(func(ctx context.Context) string {
 		return i18n.T(ctx, i18n.EntryFieldRefusedOn, i18n.T(ctx, rf.Field), rf.Reason)
 	})
-}
-
-// parkedStatusKind colours a parked entry's status.
-func parkedStatusKind(l Label) string {
-	switch l.Key {
-	case i18n.ParkedStatusPosted:
-		return "success"
-	case i18n.ParkedStatusPending:
-		return "warning"
-	case i18n.ParkedStatusRejected, i18n.ParkedStatusCancelled:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
-// emptyOption is a select's choice of none: any center.
-func emptyOption(chosen bool) templ.Attributes {
-	a := templ.Attributes{"value": ""}
-	if chosen {
-		a["selected"] = true
-	}
-	return a
-}
-
-// anyChosen reports whether none of the options is chosen.
-func anyChosen(options []Option) bool {
-	for _, o := range options {
-		if o.Selected {
-			return false
-		}
-	}
-	return true
 }

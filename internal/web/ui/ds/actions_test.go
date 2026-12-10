@@ -148,18 +148,3 @@ func TestLive(t *testing.T) {
 		})
 	}
 }
-
-// TestTableRegion: a table's frame scrolls sideways where the table is
-// wider than its place, so it is a region named as the table is and
-// reached with the keyboard; a table without a name has no such frame.
-func TestTableRegion(t *testing.T) {
-	ctx := locale(t)
-	named := html(t, ctx, Table{Caption: Raw("Runs"), Columns: []Column{{Label: Raw("Day")}}})
-	if want := `<div aria-label="Runs" class="erp-table-wrap" role="region" tabindex="0">`; !strings.HasPrefix(named, want) {
-		t.Errorf("named: got %q, want it to start with %q", named, want)
-	}
-	plain := html(t, ctx, Table{Columns: []Column{{Label: Raw("Day")}}})
-	if want := `<div class="erp-table-wrap">`; !strings.HasPrefix(plain, want) {
-		t.Errorf("plain: got %q, want it to start with %q", plain, want)
-	}
-}
