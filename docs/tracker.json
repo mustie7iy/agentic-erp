@@ -9970,6 +9970,34 @@
         "c": []
        }
       ]
+     },
+     {
+      "s": "D",
+      "t": "Design system (Carbon × Fluent) as the web workspace's foundation: tokens, component stylesheet and script as embedded static files (no external request, Content Security Policy unchanged), an embedded icon set refused by name when unknown, typed templ components and four page templates (list, document, form, dashboard), server-rendered SVG bar and line charts, the application shell with one navigation table grouped by module, a developer page of every component in development only; the home page and the period close list moved as worked examples",
+      "r": "ADR-0085 · internal/web/ui/ds · internal/web/ui/README.md · TestComponentsRender · TestIcons · TestNavFor",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Move the screens still on the legacy sheet (approvals, invoices, bank, payments, journal, the period's page, checks, revaluation, reports, status and the sign-in pages) onto the design system's page templates, then remove workspace.css and ui.Layout",
+      "r": "ADR-0085 §7 · internal/web/ui/README.md",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Self-host the design system's fonts (IBM Plex Sans, IBM Plex Sans Arabic, IBM Plex Mono) as embedded static files with their licence, and check the Fluent icons' licence file's copyright line against the upstream repository (written from memory in ADR-0085)",
+      "r": "ADR-0085 Defaults · internal/web/static/css/tokens.css · internal/web/ui/ds/fluent-icons.LICENSE",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Brand for the web workspace: a brand colour in place of the design system's blue (#0f62fe) and a logo in the header, when the product owner names them",
+      "r": "ADR-0085 Defaults",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    }

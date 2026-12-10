@@ -180,7 +180,7 @@ func TestInboxPage(t *testing.T) {
 	}
 	checkInert(t, p)
 	nav := ""
-	for _, a := range p.all("a", "navigation__link") {
+	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {
 			nav = attrOf(a, "href")
 		}
@@ -434,7 +434,7 @@ func TestNoPermission(t *testing.T) {
 	s, sd := approvalsStack(t)
 	b := s.as(sd.outsider)
 	home := b.get("/").page(t)
-	for _, a := range home.all("a", "navigation__link") {
+	for _, a := range home.all("a", "erp-sidenav-item") {
 		if attrOf(a, "href") == "/approvals" {
 			t.Error("navigation: the inbox offered to a person who may not read approvals")
 		}

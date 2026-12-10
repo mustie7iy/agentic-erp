@@ -1,0 +1,80 @@
+# How to build a screen
+
+Every screen of the web workspace is built from the design system
+(ADR-0085): the components of `internal/web/ui/ds` inside one of four page
+templates. A screen writes no class, colour, size or script of its own.
+See every component with sample data at `/dev/design-system`
+(`ERP_ENV=development` only); its source, `ds/gallery.go`, is the usage
+reference.
+
+## The steps
+
+1. **Pick the template**: `ds.ListPage` (a filterable table),
+   `ds.DocumentPage` (one document: header, facts, lines, approval,
+   timeline), `ds.FormPage` (create or edit) or `ds.DashboardPage` (tiles
+   and cards).
+2. **Write the view as a Go function** in `internal/web/ui` that fills the
+   template and wraps it in the shell. No `.templ` file is needed:
+
+   ```go
+   func Periods(s Shell, l PeriodList) templ.Component {
+       return Screen(s, ds.ListPage{
+           Header:  ds.PageHeader{Title: ds.M(i18n.CloseTitle), Sub: ds.M(i18n.CloseLead)},
+           Filters: periodFilters(l.Filters), // a ds.FilterBar: a plain GET form
+           Table:   periodsTable(l),          // a ds.Table
+       })
+   }
+   ```
+
+   `Screen` is for a screen built this way; `Layout` is only for the
+   screens not yet moved (it puts them on the legacy sheet).
+3. **Add the screen's row to `Navigation`** in `nav.go`, under its module,
+   with its icon and the permissions any one of which lets a person read
+   it. A module's placeholder row (no path) goes when its first screen
+   arrives.
+4. **Add the texts** to `i18n/keys.go` and to both catalogs
+   (`i18n/locales/en.json`, `fr-CA.json`).
+5. **Test** the view in `internal/web/ui` (add it to `components()` so
+   every write's error path runs) and the handler in `internal/web`; add
+   the address to the browser smoke test in `internal/web/e2e`.
+
+Worked examples: `home.go` (dashboard) and `close_list.go` (list).
+
+## The rules
+
+- **Text** is a `ds.Msg`: `ds.M(key, args...)` for a catalog message,
+  `ds.Raw(s)` for a value shown as it is (a name, a number). Both are
+  escaped. Never concatenate translated fragments.
+- **Money** is the API's decimal string: `ds.Money(value, currency)` or
+  `ds.Number(value)` in a column whose header names the currency. Never a
+  float, never arithmetic on amounts in the workspace. Numeric columns set
+  `Column.Numeric`.
+- **Dates**: `ds.Date(t)`, `ds.DateTime(t)`. **Codes** (document numbers,
+  accounts, IBANs): `ds.Code(s)`. **People and agents**: `ds.Principal`;
+  an agent always shows the bot.
+- **Status** is a `ds.Tag` or `ds.Status` with a tone (`ds.Success`,
+  `ds.Warning`, `ds.Danger`, …) and always its word: never colour alone.
+- **Icons**: `ds.Icon("name")`; `ds.IconNames()` lists the set. An unknown
+  name fails the render and the tests.
+- **Links and state live in the address**: tabs, sorting (`Column.Sort`),
+  pagination (`Pagination.Prev/Next`) and filters (`FilterBar`, a GET
+  form) are links, so a view can be kept or shared and works without
+  script.
+- **Forms** are `ds.Form` with `ds.Field`s; give `CSRF` (the person's
+  token) and it posts with the hidden field. A field's `Error` is the
+  message beside it; `Form.Errors` is the summary linking to each field.
+- **One primary button** per page (`Kind: ds.Primary`); destructive
+  actions are `ds.DangerKind` and confirm in a `ds.Dialog`.
+- **Empty and refused states**: `Table.Empty` (a `ds.Empty` saying what to
+  do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
+- **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
+  points; give `Exact` when the value is an amount. No other chart type.
+- **No inline style, script or handler** (the Content Security Policy
+  refuses them) and no physical direction in CSS (`TestLogicalProperties`).
+
+## When a component is missing
+
+Add it to `ds` (struct + `view()` template + CSS in
+`static/css/erpds.css`, tokens only), add an exhibit to `ds/gallery.go`,
+run `make generate`, and keep `ds` at 100% coverage. Do not style it in
+the screen.

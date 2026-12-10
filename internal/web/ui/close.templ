@@ -2,64 +2,6 @@ package ui
 
 import "github.com/mustie7iy/agentic-erp/internal/web/i18n"
 
-// Periods is the posting periods of a company and ledger in a fiscal
-// year (ADR-0052 §2, T73i), each linked to its page, and the way to the
-// company's revaluation.
-templ Periods(s Shell, l PeriodList) {
-	@Layout(s, periodsContent(l))
-}
-
-templ periodsContent(l PeriodList) {
-	<h1>
-		@T(i18n.CloseTitle)
-	</h1>
-	@Paragraph(i18n.CloseLead)
-	@PeriodFilterForm(l.Filters)
-	if l.Revalue != "" {
-		<p>
-			<a { link(l.Revalue, "")... }>
-				@T(i18n.CloseRevalue)
-			</a>
-		</p>
-	}
-	if l.Invalid {
-		@Notice("periods-invalid", i18n.PeriodsRefusedTitle, Paragraph(i18n.FilterInvalid))
-	} else if l.Refusal != nil {
-		@RefusalNotice(*l.Refusal)
-	} else if len(l.Rows) == 0 {
-		@Paragraph(i18n.PeriodsEmpty)
-	} else {
-		@PeriodsTable(l.Rows)
-		if l.More != "" {
-			@ButtonLink(l.More, i18n.PeriodsMore)
-		}
-	}
-}
-
-// PeriodFilterForm is the list's choice of company, ledger and year: a
-// plain GET form, so a year's periods are an address to keep or share.
-templ PeriodFilterForm(f PeriodFilters) {
-	<form class="filters" { get(ClosePath)... }>
-		<h2 class="filters__title">
-			@T(i18n.PeriodsFilters)
-		</h2>
-		<div class="filters__fields">
-			if f.Companies != nil {
-				@optionSelect("periods-company", FieldCompany, i18n.FilterCompany, f.Companies)
-			}
-			if f.Ledgers != nil {
-				@optionSelect("periods-ledger", FieldLedger, i18n.PeriodLedger, f.Ledgers)
-			}
-			@InputField("periods-year", FieldYear, "text", i18n.PeriodYear, i18n.PeriodYearHint, f.Year, f.YearError)
-		</div>
-		<div class="filters__buttons">
-			<button class="button" type="submit">
-				@T(i18n.FilterApply)
-			</button>
-		</div>
-	</form>
-}
-
 // optionSelect is a labelled select of the options, one of them chosen.
 templ optionSelect(id, name string, labelKey i18n.Key, options []Option) {
 	<div class="field">
@@ -74,67 +16,6 @@ templ optionSelect(id, name string, labelKey i18n.Key, options []Option) {
 			}
 		</select>
 	</div>
-}
-
-// PeriodsTable is a year's periods, in a region that scrolls sideways on
-// its own on a phone.
-templ PeriodsTable(rows []PeriodRow) {
-	<div class="table-wrap" role="region" tabindex="0" { labelledBy("periods-caption")... }>
-		<table class="table">
-			<caption class="visually-hidden" { idAttr("periods-caption")... }>
-				@T(i18n.PeriodsCaption)
-			</caption>
-			<thead>
-				<tr>
-					@HeaderCell(i18n.PeriodNumber)
-					@HeaderCell(i18n.PeriodStart)
-					@HeaderCell(i18n.PeriodEnd)
-					@HeaderCell(i18n.PeriodStatus)
-					@HeaderCell(i18n.PeriodUpdatedBy)
-					@HeaderCell(i18n.PeriodUpdatedAt)
-				</tr>
-			</thead>
-			<tbody>
-				for _, r := range rows {
-					@PeriodRowView(r)
-				}
-			</tbody>
-		</table>
-	</div>
-}
-
-// PeriodRowView is one period of the year.
-templ PeriodRowView(r PeriodRow) {
-	<tr>
-		<td>
-			<a { link(r.Path, "")... }>
-				@T(i18n.PeriodHeading, r.Period, yearText(r.Year))
-			</a>
-			if r.Special {
-				@space()
-				@Tag(i18n.PeriodSpecial, "")
-			}
-		</td>
-		<td>
-			@Day(r.Start)
-		</td>
-		<td>
-			@Day(r.End)
-		</td>
-		<td>
-			@PeriodStatusTag(r.Status)
-			if r.UnlockPending {
-				@space()
-				@Tag(i18n.PeriodUnlockPendingTag, "warning")
-			}
-		</td>
-		<td hx-disable>
-			@Principal(r.UpdatedBy)
-		</td>
-		<td>
-			@Date(r.UpdatedAt)
-		</td>
-	</tr>
 }
 
 // PeriodStatusTag is a period's status.

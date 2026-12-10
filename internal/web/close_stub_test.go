@@ -78,8 +78,10 @@ func TestCloseStubbed(t *testing.T) {
 		t.Error("the list offers ledgers it could not read")
 	}
 	more := ""
-	for _, a := range l.all("a", "button") {
-		more = attrOf(a, "href")
+	for _, a := range l.all("a", "erp-btn") {
+		if href := attrOf(a, "href"); strings.Contains(href, "page=") {
+			more = href
+		}
 	}
 	want := "/close?" + (url.Values{"fiscal_year": {"2026"}, "page": {"f2"}}).Encode()
 	if more != want {

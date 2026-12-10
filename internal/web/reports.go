@@ -38,13 +38,6 @@ const auditPageSize = 50
 var actorKinds = map[string]i18n.Key{"human": i18n.AuditKindHuman, "agent": i18n.AuditKindAgent, "service": i18n.AuditKindService,
 	"system": i18n.AuditKindSystem}
 
-// mayReport reports whether the person may read any report: the ledger's,
-// a bank's reconciliation or the audit trail (advisory, as the API decides
-// each call).
-func (m me) mayReport() bool {
-	return m.may(permReadEntries) || m.may(permReadStatements) || m.may(permReadAudit)
-}
-
 // reports is the reports' index: the reports the person may read, and
 // each house bank's reconciliation report. With getCurrentPrincipal,
 // listHouseBanks and listLegalEntities it makes three calls.

@@ -12,48 +12,6 @@ var Jobs = []i18n.Key{
 	i18n.JobMasterData,
 }
 
-// Home is the signed-in person's home until the jobs' screens
-// (T73d-T73j) exist: the companies they may work in, as the API lists
-// them, and what is coming.
-templ Home(s Shell, h HomePage) {
-	@Layout(s, homeContent(h))
-}
-
-templ homeContent(h HomePage) {
-	<h1>
-		@T(i18n.HomeTitle)
-	</h1>
-	<h2>
-		@T(i18n.HomeCompanies)
-	</h2>
-	if len(h.Companies) == 0 {
-		@Paragraph(i18n.HomeNoCompanies)
-	} else {
-		<ul class="list">
-			for _, c := range h.Companies {
-				<li class="list__item">
-					@Value(c)
-				</li>
-			}
-		</ul>
-	}
-	@Notice("home-notice", i18n.HomeNotice, Paragraph(i18n.HomeNoticeMsg))
-	<h2>
-		@T(i18n.HomeJobs)
-	</h2>
-	@Paragraph(i18n.HomeJobsCount, len(Jobs))
-	<ul class="list">
-		for _, job := range Jobs {
-			<li class="list__item">
-				<span>
-					@T(job)
-				</span>
-				@Tag(i18n.TagPlanned, "")
-			</li>
-		}
-	</ul>
-}
-
 // Status is what the service is: erp-web's own state, version and
 // revision, and the language the page is in. It reads nothing from the
 // API.

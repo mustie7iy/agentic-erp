@@ -1,0 +1,88 @@
+package ds
+
+templ (t Table) view() {
+	<div class="erp-table-wrap">
+		@t.body()
+		@t.Pagination
+	</div>
+}
+
+templ (t Table) table() {
+	<table { merge(t.attrs(), t.caption(ctx))... }>
+		<thead>
+			<tr>
+				for _, c := range t.Columns {
+					<th { c.attrs()... }>
+						@c.head()
+					</th>
+				}
+			</tr>
+		</thead>
+		<tbody>
+			for _, r := range t.Rows {
+				<tr { r.attrs()... }>
+					for i := range r.Cells {
+						<td { t.numeric(i)... }>
+							@r.cell(i)
+						</td>
+					}
+				</tr>
+			}
+		</tbody>
+		@t.foot()
+	</table>
+}
+
+templ (t Table) footRow() {
+	<tfoot>
+		<tr>
+			for i, c := range t.Foot {
+				<td { t.numeric(i)... }>
+					@slot(c)
+				</td>
+			}
+		</tr>
+	</tfoot>
+}
+
+templ sortLink(c Column) {
+	<a { c.sortLabel(ctx)... }>
+		@c.Label
+		@c.arrow()
+	</a>
+}
+
+templ srOnly(m Msg) {
+	<span class="erp-sr">
+		@m
+	</span>
+}
+
+templ rowLink(to string, cell templ.Component) {
+	<a class="erp-link" { templ.Attributes{"href": href(to)}... }>
+		@cell
+	</a>
+}
+
+templ (l LineItems) view() {
+	@l.Table
+	@l.totals()
+	if l.Below != nil {
+		<div class="erp-row erp-lines-below">
+			@l.Below
+		</div>
+	}
+}
+
+templ totals(ts []Total) {
+	<dl class="erp-totals">
+		for _, t := range ts {
+			<dt { t.attrs()... }>
+				@t.Label
+			</dt>
+			<dd { t.attrs()... }>
+				@slot(t.Value)
+			</dd>
+		}
+	</dl>
+}

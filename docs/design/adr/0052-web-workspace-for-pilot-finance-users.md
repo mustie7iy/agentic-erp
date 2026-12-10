@@ -3586,6 +3586,17 @@ names another machine, and for TRY_IT_DB postgres or template*
 the workspace's callback (form-action, which browsers apply to the
 redirect too) (tryitship, 2026-12-05).
 
+## The design system binds the screens (2026-12-09, product owner 2026-12-09)
+
+ADR-0085 changes two statements of this ADR. §4's pages are built from
+the design system's components (`internal/web/ui/ds`) inside its shell;
+the screens not yet moved render on a sheet in that shell with
+`workspace.css` scoped to it. And htmx is no longer the workspace's only
+script: the design system's `js/erpds.js` is a second first-party script,
+loaded with the response's nonce as htmx is. The Content Security Policy,
+the sessions, sign-in and CSRF checks are unchanged; the sign-out form
+moved into the shell's account menu and posts as before.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

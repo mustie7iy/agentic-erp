@@ -1,0 +1,409 @@
+package ds
+
+import "github.com/mustie7iy/agentic-erp/internal/web/i18n"
+
+templ (b Button) view() {
+	if b.Href != "" {
+		<a draggable="false" { b.attrs(ctx)... }>
+			@b.content()
+		</a>
+	} else {
+		<button { b.attrs(ctx)... }>
+			@b.content()
+		</button>
+	}
+}
+
+templ (l Link) view() {
+	<a { l.attrs()... }>
+		@l.Label
+		@l.arrow()
+	</a>
+}
+
+templ (t Tag) view() {
+	<span { t.attrs()... }>
+		@t.Label
+	</span>
+}
+
+templ (s Status) view() {
+	<span { s.attrs()... }>
+		@toneIcon(s.Tone)
+		<span>
+			@s.Label
+		</span>
+	</span>
+}
+
+templ (m Message) view() {
+	<div { m.attrs()... }>
+		@toneIcon(m.tone())
+		<div class="erp-message-body">
+			if !m.Title.Empty() {
+				<b>
+					@m.Title
+				</b>
+			}
+			@slot(m.Body)
+			if len(m.Items) > 0 {
+				<ul>
+					for _, item := range m.Items {
+						<li>
+							@inline(item)
+						</li>
+					}
+				</ul>
+			}
+		</div>
+		if m.Actions != nil {
+			<div class="erp-message-actions">
+				@m.Actions
+			</div>
+		}
+	</div>
+}
+
+templ (e Empty) view() {
+	<div class="erp-empty">
+		@e.icon()
+		<h2 class="erp-empty-title">
+			@e.Title
+		</h2>
+		if !e.Body.Empty() {
+			<p>
+				@e.Body
+			</p>
+		}
+		if e.Actions != nil {
+			<div class="erp-row">
+				@e.Actions
+			</div>
+		}
+	</div>
+}
+
+templ (c Card) view() {
+	<section { class("erp-card", span(c.Span))... }>
+		if !c.Title.Empty() {
+			<div class="erp-card-head">
+				<h2 class="erp-card-title">
+					@c.Title
+				</h2>
+				@slot(c.Aside)
+			</div>
+		}
+		@slot(c.Body)
+		if c.Foot != nil {
+			<div class="erp-card-foot">
+				@c.Foot
+			</div>
+		}
+	</section>
+}
+
+templ (s Stat) link() {
+	<a { s.attrs()... }>
+		@s.content()
+	</a>
+}
+
+templ (s Stat) tile() {
+	<div { s.attrs()... }>
+		@s.content()
+	</div>
+}
+
+templ (s Stat) content() {
+	<span class="erp-stat-label">
+		@s.Label
+	</span>
+	<span { s.valueAttrs()... }>
+		@s.Value
+		if !s.Unit.Empty() {
+			<small>
+				@s.Unit
+			</small>
+		}
+	</span>
+	if !s.Delta.Empty() || !s.Note.Empty() {
+		<span { s.deltaAttrs()... }>
+			<b>
+				@s.Delta
+			</b>
+			@s.Note
+		</span>
+	}
+}
+
+templ (b Breadcrumb) view() {
+	<nav { templ.Attributes{"aria-label": i18n.T(ctx, i18n.DSBreadcrumb)}... }>
+		<ol class="erp-breadcrumb">
+			for i := range b {
+				@b.crumb(i)
+			}
+		</ol>
+	</nav>
+}
+
+templ currentCrumb(label Msg) {
+	<li aria-current="page">
+		@label
+	</li>
+}
+
+templ crumbLink(l Link) {
+	<li>
+		@l
+	</li>
+}
+
+templ (t Tabs) view() {
+	<nav class="erp-tabs" { t.label(ctx)... }>
+		for _, tab := range t.Items {
+			<a { tab.attrs()... }>
+				@tab.Label
+				@tab.count()
+			</a>
+		}
+	</nav>
+}
+
+templ badge(count string) {
+	<span class="erp-badge">
+		@Value(count)
+	</span>
+}
+
+templ (t Toolbar) view() {
+	<div class="erp-toolbar">
+		@slot(t.Start)
+		if t.End != nil {
+			<div class="erp-toolbar-end">
+				@t.End
+			</div>
+		}
+	</div>
+}
+
+templ (p Pagination) view() {
+	<nav class="erp-pagination" { templ.Attributes{"aria-label": i18n.T(ctx, i18n.DSPagination)}... }>
+		<span>
+			@p.Range
+		</span>
+		<span class="erp-row">
+			<a { pageLink(ctx, p.Prev, i18n.DSPreviousPage)... }>
+				@Glyph{Name: "chevron-left", Flip: true}
+			</a>
+			<a { pageLink(ctx, p.Next, i18n.DSNextPage)... }>
+				@Glyph{Name: "chevron-right", Flip: true}
+			</a>
+		</span>
+	</nav>
+}
+
+templ (f Facts) view() {
+	<dl { f.attrs()... }>
+		for _, item := range f.Items {
+			<div>
+				<dt>
+					@item.Label
+				</dt>
+				<dd>
+					@slot(item.Value)
+				</dd>
+			</div>
+		}
+	</dl>
+}
+
+templ (t Timeline) view() {
+	<ol class="erp-timeline">
+		for _, e := range t {
+			<li>
+				<span { e.dot()... }>
+					@e.icon()
+				</span>
+				<div>
+					<p>
+						if !e.Who.Empty() {
+							<b>
+								@e.Who
+							</b>
+							@Value(" ")
+						}
+						@slot(e.What)
+					</p>
+					@e.when()
+					if e.Agent {
+						<small>
+							@T(i18n.DSAutomated)
+						</small>
+					}
+					if !e.Note.Empty() {
+						<small>
+							@e.Note
+						</small>
+					}
+					if !e.Quote.Empty() {
+						<blockquote>
+							@e.Quote
+						</blockquote>
+					}
+				</div>
+			</li>
+		}
+	</ol>
+}
+
+templ (a Approval) view() {
+	<section class="erp-approval">
+		<div class="erp-card-head">
+			<h2 class="erp-card-title">
+				@a.Title
+			</h2>
+			@slot(a.Due)
+		</div>
+		<div class="erp-persona">
+			<span>
+				@a.Requester
+				<small>
+					@a.Subject
+				</small>
+			</span>
+		</div>
+		@a.amount()
+		if len(a.Checks) > 0 {
+			<div class="erp-stack">
+				for _, check := range a.Checks {
+					@check
+				}
+			</div>
+		}
+		@a.note()
+		if a.Actions != nil {
+			<div class="erp-row">
+				@a.Actions
+			</div>
+		}
+	</section>
+}
+
+templ agentNote(n AgentNote) {
+	<div class="erp-agent-note">
+		<span class="erp-avatar erp-avatar--sm erp-avatar--agent">
+			@Glyph{Name: "bot", Small: true}
+		</span>
+		<div>
+			<p>
+				<b>
+					@n.Agent
+				</b>
+				@Value(" ")
+				@n.Text
+			</p>
+			<small>
+				@T(i18n.DSAutomated)
+				@Value(" ")
+				@n.Basis
+			</small>
+		</div>
+	</div>
+}
+
+templ (d Dialog) view() {
+	<dialog { d.attrs()... }>
+		<div class="erp-dialog-head">
+			<h2 { idAttr(d.ID + "-title")... }>
+				@d.Title
+			</h2>
+			@d.closeButton()
+		</div>
+		<div class="erp-dialog-body">
+			@slot(d.Body)
+		</div>
+		<div class="erp-dialog-foot">
+			@slot(d.Actions)
+		</div>
+	</dialog>
+}
+
+templ (p PageHeader) view() {
+	<header class="erp-page-header">
+		@p.Breadcrumb
+		<div class="erp-page-header-main">
+			<h1 class="erp-page-title">
+				@p.Title
+				@p.code()
+				@slot(p.Status)
+				@p.sub()
+			</h1>
+			@p.actions()
+		</div>
+		@p.Facts
+		@p.Tabs
+	</header>
+}
+
+templ pageActions(actions templ.Component) {
+	<div class="erp-page-actions">
+		@actions
+	</div>
+}
+
+templ small(m Msg) {
+	<small>
+		@m
+	</small>
+}
+
+templ span1(c templ.Component) {
+	<span>
+		@c
+	</span>
+}
+
+templ (l List) view() {
+	<ul class="erp-list erp-list--plain">
+		for _, item := range l {
+			<li>
+				@item.item()
+			</li>
+		}
+	</ul>
+}
+
+templ listLink(i ListItem) {
+	<a class="erp-list-item" { templ.Attributes{"href": href(i.Href)}... }>
+		@i.content()
+	</a>
+}
+
+templ listText(i ListItem) {
+	<div class="erp-list-item">
+		@i.content()
+	</div>
+}
+
+templ (i ListItem) content() {
+	<span>
+		@slot(i.Title)
+		@i.sub()
+	</span>
+	@i.end()
+}
+
+templ personName(name string) {
+	<bdi translate="no" hx-disable>
+		@Value(name)
+	</bdi>
+}
+
+templ agentName(name string) {
+	<span class="erp-persona">
+		<span class="erp-avatar erp-avatar--sm erp-avatar--agent">
+			@Glyph{Name: "bot", Small: true, Label: M(i18n.TagAgent)}
+		</span>
+		@personName(name)
+	</span>
+}
