@@ -19,6 +19,7 @@ make test                     # vet + whole suite with -race
 make coverage                 # 100% statement coverage gate (CI enforces it)
 make ci-local                 # every gate CI has, locally, before a PR is merged (06 §6.5)
 make ci-local-light           # the same without race ×3, coverage and fuzzing, which the PR's GitHub jobs run
+make ci-local-screens         # the lighter gates of a screens-only change (web screens alone); refuses any other change
 make generate                 # regenerate api/gen after editing api/openapi.yaml
 ```
 
@@ -110,6 +111,27 @@ hard gate. Follow all of them; the later ones will stop you if you skip the earl
   a light report that the pull request's own run held the race, coverage and fuzz jobs;
   while the latest full run on `main` is red or still running, nothing merges but the
   fix forward (`--fix-forward`).
+- A **screens-only** change (PO 2026-12-09) takes lighter gates. `scripts/ci-changes.sh`
+  decides the class, nobody else: every changed path is under `internal/web/ui/`,
+  `internal/web/static/css/`, `internal/web/i18n/` or `internal/web/e2e/`, or is a Go file
+  directly in `internal/web`, or documentation. Not screens, so the gates above apply
+  unchanged: `internal/web/session/`, `internal/web/static/vendor/`, the files of
+  `internal/web` that hold its security and wiring (`server`, `signin`, `oidc`, `csrf`,
+  `config`, `api`, `assets`, `home`, `me`, `refusal`, `capture_relay`, `approval_draft`, their
+  tests, the guard tests the script's header lists, and any file named `server*`, `signin*`,
+  `oidc*`, `csrf*`, `config*`, `session*`, `auth*`, `security*` or `cookie*`), the browser
+  suite's harness (`internal/web/e2e/e2e_test.go`, `e2e/testdata/`), `cmd/erp-web`, a
+  `go.mod`, `go.sum` or `go.work` anywhere, a change that reaches the deploy or promotion
+  checks' paths, and everything else outside `internal/web`. `make ci-local-screens` runs
+  gofmt, build, vet, lint-all, staticcheck, gosec, gitleaks, `make generate` with no diff,
+  the tests of `internal/web/...` and `cmd/erp-web` with `-race` once (the browser suite
+  included), 100% coverage of `internal/web/...`, and the layout and tracker tests; GitHub
+  runs the `screens` job in place of the short, race, coverage and fuzz jobs.
+  `scripts/merge-pr.sh` accepts a screens report only when its own run of
+  `scripts/ci-changes.sh` calls the change screens-only. The full suite runs on `main`
+  every night; a red full run still stops every merge but the fix forward, and only a
+  screens-only pull request merges while the nightly run is in progress. A new screen's
+  routes go in `internal/web/routes.go`, never `server.go`.
 
 ### 3. Review before reporting done
 
@@ -121,6 +143,12 @@ changed. For large branches the user may also run `/code-review high` or `/code-
 a named bug class in the diff fixed, the API-consumer classes included; after three rounds on
 one step with a blocking finding left, reconsider the approach and tell the coordinator.
 
+A screens-only batch (layer 2) is reviewed once (PO 2026-12-09): one `go-reviewer` pass on
+the batch's diff, not one per step. A finding blocks only when it is about security,
+tenancy, money or the correctness of data shown or sent; every other finding is listed for
+the January backlog and not fixed in the batch (`REVIEW.md`, Screens-only batches). Every
+other change is reviewed as above.
+
 ### 4. Small, specific tasks
 
 - A step that adds or changes a capability is a slice (ADR-0053): one capability a named user
@@ -131,6 +159,16 @@ one step with a blocking finding left, reconsider the approach and tell the coor
   the batch's run). A fix, refactoring, CI, process or docs step needs no walkthrough step;
   everything else applies. State its acceptance criteria up front. One slice at a time per
   lane; three lanes run in parallel on code that does not overlap (07-transition §7.7).
+- Web screens on the existing API (PO 2026-12-09: finish by 31 December 2026, demonstrations
+  in January 2027) are built module by module in one screen stream of up to eight lanes,
+  each lane on screens that do not overlap, merging several times a day as screens-only
+  batches on the lighter gates of layer 2. A screen step needs no walkthrough step; its
+  evidence is its own tests and a browser test in `internal/web/e2e`. The coordinator
+  decides a screen's defaults (layout, wording, order, what a list shows first) without
+  asking and lists them for the demonstrations, where the product owner overrules. A
+  screen that needs anything outside the screens-only paths (a contract change, a new API
+  operation, a session or sign-in change) is not a screens-only change: that part is a
+  step of its own under every rule here.
 - Every step is held to the bar the refactoring programme reached (9.5/10) and built with the
   loop in `docs/design/07-transition.md` §7.7; `docs/tracker.json` is the only plan (§7.6).
 - If a request is broad ("build approvals"), split it into slices first.
@@ -159,3 +197,9 @@ or `make ci-local-light` with the pull request's race, coverage and fuzz jobs gr
 GitHub's `ci-ok` green · a slice's walkthrough step passes in the batch's run ·
 `go-reviewer` has no blocking findings · contract, data model, ADRs and tracker match what was
 built (06-engineering-process §6.8).
+
+For a screens-only batch (PO 2026-12-09), in place of the batch's gates and the walkthrough
+step: `make ci-local-screens` passes, the pull request's `screens` job and `ci-ok` are
+green, the batch's one `go-reviewer` pass has no blocking finding (security, tenancy, money,
+data correctness), its other findings and the screen defaults decided are listed for
+January, and the tracker matches what was built. The backend's rules are unchanged.

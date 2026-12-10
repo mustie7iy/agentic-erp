@@ -7,7 +7,11 @@ every test under the race detector, the coverage gate, fuzzing and the
 build; a pull request runs the race suite, the coverage gate and fuzzing
 there too, in parallel shards, and before a merge `make ci-local` runs the
 same locally, or `make ci-local-light` all but those three
-(docs/design/06-engineering-process.md §6.5).
+(docs/design/06-engineering-process.md §6.5). Since 2026-12-09 the full run
+on `main` also starts every night, and a change to the web workspace's
+screens alone merges on lighter gates: `make ci-local-screens` and the pull
+request's `screens` job (the web tests with the race detector, the browser
+suite, 100% coverage of `internal/web/...`).
 
 ```sh
 make test        # functional + end-to-end + non-functional, race detector on

@@ -16,14 +16,33 @@
 #     read from the run, not inferred from ci-ok: a skipped job reads as
 #     passed to a required check. They may be skipped only for a change
 #     scripts/ci-changes.sh, run here on the same commits, calls
-#     documentation alone;
+#     documentation alone. A screens report (make ci-local-screens,
+#     product owner 2026-12-09) ran the screens' gates alone, so it counts
+#     only for a change scripts/ci-changes.sh, run here on the same
+#     commits, calls screens-only (or documentation alone): for anything
+#     else, a backend change above all, it is refused, whatever the report
+#     or GitHub's run say. And it counts only when every ci-ok run of the
+#     head was a run of that very commit in which the screens job ran and
+#     succeeded; a light report on a screens-only change is held to the
+#     same job, in place of the race, coverage and fuzz jobs GitHub rightly
+#     skipped. The class is this checkout's scripts/ci-changes.sh's, main's,
+#     never the pull request's own copy;
 #   - main is not red, and its full run is not under way (the red-main rule,
 #     06 §6.5): the latest push run on main that finished without being
 #     cancelled succeeded, and the latest full run (the manual one the
 #     coordinator starts after each batch) finished green. A full run still
 #     queued or in progress refuses the merge as a red one does (10-11 Nov
 #     2026: a batch merged while the run on the batch before it was still
-#     going, and that run then failed). A full run counts as green when it
+#     going, and that run then failed). The full runs are the manual ones
+#     and, since 2026-12-09, the nightly one (schedule); the latest of
+#     either is the one read. While the latest is the nightly run, queued
+#     or in progress, a screens-only pull request (by scripts/ci-changes.sh,
+#     run here) merges all the same, judged by the full run before it (the screens
+#     merge several times a day, and would otherwise stall each night for
+#     the run's length); a red run before it still refuses, and so does a
+#     manual run under way, for every pull request; an answer about the
+#     full runs with a line that is not a run, in a status GitHub has,
+#     refuses the merge. A full run counts as green when it
 #     succeeded, or when its ci-ok never ran (it is absent or has no
 #     conclusion) and the jobs ci-ok requires of a manual run each ran and
 #     succeeded (changes, tracker, shards, every race and coverage shard,
@@ -82,23 +101,53 @@ jobs_of() {
 }
 
 # main_is_green fails, saying why, while main is red or its full run is
-# still going (see the top).
+# still going (see the top). With "screens" as $1, the nightly run under
+# way is passed over for the full run before it.
 main_is_green() {
-  local push full id status conclusion jobs bad required
+  local push full id status conclusion event jobs bad required runs
   push="$($GH run list --repo "$repo" --workflow ci.yml --branch main --event push --limit 20 --json status,conclusion \
     --jq '[.[] | select(.status == "completed" and .conclusion != "cancelled")][0].conclusion // "none"')" || push=unreadable
   if [ "$push" != success ] && [ "$push" != none ]; then
     echo "merge-pr: main is red: its latest finished push run ended $push; only the fix forward merges (--fix-forward)" >&2
     return 1
   fi
-  full="$($GH run list --repo "$repo" --workflow ci.yml --branch main --event workflow_dispatch --limit 1 \
-    --json databaseId,status,conclusion --jq '.[0] // {databaseId: 0, status: "none"} | "\(.databaseId) \(.status) \(.conclusion // "" | if . == "" then "none" else . end)"')" || full=""
-  read -r id status conclusion <<<"$full" || true # an empty answer leaves them empty, refused below
-  if [ -z "$conclusion" ]; then
+  # The full runs of both events, latest first: a run's id grows with
+  # its start, so the ids order the manual and the nightly runs together.
+  runs=""
+  for event in workflow_dispatch schedule; do
+    full="$($GH run list --repo "$repo" --workflow ci.yml --branch main --event "$event" --limit 5 \
+      --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion // "" | if . == "" then "none" else . end)"')" || {
+      echo "merge-pr: main's full runs could not be read" >&2
+      return 1
+    }
+    [ -z "$full" ] || runs+="$(sed "s/\$/ $event/" <<<"$full")"$'\n'
+  done
+  runs="$(sort -rn <<<"$runs" | sed '/^$/d')"
+  # Every line is a run with a status GitHub has, or nothing is trusted: a
+  # line that is not one would sort last, or read as a run still going,
+  # and be passed over (review:uigate).
+  if [ -n "$runs" ] && grep -qvE '^[0-9]+ (completed|queued|in_progress|waiting|requested|pending) [a-z_]+ (workflow_dispatch|schedule)$' <<<"$runs"; then
     echo "merge-pr: main's full runs could not be read" >&2
     return 1
   fi
-  if [ "$status" = none ] || [ "$conclusion" = success ]; then
+  if [ "${1:-}" = screens ]; then
+    # The nightly run under way does not hold up the screens: the run
+    # before it is the one judged.
+    while read -r id status conclusion event; do
+      [ "$event" = schedule ] && [ "$status" != completed ] || break
+      echo "merge-pr: main's nightly full run ($id) is $status; a screens-only pull request merges meanwhile, on the full run before it"
+      runs="$(sed 1d <<<"$runs")"
+    done <<<"$runs"
+  fi
+  if [ -z "$runs" ]; then
+    return 0
+  fi
+  read -r id status conclusion event <<<"$(head -1 <<<"$runs")" || true # a line that does not read leaves them empty, refused below
+  if ! [[ "$id" =~ ^[0-9]+$ ]] || [ -z "$status" ] || [ -z "$conclusion" ] || [ -z "$event" ]; then
+    echo "merge-pr: main's full runs could not be read" >&2
+    return 1
+  fi
+  if [ "$status" = completed ] && [ "$conclusion" = success ]; then
     return 0
   fi
   if [ "$status" != completed ]; then
@@ -139,10 +188,12 @@ main_is_green() {
 }
 
 # github_held_the_gates fails unless every ci-ok run of the head is a run
-# of the head commit in which the gates a light report leaves out ran and
-# succeeded (or, for documentation alone, were skipped).
+# of the head commit in which the gates the report leaves to GitHub ran
+# and succeeded (or, for documentation alone, were skipped): for a
+# screens-only change the screens job, for any other the race, coverage
+# and fuzz jobs a light report leaves out.
 github_held_the_gates() {
-  local runs run sha jobs docs=false rc=0 gate
+  local runs run sha jobs docs=false rc=0 gate gates
   # Every ci-ok must name its run: one that names none is not passed over
   # because another names one.
   runs="$($GH pr view "$pr" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name == "ci-ok") | (.detailsUrl // "")
@@ -151,9 +202,12 @@ github_held_the_gates() {
     echo "merge-pr: no GitHub run found behind ci-ok on $head" >&2
     return 1
   fi
-  if [ "$(EVENT=pull_request BASE="$(git merge-base origin/main "$head")" HEAD="$head" "$(dirname "$0")/ci-changes.sh" | sed -n 's/^run=//p')" = false ]; then
-    docs=true
-  fi
+  [ "$kind" != documentation ] || docs=true
+  # A matrix's jobs are named "race (3)", and a matrix skipped whole is one
+  # job named "race"; the coverage gate is "coverage". These four are the
+  # gates the light form leaves out (scripts/ci-local.sh), not ci-ok's list.
+  gates=('^race( [(]|$)' '^coverage-shard( [(]|$)' '^coverage$' '^fuzz$')
+  [ "$kind" != screens ] || gates=('^screens$')
   for run in $runs; do
     sha="$($GH api "repos/$repo/actions/runs/$run" --jq .head_sha)" || sha=unreadable
     if [ "$sha" != "$head" ]; then
@@ -162,14 +216,11 @@ github_held_the_gates() {
       continue
     fi
     jobs="$(jobs_of "$run")" || jobs="" # no job read: every gate missing, refused below
-    # A matrix's jobs are named "race (3)", and a matrix skipped whole is one
-    # job named "race"; the coverage gate is "coverage". These four are the
-    # gates the light form leaves out (scripts/ci-local.sh), not ci-ok's list.
-    for gate in '^race( [(]|$)' '^coverage-shard( [(]|$)' '^coverage$' '^fuzz$'; do
+    for gate in "${gates[@]}"; do
       if ! awk -F'\t' -v gate="$gate" -v docs="$docs" '
           $1 ~ gate { n++; if ($2 != "success" && !(docs == "true" && $2 == "skipped")) bad = 1 }
           END { exit !(n > 0 && !bad) }' <<<"$jobs"; then
-        echo "merge-pr: run $run did not hold the gate a light report leaves to GitHub: jobs matching $gate are $(awk -F'\t' -v gate="$gate" '$1 ~ gate { printf "%s%s: %s", sep, $1, $2; sep = ", " } END { if (!sep) printf "missing" }' <<<"$jobs")" >&2
+        echo "merge-pr: run $run did not hold the gate the report leaves to GitHub: jobs matching $gate are $(awk -F'\t' -v gate="$gate" '$1 ~ gate { printf "%s%s: %s", sep, $1, $2; sep = ", " } END { if (!sep) printf "missing" }' <<<"$jobs")" >&2
         rc=1
       fi
     done
@@ -187,8 +238,24 @@ if ! git merge-base --is-ancestor origin/main "$head"; then
   echo "merge-pr: $head does not contain origin/main ($(git rev-parse --short origin/main)): rebase on main and run make ci-local again" >&2
   exit 1
 fi
+# What the change is, by this checkout's scripts/ci-changes.sh (main's
+# copy, as the script is run from an up-to-date main; never the pull
+# request's own): documentation alone, the screens alone, or code. A class
+# that cannot be established is code.
+kind=code
+classes="$(EVENT=pull_request BASE="$(git merge-base origin/main "$head")" HEAD="$head" "$(dirname "$0")/ci-changes.sh")" || classes=""
+if [ "$(sed -n 's/^run=//p' <<<"$classes")" = false ]; then
+  kind=documentation
+elif [ "$(sed -n 's/^screens=//p' <<<"$classes")" = true ]; then
+  kind=screens
+fi
+tree="$(git rev-parse "$head^{tree}")"
+report="$(CDPATH='' cd "$(git rev-parse --git-common-dir)" && pwd)/ci-local/$tree.md"
+form="$(sed -n 2p "$report" 2>/dev/null || true)"
 if [ "$fix_forward" = true ]; then
   echo "merge-pr: --fix-forward: merging whatever main's runs say"
+elif [ "$kind" = screens ]; then
+  main_is_green screens
 else
   main_is_green
 fi
@@ -200,20 +267,29 @@ if [ "$promotion" = SUCCESS ]; then
   fi
   rm -f "$approval"
 fi
-tree="$(git rev-parse "$head^{tree}")"
-report="$(CDPATH='' cd "$(git rev-parse --git-common-dir)" && pwd)/ci-local/$tree.md"
 if ! head -1 "$report" 2>/dev/null | grep -qx "ci-local PASS tree $tree"; then
   echo "merge-pr: no passing scripts/ci-local.sh report for tree $tree (head $head)" >&2
   exit 1
 fi
 # A report without the line is from before the forms: it ran everything.
-if sed -n 2p "$report" | grep -q '^Form: light'; then
-  if ! github_held_the_gates; then
-    echo "merge-pr: the report for tree $tree is light: run make ci-local (the full form), or let GitHub's run hold the race, coverage and fuzz gates on $head" >&2
+if grep -q '^Form: screens' <<<"$form"; then
+  # The screens' gates vouch for the screens alone: no other change merges
+  # on them, whatever GitHub's run says.
+  if [ "$kind" = code ]; then
+    echo "merge-pr: the report for tree $tree is a screens report, and scripts/ci-changes.sh does not call this change screens-only: run make ci-local or make ci-local-light" >&2
     exit 1
   fi
-elif ! sed -n 2p "$report" | grep -Eq '^(Form: full)?$'; then
-  echo "merge-pr: the report for tree $tree names a form this script does not know: $(sed -n 2p "$report")" >&2
+  if ! github_held_the_gates; then
+    echo "merge-pr: the report for tree $tree is a screens report: GitHub's run must have held the screens job on $head" >&2
+    exit 1
+  fi
+elif grep -q '^Form: light' <<<"$form"; then
+  if ! github_held_the_gates; then
+    echo "merge-pr: the report for tree $tree is light: run make ci-local (the full form), or let GitHub's run hold the race, coverage and fuzz gates on $head (for a screens-only change, its screens job)" >&2
+    exit 1
+  fi
+elif ! grep -Eq '^(Form: full)?$' <<<"$form"; then
+  echo "merge-pr: the report for tree $tree names a form this script does not know: $form" >&2
   exit 1
 fi
 comments="$($GH pr view "$pr" --json comments --jq '.comments[].body')"

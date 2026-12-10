@@ -70,8 +70,17 @@ git -C "$repo" checkout -q -b change
 code="$(commit internal/x.go)"
 git -C "$repo" checkout -q -b docs main
 docs="$(commit docs/x.md)"
+# The screens' class (scripts/ci-changes.sh): a screen alone, a screen
+# beside code, and one of internal/web's guarded files.
+git -C "$repo" checkout -q -b screens main
+screens="$(commit internal/web/ui/orders.templ)"
+git -C "$repo" checkout -q -b mixed main
+commit internal/web/ui/orders.templ >/dev/null
+mixed="$(commit internal/ledger/post.go)"
+git -C "$repo" checkout -q -b guarded main
+guarded="$(commit internal/web/signin.go)"
 git -C "$repo" checkout -q main
-git -C "$repo" push -q origin change docs
+git -C "$repo" push -q origin change docs screens mixed guarded
 reports="$(cd "$repo" && cd "$(git rev-parse --git-common-dir)" && pwd)/ci-local"
 mkdir -p "$reports"
 
@@ -158,9 +167,10 @@ expect() {
   fi
 }
 
-green() { # main green: a push run and a full run, both succeeded
+green() { # main green: a push run and a full run, both succeeded; no nightly run yet
   main_runs push completed:success:1
   main_runs workflow_dispatch completed:success:2
+  main_runs schedule
 }
 all=(changes=success tracker=success short=success race=success coverage-shard=success coverage=success fuzz=success ci-ok=success)
 
@@ -309,6 +319,124 @@ main_runs push completed:cancelled:2 completed:failure:1
 expect "the push run before a cancelled one still counts" refused "its latest finished push run ended failure"
 echo "[]" >"$fake/runs-push.json"
 expect "no push run yet merges" merged "^merge $code\$"
+green
+
+# The screens report (product owner 2026-12-09): only for a change
+# scripts/ci-changes.sh calls screens-only, whose run held the screens job.
+screens_run=(changes=success tracker=success screens=success short=skipped shards=skipped race=skipped coverage-shard=skipped coverage=skipped fuzz=skipped ci-ok=success)
+screens_form="Form: screens (the web workspace's screens alone)"
+pull "$screens" SUCCESS 30
+run_ 30 "$screens" pull_request "${screens_run[@]}"
+report "$screens" "$screens_form"
+expect "a screens report merges a screens-only change whose run held the screens job" merged "^merge $screens\$"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=skipped}"
+expect "a skipped screens job refuses a screens report" refused "jobs matching \^screens\\$ are screens: skipped"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=failure}"
+expect "a failed screens job refuses a screens report" refused "jobs matching \^screens\\$ are screens: failure"
+run_ 30 "$screens" pull_request changes=success tracker=success ci-ok=success
+expect "a run without the screens job refuses a screens report" refused "jobs matching \^screens\\$ are missing"
+expect "and says what the report needs" refused "GitHub's run must have held the screens job on $screens"
+run_ 30 "$code" pull_request "${screens_run[@]}"
+expect "a screens job of another commit refuses a screens report" refused "run 30 is a run of $code, not of $screens"
+run_ 30 "$screens" pull_request "${screens_run[@]}"
+report "$screens" "Form: light"
+expect "a light report on a screens-only change is held to the screens job" merged "^merge $screens\$"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=skipped}"
+expect "and refused without it" refused "jobs matching \^screens\\$ are screens: skipped"
+report "$screens" "Form: full"
+expect "a full report merges a screens-only change whatever jobs the run had" merged "^merge $screens\$"
+# No path by which other code merges on a screens report: the class is
+# this script's own reading of the commits, not the report's or the run's.
+for other in "$code" "$mixed" "$guarded"; do
+  pull "$other" SUCCESS 31
+  report "$other" "$screens_form"
+  run_ 31 "$other" pull_request "${screens_run[@]}"
+  expect "a screens report on $(git -C "$repo" log -1 --format=%s "$other") refuses, though the run held a screens job" refused "is a screens report, and scripts/ci-changes.sh does not call this change screens-only"
+  run_ 31 "$other" pull_request "${all[@]}" screens=success
+  expect "and though the run held every job" refused "does not call this change screens-only"
+  report "$other" "Form: light"
+  run_ 31 "$other" pull_request "${screens_run[@]}"
+  expect "a light report on it is held to the race, coverage and fuzz jobs, not the screens job" refused "race: skipped"
+done
+pull "$docs" SUCCESS 12
+report "$docs" "$screens_form"
+run_ 12 "$docs" pull_request changes=success tracker=success screens=skipped short=skipped race=skipped coverage-shard=skipped coverage=skipped fuzz=skipped ci-ok=success
+expect "a screens report merges documentation whose jobs were skipped" merged "^merge $docs\$"
+
+# The nightly full run (schedule) is a full run as the manual one is: the
+# latest of either is read, by the runs' ids.
+pull "$code" SUCCESS 10
+run_ 10 "$code" pull_request "${all[@]}"
+report "$code" "Form: full"
+main_runs workflow_dispatch completed:success:40
+main_runs schedule completed:failure:41
+run_ 41 "$code" schedule "${full[@]/test=success/test=failure}" ci-ok=failure
+expect "a red nightly run refuses" refused "main is red: its latest full run \(41\) ended failure \(test: failure ci-ok: failure\)"
+expect "the fix forward merges on a red nightly run" merged "^merge $code\$" --fix-forward
+pull "$screens" SUCCESS 30
+run_ 30 "$screens" pull_request "${screens_run[@]}"
+report "$screens" "$screens_form"
+expect "a red nightly run refuses a screens-only change too" refused "main is red: its latest full run \(41\)"
+main_runs workflow_dispatch completed:success:42
+expect "a later green manual run makes main green again" merged "^merge $screens\$"
+main_runs workflow_dispatch completed:failure:40
+main_runs schedule completed:success:41
+expect "a later green nightly run makes main green again" merged "^merge $screens\$"
+run_ 41 "$code" schedule "${full[@]}" ci-ok=none
+main_runs schedule completed:failure:41
+expect "a nightly run GitHub failed with ci-ok unqueued and every required job green counts as green" merged "ended failure without its ci-ok having run"
+# The nightly run under way: the screens merge meanwhile, on the full run
+# before it; everything else waits, as for a manual run.
+main_runs workflow_dispatch completed:success:40
+main_runs schedule in_progress:none:43 completed:success:41
+expect "a screens-only change merges while the nightly run is in progress" merged "main's nightly full run \(43\) is in_progress; a screens-only pull request merges meanwhile"
+main_runs schedule queued:none:43
+expect "and while it is queued" merged "main's nightly full run \(43\) is queued"
+report "$screens" "Form: full"
+expect "with a full report as well: the class decides, not the report" merged "^merge $screens\$"
+report "$screens" "$screens_form"
+main_runs workflow_dispatch
+expect "and when no full run finished before it" merged "^merge $screens\$"
+main_runs workflow_dispatch completed:failure:40
+run_ 40 "$code" workflow_dispatch "${full[@]/test=success/test=failure}" ci-ok=failure
+expect "but not on a red full run before it" refused "main is red: its latest full run \(40\) ended failure"
+main_runs workflow_dispatch in_progress:none:42 completed:success:40
+expect "nor while a manual full run before it is still going" refused "main's latest full run \(42\) is in_progress: wait for it"
+main_runs workflow_dispatch in_progress:none:44 completed:success:40
+expect "nor while a manual full run after it is" refused "main's latest full run \(44\) is in_progress: wait for it"
+main_runs workflow_dispatch completed:success:40
+main_runs schedule in_progress:none:43
+for other in "$code" "$mixed" "$guarded" "$docs"; do
+  pull "$other" SUCCESS 31
+  report "$other" "Form: full"
+  expect "the nightly run in progress refuses $(git -C "$repo" log -1 --format=%s "$other")" refused "main's latest full run \(43\) is in_progress: wait for it"
+done
+pull "$screens" SUCCESS 30
+rm -f "$fake/runs-schedule.json"
+expect "nightly runs that cannot be read refuse" refused "main's full runs could not be read"
+# A line that is not a run refuses: it is neither absent nor still going.
+main_runs workflow_dispatch completed:success:40
+echo '[{"databaseId":null,"status":null,"conclusion":null}]' >"$fake/runs-schedule.json"
+expect "a nightly run without an id refuses" refused "main's full runs could not be read"
+main_runs schedule garbage:none:43
+expect "a nightly run in a status GitHub does not have refuses, rather than read as still going" refused "main's full runs could not be read"
+main_runs schedule
+main_runs workflow_dispatch garbage:none:44 completed:success:40
+expect "so does a manual one" refused "main's full runs could not be read"
+pull "$code" SUCCESS 10
+report "$code" "Form: full"
+echo '[{"databaseId":null,"status":null,"conclusion":null}]' >"$fake/runs-schedule.json"
+main_runs workflow_dispatch completed:success:40
+expect "and for a change that is not the screens' too" refused "main's full runs could not be read"
+pull "$screens" SUCCESS 30
+if [ "$(sed -n "s/^ *schedule:\*) required='\(.*\)' ;;\$/\1/p" "$root/.github/workflows/ci.yml")" = "$(sed -n "s/^ *workflow_dispatch:\*) required='\(.*\)' ;;\$/\1/p" "$root/.github/workflows/ci.yml")" ]; then
+  echo "ok   ci.yml requires of the nightly run what it requires of a manual one"
+else
+  echo "FAIL ci.yml's list for the nightly run is not the manual run's, by which a full run without its ci-ok is judged" >&2
+  failed=1
+fi
+pull "$code" SUCCESS 10
+report "$code" "Form: full"
 green
 
 # The record and the head.

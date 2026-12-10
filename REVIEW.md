@@ -92,6 +92,36 @@ Pre-existing.
   say what it created or started (the created object, or the `Operation` of a job, 04 §4.8)
   or how to reach it.
 
+## Screens-only batches
+
+Decided by the product owner on 2026-12-09 (ADR-0053 As built), for the web screens built on
+the existing API until 31 December 2026. It applies to a batch whose whole diff
+`scripts/ci-changes.sh` calls screens-only (06-engineering-process §6.5), and to nothing else:
+a batch with any other change is reviewed under every rule above.
+
+- **One pass per batch.** `go-reviewer` reviews the batch's diff once, before its pull
+  request merges; the steps in it are not reviewed one by one. A second pass happens only to
+  check the fix of a Blocking finding, and reviews that fix alone.
+- **Blocking** is a finding about security (a route that does not go through `signedIn`, a
+  state change without the CSRF check or on GET, output that bypasses templ's escaping, a
+  script or style from outside the pinned files, a secret or token in a page, a log or a
+  URL), tenancy (anything shown or sent that is not read as the signed-in person through the
+  API), money (an amount shown without its currency, rounded, summed across currencies or
+  computed in the workspace rather than read from the API), or data correctness (a screen
+  that shows a value other than the API's, sends another value than the person entered, or
+  reports success for a call that was refused). These are fixed before the merge, every
+  instance in the diff.
+- **Everything else is logged, not fixed:** conventions, structure, naming, wording, layout,
+  accessibility findings the browser suite's axe run does not fail on, missing filters,
+  tests that could be stronger. The reviewer lists them under **January backlog**, each with
+  `path:line`, uncapped (the limit of three Nits does not apply), and the coordinator keeps
+  the list for the product owner's review after the demonstrations. They are not tracker
+  items, unless one is a security, money or data-correctness bug that the diff did not
+  introduce (Pre-existing, as above).
+- The machine checks are not relaxed by this: lint, 100% coverage of `internal/web/...`, the
+  browser suite and `TestScreenRoutesAreGuarded` still fail the gate.
+- The report's summary reads `Blocking n · January backlog n · Pre-existing n`.
+
 ## Rounds
 
 A round is one review of the step and the author's fixes for it. After three rounds on one

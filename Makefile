@@ -1,4 +1,4 @@
-.PHONY: temporal-checks generate run-server build images images-reproducible image-scan test-image-scripts signing-roundtrip test-release-scripts lint lint-all test test-short ci-local ci-local-light db-up test-db coverage fuzz perf load soak resilience failover restore-drill demo walkthrough try-it clean
+.PHONY: temporal-checks generate run-server build images images-reproducible image-scan test-image-scripts signing-roundtrip test-release-scripts lint lint-all test test-short ci-local ci-local-light ci-local-screens db-up test-db coverage fuzz perf load soak resilience failover restore-drill demo walkthrough try-it clean
 
 build:
 	go build -o bin/erp ./cmd/erp
@@ -87,6 +87,15 @@ ci-local:
 # pull request's GitHub run held those three.
 ci-local-light:
 	DATABASE_URL="$(DATABASE_URL)" CI_LOCAL_FORM=light ./scripts/ci-local.sh
+
+# The screens form (product owner 2026-12-09): for a change to the web
+# workspace's screens alone, as scripts/ci-changes.sh classes it; it
+# refuses any other. The static checks, internal/web's tests with the race
+# detector (the browser suite included) and its 100% coverage; the rest of
+# the suite runs nightly on main. scripts/merge-pr.sh merges on its report
+# only for a screens-only change whose GitHub run held the screens job.
+ci-local-screens:
+	DATABASE_URL="$(DATABASE_URL)" CI_LOCAL_FORM=screens ./scripts/ci-local.sh
 
 # Whole-suite statement coverage of production code, with the CI minimum.
 # Schema tests need PostgreSQL. `make db-up` starts one in Docker on port 55432.

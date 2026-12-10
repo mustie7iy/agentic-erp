@@ -258,6 +258,106 @@ larger or self-hosted ones:
   place, names the form on its second line (`Form: light …` or
   `Form: full`). `make ci-local` itself is unchanged and remains the form
   for a batch when GitHub is unavailable.
+- **Screens-only changes (product owner's decision of 2026-12-09,
+  ADR-0053 As built):** the web screens on the existing API are built in
+  December 2026 in one stream of up to eight lanes that merges several
+  times a day, and a change to the screens alone takes lighter gates;
+  every other change keeps the gates above, unchanged.
+  - *The class* is `scripts/ci-changes.sh`'s (`screens=true`), decided
+    from the changed paths and nothing else: every path is under
+    `internal/web/ui/`, `internal/web/static/css/`, `internal/web/i18n/`
+    or `internal/web/e2e/`, or is a Go file directly in `internal/web`,
+    or is documentation (`docs/`, Markdown). Not screens, whatever is
+    beside them: `internal/web/session/`; `internal/web/static/vendor/`
+    (the pinned htmx); any other directory or non-Go file of
+    `internal/web`; the files of `internal/web` that hold its security
+    and its wiring — `server.go` (the handler chain, the headers, the
+    CSP, the sign-in's routes), `signin.go` and `oidc.go`, `csrf.go`,
+    `config.go`, `api.go` (the person's token and address on each call),
+    `assets.go` (the static files and the script's pin), `home.go` (the
+    API's 401 and step-up), `me.go`, `refusal.go`, `capture_relay.go`,
+    `approval_draft.go` (the sealed cookies), their tests, and the tests
+    that hold every screen to the rules (`routes_guard_test.go`,
+    `stack_test.go`, `web_test.go`, `forward_test.go`,
+    `inventory_test.go`, `operations_test.go`,
+    `capture_deadline_test.go`) — and any file of `internal/web` named
+    `server*`, `signin*`, `oidc*`, `csrf*`, `config*`, `session*`,
+    `auth*`, `security*` or `cookie*`, in any letter case (a naming
+    convention for a second file of such a kind, which the batch's review
+    backs up: a file named otherwise is a screen); the browser suite's
+    harness and its pinned axe-core (`internal/web/e2e/e2e_test.go`,
+    `e2e/testdata/`); `cmd/erp-web`; a `go.mod`, `go.sum` or `go.work`
+    anywhere, a screen's directory included (one in `internal/web/e2e`
+    would take the browser suite out of `./internal/web/...` unseen, so
+    the gates also name that package); a change that reaches the deploy
+    workflow's or the promotion self-test's paths (documentation under
+    `deploy/`, say), whose checks the screens' gates do not run; and
+    every path outside `internal/web`. The list errs
+    towards the full gates, and `scripts/test-ci-changes.sh` holds it
+    case by case, each guarded name being a file the package has. The
+    comparison lists both names of a renamed file (`--no-renames`), so
+    code moved into a screen's path, or into documentation, is still
+    seen where it left; before 2026-12-09 a file moved into `docs/` read
+    as documentation alone. So that a new screen touches no guarded
+    file, the screens' routes are in `internal/web/routes.go`
+    (`screenRoutes`, moved out of `server.go`) and the upload forms' CSRF
+    checks in `csrf.go` (moved out of `bank.go` and `capture.go`), both
+    unchanged; `TestScreenRoutesAreGuarded` walks every route
+    `screenRoutes` registers through the real server: each names GET or
+    POST, sends a browser that is not signed in to sign in, and refuses a
+    signed-in POST without the session's CSRF token.
+  - *Why lighter gates lose little:* nothing imports `internal/web/...`
+    but `cmd/erp-web`, and `internal/layout` keeps it from importing a
+    context, the unit of work or the database, so a screens-only change
+    cannot change the result of any other package's tests. The gates
+    below run everything it can change. What they leave to the nightly
+    run on `main`: the rest of the suite and its three shuffled runs (the
+    web tests run with the race detector once), fuzzing, govulncheck, the
+    budgets (`internal/web`'s reports budget among them), the walkthrough
+    and the images.
+  - *Locally:* `make ci-local-screens` (`CI_LOCAL_FORM=screens`) refuses,
+    exit 2, a change the script does not call screens-only (or
+    documentation alone), before any gate runs. Otherwise: gofmt,
+    `go vet`, the whole-tree lint (which holds the changed code too),
+    staticcheck and gosec in every module, gitleaks, `make generate`
+    leaving no diff (templ's code included), the tracker's and the
+    layout's tests, `go test -race -shuffle=on -count=1` of
+    `internal/web/...` and `cmd/erp-web` (not short, so the browser suite
+    of `internal/web/e2e` runs, and fails rather than skips without a
+    browser), 100% statement coverage of `internal/web/...` by its own
+    tests (`scripts/coverage.sh of ./internal/web/...`: only those
+    packages instrumented and counted, generated templ code included, the
+    same exclusions and minimum), `make build` and the scripts' own
+    tests. Its report's second line is `Form: screens …`.
+  - *On GitHub:* for a pull request with `screens=true` the `screens` job
+    runs in place of `short`, `shards`, `race`, `coverage-shard`,
+    `coverage` and `fuzz`: format, vet, the whole-tree lint, the
+    generated code, the build, the layout's tests, the web tests with the
+    race detector (the browser suite on the runner's Chrome) and the web
+    coverage. `ci-ok` requires `changes`, `tracker` and `screens` then; it
+    reads the class from the `changes` job, as it reads `run`, so the
+    suite's jobs are rightly skipped only because the script said
+    screens-only, and with `screens` unset or false every job of the
+    event's own list must have succeeded (`scripts/test-ci-changes.sh`
+    runs `ci-ok`'s step on these cases). A push of screens alone to
+    `main` runs `changes` and `tracker`; a manual or nightly run is never
+    screens-only.
+  - *Merging:* `scripts/merge-pr.sh` classes the change itself, with the
+    `scripts/ci-changes.sh` of the checkout it runs from (`main`'s, never
+    the pull request's copy), on the same commits. A screens report is
+    refused for any change that is not screens-only (or documentation
+    alone), whatever the report or GitHub's run say; for a screens-only
+    change, a screens or a light report counts when every `ci-ok` run of
+    the head was a run of that commit in which the `screens` job ran and
+    succeeded, and a full report counts as always. No path merges a
+    backend change on a screens report: the report's form is only a
+    claim, and the class is computed at the merge.
+  - *Review, lanes and defaults:* one `go-reviewer` pass per screens-only
+    batch, blocking only on security, tenancy, money and data correctness,
+    everything else listed for the January backlog (`REVIEW.md`); up to
+    eight lanes in the one screen stream; the coordinator decides screen
+    defaults and lists them for the demonstrations in January 2027, where
+    the product owner overrules.
 - **On GitHub, for a pull request:** the `changes` job (secret scan, the
   scripts' own tests, the classes); the `short` job: format, vet, the
   whole-tree lint, the generated code, the contract lint and the
@@ -365,7 +465,9 @@ larger or self-hosted ones:
 - **Merging:** `scripts/merge-pr.sh <n>` merges with a merge commit only
   when `ci-ok` succeeded on the head commit, a passing local report exists
   for the head's tree, the head contains `origin/main` as it is now, and
-  `main` is neither red nor in the middle of its full run (below). A light
+  `main` is neither red nor in the middle of its full run (below; a
+  screens-only pull request merges while the nightly run is going). A
+  screens report counts only for a screens-only change (above). A light
   report counts only when every `ci-ok` run of the head was a run of that
   very commit in which the `race` shards, the `coverage-shard`
   jobs, `coverage` and `fuzz` each ran and succeeded: the script reads the
@@ -391,6 +493,20 @@ larger or self-hosted ones:
   workflow when its paths changed. A newer push cancels a running `ci`
   run, so merges in quick succession pay for one run; the deploy
   workflow's runs are not cancelled.
+- **On GitHub, nightly on `main` (the full suite; product owner's decision
+  of 2026-12-09):** the jobs of the manual full run below, started by
+  `ci.yml`'s `schedule` at 01:17 UTC. It replaces the decision of
+  2026-10-27 against a nightly run, whose reason was its cost on the
+  private repository; the repository is public, so standard runners cost
+  nothing, and the screens' several merges a day need the suite on `main`
+  without a manual start. `scripts/ci-changes.sh` skips it (only `changes`
+  and `tracker` run) when the newest full run on `main` besides itself,
+  manual or nightly, finished green on `main`'s head; not when some
+  earlier run of that commit was green, since a later manual run of it
+  that failed or is still going must stay the one the red-`main` rule
+  reads, and runs that cannot be read run everything. Like a manual run it is never cancelled by a
+  newer one. The coordinator still starts a manual run after a batch of
+  backend merges.
 - **On GitHub, on demand on `main` after each batch of merges (the full
   suite, the second line; PO decisions of 2026-10-26 and 2026-10-27):** the
   `test` job — the static checks (staticcheck, govulncheck and gosec as
@@ -428,8 +544,18 @@ larger or self-hosted ones:
   or in progress, since a batch merged on top of a batch whose run is still
   going hides which of the two broke `main` (10–11 Nov). It reads the
   latest push run that finished without being cancelled (a newer push
-  cancels an older run, which proves nothing) and the latest manual run. A
-  manual run counts as green when it succeeded, or when its `ci-ok` never
+  cancels an older run, which proves nothing) and the latest full run,
+  manual or, since 2026-12-09, nightly (the later of the two kinds, by the
+  runs' ids). While that latest run is the nightly one, queued or in
+  progress, a pull request `scripts/ci-changes.sh` calls screens-only
+  merges all the same, judged by the full run before it: the screens merge
+  several times a day and would otherwise stall each night for the run's
+  length, and a screens-only change cannot be what turns the suite red
+  outside `internal/web`. A red run before it still refuses, as does a
+  manual run under way, and a line of GitHub's answer that is not a run
+  in a status GitHub has refuses rather than read as absent or going; every other pull request waits for the nightly run
+  as for a manual one. A
+  full run counts as green when it succeeded, or when its `ci-ok` never
   ran (absent, or without a conclusion) and every job `ci-ok` requires of a
   manual run is there and succeeded (`changes`, `tracker`, `shards`, every
   `race` and `coverage-shard` job, `coverage`, `fuzz` and `test`: the list
