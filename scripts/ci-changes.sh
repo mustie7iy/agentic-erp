@@ -36,10 +36,15 @@
 # routes' guards (routes_guard_test), the test stack (stack_test), the
 # headers and scripts (web_test), the forwarded address (forward_test), the
 # operations' inventory against the contract (inventory_test,
-# operations_test) and the listener's deadlines (capture_deadline_test).
+# operations_test), the listener's deadlines (capture_deadline_test) and
+# the browser suite's harness with its pinned axe-core
+# (e2e/e2e_test.go, e2e/testdata/).
 # A file whose name begins like the first of those groups (server, signin,
 # oidc, csrf, config, session, auth, security, cookie) is guarded too, so
-# that a second file of the kind is not a screen by default. Everything
+# that a second file of the kind is not a screen by default (a naming
+# convention, which the batch's review backs up: a file named otherwise is
+# a screen). A go.mod, go.sum or go.work anywhere is not a screen, nor is
+# a change that reaches the deploy or promotion classes below. Everything
 # else is not a screen: internal/web/session/, internal/web/static/vendor/
 # (the pinned htmx), any other directory of internal/web, cmd/erp-web,
 # go.mod and go.sum, and every path outside internal/web. The comparison
@@ -48,7 +53,7 @@
 #
 # EVENT is pull_request, push, workflow_dispatch (a manual run, which
 # runs everything) or schedule (the nightly full run on main, which runs
-# everything unless main's head is the commit of its last green full run),
+# everything unless main's newest full run finished green on main's head),
 # BASE the commit to compare with
 # (the pull request's base), HEAD the commit under test
 # (default HEAD). A push to main is compared with the last commit whose
@@ -97,17 +102,30 @@ if [ "$event" = workflow_dispatch ]; then
   decide true "a manual run runs everything"
 fi
 # The nightly run (product owner 2026-12-09) is the full suite too, on
-# main's head. It is skipped when that very commit already has a green
-# full run, manual or nightly: a night without a merge would test the same
-# tree again. A run that cannot be found runs everything.
+# main's head. It is skipped only when the newest full run on main besides
+# this one, manual or nightly, by the runs' ids, finished green on that
+# very commit: a night without a merge would test the same tree again. Not
+# when some earlier run of the commit was green: a later manual run of it
+# that failed, or is still going, is the one scripts/merge-pr.sh's
+# red-main rule must go on reading, and a skipped nightly run, green on
+# changes and tracker alone, would come to stand before it
+# (review:uigate). Runs that cannot be read, or a line that is not a run,
+# run everything.
 if [ "$event" = schedule ]; then
+  fulls=""
   for full in workflow_dispatch schedule; do
-    green="$($GH run list --repo "${GITHUB_REPOSITORY:?}" --workflow ci.yml --branch main --event "$full" \
-      --status success --limit 1 --json headSha --jq '.[0].headSha // empty')" || green=""
-    if [ -n "$green" ] && [ "$green" = "$head" ]; then
-      decide false "main has no commit since its last green full run"
-    fi
+    lines="$($GH run list --repo "${GITHUB_REPOSITORY:?}" --workflow ci.yml --branch main --event "$full" --limit 5 \
+      --json databaseId,status,conclusion,headSha --jq '.[] | "\(.databaseId) \(.status) \(.conclusion // "" | if . == "" then "none" else . end) \(.headSha)"')" ||
+      decide true "the nightly run runs everything (main's full runs could not be read)"
+    [ -z "$lines" ] || fulls+="$lines"$'\n'
   done
+  fulls="$(sed '/^$/d' <<<"$fulls" | grep -vE "^${GITHUB_RUN_ID:-none} " || true)"
+  if [ -n "$fulls" ] && grep -qvE '^[0-9]+ [a-z_]+ [a-z_]+ [0-9a-f]{40}$' <<<"$fulls"; then
+    decide true "the nightly run runs everything (main's full runs could not be read)"
+  fi
+  if [ "$(sort -rn <<<"$fulls" | head -1 | cut -d' ' -f2-)" = "completed success $head" ]; then
+    decide false "main has no commit since its last full run, which is green"
+  fi
   decide true "the nightly run runs everything"
 fi
 if [ "$event" = push ]; then
@@ -144,9 +162,17 @@ if [ -n "$files" ] && [ -z "$code" ]; then
 fi
 # The screens' class (the top): every path a screen's or documentation,
 # and none of internal/web's guarded files.
+# Guarded whatever the letters' case, as a file system that folds case
+# would read the name; and a Go module's or workspace's file anywhere, a
+# screen's directory included: one in internal/web/e2e would take the
+# browser suite out of ./internal/web/... unseen (review:uigate). A change
+# that reaches the deploy workflow's or the promotion self-test's paths
+# (documentation under deploy/, say) is not screens-only either: the
+# screens' gates do not run those checks.
 screen='^(docs/|internal/web/(ui|static/css|i18n|e2e)/|internal/web/[^/]+\.go$)|\.md$'
-guarded='^internal/web/((server|signin|oidc|csrf|config|session|auth|security|cookie)[^/]*|(api|assets|home|me|refusal|capture_relay|approval_draft)(_test)?|(routes_guard|stack|web|forward|inventory|operations|capture_deadline)_test)\.go$'
-if [ -n "$files" ] && [ -z "$(grep -Ev "$screen" <<<"$files" || true)" ] && [ -z "$(grep -E "$guarded" <<<"$files" || true)" ]; then
+guarded='^internal/web/((server|signin|oidc|csrf|config|session|auth|security|cookie)[^/]*|(api|assets|home|me|refusal|capture_relay|approval_draft)(_test)?|(routes_guard|stack|web|forward|inventory|operations|capture_deadline)_test)\.go$|^internal/web/e2e/(e2e_test\.go$|testdata/)|(^|/)go\.(mod|sum|work)$'
+if [ -n "$files" ] && [ "$deploy" = false ] && [ "$promotion" = false ] &&
+  [ -z "$(grep -Ev "$screen" <<<"$files" || true)" ] && [ -z "$(grep -Ei "$guarded" <<<"$files" || true)" ]; then
   screens=true
   decide true "only the web workspace's screens changed"
 fi

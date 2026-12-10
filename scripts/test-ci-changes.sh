@@ -12,22 +12,30 @@ failed=0
 
 # A stand-in for gh: the last green commit on main is FAKE_GREEN, given
 # only to a query for successful pushes to main, so a query that lost one
-# of those filters finds nothing and the push runs. The commit of main's
-# last green full run is FAKE_MANUAL (a manual run) or FAKE_NIGHTLY (a
-# nightly one), each given only to a query for successful runs of that
-# event on main.
+# of those filters finds nothing and the push runs. Main's full runs are
+# FAKE_MANUAL (the manual ones) and FAKE_NIGHTLY (the nightly ones), lines
+# of "id status conclusion commit" as the script's --jq writes them, each
+# given only to a query for that event's runs on main whatever their
+# status; FAKE_FAIL fails that query.
 mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'EOF2'
 #!/usr/bin/env bash
 [ "$1 $2" = "run list" ] || exit 2
 args=" $* "
-for want in "--status success" "--branch main" "--workflow ci.yml"; do
+for want in "--branch main" "--workflow ci.yml"; do
   [[ "$args" == *" $want "* ]] || exit 0
 done
 case "$args" in
-*" --event push "*) echo "${FAKE_GREEN:-}" ;;
-*" --event workflow_dispatch "*) echo "${FAKE_MANUAL:-}" ;;
-*" --event schedule "*) echo "${FAKE_NIGHTLY:-}" ;;
+*" --event push "*)
+  [[ "$args" == *" --status success "* ]] || exit 0
+  echo "${FAKE_GREEN:-}"
+  ;;
+*" --status "*) ;; # the full runs are read whatever their status
+*" --event workflow_dispatch "*)
+  [ -z "${FAKE_FAIL:-}" ] || exit 1
+  [ -z "${FAKE_MANUAL:-}" ] || echo "$FAKE_MANUAL"
+  ;;
+*" --event schedule "*) [ -z "${FAKE_NIGHTLY:-}" ] || echo "$FAKE_NIGHTLY" ;;
 esac
 EOF2
 chmod +x "$work/bin/gh"
@@ -234,6 +242,19 @@ screens_is "(cookies)" false internal/web/cookie_consent.go
 screens_is "(authorization)" false internal/web/auth.go
 screens_is "(security)" false internal/web/security_headers_test.go
 screens_is "(a second server file)" false internal/web/server_tls.go
+# Names no earlier case made: a file system that folds case would write
+# Server.go into server.go.
+screens_is "a guarded name in other letters is guarded" false internal/web/CSRF_Token.go
+screens_is "(the configuration's)" false internal/web/Config_Flags_test.go
+screens_is "the browser suite's harness is not a screen" false internal/web/e2e/e2e_test.go
+screens_is "nor its pinned axe-core" false internal/web/e2e/testdata/axe-4.14.0.min.js
+for f in internal/web/e2e/go.mod internal/web/e2e/go.sum internal/web/i18n/go.mod internal/web/ui/go.work internal/web/ui/x/go.mod; do
+  screens_is "$f, which would take a package out of the module, is not a screen" false "$f"
+  screens_is "$f beside a screen is not screens-only" false internal/web/orders.go "$f"
+done
+screens_is "a screen beside documentation the deploy checks read is not screens-only" false internal/web/orders.go deploy/helm/erp-cell/README.md
+expect_out "since the deploy checks run for it" "$c" deploy true
+screens_is "nor beside a workflow's notes" false internal/web/orders.go .github/workflows/notes.md
 screens_is "the session store is not a screen" false internal/web/session/session.go
 screens_is "the pinned script is not a screen" false internal/web/static/vendor/htmx-2.0.11.min.js
 screens_is "a static file outside the stylesheets is not a screen" false internal/web/static/x.js
@@ -276,10 +297,19 @@ is "a push of screens since the last green commit is screens-only" "$(out_of EVE
 is "a push of screens after code whose run was cancelled is not" "$(out_of EVENT=push FAKE_GREEN="$base" HEAD="$screen2")" "screens=false"
 is "a manual run is never screens-only" "$(out_of EVENT=workflow_dispatch BASE="$screen1" HEAD="$screen2")" "run=true reason=a manual run runs everything screens=false"
 is "the nightly run runs everything" "$(out_of EVENT=schedule HEAD="$screen2")" "run=true reason=the nightly run runs everything screens=false"
-is "the nightly run runs when the last green full runs are of earlier commits" "$(out_of EVENT=schedule FAKE_MANUAL="$screen1" FAKE_NIGHTLY="$base" HEAD="$screen2")" "run=true"
-is "the nightly run is skipped when a manual full run of main's head is green" "$(out_of EVENT=schedule FAKE_MANUAL="$screen2" HEAD="$screen2")" "run=false reason=main has no commit since its last green full run screens=false"
-is "and when a nightly one is" "$(out_of EVENT=schedule FAKE_MANUAL="$screen1" FAKE_NIGHTLY="$screen2" HEAD="$screen2")" "run=false"
+is "the nightly run runs when the full runs are of earlier commits" "$(out_of EVENT=schedule FAKE_MANUAL="40 completed success $screen1" FAKE_NIGHTLY="39 completed success $base" HEAD="$screen2")" "run=true"
+is "the nightly run is skipped when the newest full run, a manual one, is green on main's head" "$(out_of EVENT=schedule FAKE_MANUAL="40 completed success $screen2" FAKE_NIGHTLY="39 completed success $screen1" HEAD="$screen2")" "run=false reason=main has no commit since its last full run, which is green screens=false"
+is "and when a nightly one is" "$(out_of EVENT=schedule FAKE_MANUAL="40 completed success $screen1" FAKE_NIGHTLY="41 completed success $screen2" HEAD="$screen2")" "run=false"
 is "a green push run of main's head does not skip the nightly run" "$(out_of EVENT=schedule FAKE_GREEN="$screen2" HEAD="$screen2")" "run=true"
+# The newest full run decides, not any green one of the commit: a later
+# run of it that failed or is still going keeps the night's run.
+is "a manual run of main's head that failed after a green nightly one keeps the nightly run" "$(out_of EVENT=schedule FAKE_NIGHTLY="41 completed success $screen2" FAKE_MANUAL="42 completed failure $screen2" HEAD="$screen2")" "run=true"
+is "so does one still in progress" "$(out_of EVENT=schedule FAKE_NIGHTLY="41 completed success $screen2" FAKE_MANUAL="42 in_progress none $screen2" HEAD="$screen2")" "run=true"
+is "and one cancelled" "$(out_of EVENT=schedule FAKE_NIGHTLY="41 completed success $screen2" FAKE_MANUAL="42 completed cancelled $screen2" HEAD="$screen2")" "run=true"
+is "the run itself is not the newest it reads" "$(out_of EVENT=schedule GITHUB_RUN_ID=43 FAKE_NIGHTLY="43 in_progress none $screen2"$'\n'"41 completed success $screen2" HEAD="$screen2")" "run=false"
+is "an earlier green run of the head under a newer run of another commit does not skip" "$(out_of EVENT=schedule FAKE_NIGHTLY="41 completed success $screen2" FAKE_MANUAL="42 completed success $screen1" HEAD="$screen2")" "run=true"
+is "full runs that cannot be read run everything" "$(out_of EVENT=schedule FAKE_FAIL=1 FAKE_NIGHTLY="41 completed success $screen2" HEAD="$screen2")" "run=true reason=the nightly run runs everything (main's full runs could not be read)"
+is "a line that is not a run runs everything" "$(out_of EVENT=schedule FAKE_NIGHTLY="41 completed success $screen2" FAKE_MANUAL="null null none null" HEAD="$screen2")" "run=true reason=the nightly run runs everything (main's full runs could not be read)"
 
 # ci.yml's ci-ok, the one required check, on the classes this script
 # writes: its step's script, taken from the workflow as it is written, is

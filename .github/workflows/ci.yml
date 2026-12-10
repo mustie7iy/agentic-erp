@@ -17,8 +17,8 @@ on:
   # a day on their own lighter gates (the screens job), and this run is
   # the suite's for them. 01:17 UTC, off the hour, when GitHub's scheduled
   # runs start late. A schedule runs on the default branch alone. It is
-  # skipped, but for the changes and tracker jobs, when main's head already
-  # has a green full run (scripts/ci-changes.sh).
+  # skipped, but for the changes and tracker jobs, when main's newest full
+  # run finished green on main's head (scripts/ci-changes.sh).
   schedule:
     - cron: "17 1 * * *"
 
@@ -433,7 +433,9 @@ jobs:
         # The tracker's own test is the tracker job's, on every event.
         run: go test -count=1 ./internal/layout
       - name: The web workspace's tests with the race detector, the browser suite included
-        run: go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./cmd/erp-web/...
+        # The browser suite by name as well: were it to leave the module's
+        # packages, the pattern would pass without it.
+        run: go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
       - name: Coverage of the web workspace, 100% of its statements by its own tests
         run: ./scripts/coverage.sh of ./internal/web/...
 
@@ -441,8 +443,8 @@ jobs:
     needs: changes
     # On demand (PO 2026-10-26, 2026-10-27): the coordinator starts it
     # on main after each batch of merges; and nightly on main since
-    # 2026-12-09 (the schedule), unless main's head already has a green
-    # full run. A push to main runs the other
+    # 2026-12-09 (the schedule), unless main's newest full run finished
+    # green on main's head. A push to main runs the other
     # jobs, and its ci-ok passes with this one skipped; a manual run is red
     # when this one fails, and while the latest one on main is red nothing
     # merges but the fix forward (06 §6.5). A manual run never skips it
@@ -886,8 +888,8 @@ jobs:
     # fuzz (signing and release-scripts when their inputs changed, test
     # never: it runs on demand and nightly). For documentation alone only
     # changes and tracker run. The nightly run (schedule) is a manual run's
-    # equal; when main's head already has a green full run it runs changes
-    # and tracker alone (run=false). For the web workspace's screens alone
+    # equal; when main's newest full run finished green on main's head it
+    # runs changes and tracker alone (run=false). For the web workspace's screens alone
     # (screens=true, which scripts/ci-changes.sh writes on a pull request
     # and a push only): on a pull request the screens job in place of
     # short, shards, race, coverage and fuzz, on a push changes and tracker.

@@ -414,6 +414,21 @@ done
 pull "$screens" SUCCESS 30
 rm -f "$fake/runs-schedule.json"
 expect "nightly runs that cannot be read refuse" refused "main's full runs could not be read"
+# A line that is not a run refuses: it is neither absent nor still going.
+main_runs workflow_dispatch completed:success:40
+echo '[{"databaseId":null,"status":null,"conclusion":null}]' >"$fake/runs-schedule.json"
+expect "a nightly run without an id refuses" refused "main's full runs could not be read"
+main_runs schedule garbage:none:43
+expect "a nightly run in a status GitHub does not have refuses, rather than read as still going" refused "main's full runs could not be read"
+main_runs schedule
+main_runs workflow_dispatch garbage:none:44 completed:success:40
+expect "so does a manual one" refused "main's full runs could not be read"
+pull "$code" SUCCESS 10
+report "$code" "Form: full"
+echo '[{"databaseId":null,"status":null,"conclusion":null}]' >"$fake/runs-schedule.json"
+main_runs workflow_dispatch completed:success:40
+expect "and for a change that is not the screens' too" refused "main's full runs could not be read"
+pull "$screens" SUCCESS 30
 if [ "$(sed -n "s/^ *schedule:\*) required='\(.*\)' ;;\$/\1/p" "$root/.github/workflows/ci.yml")" = "$(sed -n "s/^ *workflow_dispatch:\*) required='\(.*\)' ;;\$/\1/p" "$root/.github/workflows/ci.yml")" ]; then
   echo "ok   ci.yml requires of the nightly run what it requires of a manual one"
 else

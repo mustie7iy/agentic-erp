@@ -282,8 +282,17 @@ larger or self-hosted ones:
     `inventory_test.go`, `operations_test.go`,
     `capture_deadline_test.go`) — and any file of `internal/web` named
     `server*`, `signin*`, `oidc*`, `csrf*`, `config*`, `session*`,
-    `auth*`, `security*` or `cookie*`; `cmd/erp-web`; `go.mod` and
-    `go.sum`; and every path outside `internal/web`. The list errs
+    `auth*`, `security*` or `cookie*`, in any letter case (a naming
+    convention for a second file of such a kind, which the batch's review
+    backs up: a file named otherwise is a screen); the browser suite's
+    harness and its pinned axe-core (`internal/web/e2e/e2e_test.go`,
+    `e2e/testdata/`); `cmd/erp-web`; a `go.mod`, `go.sum` or `go.work`
+    anywhere, a screen's directory included (one in `internal/web/e2e`
+    would take the browser suite out of `./internal/web/...` unseen, so
+    the gates also name that package); a change that reaches the deploy
+    workflow's or the promotion self-test's paths (documentation under
+    `deploy/`, say), whose checks the screens' gates do not run; and
+    every path outside `internal/web`. The list errs
     towards the full gates, and `scripts/test-ci-changes.sh` holds it
     case by case, each guarded name being a file the package has. The
     comparison lists both names of a renamed file (`--no-renames`), so
@@ -491,8 +500,11 @@ larger or self-hosted ones:
   private repository; the repository is public, so standard runners cost
   nothing, and the screens' several merges a day need the suite on `main`
   without a manual start. `scripts/ci-changes.sh` skips it (only `changes`
-  and `tracker` run) when `main`'s head is the commit of its last green
-  full run, manual or nightly. Like a manual run it is never cancelled by a
+  and `tracker` run) when the newest full run on `main` besides itself,
+  manual or nightly, finished green on `main`'s head; not when some
+  earlier run of that commit was green, since a later manual run of it
+  that failed or is still going must stay the one the red-`main` rule
+  reads, and runs that cannot be read run everything. Like a manual run it is never cancelled by a
   newer one. The coordinator still starts a manual run after a batch of
   backend merges.
 - **On GitHub, on demand on `main` after each batch of merges (the full
@@ -540,7 +552,8 @@ larger or self-hosted ones:
   several times a day and would otherwise stall each night for the run's
   length, and a screens-only change cannot be what turns the suite red
   outside `internal/web`. A red run before it still refuses, as does a
-  manual run under way; every other pull request waits for the nightly run
+  manual run under way, and a line of GitHub's answer that is not a run
+  in a status GitHub has refuses rather than read as absent or going; every other pull request waits for the nightly run
   as for a manual one. A
   full run counts as green when it succeeded, or when its `ci-ok` never
   ran (absent, or without a conclusion) and every job `ci-ok` requires of a

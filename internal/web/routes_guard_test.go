@@ -47,6 +47,10 @@ func TestScreenRoutesAreGuarded(t *testing.T) {
 			if method != http.MethodPost {
 				return
 			}
+			// 403 with this page is the CSRF refusal's alone (signin.go's
+			// refused): do sends the request as the same origin's, so
+			// CrossOriginProtection lets it through, and an API refusal has
+			// its own page.
 			if r := person.do(method, path, form); r.status != http.StatusForbidden || !strings.Contains(r.body, "This request was refused") {
 				t.Errorf("signed in, without the CSRF token: got %d, want 403 and the refusal's page", r.status)
 			}

@@ -237,7 +237,9 @@ if [ "$form" = screens ]; then
   # internal/web/... and its one importer, with the race detector, once,
   # shuffled; not short, so the browser suite runs (ERP_E2E_REQUIRE_BROWSER
   # above: it fails without a browser).
-  step web go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./cmd/erp-web/...
+  # The browser suite by name as well: were it to leave the module's
+  # packages, the pattern would pass without it.
+  step web go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
   step web-cover ./scripts/coverage.sh of ./internal/web/...
   step build make build
   step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'

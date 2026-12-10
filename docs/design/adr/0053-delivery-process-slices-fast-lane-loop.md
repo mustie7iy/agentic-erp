@@ -213,8 +213,12 @@ Decided by default, since the decision left them open:
   request merges, judged by the full run before it; every other pull
   request waits as for a manual run, and a red full run refuses all but the
   fix forward, as before.
-- The nightly run is skipped when `main`'s head already has a green full
-  run.
+- The nightly run is skipped when the newest full run on `main` besides
+  itself finished green on `main`'s head.
+- Beside the files the decision's words exclude, these are not screens:
+  the browser suite's harness and its pinned axe-core, a `go.mod`, `go.sum`
+  or `go.work` anywhere, and a change that reaches the deploy or promotion
+  checks' paths.
 - A light report on a screens-only change is held to the `screens` job, in
   place of the race, coverage and fuzz jobs GitHub rightly skipped for it.
 - The comparison behind the classes lists both names of a renamed file:

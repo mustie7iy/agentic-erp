@@ -121,6 +121,13 @@ main_is_green() {
     [ -z "$full" ] || runs+="$(sed "s/\$/ $event/" <<<"$full")"$'\n'
   done
   runs="$(sort -rn <<<"$runs" | sed '/^$/d')"
+  # Every line is a run with a status GitHub has, or nothing is trusted: a
+  # line that is not one would sort last, or read as a run still going,
+  # and be passed over (review:uigate).
+  if [ -n "$runs" ] && grep -qvE '^[0-9]+ (completed|queued|in_progress|waiting|requested|pending) [a-z_]+ (workflow_dispatch|schedule)$' <<<"$runs"; then
+    echo "merge-pr: main's full runs could not be read" >&2
+    return 1
+  fi
   if [ "${1:-}" = screens ]; then
     # The nightly run under way does not hold up the screens: the run
     # before it is the one judged.

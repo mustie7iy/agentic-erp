@@ -119,8 +119,10 @@ hard gate. Follow all of them; the later ones will stop you if you skip the earl
   `internal/web` that hold its security and wiring (`server`, `signin`, `oidc`, `csrf`,
   `config`, `api`, `assets`, `home`, `me`, `refusal`, `capture_relay`, `approval_draft`, their
   tests, the guard tests the script's header lists, and any file named `server*`, `signin*`,
-  `oidc*`, `csrf*`, `config*`, `session*`, `auth*`, `security*` or `cookie*`), `cmd/erp-web`,
-  `go.mod`, `go.sum` and everything else outside `internal/web`. `make ci-local-screens` runs
+  `oidc*`, `csrf*`, `config*`, `session*`, `auth*`, `security*` or `cookie*`), the browser
+  suite's harness (`internal/web/e2e/e2e_test.go`, `e2e/testdata/`), `cmd/erp-web`, a
+  `go.mod`, `go.sum` or `go.work` anywhere, a change that reaches the deploy or promotion
+  checks' paths, and everything else outside `internal/web`. `make ci-local-screens` runs
   gofmt, build, vet, lint-all, staticcheck, gosec, gitleaks, `make generate` with no diff,
   the tests of `internal/web/...` and `cmd/erp-web` with `-race` once (the browser suite
   included), 100% coverage of `internal/web/...`, and the layout and tracker tests; GitHub
