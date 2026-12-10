@@ -205,3 +205,19 @@ component of each thing several lanes had added.
   something other than the approval and the history; `Tag`, `Breadcrumb`
   and a header's `Sub` taking a component, not only a message; a
   `Dialog` that confirms without script.
+- No page's width depends on the font's metrics (fix forward, pull
+  request 194's `screens` job): the fonts are named, not served, so
+  Linux's Chrome showed DejaVu Sans, wider than macOS's system font, and
+  at 390 px a filter bar's two buttons, a card's footer button and an
+  action form's paragraph were wider than the page in French and the
+  pseudo-locale. The stylesheet's last section holds the rules for every
+  screen: words break anywhere (in a box's smallest width too); a button,
+  a tag and a status wrap inside their box and keep one line only in a
+  table, which scrolls in its own frame; rows of buttons wrap; the
+  templates' slots and the grids' columns shrink to the page. A form's
+  sticky action bar is above the form's body (`--z-sticky`: a table's
+  sticky header was painted over its button, which took no click), the
+  controls of a form scroll clear of it, and at a phone's width it is the
+  form's last row, not sticky. Checked by the browser suite on Debian's
+  Chromium with DejaVu Sans and with a forced wider font (Verdana,
+  letter-spacing 0.15em), not committed.

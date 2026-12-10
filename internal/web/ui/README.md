@@ -71,6 +71,10 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
   points; give `Exact` when the value is an amount. No other chart type.
+- **Width**: a page never scrolls sideways, whatever font the browser
+  shows (none is served: Linux's is wider than macOS's). The components
+  wrap or scroll inside their own box; a screen adds nothing that holds
+  a line together outside a table.
 - **No inline style, script or handler** (the Content Security Policy
   refuses them) and no physical direction in CSS (`TestLogicalProperties`).
 
