@@ -78,7 +78,7 @@ func TestPostAtOnce(t *testing.T) {
 	above.Set("op", "post")
 	r := b.do(http.MethodPost, "/journal/new", above)
 	wentTo(t, r, "/journal/parked/", "?done=limit")
-	holds(t, "above the limit", b.get(r.location()).page(t).mainText(), "The entry is above the company's limit for posting at once", "Status Parked")
+	holds(t, "above the limit", b.get(r.location()).page(t).mainText(), "The entry is above the company's limit for posting at once", "SA entry of 2026-03-15 Parked")
 	if again := b.do(http.MethodPost, "/journal/new", above); again.location() != r.location() {
 		t.Errorf("the same form sent again: got %q, want the entry parked once, %q", again.location(), r.location())
 	}
@@ -257,7 +257,7 @@ func TestParkFromFile(t *testing.T) {
 	if lines != 3 {
 		t.Errorf("parked from a file: got %d lines, want the file's 3", lines)
 	}
-	holds(t, "parked from a file", b.get(parkedPath(id)).page(t).mainText(), "Header text From a file", "530000 IT Services EUR 200.00")
+	holds(t, "parked from a file", b.get(parkedPath(id)).page(t).mainText(), "Header text From a file", "530000 IT Services 200.00 EUR")
 	typed := withLines(newEntryForm(b, d, nil), typedLine{account: "520000", amount: "1.00", text: "Typed"})
 	switched := withLines(newEntryForm(b, d, nil), pair("1.00")...)
 	switched.Set("legal_entity_id", d.f.US.String())
@@ -373,7 +373,7 @@ func TestPartnersNamedOnEntries(t *testing.T) {
 		}
 	}
 	t.Run("parked", func(t *testing.T) {
-		read(t, b, parkedPath(id), "520000 Office Supplies EUR 5.00 None None None None None Freight", "BP90000001 BP90000001")
+		read(t, b, parkedPath(id), "520000 Office Supplies 5.00 EUR None None None None None Freight", "BP90000001 BP90000001")
 	})
 	parkedDecided(t, "posted", decideParkedAs(b, id, "post", nil), id, "posted")
 	var journal uuid.UUID

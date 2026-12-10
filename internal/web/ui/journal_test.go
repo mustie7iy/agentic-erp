@@ -22,7 +22,6 @@ func journalComponents() map[string]templ.Component {
 		"parked invalid":      parkedListPage(ParkedList{Invalid: true}),
 		"parked refused":      parkedListPage(ParkedList{Refusal: &r}),
 		"parked empty":        parkedListPage(ParkedList{Entries: "/journal/entries"}),
-		"ParkedStatusTag":     ParkedStatusTag(Label{Key: i18n.ParkedStatusPosted}),
 		"Entries":             Entries(signedIn(), entryList(true)),
 		"entries plain":       entriesPage(entryList(false)),
 		"entries invalid":     entriesPage(EntryList{Invalid: true}),
@@ -31,18 +30,9 @@ func journalComponents() map[string]templ.Component {
 		"Entry":               Entry(signedIn(), entryPage(true)),
 		"entry plain":         entryDocument(entryPage(false)),
 		"entry read only":     entryDocument(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
-		"JournalLinesTable":   JournalLinesTable([]JournalLine{journalLine(true), journalLine(false)}, true),
-		"parked lines":        JournalLinesTable([]JournalLine{journalLine(false)}, false),
-		"JournalLineRow":      JournalLineRow(journalLine(true)),
 		"codeOrNone":          codeOrNone(""),
 		"ParkedEntry":         ParkedEntry(signedIn(), parkedPage(true)),
-		"parked entry plain":  parkedEntryContent(parkedPage(false)),
-		"ParkedActions":       ParkedActions(ParkedPage{Why: i18n.ParkedOthers}),
-		"ParkedFormView":      ParkedFormView(ParkedForm{Verb: ParkedWithdraw, Action: "/x", Request: "r1", Text: "t", TextError: i18n.ActionReasonNeeded}),
-		"parked form post":    ParkedFormView(ParkedForm{Verb: ParkedPost, Action: "/x"}),
-		"parked form cancel":  ParkedFormView(ParkedForm{Verb: ParkedCancel, Action: "/x"}),
-		"UploadLinesView":     UploadLinesView(linesUpload(true)),
-		"upload lines plain":  UploadLinesView(linesUpload(false)),
+		"parked entry plain":  parkedDocument(parkedPage(false)),
 		"RowErrorItem":        RowErrorItem(RowError{Row: 2, Column: "amount", Error: i18n.EntryAmountInvalid}),
 		"row error refused":   RowErrorItem(RowError{Row: 3, Error: i18n.EntryFieldRefused, Reason: "not_allowed"}),
 		"EntryFormPage":       EntryFormPage(signedIn(), entryForm(true)),
@@ -204,22 +194,6 @@ func fullEntryForm() EntryForm {
 // form's lines are named, valued, suggested and focused as they should
 // be, and none of several options chosen is any.
 func TestJournalHelpers(t *testing.T) {
-	for name, tc := range map[string]struct {
-		l    Label
-		want string
-	}{
-		"posted":    {Label{Key: i18n.ParkedStatusPosted}, "success"},
-		"pending":   {Label{Key: i18n.ParkedStatusPending}, "warning"},
-		"rejected":  {Label{Key: i18n.ParkedStatusRejected}, "inactive"},
-		"cancelled": {Label{Key: i18n.ParkedStatusCancelled}, "inactive"},
-		"parked":    {Label{Key: i18n.ParkedStatusParked}, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := parkedStatusKind(tc.l); got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
 	if !ParkedRequires(ParkedCancel) || !ParkedRequires(ParkedWithdraw) || ParkedRequires(ParkedPost) {
 		t.Error("ParkedRequires: a cancellation and a withdrawal need their reason, a post none")
 	}
@@ -410,5 +384,69 @@ func TestEntryDocument(t *testing.T) {
 	if got := markup(t, entryDocument(reversal)); !strings.Contains(got, `<span class="erp-tag erp-tag--info">A reversal</span>`) ||
 		!strings.Contains(got, "You may read this entry, but not reverse it.") {
 		t.Errorf("a reversal another may not reverse: got %s", got)
+	}
+}
+
+// TestParkedDocument: a parked entry is a document of the design system:
+// its status a tag in the header beside its key facts and the way to its
+// change; each decision a form with the CSRF token, the ETag, its key and,
+// for a withdrawal, the request; the post the page's one primary button,
+// the cancellation the danger kind, each reason required and in error
+// said on its field; the upload a multipart form whose wrong rows are its
+// error summary and which says to choose the file again; an agent's
+// proposal said to be taken on; and nothing to do said why.
+func TestParkedDocument(t *testing.T) {
+	pp := parkedPage(true)
+	pp.Actions = []ParkedForm{
+		{Verb: ParkedPost, Action: "/journal/parked/1/post", CSRF: "c", ETag: `"1"`, Key: "k1"},
+		{Verb: ParkedCancel, Action: "/journal/parked/1/cancel", CSRF: "c", ETag: `"1"`, Key: "k2", Text: "why", TextError: i18n.ActionReasonNeeded},
+		{Verb: ParkedWithdraw, Action: "/journal/parked/1/withdraw", CSRF: "c", ETag: `"2"`, Key: "k3", Request: "r1"},
+	}
+	pp.Upload.Rows = append(pp.Upload.Rows, RowError{Row: 3, Error: i18n.EntryFieldRefused, Reason: "not_allowed"})
+	full := markup(t, parkedDocument(pp))
+	for _, want := range []string{
+		`SA entry of 2026-10-22<span class="erp-tag erp-tag--warning">Waiting for approval</span>`,
+		`<a draggable="false" class="erp-btn" href="/journal/parked/1/edit">`, `<dt>Owner</dt><dd>No one yet: an agent&#39;s proposal</dd>`,
+		`class="erp-message erp-message--success" id="parked-done" role="status"`, `class="erp-message erp-message--warning" id="parked-take-on"`,
+		`href="/approvals/1"`, `href="/journal/entries/1"`, `href="/reports/audit?object_id=1"`,
+		`<form action="/journal/parked/1/post" class="erp-form" method="post" novalidate><input name="csrf_token" type="hidden" value="c"><input name="if_match" type="hidden" value="&#34;1&#34;"><input name="idempotency_key" type="hidden" value="k1">`,
+		`<button class="erp-btn erp-btn--primary" id="parked-post-button" type="submit">Post the entry</button>`,
+		`<button class="erp-btn erp-btn--danger" id="parked-cancel-button" type="submit">`,
+		`aria-describedby="parked-cancel-text-help parked-cancel-text-error" aria-invalid="true" aria-required="true" id="parked-cancel-text" name="comment"`,
+		`<input name="idempotency_key" type="hidden" value="k3"><input name="approval_request_id" type="hidden" value="r1">`,
+		`<button class="erp-btn" id="parked-withdraw-button" type="submit">`, `id="parked-withdraw-text" name="comment"`,
+		`<form action="/x" class="erp-form" enctype="multipart/form-data" method="post" novalidate>`,
+		`accept=".csv,text/csv" aria-describedby="upload-file-help upload-file-error" aria-invalid="true" class="erp-input" id="upload-file" name="file" type="file"`,
+		`Row 2, account: No account of the company&#39;s chart has this number.`, `Row 3: refused by the ERP (not_allowed).`, `3 more rows are to be corrected.`,
+		`Choose the file again before you send the form.`, `<button class="erp-btn" id="upload-lines-button" type="submit">`,
+		`The entry waits for another person&#39;s approval in the approvals inbox.`,
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("the parked entry lacks %s", want)
+		}
+	}
+	if n := strings.Count(full, "erp-btn--primary"); n != 1 {
+		t.Errorf("primary buttons: got %d, want the post alone", n)
+	}
+	if strings.Contains(full, "In the company") {
+		t.Error("a parked entry's lines have amounts in the company's currency")
+	}
+	plain := markup(t, parkedDocument(parkedPage(false)))
+	for _, not := range []string{"erp-message", "erp-list", "<form", "erp-page-actions", "Company", "Debits", "Tax date"} {
+		if strings.Contains(plain, not) {
+			t.Errorf("a plain parked entry holds %s", not)
+		}
+	}
+	if !strings.Contains(plain, `<dt>Owner</dt><dd><bdi translate="no" hx-disable>Avery</bdi></dd>`) {
+		t.Error("a plain parked entry does not name its owner")
+	}
+	others := parkedPage(false)
+	others.Why, others.TakeOn = i18n.ParkedOthers, false
+	if got := markup(t, parkedDocument(others)); !strings.Contains(got, "Only its owner changes, posts or cancels this entry.") {
+		t.Error("an entry of another's does not say why there is nothing to do")
+	}
+	upload := linesUploadForm(LinesUpload{Action: "/x"})
+	if upload.Errors != nil || !upload.Note.Empty() {
+		t.Error("an upload not yet tried has errors or says to choose the file again")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // JournalPath is the manual journal entries' path (T73h): the parked
@@ -213,18 +214,6 @@ type EntryHeader struct {
 	Debits       *Money
 }
 
-// textRows are an entry's reference and header text, those it has.
-func textRows(reference, header string) []Row {
-	var rows []Row
-	if reference != "" {
-		rows = append(rows, Row{Key: i18n.EntryReference, Value: Data(reference)})
-	}
-	if header != "" {
-		rows = append(rows, Row{Key: i18n.EntryHeaderText, Value: Data(header)})
-	}
-	return rows
-}
-
 // ReverseForm reverses a posted entry (reverseJournalEntry): the entry's
 // ETag as If-Match, a fresh idempotency key, the reversal's posting date
 // (empty: the original's) and header text, and what is wrong with them.
@@ -271,30 +260,6 @@ type ParkedHeader struct {
 	Owner     *Name // nil: no person owns it yet, an agent's proposal
 }
 
-// parkedRows are a parked entry's summary rows.
-func parkedRows(h ParkedHeader) []Row {
-	rows := []Row{{Key: i18n.ParkedStatus, Value: ParkedStatusTag(h.Status)}}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryDocType, Value: Code(h.DocType)}, Row{Key: i18n.EntryDocDate, Value: Day(h.DocDate)},
-		Row{Key: i18n.EntryPostingDate, Value: Day(h.Posting)})
-	if h.TaxDate != nil {
-		rows = append(rows, Row{Key: i18n.EntryTaxDate, Value: Day(*h.TaxDate)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryCurrency, Value: Code(h.Currency)})
-	if h.Debits != nil {
-		rows = append(rows, Row{Key: i18n.EntryDebits, Value: Amount(*h.Debits)})
-	}
-	rows = append(rows, textRows(h.Reference, h.Header)...)
-	rows = append(rows, Row{Key: i18n.ParkedBy, Value: Principal(h.CreatedBy)}, Row{Key: i18n.ParkedAt, Value: Date(h.Created)})
-	owner := T(i18n.ParkedNoOwner)
-	if h.Owner != nil {
-		owner = Principal(*h.Owner)
-	}
-	return append(rows, Row{Key: i18n.ParkedOwner, Value: owner})
-}
-
 // The decisions on a parked entry, by the verb of their route.
 const (
 	ParkedPost     = "post"
@@ -317,33 +282,23 @@ type ParkedForm struct {
 	TextError i18n.Key
 }
 
-// parkedSpec is what a parked entry's form asks: its button and hint,
-// and its reason, "" for none.
+// parkedSpec is what a parked entry's form asks: its button, of the
+// design system's kind, and hint, and its reason, "" for none.
 type parkedSpec struct {
 	Button, Hint   i18n.Key
 	Text, TextHint i18n.Key
-	Warning        bool
+	Kind           string
 }
 
 var parkedSpecs = map[string]parkedSpec{
-	ParkedPost:     {Button: i18n.ParkedPostButton, Hint: i18n.ParkedPostHint},
-	ParkedCancel:   {Button: i18n.ParkedCancelButton, Hint: i18n.ParkedCancelHint, Text: i18n.ParkedCancelReason, TextHint: i18n.ActionReasonHint, Warning: true},
+	ParkedPost:     {Button: i18n.ParkedPostButton, Hint: i18n.ParkedPostHint, Kind: ds.Primary},
+	ParkedCancel:   {Button: i18n.ParkedCancelButton, Hint: i18n.ParkedCancelHint, Text: i18n.ParkedCancelReason, TextHint: i18n.ActionReasonHint, Kind: ds.DangerKind},
 	ParkedWithdraw: {Button: i18n.ParkedWithdrawButton, Hint: i18n.ParkedWithdrawHint, Text: i18n.ParkedWithdrawReason, TextHint: i18n.ActionReasonHint},
 }
 
 // ParkedRequires reports whether the decision needs a reason: the
 // cancellation (ReasonInput) and the withdrawal (CommentRequiredInput).
 func ParkedRequires(verb string) bool { return parkedSpecs[verb].Text != "" }
-
-// parkedButton is a decision's button, a warning for the cancellation,
-// which nothing undoes; named by id so a test and focus find it.
-func parkedButton(f ParkedForm) templ.Attributes {
-	a := templ.Attributes{"class": "button", "type": "submit", "id": "parked-" + f.Verb + "-button"}
-	if parkedSpecs[f.Verb].Warning {
-		a["class"] = "button button--warning"
-	}
-	return a
-}
 
 // LinesUpload replaces a parked entry's lines with a CSV file's: the
 // entry's ETag, a fresh idempotency key, and what is wrong with the file
@@ -644,18 +599,4 @@ func refusedText(rf FieldRefusal) templ.Component {
 	return Text(func(ctx context.Context) string {
 		return i18n.T(ctx, i18n.EntryFieldRefusedOn, i18n.T(ctx, rf.Field), rf.Reason)
 	})
-}
-
-// parkedStatusKind colours a parked entry's status.
-func parkedStatusKind(l Label) string {
-	switch l.Key {
-	case i18n.ParkedStatusPosted:
-		return "success"
-	case i18n.ParkedStatusPending:
-		return "warning"
-	case i18n.ParkedStatusRejected, i18n.ParkedStatusCancelled:
-		return "inactive"
-	default:
-		return ""
-	}
 }

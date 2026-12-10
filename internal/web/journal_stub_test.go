@@ -106,7 +106,7 @@ func TestJournalStubbed(t *testing.T) {
 	e := b.get(entryPath(entry)).page(t).mainText()
 	holds(t, "the entry", e, "Tax date 2026-03-16", "Origin treasury", "Open the entry that reversed it", "Posted by Unknown")
 	p := b.get(parkedPath(parked)).page(t).mainText()
-	holds(t, "a posted entry", p, "Status Posted", "Tax date 2026-03-16", "Open the journal entry it was posted as")
+	holds(t, "a posted entry", p, "SA entry of 2026-03-15 Posted", "Tax date 2026-03-16", "Open the journal entry it was posted as")
 	w := b.get(parkedPath(waiting)).page(t)
 	holds(t, "a request that cannot be read", w.mainText(), "The entry waits for another person's approval in the approvals inbox.")
 	if parkedFormOf(w, waiting, "withdraw") != nil {
