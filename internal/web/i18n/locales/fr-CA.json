@@ -2576,5 +2576,15 @@
   "clearing.problem.version": "Le modèle a été modifié entre-temps. La page le montre tel qu'il est maintenant : envoyez le formulaire de nouveau.",
   "clearing.barred.title": "Vous ne pouvez pas lettrer de postes ouverts",
   "clearing.barred": "Vous pouvez consulter les lettrages, mais non les comptabiliser. Demandez la permission à l'administrateur ERP de votre entreprise.",
+  "requisition.nav": "Demandes d'achat",
+  "po.nav": "Bons de commande",
+  "poform.new": "Nouveau bon de commande",
+  "poform.edit": "Modifier le bon de commande",
+  "pochange.nav": "Modifications",
+  "gr.nav": "Réceptions de marchandises",
+  "rfq.nav": "Demandes de prix",
+  "contract.nav": "Contrats",
+  "spend.nav": "Dépenses",
+  "spend.nav.delivery": "Rendement des livraisons",
   "ds.gallery": "Système de design"
 }

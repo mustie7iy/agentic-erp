@@ -330,3 +330,34 @@ Decisions of the integration:
   problem maps (`i18n.ConsolProblems` among them) in
   `operations_test.go`'s list, and the way from an
   approval request to the new pages (`approval_object.go`).
+
+## As built (batch 118 scaffold, 2026-12-10)
+
+- Purchasing's screens are built by eight lanes as Finance's were
+  (batch 117 scaffold above): each has its own files, which the central
+  ones already call: `internal/web/<stem>.go` (an empty routes function
+  that `routes.go` calls and an empty inventory that `operations.go`
+  merges), `internal/web/ui/<stem>.go` (its paths),
+  `ui/<stem>_test.go` (its components) and a block of keys under its
+  prefix in `i18n/keys.go`. The stems are `purchaseorders`, `orderform`,
+  `goodsreceipts`, `requisitions`, `rfqs`, `contracts`, `orderchanges`
+  and `spend`; every page is under `/purchasing/`.
+- The module's placeholder row is replaced by seven rows, all `Planned`
+  until their lanes build them, in four groups: ordering (requisitions,
+  purchase orders), sourcing (requests for quotation, contracts),
+  receiving (goods receipts) and analysis (spend, delivery performance).
+  Each is shown by the x-permission of its list's operation; the spend's
+  is `analytics.query.run`, the delivery performance's
+  `procurement.order.read`.
+- The suppliers' page keeps its one row, under Finance. A second row to
+  the same path under Purchasing was not added: the path of a row is
+  what marks it current, so the table holds a path once (`TestNavFor`).
+- The pages three lanes link to each other by have their paths in one
+  place from the start (`ui/purchaseorders.go`): an order's page, its
+  form, its match, its document's download and its changes; the receipt
+  and the return for an order are in `ui/goodsreceipts.go`.
+- The spend's dashboard reads through `runAnalyticsQuery`, a POST that
+  changes nothing (`x-autonomy: read`). The inventory lists an operation
+  by its id and permission, not by its method, so a GET page lists it as
+  any other read, one of its six for each query it runs; the page sends a
+  new `Idempotency-Key` with each query, as the operation requires.

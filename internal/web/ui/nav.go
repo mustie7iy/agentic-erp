@@ -23,6 +23,14 @@ import (
 // has its path and its permissions already and is shown by its name, not
 // as a link, until the lane, with the screen's route, deletes
 // "Planned: true" from its row. That is the lane's whole change here.
+//
+// Purchasing's rows are in their final order too (batch 118), in the
+// groups a buyer works by: ordering (requisitions, purchase orders),
+// sourcing (requests for quotation, contracts), receiving, analysis. Its
+// rows are Planned until their lanes build them, as Finance's were. The
+// suppliers' page has its one row under Finance: a path is in the table
+// once (it is what marks the current row), so Purchasing does not repeat
+// it.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -45,7 +53,13 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navConsolidation, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
 	{Module: i18n.ModuleFinance, Group: navReports, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
 		Any: []string{"ledger.entry.read", "payments.statement.read", "audit.event.read"}},
-	{Module: i18n.ModulePurchasing, Label: i18n.ModulePurchasing, Icon: "cart"},
+	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: RequisitionsPath, Label: i18n.RequisitionNav, Icon: "clipboard-text-ltr", Any: []string{"procurement.requisition.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: PurchaseOrdersPath, Label: i18n.PONav, Icon: "cart", Any: []string{"procurement.order.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: RfqsPath, Label: i18n.RfqNav, Icon: "document-search", Any: []string{"procurement.rfq.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: ContractsPath, Label: i18n.ContractNav, Icon: "signature", Any: []string{"procurement.contract.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: GoodsReceiptsPath, Label: i18n.GRNav, Icon: "vehicle-truck-profile", Any: []string{"procurement.receipt.read"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}, Planned: true},
+	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: DeliveryPerformancePath, Label: i18n.SpendNavDelivery, Icon: "data-trending", Any: []string{"procurement.order.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Label: i18n.ModuleSales, Icon: "handshake"},
 	{Module: i18n.ModuleStock, Label: i18n.ModuleStock, Icon: "box"},
 	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
@@ -61,6 +75,14 @@ const (
 	navTax           = "tax"
 	navConsolidation = "consolidation"
 	navReports       = "reports"
+)
+
+// Purchasing's groups.
+const (
+	navOrdering  = "ordering"
+	navSourcing  = "sourcing"
+	navReceiving = "receiving"
+	navAnalysis  = "analysis"
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

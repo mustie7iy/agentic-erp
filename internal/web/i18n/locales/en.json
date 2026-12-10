@@ -2576,5 +2576,15 @@
   "clearing.problem.version": "The template was changed meanwhile. The page shows it as it is now: send the form again.",
   "clearing.barred.title": "You cannot clear open items",
   "clearing.barred": "You may read clearings but not post them. Ask your company's ERP administrator for the permission.",
+  "requisition.nav": "Requisitions",
+  "po.nav": "Purchase orders",
+  "poform.new": "New purchase order",
+  "poform.edit": "Change the order",
+  "pochange.nav": "Changes",
+  "gr.nav": "Goods receipts",
+  "rfq.nav": "RFQs",
+  "contract.nav": "Contracts",
+  "spend.nav": "Spend",
+  "spend.nav.delivery": "Delivery performance",
   "ds.gallery": "Design system"
 }

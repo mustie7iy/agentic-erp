@@ -2649,4 +2649,40 @@ const (
 	ClearingProblemVersion         Key = "clearing.problem.version"
 	ClearingBarredTitle            Key = "clearing.barred.title"
 	ClearingBarred                 Key = "clearing.barred"
+
+	// The Purchasing lanes of batch 118: one block for each lane, as the
+	// Finance lanes' above. A lane adds its keys at the end of its own
+	// block, each named with the block's prefix (the constant and, in lower
+	// case, the key: "po." is not "poform." nor "pochange.", "gr." not
+	// "grir."), and its texts in the locale files after the last line of
+	// the same prefix; a block's first keys are its rows of the navigation
+	// (ui/nav.go), or the text of the links that lead to its pages.
+
+	// Requisition: the lane requisitions (requisitions.go).
+	RequisitionNav Key = "requisition.nav"
+
+	// PO: the lane orders (purchaseorders.go).
+	PONav Key = "po.nav"
+
+	// POForm: the lane orderform (orderform.go). The orders' list links to
+	// the form by POFormNew, a draft's page by POFormEdit.
+	POFormNew  Key = "poform.new"
+	POFormEdit Key = "poform.edit"
+
+	// POChange: the lane orderchanges (orderchanges.go). An order's page
+	// links to its changes by POChangeNav.
+	POChangeNav Key = "pochange.nav"
+
+	// GR: the lane receipts (goodsreceipts.go).
+	GRNav Key = "gr.nav"
+
+	// Rfq: the lane rfqs (rfqs.go).
+	RfqNav Key = "rfq.nav"
+
+	// Contract: the lane contracts (contracts.go).
+	ContractNav Key = "contract.nav"
+
+	// Spend: the lane spend (spend.go).
+	SpendNav         Key = "spend.nav"
+	SpendNavDelivery Key = "spend.nav.delivery"
 )
