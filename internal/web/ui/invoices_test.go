@@ -73,7 +73,7 @@ func TestInvoiceForms(t *testing.T) {
 		"the first action that goes on": {invoiceActionForm(ActionForm{Verb: ActPost, Action: "/invoices/1/post", CSRF: "c", ETag: `"1"`, Key: "k"}, true),
 			append([]string{`name="date"`, `type="date"`, `erp-btn--primary`}, sent...)},
 		"a decision": {invoiceRecForm(RecommendationForm{Action: "/x", ID: "rec-1", CSRF: "c", ETag: `"1"`, Key: "k", Outcome: "ignored"}),
-			append([]string{`id="rec-1-0"`, `<input type="radio" checked id="rec-1-2" name="outcome" value="ignored">`, `id="rec-1-comment"`, `name="comment"`}, sent...)},
+			append([]string{`id="rec-1-0"`, `<input type="radio" checked id="rec-1-2" name="outcome" translate="no" value="ignored">`, `id="rec-1-comment"`, `name="comment"`}, sent...)},
 		"the change": {invoiceEditPage(form), append([]string{`action="/invoices/1/edit"`, `name="was_gross_amount" type="hidden" value="1.00"`, `name="was_item_quantity" type="hidden" value="1"`,
 			`name="item_from" type="hidden" value="1"`, `name="item_remove" translate="no" type="checkbox" value="1"`, `hx-target="#invoice-items"`, `id="invoice-items"`, `id="invoice-buttons"`,
 			`name="op" type="submit" value="send"`, `name="op" type="submit" value="add"`, `list="invoice-accounts"`, `<datalist translate="no" id="invoice-accounts">`, ` autofocus`,

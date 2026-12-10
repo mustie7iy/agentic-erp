@@ -79,8 +79,8 @@ func TestFolded(t *testing.T) {
 	parts := folded()
 	for name, wants := range map[string][]string{
 		"accordion":     {`<div class="erp-accordion"><details open><summary>Reject</summary><div class="erp-accordion-body">why</div></details><details><summary>Exclude</summary>`},
-		"choices":       {`<fieldset aria-describedby="c-error" class="erp-fieldset" id="c">`, `<input type="radio" checked id="c-0" name="target" value="a">`, `id="c-1" name="target" value="b"`, `id="c-error"`, "Choose one."},
-		"choices plain": {`<fieldset class="erp-fieldset" id="c">`, `<input type="radio" id="c-0" name="c" value="a">`},
+		"choices":       {`<fieldset aria-describedby="c-error" class="erp-fieldset" id="c">`, `<input type="radio" checked id="c-0" name="target" translate="no" value="a">`, `id="c-1" name="target" translate="no" value="b"`, `id="c-error"`, "Choose one."},
+		"choices plain": {`<fieldset class="erp-fieldset" id="c">`, `<input type="radio" id="c-0" name="c" translate="no" value="a">`},
 		"note":          {`<p class="erp-note erp-muted" hx-disable translate="no">text</p>`},
 		"note plain":    {`<p class="erp-note"></p>`},
 	} {

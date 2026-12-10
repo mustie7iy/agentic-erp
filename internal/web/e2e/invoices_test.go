@@ -253,7 +253,7 @@ func decideRecommendation(t *testing.T, browserCtx context.Context, s invoices, 
 		chromedp.EmulateViewport(width, 900), // as it was before the screenshot
 		settled,
 		// As a keyboard user chooses: focus the choice, press space.
-		chromedp.Focus(chromedp.CSS(fmt.Sprintf(`#rec-%s-accepted`, s.rec))),
+		chromedp.Focus(chromedp.CSS(fmt.Sprintf(`#rec-%s-0`, s.rec))),
 		chromedp.KeyEvent(" "),
 		chromedp.SendKeys(chromedp.CSS(form+" textarea"), "Approved the exception's request as the agent advised."),
 	); err != nil {

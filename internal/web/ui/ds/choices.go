@@ -40,13 +40,14 @@ func (c Choices) attrs() templ.Attributes {
 	return a
 }
 
-// radio are the i-th choice's attributes.
+// radio are the i-th choice's attributes. The value is what the form
+// sends, never translated.
 func (c Choices) radio(i int) templ.Attributes {
 	name := c.Name
 	if name == "" {
 		name = c.ID
 	}
-	return templ.Attributes{"id": c.ID + "-" + strconv.Itoa(i), "name": name, "value": c.Items[i].Value, "checked": c.Items[i].Checked}
+	return templ.Attributes{"id": c.ID + "-" + strconv.Itoa(i), "name": name, "value": c.Items[i].Value, "checked": c.Items[i].Checked, "translate": "no"}
 }
 
 func (c Choices) problem() templ.Component {
