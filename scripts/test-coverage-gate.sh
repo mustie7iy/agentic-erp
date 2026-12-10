@@ -49,6 +49,17 @@ expect "an empty shard profile fails" 1 "no profile at $work/empty" gate "$work/
 expect "the gate needs a profile" 2 'usage: coverage.sh gate PROFILE' gate
 expect "a shard run needs its output and packages" 2 'usage: coverage.sh run OUT PKG' run "$work/out"
 expect "an unknown mode is refused" 2 'usage: coverage.sh' merge
+# The gate on some packages alone (the screens' gate, 06 §6.5).
+expect "the gate on packages alone needs its packages" 2 'usage: coverage.sh of PKG' of
+if out="$(env -u DATABASE_URL "$root/scripts/coverage.sh" of ./internal/web/... 2>&1)"; then
+  echo "FAIL the gate on packages alone without a database: it passed: $out" >&2
+  failed=1
+elif grep -q 'DATABASE_URL is not set' <<<"$out"; then
+  echo "ok   the gate on packages alone fails without a database, as the whole one does"
+else
+  echo "FAIL the gate on packages alone without a database: got $out" >&2
+  failed=1
+fi
 if out="$(COVERAGE_MIN=50 "$root/scripts/coverage.sh" gate "$work/1")" && [ "$out" = "statement coverage: 3 of 5 statements (minimum 50%)" ]; then echo "ok   a lower minimum passes a shortfall"; else echo "FAIL a lower minimum passes a shortfall: got $out" >&2; failed=1; fi
 finished
 exit "$failed"

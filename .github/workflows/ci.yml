@@ -11,12 +11,23 @@ on:
   # It runs the race, coverage and fuzz jobs a pull request runs, and the
   # test job: the static checks, the budgets and the images.
   workflow_dispatch:
+  # The same full run on main every night (product owner 2026-12-09,
+  # replacing the decision of 2026-10-27 against it: the repository is
+  # public now, so the run costs nothing): the screens merge several times
+  # a day on their own lighter gates (the screens job), and this run is
+  # the suite's for them. 01:17 UTC, off the hour, when GitHub's scheduled
+  # runs start late. A schedule runs on the default branch alone. It is
+  # skipped, but for the changes and tracker jobs, when main's head already
+  # has a green full run (scripts/ci-changes.sh).
+  schedule:
+    - cron: "17 1 * * *"
 
 # A newer run of the same event and ref makes a running one obsolete: on a
 # pull request its previous commit, on main the merges before it, whose
 # changes the newer run's tree contains. Cancel it, so merges in quick
 # succession pay for one run (06 §6.5).
-# A manual run is the exception: it is never cancelled by a newer one. A
+# A manual run is the exception, and the nightly run with it: it is never
+# cancelled by a newer one. A
 # second one waits in the group until the first has finished, and a third
 # replaces the one waiting, never the one running. On 2026-11-11 a new
 # full run on main cancelled the one in progress two hours in, whose
@@ -25,7 +36,7 @@ concurrency:
   # The event is in the group, so a push and a dispatch on main do not
   # cancel each other's runs.
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
 
 permissions:
   contents: read
@@ -34,16 +45,19 @@ jobs:
   changes:
     # Always runs: the secret scan, and whether the jobs below have to run
     # (scripts/ci-changes.sh, 06 §6.5): they are skipped for documentation
-    # alone. A skipped job counts as passed for a required check.
+    # alone, and for the web workspace's screens alone the screens job runs
+    # in place of the suite's (screens, product owner 2026-12-09). A skipped
+    # job counts as passed for a required check.
     # No Go and no tool builds here: it gates everything, so it stays a
     # minute long. gitleaks comes as its released binary, checked by hash.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read # main's runs: a push's last green one
+      actions: read # main's runs: a push's last green one, the nightly run's last green full run
     outputs:
       run: ${{ steps.decide.outputs.run }}
+      screens: ${{ steps.decide.outputs.screens }}
       images: ${{ steps.decide.outputs.images }}
       release: ${{ steps.decide.outputs.release }}
     env:
@@ -176,9 +190,10 @@ jobs:
     # govulncheck passes, the budgets and the images ran on the author's
     # machine (scripts/ci-local.sh), for exactly this tree, which
     # scripts/merge-pr.sh requires. A manual run on main after each batch
-    # of merges runs the test job instead.
+    # of merges runs the test job instead. A pull request that changes the
+    # web workspace's screens alone runs the screens job below instead.
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     runs-on: ubuntu-latest
     # 90, raised from 60 (coordinator 2026-12-03, logged for the product
     # owner): the job grows with the suite; it took 52 minutes on #175 and
@@ -320,15 +335,119 @@ jobs:
         # (above).
         run: ./scripts/ci-shards.sh run short
 
+  screens:
+    # A pull request that changes the web workspace's screens alone
+    # (product owner 2026-12-09, ADR-0053 As built; the class is
+    # scripts/ci-changes.sh's: internal/web's templates, stylesheets,
+    # catalog, browser suite and screen handlers, not its session store,
+    # sign-in, CSRF checks, headers, wiring or configuration, and nothing
+    # outside internal/web but documentation). Such a change reaches no
+    # package but internal/web/..., whose one importer is cmd/erp-web, so
+    # this job stands in for short and for the race, coverage and fuzz
+    # jobs: the static guards of the whole tree, the build, the tests of
+    # internal/web/... and cmd/erp-web with the race detector (the browser
+    # suite among them, on the runner's Chrome) and 100% statement coverage
+    # of internal/web/... by its own tests. The whole suite, the
+    # whole-repository coverage gate and fuzzing run on main every night
+    # (the schedule above); staticcheck, gosec and the secret scan ran on
+    # the author's machine (make ci-local-screens), for exactly this tree,
+    # which scripts/merge-pr.sh requires, and it accepts that report only
+    # when its own run of scripts/ci-changes.sh calls the change
+    # screens-only and this job succeeded on the head.
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens == 'true'
+    runs-on: ubuntu-latest
+    # The static guards take about 17 minutes in the test job with
+    # staticcheck, govulncheck and gosec, which do not run here; the web
+    # tests and their coverage are a small part of the suite's. 60 leaves
+    # room for a cold tools cache; each go test names a hung package by its
+    # own -timeout first.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:dev@localhost:5432/postgres?sslmode=disable
+      # The browser suite fails rather than skips without a browser
+      # (internal/web/e2e, ADR-0052), as in the race jobs.
+      ERP_E2E_REQUIRE_BROWSER: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: CI tools (pinned, cached)
+        id: tools
+        uses: actions/cache/restore@v5.1.0
+        with:
+          path: ~/.cache/ci-tools/bin
+          key: ci-tools-${{ runner.os }}-go${{ steps.go.outputs.go-version }}-${{ hashFiles('scripts/ci-tools.sh') }}
+      - name: Free disk before building the tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: ./scripts/free-disk.sh
+      - name: Install CI tools
+        run: ./scripts/ci-tools.sh >> "$GITHUB_PATH"
+      - name: Save the CI tools to the cache
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5.1.0
+        with:
+          path: ~/.cache/ci-tools/bin
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Install the Temporal CLI
+        # The in-process API the web tests run against starts the workflow
+        # engine's development server when the CLI is on the path (ADR-0012).
+        run: |
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
+      - name: Raise the database connection limit
+        # As in the test job: the tests' parallel pools exceed the default 100.
+        run: |
+          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart $(docker ps -q --filter ancestor=postgres:17)
+          for i in $(seq 1 60); do
+            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 300 && exit 0
+            sleep 1
+          done
+          echo "the database did not come back with max_connections = 300" >&2; exit 1
+      - name: Format
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Structural lint of the whole tree (.golangci.yml, CLAUDE.md)
+        run: make lint-all GOLANGCI=golangci-lint
+      - name: Generated code matches its sources (the contract, the templ components)
+        run: |
+          make generate
+          git diff --exit-code -- api/gen internal/web || (echo "api/gen or internal/web is stale: run make generate" && exit 1)
+          test -z "$(git status --porcelain -- api/gen internal/web)" || (git status --porcelain -- api/gen internal/web && echo "make generate made files that are not committed" && exit 1)
+      - name: Build
+        run: make build
+      - name: The import rules (internal/layout)
+        # The tracker's own test is the tracker job's, on every event.
+        run: go test -count=1 ./internal/layout
+      - name: The web workspace's tests with the race detector, the browser suite included
+        run: go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./cmd/erp-web/...
+      - name: Coverage of the web workspace, 100% of its statements by its own tests
+        run: ./scripts/coverage.sh of ./internal/web/...
+
   test:
     needs: changes
-    # On demand only (PO 2026-10-26, 2026-10-27): the coordinator starts it
-    # on main after each batch of merges. A push to main runs the other
+    # On demand (PO 2026-10-26, 2026-10-27): the coordinator starts it
+    # on main after each batch of merges; and nightly on main since
+    # 2026-12-09 (the schedule), unless main's head already has a green
+    # full run. A push to main runs the other
     # jobs, and its ci-ok passes with this one skipped; a manual run is red
     # when this one fails, and while the latest one on main is red nothing
     # merges but the fix forward (06 §6.5). A manual run never skips it
     # (scripts/ci-changes.sh), so the documentation rule is not consulted.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.changes.outputs.run != 'false')
     # The full run on main (06 §6.5), the second line after the author's
     # local gates, on the tree main really holds: here the static checks,
     # the schema tests, the performance budgets and the images; the race
@@ -494,7 +613,7 @@ jobs:
     # check fails when a package, or a test of a package split by test
     # name, would land in no shard or in two.
     needs: changes
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.run != 'false'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -527,7 +646,7 @@ jobs:
     # minutes in one job; a shard is planned at 25 to 37 minutes with its
     # set-up (scripts/ci-shards.sh's SPLIT and CAP).
     needs: [changes, shards]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.run != 'false'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     strategy:
       fail-fast: false # every shard's failures in one run
       matrix:
@@ -608,7 +727,7 @@ jobs:
     # shard's tests cover other shards' code, so the gate is applied to
     # the shards' profiles together, in the coverage job below.
     needs: [changes, shards]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.run != 'false'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -670,7 +789,7 @@ jobs:
     # the profiles from the plan itself (ci-shards.sh gate), so it cannot
     # count fewer shards than the plan has.
     needs: [changes, shards, coverage-shard]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.run != 'false'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -713,10 +832,12 @@ jobs:
   fuzz:
     # On every event whenever code changed: a pull request (since PO
     # 2026-11-10; until then its author fuzzed locally, scripts/ci-local.sh),
-    # a push to main and a manual run. The weekly run fuzzes 5 minutes per
+    # a push to main, a manual run and the nightly one; not for the web
+    # workspace's screens alone, which no fuzz target reads (the nightly
+    # run fuzzes main as it is). The weekly run fuzzes 5 minutes per
     # target.
     needs: changes
-    if: needs.changes.outputs.run != 'false'
+    if: needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     # No database: the fuzz targets are parsers (money, config, analytics,
     # bankfile, sap), and a package's database tests skip without one.
     runs-on: ubuntu-latest
@@ -763,11 +884,22 @@ jobs:
     # pull request: the shards, race, coverage and fuzz jobs and short; on
     # a manual run: the same and test in place of short; on a push to main:
     # fuzz (signing and release-scripts when their inputs changed, test
-    # never: it runs on demand). For documentation alone only changes and
-    # tracker run. scripts/merge-pr.sh reads the manual run's list from the
+    # never: it runs on demand and nightly). For documentation alone only
+    # changes and tracker run. The nightly run (schedule) is a manual run's
+    # equal; when main's head already has a green full run it runs changes
+    # and tracker alone (run=false). For the web workspace's screens alone
+    # (screens=true, which scripts/ci-changes.sh writes on a pull request
+    # and a push only): on a pull request the screens job in place of
+    # short, shards, race, coverage and fuzz, on a push changes and tracker.
+    # The class is read from the changes job, as run is, so a job is
+    # skipped rightly only because scripts/ci-changes.sh said so: with
+    # screens unset or false every job of the event's own list must have
+    # succeeded, and with screens=true the screens job must have.
+    # scripts/merge-pr.sh reads the manual run's list from the
     # workflow_dispatch line below, as it is written, to judge a full run
-    # whose ci-ok never ran: keep the line's form.
-    needs: [changes, tracker, shards, race, coverage-shard, coverage, short, test, fuzz, signing, release-scripts]
+    # whose ci-ok never ran: keep the line's form, and the schedule line
+    # equal to it (scripts/test-merge-pr.sh).
+    needs: [changes, tracker, shards, race, coverage-shard, coverage, short, screens, test, fuzz, signing, release-scripts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -778,16 +910,25 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
           RUN: ${{ needs.changes.outputs.run }}
+          SCREENS: ${{ needs.changes.outputs.screens }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           case "$EVENT:$RUN" in
             *:false) required='["changes","tracker"]' ;;
             pull_request:*) required='["changes","tracker","shards","race","coverage-shard","coverage","fuzz","short"]' ;;
             workflow_dispatch:*) required='["changes","tracker","shards","race","coverage-shard","coverage","fuzz","test"]' ;;
+            schedule:*) required='["changes","tracker","shards","race","coverage-shard","coverage","fuzz","test"]' ;;
             push:*) required='["changes","tracker","fuzz"]' ;;
             *) echo "an event this job does not know: $EVENT" >&2; exit 1 ;;
           esac
-          echo "must have succeeded on $EVENT (run=$RUN): $required"
+          if [ "$RUN" != false ] && [ "$SCREENS" = true ]; then
+            case "$EVENT" in
+              pull_request) required='["changes","tracker","screens"]' ;;
+              push) required='["changes","tracker"]' ;;
+              *) echo "screens=true on $EVENT, whose runs are never screens-only" >&2; exit 1 ;;
+            esac
+          fi
+          echo "must have succeeded on $EVENT (run=$RUN, screens=$SCREENS): $required"
           echo "$RESULTS" | jq -e --argjson required "$required" '.changes.result == "success" and .tracker.result == "success"
             and ([.[] | .result] | all(. == "success" or . == "skipped"))
             and ([$required[] as $job | .[$job].result] | all(. == "success"))' >/dev/null

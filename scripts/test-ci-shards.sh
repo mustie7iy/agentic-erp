@@ -311,7 +311,7 @@ is "$f: no other run of three" "$(grep -cF -- '-count=3' "$root/$f")" 1
 is "$f: the walkthrough once" "$(grep -F -- '-race -shuffle=on -count=1' "$root/$f" | grep -cF -- "-run '^TestWalkthrough\$' ./cmd/erp")" 1
 # ci-local.sh: both in the full form's branch, where the race step was.
 is "ci-local.sh: the run of three and the walkthrough once in the full form" \
-  "$(awk '/^if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^else$/ { exit } f && /-race -shuffle=on -count=[13] / { n++ } END { print n + 0 }' "$root/scripts/ci-local.sh")" 2
+  "$(awk '/^ *if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^ *else$/ { exit } f && /-race -shuffle=on -count=[13] / { n++ } END { print n + 0 }' "$root/scripts/ci-local.sh")" 2
 # weekly.yml's shuffle job runs the race plan's shards as ci.yml's race
 # jobs do, and so the walkthrough once by ONCE: no go test of its own runs
 # the suite in one job (which outgrew its limit, run 46734386661), and its

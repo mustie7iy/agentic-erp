@@ -25,7 +25,7 @@
 # should be rebased on the latest main: the report vouches for exactly this
 # tree, and the breaking-change check compares with main.
 #
-# Two forms (PO 2026-11-10; CI_LOCAL_FORM, default full):
+# Three forms (PO 2026-11-10 and 2026-12-09; CI_LOCAL_FORM, default full):
 #   full   every gate, as above: `make ci-local`.
 #   light  every gate but the three GitHub now runs on each pull request as
 #          parallel jobs (ci.yml's race, coverage and fuzz jobs): the race
@@ -47,9 +47,30 @@
 #          static checks, the budgets (never on a pull request's runner:
 #          shared runners are too noisy to time), the images and the deploy
 #          checks run as in the full form.
+#   screens  for a change to the web workspace's screens alone (product
+#          owner 2026-12-09, ADR-0053 As built): `make ci-local-screens`.
+#          It refuses to run, exit 2, unless scripts/ci-changes.sh calls
+#          this tree's change against main screens-only (or documentation
+#          alone). Such a change reaches no package but internal/web/...,
+#          whose only importer is cmd/erp-web, so its gates are the static
+#          checks of the whole tree (format, vet, the whole-tree lint, of
+#          which the lint of changed code is a part, staticcheck, gosec,
+#          the secret scan, the generated code, templ's included), the
+#          tracker's and the layout's tests, the tests of internal/web/...
+#          and cmd/erp-web with the race detector, once, shuffled, the
+#          browser suite among them (internal/web/e2e, which fails rather
+#          than skips without a browser), 100% statement coverage of
+#          internal/web/... by its own tests (scripts/coverage.sh of), the
+#          build, and the scripts' own tests. Left to main's nightly full
+#          run: the rest of the suite and its three shuffled race runs,
+#          the whole-repository coverage gate, fuzzing, govulncheck, the
+#          contract checks, the schema tests, the walkthrough, the budgets
+#          (internal/web's reports budget among them) and the images.
 # The report's second line names the form; scripts/merge-pr.sh merges on a
 # light report only when the pull request's own GitHub run held the three
-# gates the light form leaves out.
+# gates the light form leaves out, and on a screens report only for a
+# change scripts/ci-changes.sh, run there, calls screens-only, whose
+# GitHub run held the screens job.
 #
 # Needs PostgreSQL (make db-up, max_connections 300), the Temporal CLI and,
 # for the image steps, Docker with buildx.
@@ -66,8 +87,8 @@ export ERP_E2E_REQUIRE_BROWSER="${ERP_E2E_REQUIRE_BROWSER:-true}"
 # Kept equal to GITLEAKS_VERSION in .github/workflows/ci.yml.
 GITLEAKS_MODULE=github.com/zricethezav/gitleaks/v8@v8.30.1
 form="${CI_LOCAL_FORM:-full}"
-case "$form" in full | light) ;; *)
-  echo "ci-local: CI_LOCAL_FORM is $form, not full or light" >&2
+case "$form" in full | light | screens) ;; *)
+  echo "ci-local: CI_LOCAL_FORM is $form, not full, light or screens" >&2
   exit 2
   ;;
 esac
@@ -101,6 +122,13 @@ base="$(git merge-base origin/main HEAD)"
 # a pull request against main.
 classes="$(EVENT=pull_request BASE="$base" HEAD="$head" ./scripts/ci-changes.sh)"
 class() { sed -n "s/^$1=//p" <<<"$classes"; }
+# The screens form is for the screens alone: anything else, a backend
+# change above all, takes the full or the light form. Refused before any
+# gate runs and before a report is written.
+if [ "$form" = screens ] && [ "$(class screens)" != true ] && [ "$(class run)" != false ]; then
+  echo "ci-local: the screens form is for a change to the web workspace's screens alone, and scripts/ci-changes.sh does not call this one screens-only ($(class reason); its header lists the screens' paths): run make ci-local or make ci-local-light" >&2
+  exit 2
+fi
 
 logs="$(CDPATH= cd "$(git rev-parse --git-common-dir)" && pwd)/ci-local/$tree"
 rm -rf "$logs" && mkdir -p "$logs"
@@ -194,63 +222,80 @@ step vet go vet ./...
 step lint-all make lint-all GOLANGCI=golangci-lint LINT_FLAGS=--allow-serial-runners
 # These three in every Go module, temporal/ included (scripts/each-module.sh).
 step staticcheck ./scripts/each-module.sh staticcheck ./...
-step govulncheck ./scripts/each-module.sh ./scripts/vulncheck.sh govulncheck
+if [ "$form" != screens ]; then # the modules a screens-only change cannot change (go.mod, go.sum)
+  step govulncheck ./scripts/each-module.sh ./scripts/vulncheck.sh govulncheck
+fi
 step gosec ./scripts/each-module.sh gosec -quiet -exclude=G104,G115,G304,G107 -exclude-dir=api/gen ./...
 step secrets gitleaks git --redact --no-banner --log-opts="--no-merges $base..HEAD" .
 step generate bash -c 'make generate && git diff --exit-code -- api/gen internal/web && test -z "$(git status --porcelain -- api/gen internal/web)"'
-step contract vacuum lint -r api/vacuum-ruleset.yaml -b -q -d api/openapi.yaml api/control.yaml api/directory.yaml api/model.yaml
-step breaking breaking
-step schema go test -count=1 ./db
-# Every tracker item names its source (07 §7.5): a documentation-only change
-# skips GitHub's suite, so the check runs here by name as well.
-step tracker go test -count=1 ./docs
-# Three shuffled runs with the race detector: CI's single race run and the
-# order dependence 07 §7.7 asks for, in one pass. Three runs of a package
-# take three times go test's default limit of 10 minutes: the schema
-# tests, which migrate up and down again and again, took longer than
-# that on a busy machine without hanging. By batch 6 (2026-10-22) the
-# ledger and payments packages took over 30 minutes for their three runs on
-# a loaded machine, so the limit, which only guards against a hang, is 60.
-# The walkthrough (cmd/erp's TestWalkthrough) runs once, apart, as in
-# GitHub's race jobs (scripts/ci-shards.sh's ONCE, product owner
-# 2026-11-30): it builds erp and erp-server without the race detector, so
-# its three runs were three identical runs of the same binaries.
-if [ "$form" = full ]; then
-  step race go test -race -shuffle=on -count=3 -timeout 60m -skip '^TestWalkthrough$' ./...
-  step walkthrough go test -race -shuffle=on -count=1 -timeout 60m -run '^TestWalkthrough$' ./cmd/erp
+if [ "$form" = screens ]; then
+  # The screens' gates (the top). The tracker's and the layout's tests by
+  # name: a screen's change comes with its tracker items, and the import
+  # rules hold internal/web to the packages it may use.
+  step tracker go test -count=1 ./docs
+  step layout go test -count=1 ./internal/layout
+  # internal/web/... and its one importer, with the race detector, once,
+  # shuffled; not short, so the browser suite runs (ERP_E2E_REQUIRE_BROWSER
+  # above: it fails without a browser).
+  step web go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./cmd/erp-web/...
+  step web-cover ./scripts/coverage.sh of ./internal/web/...
+  step build make build
+  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
 else
-  # The light form's one run of the suite (see the top): GitHub's race jobs
-  # hold the race detector and the order, so these hold this platform, the
-  # walkthrough and the browser suite. The walkthrough has the full form's
-  # 60 minutes: its story of 170 steps took 25 to 37 minutes on a busy
-  # machine by 2026-12-06, when batch 112 S's gate stopped at 30 without a
-  # hang; the limit only names a hung run.
-  step suite go test -short -count=1 -timeout 60m ./...
-  step walkthrough go test -count=1 -timeout 60m -run '^TestWalkthrough' ./cmd/erp
-  step browser go test -count=1 -timeout 30m ./internal/web/e2e
+  step contract vacuum lint -r api/vacuum-ruleset.yaml -b -q -d api/openapi.yaml api/control.yaml api/directory.yaml api/model.yaml
+  step breaking breaking
+  step schema go test -count=1 ./db
+  # Every tracker item names its source (07 §7.5): a documentation-only change
+  # skips GitHub's suite, so the check runs here by name as well.
+  step tracker go test -count=1 ./docs
+  # Three shuffled runs with the race detector: CI's single race run and the
+  # order dependence 07 §7.7 asks for, in one pass. Three runs of a package
+  # take three times go test's default limit of 10 minutes: the schema
+  # tests, which migrate up and down again and again, took longer than
+  # that on a busy machine without hanging. By batch 6 (2026-10-22) the
+  # ledger and payments packages took over 30 minutes for their three runs on
+  # a loaded machine, so the limit, which only guards against a hang, is 60.
+  # The walkthrough (cmd/erp's TestWalkthrough) runs once, apart, as in
+  # GitHub's race jobs (scripts/ci-shards.sh's ONCE, product owner
+  # 2026-11-30): it builds erp and erp-server without the race detector, so
+  # its three runs were three identical runs of the same binaries.
+  if [ "$form" = full ]; then
+    step race go test -race -shuffle=on -count=3 -timeout 60m -skip '^TestWalkthrough$' ./...
+    step walkthrough go test -race -shuffle=on -count=1 -timeout 60m -run '^TestWalkthrough$' ./cmd/erp
+  else
+    # The light form's one run of the suite (see the top): GitHub's race jobs
+    # hold the race detector and the order, so these hold this platform, the
+    # walkthrough and the browser suite. The walkthrough has the full form's
+    # 60 minutes: its story of 170 steps took 25 to 37 minutes on a busy
+    # machine by 2026-12-06, when batch 112 S's gate stopped at 30 without a
+    # hang; the limit only names a hung run.
+    step suite go test -short -count=1 -timeout 60m ./...
+    step walkthrough go test -count=1 -timeout 60m -run '^TestWalkthrough' ./cmd/erp
+    step browser go test -count=1 -timeout 30m ./internal/web/e2e
+  fi
+  step budgets ./scripts/budgets.sh
+  if [ "$form" = full ]; then
+    step coverage ./scripts/coverage.sh
+    step fuzz make fuzz FUZZTIME=30s
+  fi
+  step build make build
+  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
+  # The images (ADR-0032): built twice and compared when their inputs
+  # changed, otherwise once, then scanned; linux/amd64, as pull requests
+  # built them on GitHub.
+  when run image-tools ./scripts/test-images.sh
+  when run images images
+  when run image-scan make image-scan
+  when images signing signing
+  when release releases env GIT_CLIFF="$tools/git-cliff" ./scripts/test-release-scripts.sh
+  # The deploy workflow's jobs (deploy.yml), with its pinned tools.
+  when deploy infra ./scripts/deploy-checks.sh
+  when deploy helm ./scripts/helm-checks.sh
+  when deploy mirror ./scripts/test-mirror-images.sh
+  when deploy nats ./scripts/nats-checks.sh
+  when deploy temporal env GOLANGCI=golangci-lint ./scripts/temporal-checks.sh
+  when promotion promotion bash -c './scripts/test-promotion-checks.sh && ./scripts/test-promotion-approvals.sh && ./scripts/test-rollback-drill.sh && ./scripts/test-restore-drill.sh'
 fi
-step budgets ./scripts/budgets.sh
-if [ "$form" = full ]; then
-  step coverage ./scripts/coverage.sh
-  step fuzz make fuzz FUZZTIME=30s
-fi
-step build make build
-step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
-# The images (ADR-0032): built twice and compared when their inputs
-# changed, otherwise once, then scanned; linux/amd64, as pull requests
-# built them on GitHub.
-when run image-tools ./scripts/test-images.sh
-when run images images
-when run image-scan make image-scan
-when images signing signing
-when release releases env GIT_CLIFF="$tools/git-cliff" ./scripts/test-release-scripts.sh
-# The deploy workflow's jobs (deploy.yml), with its pinned tools.
-when deploy infra ./scripts/deploy-checks.sh
-when deploy helm ./scripts/helm-checks.sh
-when deploy mirror ./scripts/test-mirror-images.sh
-when deploy nats ./scripts/nats-checks.sh
-when deploy temporal env GOLANGCI=golangci-lint ./scripts/temporal-checks.sh
-when promotion promotion bash -c './scripts/test-promotion-checks.sh && ./scripts/test-promotion-approvals.sh && ./scripts/test-rollback-drill.sh && ./scripts/test-restore-drill.sh'
 
 # A commit, checkout or edit during the run would leave gates having tested
 # something else than the tree the report names.
@@ -268,11 +313,13 @@ report="$logs.md"
   # coverage and fuzz jobs on the pull request's head.
   if [ "$form" = light ]; then
     echo "Form: light (without the race suite three times shuffled, the coverage gate and fuzzing, which GitHub runs on the pull request)"
+  elif [ "$form" = screens ]; then
+    echo "Form: screens (the web workspace's screens alone: the static checks, internal/web's tests with the race detector and its coverage; the rest of the suite runs nightly on main)"
   else
     echo "Form: full"
   fi
   echo
-  echo "Commit $head on $(go env GOOS)/$(go env GOARCH), $(go env GOVERSION), compared with main at $(git rev-parse --short origin/main), budgets at scale $ERP_BUDGET_SCALE; path classes (scripts/ci-changes.sh): $(grep -E '^(run|images|release|deploy|promotion)=' <<<"$classes" | tr '\n' ' ' | sed 's/ $//')."
+  echo "Commit $head on $(go env GOOS)/$(go env GOARCH), $(go env GOVERSION), compared with main at $(git rev-parse --short origin/main), budgets at scale $ERP_BUDGET_SCALE; path classes (scripts/ci-changes.sh): $(grep -E '^(run|screens|images|release|deploy|promotion)=' <<<"$classes" | tr '\n' ' ' | sed 's/ $//')."
   echo
   echo "| Gate | Result | Time |"
   echo "|---|---|---|"

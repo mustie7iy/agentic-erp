@@ -15,6 +15,13 @@
 #                                  coverage, scripts/ci-shards.sh)
 #   coverage.sh gate PROFILE...    the gate on the profiles together: a block
 #                                  counts as covered if any of them hit it
+#   coverage.sh of PKG...          the gate on PKG... alone, by their own
+#                                  tests: only they are instrumented, and
+#                                  only their statements are counted, with
+#                                  the same exclusions and the same minimum
+#                                  (the screens' gate on ./internal/web/...,
+#                                  06 §6.5: a change to the screens alone
+#                                  cannot change another package's figure)
 set -euo pipefail
 MIN="${COVERAGE_MIN:-100.0}"
 excluded='/internal/(nfr|llm/llmtest|app/apitest|einvoicing/einvoicetest|integration/wmstest)/|/internal/platform/(pgtest|authn/authntest|natsbus/natstest|tlsconf/tlstest|blobstore/blobstoretest|sftpclient/sftptest|webhook/webhooktest|secrets/vaulttest|fieldcrypt/kmstest|workflow/workflowtest|fixture)/|/api/gen/'
@@ -33,7 +40,13 @@ run() {
   # CI runner's disk; instrumenting the measured packages keeps the build
   # proportional to the code under test. Always every measured package,
   # whichever packages' tests run: a shard's tests cover other shards' code.
-  coverpkg="$(go list ./... | sed 's#$#/#' | grep -v -E "$excluded" | sed 's#/$##' | paste -sd, -)"
+  # COVERAGE_OF (the of form) narrows the measured packages to its patterns.
+  # shellcheck disable=SC2086 # COVERAGE_OF is a list of package patterns
+  coverpkg="$(go list ${COVERAGE_OF:-./...} | sed 's#$#/#' | grep -v -E "$excluded" | sed 's#/$##' | paste -sd, -)"
+  if [ -z "$coverpkg" ]; then
+    echo "coverage: no measured package among ${COVERAGE_OF:-./...}" >&2
+    return 1
+  fi
   profile="$(mktemp)"
   # -timeout 60m, as the single race run in ci.yml's test job: the limit only
   # guards against a hang, and under load internal/analytics/extract and
@@ -95,6 +108,14 @@ gate)
   done
   gate "$@"
   ;;
+of)
+  shift
+  [ "$#" -ge 1 ] || { echo "usage: coverage.sh of PKG..." >&2; exit 2; }
+  part="$(mktemp)"
+  COVERAGE_OF="$*" run "$part" "$@"
+  gate "$part"
+  rm -f "$part"
+  ;;
 "")
   all="$(mktemp)"
   run "$all" ./...
@@ -102,7 +123,7 @@ gate)
   rm -f "$all"
   ;;
 *)
-  echo "usage: coverage.sh [run OUT PKG... | gate PROFILE...]" >&2
+  echo "usage: coverage.sh [run OUT PKG... | gate PROFILE... | of PKG...]" >&2
   exit 2
   ;;
 esac
