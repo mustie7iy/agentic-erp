@@ -14386,6 +14386,41 @@
       "r": "internal/apitools · api/spec.go · cmd/specjson · cmd/erp/walkthrough_test.go · scripts/walkthrough.sh · scripts/ci-shard-weights.txt · 06 §6.5",
       "src": "ci:batch113",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "A screens-only class of change (product owner 2026-12-09): scripts/ci-changes.sh writes screens=true when every changed path is under internal/web/ui, internal/web/static/css, internal/web/i18n or internal/web/e2e, is a Go file directly in internal/web, or is documentation, and none is one of internal/web's guarded files (server, signin, oidc, csrf, config, api, assets, home, me, refusal, capture_relay, approval_draft, their tests, the guard tests, and any file named server*, signin*, oidc*, csrf*, config*, session*, auth*, security* or cookie*); internal/web/session, internal/web/static/vendor, cmd/erp-web, go.mod, go.sum and every other path keep today's gates. The screens' routes moved from server.go to routes.go and the upload forms' CSRF checks from bank.go and capture.go to csrf.go, unchanged, so that a new screen does not touch a guarded file; TestScreenRoutesAreGuarded holds every screen route to GET or POST, to a signed-in person and, for a POST, to the CSRF token. The comparison now lists both names of a renamed file, so code moved into a screen's path or into documentation is still seen where it left (before, a file moved into docs/ read as documentation alone)",
+      "r": "scripts/ci-changes.sh · scripts/test-ci-changes.sh · internal/web/routes.go · internal/web/csrf.go · internal/web/routes_guard_test.go · 06 §6.5 · ADR-0053 As built",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The screens' lighter gates (product owner 2026-12-09): make ci-local-screens refuses any change that is not screens-only and otherwise runs gofmt, vet, the whole-tree lint, staticcheck, gosec, gitleaks, make generate with no diff, the tracker's and the layout's tests, the tests of internal/web/... and cmd/erp-web with the race detector once (the browser suite included), 100% statement coverage of internal/web/... by its own tests (scripts/coverage.sh of) and the build; on GitHub a screens-only pull request runs the screens job in place of the short, race, coverage and fuzz jobs, and ci-ok requires it, a job being rightly skipped only because the changes job wrote screens=true; scripts/merge-pr.sh accepts a screens report only when its own run of scripts/ci-changes.sh calls the change screens-only and every ci-ok run of the head held the screens job. Backend changes keep every gate; no time limit was raised and no test dropped for them",
+      "r": "scripts/ci-local.sh · scripts/coverage.sh · scripts/merge-pr.sh · scripts/test-merge-pr.sh · scripts/test-coverage-gate.sh · .github/workflows/ci.yml · Makefile · 06 §6.5 · ADR-0053 As built",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The full suite runs on main every night (product owner 2026-12-09, replacing the decision of 2026-10-27): ci.yml's schedule runs the jobs of the manual full run, never cancelled by a newer run, and is skipped when main's head already has a green full run; scripts/merge-pr.sh reads the latest full run of either kind for the red-main rule, and while the nightly run is queued or in progress only a screens-only pull request merges, judged by the full run before it",
+      "r": ".github/workflows/ci.yml · scripts/ci-changes.sh · scripts/merge-pr.sh · scripts/test-merge-pr.sh · 06 §6.5 · ADR-0053 As built",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Screens are built in one screen stream of up to eight lanes, merging several times a day; a screens-only batch is reviewed once, blocking only on security, tenancy, money and data correctness, everything else listed for the January backlog; the coordinator decides screen defaults and lists them for the demonstrations (product owner 2026-12-09)",
+      "r": "CLAUDE.md · REVIEW.md · 06 §6.5 · 07 §7.7 · ADR-0053 As built",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "The screens job and the nightly run are seen on GitHub: the first screens-only pull request runs the screens job with the suite's jobs skipped and ci-ok green, its time on a runner is recorded in 06 §6.5, and the first nightly run on main starts by schedule and is read by scripts/merge-pr.sh (what only GitHub can show; the scripts' tests use a stand-in for gh)",
+      "r": ".github/workflows/ci.yml · 06 §6.5",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    },

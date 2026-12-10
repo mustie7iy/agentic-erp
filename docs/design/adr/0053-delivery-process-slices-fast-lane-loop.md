@@ -166,6 +166,67 @@ Known deviations from common CI practice:
 
 ## As built
 
+**Screens: lighter gates, one stream, one review (product owner's decision
+of 2026-12-09; 06 §6.5).** On 2026-12-09 the product owner set the goal
+"finish by 31 December 2026, demos in January 2027" and approved four
+changes to this process for the remaining work, web screens on the existing
+API built module by module (Foundation, Finance, Purchasing, Sales, Stock,
+Controlling, Administration). They amend e (three lanes) and g (user
+interface deferred) for that work alone; every rule for backend changes is
+unchanged, no CI time limit was raised and no test dropped for them.
+
+1. *A lighter gate for screen-only changes; the full suite nightly on
+   `main`; backend changes keep today's gate.* `scripts/ci-changes.sh`
+   decides the class from the changed paths (06 §6.5 lists them);
+   `make ci-local-screens` and GitHub's `screens` job are the gates;
+   `scripts/merge-pr.sh` accepts a screens report only when its own run of
+   the script calls the change screens-only; `ci.yml`'s `schedule` runs the
+   full suite on `main` every night.
+2. *Six to eight lanes in one screen stream, merging several times a day.*
+   Up to eight lanes, each on screens that do not overlap.
+3. *One review pass per batch, blocking only on security, tenancy and
+   money; everything else is logged for January.* `REVIEW.md`,
+   Screens-only batches.
+4. *The coordinator decides screen defaults without asking; the product
+   owner overrules in the demonstrations.* The coordinator lists them for
+   the demonstrations.
+
+Decided by default, since the decision left them open:
+
+- The class is a list of paths that errs towards the full gates. Inside
+  `internal/web` the files that hold security and wiring are named, and a
+  file whose name begins as one of them is guarded too; a new Go file
+  directly in `internal/web` is otherwise a screen, since a list of the
+  screens' own files would have to change with every screen. To make the
+  class usable, the screens' routes moved from `server.go` to `routes.go`
+  and the upload forms' CSRF checks from `bank.go` and `capture.go` to
+  `csrf.go`, without a change of behaviour, and
+  `TestScreenRoutesAreGuarded` holds what a route must carry.
+- `internal/web/static/vendor/` (the pinned script) is not a screen,
+  though the decision's words cover the static files: only the stylesheets
+  are.
+- Data correctness blocks in the one review pass beside security, tenancy
+  and money: a screen that shows or sends a wrong value is the kind of
+  defect a demonstration cannot carry. It makes the pass stricter than the
+  decision's words, not laxer.
+- While the nightly run is queued or in progress a screens-only pull
+  request merges, judged by the full run before it; every other pull
+  request waits as for a manual run, and a red full run refuses all but the
+  fix forward, as before.
+- The nightly run is skipped when `main`'s head already has a green full
+  run.
+- A light report on a screens-only change is held to the `screens` job, in
+  place of the race, coverage and fuzz jobs GitHub rightly skipped for it.
+- The comparison behind the classes lists both names of a renamed file:
+  without that, code moved into a screen's path would have read as a
+  screen, and code moved into `docs/` read as documentation alone, a gap
+  the documentation rule had since 2026-10-21.
+- What the screens' gates leave to the nightly run: the rest of the suite
+  and its three shuffled race runs, fuzzing, govulncheck, the budgets
+  (`internal/web`'s reports budget among them), the walkthrough and the
+  images. Nothing outside `internal/web/...` and `cmd/erp-web` imports the
+  screens, so no other package's tests can change with them.
+
 **The batch's gates split between the machine and GitHub (PO decision of
 2026-11-10; 06 §6.5).** The repository has been public since 2026-11-04, so
 standard GitHub-hosted runners cost nothing and branch protection requires

@@ -1871,7 +1871,12 @@ keep passing.
    with `scripts/merge-pr.sh` when the local gates passed (`make ci-local`,
    or `make ci-local-light` with the race, coverage and fuzz jobs of the pull
    request's GitHub run), GitHub's check is green and the reviewer has no
-   blocking finding (06 §6.5).
+   blocking finding (06 §6.5). Since 2026-12-09 the web screens are built in
+   one screen stream of up to eight lanes that merges several times a day
+   (ADR-0053 As built): a screens-only change, as `scripts/ci-changes.sh`
+   classes it, merges on `make ci-local-screens` and the pull request's
+   `screens` job, and the coordinator decides screen defaults and lists them
+   for the demonstrations.
 2. **Behaviour and refactoring apart.** A refactoring commit never changes
    behaviour. A bug found on the way is noted and fixed as its own commit with a
    test that fails before the fix; the failing output is copied, not described.
@@ -1922,6 +1927,12 @@ keep passing.
      and is each slice's acceptance evidence: the slice's step is among those
      its summary lists as passed, not skipped (the coordinator reads the
      summary from a `make walkthrough` run on the batch for the digest).
+   - *a screens-only batch (product owner 2026-12-09, 06 §6.5):*
+     `make ci-local-screens`, which refuses any other change, and the pull
+     request's `screens` job, in place of the batch's gates above; the full
+     suite runs on `main` every night. One `go-reviewer` pass per batch,
+     blocking only on security, tenancy, money and data correctness
+     (`REVIEW.md`).
    If more than one batch in three fails `make ci-local` on something the full
    lane gates would have caught (the coordinator records each cause), the lanes
    return to the full gates.
