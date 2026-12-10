@@ -17,46 +17,31 @@ import (
 func journalComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
-		"Parked":              Parked(signedIn(), parkedList(true)),
-		"parked plain":        parkedListPage(parkedList(false)),
-		"parked invalid":      parkedListPage(ParkedList{Invalid: true}),
-		"parked refused":      parkedListPage(ParkedList{Refusal: &r}),
-		"parked empty":        parkedListPage(ParkedList{Entries: "/journal/entries"}),
-		"Entries":             Entries(signedIn(), entryList(true)),
-		"entries plain":       entriesPage(entryList(false)),
-		"entries invalid":     entriesPage(EntryList{Invalid: true}),
-		"entries refused":     entriesPage(EntryList{Refusal: &r}),
-		"entries empty":       entriesPage(EntryList{}),
-		"Entry":               Entry(signedIn(), entryPage(true)),
-		"entry plain":         entryDocument(entryPage(false)),
-		"entry read only":     entryDocument(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
-		"codeOrNone":          codeOrNone(""),
-		"ParkedEntry":         ParkedEntry(signedIn(), parkedPage(true)),
-		"parked entry plain":  parkedDocument(parkedPage(false)),
-		"RowErrorItem":        RowErrorItem(RowError{Row: 2, Column: "amount", Error: i18n.EntryAmountInvalid}),
-		"row error refused":   RowErrorItem(RowError{Row: 3, Error: i18n.EntryFieldRefused, Reason: "not_allowed"}),
-		"EntryFormPage":       EntryFormPage(signedIn(), entryForm(true)),
-		"entry form new":      entryFormContent(entryForm(false)),
-		"entry form no co":    entryFormContent(EntryForm{Back: "/journal"}),
-		"EntryFormView":       EntryFormView(entryForm(true)),
-		"companyChoice":       companyChoice(EntryForm{Companies: []Option{{Value: "c1", Text: "Acme"}}, CompanyError: i18n.ProposeCompanyNeeded}),
-		"EntryLines":          EntryLines(entryForm(true)),
-		"entry lines refused": EntryLines(EntryForm{Action: "/x", LinesError: i18n.EntryLinesTooFew}),
-		"EntryLineView":       EntryLineView("/x", lineInput2(true)),
-		"entry line plain":    EntryLineView("/x", lineInput2(false)),
-		"RefusedItem":         RefusedItem(FieldRefusal{Field: i18n.EntryLineCostCenter, Reason: "not_allowed"}),
-		"refused item whole":  RefusedItem(FieldRefusal{Reason: "unbalanced"}),
-		"entry form full":     EntryFormView(fullEntryForm()),
-		"currencyField":       currencyField(fullEntryForm()),
-		"currency plain":      currencyField(EntryForm{}),
-		"postToField":         postToField(fullEntryForm()),
-		"entryFileView":       entryFileView(*fullEntryForm().File),
-		"entry file plain":    entryFileView(LinesUpload{}),
-		"EntryTotalsView":     EntryTotalsView(fullEntryForm().Totals),
-		"EntryTotalsBody":     EntryTotalsBody(EntryTotals{Debits: "1", Credits: "1", Difference: "0"}),
-		"EntryLinesSwap":      EntryLinesSwap(fullEntryForm()),
-		"entryButtons":        entryButtons(fullEntryForm()),
-		"entryButtonsBody":    entryButtonsBody(entryForm(true)),
+		"Parked":             Parked(signedIn(), parkedList(true)),
+		"parked plain":       parkedListPage(parkedList(false)),
+		"parked invalid":     parkedListPage(ParkedList{Invalid: true}),
+		"parked refused":     parkedListPage(ParkedList{Refusal: &r}),
+		"parked empty":       parkedListPage(ParkedList{Entries: "/journal/entries"}),
+		"Entries":            Entries(signedIn(), entryList(true)),
+		"entries plain":      entriesPage(entryList(false)),
+		"entries invalid":    entriesPage(EntryList{Invalid: true}),
+		"entries refused":    entriesPage(EntryList{Refusal: &r}),
+		"entries empty":      entriesPage(EntryList{}),
+		"Entry":              Entry(signedIn(), entryPage(true)),
+		"entry plain":        entryDocument(entryPage(false)),
+		"entry read only":    entryDocument(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
+		"codeOrNone":         codeOrNone(""),
+		"ParkedEntry":        ParkedEntry(signedIn(), parkedPage(true)),
+		"parked entry plain": parkedDocument(parkedPage(false)),
+		"EntryFormPage":      EntryFormPage(signedIn(), entryForm(true)),
+		"entry form new":     entryFormPage(entryForm(false)),
+		"entry form no co":   entryFormPage(EntryForm{Back: "/journal"}),
+		"EntryFormView":      EntryFormView(entryForm(true)),
+		"EntryLines":         EntryLines(entryForm(true)),
+		"RefusedItem":        RefusedItem(FieldRefusal{Field: i18n.EntryLineCostCenter, Reason: "not_allowed"}),
+		"refused item whole": RefusedItem(FieldRefusal{Reason: "unbalanced"}),
+		"entry form full":    EntryFormView(fullEntryForm()),
+		"EntryLinesSwap":     EntryLinesSwap(fullEntryForm()),
 	}
 }
 
@@ -197,6 +182,17 @@ func TestJournalHelpers(t *testing.T) {
 	if !ParkedRequires(ParkedCancel) || !ParkedRequires(ParkedWithdraw) || ParkedRequires(ParkedPost) {
 		t.Error("ParkedRequires: a cancellation and a withdrawal need their reason, a post none")
 	}
+	if got := markup(t, reversalTag(true, false)); !strings.Contains(got, "Reversed") || !strings.Contains(got, "erp-tag") {
+		t.Errorf("a reversed entry's tag: got %s", got)
+	}
+	if got := markup(t, reversalTag(false, false)); strings.Contains(got, "erp-tag") {
+		t.Errorf("an entry neither reversed nor a reversal: got %s, want the dash", got)
+	}
+	wrong := entryForm(false)
+	wrong.CompanyError = i18n.ProposeCompanyNeeded
+	if got := markup(t, entryFormPage(wrong)); !strings.Contains(got, `<span class="erp-error" id="entry-company-error">`) {
+		t.Errorf("a company not chosen: got %s, want its error under the choice", got)
+	}
 	if got := JournalFor(url.Values{"status": {""}}); got != JournalPath {
 		t.Errorf("JournalFor: got %q", got)
 	}
@@ -221,25 +217,24 @@ func TestJournalHelpers(t *testing.T) {
 	if strings.Join(got, "") != "abcdefghijkl" {
 		t.Errorf("lineValue: got %v", got)
 	}
-	if a := lineInput("/journal/new", l, FieldLineAccount, "a"); a["list"] != "entry-accounts" || a["autofocus"] != true || a["id"] != "line-2-line_account" {
+	if a := lineAttrs("/journal/new", l, FieldLineAccount); a["list"] != "entry-accounts" || a["autofocus"] != true || a["translate"] != "no" {
 		t.Errorf("the account's input: got %v", a)
 	}
-	if a := lineInput("/journal/new", LineInput{No: 2}, FieldLineAccount, ""); a["autofocus"] != nil {
+	if a := lineAttrs("/journal/new", LineInput{No: 2}, FieldLineAccount); a["autofocus"] != nil {
 		t.Errorf("an account not just added: got %v", a)
 	}
-	if a := lineInput("/journal/new", l, FieldLineAmount, "b"); a["inputmode"] != "decimal" || a["hx-target"] != "#entry-totals" ||
+	if a := lineAttrs("/journal/new", l, FieldLineAmount); a["inputmode"] != "decimal" || a["hx-target"] != "#entry-totals" ||
 		a["hx-vals"] != `{"op":"totals"}` {
 		t.Errorf("the amount's input: got %v, want decimal, its change asking the totals again", a)
 	}
 	for _, name := range []string{FieldLineTaxBase, FieldLineQuantity} {
-		if a := lineInput("/journal/new", l, name, ""); a["inputmode"] != "decimal" || a["hx-post"] != nil {
+		if a := lineAttrs("/journal/new", l, name); a["inputmode"] != "decimal" || a["hx-post"] != nil {
 			t.Errorf("%s's input: got %v, want decimal, asking nothing", name, a)
 		}
 	}
 	for value, want := range map[string]string{"": "Every ledger the company keeps", PostToLedger + "x": "Ledger 0L Leading", PostToGroup + "G1": "Ledger group 0L Leading", "book:x": "book:x"} {
-		var b strings.Builder
-		if err := postToText(Option{Value: value, Text: "0L Leading"}).Render(locale(t), &b); err != nil || b.String() != want {
-			t.Errorf("the ledgers' choice %q: got %q (%v), want %q", value, b.String(), err, want)
+		if got := postToText(Option{Value: value, Text: "0L Leading"}).String(locale(t)); got != want {
+			t.Errorf("the ledgers' choice %q: got %q, want %q", value, got, want)
 		}
 	}
 	if (EntryForm{Lines: make([]LineInput, MaxFormLines)}).CanAdd() {
@@ -448,5 +443,89 @@ func TestParkedDocument(t *testing.T) {
 	upload := linesUploadForm(LinesUpload{Action: "/x"})
 	if upload.Errors != nil || !upload.Note.Empty() {
 		t.Error("an upload not yet tried has errors or says to choose the file again")
+	}
+}
+
+// TestEntryFormPage: the entry form is a form of the design system. It
+// posts the CSRF token, its key and, for a change, the ETag and the
+// values as opened, or for a new entry what was filled in; the send is
+// its one primary button and its first, so Enter in a field sends the
+// entry, the file's button after the others; the company's choice, a
+// line's amount, its box and the add ask htmx as before; each line is a
+// row of inputs named by line and column, an error said under the line
+// and tied to its input, a refusal of the API under it too; the totals
+// are a live region; and without a company the page says so in place of
+// the form.
+func TestEntryFormPage(t *testing.T) {
+	full := markup(t, entryFormPage(fullEntryForm()))
+	for _, want := range []string{
+		`<form action="/journal/new" class="erp-form" id="entry-form" method="post" novalidate><input name="csrf_token" type="hidden" value="c"><input name="idempotency_key" type="hidden" value="k"><input name="filled_for" type="hidden" value="c1"><input name="filled_on" type="hidden" value="2026-01-01">`,
+		`<select class="erp-select" hx-post="/journal/new" hx-swap="outerHTML" hx-target="#entry-form" hx-trigger="change" hx-vals="{&#34;op&#34;:&#34;company&#34;}" id="entry-company" name="legal_entity_id">`,
+		`class="erp-message erp-message--warning" id="entry-changed"`, `The company&#39;s currency is CAD.`,
+		`aria-describedby="entry-currency-help entry-currency-error" aria-invalid="true" class="erp-input erp-input--code" id="entry-currency" name="currency" translate="no"`,
+		`<option value="">Every ledger the company keeps</option><option selected value="ledger:l1">Ledger 0L Leading</option><option value="group:ALL">Ledger group ALL Every</option>`,
+		`id="entry-postingdate" name="posting_date" translate="no" type="date"`, `id="entry-header" name="header_text"`,
+		`<datalist id="entry-accounts"><option value="520000">520000 Office Supplies</option></datalist>`,
+		`<section class="erp-edit-lines" id="entry-lines">`, `<th id="entry-lines-r2" scope="row">Line 2</th>`,
+		`aria-describedby="entry-lines-help" aria-labelledby="entry-lines-r1 entry-lines-c1" autocomplete="off" class="erp-input erp-input--code" id="line-1-line_account" list="entry-accounts" name="line_account" translate="no" type="text" value="520000"`,
+		`hx-post="/journal/new" hx-swap="innerHTML" hx-target="#entry-totals" hx-trigger="change" hx-vals="{&#34;op&#34;:&#34;totals&#34;}" id="line-1-line_amount" inputmode="decimal" name="line_amount"`,
+		`<input aria-labelledby="entry-lines-r2 entry-lines-c13" hx-post="/journal/new" hx-swap="outerHTML" hx-target="#entry-lines" hx-trigger="change" id="line-2-line_remove" name="line_remove" type="checkbox" value="2">`,
+		`<div aria-live="polite" id="entry-totals">`, `<dt>Difference</dt><dd><bdi class="erp-amount">1.00<small translate="no">CAD</small></bdi></dd>`,
+		`2 lines&#39; amounts cannot be read: they are not counted.`,
+		`accept=".csv,text/csv" aria-describedby="entry-file-help entry-file-error" aria-invalid="true" class="erp-input" id="entry-file" name="file" type="file"`,
+		`Row 2, amount:`, `3 more rows are to be corrected.`, `Choose the file again before you send the form.`,
+		`<div class="erp-row" id="entry-buttons"><button class="erp-btn erp-btn--primary" id="entry-send-button" name="op" type="submit" value="send">Park the entry</button><button class="erp-btn" id="entry-post-button" name="op" type="submit" value="post">Post the entry</button><button class="erp-btn erp-btn--subtle" hx-post="/journal/new" hx-swap="outerHTML" hx-target="#entry-lines" id="entry-add-button" name="op" type="submit" value="add">`,
+		`<button class="erp-btn" formaction="/journal/new/file" formenctype="multipart/form-data" formmethod="post" id="entry-file-button" type="submit">`,
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("a new entry's form lacks %s", want)
+		}
+	}
+	if send, file := strings.Index(full, `id="entry-send-button"`), strings.Index(full, `id="entry-file-button"`); send > file {
+		t.Error("the file's button comes before the send: Enter in a field would send the file")
+	}
+	if n := strings.Count(full, "erp-btn--primary"); n != 1 {
+		t.Errorf("primary buttons: got %d, want the send alone", n)
+	}
+	edit := markup(t, entryFormPage(entryForm(true)))
+	for _, want := range []string{
+		`<input name="idempotency_key" type="hidden" value="k"><input name="if_match" type="hidden" value="&#34;1&#34;"><input name="was_document_type" type="hidden" value="">`,
+		`<input name="was_shown_lines" type="hidden" value="">`, `<dt>Company</dt><dd>Acme GmbH</dd>`, `Save the change</button>`,
+		`<li><a class="erp-link" href="/journal">Parked entry</a></li>`, `role="alert"`,
+		`aria-describedby="entry-doctype-help entry-doctype-error" aria-invalid="true"`,
+		`aria-describedby="entry-lines-help line-1-line_account-error" aria-invalid="true" aria-labelledby="entry-lines-r1 entry-lines-c1" autocomplete="off" autofocus`,
+		`<span class="erp-error" id="line-1-line_amount-error">`, `<b>Amount</b> Enter the amount as digits`,
+		`Cost center: refused by the ERP (not_allowed).`, `This line: refused by the ERP (unbalanced).`,
+	} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("a change's form lacks %s", want)
+		}
+	}
+	for _, not := range []string{"entry-company", "filled_for", "entry-post-button", "entry-file", "entry-post-to", "entry-changed"} {
+		if strings.Contains(edit, not) {
+			t.Errorf("a change's form holds %s", not)
+		}
+	}
+	none := markup(t, entryFormPage(EntryForm{Back: "/journal"}))
+	if strings.Contains(none, "<form") || !strings.Contains(none, "There is no company you may enter an entry in.") {
+		t.Errorf("without a company: got %s", none)
+	}
+	few := markup(t, EntryLines(EntryForm{Action: "/x", LinesError: i18n.EntryLinesTooFew}))
+	if !strings.Contains(few, `<span class="erp-error" id="entry-lines-error">`) || !strings.Contains(few, "An entry has at least two lines.") {
+		t.Errorf("too few lines: got %s", few)
+	}
+	swap := markup(t, EntryLinesSwap(fullEntryForm()))
+	for _, want := range []string{`id="entry-lines"`, `<div hx-swap-oob="innerHTML:#entry-totals">`, `<div hx-swap-oob="innerHTML:#entry-buttons"><button`} {
+		if !strings.Contains(swap, want) {
+			t.Errorf("the lines' swap lacks %s", want)
+		}
+	}
+	if strings.Contains(swap, `id="entry-totals"`) || strings.Contains(swap, "<form") {
+		t.Error("the lines' swap holds the totals' region or the form, which stay in the page")
+	}
+	full100 := fullEntryForm()
+	full100.Lines = make([]LineInput, MaxFormLines)
+	if strings.Contains(markup(t, entryButtons(full100)), "entry-add-button") {
+		t.Error("a full form offers another line")
 	}
 }

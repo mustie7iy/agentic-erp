@@ -781,3 +781,10 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-edit-lines > header h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
 .erp-table td.erp-cell-edit .erp-input { min-inline-size: 104px; }
 .erp-table tr.erp-row-child .erp-error + .erp-error { margin-block-start: var(--space-4); }
+
+/* A form on a phone: its buttons wrap under one another rather than
+   shrink below their words, and a section's fields never set the
+   section wider than the page (a file's input, a long word of a help). */
+.erp-form-actions { flex-wrap: wrap; }
+.erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
+.erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }

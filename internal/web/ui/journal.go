@@ -2,10 +2,8 @@ package ui
 
 import (
 	"context"
-	"maps"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -429,112 +427,6 @@ func (f EntryForm) CanAdd() bool { return len(f.Lines) < MaxFormLines }
 
 // lineID is the id of a line's field.
 func lineID(no int, field string) string { return "line-" + strconv.Itoa(no) + "-" + field }
-
-// lineInput is a line's input: its id, name and value, the lines' hint
-// and its error by id, aria-invalid with an error, the accounts'
-// suggestions on the account, autofocus on the line just added, and on
-// the amount the running totals asked again when it changes (htmx).
-func lineInput(action string, l LineInput, name, value string) templ.Attributes {
-	id := lineID(l.No, name)
-	a := templ.Attributes{"id": id, "name": name, "type": "text", "value": value, "class": "input", "translate": "no", "aria-describedby": "lines-hint",
-		"autocomplete": "off"}
-	if l.Errors[name] != "" {
-		a["aria-describedby"], a["aria-invalid"] = "lines-hint "+id+"-error", "true"
-	}
-	switch name {
-	case FieldLineAccount:
-		a["list"] = "entry-accounts"
-		if l.Focus {
-			a["autofocus"] = true
-		}
-	case FieldLineAmount:
-		a["inputmode"] = "decimal"
-		maps.Copy(a, totalsAttrs(action))
-	case FieldLineTaxBase, FieldLineQuantity:
-		a["inputmode"] = "decimal"
-	}
-	return a
-}
-
-// totalsAttrs ask the form's running totals again, the totals' contents
-// alone swapped inside their live region, which stays in the page so a
-// screen reader says the change (htmx; without it they are those of the
-// form's last rendering).
-func totalsAttrs(action string) templ.Attributes {
-	return templ.Attributes{"hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-totals", "hx-swap": "innerHTML",
-		"hx-vals": `{"` + FieldOp + `":"` + OpTotals + `"}`}
-}
-
-// companySelect is a new entry's company: chosen with htmx, the form is
-// rendered again for it, its currency, dates, ledgers and accounts the
-// company's; without htmx, sending the form does so (FieldFilledFor).
-func companySelect(action string, err i18n.Key) templ.Attributes {
-	a := uploadSelect("entry-company", FieldCompany, err)
-	maps.Copy(a, templ.Attributes{"hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-form", "hx-swap": "outerHTML",
-		"hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`})
-	return a
-}
-
-// postToText is a ledgers' choice in words: every ledger, a ledger or a
-// ledger group, its code and name data.
-func postToText(o Option) templ.Component {
-	switch {
-	case strings.HasPrefix(o.Value, PostToLedger):
-		return T(i18n.EntryPostToLedger, o.Text)
-	case strings.HasPrefix(o.Value, PostToGroup):
-		return T(i18n.EntryPostToGroup, o.Text)
-	case o.Value == "":
-		return T(i18n.EntryPostToAll)
-	default: // a choice the form held that is none of these, refused on its field
-		return Value(o.Value)
-	}
-}
-
-// postToSelect is the ledgers' choice, its hint and error by id.
-func postToSelect(err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": "entry-post-to", "name": FieldPostTo, "aria-describedby": "entry-post-to-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = "entry-post-to-hint entry-post-to-error", "true"
-	}
-	return a
-}
-
-// entryFileInput is a new entry's file of lines, its hint and error by id.
-func entryFileInput(err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": "entry-file", "name": FieldFile, "type": "file", "aria-describedby": "entry-file-hint", "accept": ".csv,text/csv"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = "entry-file-hint entry-file-error", "true"
-	}
-	return a
-}
-
-// fileButton parks the new entry with a file's lines: the form sent as
-// a multipart form to the file's path, without htmx.
-func fileButton() templ.Attributes {
-	return templ.Attributes{"type": "submit", "class": "button button--secondary", "id": "entry-file-button",
-		"formaction": string(templ.URL(NewEntryFile)), "formenctype": "multipart/form-data", "formmethod": "post"}
-}
-
-// totalRows are the running totals as the form shows them.
-func totalRows(t EntryTotals) []Row {
-	return []Row{{Key: i18n.EntryDebits, Value: amount(Money{Amount: t.Debits, Currency: t.Currency})},
-		{Key: i18n.EntryCredits, Value: amount(Money{Amount: t.Credits, Currency: t.Currency})},
-		{Key: i18n.EntryDifference, Value: amount(Money{Amount: t.Difference, Currency: t.Currency})}}
-}
-
-// removeBox leaves the line out: on the next send without htmx, at once
-// with it, which posts the form for its lines (ADR-0052 §8).
-func removeBox(action string, l LineInput) templ.Attributes {
-	return templ.Attributes{"type": "checkbox", "id": lineID(l.No, FieldLineRemove), "name": FieldLineRemove, "value": strconv.Itoa(l.No),
-		"class": "checkbox__input", "hx-post": string(templ.URL(action)), "hx-trigger": "change", "hx-target": "#entry-lines", "hx-swap": "outerHTML"}
-}
-
-// addButton adds a line: a real submit without htmx, the lines' section
-// alone swapped with it.
-func addButton(action string) templ.Attributes {
-	return templ.Attributes{"type": "submit", "name": FieldOp, "value": OpAdd, "class": "button button--secondary", "id": "entry-add-button",
-		"hx-post": string(templ.URL(action)), "hx-target": "#entry-lines", "hx-swap": "outerHTML"}
-}
 
 // The line fields, in their order, with their labels: a FieldError names
 // them as the API's JournalLineInput does.

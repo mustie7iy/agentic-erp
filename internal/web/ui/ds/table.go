@@ -57,6 +57,24 @@ func (t Table) Render(ctx context.Context, w io.Writer) error {
 	return draw(ctx, w, t.view())
 }
 
+// wrap is the table's frame, which scrolls sideways on its own where the
+// table is wider than the page. A table none of whose rows is a link may
+// hold nothing a keyboard reaches, so its frame is a region that takes
+// the focus and is named by the caption, and the arrow keys scroll it
+// (WCAG 2.1.1; axe's scrollable-region-focusable).
+func (t Table) wrap(ctx context.Context) templ.Attributes {
+	a := class("erp-table-wrap")
+	if len(t.Rows) == 0 || t.Caption.Empty() {
+		return a
+	}
+	for _, r := range t.Rows {
+		if r.Href != "" {
+			return a
+		}
+	}
+	return merge(a, templ.Attributes{"role": "region", "tabindex": "0", "aria-label": t.Caption.String(ctx)})
+}
+
 func (t Table) attrs() templ.Attributes {
 	zebra := ""
 	if t.Zebra {

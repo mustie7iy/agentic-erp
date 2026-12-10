@@ -92,7 +92,7 @@ func TestPostAtOnce(t *testing.T) {
 	r = b.do(http.MethodPost, "/journal/new", refused)
 	status(t, "unbalanced", r, http.StatusUnprocessableEntity)
 	rp := r.page(t)
-	holds(t, "unbalanced", rp.mainText(), "The entry was not saved", "ledger.unbalanced", "Difference EUR 1.00")
+	holds(t, "unbalanced", rp.mainText(), "The entry was not saved", "ledger.unbalanced", "Difference 1.00 EUR")
 	if got := formValues(rp.form("/journal/new")).Get("line_text"); got != "Kept" {
 		t.Errorf("a refused post: the line's text %q, want what was typed", got)
 	}
@@ -152,7 +152,7 @@ func TestRunningTotals(t *testing.T) {
 	hx, headers := asHTMX(v, ui.OpTotals)
 	r := b.do(http.MethodPost, "/journal/new", hx, append(headers, "Accept-Language", "fr-CA")...)
 	status(t, "the totals", r, http.StatusOK)
-	if strings.Contains(r.body, "<html") || strings.Contains(r.body, `id="entry-totals"`) || !strings.Contains(r.body, "summary-list") {
+	if strings.Contains(r.body, "<html") || strings.Contains(r.body, `id="entry-totals"`) || !strings.Contains(r.body, "erp-dl") {
 		t.Errorf("the totals with htmx: got %q, want their contents alone, swapped inside their live region", r.body)
 	}
 	holds(t, "the totals", text(r.page(t).doc), "Débits 1 300,00 EUR", "Crédits 1 000,00 EUR", "Écart 300,00 EUR",
@@ -163,8 +163,8 @@ func TestRunningTotals(t *testing.T) {
 	id := parkAs(b, d, pair("7.25")...)
 	edit := formValues(b.get(parkedPath(id) + "/edit").page(t).form(parkedPath(id) + "/edit"))
 	hx, headers = asHTMX(edit, ui.OpTotals)
-	holds(t, "a change's totals", text(b.do(http.MethodPost, parkedPath(id)+"/edit", hx, headers...).page(t).doc), "Debits EUR 7.25",
-		"Difference EUR 0.00")
+	holds(t, "a change's totals", text(b.do(http.MethodPost, parkedPath(id)+"/edit", hx, headers...).page(t).doc), "Debits 7.25 EUR",
+		"Difference 0.00 EUR")
 }
 
 // TestLineTaxAndQuantity: a line's tax jurisdiction, declared tax base

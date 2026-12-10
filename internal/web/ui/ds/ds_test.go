@@ -297,6 +297,28 @@ func TestEscaped(t *testing.T) {
 	}
 }
 
+// TestTableFrame: a table none of whose rows is a link is in a frame the
+// keyboard reaches, named by its caption, so it can be scrolled sideways;
+// one with a linked row, one without rows and one without a caption are
+// in a plain frame.
+func TestTableFrame(t *testing.T) {
+	ctx := locale(t)
+	if got := html(t, ctx, sampleLines()); !strings.Contains(got, `<div aria-label="Line items" class="erp-table-wrap" role="region" tabindex="0">`) {
+		t.Errorf("a table of lines: got %s, want its frame a named region that takes the focus", got)
+	}
+	bare := sampleLines()
+	bare.Caption = Msg{}
+	empty := sampleLines()
+	empty.Rows, empty.Empty = nil, Raw("none")
+	for name, table := range map[string]Table{"linked": sampleTable(), "no caption": bare, "no rows": empty} {
+		t.Run(name, func(t *testing.T) {
+			if got := html(t, ctx, table); !strings.Contains(got, `<div class="erp-table-wrap">`) {
+				t.Errorf("got %s, want a plain frame", got)
+			}
+		})
+	}
+}
+
 // TestCompact: a whole number in the short form, truncated, by integer
 // arithmetic; the smallest int64 too.
 func TestCompact(t *testing.T) {
