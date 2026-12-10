@@ -294,7 +294,7 @@ func TestInvoicesAsViewer(t *testing.T) {
 // settled waits until htmx has loaded an invoice's order section, where
 // the page has one: until then the page's lower half moves, and a click
 // would land on what was there before.
-var settled = chromedp.Poll[chromedp.Void](`document.querySelector("div.erp-lazy[hx-get]") === null`, chromedp.WithPollingTimeout(10*time.Second))
+var settled = chromedp.Poll[chromedp.Void](`document.querySelector(".erp-live[hx-get][hx-trigger='load']") === null`, chromedp.WithPollingTimeout(10*time.Second))
 
 // shoot saves path at width for the product owner, when
 // ERP_E2E_SCREENSHOTS names a directory.

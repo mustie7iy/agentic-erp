@@ -679,7 +679,7 @@ figure.erp-chart { margin: 0; }
  * account menu, the page templates' frames, and headings by class where a
  * component's heading level follows the page's outline.
  */
-body { overflow-wrap: break-word; }
+body { overflow-wrap: anywhere; }
 .erp-shell { min-block-size: 100vh; }
 .erp-shell-header { position: relative; }
 .erp-shell-action { text-decoration: none; }
@@ -734,9 +734,6 @@ body { overflow-wrap: break-word; }
 .erp-page > .erp-page-header { inline-size: auto; margin-block-start: calc(-1 * var(--space-24)); margin-inline: calc(-1 * var(--space-32)); }
 .erp-page-title .erp-code { font-size: 22px; }
 @media (max-width: 899px) {
-  /* A long action wraps inside the page instead of widening it. */
-  .erp-page-actions { flex-wrap: wrap; max-inline-size: 100%; }
-  .erp-page-actions .erp-btn { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); white-space: normal; text-align: start; }
   /* The header bleeds to the edges of the narrower padding. */
   .erp-page > .erp-page-header { margin-block-start: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); padding-inline: var(--space-16); }
 }
@@ -835,6 +832,50 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
 .erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }
+
+/* No page's width depends on the font's metrics. The fonts are named, not
+   served, so a browser shows its own, and one wider than the designer's
+   (Linux's beside macOS's, a longer language) must not set a box wider
+   than the page at any width: a word breaks where it must (the body's
+   overflow-wrap above, which counts in a box's smallest width too); a
+   button, a tag and a status wrap their words inside the box they are in,
+   and keep to one line only in a table, which scrolls in its own frame; a
+   row of buttons wraps; a template's slot, a card's part and a grid's
+   column shrink to the page (:where, so a component's own smallest width
+   stays the stronger rule). */
+.erp-btn { max-inline-size: 100%; }
+.erp-btn:not(.erp-btn--icon) { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); white-space: normal; text-align: start; }
+.erp-btn--xs:not(.erp-btn--icon) { min-block-size: var(--control-xs); padding-block: var(--space-2); }
+.erp-btn--md:not(.erp-btn--icon) { min-block-size: var(--control-md); }
+.erp-btn--lg:not(.erp-btn--icon) { min-block-size: var(--control-lg); }
+.erp-input-group > .erp-btn { min-block-size: 0; padding-block: 0; }
+.erp-tag { flex-shrink: 0; block-size: auto; min-block-size: 24px; max-inline-size: 100%; white-space: normal; }
+.erp-tag--sm { min-block-size: 18px; }
+.erp-status { max-inline-size: 100%; white-space: normal; }
+.erp-table :is(.erp-btn, .erp-tag, .erp-status) { white-space: nowrap; }
+.erp-card-head, .erp-card-foot, .erp-filterbar-end, .erp-toolbar-end, .erp-page-actions, .erp-message-actions, .erp-dialog-foot { flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
+.erp-tabs--contained { max-inline-size: 100%; }
+.erp-shell-header { min-inline-size: 0; }
+.erp-shell-product { min-inline-size: 0; overflow: hidden; }
+:where(.erp-page, .erp-page-list, .erp-page-document, .erp-dashboard, .erp-page-header, .erp-page-header-main, .erp-card, .erp-stack, .erp-row, .erp-action-form, .erp-live, .erp-filterbar, .erp-toolbar, .erp-form-actions) > * { min-inline-size: 0; }
+.erp-action-form > * { max-inline-size: 100%; }
+.erp-dashboard { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.erp-dl { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.erp-dl--rows { grid-template-columns: minmax(0, 1fr); }
+.erp-dl--rows > div { grid-template-columns: minmax(96px, 40%) minmax(0, 1fr); }
+.erp-form-grid { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+/* A breadcrumb that wraps keeps its links 24px apart (WCAG 2.5.8). */
+.erp-breadcrumb { row-gap: var(--space-8); }
+
+/* A form's actions stay at the foot of the window above whatever the
+   form's body holds (a table's sticky header is above the body too, and
+   was above the bar: the button under it took no click), and a control
+   the keyboard reaches is scrolled clear of the bar. On a phone the bar's
+   buttons wrap under one another and it would hide much of the form: it
+   is the form's last row there. */
+.erp-form-actions { z-index: var(--z-sticky); }
+.erp-form :is(a, button, input, select, textarea, summary) { scroll-margin-block-end: calc(var(--control-lg) + var(--space-24)); }
+@media (max-width: 720px) { .erp-form-actions { position: static; box-shadow: none; } }
 
 /* Side navigation: a rule between the groups of one module (NavRow.Group). */
 .erp-sidenav-rule { margin: var(--space-4) var(--space-16); border: 0; border-block-start: 1px solid var(--shell-border); }

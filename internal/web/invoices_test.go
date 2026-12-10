@@ -262,7 +262,7 @@ func TestInvoicePage(t *testing.T) {
 			t.Error("an invoice on no order offers matching")
 		}
 	}
-	if len(account.all("div", "erp-lazy")) != 0 {
+	if len(account.all("div", "erp-live")) != 0 {
 		t.Error("an invoice on no order links to an order")
 	}
 
