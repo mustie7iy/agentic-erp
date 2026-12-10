@@ -46,7 +46,9 @@
 # a screen). A go.mod, go.sum or go.work anywhere is not a screen, nor is
 # a change that reaches the deploy or promotion classes below. Everything
 # else is not a screen: internal/web/session/, internal/web/static/vendor/
-# (the pinned htmx), any other directory of internal/web, cmd/erp-web,
+# (the pinned htmx), internal/web/static/js/ (the design system's own
+# script, ADR-0085: a script the pages run takes the full gates), any
+# other directory of internal/web, cmd/erp-web,
 # go.mod and go.sum, and every path outside internal/web. The comparison
 # lists both names of a renamed file (--no-renames), so code moved into a
 # screen's or a documentation path is still seen where it left.

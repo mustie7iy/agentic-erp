@@ -10,7 +10,8 @@ import (
 // (home, finance, purchasing, sales, stock, controlling, administration).
 // A lane that adds a screen adds its row here, with the permissions any
 // one of which lets a person read it (each the x-permission of an
-// operation the screen calls; a test holds them to the contract's) and an
+// operation the screen calls; internal/web's
+// TestNavigationAgainstTheContract holds them to the contract's) and an
 // icon of the design system's set. A module whose screens do not exist yet
 // has one row without a path, shown and not a link: the first screen of
 // the module replaces it.

@@ -258,6 +258,12 @@ screens_is "nor beside a workflow's notes" false internal/web/orders.go .github/
 screens_is "the session store is not a screen" false internal/web/session/session.go
 screens_is "the pinned script is not a screen" false internal/web/static/vendor/htmx-2.0.11.min.js
 screens_is "a static file outside the stylesheets is not a screen" false internal/web/static/x.js
+# The design system (ADR-0085): its components, tokens and the navigation
+# table are screens' files; its script is not.
+screens_is "the design system's components and the navigation table are screens" true internal/web/ui/ds/table.templ internal/web/ui/ds/table_templ.go internal/web/ui/ds/table.go internal/web/ui/nav.go
+screens_is "the design system's tokens and stylesheet are screens" true internal/web/static/css/tokens.css internal/web/static/css/erpds.css
+screens_is "the design system's script is not a screen" false internal/web/static/js/erpds.js
+screens_is "nor beside a screen" false internal/web/orders.go internal/web/static/js/erpds.js
 screens_is "another directory of internal/web is not a screen" false internal/web/middleware/x.go
 screens_is "a file of internal/web that is not Go is not a screen" false internal/web/Makefile
 screens_is "erp-web's command is not a screen" false cmd/erp-web/main.go

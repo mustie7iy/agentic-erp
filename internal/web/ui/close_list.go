@@ -75,11 +75,14 @@ func periodsTable(l PeriodList) ds.Table {
 		Empty:      ds.Empty{Icon: "calendar-month", Title: ds.M(i18n.PeriodsEmpty)},
 		Pagination: ds.Pagination{Next: l.More},
 	}
+	// The day of the last change alone, in UTC, as the period's own page
+	// shows it: no screen states a time's zone yet, and a time without one
+	// would be read as the company's.
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
 			ds.M(i18n.PeriodHeading, r.Period, yearText(r.Year)),
 			ds.Date(r.Start), ds.Date(r.End), periodState(r),
-			ds.Principal{Name: r.UpdatedBy.Text, Agent: r.UpdatedBy.Agent}, ds.DateTime(r.UpdatedAt.UTC()),
+			ds.Principal{Name: r.UpdatedBy.Text, Agent: r.UpdatedBy.Agent}, ds.Date(r.UpdatedAt.UTC()),
 		}})
 	}
 	return t
