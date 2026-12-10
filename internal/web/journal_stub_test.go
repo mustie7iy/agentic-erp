@@ -86,8 +86,12 @@ func TestJournalStubbed(t *testing.T) {
 		},
 	}}
 	_, b, _ := stubStack(t, st)
-	l := b.get("/journal?page=n1").page(t).mainText()
-	holds(t, "the list", l, "frozen", "Unknown", "More entries")
+	lp := b.get("/journal?page=n1").page(t)
+	l := lp.mainText()
+	holds(t, "the list", l, "frozen", "Unknown")
+	if next := nextPage(lp); next != "/journal?page=n2" {
+		t.Errorf("the list: the next page is %q, want the API's token", next)
+	}
 	if strings.Contains(l, "Company") {
 		t.Error("the list names a company it could not read")
 	}
@@ -108,6 +112,17 @@ func TestJournalStubbed(t *testing.T) {
 	if parkedFormOf(b.get(parkedPath(decided)).page(t), decided, "withdraw") != nil {
 		t.Error("a request no longer pending: offered its withdrawal")
 	}
+}
+
+// nextPage is the address of the page's link to the next page of its
+// list, "" without one.
+func nextPage(p page) string {
+	for _, a := range p.all("a", "erp-btn") {
+		if href := attrOf(a, "href"); strings.Contains(href, "page=") {
+			return href
+		}
+	}
+	return ""
 }
 
 // TestEntryLookups: a chart longer than a page looks a line's account up

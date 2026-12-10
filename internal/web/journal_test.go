@@ -188,9 +188,15 @@ func TestParkedList(t *testing.T) {
 	r := b.get("/journal")
 	status(t, "the list", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries", "SA entry of 2026-03-15",
-		"Status Parked", "Company Acme GmbH", "Header text Accrual the agent proposes", "Debits EUR 10.00", "Lines 2", "Agent",
-		"Owner No one yet: an agent's proposal")
+	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries",
+		"Parked entry Status Company Header text Debits Lines Parked by Parked on Owner",
+		"SA entry of 2026-03-15 Parked Acme GmbH Accrual the agent proposes 10.00 EUR 2 agent", "No one yet: an agent's proposal")
+	if len(p.all("span", "erp-avatar--agent")) != 1 {
+		t.Error("the list: the agent that parked the proposal is not marked as one")
+	}
+	if primary := p.all("a", "erp-btn--primary"); len(primary) != 1 || attrOf(primary[0], "href") != "/journal/new" {
+		t.Errorf("the list: got %d primary actions, want the new entry alone", len(primary))
+	}
 	current := ""
 	for _, a := range p.all("a", "erp-sidenav-item") {
 		if attrOf(a, "aria-current") == "page" {

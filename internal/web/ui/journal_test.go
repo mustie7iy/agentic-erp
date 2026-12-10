@@ -9,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // journalComponents are the manual journal entry screens' components
@@ -17,13 +18,10 @@ func journalComponents() map[string]templ.Component {
 	r := refusal()
 	return map[string]templ.Component{
 		"Parked":              Parked(signedIn(), parkedList(true)),
-		"parked plain":        parkedContent(parkedList(false)),
-		"parked invalid":      parkedContent(ParkedList{Invalid: true}),
-		"parked refused":      parkedContent(ParkedList{Refusal: &r}),
-		"parked empty":        parkedContent(ParkedList{Entries: "/journal/entries"}),
-		"KindTabs":            KindTabs([]StatusTab{{Label: i18n.ParkedKindAll, Path: "/journal", Current: true}}),
-		"ParkedCard":          ParkedCard(parkedRow(true)),
-		"parked card plain":   ParkedCard(parkedRow(false)),
+		"parked plain":        parkedListPage(parkedList(false)),
+		"parked invalid":      parkedListPage(ParkedList{Invalid: true}),
+		"parked refused":      parkedListPage(ParkedList{Refusal: &r}),
+		"parked empty":        parkedListPage(ParkedList{Entries: "/journal/entries"}),
 		"ParkedStatusTag":     ParkedStatusTag(Label{Key: i18n.ParkedStatusPosted}),
 		"Entries":             Entries(signedIn(), entryList(true)),
 		"entries plain":       entriesContent(entryList(false)),
@@ -289,5 +287,61 @@ func TestJournalHelpers(t *testing.T) {
 	if err := refusedText(FieldRefusal{Field: i18n.EntryLineSegment, Reason: "mismatch"}).Render(locale(t), &out); err != nil ||
 		out.String() != "Segment: refused by the ERP (mismatch)." {
 		t.Errorf("refusedText: got %q %v", out.String(), err)
+	}
+}
+
+// markup is the component's markup in the default locale.
+func markup(t *testing.T, c templ.Component) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := c.Render(locale(t), &out); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	return out.String()
+}
+
+// TestParkedListPage: the parked entries are a list of the design system:
+// one primary action, the new entry; each status a tag in its tone, the
+// word saying it; an agent's proposal no one owns tagged so; the company
+// and the debits columns only where an entry of the page has them; the
+// next page by the pagination's link; nothing to do without the
+// permissions.
+func TestParkedListPage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		l    Label
+		want string
+	}{
+		"posted":    {Label{Key: i18n.ParkedStatusPosted}, ds.Success},
+		"pending":   {Label{Key: i18n.ParkedStatusPending}, ds.Warning},
+		"parked":    {Label{Key: i18n.ParkedStatusParked}, ds.Info},
+		"rejected":  {Label{Key: i18n.ParkedStatusRejected}, ds.Neutral},
+		"cancelled": {Label{Key: i18n.ParkedStatusCancelled}, ds.Neutral},
+		"unknown":   {Label{Raw: "frozen"}, ds.Neutral},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parkedTone(tc.l); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	full := markup(t, parkedListPage(parkedList(true)))
+	for _, want := range []string{
+		`class="erp-btn erp-btn--primary" href="/journal/new"`, `<span class="erp-tag erp-tag--info">Parked</span>`,
+		`<span class="erp-tag erp-tag--info">No one yet: an agent&#39;s proposal</span>`, `<span class="erp-tag">frozen</span>`,
+		`<th scope="col">Company</th>`, `<th class="erp-num" scope="col">Debits</th>`, `<bdi class="erp-amount">10.00<small translate="no">EUR</small></bdi>`,
+		`href="/journal?page=t"`, `aria-label="Who parked the entries"`, `href="/journal/parked/1"`,
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("the list lacks %s", want)
+		}
+	}
+	if n := strings.Count(full, "erp-btn--primary"); n != 1 {
+		t.Errorf("primary actions: got %d, want 1", n)
+	}
+	plain := markup(t, parkedListPage(parkedList(false)))
+	for _, not := range []string{"Company", "Debits", "erp-page-actions", "erp-toolbar", "erp-pagination"} {
+		if strings.Contains(plain, not) {
+			t.Errorf("a page of one plain entry holds %s", not)
+		}
 	}
 }
