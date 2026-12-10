@@ -14305,14 +14305,14 @@
      },
      {
       "s": "T",
-      "t": "Pin images carrying OpenSSL 3.5.10-1~deb13u1 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libssl3t64, openssl and openssl-provider-legacy entries; by 2026-12-12 (CVE-2026-124709, CVE-2026-107494, CVE-2026-95692, CVE-2026-107496, CVE-2026-121482, CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and CVE-2026-107493, High, in OpenSSL 3.5.9-1~deb13u1 of cc-debian13:nonroot sha256:29ee7076... and PgBouncer 1.26.1-202611251233-trixie sha256:a27b752f...; accepted by the product owner on 2026-12-05 until then because no fixed upstream build is published; main's full run of 2026-12-05 failed on them)",
+      "t": "Pin images carrying OpenSSL 3.5.10-1~deb13u1 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libssl3t64, openssl and openssl-provider-legacy entries; by 2026-12-21 for PgBouncer, moved from 2026-12-12 by the product owner on 2026-12-09 because PgBouncer still has no fixed build (CVE-2026-124709, CVE-2026-107494, CVE-2026-95692, CVE-2026-107496, CVE-2026-121482, CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and CVE-2026-107493, High, in OpenSSL 3.5.9-1~deb13u1 of cc-debian13:nonroot sha256:29ee7076... and PgBouncer 1.26.1-202611251233-trixie sha256:a27b752f...; accepted by the product owner on 2026-12-05 until 2026-12-12 because no fixed upstream build is published; main's full run of 2026-12-05 failed on them). erp-analytics's half done on 2026-12-09 (opensslscan): the product owner approved the re-pin to the fixed build, and the tag's newest was taken because it also carries the glibc fix: cc-debian13:nonroot sha256:14722696... (libssl3t64 3.5.10-1~deb13u1, libc6 2.41-12+deb13u6); the 27 entries stay for PgBouncer, which carries all three packages at 3.5.9-1~deb13u1",
       "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built · ADR-0044",
-      "src": "po:2026-12-05",
+      "src": "po:2026-12-05 · po:2026-12-09",
       "c": []
      },
      {
       "s": "T",
-      "t": "Pin images carrying glibc 2.41-12+deb13u6 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libc6 and libc-bin entries; by 2026-12-21 (CVE-2026-84243 and CVE-2026-136270, High, in glibc 2.41-12+deb13u5 of cc-debian13:nonroot and PgBouncer 1.26.1-202611251233-trixie; accepted by the product owner on 2026-12-09 until then because no fixed upstream build is published; main's full run of 2026-12-09 failed on them)",
+      "t": "Pin images carrying glibc 2.41-12+deb13u6 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libc6 and libc-bin entries; by 2026-12-21 (CVE-2026-84243 and CVE-2026-136270, High, in glibc 2.41-12+deb13u5 of cc-debian13:nonroot and PgBouncer 1.26.1-202611251233-trixie; accepted by the product owner on 2026-12-09 until then because no fixed upstream build is published; main's full run of 2026-12-09 failed on them). erp-analytics's half done on 2026-12-09 (opensslscan): its base pinned to cc-debian13:nonroot sha256:14722696... (libc6 2.41-12+deb13u6); the libc6 and libc-bin entries stay for PgBouncer, which carries both at 2.41-12+deb13u5",
       "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built",
       "src": "po:2026-12-09",
       "c": []

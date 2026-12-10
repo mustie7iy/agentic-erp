@@ -2255,7 +2255,12 @@ the tag's newest, which drops libzstd1's CVE-2026-124851 (Low) and adds
 no finding; it still carries libssl3t64 3.5.9-1~deb13u1, whose nine High
 advisories `.grype.yaml` accepts until 2026-12-12 with the product
 owner's agreement (no published build carries 3.5.10; the binary does
-not load libssl; ADR-0032 As built).
+not load libssl; ADR-0032 As built). On 2026-12-09 it moved to index
+`sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd`,
+the tag's newest, which carries libssl3t64 3.5.10-1~deb13u1 and libc6
+2.41-12+deb13u6; the same grype reported "No vulnerabilities found" on
+it, so this base again needs none of `.grype.yaml`'s entries (the
+OpenSSL and glibc ones stay for PgBouncer; ADR-0032 As built).
 
 **The builder stays Debian 12** (`golang:1.26.11-bookworm`). The binary
 needs `libc.so.6`, `libm.so.6`, `libgcc_s.so.1` and `libstdc++.so.6`,
@@ -2277,10 +2282,11 @@ may never be newer than the runtime base.
 so the weekly check follows the `cc-debian13:nonroot` tag;
 `scripts/test-images.sh` expects that base in the scan and the moved-pin
 case. The base still carries `libssl3t64` (3.5.7-1~deb13u3 then;
-3.5.9-1~deb13u1 since 2026-12-05), which the binary does not load
-either; a fixable high in it fails the scan unless `.grype.yaml` accepts
-it (the nine of 2026-12-05, until 2026-12-12; see the pin paragraph
-above). The real build (both platforms, the double build) and the
+3.5.9-1~deb13u1 from 2026-12-05; 3.5.10-1~deb13u1 since 2026-12-09),
+which the binary does not load either; a fixable high in it fails the
+scan unless `.grype.yaml` accepts it (the nine of 2026-12-05 were
+accepted for this base until its re-pin of 2026-12-09; none is needed
+now; see the pin paragraph above). The real build (both platforms, the double build) and the
 real scan of the image and its base on both platforms are `make
 ci-local`'s images and image-scan gates; this step ran the script tests
 with fake tools.

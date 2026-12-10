@@ -23,7 +23,7 @@
 # - The pod runs it as uid 65532 with a read-only root file system; the
 #   verified-file cache is an emptyDir (ERP_ANALYTICS_CACHE).
 ARG GO_IMAGE=docker.io/library/golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0
-ARG BASE_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
+ARG BASE_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
 ARG BUILDARCH

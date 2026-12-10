@@ -471,6 +471,37 @@ exceptions.
   the sixth exception but not this one, and the tracker item of the
   sixth pins it. The tracker item of this one pins builds with deb13u6
   and removes the entries.
+- **The base re-pinned, the sixth exception renewed for PgBouncer
+  (2026-12-09, opensslscan).** erp-analytics's runtime base moves from
+  `sha256:29ee7076...` to index
+  `sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd`
+  (linux/amd64
+  `sha256:c1d567fe26771fdc8e105374fd74518b8c0b0835854e50002155f8bf0c5b3136`,
+  linux/arm64
+  `sha256:ae86cfdd20a20af711771de2c7a6fcaeb6d3afb510f54f687782708d698bd281`),
+  which the cc-debian13:nonroot tag names on 2026-12-09, the tag having
+  moved again after the seventh exception was written. The product
+  owner approved the re-pin to the build with the OpenSSL fix
+  (2026-12-09); the newest build was taken, not `sha256:46bae195...`,
+  because it also carries the glibc fix: libssl3t64 3.5.10-1~deb13u1
+  and libc6 2.41-12+deb13u6. The coordinator scanned it with the pinned
+  grype as `scripts/image-scan.sh` does (`--only-fixed --fail-on high`)
+  and an empty configuration: "No vulnerabilities found". So
+  erp-analytics's part of the sixth and of the seventh exception ends
+  and its base needs none of `.grype.yaml`'s entries. No entry is
+  removed, each being one advisory in one package at one version, which
+  PgBouncer carries too: the 27 OpenSSL entries and the 4 glibc entries
+  stay for the PgBouncer pin alone, and both comments say so. PgBouncer
+  has no fixed build on 2026-12-09 (the pinned build is still the
+  newest; the 1.26.1 tag carries libssl 3.5.9 and libc6 deb13u5), so
+  its pin is unchanged and the product owner (2026-12-09) accepts the
+  nine OpenSSL advisories in it until 2026-12-21 instead of 2026-12-12,
+  for that new reason and on the same terms: PgBouncer loads libssl for
+  TLS, nothing is deployed, and the release scans again before it
+  copies or signs. The glibc entries keep their date, 2026-12-21. The
+  step did not pull the image: the ship gate's `make image-scan` is the
+  proof on the pinned digest. The two tracker items pin a PgBouncer
+  build with 3.5.10 and deb13u6 and remove the entries.
 - **The govulncheck exception renewed (2026-12-08, batch 113 S).**
   GO-2026-6974 in `temporal/` (`.govulncheck.yaml`) ran out on
   2026-12-07 and failed batch 113 S's ship gate; the product owner
