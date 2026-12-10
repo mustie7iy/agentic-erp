@@ -835,3 +835,6 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-form-section > *, .erp-form-grid > * { min-inline-size: 0; }
 .erp-form-grid .erp-help, .erp-form-grid .erp-label { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .erp-form-section { grid-template-columns: minmax(0, 1fr); } }
+
+/* Side navigation: a rule between the groups of one module (NavRow.Group). */
+.erp-sidenav-rule { margin: var(--space-4) var(--space-16); border: 0; border-block-start: 1px solid var(--shell-border); }

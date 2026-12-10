@@ -1348,5 +1348,17 @@
   "module.controlling": "Contrôle de gestion",
   "module.administration": "Administration",
   "home.screens.title": "Votre travail",
+  "consol.nav": "Consolidation",
+  "cash.nav": "Trésorerie",
+  "closing.nav": "Tableau de clôture",
+  "closing.nav.accruals": "Régularisations",
+  "supplier.nav": "Fournisseurs",
+  "master.nav.accounts": "Comptes",
+  "master.nav.rates": "Taux de change",
+  "master.nav.companies": "Sociétés",
+  "tax.nav": "Taxes",
+  "yearend.nav": "Fin d'exercice",
+  "clearing.nav": "Lettrages",
+  "clearing.nav.templates": "Écritures récurrentes",
   "ds.gallery": "Système de design"
 }

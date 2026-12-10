@@ -205,3 +205,25 @@ component of each thing several lanes had added.
   something other than the approval and the history; `Tag`, `Breadcrumb`
   and a header's `Sub` taking a component, not only a message; a
   `Dialog` that confirms without script.
+
+## As built (batch 117 scaffold, 2026-12-10)
+
+- The navigation table's rows gained two fields (`ds.NavRow`). `Group`
+  names a row's group within its module and is never shown: the shell
+  draws a rule (`erp-sidenav-rule`) where it changes between two rows of
+  one module that the person sees, so Finance, some twenty rows once
+  batch 117's screens exist, reads as the ledger and its master data,
+  payables, bank and cash, the closes, tax, consolidation and reports.
+  Headed sub-groups were not built: three of the seven groups are one
+  row. `Planned` marks a screen whose route does not exist yet: the row
+  has its path and permissions (held to the contract by
+  `TestNavigationAgainstTheContract`) and is shown by its name with the
+  "Planned" tag to the people who will read it, never as a link, as a
+  module without screens is, and the home page's list of work leaves it
+  out. The lane that builds the screen deletes the word.
+- Each Finance lane of batch 117 has its own files, which the central
+  ones already call: its routes and inventory (`internal/web/<lane>.go`,
+  called by `routes.go` and merged into `operations.go`'s `Screens`),
+  its views and their paths (`internal/web/ui/<lane>.go`), its
+  components for `TestComponentsRender` (`ui/<lane>_test.go`) and a block
+  of keys under its prefix in `i18n/keys.go`.

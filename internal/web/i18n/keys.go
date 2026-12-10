@@ -1398,4 +1398,39 @@ const (
 	ModuleAdministration Key = "module.administration"
 	HomeScreens          Key = "home.screens.title"
 	DSGallery            Key = "ds.gallery" // the developer page of the components (development only)
+
+	// The Finance lanes of batch 117: one block for each lane, between its
+	// comment and the next one. A lane adds its keys at the end of its own
+	// block, each named with the block's prefix (the constant and, in lower
+	// case, the key), and its texts in the locale files after the last line
+	// of the same prefix; the block's first keys are its rows of the
+	// navigation (ui/nav.go).
+
+	// Consol: the lane consolidation (consolidation.go).
+	ConsolNav Key = "consol.nav"
+
+	// Cash: the lane cash (cash.go).
+	CashNav Key = "cash.nav"
+
+	// Closing: the lane closing (closing.go).
+	ClosingNav         Key = "closing.nav"
+	ClosingNavAccruals Key = "closing.nav.accruals"
+
+	// Supplier: the lane suppliers (suppliers.go).
+	SupplierNav Key = "supplier.nav"
+
+	// Master: the lane masterdata (accounts.go).
+	MasterNavAccounts  Key = "master.nav.accounts"
+	MasterNavRates     Key = "master.nav.rates"
+	MasterNavCompanies Key = "master.nav.companies"
+
+	// Tax: the lane tax (tax.go).
+	TaxNav Key = "tax.nav"
+
+	// YearEnd: the lane yearend (yearend.go).
+	YearEndNav Key = "yearend.nav"
+
+	// Clearing: the lane clearing (clearings.go).
+	ClearingNav          Key = "clearing.nav"
+	ClearingNavTemplates Key = "clearing.nav.templates"
 )

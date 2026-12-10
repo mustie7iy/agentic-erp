@@ -32,11 +32,15 @@ reference.
 3. **Add the screen's row to `Navigation`** in `nav.go`, under its module,
    with its icon and the permissions any one of which lets a person read
    it. A module's placeholder row (no path) goes when its first screen
-   arrives.
+   arrives. `Group` names the row's group within a long module (a rule is
+   drawn where it changes); a row marked `Planned: true` is a screen being
+   built, shown by its name and not linked: delete the word with the
+   screen's route.
 4. **Add the texts** to `i18n/keys.go` and to both catalogs
    (`i18n/locales/en.json`, `fr-CA.json`).
-5. **Test** the view in `internal/web/ui` (add it to `components()` so
-   every write's error path runs) and the handler in `internal/web`; add
+5. **Test** the view in `internal/web/ui` (add it to `components()`, or
+   to your lane's `<lane>Components()` that it takes in, so every write's
+   error path runs) and the handler in `internal/web`; add
    the address to the browser smoke test in `internal/web/e2e`.
 
 Worked examples: `home.go` (dashboard) and `close_list.go` (list).

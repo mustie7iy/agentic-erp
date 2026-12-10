@@ -1348,5 +1348,17 @@
   "module.controlling": "Controlling",
   "module.administration": "Administration",
   "home.screens.title": "Your work",
+  "consol.nav": "Consolidation",
+  "cash.nav": "Cash",
+  "closing.nav": "Close cockpit",
+  "closing.nav.accruals": "Accruals",
+  "supplier.nav": "Suppliers",
+  "master.nav.accounts": "Accounts",
+  "master.nav.rates": "Exchange rates",
+  "master.nav.companies": "Companies",
+  "tax.nav": "Tax",
+  "yearend.nav": "Year-end",
+  "clearing.nav": "Clearings",
+  "clearing.nav.templates": "Recurring entries",
   "ds.gallery": "Design system"
 }
