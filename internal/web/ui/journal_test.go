@@ -29,14 +29,12 @@ func journalComponents() map[string]templ.Component {
 		"entries refused":     entriesPage(EntryList{Refusal: &r}),
 		"entries empty":       entriesPage(EntryList{}),
 		"Entry":               Entry(signedIn(), entryPage(true)),
-		"entry plain":         entryContent(entryPage(false)),
-		"entry read only":     entryContent(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
-		"EntryLinks":          EntryLinks(entryPage(true).Header),
+		"entry plain":         entryDocument(entryPage(false)),
+		"entry read only":     entryDocument(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
 		"JournalLinesTable":   JournalLinesTable([]JournalLine{journalLine(true), journalLine(false)}, true),
 		"parked lines":        JournalLinesTable([]JournalLine{journalLine(false)}, false),
 		"JournalLineRow":      JournalLineRow(journalLine(true)),
 		"codeOrNone":          codeOrNone(""),
-		"ReverseFormView":     ReverseFormView(ReverseForm{Action: "/x", Date: "d", Text: "t", DateError: i18n.ActionDateInvalid, TextError: i18n.EntryTextTooLong}),
 		"ParkedEntry":         ParkedEntry(signedIn(), parkedPage(true)),
 		"parked entry plain":  parkedEntryContent(parkedPage(false)),
 		"ParkedActions":       ParkedActions(ParkedPage{Why: i18n.ParkedOthers}),
@@ -365,5 +363,52 @@ func TestEntriesPage(t *testing.T) {
 	}
 	if !strings.Contains(plain, `aria-describedby="entries-to-help entries-to-error"`) {
 		t.Error("the last day in error is not described by its error")
+	}
+}
+
+// TestEntryDocument: a posted entry is a document of the design system:
+// its number in the header with its key facts and whether it was
+// reversed; what was done said as a status and a refusal as an alert; its
+// links, those it has; its lines with every amount and its ISO code, a
+// credit in parentheses, a code that is none said so; and its reversal a
+// form with the CSRF token, the ETag and its key, whose one button is the
+// danger kind, or why there is none.
+func TestEntryDocument(t *testing.T) {
+	ep := entryPage(true)
+	ep.Lines = append(ep.Lines, JournalLine{No: 2, Account: "100000 Bank", Amount: Money{Amount: "-10.00", Currency: "EUR"}})
+	ep.Reverse = &ReverseForm{Action: "/journal/entries/1/reverse", CSRF: "c", ETag: `"1"`, Key: "k", Date: "d", DateError: i18n.ActionDateInvalid,
+		TextError: i18n.EntryTextTooLong}
+	full := markup(t, entryDocument(ep))
+	for _, want := range []string{
+		`Journal entry<bdi class="erp-code" translate="no">100001</bdi><span class="erp-tag">Reversed</span>`,
+		`<a class="erp-link" href="/journal/entries">Journal</a>`, `<li aria-current="page">Entry 100001</li>`,
+		`<bdi class="erp-amount erp-amount--lg">10.00<small translate="no">EUR</small></bdi>`,
+		`class="erp-message erp-message--success" id="entry-done" role="status"`, `role="alert"`,
+		`href="/reports/audit?object_id=1"`, `href="/journal/parked/1"`, `href="/journal/entries/2"`, `href="/journal/entries/3"`,
+		`<table aria-label="Lines" class="erp-table erp-table--compact">`, `<th class="erp-num" scope="col">In the company&#39;s currency</th>`,
+		`<bdi class="erp-amount erp-neg">(10.00)<small translate="no">EUR</small></bdi>`, `<td>None</td>`,
+		`<form action="/journal/entries/1/reverse" class="erp-form" method="post" novalidate>`,
+		`<input name="csrf_token" type="hidden" value="c"><input name="if_match" type="hidden" value="&#34;1&#34;"><input name="idempotency_key" type="hidden" value="k">`,
+		`aria-describedby="reverse-date-help reverse-date-error" aria-invalid="true" class="erp-input" id="reverse-date" name="posting_date"`,
+		`id="reverse-text" name="header_text"`, `<button class="erp-btn erp-btn--danger" id="entry-reverse-button" type="submit">`,
+	} {
+		if !strings.Contains(full, want) {
+			t.Errorf("the entry lacks %s", want)
+		}
+	}
+	if strings.Contains(full, "erp-btn--primary") {
+		t.Error("the entry has a primary button: its one action is the reversal")
+	}
+	plain := markup(t, entryDocument(entryPage(false)))
+	for _, not := range []string{"erp-tag", "erp-message", "erp-list", "<form", "Company", "Debits", "Tax date", "Reference"} {
+		if strings.Contains(plain, not) {
+			t.Errorf("a plain entry holds %s", not)
+		}
+	}
+	reversal := entryPage(false)
+	reversal.Header.ReversalOf, reversal.Why = "/journal/entries/2", i18n.EntryNotYours
+	if got := markup(t, entryDocument(reversal)); !strings.Contains(got, `<span class="erp-tag erp-tag--info">A reversal</span>`) ||
+		!strings.Contains(got, "You may read this entry, but not reverse it.") {
+		t.Errorf("a reversal another may not reverse: got %s", got)
 	}
 }

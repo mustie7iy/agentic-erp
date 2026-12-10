@@ -9,79 +9,6 @@ templ ParkedStatusTag(l Label) {
 	</strong>
 }
 
-// Entry is one posted entry (ADR-0052 §2, T73h): its summary and lines,
-// the entries it is linked to, and its reversal.
-templ Entry(s Shell, ep EntryPage) {
-	@Layout(s, entryContent(ep))
-}
-
-templ entryContent(ep EntryPage) {
-	<p>
-		<a { link(ep.Back, "")... }>
-			@T(i18n.EntryBack)
-		</a>
-	</p>
-	<p class="caption">
-		@T(i18n.EntryTitle)
-	</p>
-	<h1>
-		@T(i18n.EntryHeading, ep.Number)
-	</h1>
-	if ep.Done != "" {
-		@Notice("entry-done", i18n.InvoiceDoneTitle, Paragraph(ep.Done))
-	}
-	if ep.Refusal != nil {
-		@RefusalNotice(*ep.Refusal)
-	}
-	<div hx-disable>
-		@SummaryList(entryRows(ep.Header))
-	</div>
-	@AuditLinkView(ep.Audit)
-	@EntryLinks(ep.Header)
-	<h2>
-		@T(i18n.EntryLinesTitle)
-	</h2>
-	@JournalLinesTable(ep.Lines, true)
-	if ep.Reverse != nil {
-		@ReverseFormView(*ep.Reverse)
-	} else if ep.Why != "" {
-		<h2>
-			@T(i18n.EntryReverseTitle)
-		</h2>
-		@Paragraph(ep.Why)
-	}
-}
-
-// EntryLinks are the entries a posted one is linked to: the parked entry
-// it was posted for, the entry it reverses and the one that reversed it.
-templ EntryLinks(h EntryHeader) {
-	if h.Parked != "" || h.ReversalOf != "" || h.ReversedBy != "" {
-		<ul class="list">
-			if h.Parked != "" {
-				<li class="list__item">
-					<a { link(h.Parked, "")... }>
-						@T(i18n.EntryParkedLink)
-					</a>
-				</li>
-			}
-			if h.ReversalOf != "" {
-				<li class="list__item">
-					<a { link(h.ReversalOf, "")... }>
-						@T(i18n.EntryReversalOfLink)
-					</a>
-				</li>
-			}
-			if h.ReversedBy != "" {
-				<li class="list__item">
-					<a { link(h.ReversedBy, "")... }>
-						@T(i18n.EntryReversedByLink)
-					</a>
-				</li>
-			}
-		</ul>
-	}
-}
-
 // JournalLinesTable is an entry's lines, posted (with their amounts in
 // the company's currency) or parked, in a region that scrolls sideways on
 // its own on a phone. Their texts are data.
@@ -161,26 +88,6 @@ templ codeOrNone(code string) {
 	} else {
 		@T(i18n.LineNone)
 	}
-}
-
-// ReverseFormView reverses a posted entry: a real form posting the CSRF
-// token, the entry's ETag as If-Match and the form's own idempotency key,
-// with the reversal's posting date and header text.
-templ ReverseFormView(f ReverseForm) {
-	<h2>
-		@T(i18n.EntryReverseTitle)
-	</h2>
-	<form class="decide" { post(f.Action)... }>
-		@decideHidden(f.CSRF, f.ETag, f.Key)
-		<p class="hint">
-			@T(i18n.EntryReverseHint)
-		</p>
-		@InputField("reverse-date", FieldPostingDate, "date", i18n.EntryReverseDate, i18n.EntryReverseDateHint, f.Date, f.DateError)
-		@InputField("reverse-text", FieldHeaderText, "text", i18n.EntryHeaderText, i18n.EntryHeaderTextHint, f.Text, f.TextError)
-		<button class="button button--warning" type="submit" id="entry-reverse-button">
-			@T(i18n.EntryReverseButton)
-		</button>
-	</form>
 }
 
 // ParkedEntry is one parked entry (ADR-0052 §2, T73h): its summary and

@@ -213,27 +213,6 @@ type EntryHeader struct {
 	Debits       *Money
 }
 
-// entryRows are a posted entry's summary rows.
-func entryRows(h EntryHeader) []Row {
-	rows := []Row{}
-	if h.Company != "" {
-		rows = append(rows, Row{Key: i18n.InvoiceCompany, Value: Data(h.Company)})
-	}
-	rows = append(rows, Row{Key: i18n.PeriodLedger, Value: Data(h.Ledger)}, Row{Key: i18n.EntryPeriod, Value: T(i18n.PeriodHeading, h.Period, yearText(h.Year))},
-		Row{Key: i18n.EntryDocType, Value: Code(h.DocType)}, Row{Key: i18n.EntryDocDate, Value: Day(h.DocDate)}, Row{Key: i18n.EntryPostingDate, Value: Day(h.Posting)})
-	if h.TaxDate != nil {
-		rows = append(rows, Row{Key: i18n.EntryTaxDate, Value: Day(*h.TaxDate)})
-	}
-	rows = append(rows, Row{Key: i18n.EntryCurrencies, Value: T(i18n.EntryCurrencyLine, h.Currency, h.Local, h.Group)},
-		Row{Key: i18n.EntryRates, Value: T(i18n.EntryRateLine, h.RateLC, h.RateGC)})
-	if h.Debits != nil {
-		rows = append(rows, Row{Key: i18n.EntryDebits, Value: Amount(*h.Debits)})
-	}
-	rows = append(rows, textRows(h.Reference, h.Header)...)
-	return append(rows, Row{Key: i18n.EntrySource, Value: labelText(h.Source)}, Row{Key: i18n.EntryPostedBy, Value: Principal(h.PostedBy)},
-		Row{Key: i18n.EntryPostedAt, Value: Date(h.PostedAt)})
-}
-
 // textRows are an entry's reference and header text, those it has.
 func textRows(reference, header string) []Row {
 	var rows []Row

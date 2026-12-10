@@ -829,15 +829,17 @@ func TestJournalBrowse(t *testing.T) {
 	}
 	e := b.get(entryPath(d.centered)).page(t)
 	holds(t, "the entry", e.mainText(), "Journal entry", "Company Acme GmbH", "Ledger 0L Leading ledger", "Period Period 3 of 2026", "Posted by human",
-		"1 520000 Office Supplies EUR 250.00 EUR 250.00 CC100 PC10 SEG1", "Reverse the entry")
+		"1 520000 Office Supplies 250.00 EUR 250.00 EUR CC100 PC10 SEG1", "2 100000 Bank - Operating (250.00) EUR (250.00) EUR",
+		"Reverse the entry")
 	reversed := postForm(b, e.form(entryPath(d.centered)+"/reverse"), entryPath(d.centered)+"/reverse", url.Values{"header_text": {"Wrong account"}})
 	rest, ok := strings.CutPrefix(reversed.location(), "/journal/entries/")
 	if reversed.status != http.StatusSeeOther || !ok || !strings.HasSuffix(rest, "?done=reversed") {
 		t.Fatalf("reverse: got %d to %q: %s", reversed.status, reversed.location(), reversed.body)
 	}
 	rp := b.get(reversed.location()).page(t)
-	holds(t, "the reversal", rp.mainText(), "The reversal is posted", "Header text Wrong account", "EUR -250.00", "Open the entry it reverses")
-	if len(rp.all("form", "decide")) != 0 {
+	holds(t, "the reversal", rp.mainText(), "The reversal is posted", "A reversal", "Header text Wrong account",
+		"1 520000 Office Supplies (250.00) EUR (250.00) EUR", "Open the entry it reverses")
+	if len(rp.all("form", "erp-form")) != 0 {
 		t.Error("the reversal: offered its reversal")
 	}
 	original := b.get(entryPath(d.centered)).page(t)
