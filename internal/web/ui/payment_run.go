@@ -97,7 +97,7 @@ func runActions(rp RunPage) ds.Card {
 func runFormView(f RunForm) ds.ActionForm {
 	spec := runSpecs[f.Verb]
 	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Help: ds.M(spec.Hint),
-		Hidden: []ds.Hidden{{Name: FieldIfMatch, Value: f.ETag}, {Name: FieldIdempotency, Value: f.Key}}}
+		Hidden: sentHidden(f.ETag, f.Key)}
 	if f.File != "" {
 		form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldBankFile, Value: f.File})
 	}

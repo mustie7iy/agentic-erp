@@ -101,7 +101,7 @@ func periodForm(f PeriodForm) ds.ActionForm {
 		// The lock, which only an approved unlock request undoes.
 		kind = ds.DangerKind
 	}
-	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: decisionHidden(f.ETag, f.Key), Help: ds.M(spec.Hint),
+	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(spec.Hint),
 		Submit: ds.Button{Label: ds.M(spec.Button), Kind: kind, Attrs: templ.Attributes{"id": "period-" + f.Verb + "-button"}}}
 	if spec.Text != "" {
 		form.Fields = []ds.Field{commentField("period-"+f.Verb+"-text", spec.Text, spec.TextHint, f.Text, f.TextError)}

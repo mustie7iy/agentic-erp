@@ -89,7 +89,7 @@ func parkedTable(l ParkedList) ds.Table {
 		cells = append(cells, ds.OrDash(r.Header))
 		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, ds.Raw(strconv.Itoa(r.Lines)),
-			ds.Principal{Name: r.CreatedBy.Text, Agent: r.CreatedBy.Agent}, ds.Date(r.Created.UTC()), owner)})
+			principal(r.CreatedBy), ds.Date(r.Created.UTC()), owner)})
 	}
 	return t
 }

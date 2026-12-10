@@ -78,3 +78,10 @@ func statusTabs(label i18n.Key, tabs []StatusTab) ds.Tabs {
 	}
 	return out
 }
+
+// sentHidden are the hidden fields a form that changes a document sends
+// after the CSRF token: the document's ETag, as If-Match, and the form's
+// own idempotency key (ADR-0052 §7).
+func sentHidden(etag, key string) []ds.Hidden {
+	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
+}

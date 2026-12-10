@@ -117,13 +117,6 @@ func decisionPanel(rp RequestPage) ds.Approval {
 	return panel
 }
 
-// decisionHidden are a decision form's hidden fields after the CSRF
-// token: the document's ETag, sent as If-Match, and the form's own
-// idempotency key (ADR-0052 §7).
-func decisionHidden(etag, key string) []ds.Hidden {
-	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
-}
-
 // commentField is a decision's comment or reason: its label, helper text
 // and error, and what the person typed.
 func commentField(id string, labelKey, hint i18n.Key, value string, err i18n.Key) ds.Field {
@@ -137,14 +130,14 @@ func commentField(id string, labelKey, hint i18n.Key, value string, err i18n.Key
 // approveForm approves the request, with an optional comment: the page's
 // primary action.
 func approveForm(f DecideForms) ds.ActionForm {
-	return ds.ActionForm{Action: f.Action + "/" + VerbApprove, CSRF: f.CSRF, Hidden: decisionHidden(f.ETag, f.ApproveKey),
+	return ds.ActionForm{Action: f.Action + "/" + VerbApprove, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.ApproveKey),
 		Fields: []ds.Field{commentField("approve-comment", i18n.DecideComment, i18n.DecideCommentHint, f.Comment, f.CommentError)},
 		Submit: ds.Button{Label: ds.M(i18n.DecideApprove), Kind: ds.Primary}}
 }
 
 // rejectForm rejects the request, with the reason it needs.
 func rejectForm(f DecideForms) ds.ActionForm {
-	return ds.ActionForm{Action: f.Action + "/" + VerbReject, CSRF: f.CSRF, Hidden: decisionHidden(f.ETag, f.RejectKey),
+	return ds.ActionForm{Action: f.Action + "/" + VerbReject, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.RejectKey),
 		Fields: []ds.Field{commentField("reject-reason", i18n.DecideReason, i18n.DecideReasonHint, f.Reason, f.ReasonError)},
 		Submit: ds.Button{Label: ds.M(i18n.DecideReject)}}
 }
@@ -152,7 +145,7 @@ func rejectForm(f DecideForms) ds.ActionForm {
 // withdrawForm is the requester's withdrawal of their own pending
 // request (cancelApprovalRequest), with the reason it needs.
 func withdrawForm(f DecideForms) ds.ActionForm {
-	return ds.ActionForm{Action: f.Action + "/" + VerbWithdraw, CSRF: f.CSRF, Hidden: decisionHidden(f.ETag, f.WithdrawKey),
+	return ds.ActionForm{Action: f.Action + "/" + VerbWithdraw, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.WithdrawKey),
 		Title:  ds.M(i18n.WithdrawTitle),
 		Fields: []ds.Field{commentField("withdraw-reason", i18n.WithdrawReason, i18n.WithdrawReasonHint, f.Withdrawal, f.WithdrawError)},
 		Submit: ds.Button{Label: ds.M(i18n.WithdrawSubmit)}}

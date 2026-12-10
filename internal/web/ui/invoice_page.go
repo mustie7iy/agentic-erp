@@ -78,7 +78,7 @@ func invoiceFacts(h InvoiceHeader) ds.Facts {
 	if h.Company != "" {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(h.Company)})
 	}
-	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceKind), Value: invoiceLabel(h.Kind)}, ds.Fact{Label: ds.M(i18n.InvoiceDate), Value: ds.Date(h.Date)})
+	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceKind), Value: Labelled(h.Kind)}, ds.Fact{Label: ds.M(i18n.InvoiceDate), Value: ds.Date(h.Date)})
 	if h.NoOrder {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceOrder), Value: ds.M(i18n.InvoiceNoOrder)})
 	}
@@ -88,8 +88,8 @@ func invoiceFacts(h InvoiceHeader) ds.Facts {
 	if h.TaxDay != nil {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceTaxDate), Value: ds.Date(*h.TaxDay)})
 	}
-	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceSource), Value: invoiceLabel(h.Source)},
-		ds.Fact{Label: ds.M(i18n.InvoiceEnteredBy), Value: ds.Principal{Name: h.EnteredBy.Text, Agent: h.EnteredBy.Agent}})
+	items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceSource), Value: Labelled(h.Source)},
+		ds.Fact{Label: ds.M(i18n.InvoiceEnteredBy), Value: principal(h.EnteredBy)})
 	if h.Exception != "" {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceException), Value: ds.Link{Label: ds.M(i18n.InvoiceExceptionOpen), Href: h.Exception, Standalone: true}})
 	}
@@ -161,7 +161,7 @@ func invoiceMatch(ip InvoicePage) templ.Component {
 	}
 	m := *ip.Match
 	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.MatchWhen), Value: ds.Date(m.When.UTC())},
-		{Label: ds.M(i18n.MatchBy), Value: ds.Principal{Name: m.By.Text, Agent: m.By.Agent}}, {Label: ds.M(i18n.MatchConfig), Value: invoiceNo(m.Config)}}}
+		{Label: ds.M(i18n.MatchBy), Value: principal(m.By)}, {Label: ds.M(i18n.MatchConfig), Value: invoiceNo(m.Config)}}}
 	if m.Clean {
 		return ds.Group(facts, ds.Status{Label: ds.M(i18n.MatchClean), Tone: ds.Success})
 	}
@@ -205,22 +205,16 @@ func invoiceRec(r RecommendationView) ds.Card {
 		outcome.Tone = ds.Info
 	default: // decided otherwise, or a value the catalog does not name: no tone
 	}
-	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.RecBy), Value: ds.Principal{Name: r.Agent.Text, Agent: r.Agent.Agent}},
+	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.RecBy), Value: principal(r.Agent)},
 		{Label: ds.M(i18n.RecAt), Value: ds.Date(r.At.UTC())}, {Label: ds.M(i18n.RecOutcome), Value: outcome}}}
 	if r.DecidedBy != nil {
-		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.RecDecidedBy), Value: ds.Principal{Name: r.DecidedBy.Text, Agent: r.DecidedBy.Agent}})
+		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.RecDecidedBy), Value: principal(*r.DecidedBy)})
 	}
 	body := []templ.Component{ds.Message{Tone: ds.Warning, Body: ds.M(i18n.AgentText)}, facts, ds.Data(r.Content)}
 	if r.Decide != nil {
 		body = append(body, invoiceRecForm(*r.Decide))
 	}
 	return ds.Card{Title: labelMsg(r.Kind), Body: ds.Group(body...)}
-}
-
-// invoiceSent are a form's hidden fields beside the CSRF token: the
-// invoice's ETag as If-Match and the form's own idempotency key.
-func invoiceSent(etag, key string) []ds.Hidden {
-	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
 }
 
 // invoiceRecForm records what the person did with a recommendation
@@ -232,7 +226,7 @@ func invoiceRecForm(f RecommendationForm) ds.ActionForm {
 	}
 	comment := ds.Field{Kind: ds.TextAreaField, ID: f.ID + "-comment", Name: FieldComment, Label: ds.M(i18n.ActionReleaseComment),
 		Help: ds.M(i18n.ActionCommentHint), Value: f.Comment, Error: keyMsg(f.CommentError)}
-	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: invoiceSent(f.ETag, f.Key), Body: ds.Group(choice, comment),
+	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Body: ds.Group(choice, comment),
 		Submit: ds.Button{Label: ds.M(i18n.RecDecideSubmit)}}
 }
 
@@ -278,7 +272,7 @@ func invoiceActionForm(a ActionForm, primary bool) ds.ActionForm {
 	case primary:
 		button.Kind = ds.Primary
 	}
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: invoiceSent(a.ETag, a.Key), Fields: fields, Help: keyMsg(spec.Hint), Submit: button}
+	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Fields: fields, Help: keyMsg(spec.Hint), Submit: button}
 }
 
 // OrderPage is an invoice's purchase order and receipts as a page of its
@@ -313,7 +307,7 @@ func invoiceOrder(o OrderView, titled bool) []templ.Component {
 		return []templ.Component{head}
 	}
 	head.Body = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.OrderNumber), Value: ds.Code(o.Header.Number)},
-		{Label: ds.M(i18n.OrderStatus), Value: invoiceLabel(o.Header.Status)}, {Label: ds.M(i18n.OrderDate), Value: ds.Date(o.Header.Date)},
+		{Label: ds.M(i18n.OrderStatus), Value: Labelled(o.Header.Status)}, {Label: ds.M(i18n.OrderDate), Value: ds.Date(o.Header.Date)},
 		{Label: ds.M(i18n.OrderTotal), Value: ds.Money(o.Header.Total.Amount, o.Header.Total.Currency)}}}
 	items := ds.Table{Caption: ds.M(i18n.OrderItems),
 		Columns: []ds.Column{{Label: ds.M(i18n.OrderItem)}, {Label: ds.M(i18n.LineDescription)}, {Label: ds.M(i18n.OrderOrdered), Numeric: true},

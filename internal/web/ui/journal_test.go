@@ -477,7 +477,7 @@ func TestEntryFormPage(t *testing.T) {
 	edit := markup(t, entryFormPage(entryForm(true)))
 	for _, want := range []string{
 		`<input name="idempotency_key" type="hidden" value="k"><input name="if_match" type="hidden" value="&#34;1&#34;"><input name="was_document_type" type="hidden" value="">`,
-		`<input name="was_shown_lines" type="hidden" value="">`, `<dt>Company</dt><dd>Acme GmbH</dd>`, `Save the change</button>`,
+		`<input name="was_shown_lines" type="hidden" value="">`, `<dt>Company</dt><dd><bdi class="erp-data" translate="no" hx-disable>Acme GmbH</bdi></dd>`, `Save the change</button>`,
 		`<li><a class="erp-link" href="/journal">Parked entry</a></li>`, `role="alert"`,
 		`aria-describedby="entry-doctype-help entry-doctype-error" aria-invalid="true"`,
 		`aria-describedby="entry-lines-help line-1-line_account-error" aria-invalid="true" aria-labelledby="entry-lines-r1 entry-lines-c1" autocomplete="off" autofocus`,

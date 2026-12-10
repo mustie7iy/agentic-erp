@@ -85,23 +85,14 @@ func invoicesTable(l InvoiceList) ds.Table {
 	for _, r := range l.Rows {
 		var agent templ.Component
 		if r.Agent != nil {
-			agent = ds.Principal{Name: r.Agent.Text, Agent: r.Agent.Agent}
+			agent = principal(*r.Agent)
 		}
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
 			ds.Code(r.Number), invoiceStatus(r.Status), ds.Money(r.Gross.Amount, r.Gross.Currency), ds.DataLink{Text: supplierText(r.Supplier), Href: r.FilterPath},
-			ds.Data(r.Reference), ds.Date(r.Date), ds.Data(r.Company), invoiceLabel(r.Kind), ds.Data(r.HoldReason), agent,
+			ds.Data(r.Reference), ds.Date(r.Date), ds.Data(r.Company), Labelled(r.Kind), ds.Data(r.HoldReason), agent,
 		}})
 	}
 	return t
-}
-
-// invoiceLabel is an open enumeration's value: the catalog's name for it,
-// or the value as it is, a code never translated.
-func invoiceLabel(l Label) templ.Component {
-	if l.Key == "" {
-		return ds.Code(l.Raw)
-	}
-	return ds.M(l.Key)
 }
 
 // invoiceStatus is an invoice's status as a tag: its word, and a tone for

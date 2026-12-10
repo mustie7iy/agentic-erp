@@ -88,7 +88,7 @@ func statementFacts(h StatementHeader) []ds.Fact {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.StatementReconciledAt), Value: ds.Date(h.ReconciledAt.UTC())})
 	}
 	if h.ReconciledBy != nil {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.StatementReconciledBy), Value: ds.Principal{Name: h.ReconciledBy.Text, Agent: h.ReconciledBy.Agent}})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.StatementReconciledBy), Value: principal(*h.ReconciledBy)})
 	}
 	return facts
 }
@@ -96,15 +96,9 @@ func statementFacts(h StatementHeader) []ds.Fact {
 // rulesForm runs the company's matching rules on the statement again:
 // one button, with the statement's ETag and its own key.
 func rulesForm(f LineForm) ds.Form {
-	return ds.Form{Action: f.Action, CSRF: f.CSRF, Hidden: decideFields(f.ETag, f.Key),
+	return ds.Form{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),
 		Body:    ds.Note{Body: ds.M(i18n.StatementRulesHint)},
 		Actions: ds.Button{Label: ds.M(i18n.StatementRules), Submit: true}}
-}
-
-// decideFields are a decision form's hidden fields after the CSRF token:
-// the ETag it decides on, as If-Match, and its idempotency key.
-func decideFields(etag, key string) []ds.Hidden {
-	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
 }
 
 // lineCard is one line, the target of the links to it: the bank's
@@ -193,7 +187,7 @@ func matchFacts(m MatchInfo) []ds.Fact {
 	if m.Agent {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.MatchProposal), Value: labelMsg(m.Proposal)})
 	}
-	facts = append(facts, ds.Fact{Label: ds.M(i18n.MatchBy), Value: ds.Principal{Name: m.By.Text, Agent: m.By.Agent}})
+	facts = append(facts, ds.Fact{Label: ds.M(i18n.MatchBy), Value: principal(m.By)})
 	if m.PostingDay != nil {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.MatchPostingDay), Value: ds.Date(*m.PostingDay)})
 	}
@@ -222,7 +216,7 @@ func targetText(t Target, open bool) templ.Component {
 	case t.Rule != "":
 		parts = append(parts, ds.M(i18n.TargetRule), ds.Value(" "), ds.Code(t.Rule))
 		if t.RuleText != "" {
-			parts = append(parts, ds.Value(" "), ds.Raw(t.RuleText))
+			parts = append(parts, ds.Value(" "), ds.Data(t.RuleText))
 		}
 	case t.Incoming:
 		parts = append(parts, ds.M(i18n.TargetIncoming))
@@ -268,7 +262,7 @@ func lineFold(f LineForm) ds.Fold {
 // decisionForm is a decision's form around its fields.
 func decisionForm(f LineForm, fields templ.Component) ds.Form {
 	return ds.Form{Action: f.Action, CSRF: f.CSRF,
-		Hidden:  append(decideFields(f.ETag, f.Key), ds.Hidden{Name: FieldLine, Value: strconv.Itoa(int(f.Line))}),
+		Hidden:  append(sentHidden(f.ETag, f.Key), ds.Hidden{Name: FieldLine, Value: strconv.Itoa(int(f.Line))}),
 		Body:    fields,
 		Actions: ds.Button{Label: ds.M(lineSpecs[f.Verb].Button), Submit: true}}
 }
@@ -311,7 +305,7 @@ func choiceText(c Choice) templ.Component {
 	case ChoiceRule:
 		parts := []templ.Component{ds.M(i18n.TargetRule), ds.Value(" "), ds.Code(c.Rule)}
 		if c.RuleText != "" {
-			parts = append(parts, ds.Value(" "), ds.Raw(c.RuleText))
+			parts = append(parts, ds.Value(" "), ds.Data(c.RuleText))
 		}
 		return ds.Group(parts...)
 	case ChoiceFound:

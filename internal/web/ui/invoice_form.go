@@ -54,7 +54,7 @@ func invoiceEditPage(f InvoiceForm) ds.FormPage {
 // form was opened with, sent beside what the person typed so the change
 // is what the person changed.
 func invoiceOpened(f InvoiceForm) []ds.Hidden {
-	out := invoiceSent(f.ETag, f.Key)
+	out := sentHidden(f.ETag, f.Key)
 	for _, name := range headerFields {
 		out = append(out, ds.Hidden{Name: FieldWas + name, Value: f.Was[name]})
 	}

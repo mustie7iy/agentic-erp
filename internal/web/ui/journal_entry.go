@@ -92,7 +92,7 @@ func entryFacts(h EntryHeader) ds.Facts {
 		ds.Fact{Label: ds.M(i18n.EntryRates), Value: ds.M(i18n.EntryRateLine, h.RateLC, h.RateGC)})
 	facts = append(facts, textFacts(h.Reference, h.Header)...)
 	return ds.Facts{Rows: true, Items: append(facts, ds.Fact{Label: ds.M(i18n.EntrySource), Value: labelMsg(h.Source)},
-		ds.Fact{Label: ds.M(i18n.EntryPostedBy), Value: ds.Principal{Name: h.PostedBy.Text, Agent: h.PostedBy.Agent}},
+		ds.Fact{Label: ds.M(i18n.EntryPostedBy), Value: principal(h.PostedBy)},
 		ds.Fact{Label: ds.M(i18n.EntryPostedAt), Value: ds.Date(h.PostedAt.UTC())})}
 }
 
@@ -100,10 +100,10 @@ func entryFacts(h EntryHeader) ds.Facts {
 func textFacts(reference, header string) []ds.Fact {
 	var facts []ds.Fact
 	if reference != "" {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.EntryReference), Value: ds.Raw(reference)})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.EntryReference), Value: ds.Data(reference)})
 	}
 	if header != "" {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.EntryHeaderText), Value: ds.Raw(header)})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.EntryHeaderText), Value: ds.Data(header)})
 	}
 	return facts
 }
@@ -163,7 +163,7 @@ func reverseForm(f ReverseForm) ds.Form {
 	if f.TextError != "" {
 		text.Error = ds.M(f.TextError)
 	}
-	return ds.Form{Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIfMatch, Value: f.ETag}, {Name: FieldIdempotency, Value: f.Key}},
+	return ds.Form{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),
 		Sections: []ds.Section{{Title: ds.M(i18n.EntryReverseTitle), Help: ds.M(i18n.EntryReverseHint), Fields: []ds.Field{date, text}}},
 		Actions:  ds.Button{Label: ds.M(i18n.EntryReverseButton), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": "entry-reverse-button"}}}
 }

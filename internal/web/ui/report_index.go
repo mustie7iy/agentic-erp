@@ -109,7 +109,7 @@ func auditTable(ap AuditPage) ds.Table {
 	t.Empty = ds.Empty{Icon: "history", Title: ds.M(i18n.AuditEmpty)}
 	for _, r := range ap.Rows {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			ds.Date(r.At.UTC()), ds.Code(r.Action), ds.Principal{Name: r.Actor.Text, Agent: r.Actor.Agent}, labelMsg(r.Kind),
+			ds.Date(r.At.UTC()), ds.Code(r.Action), principal(r.Actor), labelMsg(r.Kind),
 			ds.Code(r.Outcome), code(r.Address), auditDetails(r.Details),
 		}})
 	}

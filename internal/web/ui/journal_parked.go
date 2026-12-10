@@ -50,7 +50,7 @@ func parkedKeyFacts(h ParkedHeader) ds.Facts {
 	}
 	var owner templ.Component = ds.M(i18n.ParkedNoOwner)
 	if h.Owner != nil {
-		owner = ds.Principal{Name: h.Owner.Text, Agent: h.Owner.Agent}
+		owner = principal(*h.Owner)
 	}
 	return ds.Facts{Items: append(facts, ds.Fact{Label: ds.M(i18n.ParkedOwner), Value: owner})}
 }
@@ -65,7 +65,7 @@ func parkedFacts(h ParkedHeader) ds.Facts {
 	facts = append(facts, ds.Fact{Label: ds.M(i18n.EntryCurrency), Value: ds.Code(h.Currency)})
 	facts = append(facts, textFacts(h.Reference, h.Header)...)
 	return ds.Facts{Rows: true, Items: append(facts,
-		ds.Fact{Label: ds.M(i18n.ParkedBy), Value: ds.Principal{Name: h.CreatedBy.Text, Agent: h.CreatedBy.Agent}},
+		ds.Fact{Label: ds.M(i18n.ParkedBy), Value: principal(h.CreatedBy)},
 		ds.Fact{Label: ds.M(i18n.ParkedAt), Value: ds.Date(h.Created.UTC())})}
 }
 
@@ -98,7 +98,7 @@ func parkedActions(pp ParkedPage) []templ.Component {
 // action; the cancellation, which nothing undoes, the danger kind.
 func parkedForm(f ParkedForm) ds.Form {
 	spec := parkedSpecs[f.Verb]
-	hidden := []ds.Hidden{{Name: FieldIfMatch, Value: f.ETag}, {Name: FieldIdempotency, Value: f.Key}}
+	hidden := sentHidden(f.ETag, f.Key)
 	if f.Request != "" {
 		hidden = append(hidden, ds.Hidden{Name: FieldRequest, Value: f.Request})
 	}
@@ -121,7 +121,7 @@ func parkedForm(f ParkedForm) ds.Form {
 // is never kept: after a refusal the form says to choose it again.
 func linesUploadForm(f LinesUpload) ds.Form {
 	form := ds.Form{Action: f.Action, Multipart: true, CSRF: f.CSRF, Errors: rowErrors(f),
-		Hidden:   []ds.Hidden{{Name: FieldIfMatch, Value: f.ETag}, {Name: FieldIdempotency, Value: f.Key}},
+		Hidden:   sentHidden(f.ETag, f.Key),
 		Sections: []ds.Section{{Title: ds.M(i18n.UploadLinesTitle), Help: ds.M(i18n.UploadLinesLead), Fields: []ds.Field{csvField("upload-file", i18n.UploadLinesFileHint, f.FileError)}}},
 		Actions:  ds.Button{Label: ds.M(i18n.UploadLinesSubmit), Icon: "arrow-upload", Submit: true, Attrs: templ.Attributes{"id": "upload-lines-button"}}}
 	if f.Again {

@@ -241,7 +241,7 @@ func runEntries(rp RevaluationRunPage) ds.Card {
 // token, the run's ETag as If-Match, the form's own idempotency key and
 // the reason. It reverses two entries, so its button warns.
 func cancelForm(f CancelRunForm) ds.ActionForm {
-	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: decisionHidden(f.ETag, f.Key), Title: ds.M(i18n.RevaluationCancelTitle),
+	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Title: ds.M(i18n.RevaluationCancelTitle),
 		Help:   ds.M(i18n.RevaluationCancelHint),
 		Fields: []ds.Field{commentField("revaluation-cancel-text", i18n.RevaluationCancelReason, i18n.ActionReasonHint, f.Text, f.TextError)},
 		Submit: ds.Button{Label: ds.M(i18n.RevaluationCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "revaluation-cancel-button"}}}

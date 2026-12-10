@@ -30,7 +30,7 @@ func entryFormPage(f EntryForm) templ.Component {
 	header := ds.PageHeader{Title: ds.M(title), Sub: ds.M(i18n.EntryFormLead)}
 	if f.Edit {
 		crumbs = append(crumbs, ds.Crumb{Label: ds.M(i18n.ParkedTitle), Href: f.Back})
-		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceCompany), Value: ds.Raw(f.Company)}}}
+		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(f.Company)}}}
 	}
 	crumbs = append(crumbs, ds.Crumb{Label: ds.M(title)})
 	header.Breadcrumb = crumbs
