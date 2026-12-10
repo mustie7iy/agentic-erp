@@ -128,7 +128,7 @@ func (s *Server) statementRules(ctx context.Context, id uuid.UUID) []gen.BankSta
 	res, err := s.API.GetBankStatementRules(ctx, gen.GetBankStatementRulesParams{ID: id})
 	rules, ok := res.(*gen.BankStatementRules)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: a statement's rules could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: a statement's rules could not be read", unanswered("getBankStatementRules", res, err)...)
 		return nil
 	}
 	return rules.PostingRules

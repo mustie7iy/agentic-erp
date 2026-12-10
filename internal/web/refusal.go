@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -31,6 +32,26 @@ func problemOf(res any) (gen.Problem, bool) {
 	}
 	p, ok := f.Interface().(gen.Problem)
 	return p, ok
+}
+
+// unanswered is what a log line says of an API call that did not answer as
+// the page expected: the operation, the status and code of the problem
+// it answered (the type alone of any other answer) and the transport's
+// error. Never the answer itself: a problem's detail and an answer of
+// another shape can hold what the API showed the person (a party's name,
+// an identity number, a bank account), and none of it belongs in a log
+// (batch 117's review).
+func unanswered(operation string, res any, err error) []any {
+	attrs := []any{"operation", operation}
+	if prob, ok := problemOf(res); ok {
+		attrs = append(attrs, "status", prob.Status, "code", prob.Code, "trace_id", prob.TraceID.Or(""))
+	} else if res != nil {
+		attrs = append(attrs, "answer_type", fmt.Sprintf("%T", res))
+	}
+	if err != nil {
+		attrs = append(attrs, "error", err)
+	}
+	return attrs
 }
 
 // refusal is the API's refusal of a page's call when the person is to be

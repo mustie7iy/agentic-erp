@@ -209,7 +209,7 @@ func (s *Server) entities(ctx context.Context, m me) map[uuid.UUID]gen.LegalEnti
 	res, err := s.API.ListLegalEntities(ctx, gen.ListLegalEntitiesParams{PageSize: gen.NewOptInt32(maxCompanies)})
 	page, ok := res.(*gen.LegalEntityPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the companies could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the companies could not be read", unanswered("listLegalEntities", res, err)...)
 		return nil
 	}
 	out := make(map[uuid.UUID]gen.LegalEntity, len(page.Items))
