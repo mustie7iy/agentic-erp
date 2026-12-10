@@ -17,21 +17,9 @@ func Requisitions(s Shell, l RequisitionList) templ.Component {
 // requisitionsPage fills the list. The new requisition is the page's
 // primary action, for a person who may request.
 func requisitionsPage(l RequisitionList) ds.ListPage {
-	header := ds.PageHeader{Title: ds.M(i18n.RequisitionTitle), Sub: ds.M(i18n.RequisitionLead), Tabs: statusTabs(i18n.RequisitionTabsLabel, l.Tabs)}
-	if l.New != "" {
-		header.Actions = ds.Button{Label: ds.M(i18n.RequisitionNew), Kind: ds.Primary, Icon: "add", Href: l.New}
-	}
-	p := ds.ListPage{Header: header,
-		Filters: companyFilter(RequisitionsPath, "requisitions-company", l.Companies, []ds.Hidden{{Name: FieldStatus, Value: l.Status}})}
-	switch {
-	case l.Invalid:
-		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.RequisitionRefusedTitle), Body: ds.M(i18n.FilterInvalid)}
-	case l.Refusal != nil:
-		p.Notice = RefusalMessage(*l.Refusal)
-	default:
-		p.Table = requisitionsTable(l)
-	}
-	return p
+	return statusList{Title: i18n.RequisitionTitle, Lead: i18n.RequisitionLead, TabsLabel: i18n.RequisitionTabsLabel, NewLabel: i18n.RequisitionNew,
+		RefusedTitle: i18n.RequisitionRefusedTitle, Path: RequisitionsPath, FilterID: "requisitions-company", New: l.New, Status: l.Status, Tabs: l.Tabs,
+		Companies: l.Companies, Invalid: l.Invalid, Refusal: l.Refusal}.page(func() ds.Table { return requisitionsTable(l) })
 }
 
 // requisitionsTable is a page of requisitions. A supplier's name is

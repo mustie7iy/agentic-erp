@@ -20,20 +20,9 @@ func Rfqs(s Shell, l RfqList) templ.Component {
 // rfqsPage fills the list. A new request is the page's primary action,
 // for a person who may manage requests.
 func rfqsPage(l RfqList) ds.ListPage {
-	header := ds.PageHeader{Title: ds.M(i18n.RfqTitle), Sub: ds.M(i18n.RfqLead), Tabs: statusTabs(i18n.RfqStatusNav, l.Tabs)}
-	if l.New != "" {
-		header.Actions = ds.Button{Label: ds.M(i18n.RfqNew), Kind: ds.Primary, Icon: "add", Href: l.New}
-	}
-	p := ds.ListPage{Header: header, Filters: companyFilter(RfqsPath, "rfqs-company", l.Companies, []ds.Hidden{{Name: FieldStatus, Value: l.Status}})}
-	switch {
-	case l.Invalid:
-		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.RfqRefusedTitle), Body: ds.M(i18n.FilterInvalid)}
-	case l.Refusal != nil:
-		p.Notice = RefusalMessage(*l.Refusal)
-	default:
-		p.Table = rfqsTable(l)
-	}
-	return p
+	return statusList{Title: i18n.RfqTitle, Lead: i18n.RfqLead, TabsLabel: i18n.RfqStatusNav, NewLabel: i18n.RfqNew, RefusedTitle: i18n.RfqRefusedTitle,
+		Path: RfqsPath, FilterID: "rfqs-company", New: l.New, Status: l.Status, Tabs: l.Tabs, Companies: l.Companies, Invalid: l.Invalid,
+		Refusal: l.Refusal}.page(func() ds.Table { return rfqsTable(l) })
 }
 
 // rfqsTable is a page of requests.

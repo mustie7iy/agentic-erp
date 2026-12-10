@@ -120,3 +120,38 @@ func addLineButton(id string) ds.Button {
 	}
 	return b
 }
+
+// statusList is a list whose views are its statuses as tabs and whose
+// one filter is the company (requisitions, requests for quotation): its
+// texts, its address, the way to a new document for a person who may
+// create one, and what takes the table's place when there is none to
+// show.
+type statusList struct {
+	Title, Lead, TabsLabel, NewLabel, RefusedTitle i18n.Key
+	Path, FilterID, New, Status                    string
+	Tabs                                           []StatusTab
+	Companies                                      []Option
+	Invalid                                        bool
+	Refusal                                        *Refusal
+}
+
+// page fills the list template: the new document is the page's primary
+// action, the company's filter keeps the status, and a filter in the
+// address that is not valid or the API's refusal is said in the table's
+// place.
+func (l statusList) page(table func() ds.Table) ds.ListPage {
+	header := ds.PageHeader{Title: ds.M(l.Title), Sub: ds.M(l.Lead), Tabs: statusTabs(l.TabsLabel, l.Tabs)}
+	if l.New != "" {
+		header.Actions = ds.Button{Label: ds.M(l.NewLabel), Kind: ds.Primary, Icon: "add", Href: l.New}
+	}
+	p := ds.ListPage{Header: header, Filters: companyFilter(l.Path, l.FilterID, l.Companies, []ds.Hidden{{Name: FieldStatus, Value: l.Status}})}
+	switch {
+	case l.Invalid:
+		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(l.RefusedTitle), Body: ds.M(i18n.FilterInvalid)}
+	case l.Refusal != nil:
+		p.Notice = RefusalMessage(*l.Refusal)
+	default:
+		p.Table = table()
+	}
+	return p
+}
