@@ -40,8 +40,7 @@ func requisitionFormPage(f RequisitionForm) templ.Component {
 	}
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "requisition-barred", Title: ds.M(i18n.RequisitionBarredTitle),
-			Body: ds.M(i18n.RequisitionBarred)}}
+		return barredPage(header, i18n.RequisitionBarredTitle, i18n.RequisitionBarred)
 	case f.TooLong:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "requisition-too-long", Title: ds.M(i18n.RequisitionTooLongTitle),
 			Body: ds.M(i18n.RequisitionTooLong, MaxFormLines)}}
@@ -72,8 +71,7 @@ func requisitionForm(f RequisitionForm) ds.Form {
 	buttons := []templ.Component{ds.Button{Label: ds.M(save), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "requisition-send-button"}}}
 	if f.CanAdd() {
-		buttons = append(buttons, ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd,
-			Attrs: templ.Attributes{"id": "requisition-add-button"}})
+		buttons = append(buttons, addLineButton("requisition-add-button"))
 	}
 	buttons = append(buttons, ds.Button{Label: ds.M(i18n.RequisitionFormBack), Href: f.Back})
 	return ds.Form{ID: "requisition-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,

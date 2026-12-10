@@ -112,9 +112,7 @@ func POChangeFormPage(s Shell, f POChangeForm) templ.Component {
 		Title:      ds.M(title), Code: f.Order.Number, Sub: ds.M(i18n.POChangeFormLead)}
 	switch {
 	case f.Barred:
-		return Screen(s, ds.DocumentPage{
-			Header: ds.PageHeader{Title: ds.M(title)},
-			Notice: ds.Message{Tone: ds.Warning, ID: "pochange-barred", Title: ds.M(i18n.POChangeBarredTitle), Body: ds.M(i18n.POChangeBarred)}})
+		return Screen(s, barredPage(ds.PageHeader{Title: ds.M(title)}, i18n.POChangeBarredTitle, i18n.POChangeBarred))
 	case f.Closed != "":
 		return Screen(s, ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "pochange-closed", Title: ds.M(i18n.POChangeClosedTitle),
 			Body: ds.M(f.Closed), Items: []ds.Link{{Label: back.Label, Href: f.Back}}}})

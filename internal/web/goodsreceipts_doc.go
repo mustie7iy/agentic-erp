@@ -105,9 +105,7 @@ func (s *Server) orderOf(ctx context.Context, m me, items []gen.GoodsReceiptItem
 	res, err := s.API.GetPurchaseOrder(ctx, gen.GetPurchaseOrderParams{ID: id})
 	got, ok := res.(*gen.GetPurchaseOrderOKHeaders)
 	if !ok {
-		prob, _ := problemOf(res)
-		s.Log.WarnContext(ctx, "web: a movement's purchase order could not be read", "operation", "getPurchaseOrder", "status", prob.Status,
-			"code", prob.Code, "error", err)
+		s.warnUnread(ctx, "web: a movement's purchase order could not be read", "getPurchaseOrder", res, err)
 		return ui.PurchaseOrderPath(id.String()), ""
 	}
 	return ui.PurchaseOrderPath(id.String()), got.Response.DocumentNumber

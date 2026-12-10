@@ -62,11 +62,9 @@ type PODownPayment struct {
 
 // POAction is one decision on the order: a real form with the order's
 // ETag and its own idempotency key. Close and cancel cannot be undone,
-// so each asks for a ticked box, whose absence is ConfirmError.
-type POAction struct {
-	Verb, Action, CSRF, ETag, Key string
-	ConfirmError                  i18n.Key
-}
+// which each says beside its button, as every destructive action of the
+// Purchasing screens does (ADR-0085 As built, batch 118).
+type POAction struct{ Verb, Action, CSRF, ETag, Key string }
 
 // POLinks are the pages an order's page leads to, each "" when the
 // order's status or the person's permissions do not offer it: the
@@ -218,23 +216,19 @@ func poLinks(l POLinks) templ.Component {
 	return noticeGroup(out)
 }
 
-// poSpec is what a decision on an order asks: its button and hint, the
-// box that confirms one that cannot be undone ("" for none), and whether
-// it is the page's primary action or a dangerous one.
+// poSpec is what a decision on an order asks: its button and its hint,
+// which says what follows from it, and whether it is the page's primary
+// action or a dangerous one.
 type poSpec struct {
-	Button, Hint, Confirm i18n.Key
-	Primary, Danger       bool
+	Button, Hint    i18n.Key
+	Primary, Danger bool
 }
 
 var poSpecs = map[string]poSpec{
 	PORelease: {Button: i18n.POReleaseButton, Hint: i18n.POReleaseHint, Primary: true},
-	POClose:   {Button: i18n.POCloseButton, Hint: i18n.POCloseHint, Confirm: i18n.POCloseConfirm},
-	POCancel:  {Button: i18n.POCancelButton, Hint: i18n.POCancelHint, Confirm: i18n.POCancelConfirm, Danger: true},
+	POClose:   {Button: i18n.POCloseButton, Hint: i18n.POCloseHint},
+	POCancel:  {Button: i18n.POCancelButton, Hint: i18n.POCancelHint, Danger: true},
 }
-
-// POConfirms reports whether a decision on an order asks for its box to
-// be ticked: the close and the cancellation, which cannot be undone.
-func POConfirms(verb string) bool { return poSpecs[verb].Confirm != "" }
 
 // poActions are the person's decisions on the order in its status.
 func poActions(actions []POAction) ds.Card {
@@ -258,12 +252,7 @@ func poActionForm(a POAction) ds.ActionForm {
 	case spec.Danger:
 		button.Kind = ds.DangerKind
 	}
-	form := ds.ActionForm{ID: "po-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(spec.Hint), Submit: button}
-	if spec.Confirm != "" {
-		form.Fields = []ds.Field{msgError(ds.Field{Kind: ds.CheckboxField, ID: "po-" + a.Verb + "-confirm", Name: FieldPOConfirm, Label: ds.M(spec.Confirm),
-			Required: true}, a.ConfirmError)}
-	}
-	return form
+	return ds.ActionForm{ID: "po-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(spec.Hint), Submit: button}
 }
 
 // poItems are the order's items with its total, which the API derives.

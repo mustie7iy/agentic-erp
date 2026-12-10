@@ -358,7 +358,7 @@ func TestContractFormStubbed(t *testing.T) {
 	fresh := b.get(path + "?legal_entity_id=" + c.company.String())
 	status(t, "the form", fresh, http.StatusOK)
 	fp := fresh.page(t)
-	holds(t, "the form", fp.mainText(), "New contract", "Scheduling agreement", "Acme GmbH", "Item 3", "Add an item", "Create the contract")
+	holds(t, "the form", fp.mainText(), "New contract", "Scheduling agreement", "Acme GmbH", "Item 3", "Add a line", "Create the contract")
 	for _, want := range []string{`<option value="BP1"`, `<option value="520000"`, `list="contract-suppliers"`, `list="contract-accounts"`} {
 		if !strings.Contains(fresh.body, want) {
 			t.Errorf("the form: got no %s, want the suggestions", want)
@@ -460,7 +460,7 @@ func TestContractFormStubbed(t *testing.T) {
 	status(t, "too many items", over, http.StatusUnprocessableEntity)
 	holds(t, "too many items", over.page(t).mainText(), "This form takes at most 50 items.")
 	full := b.do(http.MethodPost, path, form(append(many[:maxContractItems:maxContractItems], url.Values{"op": {"add"}})...))
-	if fp := full.page(t); contractItemRows(fp) != maxContractItems || strings.Contains(fp.mainText(), "Add an item") {
+	if fp := full.page(t); contractItemRows(fp) != maxContractItems || strings.Contains(fp.mainText(), "Add a line") {
 		t.Errorf("a full form: got %d items, want fifty and no further one offered", contractItemRows(fp))
 	}
 	uneven := form(chairs)

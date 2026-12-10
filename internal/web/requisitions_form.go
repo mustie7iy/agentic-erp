@@ -255,15 +255,8 @@ func (s *Server) checkRequisition(ctx context.Context, m me, t *requisitionTyped
 	return sent, ok
 }
 
-// requisitionSupplierErrors says a failed lookup of the supplier in the
-// form's own words (supplierOf's are the open items' filter's).
-var requisitionSupplierErrors = map[i18n.Key]i18n.Key{
-	i18n.OpenItemsSupplierUnknown: i18n.RequisitionSupplierUnknown,
-	i18n.OpenItemsSupplierUnread:  i18n.RequisitionSupplierUnread,
-}
-
-// requisitionSupplier is the supplier the form names: by its number
-// (listBusinessPartners), or by its id as a change's form shows it to a
+// requisitionSupplier is the supplier the form names: by its number or
+// the beginning of its name (typedSupplier), or by its id as a change's form shows it to a
 // person who may not read suppliers; unset for none. A number that is
 // not known, or that cannot be looked up, is said on its field.
 func (s *Server) requisitionSupplier(ctx context.Context, m me, t *requisitionTyped) gen.OptUUID {
@@ -278,12 +271,9 @@ func (s *Server) requisitionSupplier(ctx context.Context, m me, t *requisitionTy
 		t.fail(ui.FieldRequisitionSupplier, i18n.EntryLookupRefused)
 		return gen.OptUUID{}
 	}
-	id, _, failed := s.supplierOf(ctx, t.supplier)
+	id, failed := s.typedSupplier(ctx, t.supplier)
 	if failed == "" {
 		return gen.NewOptUUID(id)
-	}
-	if own, ok := requisitionSupplierErrors[failed]; ok {
-		failed = own
 	}
 	t.fail(ui.FieldRequisitionSupplier, failed)
 	return gen.OptUUID{}
@@ -300,18 +290,9 @@ func (s *Server) resolveRequisition(ctx context.Context, m me, company uuid.UUID
 	lk := &lookups{left: maxCodeLookups}
 	var accounts, centers []string
 	for _, l := range lines {
-		accounts = append(accounts, l.get(ui.FieldRequisitionAccount))
-		if c := l.get(ui.FieldRequisitionCostCenter); c != "" {
-			centers = append(centers, c)
-		}
+		accounts, centers = append(accounts, l.get(ui.FieldRequisitionAccount)), append(centers, l.get(ui.FieldRequisitionCostCenter))
 	}
-	gotAccounts := lk.lookUp(accounts, book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)}, i18n.EntryAccountUnknown,
-		s.accountFinder(ctx, company))
-	var gotCenters map[string]found
-	if len(centers) > 0 {
-		known, find := s.costCenters(ctx, company)
-		gotCenters = lk.lookUp(centers, known, i18n.EntryCostCenterUnknown, find)
-	}
+	gotAccounts, gotCenters := s.accountsAndCenters(ctx, lk, company, book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)}, accounts, centers)
 	ok := true
 	for i := range lines {
 		l := &lines[i]

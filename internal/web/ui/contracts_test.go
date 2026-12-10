@@ -91,7 +91,7 @@ func contractFormOf(full bool) ContractForm {
 		f.Companies, f.Suppliers, f.Accounts = []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, []Option{{Value: "BP1", Text: "BP1 Acme Supplies"}},
 			[]Option{{Value: "520000", Text: "520000 Office supplies"}}
 		f.Values = map[string]string{FieldSupplier: "BP9", FieldCurrency: "EUR", FieldValidFrom: "2026-01-01", FieldValidTo: "2026-13-01", FieldTargetValue: "50000.00"}
-		f.Errors = map[string]i18n.Key{FieldCompany: i18n.ContractCompanyNeeded, FieldSupplier: i18n.OpenItemsSupplierUnknown, FieldValidTo: i18n.ActionDateInvalid}
+		f.Errors = map[string]i18n.Key{FieldCompany: i18n.ContractCompanyNeeded, FieldSupplier: i18n.POFormSupplierUnknown, FieldValidTo: i18n.ActionDateInvalid}
 		f.Lines = []ContractLine{{No: 1, Values: map[string]string{FieldItemKey: "CHAIR-01", FieldItemDescription: "Office chairs", FieldItemPrice: "412,50",
 			FieldItemPer: "1", FieldItemUnit: "EA", FieldItemAccount: "520000"}, Errors: map[string]i18n.Key{FieldItemPrice: i18n.EntryAmountInvalid}}, {No: 2}}
 		f.LinesError, f.CanAdd, f.Refusal = i18n.ContractItemsTooMany, false, &r
@@ -180,15 +180,15 @@ func TestContractFormStates(t *testing.T) {
 		t.Error("a person who may not manage contracts: got a form, want none")
 	}
 	sent := plain(t, contractFormPage(contractFormOf(true)))
-	for _, want := range []string{"No supplier has this number.", "Choose the company.", "This form takes at most 50 items.", "Enter the amount as digits", "Item 2"} {
+	for _, want := range []string{"No supplier has this number or a name that begins so.", "Choose the company.", "This form takes at most 50 items.", "Enter the amount as digits", "Item 2"} {
 		if !strings.Contains(sent, want) {
 			t.Errorf("a form sent: got %q, want it to hold %q", sent, want)
 		}
 	}
-	if strings.Contains(sent, "Add an item") {
+	if strings.Contains(sent, "Add a line") {
 		t.Errorf("a full form: got %q, want no further item offered", sent)
 	}
-	if fresh := plain(t, contractFormPage(contractFormOf(false))); !strings.Contains(fresh, "Add an item") {
+	if fresh := plain(t, contractFormPage(contractFormOf(false))); !strings.Contains(fresh, "Add a line") {
 		t.Errorf("a fresh form: got %q, want another item offered", fresh)
 	}
 }

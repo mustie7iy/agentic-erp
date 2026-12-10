@@ -312,20 +312,13 @@ func (s *Server) resolveAdded(ctx context.Context, company uuid.UUID, t *changeT
 	}
 	account, center := code(ui.FieldPOChangeAccount), code(ui.FieldPOChangeCostCenter)
 	codes := func(of func(changeLine) string) []string {
-		var out []string
-		for _, l := range t.added {
-			if c := of(l); c != "" {
-				out = append(out, c)
-			}
+		out := make([]string, len(t.added))
+		for i, l := range t.added {
+			out[i] = of(l)
 		}
 		return out
 	}
-	accounts := lk.lookUp(codes(account), book{more: true}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
-	var centers map[string]found
-	if named := codes(center); len(named) > 0 {
-		b, find := s.costCenters(ctx, company)
-		centers = lk.lookUp(named, b, i18n.EntryCostCenterUnknown, find)
-	}
+	accounts, centers := s.accountsAndCenters(ctx, lk, company, book{more: true}, codes(account), codes(center))
 	first := len(sent.items) - len(t.added)
 	for i := range t.added {
 		l, it := &t.added[i], &sent.items[first+i]

@@ -78,14 +78,12 @@ const (
 )
 
 // The orders' list's filters besides FieldCompany and FieldStatus, named
-// as the API's parameters are; FieldPOConfirm is the box that confirms a
-// decision that cannot be undone; FieldPOReceipts and FieldPOInvoices are
+// as the API's parameters are; FieldPOReceipts and FieldPOInvoices are
 // the pages of an order's receipts and invoices.
 const (
 	FieldPONumber   = "document_number"
 	FieldPOFrom     = "order_date_from"
 	FieldPOTo       = "order_date_to"
-	FieldPOConfirm  = "confirm"
 	FieldPOReceipts = "receipts_page"
 	FieldPOInvoices = "invoices_page"
 )

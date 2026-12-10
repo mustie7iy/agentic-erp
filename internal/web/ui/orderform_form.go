@@ -37,7 +37,7 @@ func poFormPage(f POForm) templ.Component {
 	header.Title, header.Breadcrumb = ds.M(title), crumbs
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.POFormBarredTitle), Body: ds.M(i18n.POFormBarred)}}
+		return barredPage(header, i18n.POFormBarredTitle, i18n.POFormBarred)
 	case f.TooLong:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.POFormTooLongTitle),
 			Body: ds.M(i18n.POFormTooLong, MaxFormLines)}}
@@ -253,8 +253,7 @@ func poFormButtons(f POForm) templ.Component {
 		ds.Button{Label: ds.M(i18n.POFormSave), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send", Attrs: templ.Attributes{"id": "poform-save"}},
 		ds.Button{Label: ds.M(i18n.POFormSaveStay), Submit: true, Name: FieldOp, Value: OpStay, Attrs: templ.Attributes{"id": "poform-stay"}}}
 	if f.CanAdd() {
-		buttons = append(buttons, ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd,
-			Attrs: templ.Attributes{"id": "poform-add"}})
+		buttons = append(buttons, addLineButton("poform-add"))
 	}
 	return ds.Region{Row: true, Body: ds.Group(append(buttons, ds.Button{Label: ds.M(i18n.POFormCancel), Kind: ds.Subtle, Href: f.Back})...)}
 }

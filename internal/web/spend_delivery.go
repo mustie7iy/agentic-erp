@@ -29,9 +29,7 @@ const (
 // page: the operation, the status and the problem's code, never the
 // answer nor the call's address.
 func (s *Server) deliveryUnread(ctx context.Context, operation string, res any, err error) {
-	prob, _ := problemOf(res)
-	s.Log.WarnContext(ctx, "web: a filter's choices could not be read", "operation", operation, "status", prob.Status, "code", prob.Code,
-		"unreachable", err != nil)
+	s.warnUnread(ctx, "web: a filter's choices could not be read", operation, res, err)
 }
 
 // plantOptions are the plants the person may choose, by code

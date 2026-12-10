@@ -101,3 +101,22 @@ func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {
 	}
 	return out
 }
+
+// barredPage is a create or edit form's page for a person without the
+// write's permission: the page's header and a notice that says so, and
+// no form (the handler answers 403 and reads nothing more).
+func barredPage(header ds.PageHeader, title, body i18n.Key) ds.DocumentPage {
+	return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "barred", Title: ds.M(title), Body: ds.M(body)}}
+}
+
+// addLineButton is the button of a form with lines (ds.EditLines) that
+// asks for one more: a submit naming OpAdd, on which the handler draws
+// the form again with what was typed and an empty line, sending nothing
+// to the API. id is the button's, for a test or a link to find.
+func addLineButton(id string) ds.Button {
+	b := ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd}
+	if id != "" {
+		b.Attrs = templ.Attributes{"id": id}
+	}
+	return b
+}

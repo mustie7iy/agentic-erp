@@ -49,18 +49,14 @@ func purchaseOrdersStack(t *testing.T) (*stack, *orderData) {
 	return s, d
 }
 
-// decideOrderAs posts the decision's form as the order's page offers it,
-// its box ticked with confirm.
-func decideOrderAs(b *browser, id uuid.UUID, verb string, confirm bool) response {
+// decideOrderAs posts the decision's form as the order's page offers it.
+func decideOrderAs(b *browser, id uuid.UUID, verb string) response {
 	b.s.t.Helper()
 	form := poForm(b.get(purchaseOrderPath(id)).page(b.s.t), id, verb)
 	if form == nil {
 		b.s.t.Fatalf("the order's page offers no %s", verb)
 	}
 	v := url.Values{"csrf_token": {field(form, "csrf_token")}, "if_match": {field(form, "if_match")}, "idempotency_key": {field(form, "idempotency_key")}}
-	if confirm {
-		v.Set(ui.FieldPOConfirm, "true")
-	}
 	return b.do(http.MethodPost, purchaseOrderPath(id)+"/"+verb, v)
 }
 
@@ -125,27 +121,26 @@ func TestPurchaseOrderDecisions(t *testing.T) {
 	}
 	holds(t, "a draft", b.get(purchaseOrderPath(d.small)).page(t).mainText(), "Draft", "Change the order", "Release the order")
 	rec.take()
-	r := decideOrderAs(b, d.small, ui.PORelease, false)
+	r := decideOrderAs(b, d.small, ui.PORelease)
 	inventoried(t, "POST /purchasing/orders/{id}/release", rec.take())
 	said("a release", r, d.small, ui.PORelease, "Released", "The order is released.", "Through GR/IR", "Post goods receipt")
 
-	status(t, "a closing without its box", decideOrderAs(b, d.small, ui.POClose, false), http.StatusUnprocessableEntity)
 	rec.take()
-	r = decideOrderAs(b, d.small, ui.POClose, true)
+	r = decideOrderAs(b, d.small, ui.POClose)
 	inventoried(t, "POST /purchasing/orders/{id}/close", rec.take())
 	said("a closing", r, d.small, ui.POClose, "Closed", "The order is closed.")
 	if len(b.get(purchaseOrderPath(d.small)).page(t).all("form", "")) != 1 { // the sign-out's
 		t.Error("a closed order: a decision is offered")
 	}
 
-	said("a release above the tier", decideOrderAs(b, d.large, ui.PORelease, false), d.large, poWaits, "Waiting for approval",
+	said("a release above the tier", decideOrderAs(b, d.large, ui.PORelease), d.large, poWaits, "Waiting for approval",
 		"The order waits for the approval of its release.", "Open the approval request")
 	rec.take()
-	r = decideOrderAs(b, d.large, ui.POCancel, true)
+	r = decideOrderAs(b, d.large, ui.POCancel)
 	inventoried(t, "POST /purchasing/orders/{id}/cancel", rec.take())
 	said("a cancellation", r, d.large, ui.POCancel, "Cancelled", "The order is cancelled.")
 
-	r = decideOrderAs(b, d.received, ui.POCancel, true)
+	r = decideOrderAs(b, d.received, ui.POCancel)
 	status(t, "a received order's cancellation", r, http.StatusConflict)
 	holds(t, "a received order's cancellation", r.page(t).mainText(), "The decision was refused", "Goods were received against this order", "Released")
 }

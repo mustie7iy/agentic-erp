@@ -18,7 +18,7 @@ import (
 // rfqBarred is a form's page for a person who may not manage requests:
 // the notice, and no form.
 func rfqBarred(header ds.PageHeader) ds.DocumentPage {
-	return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.RfqBarredTitle), Body: ds.M(i18n.RfqBarred)}}
+	return barredPage(header, i18n.RfqBarredTitle, i18n.RfqBarred)
 }
 
 // rfqField is a form's field with its error, by its name, and its value
@@ -79,7 +79,7 @@ func rfqForm(f RfqForm) ds.Form {
 	} else {
 		form.Body = ds.Group(rfqAccounts(f.Accounts), rfqLines(f))
 		if f.CanAdd {
-			buttons = append(buttons, ds.Button{Label: ds.M(i18n.RfqAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd})
+			buttons = append(buttons, addLineButton("rfq-add-button"))
 		}
 	}
 	form.Actions = ds.Group(buttons...)

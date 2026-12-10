@@ -45,13 +45,6 @@ var (
 // approval: the API answers the order pending_approval.
 const poWaits = "pending"
 
-// poSent is the decision the person sent that was not valid: its verb
-// and why its confirmation was refused.
-type poSent struct {
-	verb       string
-	confirmErr i18n.Key
-}
-
 // purchaseOrder is an order's page.
 func (s *Server) purchaseOrder(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
@@ -63,7 +56,7 @@ func (s *Server) purchaseOrder(w http.ResponseWriter, r *http.Request, p *person
 	if !ok {
 		return
 	}
-	s.showPurchaseOrder(w, r, p, m, id, http.StatusOK, poSent{}, nil)
+	s.showPurchaseOrder(w, r, p, m, id, http.StatusOK, nil)
 }
 
 // readPurchaseOrder reads the order (getPurchaseOrder), its supplier
@@ -88,13 +81,13 @@ func (s *Server) readPurchaseOrder(w http.ResponseWriter, r *http.Request, p *pe
 // its decisions' forms fresh (the order's current ETag, a new
 // idempotency key each), what was wrong with the one the person sent,
 // and the API's refusal of what they asked.
-func (s *Server) showPurchaseOrder(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, sent poSent, refused *ui.Refusal) {
+func (s *Server) showPurchaseOrder(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, refused *ui.Refusal) {
 	po, tag, ok := s.readPurchaseOrder(w, r, p, m, id)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	pp := ui.POPage{Items: poItems(po), Links: poLinks(po, m), Actions: poActions(po, m, p, tag, sent), Done: poDone[q.Get("done")], Refusal: refused}
+	pp := ui.POPage{Items: poItems(po), Links: poLinks(po, m), Actions: poActions(po, m, p, tag), Done: poDone[q.Get("done")], Refusal: refused}
 	if pp.Receipts, pp.ReceiptsList, ok = s.poReceipts(w, r, p, m, id, purchaseOrderPath(id)); !ok {
 		return
 	}
@@ -192,17 +185,13 @@ var poVerbs = map[string][]string{"draft": {ui.PORelease, ui.POCancel}, "pending
 // one's permission (advisory, ADR-0052 §7: the API decides each call),
 // each a fresh form; the one the person sent holds what was wrong with
 // it.
-func poActions(po gen.PurchaseOrder, m me, p *person, tag string, sent poSent) []ui.POAction {
+func poActions(po gen.PurchaseOrder, m me, p *person, tag string) []ui.POAction {
 	var out []ui.POAction
 	for _, verb := range poVerbs[po.Status] {
 		if !m.may(purchaseOrderOps[verb].HiddenBy) {
 			continue
 		}
-		a := ui.POAction{Verb: verb, Action: purchaseOrderPath(po.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
-		if sent.verb == verb {
-			a.ConfirmError = sent.confirmErr
-		}
-		out = append(out, a)
+		out = append(out, ui.POAction{Verb: verb, Action: purchaseOrderPath(po.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()})
 	}
 	return out
 }
@@ -320,10 +309,6 @@ func (s *Server) decidePurchaseOrder(verb string) func(http.ResponseWriter, *htt
 		if !ok {
 			return
 		}
-		if ui.POConfirms(verb) && r.PostForm.Get(ui.FieldPOConfirm) != "true" {
-			s.showPurchaseOrder(w, r, p, m, id, http.StatusUnprocessableEntity, poSent{verb: verb, confirmErr: i18n.POConfirmRequired}, nil)
-			return
-		}
 		res, err := s.sendPurchaseOrder(r, verb, id, ifMatch, key)
 		if done, ok := res.(*gen.UpdatePurchaseOrderOKHeaders); ok {
 			said := verb
@@ -334,7 +319,7 @@ func (s *Server) decidePurchaseOrder(verb string) func(http.ResponseWriter, *htt
 			return
 		}
 		if prob, show := s.refusal(w, r, p, purchaseOrderOps[verb].ID, res, err); show {
-			s.showPurchaseOrder(w, r, p, m, id, int(prob.Status), poSent{}, explainIn(i18n.POProblems, i18n.PODecisionRefusedTitle, prob, m))
+			s.showPurchaseOrder(w, r, p, m, id, int(prob.Status), explainIn(i18n.POProblems, i18n.PODecisionRefusedTitle, prob, m))
 		}
 	}
 }

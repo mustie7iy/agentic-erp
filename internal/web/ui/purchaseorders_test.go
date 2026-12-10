@@ -50,13 +50,11 @@ func poList(full bool) POList {
 		Rows:    rows, More: "/purchasing/orders?page=t"}
 }
 
-// poActionsAll are the three decisions, the two that are confirmed
-// refused for their box.
+// poActionsAll are the three decisions.
 func poActionsAll() []POAction {
 	a := POAction{Action: "/purchasing/orders/1/x", CSRF: "c", ETag: `"3"`, Key: "k"}
 	release, closing, cancel := a, a, a
 	release.Verb, closing.Verb, cancel.Verb = PORelease, POClose, POCancel
-	closing.ConfirmError, cancel.ConfirmError = i18n.POConfirmRequired, i18n.POConfirmRequired
 	return []POAction{release, closing, cancel}
 }
 
@@ -135,9 +133,6 @@ func TestPOForms(t *testing.T) {
 				t.Errorf("method: got %q, want post", got)
 			}
 			want := "csrf_token if_match idempotency_key"
-			if POConfirms(a.Verb) {
-				want += " " + FieldPOConfirm
-			}
 			names, values := formFields(form)
 			if got := strings.Join(names, " "); got != want {
 				t.Errorf("fields: got %q, want %q", got, want)

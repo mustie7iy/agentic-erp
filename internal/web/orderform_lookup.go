@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -38,13 +39,20 @@ const (
 // that needed it: refused (a permission the person lacks), else failed,
 // logged without the answer, which may hold another party's data.
 func (s *Server) orderUnread(ctx context.Context, operation string, res any, err error) i18n.Key {
-	prob, _ := problemOf(res) // an answer that is no problem has no status and no code
-	if prob.Status == http.StatusForbidden {
+	if prob, _ := problemOf(res); prob.Status == http.StatusForbidden { // an answer that is no problem has no status
 		return i18n.EntryLookupRefused
 	}
-	s.Log.WarnContext(ctx, "web: a list of the order form could not be read", "operation", operation, "status", prob.Status, "code", prob.Code,
-		"unanswered", err != nil)
+	s.warnUnread(ctx, "web: a list of a purchasing form could not be read", operation, res, err)
 	return i18n.EntryLookupFailed
+}
+
+// warnUnread logs a read that failed without failing its page: the
+// operation, the answer's status and its problem's code, and whether the
+// API answered at all. Never the answer or the error themselves, which
+// can hold another party's data or an address with its query.
+func (s *Server) warnUnread(ctx context.Context, msg, operation string, res any, err error) {
+	prob, _ := problemOf(res) // an answer that is no problem has no status and no code
+	s.Log.WarnContext(ctx, msg, "operation", operation, "status", prob.Status, "code", prob.Code, "unanswered", err != nil)
 }
 
 // listed is a page of one of the API's lists the person may read by perm,
@@ -122,10 +130,11 @@ func (b orgBook) code(id uuid.UUID) string {
 	return id.String()
 }
 
-// orderSupplier is the supplier the person typed: an id as it is, else
-// the partner with the number, else the one supplier whose name begins
-// so; or why there is none.
-func (s *Server) orderSupplier(ctx context.Context, typed string) (uuid.UUID, i18n.Key) {
+// typedSupplier is the supplier a person typed in a purchasing form (an
+// order's, a requisition's, a contract's): an id as it is, else the
+// partner with the number, else the one supplier whose name begins so;
+// or why there is none.
+func (s *Server) typedSupplier(ctx context.Context, typed string) (uuid.UUID, i18n.Key) {
 	if id, err := uuid.Parse(typed); err == nil {
 		return id, ""
 	}
@@ -198,7 +207,7 @@ func (s *Server) resolveOrder(ctx context.Context, m me, company uuid.UUID, ch c
 		return *read
 	}
 	var why i18n.Key
-	if t.supplier, why = s.orderSupplier(ctx, t.v[ui.FieldSupplier]); why != "" {
+	if t.supplier, why = s.typedSupplier(ctx, t.v[ui.FieldSupplier]); why != "" {
 		t.fail(ui.FieldSupplier, why)
 	}
 	if code := t.v[ui.FieldPOPurchasingOrg]; code != "" {
@@ -226,32 +235,19 @@ func (s *Server) resolveOrder(ctx context.Context, m me, company uuid.UUID, ch c
 func (s *Server) resolveOrderLines(ctx context.Context, company uuid.UUID, ch chart, lines []orderLine, orgs func() orgBook) {
 	lk := &lookups{left: maxCodeLookups}
 	seen := map[uuid.UUID]gen.Material{}
-	kinds := []struct {
-		field string
-		find  func([]string) map[string]found
-	}{
-		{ui.FieldPOMaterial, func(codes []string) map[string]found {
-			return lk.lookUp(codes, book{more: true}, i18n.POFormMaterialUnknown, s.materialFinder(ctx, seen))
-		}},
-		{ui.FieldPOAccount, func(codes []string) map[string]found {
-			return lk.lookUp(codes, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
-		}},
-		{ui.FieldPOCostCenter, func(codes []string) map[string]found {
-			known, find := s.costCenters(ctx, company)
-			return lk.lookUp(codes, known, i18n.EntryCostCenterUnknown, find)
-		}},
-	}
-	for _, k := range kinds {
-		var codes []string
-		for _, l := range lines {
-			codes = append(codes, l.v[k.field])
+	codes := func(field string) []string {
+		out := make([]string, len(lines))
+		for i, l := range lines {
+			out[i] = l.v[field]
 		}
-		got := k.find(codes)
-		for i := range lines {
-			lines[i].take(k.field, got)
-		}
+		return out
 	}
+	materials := lk.lookUp(codes(ui.FieldPOMaterial), book{more: true}, i18n.POFormMaterialUnknown, s.materialFinder(ctx, seen))
+	accounts, centers := s.accountsAndCenters(ctx, lk, company, book{ids: ch.byNumber, more: ch.more}, codes(ui.FieldPOAccount), codes(ui.FieldPOCostCenter))
 	for i := range lines {
+		lines[i].take(ui.FieldPOMaterial, materials)
+		lines[i].take(ui.FieldPOAccount, accounts)
+		lines[i].take(ui.FieldPOCostCenter, centers)
 		lines[i].place(orgs)
 		lines[i].finish(seen)
 	}
@@ -324,6 +320,22 @@ func (l *orderLine) finish(seen map[uuid.UUID]gen.Material) {
 	}
 	l.named(true)
 	it.Description, it.Quantity.Unit = l.v[ui.FieldPODescription], l.v[ui.FieldPOUnit]
+}
+
+// accountsAndCenters looks up the accounts and the cost centers the
+// lines of a purchasing form name by their codes (an order's, a
+// requisition's, an order change's added items), within the form's
+// budget of lookups: the accounts against the chart already read, the
+// cost centers read only when a line names one. A code left empty is in
+// neither answer.
+func (s *Server) accountsAndCenters(ctx context.Context, lk *lookups, company uuid.UUID, chart book, accounts, centers []string) (gotAccounts,
+	gotCenters map[string]found) {
+	gotAccounts = lk.lookUp(accounts, chart, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	if !slices.ContainsFunc(centers, func(c string) bool { return c != "" }) {
+		return gotAccounts, nil
+	}
+	known, find := s.costCenters(ctx, company)
+	return gotAccounts, lk.lookUp(centers, known, i18n.EntryCostCenterUnknown, find)
 }
 
 // centerCodes are the codes of the company's cost centers by id, as a

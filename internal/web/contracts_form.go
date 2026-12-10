@@ -126,9 +126,7 @@ func (s *Server) supplierSuggestions(ctx context.Context, m me) []ui.Option {
 	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Role: gen.NewOptString("supplier"), PageSize: gen.NewOptInt32(maxSupplierSuggestions)})
 	page, ok := res.(*gen.BusinessPartnerPage)
 	if !ok {
-		prob, _ := problemOf(res) // the zero problem when the API did not answer: err says why
-		s.Log.WarnContext(ctx, "web: the suppliers a contract's form suggests could not be read", "operation", "listBusinessPartners", "status", prob.Status,
-			"code", prob.Code, "error", err)
+		s.warnUnread(ctx, "web: the suppliers a contract's form suggests could not be read", "listBusinessPartners", res, err)
 		return nil
 	}
 	out := make([]ui.Option, 0, len(page.Items))
@@ -285,7 +283,7 @@ func (it *contractItem) check(loc i18n.Locale, currency string) {
 func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, body *gen.ContractCreate) bool {
 	failed := i18n.EntryLookupRefused
 	if m.may(permReadSuppliers) {
-		body.SupplierID, _, failed = s.supplierOf(ctx, t.values[ui.FieldSupplier])
+		body.SupplierID, failed = s.typedSupplier(ctx, t.values[ui.FieldSupplier])
 	}
 	if failed != "" {
 		t.fail(ui.FieldSupplier, failed)

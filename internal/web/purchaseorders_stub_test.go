@@ -349,24 +349,13 @@ func TestPurchaseOrderDecisionsStubbed(t *testing.T) {
 	st.routes["POST "+at+":cancel"] = record(409, problemJSON(409, "procurement.order_received"))
 	_, b, token := stubStack(t, st)
 	key := uuid.NewString()
-	form := func(confirm string) url.Values {
-		return url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {key}, ui.FieldPOConfirm: {confirm}}
+	form := func() url.Values {
+		return url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {key}}
 	}
 	path := purchaseOrderPath(id)
-	for _, verb := range []string{ui.POClose, ui.POCancel} {
-		r := b.do(http.MethodPost, path+"/"+verb, form(""))
-		status(t, verb+" without its box", r, http.StatusUnprocessableEntity)
-		kept := poForm(r.page(t), id, verb)
-		if kept == nil || !strings.Contains(text(kept), "Tick the box to confirm.") {
-			t.Errorf("%s without its box: its form does not say so", verb)
-		}
-	}
-	if len(got) != 0 {
-		t.Errorf("decisions without their box: sent %v", got)
-	}
 	for verb, done := range map[string]string{ui.POClose: ui.POClose, ui.PORelease: poWaits} {
 		got = nil
-		r := b.do(http.MethodPost, path+"/"+verb, form("true"))
+		r := b.do(http.MethodPost, path+"/"+verb, form())
 		if r.status != http.StatusSeeOther || r.location() != path+"?done="+done {
 			t.Errorf("%s: got %d to %q, want the order's page saying %s", verb, r.status, r.location(), done)
 		}
@@ -376,14 +365,14 @@ func TestPurchaseOrderDecisionsStubbed(t *testing.T) {
 	}
 	holds(t, "a release that waits", b.get(path+"?done="+poWaits).page(t).mainText(), "The order waits for the approval of its release.")
 	st.routes["POST "+at+":release"] = record(200, poJSON(id, company, supplier, "released", ""))
-	if r := b.do(http.MethodPost, path+"/release", form("")); r.location() != path+"?done=release" {
+	if r := b.do(http.MethodPost, path+"/release", form()); r.location() != path+"?done=release" {
 		t.Errorf("a release: got %d to %q, want the order's page saying it is released", r.status, r.location())
 	}
-	r := b.do(http.MethodPost, path+"/cancel", form("true"))
+	r := b.do(http.MethodPost, path+"/cancel", form())
 	status(t, "a cancellation refused", r, http.StatusConflict)
 	holds(t, "a cancellation refused", r.page(t).mainText(), "The decision was refused", "Goods were received against this order", "procurement.order_received")
 	st.routes["POST "+at+":close"] = answer(412, problemJSON(412, "request.version_mismatch"))
-	r = b.do(http.MethodPost, path+"/close", form("true"))
+	r = b.do(http.MethodPost, path+"/close", form())
 	status(t, "a closing of an older version", r, http.StatusPreconditionFailed)
 	holds(t, "a closing of an older version", r.page(t).mainText(), "changed since you opened the page")
 	for name, values := range map[string]url.Values{
@@ -548,8 +537,7 @@ func TestPurchaseOrdersUnavailable(t *testing.T) {
 			if tc.method == http.MethodGet {
 				r = b.get(tc.path)
 			} else {
-				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
-					ui.FieldPOConfirm: {"true"}})
+				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()}})
 			}
 			status(t, name, r, tc.status)
 		})

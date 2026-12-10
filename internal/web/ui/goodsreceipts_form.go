@@ -54,7 +54,7 @@ func grFormPage(f GRForm) templ.Component {
 	}
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.GRBarredTitle), Body: ds.M(i18n.GRBarred)}}
+		return barredPage(header, i18n.GRBarredTitle, i18n.GRBarred)
 	case f.NoOrder:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Danger, Title: ds.M(i18n.GRNoOrderTitle), Body: ds.M(i18n.GRNoOrder),
 			Actions: ds.Button{Label: ds.M(i18n.GROrders), Href: PurchaseOrdersPath}}}

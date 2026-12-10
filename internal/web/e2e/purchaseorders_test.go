@@ -104,14 +104,6 @@ func TestPurchaseOrderJobsInTheBrowser(t *testing.T) {
 	if err := chromedp.Do(phone, chromedp.Click(chromedp.CSS("#po-close-button"))); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, phone, small+"/close", "Tick the box to confirm.")
-	audit(t, phone, src, "en", "ltr", 390)
-	if err := chromedp.Do(phone,
-		chromedp.Click(chromedp.CSS("#po-close-confirm")),
-		chromedp.Click(chromedp.CSS("#po-close-button")),
-	); err != nil {
-		t.Fatal(err)
-	}
 	waitForText(t, phone, "?done=close", "The order is closed.")
 	audit(t, phone, src, "en", "ltr", 390)
 	desk, dc := tab(t, browserCtx, "", 1280)
@@ -125,7 +117,6 @@ func TestPurchaseOrderJobsInTheBrowser(t *testing.T) {
 	waitForText(t, desk, "?done=pending", "The order waits for the approval of its release.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	if err := chromedp.Do(desk,
-		chromedp.Click(chromedp.CSS("#po-cancel-confirm")),
 		chromedp.Click(chromedp.CSS("#po-cancel-button")),
 	); err != nil {
 		t.Fatal(err)

@@ -76,7 +76,7 @@ func requisitionFormOf(full bool) RequisitionForm {
 		f.Edit, f.Action, f.Back, f.ETag, f.Number, f.Company = true, RequisitionEditPath("1"), RequisitionPath("1"), `"3"`, "5100000001", "Acme GmbH"
 		f.NeededBy, f.Supplier, f.Refusal, f.LinesError = "2026-13-01", "BP9", &r, i18n.RequisitionLinesNeeded
 		f.Errors = map[string]i18n.Key{FieldCurrency: i18n.ProposeCurrencyInvalid, FieldRequisitionNeededBy: i18n.ActionDateInvalid,
-			FieldRequisitionSupplier: i18n.RequisitionSupplierUnknown}
+			FieldRequisitionSupplier: i18n.POFormSupplierUnknown}
 		f.Lines = []RequisitionLine{{No: 1, Kept: "cat-1|mat-1", Values: map[string]string{FieldRequisitionText: "Laptop", FieldRequisitionQuantity: "x",
 			FieldRequisitionUnit: "EA", FieldRequisitionPrice: "1200.00", FieldRequisitionPriceUnit: "1", FieldRequisitionAccount: "520000",
 			FieldRequisitionCostCenter: "CC-100"},

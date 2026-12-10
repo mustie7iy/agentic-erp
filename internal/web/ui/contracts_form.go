@@ -31,7 +31,7 @@ func contractFormPage(f ContractForm) templ.Component {
 		Title:      ds.M(i18n.ContractNewTitle), Sub: ds.M(i18n.ContractNewLead),
 	}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.ContractBarredTitle), Body: ds.M(i18n.ContractBarred)}}
+		return barredPage(header, i18n.ContractBarredTitle, i18n.ContractBarred)
 	}
 	return ds.FormPage{Header: header, Notice: journalNotice("", "", f.Refusal), Form: contractForm(f)}
 }
@@ -75,8 +75,7 @@ func contractForm(f ContractForm) ds.Form {
 	actions := []templ.Component{ds.Button{Label: ds.M(i18n.ContractCreateButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "contract-send-button"}}}
 	if f.CanAdd {
-		actions = append(actions, ds.Button{Label: ds.M(i18n.ContractAddItem), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd,
-			Attrs: templ.Attributes{"id": "contract-add-button"}})
+		actions = append(actions, addLineButton("contract-add-button"))
 	}
 	return ds.Form{ID: "contract-form", Action: NewContractPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ContractHeaderTitle), Fields: fields}},
