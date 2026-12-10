@@ -772,3 +772,13 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-gallery { display: flex; flex-direction: column; gap: var(--space-32); }
 .erp-gallery > section { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; }
 .erp-gallery > section > h2 { flex-basis: 100%; margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-secondary); }
+
+/* A document in its frame, a section loaded in place, a part htmx
+   replaces and a form's repeated group of fields (ADR-0085, batch 116). */
+.erp-frame { display: block; inline-size: 100%; block-size: 36rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--layer-01); }
+.erp-lazy { display: block; }
+.erp-region { display: contents; }
+.erp-fieldset--group { padding-block-end: var(--space-16); border-block-end: 1px solid var(--border-subtle); }
+.erp-fieldset--group > legend { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); }
+/* A form's buttons wrap on a phone rather than run out of its bar. */
+.erp-form-actions { flex-wrap: wrap; }

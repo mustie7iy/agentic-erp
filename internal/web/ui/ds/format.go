@@ -50,7 +50,8 @@ func (a Amount) Figure(ctx context.Context) string {
 	return out
 }
 
-// Render writes the amount, kept left to right in a right-to-left page.
+// Render writes the amount, kept left to right in a right-to-left page
+// and never translated: its digits are data, not the catalog's text.
 func (a Amount) Render(ctx context.Context, w io.Writer) error {
 	large, neg, code := "", "", ""
 	if a.Large {
@@ -62,7 +63,7 @@ func (a Amount) Render(ctx context.Context, w io.Writer) error {
 	if a.Currency != "" {
 		code = `<small translate="no">` + templ.EscapeString(a.Currency) + `</small>`
 	}
-	return write(w, `<bdi class="`+classes("erp-amount", large, neg)+`">`+templ.EscapeString(a.Figure(ctx))+code+`</bdi>`)
+	return write(w, `<bdi class="`+classes("erp-amount", large, neg)+`" translate="no">`+templ.EscapeString(a.Figure(ctx))+code+`</bdi>`)
 }
 
 // Date is a day, as ISO 8601 (the workspace's one date format until dates

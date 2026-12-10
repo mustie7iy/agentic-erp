@@ -160,6 +160,17 @@ func (t Total) attrs() templ.Attributes {
 	return templ.Attributes{}
 }
 
+// wrap makes the table's frame, which scrolls sideways on a narrow
+// screen, a region a keyboard reaches and scrolls (WCAG 2.1.1): a table
+// without a link or a button in it has nothing else to focus. A table
+// without a caption has no name to give the region.
+func (t Table) wrap(ctx context.Context) templ.Attributes {
+	if t.Caption.Empty() {
+		return templ.Attributes{}
+	}
+	return templ.Attributes{"role": "region", "tabindex": "0", "aria-label": t.Caption.String(ctx)}
+}
+
 // caption names the table.
 func (t Table) caption(ctx context.Context) templ.Attributes {
 	if t.Caption.Empty() {

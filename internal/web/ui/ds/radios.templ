@@ -1,0 +1,18 @@
+package ds
+
+templ (r Radios) view() {
+	<fieldset class="erp-fieldset" { r.attrs()... }>
+		<legend>
+			@r.Legend
+		</legend>
+		@r.problem()
+		for _, o := range r.Options {
+			<label class="erp-radio">
+				<input type="radio" { r.input(o)... }/>
+				<span>
+					@o.Label
+				</span>
+			</label>
+		}
+	</fieldset>
+}

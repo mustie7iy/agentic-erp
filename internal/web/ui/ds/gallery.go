@@ -145,6 +145,23 @@ func (s samples) parts() []Exhibit {
 		{"Chart", Group(bars, line, Chart{})},
 		{"List", Group(waiting.Body, List{})},
 		{"PageHeader", Group(header, PageHeader{Title: Raw("Supplier invoices")})},
+		{"Data", Group(Data("INV-2026-0931 <b>"), Value(" "), DataLink{Text: "Gulf Star Retail (100482)", Href: "#"})},
+		{"Frame", Frame{Src: "#", Title: Raw("The document the invoice was captured from")}},
+		{"Lazy", Lazy{Href: "#", Label: Raw("Show the purchase order and its goods receipts")}},
+		{"Radios", Group(Radios{ID: "gallery-radios", Legend: Raw("What did you do with this recommendation?"), Error: Raw("Choose what you did."),
+			Options: []Option{{Value: "accepted", Label: Raw("I followed it")}, {Value: "ignored", Label: Raw("I set it aside")}}},
+			Radios{ID: "gallery-radios-2", Name: "outcome", Legend: Raw("Outcome"), Options: []Option{{Value: "accepted", Label: Raw("Accepted"), Selected: true}}})},
+		{"Check", Check{ID: "gallery-check", Name: "item_remove", Value: "2", Label: Raw("Leave this line out"), Attrs: templ.Attributes{"data-sample": "check"}}},
+		{"Fieldset", Group(Datalist{ID: "gallery-accounts", Options: []Option{{Value: "400100", Label: Raw("400100 Packaging")}}},
+			Fieldset{Legend: Raw("Line 1"), Hidden: []Hidden{{Name: "item_from", Value: "1"}},
+				Fields: []Field{{ID: "gallery-line-account", Label: Raw("G/L account"), Value: "400100", Code: true, Attrs: templ.Attributes{"list": "gallery-accounts"}},
+					{Kind: AmountField, ID: "gallery-line-amount", Label: Raw("Net amount"), Value: "9,600.00", Unit: "AED"}},
+				Below: Check{ID: "gallery-line-remove", Name: "item_remove", Value: "1", Label: Raw("Leave this line out")}},
+			Fieldset{Legend: Raw("Line 2")})},
+		{"InlineForm", Group(InlineForm{Action: "#", CSRF: "sample-token", Hidden: []Hidden{{Name: "if_match", Value: `"3"`}}, Note: Raw("The posting period must be open."),
+			Body:    Field{Kind: DateField, ID: "gallery-inline-date", Label: Raw("Posting date")},
+			Actions: Button{Label: Raw("Post invoice"), Submit: true}}, InlineForm{Action: "#"})},
+		{"Region", Group(Region{ID: "gallery-region", Body: Raw("A part htmx replaces.")}, Region{Swap: "innerHTML:#gallery-region"})},
 	}
 }
 

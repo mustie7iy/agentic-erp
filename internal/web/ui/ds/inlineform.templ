@@ -1,0 +1,14 @@
+package ds
+
+templ (f InlineForm) view() {
+	<form { f.form().attrs()... }>
+		for _, h := range f.form().hidden() {
+			<input { h.attrs()... }/>
+		}
+		@f.note()
+		@slot(f.Body)
+		<div class="erp-row">
+			@slot(f.Actions)
+		</div>
+	</form>
+}

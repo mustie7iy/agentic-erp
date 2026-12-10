@@ -1,0 +1,11 @@
+package ds
+
+templ (d Datalist) view() {
+	<datalist translate="no" { idAttr(d.ID)... }>
+		for _, o := range d.Options {
+			<option { o.suggestion()... }>
+				@o.Label
+			</option>
+		}
+	</datalist>
+}
