@@ -772,3 +772,26 @@ a.erp-th-sort, a.erp-tab { text-decoration: none; }
 .erp-gallery { display: flex; flex-direction: column; gap: var(--space-32); }
 .erp-gallery > section { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; }
 .erp-gallery > section > h2 { flex-basis: 100%; margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-secondary); }
+
+/* Another party's text (Data): as written, with its line breaks. */
+.erp-data { white-space: pre-line; overflow-wrap: anywhere; }
+.erp-timeline blockquote { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* A part the server draws again (Live). */
+.erp-live { display: flex; flex-direction: column; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
+
+/* One action on a document as a form of its own (ActionForm). */
+.erp-action-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); min-inline-size: 0; inline-size: 100%; }
+.erp-action-form + .erp-action-form { padding-block-start: var(--space-12); border-block-start: 1px solid var(--border-subtle); }
+.erp-action-form > p { margin: 0; color: var(--text-secondary); }
+.erp-action-form .erp-field { max-inline-size: 480px; }
+.erp-action-form-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+
+/* The choice of a file (File). */
+.erp-input[type="file"] { block-size: auto; min-block-size: var(--control-sm); padding-block: var(--space-4); }
+
+/* A block of another party's values (Inert) has no box of its own. */
+.erp-inert { display: contents; }
+
+/* A table's frame is reached with the keyboard where it scrolls. */
+.erp-table-wrap:focus-visible { outline-offset: -2px; }

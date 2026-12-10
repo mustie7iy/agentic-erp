@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,13 +15,51 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
-// cards are the links of a list's cards.
+// rows are the rows of the page's tables' bodies: a list's entries.
+func (p page) rows() []*html.Node {
+	var out []*html.Node
+	for _, body := range p.all("tbody", "") {
+		walk(body, func(n *html.Node) {
+			if n.Data == "tr" {
+				out = append(out, n)
+			}
+		})
+	}
+	return out
+}
+
+// cards are the links of a list's rows.
 func (p page) cards() []string {
 	var out []string
-	for _, c := range p.all("li", "card") {
+	for _, c := range p.rows() {
 		out = append(out, attrOf(p.cardLink(c), "href"))
 	}
 	return out
+}
+
+// objects are the cards of a document's main column: on a request's
+// page, its object as it says itself.
+func (p page) objects() []*html.Node {
+	var out []*html.Node
+	for _, c := range p.all("section", "erp-card") {
+		if slices.Contains(strings.Fields(attrOf(c.Parent, "class")), "erp-page-document-main") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// nextPage is the address of a list's next page, "" on the last.
+func (p page) nextPage() string {
+	next := ""
+	for _, nav := range p.all("nav", "erp-pagination") {
+		walk(nav, func(n *html.Node) {
+			if n.Data == "a" {
+				next = attrOf(n, "href") // the second of the two is the next page's
+			}
+		})
+	}
+	return next
 }
 
 // selected is the value of the select's chosen option, "" for none.
@@ -41,7 +80,7 @@ func (p page) selected(id string) string {
 
 // currentTab is the path of the list marked current.
 func (p page) currentTab() string {
-	for _, a := range p.all("a", "tabs__link") {
+	for _, a := range p.all("a", "erp-tab") {
 		if attrOf(a, "aria-current") == "page" {
 			return attrOf(a, "href")
 		}
@@ -121,12 +160,12 @@ func TestObjectSummaries(t *testing.T) {
 			r := b.get(requestPath(tc.id))
 			status(t, "request", r, http.StatusOK)
 			p := r.page(t)
-			sections := p.all("section", "object")
+			sections := p.objects()
 			if len(sections) != 1 {
 				t.Fatalf("object sections: got %d, want 1", len(sections))
 			}
 			holds(t, "object", text(sections[0]), tc.want...)
-			holds(t, "request", p.mainText(), "Steps", "Your decision")
+			holds(t, "request", p.mainText(), "Decisions and steps", "Your decision")
 		})
 	}
 }
@@ -163,7 +202,7 @@ func TestEveryObjectRead(t *testing.T) {
 			if objectReads[kind].path != "" {
 				want = "The request does not say where its object is"
 			}
-			holds(t, kind, text(r.page(t).all("section", "object")[0]), want)
+			holds(t, kind, text(r.page(t).objects()[0]), want)
 		})
 	}
 }
@@ -198,7 +237,7 @@ func TestWithdraw(t *testing.T) {
 	holds(t, "the list after", requester.get(r.location()).page(t).mainText(), "You withdrew your request.")
 	after := requester.get(requestPath(sd.partner)).page(t)
 	holds(t, "the request after", after.mainText(), "Cancelled", "Raised twice", "Nothing is left to decide")
-	if len(after.all("form", "decide")) != 0 {
+	if len(after.all("form", "erp-action-form")) != 0 {
 		t.Error("the request after: a form still offered")
 	}
 	var st string

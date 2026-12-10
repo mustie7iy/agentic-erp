@@ -88,18 +88,21 @@ func TestCloseStubbed(t *testing.T) {
 		t.Errorf("next page: got %q, want %q", more, want)
 	}
 	p := b.get(periodPath(period)).page(t)
-	holds(t, "a period in a status the workspace does not know", p.mainText(), "Status frozen", "Ledger "+ledger.String(), "Last changed by Unknown")
-	if len(p.all("form", "decide")) != 0 || strings.Contains(p.mainText(), "You may read this period") {
+	holds(t, "a period in a status the workspace does not know", p.mainText(), "Period 3 of 2026 frozen", "Ledger "+ledger.String(), "Last changed by Unknown")
+	if len(p.all("form", "erp-action-form")) != 0 || strings.Contains(p.mainText(), "You may read this period") {
 		t.Error("a period in a status the workspace does not know: offered a decision, or told why not")
 	}
 	rv := b.get("/close/revaluation?page=v1").page(t)
-	holds(t, "the runs", rv.mainText(), "reversed", "More revaluations")
+	holds(t, "the runs", rv.mainText(), "reversed")
+	if rv.nextPage() == "" {
+		t.Error("the runs: no next page offered")
+	}
 	r := b.do(http.MethodPost, "/close/revaluation/preview", url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()},
 		"legal_entity_id": {company.String()}, "key_date": {"2026-03-31"}})
 	status(t, "the preview", r, http.StatusOK)
-	holds(t, "the preview", r.page(t).mainText(), "Rate type spot", "No item has a difference: the run posts no entry.", "Account balance", "None", "sideways")
+	holds(t, "the preview", r.page(t).mainText(), "Rate type spot", "No item has a difference: the run posts no entry.", "Account balance", "EUR – 0.00 EUR", "sideways")
 	runPage := b.get(revaluationRunPath(run)).page(t)
-	holds(t, "a run without entries", runPage.mainText(), "Status reversed", "Rate type spot", "No item had a difference, so the run posted no entry.")
+	holds(t, "a run without entries", runPage.mainText(), "Revaluation reversed", "Rate type spot", "No item had a difference, so the run posted no entry.")
 }
 
 // TestChecksStubbed: the checks' rarer answers: the period of a parallel

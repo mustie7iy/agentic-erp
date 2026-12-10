@@ -428,7 +428,9 @@ func (f Facts) attrs() templ.Attributes {
 }
 
 // Event is one entry of a timeline: who did what, when. An agent's entry
-// says "Automated" and carries the bot (Agent).
+// says "Automated" and carries the bot (Agent). Who is a name and Quote
+// what someone wrote: another party's text, never translated, in which
+// htmx reads no attribute (ADR-0052 §7).
 type Event struct {
 	Icon  string // default "circle"; an agent's is the bot
 	Tone  string // Info, Success, Danger, "pending" or Neutral

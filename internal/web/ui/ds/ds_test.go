@@ -350,11 +350,11 @@ func TestAmount(t *testing.T) {
 		a    Amount
 		want string
 	}{
-		"money":     {Money("1284330.00", "AED"), `<bdi class="erp-amount">1,284,330.00<small translate="no">AED</small></bdi>`},
-		"negative":  {Money("-1200.00", "AED"), `<bdi class="erp-amount erp-neg">(1,200.00)<small translate="no">AED</small></bdi>`},
-		"number":    {Number("12480.00"), `<bdi class="erp-amount">12,480.00</bdi>`},
-		"long":      {Number("123456789012345678901234.56"), `<bdi class="erp-amount">123456789012345678901234.56</bdi>`},
-		"no digits": {Money("0", "JPY"), `<bdi class="erp-amount">0<small translate="no">JPY</small></bdi>`},
+		"money":     {Money("1284330.00", "AED"), `<bdi class="erp-amount" translate="no">1,284,330.00<small translate="no">AED</small></bdi>`},
+		"negative":  {Money("-1200.00", "AED"), `<bdi class="erp-amount erp-neg" translate="no">(1,200.00)<small translate="no">AED</small></bdi>`},
+		"number":    {Number("12480.00"), `<bdi class="erp-amount" translate="no">12,480.00</bdi>`},
+		"long":      {Number("123456789012345678901234.56"), `<bdi class="erp-amount" translate="no">123456789012345678901234.56</bdi>`},
+		"no digits": {Money("0", "JPY"), `<bdi class="erp-amount" translate="no">0<small translate="no">JPY</small></bdi>`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := html(t, ctx, tc.a); got != tc.want {
