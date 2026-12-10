@@ -423,6 +423,41 @@ func TestNewSupplierRefusedBeforeTheAPI(t *testing.T) {
 	}
 }
 
+// TestNewSupplierBarred: a person who may read suppliers but not request
+// them gets no form at /suppliers/new: 403 and the notice, nothing read
+// for it, and what they post is neither looked up nor sent.
+func TestNewSupplierBarred(t *testing.T) {
+	called := func(what string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			t.Errorf("%s: called for a person who may not request suppliers", what)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}
+	st := &stubbed{routes: map[string]http.HandlerFunc{
+		"GET /v1/me":                 answer(200, meJSON(permReadSuppliers, permReadCompanies, permReadAccounts)),
+		"GET /v1/legal-entities":     called("listLegalEntities"),
+		"GET /v1/accounts":           called("listAccounts"),
+		"POST /v1/business-partners": called("createBusinessPartner"),
+	}}
+	_, b, token := stubStack(t, st)
+	for name, r := range map[string]response{
+		"the form": b.get("/suppliers/new"),
+		"a send":   b.do(http.MethodPost, "/suppliers/new", supplierValues(token, uuid.New())),
+	} {
+		t.Run(name, func(t *testing.T) {
+			status(t, name, r, http.StatusForbidden)
+			p := r.page(t)
+			holds(t, name, p.mainText(), "You cannot request suppliers", "You may read suppliers but not request new ones.")
+			if n := len(p.all("form", "erp-form")); n != 0 {
+				t.Errorf("forms: got %d, want none", n)
+			}
+			if strings.Contains(r.body, "Tyrell") {
+				t.Error("what was sent is written back into a page without a form")
+			}
+		})
+	}
+}
+
 // TestSuppliersRefusedInPlace: a supplier's bank accounts and changes the
 // API refuses are said in their place, the rest of the page shown; the
 // list it refuses says so in the list's place.

@@ -2068,6 +2068,8 @@ const (
 	SupplierNo                      Key = "supplier.no"
 	SupplierNewTitle                Key = "supplier.new.title"
 	SupplierNewLead                 Key = "supplier.new.lead"
+	SupplierBarredTitle             Key = "supplier.barred.title"
+	SupplierBarred                  Key = "supplier.barred"
 	SupplierNewSubmit               Key = "supplier.new.submit"
 	SupplierNewCancel               Key = "supplier.new.cancel"
 	SupplierNewRefusedTitle         Key = "supplier.new.refused.title"

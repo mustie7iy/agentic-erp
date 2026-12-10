@@ -2003,6 +2003,8 @@
   "supplier.no": "No",
   "supplier.new.title": "New supplier",
   "supplier.new.lead": "Request a new supplier. It is created waiting for approval and becomes active once its change is approved.",
+  "supplier.barred.title": "You cannot request suppliers",
+  "supplier.barred": "You may read suppliers but not request new ones. Ask your company's ERP administrator for the permission.",
   "supplier.new.submit": "Request the supplier",
   "supplier.new.cancel": "Cancel",
   "supplier.new.refused.title": "The supplier was not requested",
