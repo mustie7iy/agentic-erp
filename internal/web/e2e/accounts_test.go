@@ -40,10 +40,10 @@ func newMasterdata(t *testing.T, rated bool) masterdata {
 }
 
 // checkMasterdataPages checks the accounts, an account with its
-// balances, the exchange rates with a filter that is none, the rate
-// form, the companies and a company, in the languages at a desktop's and
-// a phone's width, with every check of TestPagesInTheBrowser and axe at
-// zero.
+// balances, the exchange rates, those in effect on a day after one was
+// recorded, the rate form, the companies and a company, in the
+// languages at a desktop's and a phone's width, with every check of
+// TestPagesInTheBrowser and axe at zero.
 func checkMasterdataPages(t *testing.T, s masterdata, langs []lang) {
 	t.Helper()
 	browserCtx := browse(t)
@@ -51,7 +51,7 @@ func checkMasterdataPages(t *testing.T, s masterdata, langs []lang) {
 	signIn(t, browserCtx, s.stack)
 	balances := url.Values{"legal_entity_id": {s.f.DE.String()}, "fiscal_year": {"2026"}}.Encode()
 	paths := []string{"/accounts", "/accounts?legal_entity_id=" + s.f.DE.String() + "&number=1", "/accounts/" + s.bank.String() + "?" + balances,
-		"/accounts/" + s.bank.String() + "?fiscal_year=26", "/exchange-rates", "/exchange-rates?from_currency=EURO&valid_on=x&done=recorded",
+		"/exchange-rates", "/exchange-rates?from_currency=EUR&valid_on=2026-04-01&done=recorded",
 		"/exchange-rates/new", "/companies", "/companies/" + s.f.DE.String()}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
@@ -83,7 +83,7 @@ func TestMasterdataInPseudoLocalesInTheBrowser(t *testing.T) {
 // again, the API's refusal is said on the form. At a desktop's they go
 // from the companies to company 2000, on to its accounts, find the bank
 // account by its number and open it, and from its March total reach the
-// entries behind it.
+// entries behind it; then they see what a filter that is none says.
 func TestMasterdataJobsInTheBrowser(t *testing.T) {
 	s := newMasterdata(t, false)
 	src := axe(t)
@@ -168,7 +168,21 @@ func TestMasterdataJobsInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForText(t, desk, "/reports/trial-balance/entries", "25.00")
+	// What a filter that is none says, on the list and on an account.
+	for path, text := range map[string]string{
+		"/exchange-rates?from_currency=EURO&valid_on=x":    "Enter the currency as three letters",
+		"/accounts/" + s.bank.String() + "?fiscal_year=26": "Enter the fiscal year as four digits",
+	} {
+		if err := chromedp.Do(desk, chromedp.Navigate(s.url+path)); err != nil {
+			t.Fatal(err)
+		}
+		waitForText(t, desk, path, text)
+		audit(t, desk, src, "en", "ltr", 1280)
+	}
 	for _, e := range dc.errors() {
+		if strings.Contains(e, "status of 422") { // a filter that is none is the browser's to log
+			continue
+		}
 		t.Errorf("desktop: %s", e)
 	}
 }
