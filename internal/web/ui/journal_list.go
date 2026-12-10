@@ -80,13 +80,13 @@ func parkedTable(l ParkedList) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.ParkedListLabel), Columns: cols, Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.ParkedEmpty)},
 		Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
-		var owner templ.Component = ds.Dash
+		var owner templ.Component = none
 		if r.Unowned {
 			owner = ds.Tag{Label: ds.M(i18n.ParkedNoOwner), Tone: ds.Info}
 		}
 		cells := journalCells{ds.M(i18n.ParkedCardTitle, r.DocType, isoDate(r.Posting)), parkedStatus(r.Status)}
-		cells = cells.when(companies, ds.OrDash(r.Company))
-		cells = append(cells, ds.OrDash(r.Header))
+		cells = cells.when(companies, ds.Data(r.Company))
+		cells = append(cells, ds.Data(r.Header))
 		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, ds.Raw(strconv.Itoa(r.Lines)),
 			principal(r.CreatedBy), ds.Date(r.Created.UTC()), owner)})

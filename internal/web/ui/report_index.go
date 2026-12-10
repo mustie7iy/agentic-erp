@@ -121,7 +121,7 @@ func auditTable(ap AuditPage) ds.Table {
 // any.
 func auditDetails(details []AuditDetail) templ.Component {
 	if len(details) == 0 {
-		return ds.Dash
+		return none
 	}
 	var parts []templ.Component
 	for i, d := range details {

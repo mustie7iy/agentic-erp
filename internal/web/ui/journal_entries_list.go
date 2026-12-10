@@ -95,7 +95,7 @@ func entriesTable(l EntryList) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.EntriesListLabel), Columns: append(cols, ds.Column{Label: ds.M(i18n.EntrySource)}, ds.Column{Label: ds.M(i18n.EntryReversal)}),
 		Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.EntriesEmpty)}, Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
-		cells := journalCells{ds.Code(r.Number), ds.Code(r.DocType), ds.Date(r.Posting), ds.OrDash(r.Header)}
+		cells := journalCells{ds.Code(r.Number), ds.Code(r.DocType), ds.Date(r.Posting), ds.Data(r.Header)}
 		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, labelMsg(r.Source), reversalTag(r.Reversed, r.Reversal))})
 	}
@@ -110,5 +110,5 @@ func reversalTag(reversed, reversal bool) templ.Component {
 	case reversal:
 		return ds.Tag{Label: ds.M(i18n.EntryReversalTag), Tone: ds.Info}
 	}
-	return ds.Dash
+	return none
 }

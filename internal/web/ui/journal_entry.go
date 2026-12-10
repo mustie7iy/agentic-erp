@@ -143,7 +143,7 @@ func journalLines(lines []JournalLine, posted bool) ds.Card {
 		cells := journalCells{ds.Raw(strconv.Itoa(int(l.No))), ds.Code(l.Account), ds.Money(l.Amount.Amount, l.Amount.Currency)}
 		cells = cells.when(posted, optionalMoney(l.AmountLC))
 		t.Rows = append(t.Rows, ds.Row{Cells: append(cells, codeOrNone(l.CostCenter), codeOrNone(l.ProfitCenter), codeOrNone(l.Segment),
-			codeOrNone(l.Partner), codeOrNone(l.TaxCode), ds.OrDash(l.Text))})
+			codeOrNone(l.Partner), codeOrNone(l.TaxCode), ds.Data(l.Text))})
 	}
 	return ds.Card{Title: ds.M(i18n.EntryLinesTitle), Body: ds.LineItems{Table: t}}
 }

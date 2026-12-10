@@ -305,7 +305,7 @@ func TestPaymentHelpers(t *testing.T) {
 		t.Errorf("RunsPath, nothing chosen: got %q", got)
 	}
 	for name, c := range map[string]templ.Component{"amount": optionalMoney(nil), "data": party(""), "code": code("")} {
-		if got := markup(t, c); got != "–" {
+		if got := markup(t, c); got != `<bdi class="erp-data" translate="no" hx-disable>–</bdi>` {
 			t.Errorf("no %s: got %q, want the dash", name, got)
 		}
 	}

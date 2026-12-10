@@ -13,13 +13,18 @@ import (
 // each, so an amount, a code, a name or a count reads alike on every
 // screen.
 
+// none stands where a value is missing: the dash, as data, so no
+// translation touches it (the pseudo-locale tests hold every text outside
+// data to the catalog).
+var none = ds.Data("")
+
 // money is an amount with its currency, as the API gives it.
 func money(m Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
 
 // optionalMoney is an amount, or the dash where there is none.
 func optionalMoney(m *Money) templ.Component {
 	if m == nil {
-		return ds.Dash
+		return none
 	}
 	return money(*m)
 }
@@ -31,7 +36,7 @@ func principal(n Name) ds.Principal { return ds.Principal{Name: n.Text, Agent: n
 // or the dash where there is none.
 func party(name string) templ.Component {
 	if name == "" {
-		return ds.Dash
+		return none
 	}
 	return ds.Principal{Name: name}
 }
@@ -39,7 +44,7 @@ func party(name string) templ.Component {
 // code is a code or a document's number, or the dash where there is none.
 func code(s string) templ.Component {
 	if s == "" {
-		return ds.Dash
+		return none
 	}
 	return ds.Code(s)
 }
