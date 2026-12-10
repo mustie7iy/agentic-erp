@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -217,14 +218,20 @@ func closeParams(q url.Values, f *ui.CloseFilters) (gen.ListPeriodClosesParams, 
 func closeRows(items []gen.PeriodCloseItem) []ui.CloseRow {
 	out := make([]ui.CloseRow, 0, len(items))
 	for _, c := range items {
-		row := ui.CloseRow{Path: closePath(c.ID), Year: c.FiscalYear, Period: c.FiscalPeriod, Company: c.CompanyName, PeriodEnd: c.PeriodEnd,
-			Status: labelOf(closeStatuses, c.Status), Total: c.TasksTotal, Done: c.TasksDone, Overdue: c.TasksOverdue, SignedOffBy: c.SignedOffByName.Or("")}
-		if at, ok := c.SignedOffAt.Get(); ok {
-			row.SignedOffAt = &at
-		}
-		out = append(out, row)
+		out = append(out, ui.CloseRow{Path: closePath(c.ID), Year: c.FiscalYear, Period: c.FiscalPeriod, Company: c.CompanyName, PeriodEnd: c.PeriodEnd,
+			Status: labelOf(closeStatuses, c.Status), Total: c.TasksTotal, Done: c.TasksDone, Overdue: c.TasksOverdue,
+			SignedOffBy: c.SignedOffByName.Or(""), SignedOffAt: instantOf(c.SignedOffAt)})
 	}
 	return out
+}
+
+// instantOf is an instant the API may leave out (a sign-off's of a close
+// still open), nil without one.
+func instantOf(at gen.OptDateTime) *time.Time {
+	if v, ok := at.Get(); ok {
+		return &v
+	}
+	return nil
 }
 
 // startForm is the start form, fresh (a new idempotency key; its year

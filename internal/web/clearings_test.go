@@ -244,7 +244,7 @@ func TestClearingsAsOthers(t *testing.T) {
 	}
 	outsider := s.as(d.outsider)
 	for path, says := range map[string]string{"/clearings": "The clearings could not be shown", "/templates": "The recurring entries could not be shown",
-		templatePath(d.mine): "The recurring entry could not be shown", "/clearings/new?legal_entity_id=" + d.f.DE.String(): "The open items could not be shown"} {
+		templatePath(d.mine): "The recurring entry could not be shown", "/clearings/new?legal_entity_id=" + d.f.DE.String(): "You cannot clear open items"} {
 		r := outsider.get(path)
 		status(t, "the outsider's "+path, r, http.StatusForbidden)
 		holds(t, "the outsider's "+path, r.page(t).mainText(), says)

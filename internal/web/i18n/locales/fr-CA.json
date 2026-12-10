@@ -2379,5 +2379,7 @@
   "clearing.problem.template_retired": "Le modèle est retiré : il ne change plus et ne met rien en attente.",
   "clearing.problem.not_owner": "Seul le propriétaire du modèle peut le retirer.",
   "clearing.problem.version": "Le modèle a été modifié entre-temps. La page le montre tel qu'il est maintenant : envoyez le formulaire de nouveau.",
+  "clearing.barred.title": "Vous ne pouvez pas lettrer de postes ouverts",
+  "clearing.barred": "Vous pouvez consulter les lettrages, mais non les comptabiliser. Demandez la permission à l'administrateur ERP de votre entreprise.",
   "ds.gallery": "Système de design"
 }

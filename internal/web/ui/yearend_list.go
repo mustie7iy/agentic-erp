@@ -83,9 +83,8 @@ func yearEndStartForm(f YearEndStart, action, id string, title, lead, submit i18
 func yearClosesTable(l YearCloseList) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.YearEndListLabel),
-		Columns: []ds.Column{{Label: ds.M(i18n.InvoiceCompany)}, {Label: ds.M(i18n.PeriodYear)}, {Label: ds.M(i18n.YearEndColYearEnd)},
-			{Label: ds.M(i18n.YearEndColStatus)}, {Label: ds.M(i18n.YearEndColTasks)}, {Label: ds.M(i18n.YearEndColOverdue), Numeric: true},
-			{Label: ds.M(i18n.YearEndColSignedOffBy)}, {Label: ds.M(i18n.YearEndColSignedOffAt)}},
+		Columns: columns([]i18n.Key{i18n.InvoiceCompany, i18n.PeriodYear, i18n.YearEndColYearEnd, i18n.YearEndColStatus, i18n.YearEndColTasks,
+			i18n.YearEndColOverdue, i18n.YearEndColSignedOffBy, i18n.YearEndColSignedOffAt}, i18n.YearEndColOverdue),
 		Empty:      ds.Empty{Icon: "archive", Title: ds.M(i18n.YearEndEmpty), Body: ds.M(i18n.YearEndEmptyBody)},
 		Pagination: ds.Pagination{Next: l.More},
 	}

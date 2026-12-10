@@ -125,8 +125,8 @@ func TestCashStubbed(t *testing.T) {
 	c := company.String()
 
 	pos := b.get("/cash").page(t)
-	holds(t, "the position", pos.mainText(), "Cash position", "Read date 2026-12-10 Time zone Asia/Dubai", "Closing balance −250 AED at the end of 2026-12-10",
-		"Every currency, converted −250 AED Without USD: no exchange rate",
+	holds(t, "the position", pos.mainText(), "Cash position", "Read date 2026-12-10 Time zone Asia/Dubai", "Closing balance -250.50 AED at the end of 2026-12-10",
+		"Every currency, converted -250.50 AED Without USD: no exchange rate",
 		"MAIN •••• 4321 AED EBILAEAD 2026-12-09 Inactive 1,000.00 AED (250.50) AED 4,749.50 AED 5,000.00 AED",
 		"USD1 •••• 0001 USD – – Statement out of date Statement missing 0.00 USD – – –",
 		"2026-12-10 Supplier open items Expected 2 (1,250.50) AED", "2026-12-10 lottery hoped Late 1 0.00 AED", "No movement is expected in these days.")
@@ -140,7 +140,7 @@ func TestCashStubbed(t *testing.T) {
 	fc := b.get("/cash/forecast?legal_entity_id=" + c + "&grain=week&to=2027-01-31&min_certainty=expected&include_blocked=true").page(t)
 	flows := "/cash/forecast/flows?currency=AED&include_blocked=true&legal_entity_id=" + c + "&min_certainty=expected"
 	holds(t, "the forecast", fc.mainText(), "Liquidity forecast", "Payment terms to correct 2 sales orders name a payment term that is not configured.",
-		"Opening balance 1K AED Statement out of date", "Net flows in the periods −350 AED", "After the last period 12 AED 4 flows",
+		"Opening balance 1000.00 AED Statement out of date", "Net flows in the periods -350.50 AED", "After the last period 12.00 AED 4 flows",
 		"Balance at period end in AED from 2026-12-10", "2026-12-10 2026-12-10 Day (1,250.50) AED (250.50) AED", "2026-12-11 2026-12-24 fortnight 900.00 AED 649.50 AED",
 		"2026-12-25 – 0.00 AED 649.50 AED", "Blocked items Counted in the totals", "(75.00) AED 3 flows", "OPS Operating 0 (350.50) AED 12.00 AED",
 		"Not classified – 0 0.00 AED 0.00 AED")
@@ -196,7 +196,7 @@ func TestCashPlain(t *testing.T) {
 		"from":"2026-12-10","unclassified":false,"min_certainty":"planned","include_blocked":false,"total":%s,"count":0,"items":[]}`, company, cashMoney("0.00", "AED")))
 	_, b, _ := stubStack(t, st)
 	pos := b.get("/cash?days=7").page(t)
-	holds(t, "the position", pos.mainText(), "Closing balance 1.2M AED at the end of 2026-12-10", "The company has no house bank account.")
+	holds(t, "the position", pos.mainText(), "Closing balance 1284330.99 AED at the end of 2026-12-10", "The company has no house bank account.")
 	if text := pos.mainText(); strings.Contains(text, "Every currency, converted") || strings.Contains(text, "Forecast") {
 		t.Errorf("a position in one currency, read by a person without the forecast: got %q, want no converted tile and no tab", text)
 	}

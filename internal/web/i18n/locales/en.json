@@ -2379,5 +2379,7 @@
   "clearing.problem.template_retired": "The template is retired: it changes no more and parks nothing.",
   "clearing.problem.not_owner": "Only the template's owner retires it.",
   "clearing.problem.version": "The template was changed meanwhile. The page shows it as it is now: send the form again.",
+  "clearing.barred.title": "You cannot clear open items",
+  "clearing.barred": "You may read clearings but not post them. Ask your company's ERP administrator for the permission.",
   "ds.gallery": "Design system"
 }

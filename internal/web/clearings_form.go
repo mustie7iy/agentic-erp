@@ -58,9 +58,14 @@ func (s *Server) newClearing(w http.ResponseWriter, r *http.Request, p *person) 
 
 // showClearingForm renders the form with status: the choice of items, the
 // page of them with those chosen ticked, a fresh idempotency key, and the
-// API's refusal of what was sent.
+// API's refusal of what was sent. A person who may not post clearings
+// gets no form and no items, and the page says so.
 func (s *Server) showClearingForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t clearingSent, refused *ui.Refusal) {
 	ctx := r.Context()
+	if !m.may(permPostClearings) {
+		s.render(w, r, http.StatusForbidden, ui.NewClearing(s.page(i18n.ClearingNewTitle, ui.ClearingsPath, p, m), ui.ClearingForm{Barred: true}))
+		return
+	}
 	f := ui.ClearingForm{Companies: companyOptions(s.companies(ctx, m), t.company), Partner: t.partner, CSRF: p.CSRF, Key: uuid.NewString(),
 		Page: t.page, Date: t.date, DateError: t.dateErr, ChooseError: t.chooseErr, Refusal: refused}
 	iq, partner, valid := s.clearingQuery(ctx, m, t, &f)

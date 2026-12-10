@@ -130,7 +130,7 @@ func TestCashScreens(t *testing.T) {
 		view  templ.Component
 		wants []string
 	}{
-		"position": {cashPage(cashPosition(true)), []string{`title="-250.50 AED"`, "−250", `title="5.00 USD"`, "Every currency, converted",
+		"position": {cashPage(cashPosition(true)), []string{`title="-250.50 AED"`, "-250.50", `title="5.00 USD"`, "Every currency, converted",
 			"Without USD, JPY: no exchange rate", "at the end of 2026-10-22", "Statement out of date", "Statement missing", "Inactive", "Up to date",
 			"EBILAEAD", "•••• 4321", "AED by day", "Expected movements in USD", "Supplier open items", "lottery", "hoped", "Late",
 			"No movement is expected in these days.", `href="/cash/forecast?legal_entity_id=c1"`, `aria-current="page"`, "7 days", "Asia/Dubai"}},
@@ -179,7 +179,10 @@ func TestWholeUnits(t *testing.T) {
 		t.Errorf("address: got %q, want the query without its empty values", got)
 	}
 	tile := cashTile(ds.M(i18n.CashTileClosing), aed("1284330.99"), ds.Msg{}, 4)
-	if tile.Value.Text != "1.2M" || tile.Exact != "1284330.99 AED" || tile.Unit.Text != "AED" {
-		t.Errorf("tile: got %+v, want 1.2M AED with the exact amount", tile)
+	if tile.Value.Text != "1284330.99" || tile.Exact != "1284330.99 AED" || tile.Unit.Text != "AED" {
+		t.Errorf("tile: got %+v, want the exact amount in AED", tile)
+	}
+	if below := cashTile(ds.M(i18n.CashTileOpening), aed("-0.75"), ds.Msg{}, 4); below.Value.Text != "-0.75" {
+		t.Errorf("a balance below zero: got %q, want -0.75 with its sign", below.Value.Text)
 	}
 }

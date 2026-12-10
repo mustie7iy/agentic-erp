@@ -137,6 +137,9 @@ func clearingFormPage(f ClearingForm) templ.Component {
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ClearingTitle), Href: ClearingsPath}, {Label: ds.M(i18n.ClearingNewTitle)}},
 		Title:      ds.M(i18n.ClearingNewTitle), Sub: ds.M(i18n.ClearingNewLead),
 	}
+	if f.Barred {
+		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.ClearingBarredTitle), Body: ds.M(i18n.ClearingBarred)}}
+	}
 	var notices []templ.Component
 	if f.Refusal != nil {
 		notices = append(notices, RefusalMessage(*f.Refusal))

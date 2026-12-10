@@ -71,9 +71,8 @@ func accrualTotals(totals []AccrualTotal) ds.Table {
 func accrualsTable(l AccrualList) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.ClosingAccrualsTitle),
-		Columns: []ds.Column{{Label: ds.M(i18n.ClosingAccrualDescription)}, {Label: ds.M(i18n.InvoiceCompany)}, {Label: ds.M(i18n.ClosingPeriod)},
-			{Label: ds.M(i18n.ClosingAccrualAccount)}, {Label: ds.M(i18n.ClosingAccrualSupplier)}, {Label: ds.M(i18n.ClosingAccrualAmount), Numeric: true},
-			{Label: ds.M(i18n.PeriodStatus)}, {Label: ds.M(i18n.ClosingAccrualAgent)}},
+		Columns: columns([]i18n.Key{i18n.ClosingAccrualDescription, i18n.InvoiceCompany, i18n.ClosingPeriod, i18n.ClosingAccrualAccount,
+			i18n.ClosingAccrualSupplier, i18n.ClosingAccrualAmount, i18n.PeriodStatus, i18n.ClosingAccrualAgent}, i18n.ClosingAccrualAmount),
 		Empty:      ds.Empty{Icon: "calendar-clock", Title: ds.M(i18n.ClosingAccrualsEmpty), Body: ds.M(i18n.ClosingAccrualsEmptyBody)},
 		Pagination: ds.Pagination{Next: l.More},
 	}

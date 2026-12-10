@@ -115,6 +115,7 @@ type ClearingForm struct {
 	Partner      string
 	PartnerError i18n.Key
 	Invalid      bool
+	Barred       bool // the person may not post clearings: no form
 	CSRF         string
 	Key          string
 	Page         string

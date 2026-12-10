@@ -233,7 +233,7 @@ func TestNewClearingStubbed(t *testing.T) {
 			rs["GET /v1/business-partners"] = answer(500, problemJSON(500, "platform.internal"))
 		}, 422, "The business partner could not be looked up."},
 		"no permission to look up": {"/clearings/new?partner=BP1", func(rs map[string]http.HandlerFunc) {
-			rs["GET /v1/me"] = answer(200, meJSON(permReadEntries, permReadCompanies))
+			rs["GET /v1/me"] = answer(200, meJSON(permReadEntries, permReadCompanies, permPostClearings))
 		}, 422, "You may not look this up"},
 		"none open": {"/clearings/new", func(rs map[string]http.HandlerFunc) { rs["GET /v1/open-items"] = answer(200, `{"items":[]}`) }, 200, "No open items match."},
 		"the items refused": {"/clearings/new", func(rs map[string]http.HandlerFunc) {
@@ -245,7 +245,12 @@ func TestNewClearingStubbed(t *testing.T) {
 		"who am I, unavailable": {"/clearings/new", func(rs map[string]http.HandlerFunc) {
 			rs["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 		}, 503, ""},
-		"no company": {"/clearings/new", func(rs map[string]http.HandlerFunc) { rs["GET /v1/me"] = answer(200, meJSON(permReadEntries)) }, 400, "A filter in the address is not valid."},
+		"no company": {"/clearings/new", func(rs map[string]http.HandlerFunc) {
+			rs["GET /v1/me"] = answer(200, meJSON(permReadEntries, permPostClearings))
+		}, 400, "A filter in the address is not valid."},
+		"may not clear": {"/clearings/new", func(rs map[string]http.HandlerFunc) {
+			rs["GET /v1/me"] = answer(200, meJSON(permReadEntries, permReadCompanies))
+		}, 403, "You cannot clear open items"},
 		"an account that is no id": {"/clearings/new?account_id=x", func(rs map[string]http.HandlerFunc) {
 			rs["GET /v1/accounts"] = answer(500, problemJSON(500, "platform.internal"))
 		}, 400, "A filter in the address is not valid."},
@@ -366,6 +371,17 @@ func TestOpenItemsOfferClearing(t *testing.T) {
 			status(t, "the open items", r, http.StatusOK)
 			if got := linked(r.page(t), ui.NewClearingPath+"?"+ui.FieldCompany+"="+company.String()); got != tc.want {
 				t.Errorf("the new clearing offered: got %v, want %v", got, tc.want)
+			}
+			// The form itself, by its address: none for who may only read.
+			form := b.get(ui.NewClearingPath + "?" + url.Values{ui.FieldCompany: {company.String()}}.Encode())
+			if got := form.status == http.StatusForbidden; got == tc.want {
+				t.Errorf("the form: got status %d for a person who may clear: %v", form.status, tc.want)
+			}
+			if got := formTo(form.page(t), ui.NewClearingPath) != nil; got && !tc.want {
+				t.Error("the form is offered to a person who may not clear")
+			}
+			if !tc.want {
+				holds(t, "the barred form", form.page(t).mainText(), "You cannot clear open items")
 			}
 		})
 	}

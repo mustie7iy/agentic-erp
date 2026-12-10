@@ -276,13 +276,9 @@ func (s *Server) yearEndRead(w http.ResponseWriter, r *http.Request, p *person, 
 func yearCloseRows(items []gen.YearCloseItem) []ui.YearCloseRow {
 	out := make([]ui.YearCloseRow, 0, len(items))
 	for _, yc := range items {
-		row := ui.YearCloseRow{Path: yearClosePath(yc.ID), CompanyCode: yc.CompanyCode, Company: yc.CompanyName, Year: yc.FiscalYear, YearEnd: yc.YearEnd,
-			Status: labelOf(yearCloseStatuses, yc.Status), Done: yc.TasksDone, Total: yc.TasksTotal, Overdue: yc.TasksOverdue,
-			SignedOffBy: yc.SignedOffByName.Or("")}
-		if at, ok := yc.SignedOffAt.Get(); ok {
-			row.SignedOffAt = &at
-		}
-		out = append(out, row)
+		out = append(out, ui.YearCloseRow{Path: yearClosePath(yc.ID), CompanyCode: yc.CompanyCode, Company: yc.CompanyName, Year: yc.FiscalYear,
+			YearEnd: yc.YearEnd, Status: labelOf(yearCloseStatuses, yc.Status), Done: yc.TasksDone, Total: yc.TasksTotal, Overdue: yc.TasksOverdue,
+			SignedOffBy: yc.SignedOffByName.Or(""), SignedOffAt: instantOf(yc.SignedOffAt)})
 	}
 	return out
 }

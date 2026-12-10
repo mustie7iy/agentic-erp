@@ -2452,4 +2452,6 @@ const (
 	ClearingProblemTemplateRetired Key = "clearing.problem.template_retired"
 	ClearingProblemNotOwner        Key = "clearing.problem.not_owner"
 	ClearingProblemVersion         Key = "clearing.problem.version"
+	ClearingBarredTitle            Key = "clearing.barred.title"
+	ClearingBarred                 Key = "clearing.barred"
 )

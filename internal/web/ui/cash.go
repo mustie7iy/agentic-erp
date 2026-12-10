@@ -130,9 +130,9 @@ func cashRead(day time.Time, zone string) ds.Facts {
 	return ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.CashReadDate), Value: ds.Date(day)}, {Label: ds.M(i18n.CashTimeZone), Value: ds.Code(zone)}}}
 }
 
-// wholeUnits is an amount's whole units, towards zero: where a tile's
-// compact figure and a chart's bar are placed, never a figure of its own
-// (the exact amount stands beside each). An amount that is no number is
+// wholeUnits is an amount's whole units, towards zero: where a chart's
+// bar is placed, never a figure of its own (the exact amount stands
+// beside it). An amount that is no number is
 // drawn as zero.
 func wholeUnits(amount string) int64 {
 	whole, _, _ := strings.Cut(amount, ".")
@@ -142,10 +142,12 @@ func wholeUnits(amount string) int64 {
 	return n
 }
 
-// cashTile is an amount as a stat tile: compact, its currency after it
-// and the exact amount as the API wrote it behind it.
+// cashTile is an amount as a stat tile: the amount as the API wrote it,
+// every digit and its sign, and its currency after it. A compact figure
+// would cut a balance short and show one between zero and minus one as
+// zero, and a tile's title is not read on a phone (batch 117's review).
 func cashTile(label ds.Msg, m Money, note ds.Msg, span int) ds.Stat {
-	return ds.Stat{Label: label, Value: ds.Raw(ds.Compact(wholeUnits(m.Amount))), Unit: ds.Raw(m.Currency), Exact: m.Amount + " " + m.Currency,
+	return ds.Stat{Label: label, Value: ds.Raw(m.Amount), Unit: ds.Raw(m.Currency), Exact: m.Amount + " " + m.Currency,
 		Note: note, Span: span}
 }
 

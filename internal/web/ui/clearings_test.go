@@ -24,6 +24,7 @@ func clearingComponents() map[string]templ.Component {
 		"clearing plain":          clearingDocument(clearingPage(false)),
 		"NewClearing":             NewClearing(signedIn(), clearingFormOf(true)),
 		"new clearing plain":      clearingFormPage(clearingFormOf(false)),
+		"new clearing barred":     clearingFormPage(ClearingForm{Barred: true}),
 		"new clearing invalid":    clearingFormPage(ClearingForm{Invalid: true, Refusal: &r}),
 		"new clearing no partner": clearingFormPage(ClearingForm{Companies: companies, Partner: "BP9", PartnerError: i18n.ClearingPartnerUnknown}),
 		"new clearing refused":    clearingFormPage(ClearingForm{ItemsRefusal: &Refusal{ID: "clearing-items-refusal", Title: i18n.ClearingItemsRefusedTitle, Code: "x.y"}}),
