@@ -87,30 +87,26 @@
 
 /* Codes, numbers and identifiers keep their order in a right-to-left
    page: they are isolated and shown left to right. */
-.ws code,
-.ws .ltr {
+.ws code {
   direction: ltr;
   unicode-bidi: isolate;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.95em;
 }
 
-.ws h1,
-.ws .heading-xl {
+.ws h1 {
   margin-block: 0 1.5rem;
   font-size: 2rem;
   line-height: 1.2;
 }
 
-.ws h2,
-.ws .heading-l {
+.ws h2 {
   margin-block: 2rem 1rem;
   font-size: 1.5rem;
   line-height: 1.25;
 }
 
-.ws p,
-.ws .body {
+.ws p {
   margin-block: 0 1rem;
   max-inline-size: 40rem;
 }
@@ -128,31 +124,6 @@
   gap: 0.5rem 1rem;
   padding-block: 0.5rem;
   border-block-end: 1px solid var(--border);
-}
-
-/* Notification banner: a heading the screen reader announces as a
-   region, a short message. */
-.ws .notice {
-  margin-block-end: 2rem;
-  border: 5px solid var(--notice);
-  max-inline-size: 48rem;
-}
-
-.ws .notice__title {
-  margin: 0;
-  padding: 0.25rem 0.75rem 0.4rem;
-  background: var(--notice);
-  color: #ffffff;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.ws .notice__body {
-  padding: 1rem 0.75rem;
-}
-
-.ws .notice__body > :last-child {
-  margin-block-end: 0;
 }
 
 /* Summary list: key and value pairs. */
@@ -196,66 +167,12 @@
   color: var(--success-text);
 }
 
-.ws .tag--inactive {
-  background: #f3f2f1;
-  color: #383f43;
-}
-
-/* An agent's work is marked as such (ADR-0052 §7). */
-.ws .tag--agent {
-  margin-inline-start: 0.4rem;
-  background: #fcd6c3;
-  color: #6e3619;
-}
-
 /* Text from outside the workspace (an agent's, a supplier's): plain
    text with its line breaks, broken anywhere so a long token cannot
    widen a phone's page. */
 .ws .untrusted {
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-
-.ws .caption {
-  margin-block-end: 0.25rem;
-  color: var(--text-secondary);
-  font-size: 1.125rem;
-}
-
-.ws .hint {
-  color: var(--text-secondary);
-}
-
-/* The inbox: one card per request, stacked, full width on a phone
-   (ADR-0052 P8: approvals at 390 px). */
-.ws .cards {
-  display: grid;
-  gap: 1rem;
-  margin-block: 0 1.5rem;
-  padding: 0;
-  list-style: none;
-  max-inline-size: 48rem;
-}
-
-.ws .card {
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-inline-start: 5px solid var(--brand);
-}
-
-.ws .card__title {
-  margin-block: 0 0.5rem;
-  font-size: 1.25rem;
-}
-
-.ws .card__title a {
-  display: inline-block;
-  min-block-size: 1.5rem;
-}
-
-.ws .card__step {
-  margin-block: 0.5rem 0;
-  color: var(--text-secondary);
 }
 
 .ws .facts {
@@ -300,35 +217,6 @@
   font-size: 1.25rem;
 }
 
-/* The decision forms: approve, then reject, one after the other. */
-.ws .decide {
-  max-inline-size: 40rem;
-  margin-block-end: 1.5rem;
-}
-
-.ws .textarea {
-  display: block;
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 5rem;
-  padding: 0.3rem 0.5rem;
-  border: 2px solid var(--text);
-  border-radius: 0;
-  font: inherit;
-  resize: vertical;
-}
-
-.ws .field--error .textarea {
-  border-color: var(--error);
-}
-
-.ws .textarea:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 0;
-  box-shadow: inset 0 0 0 2px var(--text);
-}
-
-
 /* Button: a real button or a link styled as one; at least 44 px high
    (WCAG 2.5.8 asks for 24). */
 .ws .button {
@@ -356,29 +244,6 @@
 
 .ws .button:hover {
   background: var(--button-hover);
-}
-
-/* A decision that turns a request down. */
-.ws .button--warning {
-  background: var(--error);
-  box-shadow: 0 2px 0 #55150b;
-}
-
-.ws .button--warning:hover {
-  background: #aa2a16;
-}
-
-.ws .button--secondary {
-  margin: 0;
-  background: var(--header-text);
-  box-shadow: 0 2px 0 var(--border);
-  color: var(--text);
-}
-
-.ws .button--secondary:visited,
-.ws .button--secondary:hover {
-  background: #f3f2f1;
-  color: var(--text);
 }
 
 /* Form fields: a label, a hint, an error and the input, in that order. */
@@ -429,92 +294,6 @@
   box-shadow: inset 0 0 0 2px var(--text);
 }
 
-/* Supplier invoices (T73e). An invoice on hold is an exception: its tag
-   is amber, its words say it. */
-.ws .tag--warning {
-  background: #fff2b3;
-  color: #594d00;
-}
-
-/* The queue's statuses: links in a row that wraps, the current one
-   underlined thick. */
-.ws .tabs__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0 0 1.5rem;
-  padding: 0;
-  list-style: none;
-  border-block-end: 1px solid var(--border);
-}
-
-.ws .tabs__link {
-  display: inline-block;
-  min-block-size: 2.75rem;
-  padding-block: 0.6rem;
-}
-
-.ws .tabs__link[aria-current="page"] {
-  color: var(--text);
-  font-weight: 700;
-  text-decoration-thickness: 3px;
-}
-
-/* The queue's filters: fields side by side where they fit. */
-.ws .filters {
-  margin-block-end: 1.5rem;
-  padding: 1rem;
-  background: #f3f2f1;
-}
-
-/* An error said in a filter, on its grey: the error red darkened to keep
-   4.5:1 against #f3f2f1 (6.3:1), as axe holds it (T73g2). */
-.ws .filters .field__error {
-  color: #a8280f;
-}
-
-.ws .filters__title {
-  margin-block: 0 1rem;
-  font-size: 1.25rem;
-}
-
-.ws .filters__fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1.5rem;
-}
-
-.ws .filters__fields .field {
-  flex: 1 1 12rem;
-}
-
-.ws .filters__buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.ws .filters__buttons .button {
-  margin: 0;
-}
-
-.ws .select {
-  inline-size: 100%;
-  max-inline-size: 20em;
-  min-block-size: 2.75rem;
-  padding: 0.3rem 0.5rem;
-  border: 2px solid var(--text);
-  border-radius: 0;
-  background: var(--background);
-  font: inherit;
-}
-
-.ws .select:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 0;
-}
-
 /* A table scrolls sideways within its region, never the page. */
 .ws .table-wrap {
   position: relative; /* holds the visually hidden caption within it */
@@ -545,18 +324,6 @@
   padding-inline-start: 0;
 }
 
-.ws .visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* A match's issues. */
 .ws .issue {
   padding-block: 0.5rem;
@@ -572,78 +339,12 @@
   margin-block: 0.25rem 0;
 }
 
-/* A fieldset is as wide as its content at least (min-inline-size:
-   min-content), so a table in one widened the page on a phone instead of
-   scrolling in its own region (T73e4's down payments). */
-.ws .fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-inline-size: 0;
-}
-
-.ws .radio {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.75rem;
-}
-
-.ws .radio__input {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  margin: 0;
-}
-
-.ws .radio__input:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.ws .order {
-  margin-block-end: 1.5rem;
-}
-
-/* Bank statements (T73g), for the screens not yet moved that show a
-   house bank or a match: a house bank's links beside its name, a match
-   under what it belongs to. */
-.ws .bank {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-}
-
-.ws .bank__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-}
-
-/* A card is a grid item: it shrinks to the page, so a table in it
-   scrolls in its own region rather than widen the page. */
-.ws .cards > .card {
-  min-inline-size: 0;
-}
-
-.ws .match {
-  margin-block: 0.75rem 0;
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--border);
-}
-
-.ws .match__title {
-  margin-block: 0 0.5rem;
-  font-size: 1.125rem;
-}
-
 @media (min-width: 48rem) {
   .ws {
     --gutter: 1.875rem;
   }
 
-  .ws h1,
-  .ws .heading-xl {
+  .ws h1 {
     font-size: 2.5rem;
   }
 }
@@ -652,60 +353,4 @@
   * {
     transition: none !important;
   }
-}
-
-/* The entry form (T73h): its header's fields as the filters' are, and
-   each line a fieldset whose fields sit in a grid, two to a row on a
-   phone and eight on a desktop, so a line reads across as in a table. */
-.ws .entry {
-  margin-block-end: 1.5rem;
-}
-
-.ws .entry-line {
-  margin: 0 0 1rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-}
-
-.ws .entry-line__legend {
-  padding-inline: 0.25rem;
-  font-weight: 700;
-}
-
-.ws .entry-line__fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 0.75rem;
-}
-
-.ws .entry-line__fields .field {
-  margin-block-end: 0.75rem;
-}
-
-.ws .entry-line__fields .field__label {
-  font-size: 0.875rem;
-}
-
-@media (min-width: 64rem) {
-  .ws .entry-line__fields {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-}
-
-.ws .checkbox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.75rem;
-}
-
-.ws .checkbox__input {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  margin: 0;
-}
-
-.ws .checkbox__input:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 1px;
 }

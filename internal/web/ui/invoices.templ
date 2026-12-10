@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strconv"
-	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -11,76 +9,6 @@ import (
 // (invoice_list.go, invoice_page.go, invoice_form.go; ADR-0085). What
 // stays here are the helpers of the sheet that the screens not yet moved
 // still use; each goes with the last screen that uses it.
-
-// StatusTabs are the queue's statuses, each a link keeping the filters.
-templ StatusTabs(tabs []StatusTab) {
-	<nav class="tabs" { label(ctx, i18n.InvoicesStatusNav)... }>
-		<ul class="tabs__list">
-			for _, t := range tabs {
-				<li class="tabs__item">
-					<a { tab(t)... }>
-						@T(t.Label)
-					</a>
-				</li>
-			}
-		</ul>
-	</nav>
-}
-
-// InputField is a labelled input with its hint and error; its value is
-// data the person typed, never translated.
-templ InputField(id, name, kind string, labelKey, hint i18n.Key, value string, err i18n.Key) {
-	<div { fieldClass(err)... }>
-		<label class="field__label" { forAttr(id)... }>
-			@T(labelKey)
-		</label>
-		<p class="field__hint" { idAttr(id + "-hint")... }>
-			@T(hint)
-		</p>
-		if err != "" {
-			<p class="field__error" { idAttr(id + "-error")... }>
-				@T(err)
-			</p>
-		}
-		<input class="input" translate="no" { inputAttrs(id, name, kind, value, err)... }/>
-	</div>
-}
-
-// SupplierName is a supplier by name and number, as data.
-templ SupplierName(s Supplier) {
-	<bdi class="untrusted" translate="no">
-		@Value(supplierText(s))
-	</bdi>
-}
-
-// Data is a value from outside the workspace's catalog (a supplier's
-// reference, a reason someone wrote): escaped, never translated.
-templ Data(s string) {
-	<bdi class="untrusted" translate="no">
-		@Value(s)
-	</bdi>
-}
-
-// Day is a business date, machine-readable in its datetime.
-templ Day(t time.Time) {
-	<time translate="no" { dayAttr(t)... }>
-		@isoDay(t)
-	</time>
-}
-
-// Number is a count or item number.
-templ Number(n int32) {
-	<bdi translate="no">
-		@Value(strconv.Itoa(int(n)))
-	</bdi>
-}
-
-// Quantity is a quantity in the locale's digits with its unit.
-templ Quantity(value, unit string) {
-	<bdi class="amount" translate="no">
-		@quantity(value, unit)
-	</bdi>
-}
 
 // HeaderCell is a column's heading.
 templ HeaderCell(k i18n.Key) {

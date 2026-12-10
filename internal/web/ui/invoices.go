@@ -1,13 +1,10 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"slices"
 	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -292,65 +289,6 @@ const (
 	FieldDate    = "date"
 	FieldOutcome = "outcome"
 )
-
-// get is a GET form's attributes.
-func get(path string) templ.Attributes {
-	return templ.Attributes{"method": "get", "action": string(templ.URL(path))}
-}
-
-// post is a form posting to path.
-func post(path string) templ.Attributes {
-	return templ.Attributes{"method": "post", "action": string(templ.URL(path))}
-}
-
-// inputAttrs are an input's attributes: its id, name, type and value, its
-// hint and error by id, and aria-invalid with an error.
-func inputAttrs(id, name, kind, value string, err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": id, "name": name, "type": kind, "value": value, "aria-describedby": id + "-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = id+"-hint "+id+"-error", "true"
-	}
-	return a
-}
-
-// option is a select's option.
-func option(o Option) templ.Attributes {
-	a := templ.Attributes{"value": o.Value}
-	if o.Selected {
-		a["selected"] = true
-	}
-	return a
-}
-
-// tab is a status tab's link, marked as the current one.
-func tab(t StatusTab) templ.Attributes {
-	a := templ.Attributes{"href": string(templ.URL(t.Path)), "class": "tabs__link"}
-	if t.Current {
-		a["aria-current"] = "page"
-	}
-	return a
-}
-
-// lazy has htmx load the order section in place of its link once the
-// page loaded; the link is the section for a browser without htmx
-// (ADR-0052 §8).
-func lazy(path string) templ.Attributes {
-	return templ.Attributes{"hx-get": string(templ.URL(path)), "hx-trigger": "load", "hx-swap": "outerHTML"}
-}
-
-// dayAttr is a business date's datetime.
-func dayAttr(t time.Time) templ.Attributes {
-	return templ.Attributes{"datetime": t.Format(time.DateOnly)}
-}
-
-// isoDay is a business date (format: date), as ISO 8601 until T73l.
-func isoDay(t time.Time) templ.Component { return Value(t.Format(time.DateOnly)) }
-
-// quantity is a quantity in the request's locale with its unit; outside a
-// request with a locale, as the API gives it.
-func quantity(value, unit string) templ.Component {
-	return Text(func(ctx context.Context) string { return decimal(ctx, value) + " " + unit })
-}
 
 // The fields of an invoice's change form (T73e2, T73e3), the API's names:
 // the header's, and each line's, repeated in the lines' order.

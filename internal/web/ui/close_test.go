@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -25,7 +24,6 @@ func closeComponents() map[string]templ.Component {
 		"periods empty":           periodsPage(PeriodList{Filters: PeriodFilters{Year: "26", YearError: i18n.PeriodYearInvalid}}),
 		"periods closed":          periodsTable(PeriodList{Rows: []PeriodRow{{Status: Label{Key: i18n.PeriodStatusClosed}}, {Status: Label{Raw: "frozen"}, UpdatedBy: Name{Text: "Closer", Agent: true}}}}),
 		"RefusalMessage":          RefusalMessage(Refusal{Title: i18n.RefusalTitle, Fallback: "Gone", Code: "x.y"}),
-		"optionSelect":            optionSelect("s", FieldLedger, i18n.PeriodLedger, []Option{{Value: "l1", Text: "0L", Selected: true}}),
 		"Period":                  Period(signedIn(), periodPage(true)),
 		"period plain":            periodDocument(periodPage(false)),
 		"period form unlock":      periodForm(PeriodForm{Verb: PeriodUnlock, Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
@@ -38,17 +36,9 @@ func closeComponents() map[string]templ.Component {
 		"ChecksPage":              ChecksPage(signedIn(), checksView(true)),
 		"checks page plain":       checksDocument(checksView(false)),
 		"GR/IR check refused":     grirCheck(GRIRCheck{Refusal: &r}),
-		"GRIRTable":               GRIRTable([]GRIRPosition{grirPosition()}),
-		"GRIRRow":                 GRIRRow(grirPosition()),
 		"ledger check unknown":    ledgerCheck(LedgerCheck{Unknown: true}),
 		"ledger check refused":    ledgerCheck(LedgerCheck{Refusal: &r}),
 		"ledger check clean":      ledgerCheck(LedgerCheck{Ledger: "0L", Compare: "2L", Trials: []TrialView{{Ledger: "0L", Balanced: true}}}),
-		"checkReport none":        Fact(i18n.CheckReport, checkReport("")),
-		"difference entries":      DifferenceRow(DifferenceView{Account: "a2", Entries: "/reports/ledger-reconciliation/entries"}),
-		"TrialItem":               TrialItem(TrialView{Ledger: "0L", Balanced: true}),
-		"trial unbalanced":        TrialItem(TrialView{Ledger: "2L"}),
-		"DifferencesTable":        DifferencesTable([]DifferenceView{difference()}),
-		"DifferenceRow":           DifferenceRow(difference()),
 		"statement check refused": statementCheck(StatementCheck{Refusal: &r}),
 		"statement reconciled":    statementState(StatementRow{Status: Label{Key: i18n.StatementStatusReconciled}}),
 		"Revaluation":             Revaluation(signedIn(), revaluationPage(true)),
@@ -195,8 +185,7 @@ func revaluationRunPage(full bool) RevaluationRunPage {
 }
 
 // TestCloseHelpers: the unlock alone needs a reason, the paths drop empty
-// values, a decimal outside a request is as the API gives it, and the
-// trial balances say their result.
+// values, and the trial balances say their result.
 func TestCloseHelpers(t *testing.T) {
 	if !PeriodRequires(PeriodUnlock) || PeriodRequires(PeriodLock) {
 		t.Error("PeriodRequires: an unlock needs its reason, a lock none")
@@ -206,9 +195,6 @@ func TestCloseHelpers(t *testing.T) {
 	}
 	if got := RevaluationFor(url.Values{"key_date": {""}}); got != RevaluationPath {
 		t.Errorf("RevaluationFor, nothing chosen: got %q", got)
-	}
-	if got := decimal(context.Background(), "1234.5"); got != "1234.5" {
-		t.Errorf("decimal without a locale: got %q", got)
 	}
 	if balanced([]TrialView{{Balanced: true}, {}}) || !balanced([]TrialView{{Balanced: true}}) {
 		t.Error("balanced: every ledger's trial balance must net to zero")

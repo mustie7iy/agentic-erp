@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
 
@@ -86,25 +84,6 @@ var formatText = map[string]i18n.Key{"camt.053": i18n.BankFormatCamt, "mt940": i
 // capture's); the bank's own screens are built from the design system
 // (bank_list.go, bank_statement.go, bank_search.go, bank_recon.go) and
 // use none of them.
-
-// uploadSelect is one of the upload's selects: its id and name, and its
-// error by id.
-func uploadSelect(id, name string, err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": id, "name": name}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = id+"-error", "true"
-	}
-	return a
-}
-
-// fileInput is the upload's file: one file, its hint and error by id.
-func fileInput(err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": "upload-file", "name": FieldFile, "type": "file", "aria-describedby": "upload-file-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = "upload-file-hint upload-file-error", "true"
-	}
-	return a
-}
 
 // UploadPath is where a statement file is posted.
 const UploadPath = BankPath + "/statements"
@@ -471,22 +450,6 @@ type ReconciliationPage struct {
 	Refusal    *Refusal
 }
 
-// statementKind colours a statement's status: a gap is amber, a
-// reconciled statement green; the text says it.
-func statementKind(l Label) string {
-	switch l.Key {
-	case i18n.StatementStatusGap:
-		return "warning"
-	case i18n.StatementStatusReconciled:
-		return "success"
-	default:
-		return ""
-	}
-}
-
-// dated is an amount on its date.
-func dated(m Money, day time.Time) templ.Component { return amountOn(m, day) }
-
 // bankText is a house bank's code and masked account.
 func bankText(b HouseBank) string { return b.Code + " " + b.Account }
 
@@ -498,7 +461,3 @@ func headerBank(code, account string) string {
 	}
 	return code + " " + account
 }
-
-// space is a space between two parts of one text (a word and a code),
-// which templ writes none of between components.
-func space() templ.Component { return Value(" ") }

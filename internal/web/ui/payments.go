@@ -324,22 +324,6 @@ func releaseTone(l Label) string {
 	}
 }
 
-// operationKind colours an operation's state on the sheet of the screens
-// not yet moved: OperationStatusTag's (payments.templ), which the capture
-// screen shows until it moves.
-func operationKind(l Label) string {
-	switch l.Key {
-	case i18n.OperationSucceeded:
-		return "success"
-	case i18n.OperationQueued, i18n.OperationRunning:
-		return "warning"
-	case i18n.OperationFailed, i18n.OperationCancelled:
-		return "inactive"
-	default:
-		return ""
-	}
-}
-
 // payTag is a status in words with its tone: the catalog's name for an
 // open enumeration's value, or the value as it is.
 func payTag(l Label, tone string) ds.Tag { return ds.Tag{Label: labelMsg(l), Tone: tone} }

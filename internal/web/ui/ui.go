@@ -112,11 +112,6 @@ func Text(value func(context.Context) string) templ.Component { return ds.Text(v
 // Value writes s, escaped.
 func Value(s string) templ.Component { return ds.Value(s) }
 
-// label is an aria-label from the catalog.
-func label(ctx context.Context, k i18n.Key) templ.Attributes {
-	return templ.Attributes{"aria-label": i18n.T(ctx, k)}
-}
-
 // link is an href, sanitised by templ (a javascript: URL becomes
 // about:invalid), with aria-current on the page's own entry.
 func link(path, current string) templ.Attributes {
@@ -155,9 +150,6 @@ func statusRows(st Status) []Row {
 		{Key: i18n.StatusLang, Value: T(i18n.LanguageName)},
 	}
 }
-
-// csrfInput is the CSRF token's hidden field.
-func csrfInput(token string) templ.Attributes { return hidden(CSRFField, token) }
 
 // SignInForm is the sign-in form's state: the code typed and what is wrong
 // with it ("" for nothing).

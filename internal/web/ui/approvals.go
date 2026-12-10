@@ -241,14 +241,6 @@ func amount(m Money) templ.Component {
 	})
 }
 
-// date is a time's date, as ISO 8601 until T73l formats dates per locale.
-func date(t time.Time) templ.Attributes {
-	return templ.Attributes{"datetime": t.UTC().Format(time.RFC3339)}
-}
-
-// dateText is the date's text.
-func dateText(t time.Time) templ.Component { return Value(t.UTC().Format(time.DateOnly)) }
-
 // refusalID is the id of a refusal's title.
 func refusalID(r Refusal) string {
 	if r.ID == "" {
@@ -256,19 +248,6 @@ func refusalID(r Refusal) string {
 	}
 	return r.ID + "-title"
 }
-
-// field is a form field's attributes: its id, its hint and error by id,
-// and aria-invalid with an error.
-func field(id string, err i18n.Key) templ.Attributes {
-	a := templ.Attributes{"id": id, "name": FieldComment, "aria-describedby": id + "-hint"}
-	if err != "" {
-		a["aria-describedby"], a["aria-invalid"] = id+"-hint "+id+"-error", "true"
-	}
-	return a
-}
-
-// forAttr names a label's field.
-func forAttr(id string) templ.Attributes { return templ.Attributes{"for": id} }
 
 // ListPath is a list's path with the query, "" values left out.
 func ListPath(base string, q url.Values) string { return listPath(base, q) }

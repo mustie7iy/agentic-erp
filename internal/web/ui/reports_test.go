@@ -72,8 +72,6 @@ func reportComponents() map[string]templ.Component {
 		"audit empty":      auditPage(AuditPage{Object: "1"}),
 		"audit form alone": auditPage(AuditPage{}),
 		"audit invalid":    auditPage(AuditPage{Object: "x", ObjectError: i18n.AuditObjectInvalid}),
-		"AuditLinkView":    AuditLinkView("/reports/audit?object_id=1"),
-		"checkReport":      checkReport("/reports/gr-ir"),
 	}
 }
 

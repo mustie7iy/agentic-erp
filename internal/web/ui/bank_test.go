@@ -41,14 +41,6 @@ func bankComponents() map[string]templ.Component {
 		"reconciliation invalid": reconDocument(ReconciliationPage{Filters: ReconFilters{Path: "/r", From: "x", FromError: i18n.FilterDateInvalid,
 			Statuses: []KeyOption{{Value: "posted", Label: i18n.LineStatusPosted, Selected: true}}}}),
 		// Kept for the screens not yet moved (reports, period close).
-		"HouseBankItem":        HouseBankItem(HouseBank{Code: "MAIN", Account: "•••• 3000", Currency: "EUR", Company: "Acme", Inactive: true}),
-		"house bank plain":     HouseBankItem(HouseBank{Code: "MAIN", Account: "•••• 3000", Currency: "EUR"}),
-		"StatementCard":        StatementCard(statementRow(true)),
-		"statement card plain": StatementCard(statementRow(false)),
-		"StatementStatusTag":   StatementStatusTag(Label{Key: i18n.StatementStatusGap}),
-		"statement reconciled": StatementStatusTag(Label{Key: i18n.StatementStatusReconciled}),
-		"statement status raw": StatementStatusTag(Label{Raw: "in_review"}),
-		"amountOn":             amountOn(Money{Amount: "1.00", Currency: "EUR"}, day),
 	}
 }
 

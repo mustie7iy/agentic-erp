@@ -30,7 +30,6 @@ func journalComponents() map[string]templ.Component {
 		"Entry":              Entry(signedIn(), entryPage(true)),
 		"entry plain":        entryDocument(entryPage(false)),
 		"entry read only":    entryDocument(EntryPage{Number: "1", Why: i18n.EntryNotYours}),
-		"codeOrNone":         codeOrNone(""),
 		"ParkedEntry":        ParkedEntry(signedIn(), parkedPage(true)),
 		"parked entry plain": parkedDocument(parkedPage(false)),
 		"EntryFormPage":      EntryFormPage(signedIn(), entryForm(true)),
@@ -38,8 +37,6 @@ func journalComponents() map[string]templ.Component {
 		"entry form no co":   entryFormPage(EntryForm{Back: "/journal"}),
 		"EntryFormView":      EntryFormView(entryForm(true)),
 		"EntryLines":         EntryLines(entryForm(true)),
-		"RefusedItem":        RefusedItem(FieldRefusal{Field: i18n.EntryLineCostCenter, Reason: "not_allowed"}),
-		"refused item whole": RefusedItem(FieldRefusal{Reason: "unbalanced"}),
 		"entry form full":    EntryFormView(fullEntryForm()),
 		"EntryLinesSwap":     EntryLinesSwap(fullEntryForm()),
 	}

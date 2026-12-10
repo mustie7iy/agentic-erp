@@ -1,12 +1,9 @@
 package ui
 
 import (
-	"context"
 	"net/url"
 	"strconv"
 	"time"
-
-	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -362,23 +359,6 @@ type RunSummary struct {
 	CreatedAt time.Time
 }
 
-// decimal is a decimal string in the request's locale; outside a request
-// with a locale, as the API gives it.
-func decimal(ctx context.Context, value string) string {
-	if l, ok := i18n.From(ctx); ok {
-		return l.Decimal(value)
-	}
-	return value
-}
-
-// checked is a check's result: whether it found nothing to look at.
-func checked(ok bool) templ.Component {
-	if ok {
-		return Tag(i18n.CheckClear, "success")
-	}
-	return Tag(i18n.CheckAttention, "warning")
-}
-
 // yearText is a fiscal year as it is written, never grouped as a number.
 func yearText(y int32) string { return strconv.Itoa(int(y)) }
 
@@ -390,12 +370,4 @@ func balanced(trials []TrialView) bool {
 		}
 	}
 	return true
-}
-
-// trialResult is a ledger's trial balance check in words.
-func trialResult(ok bool) templ.Component {
-	if ok {
-		return T(i18n.CheckTrialBalanced)
-	}
-	return T(i18n.CheckTrialUnbalanced)
 }

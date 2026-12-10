@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 )
@@ -24,28 +23,6 @@ templ Amount(m Money) {
 	<bdi class="amount">
 		@amount(m)
 	</bdi>
-}
-
-// Principal is who someone is, by name, badged when an agent; a name the
-// API did not give says so.
-templ Principal(n Name) {
-	if n.Text == "" {
-		@T(i18n.NameUnknown)
-	} else {
-		<bdi class="untrusted" translate="no">
-			@Value(n.Text)
-		</bdi>
-	}
-	if n.Agent {
-		@Tag(i18n.TagAgent, "agent")
-	}
-}
-
-// Date is a date, machine-readable in its datetime.
-templ Date(t time.Time) {
-	<time translate="no" { date(t)... }>
-		@dateText(t)
-	</time>
 }
 
 // Barred lists permissions a segregation-of-duties rule bars, after the
@@ -94,32 +71,5 @@ templ RefusalNotice(r Refusal) {
 				@Fact(i18n.RefusalTrace, Code(r.Trace))
 			}
 		</dl>
-	</div>
-}
-
-// decideHidden are a decision form's hidden fields.
-templ decideHidden(csrf, etag, key string) {
-	<input { csrfInput(csrf)... }/>
-	<input { hidden(FieldIfMatch, etag)... }/>
-	<input { hidden(FieldIdempotency, key)... }/>
-}
-
-// CommentField is a comment's label, hint, error and text area.
-templ CommentField(id string, labelKey, hint i18n.Key, value string, err i18n.Key) {
-	<div { fieldClass(err)... }>
-		<label class="field__label" { forAttr(id)... }>
-			@T(labelKey)
-		</label>
-		<p class="field__hint" { idAttr(id + "-hint")... }>
-			@T(hint)
-		</p>
-		if err != "" {
-			<p class="field__error" { idAttr(id + "-error")... }>
-				@T(err)
-			</p>
-		}
-		<textarea class="textarea" rows="3" { field(id, err)... }>
-			@Value(value)
-		</textarea>
 	</div>
 }
