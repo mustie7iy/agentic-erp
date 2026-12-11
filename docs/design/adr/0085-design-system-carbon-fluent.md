@@ -793,6 +793,10 @@ From the product owner's try-out of 11 December 2026 (a laptop,
   disclosure, no script), the danger form keeping its consequence and
   its required reason, open again when the server refuses a field. One
   primary button per page: an opened decision's submit is plain.
+- **Home** shows the companies only: the "screens are coming" banner,
+  the "Coming to the workspace" tile and card and the "Your work" list
+  (the navigation again) are gone; counts per screen would need reads
+  the home handler (a guarded file) does not make, so none is shown.
 - `e2e/layout_test.go`'s `TestWideListInTheBrowser` holds the gallery's
   wide list to it at 1200 and 1512 px: inputs and button on one line,
   no one-line value on two, no excerpt over two lines, the empty

@@ -15,42 +15,20 @@ type HomePage struct {
 
 // Home is the signed-in person's home, the worked example of the
 // dashboard template (ds.DashboardPage, README.md): how many companies
-// and screens they have, as stat tiles, then the companies as the API
-// lists them, the screens their permissions offer (the navigation's
-// rows), and the jobs still to become a screen.
+// they may work in, as a stat tile, then the companies as the API lists
+// them. The screens are in the navigation, so the home does not list
+// them again (polish 2, ADR-0085).
 func Home(s Shell, h HomePage) templ.Component {
-	return Screen(s, homePage(s, h))
+	return Screen(s, homePage(h))
 }
 
 // homePage fills the dashboard.
-func homePage(s Shell, h HomePage) ds.DashboardPage {
-	screens := homeScreens(s.Nav)
+func homePage(h HomePage) ds.DashboardPage {
 	return ds.DashboardPage{
 		Header: ds.PageHeader{Title: ds.M(i18n.HomeTitle)},
-		Notice: ds.Message{Tone: ds.Info, ID: "home-notice", Title: ds.M(i18n.HomeNotice), Body: ds.M(i18n.HomeNoticeMsg)},
-		Tiles: []ds.Stat{
-			{Label: ds.M(i18n.HomeCompanies), Value: number(len(h.Companies)), Span: 4},
-			{Label: ds.M(i18n.HomeScreens), Value: number(len(screens)), Span: 4},
-			{Label: ds.M(i18n.HomeJobs), Value: number(len(Jobs)), Span: 4},
-		},
-		Cards: []templ.Component{
-			ds.Card{Title: ds.M(i18n.HomeCompanies), Body: homeCompanies(h.Companies), Span: 4},
-			ds.Card{Title: ds.M(i18n.HomeScreens), Body: homeWork(screens), Span: 4},
-			ds.Card{Title: ds.M(i18n.HomeJobs), Body: homeJobs(), Foot: ds.M(i18n.HomeJobsCount, len(Jobs)), Span: 4},
-		},
+		Tiles:  []ds.Stat{{Label: ds.M(i18n.HomeCompanies), Value: number(len(h.Companies)), Span: 4}},
+		Cards:  []templ.Component{ds.Card{Title: ds.M(i18n.HomeCompanies), Body: homeCompanies(h.Companies), Span: 6}},
 	}
-}
-
-// homeScreens are the screens the person may open: the navigation's rows
-// that are links, without home itself.
-func homeScreens(nav []ds.NavRow) []ds.NavRow {
-	var rows []ds.NavRow
-	for _, r := range nav {
-		if r.Path != "" && r.Path != "/" && !r.Planned {
-			rows = append(rows, r)
-		}
-	}
-	return rows
 }
 
 // homeCompanies are the companies by name, another party's text; none
@@ -62,24 +40,6 @@ func homeCompanies(companies []string) templ.Component {
 	var list ds.List
 	for _, c := range companies {
 		list = append(list, ds.ListItem{Title: ds.Principal{Name: c}})
-	}
-	return list
-}
-
-// homeWork lists the screens as links.
-func homeWork(screens []ds.NavRow) templ.Component {
-	var list ds.List
-	for _, r := range screens {
-		list = append(list, ds.ListItem{Title: ds.M(r.Label), Href: r.Path, End: ds.Glyph{Name: "chevron-right", Small: true, Flip: true}})
-	}
-	return list
-}
-
-// homeJobs lists the jobs still to become a screen.
-func homeJobs() templ.Component {
-	var list ds.List
-	for _, job := range Jobs {
-		list = append(list, ds.ListItem{Title: ds.M(job), End: ds.Tag{Label: ds.M(i18n.TagPlanned)}})
 	}
 	return list
 }
