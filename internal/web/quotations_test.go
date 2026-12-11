@@ -54,6 +54,7 @@ func newQuotationVia(t *testing.T, b *browser, rec *recorded, company string) st
 // list shows them by status, and the accepted one leads to the sales
 // order's form; every page calls what the inventory lists.
 func TestQuotationsFlow(t *testing.T) {
+	t.Parallel()
 	s := quotationStack(t)
 	b := s.browser()
 	b.signIn()

@@ -82,6 +82,7 @@ func TestSalesOrderPages(t *testing.T) {
 // reason, each landing on the order's page saying so; an order delivered
 // in full is not cancelled, the page explaining why.
 func TestSalesOrderActions(t *testing.T) {
+	t.Parallel()
 	s, d := salesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -129,6 +130,7 @@ func TestSalesOrderActions(t *testing.T) {
 // without an action, a form or the billing and exposure they may not
 // read.
 func TestSalesOrdersHidden(t *testing.T) {
+	t.Parallel()
 	s, d := salesStack(t)
 	b := s.as(d.viewer)
 	p := b.get(salesOrderPath(d.blocked)).page(t)

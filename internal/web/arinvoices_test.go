@@ -105,6 +105,7 @@ func arDone(t *testing.T, name string, r response, done string) string {
 // with its reason; the list shows both. Each route calls only what its
 // inventory lists.
 func TestArInvoices(t *testing.T) {
+	t.Parallel()
 	s, f := arInvoiceStack(t)
 	b := s.browser()
 	b.signIn()

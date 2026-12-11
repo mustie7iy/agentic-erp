@@ -39,6 +39,7 @@ func recommendationJSON(invoice uuid.UUID) string {
 // workspace does not know shown as they are, recommendations a person
 // may read but not decide.
 func TestInvoicesStubbed(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":                answer(200, meJSON(permReadInvoices, permReadRecommendations, permReadCompanies, permReadOrders)),
@@ -105,6 +106,7 @@ func TestInvoicesStubbed(t *testing.T) {
 // fails makes the page unavailable, never a half page; its 401 signs the
 // person in again, back to the invoice an action was sent from.
 func TestInvoicesUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	me := answer(200, meJSON(permReadInvoices, permReadRecommendations, permReadOrders))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +156,7 @@ func TestInvoicesUnavailable(t *testing.T) {
 			"return=%2Finvoices%2F" + id.String() + "%2Frecommendations%2F" + id.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {
@@ -171,6 +174,7 @@ func TestInvoicesUnavailable(t *testing.T) {
 // TestChangeInvoiceUnavailable: an API that cannot take a change makes
 // the page unavailable, never the form as if it were refused.
 func TestChangeInvoiceUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	_, b, token := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":                   answer(200, meJSON(permReadInvoices, permCaptureInvoices)),

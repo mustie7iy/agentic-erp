@@ -122,6 +122,7 @@ func inputValue(p page, name string) string {
 // up to the key date, the page to the next one and to the download with
 // the filters; the API is asked for what the address says.
 func TestReceivablesAgingStubbed(t *testing.T) {
+	t.Parallel()
 	company, customer := uuid.New(), uuid.New()
 	st := receivablesStub(company, customer)
 	_, b, _ := stubStack(t, st)
@@ -169,6 +170,7 @@ func TestReceivablesAgingStubbed(t *testing.T) {
 // none is said without asking the API, its refusal on a page of its own,
 // more pages than the limit too.
 func TestReceivablesAgingCSV(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	st := receivablesStub(company, uuid.New())
 	_, b, _ := stubStack(t, st)
@@ -203,6 +205,7 @@ func TestReceivablesAgingCSV(t *testing.T) {
 		"out of range": {path, answer(422, problemJSON(422, "receivables.key_date_out_of_range")), 422, "Choose a key date in the years 1900 to 2999."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := receivablesStub(company, uuid.New())
 			var calls atomic.Int32
 			h := st.routes["GET /v1/receivables-aging"]
@@ -227,6 +230,7 @@ func TestReceivablesAgingCSV(t *testing.T) {
 // without asking the API; the API's refusal by its code, the filters kept;
 // a person who sees no company is told so.
 func TestReceivablesAgingRefused(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	c := company.String()
 	for name, tc := range map[string]struct {
@@ -250,6 +254,7 @@ func TestReceivablesAgingRefused(t *testing.T) {
 		"API down": {"GET /v1/receivables-aging", answer(500, problemJSON(500, "platform.internal")), "/receivables/aging", 503, "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := receivablesStub(company, uuid.New())
 			if tc.route != "" {
 				st.routes[tc.route] = tc.answer
@@ -278,6 +283,7 @@ func TestReceivablesAgingRefused(t *testing.T) {
 // and a person who may not look customers up is told so, while a link
 // still opens the statement, with no link to the customer.
 func TestCustomerStatementStubbed(t *testing.T) {
+	t.Parallel()
 	company, customer := uuid.New(), uuid.New()
 	st := receivablesStub(company, customer)
 	var lookups atomic.Int32
@@ -359,6 +365,7 @@ func TestCustomerStatementStubbed(t *testing.T) {
 // without asking for the statement; the lookup's refusals and failure in
 // the customer's field; the API's refusal by its code.
 func TestCustomerStatementRefused(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	c := company.String()
 	id := "&customer=" + uuid.NewString()
@@ -383,6 +390,7 @@ func TestCustomerStatementRefused(t *testing.T) {
 		"too large":      {"GET /v1/customer-account-statement", answer(422, problemJSON(422, "receivables.amount_too_large")), "/receivables/statement?x=1" + id, 422, "An amount is too large", true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := receivablesStub(company, uuid.New())
 			if tc.route != "" {
 				st.routes[tc.route] = tc.answer
@@ -406,6 +414,7 @@ func TestCustomerStatementRefused(t *testing.T) {
 // TestReceivablesWithoutMe: when the person cannot be read, each of the
 // lane's pages says the workspace is unavailable and asks nothing more.
 func TestReceivablesWithoutMe(t *testing.T) {
+	t.Parallel()
 	st := receivablesStub(uuid.New(), uuid.New())
 	st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 	_, b, _ := stubStack(t, st)

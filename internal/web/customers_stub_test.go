@@ -65,6 +65,7 @@ func stubExposure(customer, company uuid.UUID, limited bool) gen.CreditExposure 
 // documents; a reader without the credit's and the sales data's
 // permissions reads neither; each refusal is said in its place.
 func TestCustomersStubbed(t *testing.T) {
+	t.Parallel()
 	id, first, second := uuid.New(), uuid.New(), uuid.New()
 	limits := gen.CustomerCreditLimitPage{Items: []gen.CustomerCreditLimit{stubLimit(id, first, gen.NewOptUUID(uuid.New()))},
 		NextPageToken: gen.NewOptString("l2")}
@@ -198,6 +199,7 @@ func customerValues(token string, company uuid.UUID) url.Values {
 // may not request partners is refused the form, GET and POST, with
 // nothing sent.
 func TestNewCustomerStubbed(t *testing.T) {
+	t.Parallel()
 	created, company, account := uuid.New(), uuid.New(), uuid.New()
 	var mu sync.Mutex
 	var bodies []string
@@ -306,6 +308,7 @@ func (ls *limitStub) limits(t *testing.T) http.HandlerFunc {
 // is said with what was typed kept; a person who may not set limits is
 // refused, GET and POST, with nothing read or sent.
 func TestCustomerLimitStubbed(t *testing.T) {
+	t.Parallel()
 	id, company, other, request, change := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	exposure := stubExposure(id, company, false)
 	ls := &limitStub{}
@@ -473,6 +476,7 @@ func TestCustomerLimitStubbed(t *testing.T) {
 // refused the currency is the limit's, and with neither the amount is
 // sent as typed for the API to judge.
 func TestCustomerEdgesStubbed(t *testing.T) {
+	t.Parallel()
 	id, company := uuid.New(), uuid.New()
 	limit := stubLimit(id, company, gen.OptUUID{})
 	ls := &limitStub{limit: &limit}

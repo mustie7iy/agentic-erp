@@ -88,6 +88,7 @@ const scan = "%PDF-1.7\n% the supplier's scanned invoice\n"
 // same document or another, is not taken for its first document: shown
 // again, fresh, with a link to the invoice captured then.
 func TestCaptureByUpload(t *testing.T) {
+	t.Parallel()
 	s, s3, _ := captureStack(t, paperInvoice("PO-1"))
 	b := s.browser()
 	b.signIn()
@@ -241,6 +242,7 @@ func TestCaptureRefusals(t *testing.T) {
 // TestCaptureTooLarge: a document above the API's 50 MB is cut off while
 // it streams and said too large on the form; nothing is stored.
 func TestCaptureTooLarge(t *testing.T) {
+	t.Parallel()
 	s, s3, _ := captureStack(t, paperInvoice("PO-1"))
 	b := s.browser()
 	b.signIn()

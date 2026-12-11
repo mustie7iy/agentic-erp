@@ -76,6 +76,7 @@ var arEverything = []string{permReadReceivables, permWriteArInvoices, permPostAr
 // API's, the new document offered by its permission; a filter that is no
 // id; the list refused; the API down.
 func TestArInvoicesStubbed(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, meJSON(permReadReceivables, permWriteArInvoices, permReadCompanies)),
@@ -129,6 +130,7 @@ func arDocStub(perms []string, doc, einvoices, connectors string, company uuid.U
 // refused in place; a German company's document without it; a document
 // not found, refused, or no id.
 func TestArInvoiceStubbed(t *testing.T) {
+	t.Parallel()
 	id, uae := uuid.New(), uuid.New()
 	path := ui.ArInvoicePath(id.String())
 	draft := arDocStub(arEverything, arInvoiceJSON(id, uae, "invoice", "draft", ""), `{"items":[]}`, `{"items":[]}`, uae)
@@ -206,6 +208,7 @@ func st0(st *stubbed, name string) string {
 // a German company's document, a debit memo, or a person who may not read
 // e-invoices.
 func TestArInvoicePanelVariants(t *testing.T) {
+	t.Parallel()
 	id, uae, de := uuid.New(), uuid.New(), uuid.New()
 	path := ui.ArInvoicePath(id.String())
 	valid := `{"items":[` + eInvoiceJSON(uuid.New(), id, "valid", "") + `]}`
@@ -313,6 +316,7 @@ func TestArInvoiceActionsStubbed(t *testing.T) {
 // by the document's number; no e-invoice is not found; the API's refusal
 // of the list or of the content is said on a page of its own.
 func TestArEInvoiceContentStubbed(t *testing.T) {
+	t.Parallel()
 	id, uae := uuid.New(), uuid.New()
 	path := ui.ArInvoiceActionPath(id.String(), ui.ArInvoiceEInvoiceContent)
 	st := arDocStub(arEverything, "", `{"items":[`+eInvoiceJSON(uuid.New(), id, "valid", "")+`]}`, "", uae)
@@ -375,6 +379,7 @@ func arForm(company uuid.UUID) url.Values {
 // (its page next); the API's refusal of a line is said under it; a
 // person who may not enter one gets no form.
 func TestArInvoiceFormStubbed(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	st := arFormStub(arEverything, company)
 	created := uuid.New()
@@ -441,6 +446,7 @@ func TestArInvoiceFormStubbed(t *testing.T) {
 // submission still under way offers no send; a line wrong alone, and one
 // whose amount is left out, keep the form.
 func TestArInvoiceLessCommon(t *testing.T) {
+	t.Parallel()
 	id, uae := uuid.New(), uuid.New()
 	path := ui.ArInvoicePath(id.String())
 	st := arFormStub(arEverything, uae)

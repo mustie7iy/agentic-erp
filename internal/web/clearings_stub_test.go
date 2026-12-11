@@ -89,6 +89,7 @@ func formTo(p page, action string) *html.Node {
 // company that is no id; the list refused; a reset clearing's page with
 // its lines linked to their entries; a clearing not found or refused.
 func TestClearingsStubbed(t *testing.T) {
+	t.Parallel()
 	company, held, reset := uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":              answer(200, meJSON(permReadEntries, permReadCompanies, permPostClearings)),
@@ -141,6 +142,7 @@ func TestClearingsStubbed(t *testing.T) {
 		"a clearing: who am I":   {clearingPath(held), "GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadEntries)), tc.route: tc.answer}
 			_, b, _ := stubStack(t, &stubbed{routes: routes})
 			r := b.get(tc.path)
@@ -162,6 +164,7 @@ func TestClearingsStubbed(t *testing.T) {
 // named by their ids; none open; the items refused in their place; a
 // company or an account that is no id.
 func TestNewClearingStubbed(t *testing.T) {
+	t.Parallel()
 	company, payables, receivables, entry, partner := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	perms := []string{permReadEntries, permReadCompanies, permPostClearings, permReadAccounts, permReadSuppliers}
 	base := func() map[string]http.HandlerFunc {
@@ -259,6 +262,7 @@ func TestNewClearingStubbed(t *testing.T) {
 		}, 200, "1900000001"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := base()
 			tc.change(routes)
 			_, b, _ := stubStack(t, &stubbed{routes: routes})
@@ -354,6 +358,7 @@ func TestCreateClearingStubbed(t *testing.T) {
 // that clears the company's items for a person who may clear, and to
 // nothing for one who may only read.
 func TestOpenItemsOfferClearing(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	for name, tc := range map[string]struct {
 		perms []string
@@ -363,6 +368,7 @@ func TestOpenItemsOfferClearing(t *testing.T) {
 		"may read":  {[]string{permReadEntries}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
 				"GET /v1/me":         answer(200, meJSON(tc.perms...)),
 				"GET /v1/open-items": answer(200, `{"items":[]}`),

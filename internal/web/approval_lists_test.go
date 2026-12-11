@@ -222,6 +222,7 @@ func TestEveryObjectRead(t *testing.T) {
 // cancelled with the reason recorded. Nobody else is offered it, and the
 // API refuses it to anyone else by its code.
 func TestWithdraw(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	approver := s.browser()
 	approver.signIn()

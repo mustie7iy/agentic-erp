@@ -83,6 +83,7 @@ var orderEntryLineNames = func() map[string]bool {
 // changed there, the order is saved with it. Each route calls only the
 // operations its inventory lists.
 func TestOrderEntryAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	s, f := orderEntryStack(t)
 	b := s.browser()
 	b.signIn()

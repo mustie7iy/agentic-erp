@@ -105,6 +105,7 @@ func collectionStub(perms ...string) *stubbed {
 // a next page that keeps the key date; a filter that is not valid; a
 // company to choose among several; the API's refusal and the API down.
 func TestCollectionWorklistStubbed(t *testing.T) {
+	t.Parallel()
 	st := collectionStub(collectionPerms...)
 	st.routes["GET /v1/collection-worklist"] = answerOf(t, worklistOf())
 	_, b, _ := stubStack(t, st)
@@ -187,6 +188,7 @@ func noticesOf(run uuid.UUID) *gen.DunningNoticePage {
 // by it and done; a person who may not start runs told so; the list's
 // filter not valid and its refusal.
 func TestDunningRunsStubbed(t *testing.T) {
+	t.Parallel()
 	run := uuid.New()
 	st := collectionStub(collectionPerms...)
 	created := &bodies{}
@@ -252,6 +254,7 @@ func TestDunningRunsStubbed(t *testing.T) {
 // refused with the reason kept and done; its notices refused in their
 // place; a run not found or refused; a reader offered no decision.
 func TestDunningRunStubbed(t *testing.T) {
+	t.Parallel()
 	run := uuid.New()
 	path := "/dunning/" + run.String()
 	api := "/v1/dunning-runs/" + run.String()
@@ -369,6 +372,7 @@ func disputeOf(id uuid.UUID, status string) *gen.DisputeCase {
 // page and a status the workspace does not know; the list's filter not
 // valid and its refusal.
 func TestDisputesStubbed(t *testing.T) {
+	t.Parallel()
 	st := collectionStub(collectionPerms...)
 	st.routes["GET /v1/dispute-cases"] = answerOf(t, &gen.DisputeCasePage{Items: []gen.DisputeCase{*disputeOf(uuid.New(), "open"),
 		*disputeOf(uuid.New(), "escalated")}, NextPageToken: gen.NewOptString("d2")})
@@ -398,6 +402,7 @@ func TestDisputesStubbed(t *testing.T) {
 // with its outcome and no decision; a case not found or refused; a reader
 // offered no decision.
 func TestDisputeStubbed(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	path := "/disputes/" + id.String()
 	api := "/v1/dispute-cases/" + id.String()
@@ -503,6 +508,7 @@ func TestDisputeStubbed(t *testing.T) {
 // whose read ends the session sends them to sign in again; a start
 // without its form's key is refused.
 func TestCollectionsWithoutThePerson(t *testing.T) {
+	t.Parallel()
 	id := uuid.New().String()
 	st := collectionStub(collectionPerms...)
 	st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))

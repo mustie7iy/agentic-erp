@@ -111,6 +111,7 @@ var buyerPermissions = []string{permCreateOrders, permReadOrders, permReadCompan
 // refusal of the change, of the order's read, and an order too long for
 // the form are said.
 func TestOrderEditStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderStub(t, buyerPermissions...)
 	s, b, token := stubStack(t, o.stubbed)
 	edit := ui.PurchaseOrderEditPath(o.draft.String())
@@ -199,6 +200,7 @@ func TestOrderEditStubbed(t *testing.T) {
 // one the API fails on is the API's failure; a form sent with fewer
 // fields than lines reads the missing ones as empty.
 func TestOrderNewStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderStub(t, buyerPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	line := orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000"}
@@ -262,6 +264,7 @@ func TestOrderNewStubbed(t *testing.T) {
 // up one by one are said on the lines beyond; the suggestions hold only
 // the lists the person may read and that could be read.
 func TestOrderLookupsStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderStub(t, permCreateOrders, permReadOrders, permReadAccounts, permReadSuppliers, permReadMaterials)
 	_, b, token := stubStack(t, o.stubbed)
 	edit := ui.PurchaseOrderEditPath(o.draft.String())

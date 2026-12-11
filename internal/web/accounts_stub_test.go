@@ -78,6 +78,7 @@ func masterLinked(t *testing.T, what string, p page, wants ...string) {
 // person sees and one they do not, its balances as the API returned
 // them, each period linked to the account's entries, with a next page.
 func TestAccountsStubbed(t *testing.T) {
+	t.Parallel()
 	company, other, ledger, account := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, meJSON(permReadAccounts, permReadEntries, permReadCompanies)),
@@ -127,6 +128,7 @@ func TestAccountsStubbed(t *testing.T) {
 // balances, and none asked for), or the API refuses, does not know the
 // account or cannot answer.
 func TestAccountsRefusedAndInvalid(t *testing.T) {
+	t.Parallel()
 	account, company := uuid.New(), uuid.New()
 	path := accountPath(account)
 	me := answer(200, meJSON(permReadAccounts, permReadEntries, permReadCompanies))
@@ -163,6 +165,7 @@ func TestAccountsRefusedAndInvalid(t *testing.T) {
 		"balances: none, last page": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": answer(200, `{"items":[]}`)}, path + "?fiscal_year=2026&page=b2", http.StatusOK, "The account has no postings in this company, ledger and year."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: tc.routes})
 			r := b.get(tc.path)
 			status(t, name, r, tc.status)
@@ -180,6 +183,7 @@ func TestAccountsRefusedAndInvalid(t *testing.T) {
 // and drops the notice of a rate just recorded; a person who may record
 // rates is offered the form, one who may not is not.
 func TestRatesStubbed(t *testing.T) {
+	t.Parallel()
 	routes := map[string]http.HandlerFunc{
 		"GET /v1/me":              answer(200, meJSON(permReadRates, permMaintainRates)),
 		"GET /v1/principal-names": answer(500, problemJSON(500, "platform.internal")),
@@ -237,6 +241,7 @@ func TestRatesStubbed(t *testing.T) {
 // goes to the list of its pair and type; the API's refusal is explained
 // on the form, which keeps what was sent.
 func TestRateFormStubbed(t *testing.T) {
+	t.Parallel()
 	var sent, keys []string
 	created := func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)

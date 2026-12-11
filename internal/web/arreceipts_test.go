@@ -162,6 +162,7 @@ func arSendForm(b *browser, p page, action string, more url.Values) response {
 // invoice through the payment's own form; the payment is not reset while
 // that application holds. Each route calls only what its inventory lists.
 func TestArReceipts(t *testing.T) {
+	t.Parallel()
 	s, d := arReceiptStack(t)
 	b := s.browser()
 	b.signIn()
@@ -247,6 +248,7 @@ func TestArReceipts(t *testing.T) {
 // apply; a person who may read nothing is told why on each page, and the
 // row is not in their navigation.
 func TestArReceiptsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := arReceiptStack(t)
 	viewer := s.as(d.viewer)
 	waiting := viewer.get("/receipts/unapplied?legal_entity_id=" + d.f.DE.String())

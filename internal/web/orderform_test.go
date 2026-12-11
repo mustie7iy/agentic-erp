@@ -94,6 +94,7 @@ func newOrderPath(company uuid.UUID) string {
 // the API's total; a change saved to keep editing leads back to the form,
 // which says so; a line ticked is left out.
 func TestOrderFormCreatesAndChanges(t *testing.T) {
+	t.Parallel()
 	s, d := orderFormStack(t)
 	b := s.as(d.buyer)
 	p := b.get(newOrderPath(d.f.DE)).page(t)
@@ -165,6 +166,7 @@ func TestOrderFormCreatesAndChanges(t *testing.T) {
 // codes; saved, the order is the requisition's, which is then ordered. A
 // requisition that is none is said above a form that orders none.
 func TestOrderFormFromARequisition(t *testing.T) {
+	t.Parallel()
 	s, d := orderFormStack(t)
 	b := s.as(d.buyer)
 	path := ui.NewPurchaseOrderFor(d.requisition)

@@ -124,6 +124,7 @@ func matchJSON(id, statement uuid.UUID) string {
 // is not placed, and read nothing more; a read the API refuses is shown in
 // place, one it cannot answer makes the page unavailable.
 func TestObjectPlacedOrNot(t *testing.T) {
+	t.Parallel()
 	id, order, object, statement := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	changeAt := func(change uuid.UUID) string {
 		return "/v1/purchase-orders/" + order.String() + "/changes/" + change.String()
@@ -149,6 +150,7 @@ func TestObjectPlacedOrNot(t *testing.T) {
 		"clearing, unavailable":    {"bank_clearing", statementAt, answer(503, problemJSON(503, "platform.unavailable")), http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadApprovals, permReadOrders, permReadStatements)),
 				"GET /v1/principal-names":                                    answer(200, `{"items":[]}`),
 				"GET /v1/approval-requests/":                                 answer(200, placedJSON(id, tc.kind, object, tc.resource)),
@@ -258,6 +260,7 @@ func TestPlacedSummaries(t *testing.T) {
 // shape the API gives the resource in, and reads at that path or under it
 // (a statement's matches under the statement).
 func TestObjectReadsPlacedByTheContract(t *testing.T) {
+	t.Parallel()
 	ops, _ := contract(t)
 	paths := map[string]bool{}
 	for _, op := range ops {

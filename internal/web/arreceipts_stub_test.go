@@ -59,6 +59,7 @@ func unappliedJSON(entry, company, statement uuid.UUID) string {
 // company, each linked to its statement and, for a person who may apply,
 // to the form; a receipt without a statement line.
 func TestArReceiptListsStubbed(t *testing.T) {
+	t.Parallel()
 	company, payment, statement, entry := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	routes := func(perms ...string) map[string]http.HandlerFunc {
 		return map[string]http.HandlerFunc{
@@ -129,6 +130,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 		"who am I, the receipts":   {"/receipts/unapplied", "GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := routes(permReadReceivables)
 			rs[tc.route] = tc.answer
 			_, b, _ := stubStack(t, &stubbed{routes: rs})
@@ -147,6 +149,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 // open; a reset payment with its reason and no form; a payment not
 // found, refused or no id.
 func TestArReceiptPageStubbed(t *testing.T) {
+	t.Parallel()
 	company, payment, statement := uuid.New(), uuid.New(), uuid.New()
 	routes := func(status string, open bool, perms ...string) map[string]http.HandlerFunc {
 		return map[string]http.HandlerFunc{
@@ -199,6 +202,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 		"unavailable": {answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := routes("applied", true, permReadReceivables)
 			rs["GET /v1/incoming-payments/"] = tc.answer
 			_, b, _ := stubStack(t, &stubbed{routes: rs})
@@ -234,6 +238,7 @@ func arFormRoutes(company, receipt, statement, entry, customer uuid.UUID, perms 
 // be looked up; the items or the receipts refused; a person who may not
 // apply, read nothing.
 func TestNewArReceiptStubbed(t *testing.T) {
+	t.Parallel()
 	company, receipt, statement, entry, customer := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	perms := []string{permReadReceivables, permApplyArReceipts, permReadSuppliers, permReadEntries}
 	base := url.Values{"legal_entity_id": {company.String()}, "receipt": {receipt.String()}, "receipt_date": {"2026-04-17"}}
@@ -323,6 +328,7 @@ func TestNewArReceiptStubbed(t *testing.T) {
 		}, 403, "You cannot apply incoming payments"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := arFormRoutes(company, receipt, statement, entry, customer, perms...)
 			tc.change(routes)
 			_, b, _ := stubStack(t, &stubbed{routes: routes})
@@ -421,6 +427,7 @@ func TestCreateArReceiptStubbed(t *testing.T) {
 // too long, said before any call; the API's refusal, said with the
 // reason kept; a form that is not the page's.
 func TestArReceiptResetStubbed(t *testing.T) {
+	t.Parallel()
 	company, payment, statement := uuid.New(), uuid.New(), uuid.New()
 	var sent string
 	routes := map[string]http.HandlerFunc{
@@ -473,6 +480,7 @@ func TestArReceiptResetStubbed(t *testing.T) {
 // left nothing on account has none; a person who may not apply reads
 // nothing; what is sent; nothing chosen; the API's refusal.
 func TestArReceiptApplyStubbed(t *testing.T) {
+	t.Parallel()
 	company, payment, statement, entry := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	var sent string
 	routes := map[string]http.HandlerFunc{
@@ -533,6 +541,7 @@ func TestArReceiptApplyStubbed(t *testing.T) {
 		"who am I":              {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := map[string]http.HandlerFunc{}
 			for k, v := range routes {
 				rs[k] = v

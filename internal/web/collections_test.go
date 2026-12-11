@@ -87,6 +87,7 @@ func collectionStack(t *testing.T) (*stack, *collectionData) {
 // then cancelled with a reason; the dispute case is closed as rejected
 // with a reason. Each page calls only the operations its inventory lists.
 func TestCollectionsJob(t *testing.T) {
+	t.Parallel()
 	s, d := collectionStack(t)
 	b := s.as(d.collector)
 	rec := recordCalls(t, s)
@@ -171,6 +172,7 @@ func TestCollectionsJob(t *testing.T) {
 // nothing is told why on every page, and collections are not in their
 // navigation.
 func TestCollectionsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := collectionStack(t)
 	viewer := s.as(d.viewer)
 	company := d.f.DE.String()

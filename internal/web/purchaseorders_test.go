@@ -67,6 +67,7 @@ func decideOrderAs(b *browser, id uuid.UUID, verb string) response {
 // downloaded as text. Each route calls only the operations its
 // inventory lists.
 func TestPurchaseOrders(t *testing.T) {
+	t.Parallel()
 	s, d := purchaseOrdersStack(t)
 	b := s.browser()
 	b.signIn()
@@ -108,6 +109,7 @@ func TestPurchaseOrders(t *testing.T) {
 // is not cancelled, and the page says why. Each decision's route calls
 // only the operations its inventory lists.
 func TestPurchaseOrderDecisions(t *testing.T) {
+	t.Parallel()
 	s, d := purchaseOrdersStack(t)
 	b := s.browser()
 	b.signIn()

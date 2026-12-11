@@ -220,6 +220,7 @@ func runIn(t *testing.T, r response) uuid.UUID {
 // and what it left out, and offers its proposer no decision: one sent
 // anyway is refused by segregation of duties, said by its code.
 func TestPropose(t *testing.T) {
+	t.Parallel()
 	s, d := paymentsStack(t, "")
 	b := s.as(d.proposer)
 	form := b.get("/payments").page(t).form("/payments/propose")
@@ -455,6 +456,7 @@ func TestReleaseAndTransmit(t *testing.T) {
 // the rejected run frees its items and offers nothing more; a resubmitted
 // form replays the first answer.
 func TestRejectRun(t *testing.T) {
+	t.Parallel()
 	s, d := paymentsStack(t, "")
 	run := proposed(s.as(d.proposer), d)
 	b := s.as(s.f.Approver)
@@ -562,6 +564,7 @@ func TestCancelAndResume(t *testing.T) {
 // the request's state, and the approver may not release, the requester
 // does. A request rejected in the inbox rejects its run.
 func TestTwoPersonRelease(t *testing.T) {
+	t.Parallel()
 	s, d := paymentsStack(t, "100.00")
 	proposer := s.as(d.proposer)
 	run := proposed(proposer, d)
@@ -608,6 +611,7 @@ func TestTwoPersonRelease(t *testing.T) {
 // request in the inbox, which rejects its run (product owner
 // 2026-10-25); the run's page shows both.
 func TestTwoPersonReleaseRejected(t *testing.T) {
+	t.Parallel()
 	s, d := paymentsStack(t, "100.00")
 	run := proposed(s.as(d.proposer), d)
 	b := s.as(s.f.Approver)
@@ -643,6 +647,7 @@ func approvalRequestOf(t *testing.T, p page) uuid.UUID {
 // run with nothing to propose or decide; a person who may read none is
 // told why, and the runs are not in their navigation.
 func TestRunsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := paymentsStack(t, "")
 	run := proposed(s.as(d.proposer), d)
 	viewer := s.as(d.viewer)

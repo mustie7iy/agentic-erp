@@ -71,6 +71,7 @@ func receivablesStack(t *testing.T) (*stack, *receivablesData) {
 // totals; each page calls only the operations its inventory lists; a
 // person without the receivables permission is refused by the API.
 func TestReceivablesPages(t *testing.T) {
+	t.Parallel()
 	s, d := receivablesStack(t)
 	rec := recordCalls(t, s)
 	b := s.browser()

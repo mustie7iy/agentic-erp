@@ -65,6 +65,7 @@ func sendGoods(t *testing.T, b *browser, p page, path string, more url.Values) r
 // second reversal refused. Each route calls only what its inventory
 // lists.
 func TestGoodsReceipts(t *testing.T) {
+	t.Parallel()
 	s, d := goodsStack(t)
 	b := s.browser()
 	b.signIn()
@@ -157,6 +158,7 @@ func TestGoodsReceipts(t *testing.T) {
 // return by; a person who may read nothing is told why on each page, and
 // the row is not in their navigation.
 func TestGoodsReceiptsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := goodsStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get(ui.GoodsReceiptsPath)

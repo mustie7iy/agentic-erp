@@ -61,6 +61,7 @@ func customersStack(t *testing.T) (*stack, fixture.Env, uuid.UUID) {
 // linked to its request and no further change offered while it waits.
 // Each route calls only the operations its inventory lists.
 func TestCustomers(t *testing.T) {
+	t.Parallel()
 	s, f, customer := customersStack(t)
 	b := s.browser()
 	b.signIn()

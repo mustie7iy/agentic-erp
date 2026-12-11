@@ -180,6 +180,7 @@ func jsonAt(v any, path ...any) any {
 // price for the first line; saved, the person goes to the order, or, to
 // see its prices, to its change.
 func TestOrderEntryCreatesStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	p := b.get(ui.NewSalesOrderPath).page(t)
@@ -234,6 +235,7 @@ func TestOrderEntryCreatesStubbed(t *testing.T) {
 // without the form drawn for it; a person who may not write orders gets
 // no form.
 func TestOrderEntryCreateRefusedStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	s, b, token := stubStack(t, o.stubbed)
 	header := map[string]string{ui.FieldCompany: o.company.String(), ui.FieldFilledFor: o.company.String(), ui.FieldCurrency: "EUR"}
@@ -351,6 +353,7 @@ func testOrderEntryFormOps(t *testing.T, o orderEntryStub, b *browser, token str
 // record prices gets 403 and no form, on GET and on POST, and nothing is
 // sent; the suggestions are none for them.
 func TestOrderEntryBarredStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, permReadSalesOrders, permOrderEntryPrices, permReadCompanies, permReadSuppliers)
 	_, b, token := stubStack(t, o.stubbed)
 	sent := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {uuid.NewString()}}
@@ -377,6 +380,7 @@ func TestOrderEntryBarredStubbed(t *testing.T) {
 // customers, materials, units in use and plants; a list that cannot be
 // read is none, logged.
 func TestOrderEntrySuggestionsStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	s, b, _ := stubStack(t, o.stubbed)
 	r := b.get(ui.OrderEntrySuggestionsFor(o.company.String()))
@@ -402,6 +406,7 @@ func TestOrderEntrySuggestionsStubbed(t *testing.T) {
 // the form's ETag holds those and nothing else; an item left as shown is
 // not sent.
 func TestOrderEntryChangeStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	edit := ui.SalesOrderEditPath(o.order.String())
@@ -466,6 +471,7 @@ func TestOrderEntryChangeStubbed(t *testing.T) {
 // leads to its page, an order no one has is not found, one the API
 // refuses is said, and one too long for the form gets none.
 func TestOrderEntryChangeRefusedStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	id := o.order.String()
@@ -557,6 +563,7 @@ func testOrderEntryOpen(t *testing.T, o orderEntryStub, b *browser) {
 // the wrong shape are said with 400 and ask nothing; the API's refusal is
 // said with its status.
 func TestSalesPricesStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, _ := stubStack(t, o.stubbed)
 	o.routes["GET /v1/sales-prices"] = answer(200, fmt.Sprintf(`{"items":[
@@ -601,6 +608,7 @@ func TestSalesPricesStubbed(t *testing.T) {
 // and not sent; the API's refusal is said beside the fields it names; the
 // company chosen and switched are drawn for it.
 func TestSalesPriceFormStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	v := formValues(b.get(ui.NewSalesPricePath).page(t).form(ui.NewSalesPricePath))
@@ -678,6 +686,7 @@ func TestSalesPriceFormStubbed(t *testing.T) {
 // suggested none; the suggestions and the prices of a person the
 // API cannot name are not drawn.
 func TestOrderEntryEdgesStubbed(t *testing.T) {
+	t.Parallel()
 	o := newOrderEntryStub(t, orderEntryPermissions...)
 	_, b, token := stubStack(t, o.stubbed)
 	header := map[string]string{ui.FieldCompany: o.company.String(), ui.FieldFilledFor: o.company.String(), ui.FieldOrderEntryCustomer: o.customer.String(),
@@ -727,6 +736,7 @@ func TestOrderEntryEdgesStubbed(t *testing.T) {
 // form held too many is said beside its field; a field a form sent fewer
 // of than lines is empty on the lines past its last.
 func TestOrderEntryTakesTooManyCodes(t *testing.T) {
+	t.Parallel()
 	if got := orderEntryNth([]string{"a"}, 1); got != "" {
 		t.Errorf("a value the form did not send: got %q, want none", got)
 	}

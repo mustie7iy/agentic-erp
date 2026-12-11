@@ -190,6 +190,7 @@ func TestBillingStubbed(t *testing.T) {
 // place; a person who may not read orders gets the form alone; one who may
 // not bill gets no form, nothing read and nothing sent.
 func TestBillingFormStubbed(t *testing.T) {
+	t.Parallel()
 	bs, b, token := newBillingStub(t)
 	form := "/billing/new?order=" + bs.order.String()
 	r := b.get(form)

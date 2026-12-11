@@ -61,6 +61,7 @@ func billingStack(t *testing.T) (*stack, *billingData) {
 // credit memo; the list shows it. Each route calls only what its inventory
 // lists.
 func TestBilling(t *testing.T) {
+	t.Parallel()
 	s, d := billingStack(t)
 	b := s.browser()
 	b.signIn()

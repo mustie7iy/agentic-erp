@@ -193,6 +193,7 @@ func TestQuotationsStubbed(t *testing.T) {
 // that is no id, and a person who may read but not write quotations: no
 // answers, no new quotation and no form, nothing read for it.
 func TestQuotationsInvalidAndBarred(t *testing.T) {
+	t.Parallel()
 	qs, b, token := newQuotationStub(t, permReadQuotations)
 	status(t, "a company that is no id", b.get("/quotations?legal_entity_id=x"), http.StatusBadRequest)
 	status(t, "a quotation that is no id", b.get("/quotations/x"), http.StatusNotFound)
@@ -225,6 +226,7 @@ func TestQuotationsInvalidAndBarred(t *testing.T) {
 // TestQuotationAnswersStubbed: the answers recorded, and refused: the
 // page drawn again with the refusal in the quotation's words.
 func TestQuotationAnswersStubbed(t *testing.T) {
+	t.Parallel()
 	qs, b, token := newQuotationStub(t)
 	path := quotationPath(qs.open)
 	form := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "if_match": {`"3"`}}
@@ -249,6 +251,7 @@ func TestQuotationAnswersStubbed(t *testing.T) {
 // offers to make it; made, the person goes to the draft order's page,
 // the quotation alone sent; refused, the quotation's page says why.
 func TestQuotationOrderStubbed(t *testing.T) {
+	t.Parallel()
 	qs, b, token := newQuotationStub(t)
 	path := quotationPath(qs.accepted)
 	made := uuid.New()
@@ -289,6 +292,7 @@ func TestQuotationOrderStubbed(t *testing.T) {
 // added, with what is wrong said on its fields, refused by the API on an
 // item's field, and made.
 func TestQuotationFormStubbed(t *testing.T) {
+	t.Parallel()
 	qs, b, token := newQuotationStub(t)
 	company := qs.company.String()
 	r := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"op": {"add"}}))
@@ -327,6 +331,7 @@ func TestQuotationFormStubbed(t *testing.T) {
 // added, with what is wrong said on its fields, refused by the API on a
 // new item's field, and revised with what differs alone.
 func TestQuotationRevisionStubbed(t *testing.T) {
+	t.Parallel()
 	qs, b, token := newQuotationStub(t)
 	path := quotationPath(qs.open) + "/revise"
 	base := func(extra url.Values) url.Values {
@@ -416,6 +421,7 @@ func TestQuotationsUnavailable(t *testing.T) {
 // TestQuotationReadsRefused: the revisions and orders refused are said
 // in their place, the rest of the page drawn.
 func TestQuotationReadsRefused(t *testing.T) {
+	t.Parallel()
 	qs, b, _ := newQuotationStub(t)
 	open := "GET /v1/quotations/" + qs.open.String()
 	qs.st.routes[open+"/revisions"] = answer(403, problemJSON(403, "auth.forbidden"))

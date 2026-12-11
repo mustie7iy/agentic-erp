@@ -142,12 +142,14 @@ func TestOpenItemsChosen(t *testing.T) {
 // or in the report's place when the ledgers are unread and no field
 // offers them, and the API is not asked.
 func TestLedgerComparedWithItself(t *testing.T) {
+	t.Parallel()
 	company, ledger, other := uuid.New(), uuid.New(), uuid.New()
 	for name, ledgers := range map[string]http.HandlerFunc{
 		"the ledgers read":   answer(200, `{"items":[`+ledgerJSON(ledger, "0L", true, company)+","+ledgerJSON(other, "2L", false, company)+`]}`),
 		"the ledgers unread": answer(500, problemJSON(500, "platform.internal")),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadEntries, permReadAccounts)), "GET /v1/ledgers": ledgers,
 				"GET /v1/ledger-reconciliation": func(w http.ResponseWriter, r *http.Request) {
 					t.Error("the API was asked to compare a ledger with itself")
@@ -177,6 +179,7 @@ func auditJSON() string {
 // of an actor kind it does not know, its details as data; the house banks
 // unread.
 func TestReportsStubbed(t *testing.T) {
+	t.Parallel()
 	company, ledger, compare, account := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	broken := answer(500, problemJSON(500, "platform.internal"))
 	m := moneyJSON("5.00")
@@ -268,6 +271,7 @@ func linksNextPage(t *testing.T, what string, p page, token string) {
 // TestReportRefusals: a report the API refuses says so in its place; a
 // supplier whose lookup is refused or fails is said on its field.
 func TestReportRefusals(t *testing.T) {
+	t.Parallel()
 	refused := answer(403, problemJSON(403, "identity.permission_missing"))
 	company := uuid.NewString()
 	for name, tc := range map[string]struct {
@@ -285,6 +289,7 @@ func TestReportRefusals(t *testing.T) {
 		"the history's download": {"GET /v1/audit-events", "/reports/audit.csv?object_id=" + company},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadEntries)), tc.route: refused}})
 			r := b.get(tc.path)
 			status(t, name, r, http.StatusForbidden)
@@ -299,6 +304,7 @@ func TestReportRefusals(t *testing.T) {
 		"failed":  {answer(500, problemJSON(500, "platform.internal")), "The supplier could not be looked up."},
 	} {
 		t.Run("a supplier's lookup "+name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadEntries, permReadSuppliers)),
 				"GET /v1/business-partners": tc.answer}})
 			r := b.get("/reports/open-items?" + url.Values{"legal_entity_id": {company}, "supplier": {"BP1"}}.Encode())
@@ -313,6 +319,7 @@ func TestReportRefusals(t *testing.T) {
 // reads, are said on a page of their own, with the way back to the
 // report.
 func TestDownloadLimits(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	full := strings.Repeat(balanceJSON(company)+",", exportPageSize-1) + balanceJSON(company)
 	short := balanceJSON(company)
@@ -330,6 +337,7 @@ func TestDownloadLimits(t *testing.T) {
 		"the last page over": {almost, 20, http.StatusUnprocessableEntity, "The filters select more than 10,000 rows."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			read := 0
 			st := &stubbed{routes: map[string]http.HandlerFunc{
 				"GET /v1/me": answer(200, meJSON(permReadEntries)),
@@ -359,6 +367,7 @@ func TestDownloadLimits(t *testing.T) {
 // fails makes a report unavailable, never a half page; its 401 signs the
 // person in again, back to the report.
 func TestReportsUnavailable(t *testing.T) {
+	t.Parallel()
 	me := answer(200, meJSON(permReadEntries, permReadAudit, permReadStatements))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", acr_values="urn:erp:mfa"`)
@@ -398,6 +407,7 @@ func TestReportsUnavailable(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": answer(200, `{"items":[]}`), tc.route: unavailable}
 			if tc.route == "GET /v1/me" {
 				routes[tc.route] = challenge
@@ -418,6 +428,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("the clie
 
 // TestDownloadCutShort: a download whose writes fail is logged.
 func TestDownloadCutShort(t *testing.T) {
+	t.Parallel()
 	s, logs := testServer(t)
 	r := httptest.NewRequest(http.MethodGet, "/reports/gr-ir.csv", nil)
 	s.writeCSV(failingWriter{httptest.NewRecorder()}, r.WithContext(i18n.With(r.Context(), s.Catalog.Default())),
@@ -433,6 +444,7 @@ func TestDownloadCutShort(t *testing.T) {
 // object and its texts safe for a spreadsheet; the downloads refused,
 // unavailable and over the limit as the others are.
 func TestDownloadsStubbed(t *testing.T) {
+	t.Parallel()
 	company, ledger, compare, object := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	m := moneyJSON("5.00")
 	difference := fmt.Sprintf(`{"account_id":%q,"account_number":"400000","account_name":"=Sales","currency":"EUR","balance":%s,
@@ -493,6 +505,7 @@ func TestDownloadsStubbed(t *testing.T) {
 // TestFirstActors: a history's actors are named in one read, each once,
 // the first hundred of them.
 func TestFirstActors(t *testing.T) {
+	t.Parallel()
 	a, b := uuid.New(), uuid.New()
 	if got := firstActors([]uuid.UUID{a, b, a}); len(got) != 2 || got[0] != a || got[1] != b {
 		t.Errorf("two actors, one twice: got %v, want %v and %v", got, a, b)

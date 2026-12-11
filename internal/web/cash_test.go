@@ -41,6 +41,7 @@ func cashStack(t *testing.T) (*stack, *cashData) {
 // person without the cash permissions is refused on each page, by the
 // API.
 func TestCashPages(t *testing.T) {
+	t.Parallel()
 	s, d := cashStack(t)
 	rec := recordCalls(t, s)
 	b := s.browser()
