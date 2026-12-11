@@ -142,8 +142,10 @@ func (s *Server) customerOf(ctx context.Context, number string) (uuid.UUID, i18n
 	if isProblem && prob.Status == http.StatusForbidden {
 		return uuid.Nil, i18n.EntryLookupRefused
 	}
+	// The operation, the status and the code alone: neither the answer nor
+	// the error, whose address holds the number looked up.
 	s.Log.WarnContext(ctx, "web: a statement's customer could not be looked up", "operation", "listBusinessPartners", "status", prob.Status,
-		"code", prob.Code, "error", err)
+		"code", prob.Code, "reached", err == nil)
 	return uuid.Nil, i18n.ReceivableCustomerUnread
 }
 
