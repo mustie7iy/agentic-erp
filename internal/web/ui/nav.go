@@ -69,7 +69,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: GoodsReceiptsPath, Label: i18n.GRNav, Icon: "vehicle-truck-profile", Any: []string{"procurement.receipt.read"}},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: DeliveryPerformancePath, Label: i18n.SpendNavDelivery, Icon: "data-trending", Any: []string{"procurement.order.read"}},
-	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}, Planned: true},
+	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: QuotationsPath, Label: i18n.QuotationNav, Icon: "document-text", Any: []string{"sales.quotation.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesOrdersPath, Label: i18n.SalesOrderNav, Icon: "handshake", Any: []string{"sales.order.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Label: i18n.SalesOrderNavCreditBlocks, Icon: "prohibited", Any: []string{"sales.order.read"}, Planned: true},

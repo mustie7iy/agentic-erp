@@ -105,22 +105,24 @@ var supplierFields = []supplierField{
 // count.
 func unspaced(v string) string { return strings.Join(strings.Fields(v), "") }
 
-// supplierDraft is the form as the person sent it: its fields' values,
+// supplierDraft is the form as the person sent it: its fields (the
+// suppliers' or the customers', customers_form.go), their values,
 // trimmed and folded, what is wrong with each, whether they confirmed a
 // possible duplicate and whether the page asks them to, and the API's
 // refusal.
 type supplierDraft struct {
+	fields             []supplierField
 	values             map[string]string
 	errs               map[string]i18n.Key
 	confirm, confirmed bool
 	refusal            *ui.Refusal
 }
 
-// readSupplierDraft reads the posted form.
-func readSupplierDraft(f url.Values) supplierDraft {
-	d := supplierDraft{values: map[string]string{}, errs: map[string]i18n.Key{}, confirmed: f.Get(ui.FieldSupplierConfirm) != ""}
+// readPartnerDraft reads the posted form of the fields.
+func readPartnerDraft(f url.Values, fields []supplierField) supplierDraft {
+	d := supplierDraft{fields: fields, values: map[string]string{}, errs: map[string]i18n.Key{}, confirmed: f.Get(ui.FieldSupplierConfirm) != ""}
 	d.confirm = d.confirmed
-	for _, sf := range supplierFields {
+	for _, sf := range fields {
 		v := strings.TrimSpace(f.Get(sf.name))
 		if sf.fold != nil {
 			v = sf.fold(v)
@@ -134,7 +136,7 @@ func readSupplierDraft(f url.Values) supplierDraft {
 // each optional group one of whose fields, a quiet one aside, is filled.
 func (d supplierDraft) sent() map[string]bool {
 	out := map[string]bool{"": true}
-	for _, sf := range supplierFields {
+	for _, sf := range d.fields {
 		if !sf.quiet && d.values[sf.name] != "" {
 			out[sf.group] = true
 		}
@@ -147,7 +149,7 @@ func (d supplierDraft) sent() map[string]bool {
 // longer than the API takes or not of its shape.
 func (d *supplierDraft) check() {
 	sent := d.sent()
-	for _, sf := range supplierFields {
+	for _, sf := range d.fields {
 		v := d.values[sf.name]
 		switch {
 		case !sent[sf.group]:
@@ -171,7 +173,7 @@ func (d supplierDraft) valid() bool { return len(d.errs) == 0 }
 // confirmation of a possible duplicate when that is what it refused.
 func (d *supplierDraft) refused(prob gen.Problem) {
 	for _, fe := range prob.Errors {
-		for _, sf := range supplierFields {
+		for _, sf := range d.fields {
 			if sf.api == fe.Field {
 				d.errs[sf.name] = i18n.SupplierFieldRefused
 			}
@@ -195,27 +197,13 @@ func dayOf(v string) (out gen.OptDate) {
 }
 
 // body is the request the checked draft makes: a supplier, with each
-// group that is sent. The address is the legal one, in the supplier's
-// country; the reconciliation account is the one looked up.
+// group that is sent; the reconciliation account is the one looked up.
 func (d supplierDraft) body(account uuid.UUID) gen.BusinessPartnerCreate {
 	v, sent := d.values, d.sent()
-	b := gen.BusinessPartnerCreate{Kind: v[ui.FieldSupplierKind], Name: v[ui.FieldSupplierFullName], LegalName: optText(v[ui.FieldSupplierLegalName]),
-		CountryCode: v[ui.FieldSupplierCountry], Language: optText(v[ui.FieldSupplierLanguage]), Roles: []string{"supplier"},
-		Reason: v[ui.FieldSupplierReason]}
-	if d.confirmed {
-		b.ConfirmDuplicate = gen.NewOptBool(true)
-	}
+	b := d.partner("supplier")
 	if sent[groupCompanyData] {
 		b.SupplierCompanies = []gen.SupplierCompanyInput{{LegalEntityID: uuid.MustParse(v[ui.FieldCompany]), ReconciliationAccountID: account,
 			PaymentTermCode: v[ui.FieldSupplierTerm]}}
-	}
-	if sent[groupAddress] {
-		b.Addresses = []gen.Address{{Purpose: "legal", Line1: v[ui.FieldSupplierLine1], Line2: optText(v[ui.FieldSupplierLine2]),
-			City: v[ui.FieldSupplierCity], PostalCode: optText(v[ui.FieldSupplierPostalCode]), Region: optText(v[ui.FieldSupplierRegion]),
-			CountryCode: v[ui.FieldSupplierCountry], ValidFrom: dayOf(v[ui.FieldSupplierAddressFrom]).Value}}
-	}
-	if sent[groupTax] {
-		b.TaxIdentifiers = []gen.TaxIdentifierInput{{Scheme: v[ui.FieldSupplierTaxScheme], Value: v[ui.FieldSupplierTaxValue]}}
 	}
 	if sent[groupBank] {
 		b.BankAccounts = []gen.BankAccountInput{{AccountNumber: v[ui.FieldSupplierBankNumber], AccountScheme: v[ui.FieldSupplierBankScheme],
@@ -226,13 +214,35 @@ func (d supplierDraft) body(account uuid.UUID) gen.BusinessPartnerCreate {
 	return b
 }
 
+// partner is the part of the request every role's form makes alike: the
+// partner itself in the role, its legal address in its own country and
+// its tax identifier, each when it is sent.
+func (d supplierDraft) partner(role string) gen.BusinessPartnerCreate {
+	v, sent := d.values, d.sent()
+	b := gen.BusinessPartnerCreate{Kind: v[ui.FieldSupplierKind], Name: v[ui.FieldSupplierFullName], LegalName: optText(v[ui.FieldSupplierLegalName]),
+		CountryCode: v[ui.FieldSupplierCountry], Language: optText(v[ui.FieldSupplierLanguage]), Roles: []string{role},
+		Reason: v[ui.FieldSupplierReason]}
+	if d.confirmed {
+		b.ConfirmDuplicate = gen.NewOptBool(true)
+	}
+	if sent[groupAddress] {
+		b.Addresses = []gen.Address{{Purpose: "legal", Line1: v[ui.FieldSupplierLine1], Line2: optText(v[ui.FieldSupplierLine2]),
+			City: v[ui.FieldSupplierCity], PostalCode: optText(v[ui.FieldSupplierPostalCode]), Region: optText(v[ui.FieldSupplierRegion]),
+			CountryCode: v[ui.FieldSupplierCountry], ValidFrom: dayOf(v[ui.FieldSupplierAddressFrom]).Value}}
+	}
+	if sent[groupTax] {
+		b.TaxIdentifiers = []gen.TaxIdentifierInput{{Scheme: v[ui.FieldSupplierTaxScheme], Value: v[ui.FieldSupplierTaxValue]}}
+	}
+	return b
+}
+
 // newSupplier is the new supplier's form, empty.
 func (s *Server) newSupplier(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
 		return
 	}
-	s.showNewSupplier(w, r, p, m, http.StatusOK, supplierDraft{values: map[string]string{}})
+	s.showNewSupplier(w, r, p, m, http.StatusOK, supplierDraft{fields: supplierFields, values: map[string]string{}})
 }
 
 // showNewSupplier renders the form with status, fresh (a new idempotency
@@ -276,7 +286,7 @@ func (s *Server) createSupplier(w http.ResponseWriter, r *http.Request, p *perso
 	if !ok {
 		return
 	}
-	d := readSupplierDraft(r.PostForm)
+	d := readPartnerDraft(r.PostForm, supplierFields)
 	if !m.may(permCreateSuppliers) {
 		// Nothing is looked up or sent for a person the API would refuse.
 		s.showNewSupplier(w, r, p, m, http.StatusForbidden, d)

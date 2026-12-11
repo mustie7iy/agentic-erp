@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
-	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
@@ -67,29 +66,17 @@ func (s *Server) supplier(w http.ResponseWriter, r *http.Request, p *person) {
 	s.showSupplier(w, r, p, m, id, http.StatusOK, supplierTyped{}, nil)
 }
 
-// readSupplier reads the supplier (getBusinessPartner) and its ETag. ok
-// is false when the answer is already written: not found, or the refusal
-// on a page of its own.
-func (s *Server) readSupplier(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) (gen.BusinessPartner, string, bool) {
-	res, err := s.API.GetBusinessPartner(r.Context(), gen.GetBusinessPartnerParams{ID: id})
-	if got, ok := res.(*gen.GetBusinessPartnerOKHeaders); ok {
-		return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
-	}
-	if prob, show := s.refusal(w, r, p, "getBusinessPartner", res, err); show && prob.Status == http.StatusNotFound {
-		s.notFound(w, r)
-	} else if show {
-		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.SupplierOne, ui.SuppliersPath, p, m), i18n.SupplierRefusedTitle, ui.SuppliersPath,
-			i18n.SupplierTitle, *explainIn(i18n.SupplierProblems, i18n.SupplierRefusedTitle, prob, m)))
-	}
-	return gen.BusinessPartner{}, "", false
-}
+// supplierReading is a supplier's page's (readPartner,
+// customers_document.go).
+var supplierReading = partnerReading{one: i18n.SupplierOne, list: i18n.SupplierTitle, refused: i18n.SupplierRefusedTitle, path: ui.SuppliersPath,
+	problems: i18n.SupplierProblems}
 
 // showSupplier reads the supplier and renders its page with status: the
 // decision's form fresh (the supplier's current ETag, a new idempotency
 // key) holding what the person typed, and the API's refusal of what they
 // asked.
 func (s *Server) showSupplier(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t supplierTyped, refused *ui.Refusal) {
-	bp, tag, ok := s.readSupplier(w, r, p, m, id)
+	bp, tag, ok := s.readPartner(w, r, p, m, id, supplierReading)
 	if !ok {
 		return
 	}
