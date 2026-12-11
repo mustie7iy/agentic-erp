@@ -72,7 +72,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: QuotationsPath, Label: i18n.QuotationNav, Icon: "document-text", Any: []string{"sales.quotation.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesOrdersPath, Label: i18n.SalesOrderNav, Icon: "handshake", Any: []string{"sales.order.read"}},
-	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Label: i18n.SalesOrderNavCreditBlocks, Icon: "prohibited", Any: []string{"sales.order.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Label: i18n.SalesOrderNavBlockedOrders, Icon: "prohibited", Any: []string{"sales.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesPricesPath, Label: i18n.OrderEntryNavPrices, Icon: "tag", Any: []string{"sales.price.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BillingPath, Label: i18n.BillingNav, Icon: "document-arrow-right", Any: []string{"sales.billing.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ArInvoicesPath, Label: i18n.ArInvoiceNav, Icon: "receipt-money", Any: []string{"receivables.invoice.read"}},

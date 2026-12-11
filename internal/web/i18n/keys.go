@@ -3792,7 +3792,7 @@ const (
 
 	// SalesOrder: the lane salesorders (salesorders.go).
 	SalesOrderNav                    Key = "salesorder.nav"
-	SalesOrderNavCreditBlocks        Key = "salesorder.nav.creditblocks"
+	SalesOrderNavBlockedOrders       Key = "salesorder.nav.creditblocks"
 	SalesOrderListTitle              Key = "salesorder.list.title"
 	SalesOrderListLead               Key = "salesorder.list.lead"
 	SalesOrderStatusNav              Key = "salesorder.status.nav"
