@@ -118,7 +118,8 @@ func checkFilterBar(t *testing.T, i int, lines []filterRow) {
 // wideList is the gallery's wide list (ds: "List page, wide") as the
 // browser drew it: the tops of its filter bar's inputs and of its submit
 // button, the values of its table that took more than one line, the
-// excerpts taller than two lines, and its table's headers.
+// excerpts taller than two lines, its table's headers, and whether the
+// list reaches past the page's edge.
 type wideList struct {
 	Tops     []float64 `json:"tops"`
 	Button   float64   `json:"button"`
@@ -138,7 +139,7 @@ const readWideList = `(() => {
 		wrapped: [...table.querySelectorAll("td :is(.erp-code, time, .erp-amount, .erp-tag), td > a.erp-link > .erp-data, td > bdi:not(.erp-excerpt)")].filter(lines).map(e => e.textContent),
 		tall: [...table.querySelectorAll(".erp-excerpt")].filter(e => e.getBoundingClientRect().height > 2 * 18 + 1).map(e => e.textContent),
 		headers: [...table.querySelectorAll("th")].map(h => h.textContent.trim()),
-		scrolled: document.documentElement.scrollWidth > window.innerWidth,
+		scrolled: table.closest(".erp-page-list").getBoundingClientRect().right > document.documentElement.clientWidth + 1,
 	};
 })()`
 
@@ -182,7 +183,7 @@ func TestWideListInTheBrowser(t *testing.T) {
 				}
 			}
 			if l.Scrolled {
-				t.Error("the page scrolls sideways, want the table to scroll in its frame")
+				t.Error("the list reaches past the page's edge, want its table to scroll in its frame")
 			}
 			for _, e := range c.errors() {
 				if !strings.Contains(e, "frame-ancestors") {
