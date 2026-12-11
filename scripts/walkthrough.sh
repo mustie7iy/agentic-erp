@@ -23721,6 +23721,8 @@ close_month_open() {
   QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=${prev_day:0:4}" -p page_size=100
   expect "the previous month's period in every ledger" \
     "$(field "[.items[] | select((.is_special | not) and .start_date <= \"$prev_day\" and .end_date >= \"$prev_day\") | .status] | unique | join(\" \")")" locked
+  expect "the previous month's period's ledgers" "$(field "[.items[] | select((.is_special | not) and .start_date <= \"$prev_day\" and .end_date >= \"$prev_day\")] | length")" \
+    "$(field '[.items[].ledger_id] | unique | length')"
 }
 
 # close_checklist is T64b's part of step_close (ADR-0058 §6): Carla opens

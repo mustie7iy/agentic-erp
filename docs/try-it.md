@@ -178,7 +178,10 @@ today's month for Maple Industries Canada, as a real close does, then
 unlocks it again through an approved unlock request and closes and locks
 the previous month instead. So you can post today in Maple (goods
 receipts, billing, invoices), while **Period close** still shows a closed,
-locked month. Everything the story made can be looked at.
+locked month. Period close still shows today's close as signed off while
+its periods are open (it reopens on its next change), the group MAPLE's
+final run for this month reads as stale, and in January the locked month
+is last year's December. Everything the story made can be looked at.
 
 ## Part 2: the story in the terminal
 
@@ -215,7 +218,7 @@ each of these steps.
     waiting for approval, an order part received with a change drafted,
     invoices overdue today, a dispute left open, a receipt left to apply.
 11. **The final step, the close.** The checklist, the checks the system
-    runs, and Carla's sign-off; then this month is unlocked again for
+    runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
     the try-out and the previous month closed and locked.
 
 At the end the story lists every step, passed or skipped.
@@ -231,6 +234,10 @@ The web workspace covers finance work. These have screens:
 - **Bank**: statements, matching lines to payments, reconciliation
 - **Journal**: posted and parked entries, new entries (also from a file)
 - **Close**: periods, close checks, foreign-currency revaluation
+- **Tax returns**: registrations, draft returns, preparing and filing
+- **Consolidation**: the group's runs, intercompany differences and
+  consolidated statements
+- **Year-end**: year closes and balance carry-forwards
 - **Reports**: trial balance, supplier open items, GR/IR, ledger
   reconciliation (each also as a download), a document's audit history
 - **Purchasing**: requisitions, purchase orders and their changes,
@@ -248,7 +255,7 @@ the story):
 - Stock and supply chain: materials, stock movements, counts, batches and
   serial numbers, material requirements planning, warehouse and transport
 - Fixed assets and leases; cash management and liquidity forecasts
-- Tax returns and e-invoicing; consolidation and year-end
+- E-invoicing
 - Cost centers, internal orders, profitability, planning
 - Controls, access reviews, risks, retention and privacy
 - The AI agents and natural-language questions
