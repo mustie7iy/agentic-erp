@@ -579,3 +579,59 @@ marked polish1):
   title "Journal" are one name: "Journal entries" (*Écritures de
   journal*) for the row and the parked entries' list, "Posted entries"
   (*Écritures comptabilisées*) for the journal of posted entries.
+
+## As built (screens polish 2, 2026-12-11)
+
+From the product owner's try-out of 11 December 2026 (a laptop,
+1200–1512 px, light and dark), fixed once in the design system
+(`erpds.css`, the blocks marked polish2, and `internal/web/ui/ds`):
+
+- **Tables wrap only long text.** An identifier (`erp-code`), a date
+  (`time`), an amount, a number (`data-num`), a tag and a status keep to
+  one line, and so does a first column's link; a column of names or text
+  is at least 12rem wide; a table wider than its card scrolls in the
+  card, never the page. Stored free text that may hold raw ids (a
+  journal header, a reason, a note, a description) is `ds.Excerpt`: two
+  lines at most, cut with an ellipsis, broken anywhere, its whole text
+  in a title. A partner is `ds.Party`: its name (a link where it has a
+  page), its number on a muted line under it, the number alone when the
+  API gives no name (it replaces "name (number)").
+- **A column empty on every row of the page is left out** (`ds.Table`
+  renders each cell first, a cell is empty when it holds no text but a
+  dash and no control or picture). Never left out: the first column, a
+  numeric column, a sortable column and one the foot fills, so a total
+  keeps its place and a sort its header. The rule is per page of a list,
+  so a column may come and go between pages; the product owner's ask was
+  a quieter table, and a header with nothing under it says nothing.
+- **Row actions** are `ds.Actions`: links set apart by a rule, on one
+  line (the house banks' list and the reports' bank reconciliation).
+- **Filter bars**: no help under a date (the browser's picker says the
+  format; the help is still under a text filter). A bar's columns are at
+  least 9.5rem and its buttons take one column, the submit in the inputs'
+  row and "Clear filters", a link-styled small button, under it: four
+  filters and the buttons stand on one line from 1200 px with the
+  navigation open. From 1400 px a select takes two columns, and in a
+  form's grid at least 30rem wide always, so its choice is read whole.
+  The file input is a dashed picker with a design-system button.
+- **Navigation**: every group has a heading (Finance: General ledger,
+  Payables, Treasury, Close, Reporting; Purchasing: Ordering, Sourcing,
+  Receiving, Analysis), in both locales. From 900 px the navigation is
+  sticky, as tall as the window, scrolls on its own and opens scrolled
+  to the current row (`scroll-initial-target`, a third down; a browser
+  without it shows the top, as before).
+- **Decisions** on an object page (a purchase order, a supplier invoice,
+  a payment run, a consolidation run, a supplier, a period, a tax
+  return) are `ds.Decisions`: one compact row of buttons first in the
+  page's body, under its header, in the same order everywhere (primary
+  first). A decision without fields is its button; one with fields, a
+  consequence to read or a danger opens under its button (a `details`
+  disclosure, no script), the danger form keeping its consequence and
+  its required reason, open again when the server refuses a field. One
+  primary button per page: an opened decision's submit is plain.
+- `e2e/layout_test.go`'s `TestWideListInTheBrowser` holds the gallery's
+  wide list to it at 1200 and 1512 px: inputs and button on one line,
+  no one-line value on two, no excerpt over two lines, the empty
+  columns gone, no sideways scroll of the page.
+- Left as they are: `TestFilterBarsInTheBrowser`'s 1280 px check of the
+  fourteen lists is unchanged; a list's column that a person filters on
+  is still left out when every row of the page is empty in it.

@@ -10049,6 +10049,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Screens polish 2 (the product owner's try-out of 11 Dec 2026), in the design system for every screen: a table's identifiers, numbers, dates, statuses and amounts keep to one line, a name column is at least 12rem, only long text wraps and a wide table scrolls in its card; a column empty on every row of the page is left out (ds.Table); stored text with raw ids is cut to two lines with its whole text as a title (ds.Excerpt); a partner's number is a muted line under its name (ds.Party); a row's actions are set apart (ds.Actions); a filter bar has no help under its dates and holds four filters and its buttons on one line from 1200px; the file input is a picker and a select is not cut; every navigation group has a heading, the navigation scrolls on its own and opens at the current row; an object page's decisions are one compact row under its header (ds.Decisions), a decision with fields, a consequence or a reason opening under its button",
+      "r": "ADR-0085 As built (screens polish 2) · internal/web/static/css/erpds.css · internal/web/ui/ds/{table_collapse,decisions,rowactions,data}.go · internal/web/ui/nav.go · internal/web/e2e/layout_test.go (TestWideListInTheBrowser)",
+      "src": "po:2026-12-11",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
       "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",
