@@ -460,3 +460,69 @@ func TestCustomerLimitStubbed(t *testing.T) {
 		t.Error("a write barred: sent")
 	}
 }
+
+// TestCustomerEdgesStubbed: with the API down at the person's own read,
+// no customer page is drawn or sent; with no company the person sees,
+// or when they cannot be read, the limit's page offers none to choose; the changes are read from the
+// page asked for; a day typed on a change is sent; with the exposure
+// refused the currency is the limit's, and with neither the amount is
+// sent as typed for the API to judge.
+func TestCustomerEdgesStubbed(t *testing.T) {
+	id, company := uuid.New(), uuid.New()
+	limit := stubLimit(id, company, gen.OptUUID{})
+	ls := &limitStub{limit: &limit}
+	changes := gen.CreditLimitChangePage{Items: []gen.CreditLimitChange{}}
+	st := &stubbed{routes: map[string]http.HandlerFunc{
+		"GET /v1/me":                   answer(500, problemJSON(500, "platform.internal")),
+		"GET /v1/legal-entities":       answer(200, `{"items":[]}`),
+		"GET /v1/principal-names":      answer(200, `{"items":[]}`),
+		"GET /v1/credit-exposure":      answer(422, problemJSON(422, "ledger.no_exchange_rate")),
+		"GET /v1/credit-limits":        ls.limits(t),
+		"GET /v1/credit-limit-changes": answerOf(t, &changes),
+		"PATCH /v1/credit-limits/":     ls.record(t, 200, limit),
+		"POST /v1/credit-limits":       ls.record(t, 201, limit),
+	}}
+	_, b, token := stubStack(t, st)
+	path := ui.CustomerCreditLimitPath(id.String())
+	form := func(values ...string) url.Values {
+		v := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, ui.FieldCompany: {company.String()}, ui.FieldIfMatch: {`"3"`}}
+		for i := 0; i+1 < len(values); i += 2 {
+			v.Set(values[i], values[i+1])
+		}
+		return v
+	}
+	for name, r := range map[string]response{
+		"the customer":   b.get(customerPath(id)),
+		"the form":       b.get(ui.NewCustomerPath),
+		"the form sent":  b.do(http.MethodPost, ui.NewCustomerPath, url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}}),
+		"the limit":      b.get(path),
+		"the limit sent": b.do(http.MethodPost, path, form(ui.FieldLimitAmount, "1")),
+	} {
+		status(t, name+" with the API down", r, http.StatusServiceUnavailable)
+	}
+	if len(ls.sent) != 0 {
+		t.Errorf("the API down: sent %v", ls.sent)
+	}
+
+	st.routes["GET /v1/me"] = answer(200, meJSON(customerPerms...))
+	holds(t, "no company", b.get(path).page(t).mainText(), "A customer has one credit limit in each company.")
+	st.routes["GET /v1/legal-entities"] = answer(500, problemJSON(500, "platform.internal"))
+	holds(t, "the companies unread", b.get(path).page(t).mainText(), "A customer has one credit limit in each company.")
+	b.get(ui.CustomerCreditLimitIn(id.String(), company.String()) + "&changes_page=c2")
+	if got := st.queries[len(st.queries)-1]; got.Get("page_token") != "c2" {
+		t.Errorf("the changes' page: got %v, want page c2", got)
+	}
+	r := b.do(http.MethodPost, path, form(ui.FieldLimitAmount, "4000", ui.FieldLimitTo, "2027-03-31"))
+	if r.status != http.StatusSeeOther {
+		t.Fatalf("a change with the exposure refused: got %d: %s", r.status, r.body)
+	}
+	want := fmt.Sprintf(`PATCH /v1/credit-limits/%s "3" `, limit.ID)
+	if len(ls.sent) != 1 || !strings.HasPrefix(ls.sent[0], want) || !strings.HasSuffix(ls.sent[0], `{"limit":{"amount":"4000.00","currency":"EUR"},"valid_to":"2027-03-31"}`) {
+		t.Errorf("a change with the exposure refused: sent %v", ls.sent)
+	}
+	ls.limit = nil
+	b.do(http.MethodPost, path, form(ui.FieldLimitAmount, "4000"))
+	if len(ls.sent) != 2 || !strings.Contains(ls.sent[1], `"limit":{"amount":"4000","currency":""}`) {
+		t.Errorf("a first limit with no currency known: sent %v", ls.sent[1:])
+	}
+}
