@@ -39,8 +39,8 @@ func supplierDocument(sp SupplierPage) ds.DocumentPage {
 		body = append(body, ds.Card{Title: ds.M(i18n.SupplierActionsTitle), Body: supplierActionForm(*sp.Action)})
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.SupplierCompaniesTitle), Body: supplierCompanies(sp.Companies)},
-		ds.Card{Title: ds.M(i18n.SupplierAddressesTitle), Body: supplierAddresses(sp.Addresses)},
-		ds.Card{Title: ds.M(i18n.SupplierTaxTitle), Body: supplierTaxIDs(sp)},
+		ds.Card{Title: ds.M(i18n.SupplierAddressesTitle), Body: supplierAddresses(sp.Addresses, i18n.SupplierAddressesNone)},
+		ds.Card{Title: ds.M(i18n.SupplierTaxTitle), Body: supplierTaxIDs(sp, i18n.SupplierTaxNone)},
 		ds.Card{Title: ds.M(i18n.SupplierAccountsTitle), Body: supplierAccounts(sp)},
 		ds.Card{Title: ds.M(i18n.SupplierChangesTitle), Body: supplierChanges(sp)})
 	return ds.DocumentPage{Header: supplierHeader(sp), Notice: ds.Group(notices...), Body: ds.Group(body...)}
@@ -52,9 +52,16 @@ func supplierCrumbs(page ds.Msg) ds.Breadcrumb {
 }
 
 // supplierHeader is the supplier's header: its number and status, and
-// its master data as the key facts. Its names are the supplier's own
-// words, shown as data.
+// its master data as the key facts.
 func supplierHeader(sp SupplierPage) ds.PageHeader {
+	return ds.PageHeader{Breadcrumb: supplierCrumbs(ds.Raw(sp.Number)), Title: ds.M(i18n.SupplierOne), Code: sp.Number,
+		Status: labelTag(sp.Status, supplierTone(sp.Status)), Facts: ds.Facts{Items: partnerFacts(sp)}}
+}
+
+// partnerFacts are a business partner's master data as its page's key
+// facts, a supplier's or a customer's alike. Its names are the partner's
+// own words, shown as data.
+func partnerFacts(sp SupplierPage) []ds.Fact {
 	facts := []ds.Fact{{Label: ds.M(i18n.SupplierName), Value: party(sp.Name)}}
 	if sp.LegalName != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.SupplierLegalName), Value: party(sp.LegalName)})
@@ -68,8 +75,7 @@ func supplierHeader(sp SupplierPage) ds.PageHeader {
 	if sp.Group != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.SupplierGroup), Value: party(sp.Group)})
 	}
-	return ds.PageHeader{Breadcrumb: supplierCrumbs(ds.Raw(sp.Number)), Title: ds.M(i18n.SupplierOne), Code: sp.Number,
-		Status: labelTag(sp.Status, supplierTone(sp.Status)), Facts: ds.Facts{Items: facts}}
+	return facts
 }
 
 // labels are an open enumeration's values in a row, each a tag in its
@@ -152,15 +158,15 @@ func supplierCompanies(cs []SupplierCompany) ds.Table {
 	return t
 }
 
-// supplierAddresses are the supplier's addresses, each line the
-// supplier's own words.
-func supplierAddresses(as []SupplierAddress) ds.Table {
+// supplierAddresses are a partner's addresses, each line the partner's
+// own words; empty says it has none.
+func supplierAddresses(as []SupplierAddress, empty i18n.Key) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.SupplierAddressesTitle),
 		Columns: []ds.Column{{Label: ds.M(i18n.SupplierAddressPurpose)}, {Label: ds.M(i18n.SupplierAddressLines)}, {Label: ds.M(i18n.SupplierCity)},
 			{Label: ds.M(i18n.SupplierPostalCode)}, {Label: ds.M(i18n.SupplierRegion)}, {Label: ds.M(i18n.SupplierCountry)},
 			{Label: ds.M(i18n.SupplierValidFrom)}, {Label: ds.M(i18n.SupplierValidTo)}},
-		Empty:   ds.Empty{Icon: "contact-card", Title: ds.M(i18n.SupplierAddressesNone)},
+		Empty:   ds.Empty{Icon: "contact-card", Title: ds.M(empty)},
 		Density: "compact",
 	}
 	for _, a := range as {
@@ -174,13 +180,14 @@ func supplierAddresses(as []SupplierAddress) ds.Table {
 	return t
 }
 
-// supplierTaxIDs are the supplier's tax identifiers and its legal
-// registration, each by its last characters as the API answers them.
-func supplierTaxIDs(sp SupplierPage) templ.Component {
+// supplierTaxIDs are a partner's tax identifiers and its legal
+// registration, each by its last characters as the API answers them;
+// empty says it has no identifier.
+func supplierTaxIDs(sp SupplierPage, empty i18n.Key) templ.Component {
 	t := ds.Table{
 		Caption: ds.M(i18n.SupplierTaxTitle),
 		Columns: []ds.Column{{Label: ds.M(i18n.SupplierTaxScheme)}, {Label: ds.M(i18n.SupplierTaxValue)}},
-		Empty:   ds.Empty{Icon: "contact-card", Title: ds.M(i18n.SupplierTaxNone)},
+		Empty:   ds.Empty{Icon: "contact-card", Title: ds.M(empty)},
 		Density: "compact",
 	}
 	for _, id := range sp.TaxIDs {
