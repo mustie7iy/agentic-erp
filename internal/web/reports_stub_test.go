@@ -125,7 +125,10 @@ func TestOpenItemsChosen(t *testing.T) {
 	}
 	s, unread, _ := stubStack(t, routes(meJSON(permReadEntries, permReadSuppliers), answer(500, problemJSON(500, "platform.internal"))))
 	holds(t, "the suppliers unread", unread.get(path()).page(t).mainText(), "Down payment "+supplier.String())
-	holds(t, "the suppliers unread", s.logs.String(), "the open items' suppliers could not be read")
+	holds(t, "the suppliers unread", s.logs.String(), "the open items' suppliers could not be read", "operation=listBusinessPartners")
+	if strings.Contains(s.logs.String(), "Stubbed") { // the problem's title: the answer itself is not logged
+		t.Errorf("the log holds the API's answer: %s", s.logs.String())
+	}
 	partners = 0
 	_, unnamed, _ := stubStack(t, routes(meJSON(permReadEntries), named))
 	holds(t, "a person who may not read partners", unnamed.get(path()).page(t).mainText(), "Down payment "+supplier.String())

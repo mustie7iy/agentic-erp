@@ -61,7 +61,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Status** is a `ds.Tag` or `ds.Status` with a tone (`ds.Success`,
   `ds.Warning`, `ds.Danger`, …) and always its word: never colour alone.
 - **Icons**: `ds.Icon("name")`; `ds.IconNames()` lists the set. An unknown
-  name fails the render and the tests.
+  name fails the render and the tests. On a page an icon is a reference
+  to the set's file, not its drawing, so one costs about 125 bytes.
 - **Links and state live in the address**: tabs, sorting (`Column.Sort`),
   pagination (`Pagination.Prev/Next`) and filters (`FilterBar`, a GET
   form) are links, so a view can be kept or shared and works without
@@ -84,6 +85,10 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   desktop's page and scrolls in its own frame only below its narrowest
   width. A filter bar's and a form's fields share their rows: labels on
   one line, inputs on the next, a help under its own input.
+- **Weight**: a page is at most 100 KB of HTML at its largest (ADR-0052
+  §10; `TestReportBudgets`, which the screens' gate runs). A table of a
+  hundred rows spends it on its cells: write a value once, with the
+  helper for its kind, and nothing around it.
 - **No inline style, script or handler** (the Content Security Policy
   refuses them) and no physical direction in CSS (`TestLogicalProperties`).
 
@@ -119,9 +124,16 @@ All of `ds`; `/dev/design-system` shows each with sample data.
 
 The values every screen writes the same way have one helper each in
 `values.go` (`money`, `optionalMoney`, `principal`, `party`, `code`,
-`codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`); `labelMsg`
-and `RefusalMessage` are in `close_list.go`. Use them before writing
-another.
+`codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`, `sentHidden`,
+`columns`); `labelMsg` and `RefusalMessage` are in `close_list.go`. A
+form's page for a person without the write's permission is `barredPage`
+(the handler answers 403 and reads nothing more), the button that adds a
+line to a `ds.EditLines` form is `addLineButton`, and a list by status
+tabs and company is `statusList`. Use them before writing another.
+
+A destructive action is a `ds.ActionForm` with a `ds.DangerKind` button
+and a help text that says what follows from it, with a required reason
+where the API takes one; no box to tick.
 
 ## When a component is missing
 

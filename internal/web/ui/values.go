@@ -101,3 +101,57 @@ func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {
 	}
 	return out
 }
+
+// barredPage is a create or edit form's page for a person without the
+// write's permission: the page's header and a notice that says so, and
+// no form (the handler answers 403 and reads nothing more).
+func barredPage(header ds.PageHeader, title, body i18n.Key) ds.DocumentPage {
+	return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "barred", Title: ds.M(title), Body: ds.M(body)}}
+}
+
+// addLineButton is the button of a form with lines (ds.EditLines) that
+// asks for one more: a submit naming OpAdd, on which the handler draws
+// the form again with what was typed and an empty line, sending nothing
+// to the API. id is the button's, for a test or a link to find.
+func addLineButton(id string) ds.Button {
+	b := ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd}
+	if id != "" {
+		b.Attrs = templ.Attributes{"id": id}
+	}
+	return b
+}
+
+// statusList is a list whose views are its statuses as tabs and whose
+// one filter is the company (requisitions, requests for quotation): its
+// texts, its address, the way to a new document for a person who may
+// create one, and what takes the table's place when there is none to
+// show.
+type statusList struct {
+	Title, Lead, TabsLabel, NewLabel, RefusedTitle i18n.Key
+	Path, FilterID, New, Status                    string
+	Tabs                                           []StatusTab
+	Companies                                      []Option
+	Invalid                                        bool
+	Refusal                                        *Refusal
+}
+
+// page fills the list template: the new document is the page's primary
+// action, the company's filter keeps the status, and a filter in the
+// address that is not valid or the API's refusal is said in the table's
+// place.
+func (l statusList) page(table func() ds.Table) ds.ListPage {
+	header := ds.PageHeader{Title: ds.M(l.Title), Sub: ds.M(l.Lead), Tabs: statusTabs(l.TabsLabel, l.Tabs)}
+	if l.New != "" {
+		header.Actions = ds.Button{Label: ds.M(l.NewLabel), Kind: ds.Primary, Icon: "add", Href: l.New}
+	}
+	p := ds.ListPage{Header: header, Filters: companyFilter(l.Path, l.FilterID, l.Companies, []ds.Hidden{{Name: FieldStatus, Value: l.Status}})}
+	switch {
+	case l.Invalid:
+		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(l.RefusedTitle), Body: ds.M(i18n.FilterInvalid)}
+	case l.Refusal != nil:
+		p.Notice = RefusalMessage(*l.Refusal)
+	default:
+		p.Table = table()
+	}
+	return p
+}

@@ -7,12 +7,12 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
-// cockpit is the stack of a configured tenant whose closer closes
+// cockpit is the stack of a configured tenant (fixture.CloseCockpit)
+// whose closer closes
 // company 2000's March 2026 in the close cockpit: its close started, its
 // manual task done and its parked-entries check run, which fails on the
 // accrual the close agent proposed, citing a posted supplier invoice.
@@ -23,48 +23,17 @@ type cockpit struct {
 	accrual uuid.UUID // the agent's proposal
 }
 
-// withCockpit is the cockpit's configuration: company 2000 keeps 2L
-// beside 0L, signs its closes off without separation, reports variances
-// against the prior period and credits accruals to 219500; a close is a
-// manual task and, waiting for it, the parked-entries check.
-func withCockpit(doc *config.Config) {
-	fixture.Parallel(doc)
-	for i := range doc.Companies {
-		doc.Companies[i].Close.SignOffSeparation = new(false)
-	}
-	doc.Close.Tasks = []config.CloseTask{
-		{Code: "AP_CUTOFF", Name: "Supplier invoices of the period entered", Kind: config.CloseManual, DueDay: 2},
-		{Code: "NO_PARKED", Name: "No entry of the period left parked", Kind: config.CloseCheck, Check: "no_parked_entries", DueDay: 3,
-			DependsOn: []string{"AP_CUTOFF"}},
-	}
-	co := doc.Company("2000")
-	co.ChartOfAccounts = append(co.ChartOfAccounts, config.Account{Number: "219500", Name: "Accrued liabilities", Type: config.Liability})
-	co.Close.AccrualAccount = "219500"
-	co.Close.Variance = &config.CloseVariance{Bases: []string{config.BasisPriorPeriod}, ThresholdAmount: "100.00", ThresholdPercent: "10"}
-}
-
 func newCockpit(t *testing.T) cockpit {
 	t.Helper()
-	f := fixture.NewWith(t, nil, withCockpit, "tenancy.org.read", "closing.close.read", "closing.close.manage", "closing.close.sign_off", "closing.accrual.decide",
+	f := fixture.NewWith(t, nil, fixture.CloseCockpit, "tenancy.org.read", "closing.close.read", "closing.close.manage", "closing.close.sign_off", "closing.accrual.decide",
 		"closing.accrual.propose", "ledger.entry.read", "ledger.entry.park", "ledger.entry.post", "ledger.period.read", "ledger.period.manage",
 		"ledger.period.lock", "ledger.account.read", "agents.session.record", "payables.invoice.read", "payables.invoice.capture", "payables.invoice.post",
 		"partner.supplier.read")
 	s := cockpit{f: f}
-	path := "/v1/period-closes"
-	march, tag := f.Must(201, "POST", path, fmt.Sprintf(`{"legal_entity_id": %q, "fiscal_year": 2026, "fiscal_period": 3}`, f.DE), "")
-	s.march = uuid.MustParse(march["id"].(string))
-	f.Tenant.AllCompanies(t, f.Tenant.Agent)
-	agent := f.As(f.Tenant.Agent)
-	session, _ := agent.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "Propose the accruals of March", "model": "erp-default"}`, "")
-	invoice := f.SupplierInvoice(t, f.Supplier, "COURIER-02", "119.00", "19.00", f.AccountItem(t, "Courier of February", "100.00"))
-	_, invoiceTag := f.Must(200, "GET", "/v1/supplier-invoices/"+invoice.String(), "", "")
-	f.Must(200, "POST", "/v1/supplier-invoices/"+invoice.String()+":post", `{"posting_date": "2026-03-12"}`, invoiceTag)
-	a, _ := agent.Must(201, "POST", "/v1/accrual-proposals", fmt.Sprintf(`{"session_id": %q, "close_id": %q, "account_id": %q,
-		"amount": {"amount": "100.00", "currency": "EUR"}, "description": "Courier of March",
-		"reason": "The courier invoices monthly; March's invoice has not arrived.", "evidence": [{"kind": "supplier_invoice", "document_id": %q}],
-		"supplier_id": %q}`, session["id"], s.march, f.Account(t, "2000", "520000"), invoice, f.Supplier), "")
-	s.accrual = uuid.MustParse(a["id"].(string))
-	tasks := path + "/" + s.march.String() + "/tasks/"
+	var tag string
+	s.march, tag = f.PeriodClose(t, f.DE, 2026, 3)
+	s.accrual = f.AccrualProposal(t, s.march).ID
+	tasks := "/v1/period-closes/" + s.march.String() + "/tasks/"
 	_, tag = f.Must(200, "POST", tasks+"AP_CUTOFF:complete", `{"note": "All of March's invoices are in."}`, tag)
 	f.Must(200, "POST", tasks+"NO_PARKED:check", "", tag)
 	s.stack = stackWith(t, f.Tenant, f.Person(t, "closer"), nil)

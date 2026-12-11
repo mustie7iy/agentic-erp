@@ -9993,10 +9993,17 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 117's screens (guarded files): name the lanes' problem maps (i18n.TaxProblems, YearEndProblems, SupplierProblems, ClosingProblems, MasterProblems, CashProblems, ClearingProblems, ConsolProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a tax return's, a supplier's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 117)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 117's screens (guarded files, b117guard): the lanes' problem maps (i18n.TaxProblems, YearEndProblems, SupplierProblems, ClosingProblems, MasterProblems, CashProblems, ClearingProblems, ConsolProblems) are in internal/web/operations_test.go's list, so a code no called operation answers is refused (none was); an approval request's object leads to the new pages (a tax return's, a partner change's supplier) for whoever may read it, its amounts in the design system's format; a log line about an API call holds the operation, status and problem code, never the answer (unanswered, every site of internal/web); /suppliers/new answers 403 with a notice and no form without partner.supplier.create; the measured times of internal/web, internal/web/e2e and internal/web/ui are in scripts/ci-shard-weights.txt",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/refusal.go (unanswered) · TestUnansweredLogsNoAnswer · TestNewSupplierBarred · TestObjectSummaries · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 117, b117guard)",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Page weight back under ADR-0052 §10's 100 KB (b117guard, fix forward of make ci-local's budgets step: the trial balance 102,849 bytes, the open items 110,298, the ledger reconciliation 102,593): a page's icons are references to the set's one file of symbols (ds.IconSprite, /static/img/icons.<hash>.svg; the CSP unchanged), a table names its numeric columns once (data-num) and its cells carry no class, an amount's currency and a plain date carry no repeated attribute; the three pages are 83,815, 85,995 and 86,657 bytes with every navigation row shown, a row about 230 bytes (was about 780); the screens' gate runs internal/web's budget tests (scripts/budgets.sh of internal/web, ci-local's screens form and the screens job)",
+      "r": "internal/web/ui/ds/icons.go · table.go · format.go · internal/web/assets.go · TestReportBudgets · TestIconSprite · TestIconsByReference · TestNumericColumns · scripts/budgets.sh · ADR-0085 As built (b117guard, page weight)",
+      "src": "review:batch117",
       "c": []
      },
      {
@@ -10007,9 +10014,37 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Test data for the batch 117 screens that the screens-only lanes could not add (internal/platform/fixture is not a screens path, b117guard): a second fiscal year and a retained earnings account (fixture.NextYear, CloseYear, CarryForward), so a balance carry-forward run is made and read against the API and in the browser test and not only refused; fixtures for a tax registration on Canada's pack with a taxed sale and a prepared return whose figures are not zero (TaxFiling, TaxSale, TaxReturn), period closes with tasks and an accrual proposal (CloseCockpit, PeriodClose, AccrualProposal), year closes (YearTasks, YearClose), clearings (OpenItem, PaidByHand, ClearedInvoice) and entry templates (EntryTemplate), each built through the API, in place of the same data made in each test",
+      "r": "internal/platform/fixture/{yearend,tax,closing,clearing}.go · TestCarryForwardRun · TestTaxReturnAgainstTheAPI · internal/web/e2e/{yearend,tax,closing,clearings}_test.go",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Purchasing's screens on the design system (batch 118), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row linked: requisitions (list, document with approval, submission and cancellation, the form of a new one and of a draft); purchase orders (list, document with items, goods movements, down payment requests and changes, release, close and cancellation, the match of ordered, received and invoiced per item, the document's download, the form of a new order, from a requisition too, and of a draft); an order's changes (list, a change beside the order as it is, its form, submission and cancellation); requests for quotation (list, the form from scratch or from an approved requisition, document with quotations, publication, closing and cancellation, a quotation's form, the comparison and the award by a person); contracts (list, form, document with release, termination and a scheduling agreement's lines called off as orders); goods receipts (list, receipt and return to the supplier for an order, a movement and its reversal); spend by supplier and fiscal month, under and off contract, per currency, and the suppliers' delivery performance for a material at a plant. One constant for each permission and one helper for each thing the eight lanes wrote alike; the screens lead to one another by the target's read permission; every list and document under 80 KB at 25 rows",
+      "r": "ADR-0085 As built (batch 118) · internal/web/{purchaseorders,orderform,orderchanges,goodsreceipts,requisitions,rfqs,contracts,spend}*.go · internal/web/ui · TestPurchasingPagesWeigh · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "Test data for the batch 117 screens that the screens-only lanes could not add (internal/platform/fixture is not a screens path): a second fiscal year, so a balance carry-forward run is made in the browser test and not only refused; fixtures for tax registrations with periods and returns, period closes with tasks and accrual proposals, year closes, clearings and entry templates, in place of data made through the API in each test or stubs",
-      "r": "internal/platform/fixture · internal/web/e2e/{yearend,tax,closing,clearings}_test.go · finance-lane-recipe (fixtures)",
+      "t": "Full-gate follow-up of batch 118's screens (guarded files): name the lanes' problem maps (i18n.POProblems, POFormProblems, POChangeProblems, GRProblems, RequisitionProblems, RfqProblems, ContractProblems, SpendProblems, SpendDeliveryProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "API gaps the Purchasing screens met (batch 118): order_by is documented as a comma-separated list and its pattern accepts one, but every keyset list takes one field and answers 400 request.invalid_order_by to two (internal/platform/pagination Sort.Parse; listGoodsReceipts with posting_date desc, document_number desc): the contract and the parser have to agree; a goods movement does not say whether it was reversed, so the reversal is offered on every movement; a goods receipt takes no storage location of its own; a purchase order change holds the values after and the totals, not each value before; materials are found by exact number in a plant only (no search by text); a purchase order's document is plain text; no supplier order confirmation, service entry sheet, source list or info record; supplier evaluation is the delivery performance per plant and material only",
+      "r": "api/openapi.yaml (OrderBy, listGoodsReceipts, GoodsReceipt, PurchaseOrderChange, listMaterials, getPurchaseOrderDocument) · internal/platform/pagination/keyset.go · ADR-0085 As built (batch 118)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Purchasing screens left for later (batch 118's plan): the catalog (list and item); a contract's renewal and update and the creation of a scheduling agreement's lines; GR/IR clearing; the withdrawal of a request for quotation's award; a down payment request from a purchase order; a drill from a spend figure to its invoices",
+      "r": "coordinator plan purchasing-screens (Later) · ADR-0085 As built (batch 118) · internal/web/ui/nav.go",
       "src": "po:2026-12-09",
       "c": []
      },
@@ -14168,6 +14203,13 @@
       "t": "Go 1.26.11 for GO-2026-6859 (net/http, found in go1.26.10, which govulncheck reported on main's full run 42954490011 after batch 64): the toolchain in go.mod and temporal/go.mod, and erp-analytics's builder pin (ADR-0032 reviewed bump) to docker.io/library/golang:1.26.11-bookworm at sha256:dc40a13b…",
       "r": "go.mod · temporal/go.mod · deploy/images/erp-analytics.Dockerfile ARG GO_IMAGE · scripts/test-images.sh · ADR-0032 · ADR-0044",
       "src": "ci:batch64",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Go 1.26.12, golang.org/x/net v0.64.0 and github.com/pkg/sftp v1.13.13 for the called vulnerabilities govulncheck reported in make ci-local on main after batch 117: GO-2026-7037 and GO-2026-7039 (mime/multipart forms), GO-2026-7049 (net/http Transport proxy connection pooling), GO-2026-7051 (IDNA CPU) and GO-2026-7052 (ReverseProxy trailers) in go1.26.11 and x/net v0.62.0 in both modules, and GO-2026-7077 in sftp v1.13.10 (root module); the toolchain in go.mod and temporal/go.mod, erp-analytics's builder pin (ADR-0032 reviewed bump) to docker.io/library/golang:1.26.12-bookworm at sha256:3b99e9aa…, and the minimal golang.org/x bumps the upgrade requires (crypto v0.60.0, sync v0.25.0, sys v0.50.0, text v0.44.0, in temporal/ term v0.48.0, and in the root module mod v0.42.0, tools v0.52.0, telemetry 20261009); no exception added (temporal/'s GO-2026-6974 unchanged). What x/crypto v0.60.0 changes for us: SignCert refuses a certificate with no principal, so sftpclient's test certificate names one; production is unaffected (ParseHostKey refuses certificates, nothing calls CheckCert), and NewClientConn's dropping of unsupported HostKeyAlgorithms and the host-key callback on a rekey are stricter, not looser, for our fixed host keys",
+      "r": "go.mod · go.sum · temporal/go.mod · temporal/go.sum · deploy/images/erp-analytics.Dockerfile ARG GO_IMAGE · internal/platform/sftpclient/sftpclient_test.go · scripts/test-images.sh · ADR-0032 · ADR-0044",
+      "src": "ci:batch117",
       "c": []
      },
      {

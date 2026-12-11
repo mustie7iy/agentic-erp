@@ -27,6 +27,7 @@ func supplierComponents() map[string]templ.Component {
 		"supplier unblock":         supplierActionForm(SupplierAction{Verb: SupplierUnblock, Action: "/x", Text: "t", TextError: i18n.ActionReasonNeeded}),
 		"NewSupplier":              NewSupplier(signedIn(), supplierFormView(true)),
 		"new supplier plain":       newSupplierPage(supplierFormView(false)),
+		"new supplier barred":      newSupplierPage(SupplierForm{Barred: true}),
 	}
 }
 

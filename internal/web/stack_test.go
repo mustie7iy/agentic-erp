@@ -121,6 +121,9 @@ type stackOptions struct {
 	seed func(f fixture.Env)
 	// permissions are the configured tenant's besides its usual ones.
 	permissions []string
+	// companies are the configured tenant's further legal entities
+	// (fixture.NewWith), which extend sets up.
+	companies []fixture.Company
 	// objects is the API's object storage; a fresh one when its Root is "".
 	objects blobstore.Dir
 	// extend changes the configured tenant's configuration document before
@@ -152,7 +155,7 @@ func newStack(t *testing.T, opts stackOptions) *stack {
 		s.is.Serve(authntest.DiscoveryPath, bytes.ReplaceAll(opts.discovery, []byte("ISSUER"), []byte(s.is.URL)))
 	}
 	if opts.seed != nil {
-		s.f = fixture.NewWith(t, nil, opts.extend, append([]string{"tenancy.org.read", "procurement.requisition.read", "procurement.requisition.create",
+		s.f = fixture.NewWith(t, opts.companies, opts.extend, append([]string{"tenancy.org.read", "procurement.requisition.read", "procurement.requisition.create",
 			"partner.supplier.read", "partner.supplier.create", "partner.supplier.change"}, opts.permissions...)...)
 		s.ten, s.person = s.f.Tenant, s.f.Approver
 		opts.seed(s.f)
