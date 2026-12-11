@@ -100,7 +100,7 @@ func TestCollectionsInPseudoLocalesInTheBrowser(t *testing.T) {
 
 // TestCollectionsJobsInTheBrowser: the collector's jobs as they do them,
 // each state checked by axe. At a desktop's width they confirm the
-// proposed run and cancel it with a reason, confirmed in its dialog. At a
+// proposed run and cancel it with a reason in its danger form. At a
 // phone's, they close the dispute case as rejected with a reason.
 func TestCollectionsJobsInTheBrowser(t *testing.T) {
 	s := newCollections(t)
@@ -118,7 +118,6 @@ func TestCollectionsJobsInTheBrowser(t *testing.T) {
 	waitForText(t, desk, "done=confirmed", "The run is confirmed.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	if err := chromedp.Do(desk,
-		chromedp.Click(chromedp.CSS("#run-cancel-open")),
 		chromedp.WaitVisible(chromedp.CSS("#run-cancel-text")),
 		chromedp.SendKeys(chromedp.CSS("#run-cancel-text"), "Run at the wrong key date"),
 		chromedp.Click(chromedp.CSS("#run-cancel-button")),
@@ -131,8 +130,6 @@ func TestCollectionsJobsInTheBrowser(t *testing.T) {
 	phone, pc := tab(t, browserCtx, "", 390)
 	if err := chromedp.Do(phone,
 		chromedp.Navigate(s.url+"/disputes/"+s.dispute.String()),
-		chromedp.WaitVisible(chromedp.CSS("#case-close-open")),
-		chromedp.Click(chromedp.CSS("#case-close-open")),
 		chromedp.WaitVisible(chromedp.CSS("#case-close-text")),
 		chromedp.SetValue(chromedp.CSS("#case-outcome"), "rejected"),
 		chromedp.SendKeys(chromedp.CSS("#case-close-text"), "Delivered on the agreed date"),

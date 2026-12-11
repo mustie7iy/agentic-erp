@@ -29,7 +29,7 @@ func collectionComponents() map[string]templ.Component {
 		"dunning run plain":           dunningRunDocument(dunningRunView(false)),
 		"dunning run notices refused": dunningRunDocument(DunningRunPage{Header: dunningHeaderView(), NoticesError: &r}),
 		"dunning run cancel open": dunningRunDocument(DunningRunPage{Header: dunningHeaderView(), Actions: []DunningAction{{Verb: DunningCancel,
-			Action: "/dunning/r1/cancel", CSRF: "c", ETag: `"3"`, Key: "k", Text: " ", TextError: i18n.ActionReasonNeeded, Open: true}}}),
+			Action: "/dunning/r1/cancel", CSRF: "c", ETag: `"3"`, Key: "k", Text: " ", TextError: i18n.ActionReasonNeeded}}}),
 		"Disputes":              Disputes(signedIn(), disputeListView(true)),
 		"disputes plain":        disputesPage(disputeListView(false)),
 		"disputes invalid":      disputesPage(DisputeList{Invalid: true}),
@@ -145,7 +145,7 @@ func disputeCaseView(closed bool) DisputeCaseView {
 func closeFormView(typed bool) *DisputeCloseForm {
 	f := &DisputeCloseForm{Action: "/disputes/d1/close", CSRF: "c", ETag: `"2"`, Key: "k"}
 	if typed {
-		f.Outcome, f.Reason, f.Open = "rejected", " ", true
+		f.Outcome, f.Reason = "rejected", " "
 		f.OutcomeError, f.ReasonError = i18n.CollectionOutcomeNeeded, i18n.ActionReasonNeeded
 	}
 	return f
@@ -181,17 +181,17 @@ func TestCollectionPaths(t *testing.T) {
 	}
 }
 
-// TestCollectionForms: a destructive decision is offered behind its
-// dialog, and drawn open when it came back with what was typed; the
-// resolution sends the case's currency beside the amounts.
+// TestCollectionForms: a destructive decision is a danger form in the
+// page whose text says what follows, which keeps what was typed when it
+// comes back; the resolution sends the case's currency beside the amounts.
 func TestCollectionForms(t *testing.T) {
 	closed := markup(t, disputeDocument(DisputePage{Case: disputeCaseView(false), Close: closeFormView(false)}))
-	if !strings.Contains(closed, `data-erp-open="case-close-dialog"`) || !strings.Contains(closed, `<dialog`) {
-		t.Errorf("the closing: got no dialog to confirm it in")
+	if strings.Contains(closed, `<dialog`) || !strings.Contains(closed, "erp-btn--danger") || !strings.Contains(closed, "dunned again") {
+		t.Errorf("the closing: got no danger form in the page saying what follows")
 	}
-	open := markup(t, disputeDocument(DisputePage{Case: disputeCaseView(false), Close: closeFormView(true)}))
-	if strings.Contains(open, `<dialog`) {
-		t.Errorf("the closing come back refused: got it inside a closed dialog")
+	typed := markup(t, disputeDocument(DisputePage{Case: disputeCaseView(false), Close: closeFormView(true)}))
+	if !strings.Contains(typed, `value="rejected" selected`) && !strings.Contains(typed, `selected value="rejected"`) {
+		t.Errorf("the closing come back refused: got the outcome typed lost")
 	}
 	resolve := markup(t, disputeDocument(disputePageView(false)))
 	if !strings.Contains(resolve, `name="currency"`) || !strings.Contains(resolve, `name="accepted_1"`) {

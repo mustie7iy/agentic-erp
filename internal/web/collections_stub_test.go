@@ -295,8 +295,8 @@ func TestDunningRunStubbed(t *testing.T) {
 	if f := confirmed.form(path + "/cancel"); field(f, "if_match") != `"4"` {
 		t.Errorf("the cancellation: If-Match %q, want the run's ETag", field(f, "if_match"))
 	}
-	if len(confirmed.all("dialog", "")) != 1 {
-		t.Error("the cancellation: not confirmed in a dialog")
+	if len(confirmed.all("dialog", "")) != 0 || !strings.Contains(confirmed.mainText(), "each debit memo it posted is reversed") {
+		t.Error("the cancellation: not a danger form in the page saying what follows")
 	}
 	blank := decide("cancel", "  ")
 	status(t, "no reason", blank, http.StatusUnprocessableEntity)

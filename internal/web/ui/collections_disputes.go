@@ -170,7 +170,7 @@ func disputeLines(c DisputeCaseView) *ds.LineItems {
 // disputeActions are the person's decisions on the open case, or why
 // there are none: resolving it by credit memo or write-off is the page's
 // primary action; closing it without posting asks for its outcome and a
-// reason, confirmed in a dialog.
+// reason, in a danger form that says what follows.
 func disputeActions(dp DisputePage) ds.Card {
 	var body []templ.Component
 	if dp.Why != "" {
@@ -225,12 +225,12 @@ func disputeCloseForm(f DisputeCloseForm) templ.Component {
 	}{{"rejected", i18n.CollectionCaseRejected}, {"accepted", i18n.CollectionCaseAccepted}} {
 		outcomes = append(outcomes, ds.Option{Value: o.value, Label: ds.M(o.label), Selected: f.Outcome == o.value})
 	}
-	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Help: ds.M(i18n.CollectionCloseHint), Hidden: sentHidden(f.ETag, f.Key),
+	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Title: ds.M(i18n.CollectionCloseTitle), Help: ds.M(i18n.CollectionCloseHint),
+		Hidden: sentHidden(f.ETag, f.Key),
 		Fields: []ds.Field{
 			msgError(ds.Field{Kind: ds.SelectField, ID: "case-outcome", Name: FieldOutcome, Label: ds.M(i18n.CollectionOutcome), Options: outcomes,
 				Required: true}, f.OutcomeError),
 			msgError(ds.Field{Kind: ds.TextAreaField, ID: "case-close-text", Name: FieldComment, Label: ds.M(i18n.CollectionReason),
 				Help: ds.M(i18n.ActionReasonHint), Value: f.Reason, Required: true}, f.ReasonError)},
 		Submit: ds.Button{Label: ds.M(i18n.CollectionCloseButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "case-close-button"}}}
-	return confirmedAction("case-close", i18n.CollectionCloseButton, i18n.CollectionCloseTitle, form, f.Open)
 }

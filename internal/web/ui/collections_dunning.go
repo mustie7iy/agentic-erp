@@ -253,8 +253,8 @@ func dunningDisputedCard(items []DunningItemRow) ds.Card {
 
 // dunningActions are the person's decisions on the run in its status, or
 // why there are none: confirming is the page's primary action; cancelling
-// reverses the debit memos its confirmation posted and asks for a reason,
-// confirmed in a dialog.
+// reverses the debit memos its confirmation posted and asks for a reason:
+// a danger form whose text says so (README: destructive actions).
 func dunningActions(rp DunningRunPage) ds.Card {
 	var body []templ.Component
 	if rp.Why != "" {
@@ -266,32 +266,11 @@ func dunningActions(rp DunningRunPage) ds.Card {
 				Submit: ds.Button{Label: ds.M(i18n.CollectionConfirmButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "run-confirm-button"}}})
 			continue
 		}
-		form := ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Help: ds.M(i18n.CollectionCancelHint), Hidden: sentHidden(a.ETag, a.Key),
+		body = append(body, ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Title: ds.M(i18n.CollectionCancelTitle), Help: ds.M(i18n.CollectionCancelHint),
+			Hidden: sentHidden(a.ETag, a.Key),
 			Fields: []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: "run-cancel-text", Name: FieldComment, Label: ds.M(i18n.CollectionReason),
 				Help: ds.M(i18n.ActionReasonHint), Value: a.Text, Required: true}, a.TextError)},
-			Submit: ds.Button{Label: ds.M(i18n.CollectionCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "run-cancel-button"}}}
-		body = append(body, confirmedAction("run-cancel", i18n.CollectionCancelButton, i18n.CollectionCancelTitle, form, a.Open))
+			Submit: ds.Button{Label: ds.M(i18n.CollectionCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "run-cancel-button"}}})
 	}
 	return ds.Card{Title: ds.M(i18n.CollectionActionsTitle), Body: ds.Group(body...)}
-}
-
-// confirmedAction is a destructive action's form in a dialog its button
-// opens, so it is confirmed before it is sent (README: destructive
-// actions confirm in a ds.Dialog); open, it is the form itself in the
-// page: it came back refused with what was typed.
-func confirmedAction(id string, button, title i18n.Key, form ds.ActionForm, open bool) templ.Component {
-	if open {
-		form.Title = ds.M(title)
-		return form
-	}
-	return ds.Group(ds.Button{Label: ds.M(button), Kind: ds.DangerKind, Attrs: merged(ds.Opens(id+"-dialog"), templ.Attributes{"id": id + "-open"})},
-		ds.Dialog{ID: id + "-dialog", Title: ds.M(title), Body: form})
-}
-
-// merged is a's attributes with b's added.
-func merged(a, b templ.Attributes) templ.Attributes {
-	for k, v := range b {
-		a[k] = v
-	}
-	return a
 }

@@ -235,7 +235,6 @@ type DunningAction struct {
 	Key       string
 	Text      string
 	TextError i18n.Key
-	Open      bool // drawn in the page, not in its dialog: it came back with what was typed
 }
 
 // DunningRunPage is a run's page: its header, what was done or refused,
@@ -360,7 +359,6 @@ type DisputeCloseForm struct {
 	Reason       string
 	OutcomeError i18n.Key
 	ReasonError  i18n.Key
-	Open         bool // drawn in the page, not in its dialog: it came back with what was typed
 }
 
 // DisputePage is a case's page: the case, what was done or refused, and

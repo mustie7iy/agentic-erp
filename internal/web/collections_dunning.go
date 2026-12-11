@@ -258,7 +258,7 @@ func dunningActions(run gen.DunningRun, m me, p *person, tag string, typed *ui.D
 	}
 	a := ui.DunningAction{Verb: verb, Action: dunningRunPath(run.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 	if typed != nil && typed.Verb == verb {
-		a.Text, a.TextError, a.Open = typed.Text, typed.TextError, true
+		a.Text, a.TextError = typed.Text, typed.TextError
 	}
 	return []ui.DunningAction{a}, ""
 }

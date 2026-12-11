@@ -71,7 +71,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   token) and it posts with the hidden field. A field's `Error` is the
   message beside it; `Form.Errors` is the summary linking to each field.
 - **One primary button** per page (`Kind: ds.Primary`); destructive
-  actions are `ds.DangerKind` and confirm in a `ds.Dialog`.
+  actions are `ds.DangerKind` (see below: a danger `ds.ActionForm` whose
+  text says what follows, not a dialog).
 - **Empty and refused states**: `Table.Empty` (a `ds.Empty` saying what to
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer

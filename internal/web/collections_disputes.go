@@ -268,7 +268,7 @@ func (s *Server) closeDispute(w http.ResponseWriter, r *http.Request, p *person)
 	if !ok {
 		return
 	}
-	typed := &ui.DisputeCloseForm{Outcome: r.PostForm.Get(ui.FieldOutcome), Reason: r.PostForm.Get(ui.FieldComment), Open: true}
+	typed := &ui.DisputeCloseForm{Outcome: r.PostForm.Get(ui.FieldOutcome), Reason: r.PostForm.Get(ui.FieldComment)}
 	if typed.Outcome != "accepted" && typed.Outcome != "rejected" {
 		typed.OutcomeError = i18n.CollectionOutcomeNeeded
 	}
