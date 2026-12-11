@@ -2652,7 +2652,7 @@
   "receivable.incompanycurrency": "En %s, devise de la société",
   "receivable.opening": "Solde reporté",
   "receivable.debits": "Débits",
-  "receivable.credits": "Crédits",
+  "receivable.reductions": "Crédits",
   "receivable.closing": "Ouvert à la fin de la période",
   "receivable.linecount": "%d lignes",
   "receivable.lines.title": "Les lignes de la période",

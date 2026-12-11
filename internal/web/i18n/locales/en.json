@@ -2652,7 +2652,7 @@
   "receivable.incompanycurrency": "In %s, the company's",
   "receivable.opening": "Brought forward",
   "receivable.debits": "Debits",
-  "receivable.credits": "Credits",
+  "receivable.reductions": "Credits",
   "receivable.closing": "Open at the period's end",
   "receivable.linecount": "%d lines",
   "receivable.lines.title": "The period's lines",

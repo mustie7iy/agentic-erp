@@ -144,7 +144,7 @@ func receivableBalances(st ReceivableStatement) templ.Component {
 			label   i18n.Key
 			doc, lc Money
 		}{{i18n.ReceivableOpening, b.Opening, b.OpeningLC}, {i18n.ReceivableDebits, b.Debits, b.DebitsLC},
-			{i18n.ReceivableCredits, b.Credits, b.CreditsLC}, {i18n.ReceivableClosing, b.Closing, b.ClosingLC}} {
+			{i18n.ReceivableReductions, b.Credits, b.CreditsLC}, {i18n.ReceivableClosing, b.Closing, b.ClosingLC}} {
 			t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.M(r.label), money(r.doc), money(r.lc)}})
 		}
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ReceivableBalancesIn, b.Currency), Aside: ds.M(i18n.ReceivableLineCount, b.Lines), Body: t})

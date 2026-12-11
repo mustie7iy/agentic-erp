@@ -2780,7 +2780,7 @@ const (
 	ReceivableInCompanyCurrency  Key = "receivable.incompanycurrency"
 	ReceivableOpening            Key = "receivable.opening"
 	ReceivableDebits             Key = "receivable.debits"
-	ReceivableCredits            Key = "receivable.credits"
+	ReceivableReductions         Key = "receivable.reductions"
 	ReceivableClosing            Key = "receivable.closing"
 	ReceivableLineCount          Key = "receivable.linecount"
 	ReceivableLinesTitle         Key = "receivable.lines.title"
