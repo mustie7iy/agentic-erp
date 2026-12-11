@@ -173,10 +173,12 @@ outbound deliveries with their goods issues. **Wade Warehouse** works the
 warehouse, **Ines Inventory** counts, and **Mira Materials** keeps the
 material master.
 
-**What you cannot do today in Maple.** The story ends by closing and
-signing off today's month for Maple Industries Canada, as a real close
-does, so a posting dated in this month is refused there (goods receipts,
-billing, invoices). Everything the story made can be looked at.
+**This month stays open in Maple.** The story closes and signs off
+today's month for Maple Industries Canada, as a real close does, then
+unlocks it again through an approved unlock request and closes and locks
+the previous month instead. So you can post today in Maple (goods
+receipts, billing, invoices), while **Period close** still shows a closed,
+locked month. Everything the story made can be looked at.
 
 ## Part 2: the story in the terminal
 
@@ -213,7 +215,8 @@ each of these steps.
     waiting for approval, an order part received with a change drafted,
     invoices overdue today, a dispute left open, a receipt left to apply.
 11. **The final step, the close.** The checklist, the checks the system
-    runs, and Carla's sign-off.
+    runs, and Carla's sign-off; then this month is unlocked again for
+    the try-out and the previous month closed and locked.
 
 At the end the story lists every step, passed or skipped.
 

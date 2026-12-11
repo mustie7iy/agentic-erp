@@ -23665,7 +23665,62 @@ step_close() {
   close_variance_agent
   close_sign_off
   close_consolidation
+  close_month_open
   passed
+}
+
+# close_month_open leaves today's month open in Maple and the previous one
+# closed and locked (product owner 2026-12-11): the try-out's
+# demonstrations post receipts, billing and invoices dated today, while the
+# close screens still show a locked period. Today's period, locked by the
+# sign-off, is unlocked as T32 has it, in each ledger the close covers: Tom
+# asks, Carla, the controller, approves, and Tom opens it. Carla closes and
+# locks the previous month in every ledger (closed already in January, by
+# the year end, or locked by it).
+close_month_open() {
+  local close p request status prev_day
+  as carla
+  QUIET=1 api 200 '' listPeriodCloses -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  close=$(field ".items[] | select(.fiscal_period == $((10#${TODAY:5:2}))) | .id")
+  QUIET=1 api 200 '' getPeriodClose -p "id=$close"
+  say "The pilot goes on posting in this month: the try-out's people receive goods, bill and invoice today. Tom asks"
+  say "for today's period to be unlocked in each ledger the close covers, Carla approves, and Tom opens it (T32):"
+  for p in $(field '.ledgers[] | "\(.ledger_code)=\(.fiscal_period_id)"'); do
+    as tom
+    QUIET=1 api 200 '' getFiscalPeriod -p "id=${p#*=}"
+    api 200 '"  '"${p%%=*}"' period \(.fiscal_year)/\(.period): \(.status), unlock request \(.unlock_request_id[0:8])…"' unlockFiscalPeriod -p "id=${p#*=}" -if-match "$ETAG" \
+      -body '{"reason": "The pilot posts in the current month"}'
+    request=$(field .unlock_request_id)
+    approve carla "$request" "The current month stays open for the pilot"
+    as tom
+    QUIET=1 api 200 '' getFiscalPeriod -p "id=${p#*=}"
+    expect "${p%%=*}'s period after the approval" "$(field .status)" closed
+    api 200 '"  '"${p%%=*}"' period \(.fiscal_year)/\(.period): \(.status)"' openFiscalPeriod -p "id=${p#*=}" -if-match "$ETAG"
+  done
+  prev_day=$(date_add "${TODAY:0:7}-01" -1)
+  as carla
+  say "Carla closes and locks the previous month, ending $prev_day, in every ledger:"
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=${prev_day:0:4}" -p page_size=100
+  for p in $(field "[.items[] | select((.is_special | not) and .start_date <= \"$prev_day\" and .end_date >= \"$prev_day\") | \"\(.id)/\(.version)/\(.status)\"] | join(\" \")"); do
+    status=${p##*/}
+    p=${p%/*}
+    if [ "$status" = open ]; then
+      api 200 '"  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' closeFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+      p="${p%/*}/$(field .version)" status=closed
+    fi
+    if [ "$status" = closed ]; then
+      api 200 '"  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' lockFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+    fi
+  done
+  say "Today's month is open in Maple and the previous one locked, in every ledger:"
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=100
+  expect "today's period in every ledger" \
+    "$(field "[.items[] | select((.is_special | not) and .start_date <= \"$TODAY\" and .end_date >= \"$TODAY\") | .status] | unique | join(\" \")")" open
+  expect "today's period's ledgers" "$(field "[.items[] | select((.is_special | not) and .start_date <= \"$TODAY\" and .end_date >= \"$TODAY\")] | length")" \
+    "$(field '[.items[].ledger_id] | unique | length')"
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=${prev_day:0:4}" -p page_size=100
+  expect "the previous month's period in every ledger" \
+    "$(field "[.items[] | select((.is_special | not) and .start_date <= \"$prev_day\" and .end_date >= \"$prev_day\") | .status] | unique | join(\" \")")" locked
 }
 
 # close_checklist is T64b's part of step_close (ADR-0058 §6): Carla opens
