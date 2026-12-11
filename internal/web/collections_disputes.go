@@ -115,17 +115,19 @@ func (s *Server) showDispute(w http.ResponseWriter, r *http.Request, p *person, 
 		return
 	}
 	c, tag := got.Response, got.ETag.Or(etag.Format(got.Response.Version))
-	dp := ui.DisputePage{Case: disputeView(c), Done: collectionDone[r.URL.Query().Get("done")], Refusal: refused}
+	dp := ui.DisputePage{Case: disputeView(c, m), Done: collectionDone[r.URL.Query().Get("done")], Refusal: refused}
 	if c.Status == "open" {
 		dp.Resolve, dp.Close, dp.Why = disputeForms(c, m, p, tag, typed)
 	}
 	s.render(w, r, status, ui.Dispute(s.page(i18n.CollectionCaseTitle, ui.DisputesPath, p, m), dp))
 }
 
-// disputeView is the case as its page shows it.
-func disputeView(c gen.DisputeCase) ui.DisputeCaseView {
+// disputeView is the case as its page shows it: its customer and the
+// credit memos its resolution posted linked to their pages for a person
+// who may read them.
+func disputeView(c gen.DisputeCase, m me) ui.DisputeCaseView {
 	v := ui.DisputeCaseView{ID: c.ID.String(), Company: c.CompanyCode, CompanyName: c.CompanyName, Customer: c.CustomerNumber,
-		CustomerName: c.CustomerName, CustomerPath: ui.CustomerPath(c.CustomerID.String()), Document: c.DocumentNumber, Reference: c.Reference.Or(""),
+		CustomerName: c.CustomerName, Document: c.DocumentNumber, Reference: c.Reference.Or(""),
 		Disputed: moneyOf(c.DisputedAmount), LocalDisputed: moneyOf(c.LocalDisputedAmount), Reason: c.Reason, Assignee: c.AssigneeName.Or(""),
 		Note: c.Note.Or(""), Status: labelOf(disputeStatuses, c.Status), Opened: c.CreatedAt, CloseReason: c.CloseReason.Or(""),
 		ClosedBy: c.ClosedByName.Or(""), ClosedAt: instantOf(c.ClosedAt), Accepted: optionalAmount(c.AcceptedAmount),
@@ -133,10 +135,13 @@ func disputeView(c gen.DisputeCase) ui.DisputeCaseView {
 	if res, ok := c.Resolution.Get(); ok {
 		v.Resolution = labelOf(resolutions, res)
 	}
+	if m.may(permReadSuppliers) {
+		v.CustomerPath = ui.CustomerPath(c.CustomerID.String())
+	}
 	for _, it := range c.Items {
 		item := ui.DisputeItem{No: it.ItemNo, Document: it.DocumentNumber, Reference: it.Reference.Or(""), Disputed: moneyOf(it.DisputedAmount),
 			LocalDisputed: moneyOf(it.LocalDisputedAmount), Accepted: optionalAmount(it.AcceptedAmount), MemoNumber: it.CreditMemoNumber.Or("")}
-		if memo, ok := it.CreditMemoID.Get(); ok {
+		if memo, ok := it.CreditMemoID.Get(); ok && m.may(permReadReceivables) {
 			item.Memo = ui.ArInvoicePath(memo.String())
 		}
 		v.Items = append(v.Items, item)

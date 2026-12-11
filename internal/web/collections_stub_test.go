@@ -300,7 +300,7 @@ func TestDunningRunStubbed(t *testing.T) {
 	}
 	blank := decide("cancel", "  ")
 	status(t, "no reason", blank, http.StatusUnprocessableEntity)
-	holds(t, "no reason", blank.page(t).mainText(), "Cancel the confirmed run?")
+	holds(t, "no reason", blank.page(t).mainText(), "Cancel the confirmed run")
 	long := decide("cancel", strings.Repeat("x", 201))
 	status(t, "a reason too long", long, http.StatusUnprocessableEntity)
 	holds(t, "a reason too long", long.page(t).mainText(), "The reason is longer than the API takes")

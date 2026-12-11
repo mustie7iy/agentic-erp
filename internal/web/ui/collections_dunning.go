@@ -193,7 +193,7 @@ func dunningNoticesCard(rp DunningRunPage) ds.Card {
 	for _, n := range rp.Notices {
 		memo := templ.Component(none)
 		if n.Memo != nil {
-			memo = ds.Group(ds.Link{Label: ds.Raw(n.Memo.Number), Href: n.Memo.Path, Code: true}, ds.Value(" "), labelTag(n.Memo.Status, ds.Neutral))
+			memo = ds.Group(codeLink(n.Memo.Number, n.Memo.Path), ds.Value(" "), labelTag(n.Memo.Status, ds.Neutral))
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{named(n.Customer, n.CustomerName), number(n.Level), number(n.Items), money(n.Overdue),
 			money(n.Charge), money(n.Interest), money(n.Total), memo}})

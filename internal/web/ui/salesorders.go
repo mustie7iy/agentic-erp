@@ -58,7 +58,7 @@ const (
 // list is of, the credit block it shows, and a delivery's items, each by
 // its number and unit with the quantity typed, in the order of the form.
 const (
-	FieldSalesCustomer    = "customer_id"
+	FieldSalesCustomer    = CustomerFilter
 	FieldCreditBlock      = "credit_block"
 	FieldDeliveryItem     = "item_no"
 	FieldDeliveryUnit     = "unit"

@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // quotationStub answers the quotation screens' calls: an open quotation
@@ -241,6 +243,42 @@ func TestQuotationAnswersStubbed(t *testing.T) {
 	status(t, "an answer of no id", b.do(http.MethodPost, "/quotations/x/accept", form), http.StatusNotFound)
 	status(t, "an answer without its version", b.do(http.MethodPost, path+"/accept", url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}}),
 		http.StatusBadRequest)
+}
+
+// TestQuotationOrderStubbed: an accepted quotation with no order yet
+// offers to make it; made, the person goes to the draft order's page,
+// the quotation alone sent; refused, the quotation's page says why.
+func TestQuotationOrderStubbed(t *testing.T) {
+	qs, b, token := newQuotationStub(t)
+	path := quotationPath(qs.accepted)
+	made := uuid.New()
+	var sent string
+	qs.answers["POST order"] = answer(201, fmt.Sprintf(`{"id":%q}`, made)) // any answer: the list of its orders is then empty
+	qs.st.routes["POST /v1/sales-orders"] = func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body) // a body that does not read is an empty one, refused below
+		sent = string(body)
+		order := gen.SalesOrder{ID: made, Version: 1, DocumentNumber: "SO100002", Currency: "EUR", NetAmount: eur("3000.00"), Status: "draft",
+			CreditBlock: "none", PaymentTermCode: "NT30", Items: []gen.SalesOrderItem{}}
+		answer(201, mustJSON(t, &order))(w, r)
+	}
+	form := b.get(path).page(t).form(path + "/" + ui.QuotationToOrder)
+	if field(form, "if_match") != "" || field(form, "idempotency_key") == "" {
+		t.Errorf("the order's form: got If-Match %q, key %q, want no version and a key", field(form, "if_match"), field(form, "idempotency_key"))
+	}
+	post := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}}
+	r := b.do(http.MethodPost, path+"/"+ui.QuotationToOrder, post)
+	if status(t, "ordered", r, http.StatusSeeOther); r.location() != ui.SalesOrderPath(made.String()) {
+		t.Errorf("ordered: got %s, want the order's page", r.location())
+	}
+	if want := fmt.Sprintf(`{"quotation_id":%q}`, qs.accepted); sent != want {
+		t.Errorf("ordered: sent %s, want %s", sent, want)
+	}
+	qs.st.routes["POST /v1/sales-orders"] = answer(409, problemJSON(409, "sales.quotation_ordered"))
+	r = b.do(http.MethodPost, path+"/"+ui.QuotationToOrder, post)
+	status(t, "refused", r, http.StatusConflict)
+	holds(t, "refused", r.page(t).mainText(), "The sales order was not made")
+	status(t, "an order of no quotation", b.do(http.MethodPost, "/quotations/x/order", post), http.StatusNotFound)
+	status(t, "an order without its key", b.do(http.MethodPost, path+"/"+ui.QuotationToOrder, url.Values{"csrf_token": {token}}), http.StatusBadRequest)
 }
 
 // TestQuotationFormStubbed: a new quotation's form sent with a line

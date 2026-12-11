@@ -98,16 +98,19 @@ func quotationAnswers(qp QuotationPage) []templ.Component {
 }
 
 // quotationOrders are the sales orders made from the quotation, each
-// linked to its page; none yet, an accepted quotation leads to the
-// order's form for a person who may make one.
+// linked to its page; none yet, an accepted quotation offers to make it
+// (createSalesOrder with the quotation alone: the API copies the rest)
+// to a person who may.
 func quotationOrders(qp QuotationPage) templ.Component {
 	if qp.OrdersRefusal != nil {
 		return RefusalMessage(*qp.OrdersRefusal)
 	}
 	if len(qp.Orders) == 0 {
 		empty := ds.Empty{Icon: "handshake", Title: ds.M(i18n.QuotationOrdersEmpty), Body: ds.M(i18n.QuotationOrdersEmptyBody)}
-		if qp.NewOrder != "" {
-			empty.Actions = ds.Button{Label: ds.M(i18n.OrderEntryNew), Icon: "add", Href: qp.NewOrder, Attrs: templ.Attributes{"id": "quotation-order-button"}}
+		if a := qp.NewOrder; a != nil {
+			empty.Actions = ds.ActionForm{ID: "quotation-order", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden("", a.Key),
+				Help: ds.M(i18n.QuotationMakeOrderHint), Submit: ds.Button{Label: ds.M(i18n.QuotationMakeOrder), Kind: ds.Primary,
+					Attrs: templ.Attributes{"id": "quotation-order-button"}}}
 		}
 		return empty
 	}

@@ -81,14 +81,20 @@ func TestQuotationsFlow(t *testing.T) {
 	status(t, "accepted", r, http.StatusSeeOther)
 	p = b.get(r.location()).page(t)
 	holds(t, "the quotation accepted", p.mainText(), "The customer's acceptance was recorded.", "Accepted", "No sales order made from it yet")
-	if !strings.Contains(p.raw, `href="`+ui.NewSalesOrderPath+`"`) {
-		t.Error("the accepted quotation: got no way to the sales order's form")
-	}
+	ordered := p.form(path + "/" + ui.QuotationToOrder)
 	rec.take()
 	r = postForm(b, decline, path+"/"+ui.QuotationDecline, nil)
 	inventoried(t, "POST /quotations/{id}/decline", rec.take())
 	status(t, "declined once accepted", r, http.StatusPreconditionFailed)
 	holds(t, "declined once accepted", r.page(t).mainText(), "The quotation changed since you opened this page")
+	rec.take()
+	r = postForm(b, ordered, path+"/"+ui.QuotationToOrder, nil)
+	inventoried(t, "POST /quotations/{id}/order", rec.take())
+	if status(t, "ordered", r, http.StatusSeeOther); !strings.HasPrefix(r.location(), ui.SalesOrdersPath+"/") {
+		t.Errorf("ordered: got %s, want the order's page", r.location())
+	}
+	holds(t, "the quotation ordered", b.get(path).page(t).mainText(), "1,875.00", "Draft")
+	rec.take()
 
 	second := newQuotationVia(t, b, rec, company)
 	r = postForm(b, b.get(second).page(t).form(second+"/"+ui.QuotationDecline), second+"/"+ui.QuotationDecline, nil)

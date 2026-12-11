@@ -22,7 +22,7 @@ func quotationComponents() map[string]templ.Component {
 		"quotation unknown":         labelTag(Label{Raw: "lost"}, quotationTone(Label{Raw: "lost"})),
 		"Quotation":                 Quotation(signedIn(), quotationPage(true)),
 		"quotation plain":           quotationDocument(quotationPage(false)),
-		"quotation not yours":       quotationDocument(QuotationPage{Why: i18n.QuotationNotYours, OrdersShown: true, NewOrder: NewSalesOrderPath}),
+		"quotation not yours":       quotationDocument(QuotationPage{Why: i18n.QuotationNotYours, OrdersShown: true, NewOrder: &QuotationAction{Action: "/quotations/q1/order", CSRF: "c", Key: "k"}}),
 		"quotation reads refused":   quotationDocument(QuotationPage{OrdersShown: true, OrdersRefusal: &r, RevisionsRefusal: &r}),
 		"QuotationFormPage":         QuotationFormPage(signedIn(), quotationForm(false)),
 		"quotation form revise":     quotationFormPage(quotationForm(true)),

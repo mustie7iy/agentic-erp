@@ -161,9 +161,40 @@ func (s *Server) quotationOrders(w http.ResponseWriter, r *http.Request, p *pers
 			Net: moneyOf(o.NetAmount), Status: labelOf(salesOrderStates, o.Status)})
 	}
 	if len(qp.Orders) == 0 && q.Status == "accepted" && m.may(permWriteSalesOrders) {
-		qp.NewOrder = ui.NewSalesOrderPath
+		qp.NewOrder = &ui.QuotationAction{Action: quotationPath(q.ID) + "/" + ui.QuotationToOrder, CSRF: p.CSRF, Key: uuid.NewString()}
 	}
 	return true
+}
+
+// orderQuotation makes the sales order of an accepted quotation
+// (createSalesOrder with quotation_id alone: the API copies its company,
+// customer, currency and items as last revised, and refuses anything
+// else sent with it). Done, the person goes to the draft order's page;
+// refused, the quotation's page says why. The order is a person's alone
+// (x-agent: false) and the API decides who may make it.
+func (s *Server) orderQuotation(w http.ResponseWriter, r *http.Request, p *person) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	key, ok := s.formKey(w, r, quotationPath(id), i18n.QuotationBack)
+	if !ok {
+		return
+	}
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	res, err := s.API.CreateSalesOrder(r.Context(), &gen.SalesOrderCreate{QuotationID: gen.NewOptUUID(id)}, gen.CreateSalesOrderParams{IdempotencyKey: key})
+	if got, ok := res.(*gen.SalesOrderHeaders); ok {
+		// The workspace's own path with the id the API gave the order.
+		http.Redirect(w, r, ui.SalesOrderPath(got.Response.ID.String()), http.StatusSeeOther)
+		return
+	}
+	if prob, show := s.refusal(w, r, p, "createSalesOrder", res, err); show {
+		s.showQuotation(w, r, p, m, id, int(prob.Status), explainIn(i18n.QuotationProblems, i18n.QuotationOrderRefused, prob, m))
+	}
 }
 
 // answerQuotation records the customer's answer the verb names

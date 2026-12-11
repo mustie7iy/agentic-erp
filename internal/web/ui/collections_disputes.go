@@ -100,7 +100,7 @@ func disputeHeader(c DisputeCaseView) ds.PageHeader {
 		Title: ds.M(i18n.CollectionCaseTitle), Code: c.Document, Status: labelTag(c.Status, disputeTone(c.Status)),
 		Facts: ds.Facts{Items: []ds.Fact{
 			{Label: ds.M(i18n.CollectionCompany), Value: named(c.Company, c.CompanyName)},
-			{Label: ds.M(i18n.CollectionCustomer), Value: ds.Group(ds.Link{Label: ds.Raw(c.Customer), Href: c.CustomerPath, Code: true}, ds.Value(" "),
+			{Label: ds.M(i18n.CollectionCustomer), Value: ds.Group(codeLink(c.Customer, c.CustomerPath), ds.Value(" "),
 				ds.Data(c.CustomerName))},
 			{Label: ds.M(i18n.CollectionDisputedAmount), Value: money(c.Disputed)},
 			{Label: ds.M(i18n.CollectionLocalAmount), Value: money(c.LocalDisputed)},
@@ -158,8 +158,8 @@ func disputeLines(c DisputeCaseView) *ds.LineItems {
 	}
 	for _, it := range c.Items {
 		memo := templ.Component(none)
-		if it.Memo != "" {
-			memo = ds.Link{Label: ds.Raw(it.MemoNumber), Href: it.Memo, Code: true}
+		if it.MemoNumber != "" {
+			memo = codeLink(it.MemoNumber, it.Memo)
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), dunningDocument(DunningItemRow{Document: it.Document, Reference: it.Reference}),
 			money(it.Disputed), money(it.LocalDisputed), optionalMoney(it.Accepted), memo}})

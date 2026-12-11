@@ -45,7 +45,7 @@ func ArInvoiceActionPath(id, segment string) string { return ArInvoicePath(id) +
 // connector and business type, and the form's added line.
 const (
 	FieldArInvoiceKind            = "kind"
-	FieldArInvoiceCustomer        = "customer_id"
+	FieldArInvoiceCustomer        = CustomerFilter
 	FieldArInvoiceReference       = "reference_invoice_id"
 	FieldArInvoiceCustomerNumber  = "customer"
 	FieldArInvoiceReferenceNumber = "reference_number"

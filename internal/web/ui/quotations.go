@@ -25,11 +25,13 @@ const (
 func QuotationPath(id string) string { return QuotationsPath + "/" + id }
 
 // The segments after a quotation's id: the customer's acceptance and
-// decline recorded (POST), and the form that revises it.
+// decline recorded (POST), the form that revises it, and the sales order
+// made from it (POST).
 const (
 	QuotationAccept  = "accept"
 	QuotationDecline = "decline"
 	QuotationRevise  = "revise"
+	QuotationToOrder = "order"
 )
 
 // QuotationRevisePath is the form that revises a quotation.
@@ -150,7 +152,7 @@ type QuotationPage struct {
 	OrdersShown               bool // the person may read sales orders
 	Orders                    []QuotationOrder
 	OrdersRefusal             *Refusal
-	NewOrder                  string // the sales order form, for an accepted quotation and a person who may make one
+	NewOrder                  *QuotationAction // the order made from an accepted quotation, for a person who may make one
 	Accept, Decline           *QuotationAction
 	Revise                    string
 	Why                       i18n.Key // why an open quotation offers no action

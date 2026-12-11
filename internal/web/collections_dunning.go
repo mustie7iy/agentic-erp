@@ -171,7 +171,7 @@ func (s *Server) showDunningRun(w http.ResponseWriter, r *http.Request, p *perso
 	for _, d := range run.DisputedItems {
 		rp.DisputedItems = append(rp.DisputedItems, ui.DunningItemRow{Customer: d.CustomerNumber, Document: d.DocumentNumber, Reference: d.Reference.Or(""),
 			Due: d.NetDueDate, DaysOverdue: d.DaysOverdue, Amount: moneyOf(d.Amount), Local: moneyOf(d.LocalAmount),
-			Case: ui.DisputePath(d.DisputeCaseID.String())})
+			Case: disputeIf(m, d.DisputeCaseID)})
 	}
 	params := gen.ListDunningNoticesParams{ID: id, PageSize: gen.NewOptInt32(collectionPageSize)}
 	setString(&params.PageToken, q.Get(ui.FieldPage))
@@ -183,7 +183,7 @@ func (s *Server) showDunningRun(w http.ResponseWriter, r *http.Request, p *perso
 			return
 		}
 	} else {
-		rp.Notices = dunningNotices(page.Items)
+		rp.Notices = dunningNotices(page.Items, m)
 		rp.More = nextList(func(v url.Values) string { return dunningRunPath(id) + "?" + v.Encode() }, without(q, "done"), page.NextPageToken)
 	}
 	s.render(w, r, status, ui.DunningRun(s.page(i18n.CollectionRunTitle, ui.DunningPath, p, m), rp))
@@ -219,14 +219,16 @@ func dunningHeader(run gen.DunningRun) ui.DunningRunHeader {
 
 // dunningNotices are a page of notices with their items, each amount as
 // the run computed it.
-func dunningNotices(items []gen.DunningNotice) []ui.DunningNoticeRow {
+func dunningNotices(items []gen.DunningNotice, m me) []ui.DunningNoticeRow {
 	out := make([]ui.DunningNoticeRow, 0, len(items))
 	for _, n := range items {
 		row := ui.DunningNoticeRow{Customer: n.CustomerNumber, CustomerName: n.CustomerName, Level: n.Level, Items: n.ItemCount,
 			Overdue: moneyOf(n.OverdueAmount), Charge: moneyOf(n.ChargeAmount), Interest: moneyOf(n.InterestAmount), Total: moneyOf(n.TotalAmount)}
 		if doc, ok := n.ChargeDocument.Get(); ok {
-			row.Memo = &ui.DunningMemo{Path: ui.ArInvoicePath(doc.CustomerInvoiceID.String()), Number: doc.CustomerInvoiceNumber,
-				Status: labelOf(memoStatuses, doc.Status)}
+			row.Memo = &ui.DunningMemo{Number: doc.CustomerInvoiceNumber, Status: labelOf(memoStatuses, doc.Status)}
+			if m.may(permReadReceivables) {
+				row.Memo.Path = ui.ArInvoicePath(doc.CustomerInvoiceID.String())
+			}
 		}
 		for _, it := range n.Items {
 			line := ui.DunningItemRow{Customer: n.CustomerNumber, Document: it.DocumentNumber, Reference: it.Reference.Or(""), Due: it.NetDueDate,
@@ -305,4 +307,13 @@ func (s *Server) dunningRunDecision(verb string) func(http.ResponseWriter, *http
 			s.showDunningRun(w, r, p, m, id, int(prob.Status), explainIn(i18n.CollectionProblems, i18n.CollectionRunRefusedTitle, prob, m), typed)
 		}
 	}
+}
+
+// disputeIf is a dispute case's page for a person who may read cases, ""
+// for another.
+func disputeIf(m me, id uuid.UUID) string {
+	if !m.may(permReadDisputes) {
+		return ""
+	}
+	return disputePath(id)
 }

@@ -3789,6 +3789,9 @@ const (
 	QuotationProblemNothing       Key = "quotation.problem.nothing"
 	QuotationProblemJurisdiction  Key = "quotation.problem.jurisdiction"
 	QuotationProblemReverseCharge Key = "quotation.problem.reversecharge"
+	QuotationMakeOrder            Key = "quotation.order.make"
+	QuotationMakeOrderHint        Key = "quotation.order.hint"
+	QuotationOrderRefused         Key = "quotation.order.refused"
 
 	// SalesOrder: the lane salesorders (salesorders.go).
 	SalesOrderNav                    Key = "salesorder.nav"

@@ -49,6 +49,7 @@ func (s *Server) quotationRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.QuotationsPath+"/{id}", s.signedIn(s.quotation))
 	route("POST "+ui.QuotationsPath+"/{id}/"+ui.QuotationAccept, s.signedIn(s.csrf(s.answerQuotation(ui.QuotationAccept))))
 	route("POST "+ui.QuotationsPath+"/{id}/"+ui.QuotationDecline, s.signedIn(s.csrf(s.answerQuotation(ui.QuotationDecline))))
+	route("POST "+ui.QuotationsPath+"/{id}/"+ui.QuotationToOrder, s.signedIn(s.csrf(s.orderQuotation)))
 	route("GET "+ui.QuotationsPath+"/{id}/"+ui.QuotationRevise, s.signedIn(s.reviseQuotationForm))
 	route("POST "+ui.QuotationsPath+"/{id}/"+ui.QuotationRevise, s.signedIn(s.csrf(s.reviseQuotation)))
 }
@@ -79,6 +80,8 @@ var quotationScreens = map[string][]Operation{
 	"POST /quotations/{id}/accept": append([]Operation{{ID: "acceptQuotation", HiddenBy: permWriteQuotations, HumanOnly: true}},
 		opQuotation...),
 	"POST /quotations/{id}/decline": append([]Operation{{ID: "declineQuotation", HiddenBy: permWriteQuotations, HumanOnly: true}},
+		opQuotation...),
+	"POST /quotations/{id}/order": append([]Operation{{ID: "createSalesOrder", HiddenBy: permWriteSalesOrders, HumanOnly: true}},
 		opQuotation...),
 	"GET /quotations/{id}/revise": opQuotationRev,
 	"POST /quotations/{id}/revise": append(append([]Operation{{ID: "changeQuotation", HiddenBy: permWriteQuotations, HumanOnly: true}},
