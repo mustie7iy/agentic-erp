@@ -38,8 +38,7 @@ func arInvoiceFormPage(f ArInvoiceForm) templ.Component {
 		Title: ds.M(i18n.ArInvoiceNew), Sub: ds.M(i18n.ArInvoiceFormLead)}
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "arinvoice-barred", Title: ds.M(i18n.ArInvoiceBarredTitle),
-			Body: ds.M(i18n.ArInvoiceBarred)}}
+		return barredPage(header, i18n.ArInvoiceBarredTitle, i18n.ArInvoiceBarred)
 	case len(f.Companies) == 0:
 		return ds.DocumentPage{Header: header, Notice: doneOrRefused("", "", f.Refusal), Body: ds.Empty{Icon: "building", Title: ds.M(i18n.EntryNoCompany)}}
 	}
@@ -53,8 +52,7 @@ func arInvoiceFormOf(f ArInvoiceForm) ds.Form {
 	buttons := []templ.Component{ds.Button{Label: ds.M(i18n.ArInvoiceSend), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "arinvoice-send-form"}}}
 	if f.CanAdd {
-		buttons = append(buttons, ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpArInvoiceAdd,
-			Attrs: templ.Attributes{"id": "arinvoice-add-line"}})
+		buttons = append(buttons, addLineButton("arinvoice-add-line"))
 	}
 	return ds.Form{ID: "arinvoice-form", Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.EntryHeaderTitle), Fields: arInvoiceHeader(f)}},

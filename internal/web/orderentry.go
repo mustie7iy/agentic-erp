@@ -25,16 +25,11 @@ import (
 // keeps what was typed and says the API's reason beside the field it
 // names.
 
-// The lane's permissions: the orders' read and write, the prices' read
-// and write, and the materials' lookups. sales.order.read is the
-// salesorders lane's too, declared here under the lane's own name for the
-// integration to make one.
+// The prices' read and write. The orders' read and write are
+// salesorders.go's, the materials' lookups orderform.go's.
 const (
-	permOrderEntryRead      = "sales.order.read"
-	permOrderEntryWrite     = "sales.order.write"
-	permOrderEntryPrices    = "sales.price.read"
-	permOrderEntryRecord    = "sales.price.write"
-	permOrderEntryMaterials = "materials.material.read"
+	permOrderEntryPrices = "sales.price.read"
+	permOrderEntryRecord = "sales.price.write"
 )
 
 // orderEntryEdit is the pattern of an order's change.
@@ -44,7 +39,7 @@ const orderEntryEdit = ui.SalesOrdersPath + "/{id}/" + ui.SalesOrderEdit
 func (s *Server) orderEntryRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.NewSalesOrderPath, s.signedIn(s.orderEntryNew))
 	route("POST "+ui.NewSalesOrderPath, s.signedIn(s.csrf(s.orderEntryCreate)))
-	route("GET "+ui.OrderEntrySuggestionsPath, s.signedIn(s.orderEntrySuggestions))
+	route("GET "+ui.OrderEntrySuggestionsPath, s.signedIn(s.formSuggestions))
 	route("GET "+orderEntryEdit, s.signedIn(s.orderEntryEditForm))
 	route("POST "+orderEntryEdit, s.signedIn(s.csrf(s.orderEntrySave)))
 	route("GET "+ui.SalesPricesPath, s.signedIn(s.salesPriceList))
@@ -60,18 +55,18 @@ func (s *Server) orderEntryRoutes(route func(string, http.HandlerFunc)) {
 // besides: a new order its customer, plant, materials and accounts, a
 // change its new lines' materials and accounts, a price its customer.
 var orderEntryScreens = func() map[string][]Operation {
-	order := Operation{ID: "getSalesOrder", HiddenBy: permOrderEntryRead}
+	order := opSalesOrder
 	partners := Operation{ID: "listBusinessPartners", Lookup: true}
 	lines := []Operation{{ID: "listMaterials", Lookup: true}, {ID: "listAccounts", Lookup: true}}
 	return map[string][]Operation{
 		"GET " + ui.NewSalesOrderPath: {opMe, opCompanies, opAccounts},
-		"POST " + ui.NewSalesOrderPath: append([]Operation{{ID: "createSalesOrder", HiddenBy: permOrderEntryWrite, HumanOnly: true}, opMe, opCompanies,
+		"POST " + ui.NewSalesOrderPath: append([]Operation{{ID: "createSalesOrder", HiddenBy: permWriteSalesOrders, HumanOnly: true}, opMe, opCompanies,
 			opAccounts, partners, {ID: "listOrgUnits", Lookup: true}}, lines...),
-		"GET " + ui.OrderEntrySuggestionsPath: {opMe, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers},
-			{ID: "listMaterials", HiddenBy: permOrderEntryMaterials}, {ID: "listUnitsOfMeasure", HiddenBy: permOrderEntryMaterials},
+		"GET " + ui.OrderEntrySuggestionsPath: {opMe, opSupplier,
+			{ID: "listMaterials", HiddenBy: permReadMaterials}, {ID: "listUnitsOfMeasure", HiddenBy: permReadMaterials},
 			{ID: "listOrgUnits", HiddenBy: permReadCompanies}},
 		"GET " + orderEntryEdit: {opMe, order, opAccounts},
-		"POST " + orderEntryEdit: append([]Operation{{ID: "changeSalesOrder", HiddenBy: permOrderEntryWrite, HumanOnly: true}, opMe, order, opAccounts},
+		"POST " + orderEntryEdit: append([]Operation{{ID: "changeSalesOrder", HiddenBy: permWriteSalesOrders, HumanOnly: true}, opMe, order, opAccounts},
 			lines...),
 		"GET " + ui.SalesPricesPath:   {opMe, opCompanies, {ID: "listSalesPrices", HiddenBy: permOrderEntryPrices}},
 		"GET " + ui.NewSalesPricePath: {opMe, opCompanies, opToday},

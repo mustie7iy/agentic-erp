@@ -30,7 +30,7 @@ type billingStub struct {
 }
 
 // billingPerms are every permission the billing screens hide by.
-var billingPerms = []string{permReadBilling, permWriteBilling, permPostBilling, permBillingReadOrders, permBillingReadInvoices, permReadEntries,
+var billingPerms = []string{permReadBilling, permWriteBilling, permPostBilling, permReadSalesOrders, permReadReceivables, permReadEntries,
 	permReadSuppliers, permReadCompanies}
 
 // stubbedBilling is a billing document of the order in the status.

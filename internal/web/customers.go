@@ -25,15 +25,13 @@ import (
 // suppliers_form.go, ui/suppliers*.go).
 
 // The permissions the lane's screens hide by (advisory, ADR-0052 §7),
-// each the x-permission of the operation it stands for. Another Sales
-// lane may declare one of them under its own name; integration makes
-// them one.
+// each the x-permission of the operation it stands for. The credit
+// limit's are every Sales screen's (an order's exposure, the credit
+// blocks): declared once, here.
 const (
-	permReadCredit         = "credit.limit.read"
-	permWriteCredit        = "credit.limit.write"
-	permReadSalesData      = "sales.customer_sales_data.read"
-	permReadCustomerOrders = "sales.order.read"
-	permReadReceivables    = "receivables.invoice.read"
+	permReadCredit    = "credit.limit.read"
+	permWriteCredit   = "credit.limit.write"
+	permReadSalesData = "sales.customer_sales_data.read"
 )
 
 // The lane's reads, each hidden by its operation's x-permission.

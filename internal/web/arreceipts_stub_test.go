@@ -70,7 +70,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 				`],"next_page_token":"u2"}`),
 		}
 	}
-	st := &stubbed{routes: routes(permReadArReceipts, permReadCompanies, permApplyArReceipts)}
+	st := &stubbed{routes: routes(permReadReceivables, permReadCompanies, permApplyArReceipts)}
 	_, b, _ := stubStack(t, st)
 	r := b.get("/receipts?legal_entity_id=" + company.String() + "&page=p1")
 	status(t, "the list", r, http.StatusOK)
@@ -108,7 +108,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 		t.Errorf("next page: got %q, want %q", nextPageOf(up, 0), want)
 	}
 
-	st.routes = routes(permReadArReceipts)
+	st.routes = routes(permReadReceivables)
 	if linked(b.get("/receipts/unapplied?legal_entity_id="+company.String()).page(t), apply) {
 		t.Error("a person who may not apply: got the way to the form, want none")
 	}
@@ -129,7 +129,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 		"who am I, the receipts":   {"/receipts/unapplied", "GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rs := routes(permReadArReceipts)
+			rs := routes(permReadReceivables)
 			rs[tc.route] = tc.answer
 			_, b, _ := stubStack(t, &stubbed{routes: rs})
 			r := b.get(tc.path)
@@ -157,7 +157,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 			},
 		}
 	}
-	_, b, _ := stubStack(t, &stubbed{routes: routes("applied", true, permReadArReceipts, permApplyArReceipts)})
+	_, b, _ := stubStack(t, &stubbed{routes: routes("applied", true, permReadReceivables, permApplyArReceipts)})
 	r := b.get(arReceiptPath(payment) + "?done=applied")
 	status(t, "a payment", r, http.StatusOK)
 	p := r.page(t)
@@ -170,14 +170,14 @@ func TestArReceiptPageStubbed(t *testing.T) {
 		t.Error("the payment: got no way to apply its credit or to its statement")
 	}
 
-	_, b, _ = stubStack(t, &stubbed{routes: routes("reset", false, permReadArReceipts, permApplyArReceipts)})
+	_, b, _ = stubStack(t, &stubbed{routes: routes("reset", false, permReadReceivables, permApplyArReceipts)})
 	reset := b.get(arReceiptPath(payment)).page(t)
 	holds(t, "a reset payment", reset.mainText(), "Reset", "Wrong invoice", "Show the reversal in the journal", "the receipt waits to be applied again")
 	if formTo(reset, arReceiptPath(payment)+"/reset") != nil || linked(reset, arReceiptPath(payment)+"/apply") {
 		t.Error("a reset payment: got the reset or the credit's form, want neither")
 	}
 
-	_, b, _ = stubStack(t, &stubbed{routes: routes("applied", true, permReadArReceipts)})
+	_, b, _ = stubStack(t, &stubbed{routes: routes("applied", true, permReadReceivables)})
 	if read := b.get(arReceiptPath(payment)).page(t); formTo(read, arReceiptPath(payment)+"/reset") != nil || linked(read, arReceiptPath(payment)+"/apply") {
 		t.Error("a person who may only read: got the reset or the credit's form, want neither")
 	}
@@ -193,7 +193,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 		"unavailable": {answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rs := routes("applied", true, permReadArReceipts)
+			rs := routes("applied", true, permReadReceivables)
 			rs["GET /v1/incoming-payments/"] = tc.answer
 			_, b, _ := stubStack(t, &stubbed{routes: rs})
 			r := b.get(arReceiptPath(payment))
@@ -203,7 +203,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 			}
 		})
 	}
-	rs := routes("applied", true, permReadArReceipts)
+	rs := routes("applied", true, permReadReceivables)
 	rs["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 	_, b, _ = stubStack(t, &stubbed{routes: rs})
 	status(t, "who am I, unavailable", b.get(arReceiptPath(payment)), http.StatusServiceUnavailable)
@@ -229,7 +229,7 @@ func arFormRoutes(company, receipt, statement, entry, customer uuid.UUID, perms 
 // apply, read nothing.
 func TestNewArReceiptStubbed(t *testing.T) {
 	company, receipt, statement, entry, customer := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	perms := []string{permReadArReceipts, permApplyArReceipts, permReadSuppliers, permReadEntries}
+	perms := []string{permReadReceivables, permApplyArReceipts, permReadSuppliers, permReadEntries}
 	base := url.Values{"legal_entity_id": {company.String()}, "receipt": {receipt.String()}, "receipt_date": {"2026-04-17"}}
 	path := func(extra url.Values) string {
 		q := url.Values{}
@@ -292,7 +292,7 @@ func TestNewArReceiptStubbed(t *testing.T) {
 			rs["GET /v1/business-partners"] = answer(500, problemJSON(500, "platform.internal"))
 		}, 422, "The business partner could not be looked up."},
 		"no permission to look up": {path(url.Values{"customer": {"C4711"}}), func(rs map[string]http.HandlerFunc) {
-			rs["GET /v1/me"] = answer(200, meJSON(permReadArReceipts, permApplyArReceipts))
+			rs["GET /v1/me"] = answer(200, meJSON(permReadReceivables, permApplyArReceipts))
 		}, 422, "You may not look this up"},
 		"no items": {path(url.Values{"customer": {"C4711"}}), func(rs map[string]http.HandlerFunc) { rs["GET /v1/open-items"] = answer(200, `{"items":[]}`) }, 200,
 			"The customer has no open items in this company."},
@@ -312,7 +312,7 @@ func TestNewArReceiptStubbed(t *testing.T) {
 			rs["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 		}, 503, ""},
 		"may not apply": {path(nil), func(rs map[string]http.HandlerFunc) {
-			rs["GET /v1/me"] = answer(200, meJSON(permReadArReceipts))
+			rs["GET /v1/me"] = answer(200, meJSON(permReadReceivables))
 			rs["GET /v1/unapplied-receipts"] = answer(500, problemJSON(500, "platform.internal")) // never read
 		}, 403, "You cannot apply incoming payments"},
 	} {
@@ -337,7 +337,7 @@ func TestNewArReceiptStubbed(t *testing.T) {
 // in the form's words with the choice kept; a person who may not apply.
 func TestCreateArReceiptStubbed(t *testing.T) {
 	company, receipt, statement, entry, customer, made := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	perms := []string{permReadArReceipts, permApplyArReceipts, permReadSuppliers, permReadEntries}
+	perms := []string{permReadReceivables, permApplyArReceipts, permReadSuppliers, permReadEntries}
 	var sent string
 	routes := arFormRoutes(company, receipt, statement, entry, customer, perms...)
 	routes["POST /v1/incoming-payments"] = func(w http.ResponseWriter, r *http.Request) {
@@ -402,7 +402,7 @@ func TestCreateArReceiptStubbed(t *testing.T) {
 	}
 	routes["POST /v1/incoming-payments"] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "the API unavailable", b.do(http.MethodPost, "/receipts/new", form(nil)), http.StatusServiceUnavailable)
-	routes["GET /v1/me"] = answer(200, meJSON(permReadArReceipts))
+	routes["GET /v1/me"] = answer(200, meJSON(permReadReceivables))
 	barred := b.do(http.MethodPost, "/receipts/new", form(nil))
 	status(t, "may not apply", barred, http.StatusForbidden)
 	holds(t, "may not apply", barred.page(t).mainText(), "You cannot apply incoming payments")
@@ -418,7 +418,7 @@ func TestArReceiptResetStubbed(t *testing.T) {
 	company, payment, statement := uuid.New(), uuid.New(), uuid.New()
 	var sent string
 	routes := map[string]http.HandlerFunc{
-		"GET /v1/me":                 answer(200, meJSON(permReadArReceipts, permApplyArReceipts)),
+		"GET /v1/me":                 answer(200, meJSON(permReadReceivables, permApplyArReceipts)),
 		"GET /v1/incoming-payments/": answer(200, incomingJSON(payment, company, statement, "applied", false)),
 		"POST /v1/incoming-payments/": func(w http.ResponseWriter, r *http.Request) {
 			body, _ := io.ReadAll(r.Body) // a test's own stub: a short body
@@ -470,7 +470,7 @@ func TestArReceiptApplyStubbed(t *testing.T) {
 	company, payment, statement, entry := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	var sent string
 	routes := map[string]http.HandlerFunc{
-		"GET /v1/me":                 answer(200, meJSON(permReadArReceipts, permApplyArReceipts, permReadEntries)),
+		"GET /v1/me":                 answer(200, meJSON(permReadReceivables, permApplyArReceipts, permReadEntries)),
 		"GET /v1/incoming-payments/": answer(200, incomingJSON(payment, company, statement, "applied", true)),
 		"GET /v1/open-items":         answer(200, clearableJSON(company, uuid.New(), entry, uuid.New(), "t2")),
 		"POST /v1/incoming-payments/": func(w http.ResponseWriter, r *http.Request) {
@@ -523,7 +523,7 @@ func TestArReceiptApplyStubbed(t *testing.T) {
 		"the payment refused":   {"GET /v1/incoming-payments/", answer(403, problemJSON(403, "identity.permission_missing")), 403, "The incoming payment could not be shown"},
 		"the items refused":     {"GET /v1/open-items", answer(403, problemJSON(403, "identity.permission_missing")), 403, "The open items could not be shown"},
 		"the items unavailable": {"GET /v1/open-items", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
-		"may not apply":         {"GET /v1/me", answer(200, meJSON(permReadArReceipts)), 403, "You cannot apply incoming payments"},
+		"may not apply":         {"GET /v1/me", answer(200, meJSON(permReadReceivables)), 403, "You cannot apply incoming payments"},
 		"who am I":              {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

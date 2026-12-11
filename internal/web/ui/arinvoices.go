@@ -55,7 +55,6 @@ const (
 	FieldArInvoiceConnector       = "connector_id"
 	FieldArInvoiceBusinessType    = "business_type"
 	FieldArInvoiceEInvoice        = "e_invoice_id"
-	OpArInvoiceAdd                = "add"
 )
 
 // ArInvoicesFor is the list with the filters q holds.

@@ -59,7 +59,7 @@ func newQuotationStub(t *testing.T, permissions ...string) (*quotationStub, *bro
 	order := gen.SalesOrder{ID: uuid.New(), Version: 1, DocumentNumber: "SO100001", OrderDate: day, Currency: "EUR", NetAmount: eur("3000.00"), Status: "confirmed",
 		QuotationID: gen.NewOptUUID(qs.accepted), CreditBlock: "none", PaymentTermCode: "NT30", Items: []gen.SalesOrderItem{}}
 	if len(permissions) == 0 {
-		permissions = []string{permReadQuotations, permWriteQuotations, permReadSalesOrdersQuotations, permCreateSalesOrdersQuotations, permReadSuppliers,
+		permissions = []string{permReadQuotations, permWriteQuotations, permReadSalesOrders, permWriteSalesOrders, permReadSuppliers,
 			permReadAccounts, permReadCompanies}
 	}
 	routes := map[string]http.HandlerFunc{
@@ -80,7 +80,7 @@ func newQuotationStub(t *testing.T, permissions ...string) (*quotationStub, *bro
 		"GET /v1/legal-entities/" + qs.company.String() + "/today": answer(200, fmt.Sprintf(`{"legal_entity_id":%q,"date":"2026-11-03","time_zone":"Asia/Dubai"}`,
 			qs.company)),
 		"GET /v1/business-partners": func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Query().Get("number") == "BP9" {
+			if q := r.URL.Query(); q.Get("number") == "BP9" || q.Get("name_prefix") == "BP9" {
 				answer(200, `{"items":[]}`)(w, r)
 				return
 			}
@@ -264,7 +264,7 @@ func TestQuotationFormStubbed(t *testing.T) {
 	holds(t, "no items", r.page(t).mainText(), "A quotation has at least one item.")
 	r = b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"customer": {"BP9"}, "item_account": {"999999"},
 		"item_quantity": {""}}))
-	holds(t, "unknown codes", r.page(t).mainText(), "No business partner has this number.", "No account of the company's chart has this number.",
+	holds(t, "unknown codes", r.page(t).mainText(), "No customer has this number or a name that begins so.", "No account of the company's chart has this number.",
 		"Enter the quantity.")
 	r = b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"item_remove": {"1"}, "item_description": {"A", "B"},
 		"item_quantity": {"1", "x"}, "item_unit": {"EA", "EA"}, "item_account": {"400000", "400000"}}))

@@ -106,7 +106,7 @@ func arInvoiceForm(full bool) ArInvoiceForm {
 	}
 	r := refusal()
 	f.Customer, f.Reference, f.Date, f.Currency, f.Term, f.CanAdd, f.Refusal = "BP1", "CI1", "2026-10-22", "EUR", "NT30", true, &r
-	f.Errors = map[string]i18n.Key{FieldArInvoiceCustomerNumber: i18n.ArInvoiceCustomerUnknown, FieldCompany: i18n.ArInvoiceCompanyNeeded}
+	f.Errors = map[string]i18n.Key{FieldArInvoiceCustomerNumber: i18n.CustomerTypedUnknown, FieldCompany: i18n.ArInvoiceCompanyNeeded}
 	f.LinesError, f.Accounts = i18n.ArInvoiceLinesNeeded, []Option{{Value: "400000", Text: "400000 Revenue"}}
 	f.Lines = []ArInvoiceLine{{No: 1, Description: "Consulting", Account: "4", Amount: "x", TaxCode: "S5", Jurisdiction: "AE-DU",
 		Errors: map[string]i18n.Key{FieldLineAmount: i18n.EntryAmountInvalid}, Refused: []string{"no"}}}

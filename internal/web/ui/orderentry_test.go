@@ -48,10 +48,10 @@ func orderEntryOf2(refused bool) OrderEntryForm {
 	if refused {
 		r := refusal()
 		f.Local, f.Changed, f.Refusal, f.LinesError = "EUR", true, &r, i18n.OrderEntryLinesNeeded
-		f.Errors = map[string]OrderEntrySaid{FieldOrderEntryCustomer: {Key: i18n.OrderEntryCustomerUnknown}, FieldCurrency: {Code: "sales.other"}}
+		f.Errors = map[string]FormSaid{FieldOrderEntryCustomer: {Key: i18n.CustomerTypedUnknown}, FieldCurrency: {Code: "sales.other"}}
 		f.Lines[0].Errors = map[string]i18n.Key{FieldOrderEntryQuantity: i18n.OrderEntryQuantityNeeded}
-		f.Lines[0].Refused = []OrderEntryRefusal{{Field: i18n.OrderEntryPrice, Why: OrderEntrySaid{Key: i18n.OrderEntryProblemNoPrice}},
-			{Why: OrderEntrySaid{Code: "sales.other"}}}
+		f.Lines[0].Refused = []LineRefusal{{Field: i18n.OrderEntryPrice, Why: FormSaid{Key: i18n.OrderEntryProblemNoPrice}},
+			{Why: FormSaid{Code: "sales.other"}}}
 	}
 	return f
 }
@@ -90,7 +90,7 @@ func salesPriceFormOf(refused bool) SalesPriceForm {
 	if refused {
 		r := refusal()
 		f.Refusal, f.Changed = &r, true
-		f.Errors = map[string]OrderEntrySaid{FieldOrderEntryPrice: {Key: i18n.OrderEntryPriceNeeded}, FieldOrderEntryKey: {Code: "sales.other"}}
+		f.Errors = map[string]FormSaid{FieldOrderEntryPrice: {Key: i18n.OrderEntryPriceNeeded}, FieldOrderEntryKey: {Code: "sales.other"}}
 	}
 	return f
 }
@@ -128,8 +128,8 @@ func TestOrderEntryForm(t *testing.T) {
 		t.Errorf("the buttons: the save at %d, the add at %d, want the save first", save, add)
 	}
 	refused := orderEntryHTML(t, orderEntryPage(orderEntryOf2(true)))
-	for _, want := range []string{"No customer has this number or name.", "Refused (sales.other)", "Enter the quantity.", "Price: No price is recorded",
-		"This line: Refused (sales.other)", "Enter at least one line.", "The company was changed", "The company&#39;s currency is EUR."} {
+	for _, want := range []string{"No customer has this number or a name that begins so.", "Refused by the ERP (sales.other).", "Enter the quantity.", "Price: No price is recorded",
+		"This line: Refused by the ERP (sales.other).", "Enter at least one line.", "The company was changed", "The company&#39;s currency is EUR."} {
 		if !strings.Contains(refused, want) {
 			t.Errorf("a refused form: no %q", want)
 		}

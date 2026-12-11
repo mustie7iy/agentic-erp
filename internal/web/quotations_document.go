@@ -145,7 +145,7 @@ func (s *Server) quotationRevisions(w http.ResponseWriter, r *http.Request, p *p
 // form, for a person who may make one. Refused, the refusal is shown in
 // their place. ok is false when the answer was written instead.
 func (s *Server) quotationOrders(w http.ResponseWriter, r *http.Request, p *person, m me, q gen.Quotation, qp *ui.QuotationPage) bool {
-	if !m.may(permReadSalesOrdersQuotations) {
+	if !m.may(permReadSalesOrders) {
 		return true
 	}
 	qp.OrdersShown = true
@@ -160,7 +160,7 @@ func (s *Server) quotationOrders(w http.ResponseWriter, r *http.Request, p *pers
 		qp.Orders = append(qp.Orders, ui.QuotationOrder{Path: ui.SalesOrderPath(o.ID.String()), Number: o.DocumentNumber, Date: o.OrderDate,
 			Net: moneyOf(o.NetAmount), Status: labelOf(salesOrderStates, o.Status)})
 	}
-	if len(qp.Orders) == 0 && q.Status == "accepted" && m.may(permCreateSalesOrdersQuotations) {
+	if len(qp.Orders) == 0 && q.Status == "accepted" && m.may(permWriteSalesOrders) {
 		qp.NewOrder = ui.NewSalesOrderPath
 	}
 	return true

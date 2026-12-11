@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -22,10 +21,9 @@ import (
 // explain what it refuses.
 
 // The permissions the lane's screens hide by, each the x-permission of
-// the operation it stands for (receivables.invoice.read is the other
-// Sales lanes' too: integration makes them one).
+// the operation it stands for (the read, receivables.invoice.read, is
+// permReadReceivables, receivables.go's).
 const (
-	permReadArInvoices  = "receivables.invoice.read"
 	permWriteArInvoices = "receivables.invoice.write"
 	permPostArInvoices  = "receivables.invoice.post"
 	permReadEInvoices   = "einvoicing.outgoing.read"
@@ -57,8 +55,8 @@ func (s *Server) arInvoiceRoutes(route func(string, http.HandlerFunc)) {
 // suggest and its date today), whose send looks the customer, the
 // accounts and the invoice a credit memo names up by their numbers.
 var (
-	opArInvoiceList = Operation{ID: "listCustomerInvoices", HiddenBy: permReadArInvoices}
-	opArInvoicePage = []Operation{opMe, {ID: "getCustomerInvoice", HiddenBy: permReadArInvoices}, opCompanies,
+	opArInvoiceList = Operation{ID: "listCustomerInvoices", HiddenBy: permReadReceivables}
+	opArInvoicePage = []Operation{opMe, {ID: "getCustomerInvoice", HiddenBy: permReadReceivables}, opCompanies,
 		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors}}
 	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday}
 	opArInvoiceLookups = []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listAccounts", Lookup: true},
@@ -171,15 +169,7 @@ func arInvoiceRows(items []gen.CustomerInvoice) []ui.ArInvoiceRow {
 	for _, c := range items {
 		out = append(out, ui.ArInvoiceRow{Path: arInvoicePath(c.ID), Number: c.DocumentNumber, Kind: labelOf(arInvoiceKinds, c.Kind),
 			Status: labelOf(arInvoiceStatuses, c.Status), Customer: codeName(c.CustomerNumber, c.CustomerName), Company: c.CompanyName,
-			Date: c.InvoiceDate, Due: arDateOf(c.NetDueDate), Gross: moneyOf(c.GrossAmount)})
+			Date: c.InvoiceDate, Due: optionalDay(c.NetDueDate), Gross: moneyOf(c.GrossAmount)})
 	}
 	return out
-}
-
-// arDateOf is a date the API may leave out, nil without one.
-func arDateOf(d gen.OptDate) *time.Time {
-	if v, ok := d.Get(); ok {
-		return &v
-	}
-	return nil
 }

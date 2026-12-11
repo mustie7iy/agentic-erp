@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"strconv"
 
 	"github.com/a-h/templ"
@@ -38,7 +37,7 @@ func orderEntryPage(f OrderEntryForm) templ.Component {
 	header.Title, header.Breadcrumb = ds.M(title), crumbs
 	switch {
 	case f.Barred:
-		return orderEntryBarred(header, i18n.OrderEntryBarred)
+		return barredPage(header, i18n.OrderEntryBarredTitle, i18n.OrderEntryBarred)
 	case f.TooLong:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.OrderEntryTooLongTitle),
 			Body: ds.M(i18n.OrderEntryTooLong, MaxFormLines)}}
@@ -46,13 +45,6 @@ func orderEntryPage(f OrderEntryForm) templ.Component {
 		return ds.DocumentPage{Header: header, Notice: orderEntryNotice(f.Done, f.Refusal), Body: ds.Empty{Icon: "building", Title: ds.M(i18n.OrderEntryNoCompany)}}
 	}
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(f.Done, f.Refusal), Form: orderEntryForm(f)}
-}
-
-// orderEntryBarred is a form's page for a person without the write's
-// permission: the header and a notice that says so, and no form (the
-// handler answers 403 and reads nothing more).
-func orderEntryBarred(header ds.PageHeader, body i18n.Key) ds.DocumentPage {
-	return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "barred", Title: ds.M(i18n.OrderEntryBarredTitle), Body: ds.M(body)}}
 }
 
 // orderEntryNotice is what a page says above its form: that the order was
@@ -92,7 +84,7 @@ func orderEntryForm(f OrderEntryForm) ds.Form {
 		body = append(body, ds.Message{Tone: ds.Warning, ID: "orderentry-changed", Title: ds.M(i18n.EntryCompanyChangedTitle),
 			Body: ds.M(i18n.OrderEntryCompanyChanged)})
 	}
-	body = append(body, orderEntrySuggestions(oeAccounts, f.Accounts))
+	body = append(body, formSuggestions(oeAccounts, f.Accounts))
 	if f.Suggest != "" {
 		body = append(body, ds.Live{Get: f.Suggest})
 	}
@@ -162,45 +154,12 @@ func orderEntryField(f OrderEntryForm, field ds.Field) ds.Field {
 	return saidField(f.Values, f.Errors, field)
 }
 
-// saidField is a form's field with its value and what the form says of
-// it, by its name, its value kept from translation.
-func saidField(values map[string]string, errs map[string]OrderEntrySaid, field ds.Field) ds.Field {
-	field.Value = values[field.Name]
-	if said, wrong := errs[field.Name]; wrong {
-		field.Error = orderEntrySaid(said)
-	}
-	if field.Attrs == nil {
-		field.Attrs = templ.Attributes{}
-	}
-	field.Attrs["translate"] = "no"
-	return field
-}
-
-// orderEntrySaid is what a form says of a field, in the catalog's words
-// or with the API's code.
-func orderEntrySaid(s OrderEntrySaid) ds.Msg {
-	if s.Key == "" {
-		return ds.M(i18n.OrderEntryFieldRefused, s.Code)
-	}
-	return ds.M(s.Key)
-}
-
-// orderEntrySuggestions is a list of suggestions by its id: each value
-// with its name beside it.
-func orderEntrySuggestions(id string, list []Option) ds.Suggestions {
-	s := ds.Suggestions{ID: id}
-	for _, o := range list {
-		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
-	}
-	return s
-}
-
 // OrderEntrySuggestions are the suggestions a company's lists give, as
 // their own address answers them: the lists alone, which take the asking
 // part's place.
 func OrderEntrySuggestions(l OrderEntryLists) templ.Component {
-	return ds.Group(orderEntrySuggestions(oeCustomers, l.Customers), orderEntrySuggestions(oeMaterials, l.Materials),
-		orderEntrySuggestions(oeUnits, l.Units), orderEntrySuggestions(oePlants, l.Plants))
+	return ds.Group(formSuggestions(oeCustomers, l.Customers), formSuggestions(oeMaterials, l.Materials),
+		formSuggestions(oeUnits, l.Units), formSuggestions(oePlants, l.Plants))
 }
 
 // orderEntryLines are the form's lines: a table of inputs, a line a row,
@@ -257,22 +216,9 @@ func orderEntryLine(l OrderEntryLine) ds.EditLine {
 		line.Notes = append(line.Notes, ds.Group(ds.M(i18n.OrderEntryLineNet), ds.Value(" "), money(*l.Net), ds.Value(" · "), labelMsg(l.Source)))
 	}
 	for _, rf := range l.Refused {
-		line.Notes = append(line.Notes, orderEntryRefusedText(rf))
+		line.Notes = append(line.Notes, lineRefusedText(rf))
 	}
 	return line
-}
-
-// orderEntryRefusedText says a line's field the API refused, by its
-// label, and why; a refusal that names no field of the form is the
-// line's.
-func orderEntryRefusedText(rf OrderEntryRefusal) templ.Component {
-	return Text(func(ctx context.Context) string {
-		why := orderEntrySaid(rf.Why).String(ctx)
-		if rf.Field == "" {
-			return i18n.T(ctx, i18n.OrderEntryLineSaid, why)
-		}
-		return i18n.T(ctx, i18n.OrderEntryFieldSaid, i18n.T(ctx, rf.Field), why)
-	})
 }
 
 // orderEntryButtons are the form's buttons: the save, its one primary
@@ -280,12 +226,5 @@ func orderEntryRefusedText(rf OrderEntryRefusal) templ.Component {
 // with the API's prices; the line's add while the form takes another; and
 // the way back.
 func orderEntryButtons(f OrderEntryForm) templ.Component {
-	buttons := []templ.Component{
-		ds.Button{Label: ds.M(i18n.OrderEntrySave), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send", Attrs: templ.Attributes{"id": "orderentry-save"}},
-		ds.Button{Label: ds.M(i18n.OrderEntrySaveStay), Submit: true, Name: FieldOp, Value: OpOrderEntryStay, Attrs: templ.Attributes{"id": "orderentry-stay"}}}
-	if f.CanAdd() {
-		buttons = append(buttons, ds.Button{Label: ds.M(i18n.EntryAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd,
-			Attrs: templ.Attributes{"id": "orderentry-add"}})
-	}
-	return ds.Region{Row: true, Body: ds.Group(append(buttons, ds.Button{Label: ds.M(i18n.OrderEntryCancel), Kind: ds.Subtle, Href: f.Back})...)}
+	return orderButtons("orderentry", formWords{save: i18n.OrderEntrySave, stay: i18n.OrderEntrySaveStay, cancel: i18n.OrderEntryCancel}, f.CanAdd(), f.Back)
 }

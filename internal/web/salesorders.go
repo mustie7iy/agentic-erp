@@ -24,21 +24,16 @@ import (
 // ADR-0052 §7).
 
 // The permissions the lane's screens hide by: each the x-permission of
-// the operation it stands for. Reading billing documents and credit
-// exposure are other lanes' permissions too (billing, customers):
-// integration makes them one.
+// the operation it stands for. The orders' read and write are
+// declared here for every Sales screen; billing documents' are
+// billing.go's, the credit limit's customers.go's.
 const (
-	permReadSalesOrders     = "sales.order.read"
-	permWriteSalesOrders    = "sales.order.write"
-	permConfirmSalesOrders  = "sales.order.confirm"
-	permReleaseSalesCredit  = "sales.order.credit_release"
-	permConfirmDeliveries   = "sales.delivery.confirm"
-	permReadSalesOrderBills = "sales.billing.read"
-	permBillSalesOrders     = "sales.billing.write"
-	permReadSalesExposure   = "credit.limit.read"
-	permWriteSalesLimits    = "credit.limit.write"
-	permReadSalesQuotations = "sales.quotation.read"
-	salesOrderPageSize      = 25
+	permReadSalesOrders    = "sales.order.read"
+	permWriteSalesOrders   = "sales.order.write"
+	permConfirmSalesOrders = "sales.order.confirm"
+	permReleaseSalesCredit = "sales.order.credit_release"
+	permConfirmDeliveries  = "sales.delivery.confirm"
+	salesOrderPageSize     = 25
 	// salesOrderChangesSize is a page of changes: each is a card with its
 	// items, so fewer than a list's rows.
 	salesOrderChangesSize = 10
@@ -69,12 +64,14 @@ func (s *Server) salesOrderRoutes(route func(string, http.HandlerFunc)) {
 // The reads of the lane's pages: the list's, an order's own page's (its
 // deliveries, its billing documents and, while it is blocked, its
 // customer's exposure), its changes' (with the names of who made them)
-// and the worklist's.
+// and the worklist's. opSalesOrder and opSalesOrders are every Sales
+// screen's read of one order and of a list of orders.
 var (
 	opSalesOrder     = Operation{ID: "getSalesOrder", HiddenBy: permReadSalesOrders}
-	opSalesOrderList = []Operation{opMe, opCompanies, {ID: "listSalesOrders", HiddenBy: permReadSalesOrders}}
+	opSalesOrders    = Operation{ID: "listSalesOrders", HiddenBy: permReadSalesOrders}
+	opSalesOrderList = []Operation{opMe, opCompanies, opSalesOrders}
 	opSalesOrderPage = []Operation{opMe, opSalesOrder, {ID: "listSalesDeliveries", HiddenBy: permReadSalesOrders},
-		{ID: "getCreditExposure", HiddenBy: permReadSalesExposure}, {ID: "listBillingDocuments", HiddenBy: permReadSalesOrderBills}}
+		opExposure, opBillingDocuments}
 	opSalesOrderChanges = []Operation{opMe, opSalesOrder, {ID: "listSalesOrderChanges", HiddenBy: permReadSalesOrders}, opNames}
 	opCreditBlocks      = []Operation{opMe, opCompanies, {ID: "getCreditBlockWorklist", HiddenBy: permReadSalesOrders}}
 )

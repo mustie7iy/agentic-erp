@@ -90,7 +90,7 @@ func salesOrderHeader(o gen.SalesOrder, m me, tab string) ui.SalesOrderHeader {
 	if m.may(permReadSuppliers) {
 		h.CustomerPath = ui.CustomerPath(o.CustomerID.String())
 	}
-	if q, ok := o.QuotationID.Get(); ok && m.may(permReadSalesQuotations) {
+	if q, ok := o.QuotationID.Get(); ok && m.may(permReadQuotations) {
 		h.QuotationPath = ui.QuotationPath(q.String())
 	}
 	return h
@@ -115,7 +115,7 @@ func (s *Server) showSalesOrder(w http.ResponseWriter, r *http.Request, p *perso
 	if open && m.may(permWriteSalesOrders) {
 		sp.Edit = ui.SalesOrderEditPath(o.ID.String())
 	}
-	if o.Status == "confirmed" && o.CreditBlock != "blocked" && m.may(permBillSalesOrders) {
+	if o.Status == "confirmed" && o.CreditBlock != "blocked" && m.may(permWriteBilling) {
 		sp.Bill = ui.NewBillingFor(o.ID.String())
 	}
 	if !s.salesOrderReads(w, r, p, m, o, q, &sp) {
@@ -133,13 +133,13 @@ func (s *Server) salesOrderReads(w http.ResponseWriter, r *http.Request, p *pers
 	if sp.Deliveries, sp.DeliveriesMore, sp.DeliveriesRefusal, ok = s.salesOrderDeliveries(w, r, p, m, o.ID, q); !ok {
 		return false
 	}
-	sp.BillingHidden = !m.may(permReadSalesOrderBills)
+	sp.BillingHidden = !m.may(permReadBilling)
 	if !sp.BillingHidden {
 		if sp.Billing, sp.BillingRefusal, ok = s.salesOrderBilling(w, r, p, m, o.ID); !ok {
 			return false
 		}
 	}
-	if o.CreditBlock == "blocked" && o.Status == "confirmed" && m.may(permReadSalesExposure) {
+	if o.CreditBlock == "blocked" && o.Status == "confirmed" && m.may(permReadCredit) {
 		if sp.Exposure, sp.ExposureRefusal, ok = s.salesOrderExposure(w, r, p, m, o); !ok {
 			return false
 		}
@@ -241,7 +241,7 @@ func (s *Server) salesOrderExposure(w http.ResponseWriter, r *http.Request, p *p
 	out := &ui.SalesOrderExposure{Currency: e.Currency, OpenItems: moneyOf(e.OpenItems), OpenOrders: moneyOf(e.OpenOrders), Exposure: moneyOf(e.Exposure),
 		Limit: optionalMoneyOf(e.Limit), Available: optionalMoneyOf(e.Available), HasLimit: e.HasLimit, Within: e.IsWithinLimit,
 		OpenItemCount: e.OpenItemCount, OpenOrderCount: e.OpenOrderCount}
-	if m.may(permWriteSalesLimits) {
+	if m.may(permWriteCredit) {
 		out.LimitPath = ui.CustomerCreditLimitPath(o.CustomerID.String())
 	}
 	return out, nil, true

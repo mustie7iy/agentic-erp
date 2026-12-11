@@ -88,7 +88,7 @@ func billingPage(d gen.BillingDocument, m me) ui.BillingPage {
 	if day, ok := d.PostingDate.Get(); ok {
 		bp.Posting = &day
 	}
-	if m.may(permBillingReadOrders) {
+	if m.may(permReadSalesOrders) {
 		bp.Links.Order = ui.SalesOrderPath(d.SalesOrderID.String())
 	}
 	if m.may(permReadSuppliers) {
@@ -102,7 +102,7 @@ func billingPage(d gen.BillingDocument, m me) ui.BillingPage {
 // entry, each "" where the API names none or the person may not open it.
 func invoiceAndEntry(m me, invoice, entry gen.OptUUID) (string, string) {
 	var ip, ep string
-	if id, ok := invoice.Get(); ok && m.may(permBillingReadInvoices) {
+	if id, ok := invoice.Get(); ok && m.may(permReadReceivables) {
 		ip = ui.ArInvoicePath(id.String())
 	}
 	if id, ok := entry.Get(); ok && m.may(permReadEntries) {

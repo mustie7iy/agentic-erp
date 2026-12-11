@@ -15,7 +15,7 @@ import (
 // salesOwn are the lane's permissions the configured tenant does not
 // already hold (it reads companies and suppliers).
 var salesOwn = []string{permReadSalesOrders, permWriteSalesOrders, permConfirmSalesOrders, permReleaseSalesCredit, permConfirmDeliveries,
-	permReadSalesOrderBills, permBillSalesOrders, permReadSalesExposure, permWriteSalesLimits, permReadSalesQuotations}
+	permReadBilling, permWriteBilling, permReadCredit, permWriteCredit, permReadQuotations}
 
 // salesData is what salesStack's tenant holds.
 type salesData struct {

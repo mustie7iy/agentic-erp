@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -26,18 +25,17 @@ import (
 // permissions do not hold (advisory, ADR-0052 §7).
 
 // The permissions the lane's screens hide by, each the x-permission of
-// the operation it stands for. permCollectionStatements is
-// receivables.invoice.read, a customer's account statement's, which the
-// worklist's rows link to (the receivables lane declares its own).
+// the operation it stands for. A customer's account
+// statement, which the worklist's rows link to, is read with
+// permReadReceivables (receivables.go).
 const (
-	permReadWorklist         = "collections.worklist.read"
-	permReadDunning          = "collections.dunning.read"
-	permRunDunning           = "collections.dunning.run"
-	permReadDisputes         = "collections.dispute.read"
-	permResolveDisputes      = "collections.dispute.resolve"
-	permWriteDisputes        = "collections.dispute.write"
-	permCollectionStatements = "receivables.invoice.read"
-	collectionPageSize       = 25
+	permReadWorklist    = "collections.worklist.read"
+	permReadDunning     = "collections.dunning.read"
+	permRunDunning      = "collections.dunning.run"
+	permReadDisputes    = "collections.dispute.read"
+	permResolveDisputes = "collections.dispute.resolve"
+	permWriteDisputes   = "collections.dispute.write"
+	collectionPageSize  = 25
 )
 
 // The values of the lane's open enumerations the catalog names, and the
@@ -134,7 +132,7 @@ func (s *Server) collectionWorklist(w http.ResponseWriter, r *http.Request, p *p
 	companies := s.companies(r.Context(), m)
 	company := chosenCompany(q.Get(ui.FieldCompany), companies)
 	v := ui.CollectionWorklist{Companies: companyOptions(companies, company), KeyDate: strings.TrimSpace(q.Get(ui.FieldKeyDate)),
-		Collector: q.Get(ui.FieldCollector), Statements: m.may(permCollectionStatements)}
+		Collector: q.Get(ui.FieldCollector), Statements: m.may(permReadReceivables)}
 	if v.KeyDate == "" && company != "" {
 		v.KeyDate = s.today(r.Context(), m, company)
 	}
@@ -203,12 +201,4 @@ func worklistRow(c gen.CollectionWorklistCustomer) ui.CollectionCustomer {
 		row.Promised = new(moneyOf(c.PromisedAmount))
 	}
 	return row
-}
-
-// optionalDay is a day the API may leave out, nil without one.
-func optionalDay(d gen.OptDate) *time.Time {
-	if v, ok := d.Get(); ok {
-		return &v
-	}
-	return nil
 }

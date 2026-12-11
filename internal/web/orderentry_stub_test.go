@@ -29,7 +29,7 @@ type orderEntryStub struct {
 }
 
 // orderEntryPermissions are a sales clerk's.
-var orderEntryPermissions = []string{permOrderEntryRead, permOrderEntryWrite, permOrderEntryPrices, permOrderEntryRecord, permOrderEntryMaterials,
+var orderEntryPermissions = []string{permReadSalesOrders, permWriteSalesOrders, permOrderEntryPrices, permOrderEntryRecord, permReadMaterials,
 	permReadCompanies, permReadAccounts, permReadSuppliers}
 
 // stubSalesOrder is the stub's order in the status.
@@ -220,7 +220,7 @@ func TestOrderEntryCreatesStubbed(t *testing.T) {
 		}
 	}
 	stay := orderEntrySent(token, header, service)
-	stay.Set(ui.FieldOp, ui.OpOrderEntryStay)
+	stay.Set(ui.FieldOp, ui.OpStay)
 	if r := b.do(http.MethodPost, ui.NewSalesOrderPath, stay); r.location() != ui.SalesOrderEditPath(o.order.String())+"?done=saved" {
 		t.Errorf("saved to see its prices: got %d to %q, want the order's change", r.status, r.location())
 	}
@@ -259,7 +259,7 @@ func TestOrderEntryCreateRefusedStubbed(t *testing.T) {
 	o.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
 	header[ui.FieldOrderEntryCustomer], header[ui.FieldOrderEntryPlant] = "NOBODY", "P999"
 	r = b.do(http.MethodPost, ui.NewSalesOrderPath, orderEntrySent(token, header, line))
-	holds(t, "codes nobody has", r.page(t).mainText(), "No customer has this number or name.", "The company has no plant with this code.",
+	holds(t, "codes nobody has", r.page(t).mainText(), "No customer has this number or a name that begins so.", "The company has no plant with this code.",
 		"No material has this number.")
 	o.routes["GET /v1/business-partners"] = answer(200, `{"items":[`+partnerJSON(uuid.New(), "BP2", "North")+`,`+partnerJSON(uuid.New(), "BP3", "Northe")+`]}`)
 	o.routes["GET /v1/materials"] = answer(500, problemJSON(500, "platform.internal"))
@@ -267,7 +267,7 @@ func TestOrderEntryCreateRefusedStubbed(t *testing.T) {
 	header[ui.FieldOrderEntryCustomer] = "North"
 	r = b.do(http.MethodPost, ui.NewSalesOrderPath, orderEntrySent(token, header, line))
 	holds(t, "lookups that fail", r.page(t).mainText(), "Several customers' names begin so")
-	if !strings.Contains(s.logs.String(), "a list of a sales form could not be read") || strings.Contains(s.logs.String(), "Stubbed") {
+	if !strings.Contains(s.logs.String(), "a list of a form could not be read") || strings.Contains(s.logs.String(), "Stubbed") {
 		t.Error("a lookup's failure: want it logged by its operation, status and code, without the answer")
 	}
 	o.routes["GET /v1/business-partners"] = answer(500, problemJSON(500, "platform.internal"))
@@ -351,7 +351,7 @@ func testOrderEntryFormOps(t *testing.T, o orderEntryStub, b *browser, token str
 // record prices gets 403 and no form, on GET and on POST, and nothing is
 // sent; the suggestions are none for them.
 func TestOrderEntryBarredStubbed(t *testing.T) {
-	o := newOrderEntryStub(t, permOrderEntryRead, permOrderEntryPrices, permReadCompanies, permReadSuppliers)
+	o := newOrderEntryStub(t, permReadSalesOrders, permOrderEntryPrices, permReadCompanies, permReadSuppliers)
 	_, b, token := stubStack(t, o.stubbed)
 	sent := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {uuid.NewString()}}
 	for _, path := range []string{ui.NewSalesOrderPath, ui.SalesOrderEditPath(o.order.String()), ui.NewSalesPricePath} {
@@ -390,7 +390,7 @@ func TestOrderEntrySuggestionsStubbed(t *testing.T) {
 	if r := b.get(ui.OrderEntrySuggestionsFor(o.company.String())); strings.Contains(r.body, `value="BP1"`) || r.status != http.StatusOK {
 		t.Errorf("suggestions that cannot be read: got %d, want 200 and none", r.status)
 	}
-	if strings.Count(s.logs.String(), "a list of a sales form could not be read") < 3 {
+	if strings.Count(s.logs.String(), "a list of a form could not be read") < 3 {
 		t.Error("suggestions that cannot be read: want each logged")
 	}
 }
@@ -443,7 +443,7 @@ func TestOrderEntryChangeStubbed(t *testing.T) {
 		t.Errorf("the change's If-Match: got %q, want the form's", got)
 	}
 	priced := map[string]string{ui.FieldOrderEntryItemNo: "2", ui.FieldOrderEntryQuantity: "10", ui.FieldOrderEntryPrice: "11.00"}
-	day := map[string]string{ui.FieldOrderEntryRequested: "2026-12-24", ui.FieldOp: ui.OpOrderEntryStay}
+	day := map[string]string{ui.FieldOrderEntryRequested: "2026-12-24", ui.FieldOp: ui.OpStay}
 	if r := b.do(http.MethodPost, edit, orderEntrySent(token, day, first, priced)); r.location() != edit+"?done=saved" {
 		t.Errorf("saved to see its prices: got %d to %q", r.status, r.location())
 	}
@@ -641,7 +641,7 @@ func TestSalesPriceFormStubbed(t *testing.T) {
 	holds(t, "a price without its key", r.page(t).mainText(), "Enter the item key.")
 	o.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
 	r = b.do(http.MethodPost, ui.NewSalesPricePath, form(good))
-	holds(t, "an unknown customer", r.page(t).mainText(), "No customer has this number or name.")
+	holds(t, "an unknown customer", r.page(t).mainText(), "No customer has this number or a name that begins so.")
 	if len(o.sent) != 0 {
 		t.Errorf("a price that cannot go: sent %v", o.sent)
 	}
@@ -709,7 +709,7 @@ func TestOrderEntryEdgesStubbed(t *testing.T) {
 		t.Errorf("a company nobody knows: sent %v", o.sent)
 	}
 
-	plain := newOrderEntryStub(t, permOrderEntryRead, permOrderEntryWrite, permOrderEntryMaterials, permReadAccounts, permReadSuppliers)
+	plain := newOrderEntryStub(t, permReadSalesOrders, permWriteSalesOrders, permReadMaterials, permReadAccounts, permReadSuppliers)
 	_, pb, _ := stubStack(t, plain.stubbed)
 	if r := pb.get(ui.OrderEntrySuggestionsFor(plain.company.String())); strings.Contains(r.body, `value="P100"`) || !strings.Contains(r.body, `value="M-1"`) {
 		t.Errorf("the suggestions of a person who may not read plants: want the materials and no plant: %s", r.body)

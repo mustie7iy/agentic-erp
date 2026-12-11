@@ -23,15 +23,13 @@ import (
 // adds and compares no amounts.
 
 // The permissions the billing screens hide by, each the x-permission of the
-// operation it stands for. sales.order.read and receivables.invoice.read are
-// the order's and the customer invoice's, which other Sales lanes declare
-// too: integration makes them one.
+// operation it stands for. The order's and the customer invoice's
+// reads are permReadSalesOrders (salesorders.go) and permReadReceivables
+// (receivables.go).
 const (
-	permReadBilling         = "sales.billing.read"
-	permWriteBilling        = "sales.billing.write"
-	permPostBilling         = "sales.billing.post"
-	permBillingReadOrders   = "sales.order.read"
-	permBillingReadInvoices = "receivables.invoice.read"
+	permReadBilling  = "sales.billing.read"
+	permWriteBilling = "sales.billing.write"
+	permPostBilling  = "sales.billing.post"
 )
 
 // billingRoutes routes the lane's pages; routes.go's screenRoutes calls it.
@@ -48,10 +46,11 @@ func (s *Server) billingRoutes(route func(string, http.HandlerFunc)) {
 // The billing screens' reads: opBillingDocument those of a document's page
 // (the name of who cancelled it), opBillingForm those of the form that
 // bills an order (the order, and its company's date today for the billing
-// date).
+// date); opBillingDocuments is the list's, an order's page's too.
 var (
-	opBillingDocument = []Operation{opMe, {ID: "getBillingDocument", HiddenBy: permReadBilling}, opNames}
-	opBillingForm     = []Operation{opMe, {ID: "getSalesOrder", HiddenBy: permBillingReadOrders}, opToday}
+	opBillingDocuments = Operation{ID: "listBillingDocuments", HiddenBy: permReadBilling}
+	opBillingDocument  = []Operation{opMe, {ID: "getBillingDocument", HiddenBy: permReadBilling}, opNames}
+	opBillingForm      = []Operation{opMe, opSalesOrder, opToday}
 )
 
 // billingOps are the operations of a document's actions, by verb; both are
@@ -66,7 +65,7 @@ var billingOps = map[string]Operation{
 // TestScreensAgainstTheContract holds them to the contract.
 var billingScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
-		"GET /billing":      {opMe, opCompanies, {ID: "listBillingDocuments", HiddenBy: permReadBilling}},
+		"GET /billing":      {opMe, opCompanies, opBillingDocuments},
 		"GET /billing/new":  opBillingForm,
 		"POST /billing/new": append([]Operation{{ID: "createBillingDocument", HiddenBy: permWriteBilling, HumanOnly: true}}, opBillingForm...),
 		"GET /billing/{id}": opBillingDocument,
@@ -109,7 +108,7 @@ func (s *Server) billingDocuments(w http.ResponseWriter, r *http.Request, p *per
 	if !valid {
 		l.Invalid, status = true, http.StatusBadRequest
 	} else {
-		if order, ok := params.SalesOrderID.Get(); ok && m.may(permBillingReadOrders) {
+		if order, ok := params.SalesOrderID.Get(); ok && m.may(permReadSalesOrders) {
 			l.Order = ui.SalesOrderPath(order.String())
 		}
 		res, err := s.API.ListBillingDocuments(ctx, params)

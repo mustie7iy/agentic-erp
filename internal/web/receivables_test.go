@@ -51,7 +51,7 @@ func postCustomerInvoice(t *testing.T, f fixture.Env, customer uuid.UUID, amount
 func receivablesStack(t *testing.T) (*stack, *receivablesData) {
 	t.Helper()
 	d := &receivablesData{}
-	s := newStack(t, stackOptions{extend: customerItems, permissions: []string{permReadReceivableItems, "receivables.invoice.write",
+	s := newStack(t, stackOptions{extend: customerItems, permissions: []string{permReadReceivables, "receivables.invoice.write",
 		"receivables.invoice.post", permReadEntries}, seed: func(f fixture.Env) {
 		d.f = f
 		d.customer = f.Customer(t, "BP70000001", "Northwind Traders")

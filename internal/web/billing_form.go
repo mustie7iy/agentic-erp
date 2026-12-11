@@ -55,7 +55,7 @@ func (s *Server) showBillingForm(w http.ResponseWriter, r *http.Request, p *pers
 		f.NoOrder = true
 	case err != nil:
 		f.Invalid, status = true, max(status, http.StatusBadRequest)
-	case m.may(permBillingReadOrders):
+	case m.may(permReadSalesOrders):
 		read, ok := s.billingOrder(w, r, p, m, id, t.fresh, &f)
 		if !ok {
 			return

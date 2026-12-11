@@ -41,7 +41,7 @@ func withReceivables(doc *config.Config) {
 func billingStack(t *testing.T) (*stack, *billingData) {
 	t.Helper()
 	d := &billingData{}
-	s := newStack(t, stackOptions{extend: withReceivables, permissions: append([]string{permBillingReadInvoices, permReadEntries, "ledger.account.read"}, billingPerms[:4]...),
+	s := newStack(t, stackOptions{extend: withReceivables, permissions: append([]string{permReadReceivables, permReadEntries, "ledger.account.read"}, billingPerms[:4]...),
 		seed: func(f fixture.Env) {
 			d.f = f
 			customer := f.Customer(t, "BP70000001", "Northwind Traders")

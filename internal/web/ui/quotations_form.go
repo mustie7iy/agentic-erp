@@ -37,8 +37,7 @@ func quotationFormPage(f QuotationForm) templ.Component {
 	}
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Body: ds.Message{Tone: ds.Warning, ID: "quotation-barred", Title: ds.M(i18n.QuotationBarredTitle),
-			Body: ds.M(i18n.QuotationBarred)}}
+		return barredPage(header, i18n.QuotationBarredTitle, i18n.QuotationBarred)
 	case f.Closed:
 		return ds.DocumentPage{Header: header, Body: ds.Empty{Icon: "lock-closed", Title: ds.M(i18n.QuotationClosed),
 			Actions: ds.Button{Label: ds.M(i18n.QuotationBack), Href: f.Back}}}
@@ -71,8 +70,7 @@ func quotationFormOf(f QuotationForm) ds.Form {
 	}
 	actions := []templ.Component{send}
 	if f.CanAdd() {
-		actions = append(actions, ds.Button{Label: ds.M(i18n.QuotationAddLine), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAdd,
-			Attrs: templ.Attributes{"id": "quotation-add-button"}})
+		actions = append(actions, addLineButton("quotation-add-button"))
 	}
 	actions = append(actions, ds.Button{Label: ds.M(i18n.QuotationBack), Kind: ds.LinkKind, Href: f.Back})
 	return ds.Form{ID: "quotation-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,

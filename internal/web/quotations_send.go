@@ -85,15 +85,15 @@ func (s *Server) quotationBody(ctx context.Context, m me, t *quotationTyped) (*g
 		}
 		return nil, false
 	}
-	lk := &lookups{left: maxCodeLookups}
-	customer := lk.lookUp([]string{t.customer}, book{more: true}, i18n.QuotationCustomerUnknown, s.partnerFinder(ctx))[t.customer]
-	if customer.err != "" {
-		t.fail(ui.FieldQuotationCustomer, customer.err)
+	customer, why := s.typedCustomer(ctx, t.customer)
+	if why != "" {
+		t.fail(ui.FieldQuotationCustomer, why)
 	}
-	if !s.checkLines(ctx, localeOf(ctx), company, t.currency, s.chartOf(ctx, m, company), lk, t.lines) || customer.err != "" {
+	lk := &lookups{left: maxCodeLookups}
+	if !s.checkLines(ctx, localeOf(ctx), company, t.currency, s.chartOf(ctx, m, company), lk, t.lines) || why != "" {
 		return nil, false
 	}
-	return &gen.QuotationCreate{LegalEntityID: company, CustomerID: customer.id, ValidUntil: until, Currency: t.currency, Items: sentItems(t.lines)}, true
+	return &gen.QuotationCreate{LegalEntityID: company, CustomerID: customer, ValidUntil: until, Currency: t.currency, Items: sentItems(t.lines)}, true
 }
 
 // localeOf is the request's locale: every request has one (localized).

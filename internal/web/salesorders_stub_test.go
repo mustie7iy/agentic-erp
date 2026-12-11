@@ -178,7 +178,7 @@ func newSalesStub(t *testing.T, perms ...string) (*salesStub, *browser, string) 
 
 // salesEveryone are every permission the lane's pages hide by.
 var salesEveryone = []string{permReadSalesOrders, permWriteSalesOrders, permConfirmSalesOrders, permReleaseSalesCredit, permConfirmDeliveries,
-	permReadSalesOrderBills, permBillSalesOrders, permReadSalesExposure, permWriteSalesLimits, permReadSalesQuotations, permReadSuppliers, permReadCompanies}
+	permReadBilling, permWriteBilling, permReadCredit, permWriteCredit, permReadQuotations, permReadSuppliers, permReadCompanies}
 
 // TestSalesOrdersStubbed: the lane's pages with the rarer answers: lists
 // with a next page asked for by the API's token, the customer a link

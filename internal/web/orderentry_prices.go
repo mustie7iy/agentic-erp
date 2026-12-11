@@ -136,7 +136,7 @@ func (s *Server) salesPriceNew(w http.ResponseWriter, r *http.Request, p *person
 type salesPriceTyped struct {
 	v             map[string]string
 	op, filledFor string
-	errs          map[string]ui.OrderEntrySaid
+	errs          map[string]ui.FormSaid
 	refusal       *ui.Refusal
 	changed       bool
 	from          time.Time
@@ -155,9 +155,9 @@ var salesPriceFields = map[string]string{"legal_entity_id": ui.FieldCompany, "it
 	"valid_to": ui.FieldOrderEntryTo}
 
 // fail records what is wrong with a field.
-func (t *salesPriceTyped) fail(field string, said ui.OrderEntrySaid) {
+func (t *salesPriceTyped) fail(field string, said ui.FormSaid) {
 	if t.errs == nil {
-		t.errs = map[string]ui.OrderEntrySaid{}
+		t.errs = map[string]ui.FormSaid{}
 	}
 	t.errs[field] = said
 }
@@ -208,38 +208,38 @@ func (t *salesPriceTyped) check(loc i18n.Locale) {
 		t.v[name] = strings.ToUpper(t.v[name])
 	}
 	if uuid.Validate(t.v[ui.FieldCompany]) != nil {
-		t.fail(ui.FieldCompany, ui.OrderEntrySaid{Key: i18n.ProposeCompanyNeeded})
+		t.fail(ui.FieldCompany, ui.FormSaid{Key: i18n.ProposeCompanyNeeded})
 	}
 	switch key := t.v[ui.FieldOrderEntryKey]; {
 	case key == "":
-		t.fail(ui.FieldOrderEntryKey, ui.OrderEntrySaid{Key: i18n.OrderEntryItemKeyNeeded})
+		t.fail(ui.FieldOrderEntryKey, ui.FormSaid{Key: i18n.OrderEntryItemKeyNeeded})
 	case utf8.RuneCountInString(key) > orderEntryMaxKey:
-		t.fail(ui.FieldOrderEntryKey, ui.OrderEntrySaid{Key: i18n.OrderEntryKeyTooLong})
+		t.fail(ui.FieldOrderEntryKey, ui.FormSaid{Key: i18n.OrderEntryKeyTooLong})
 	}
 	if !unitCode.MatchString(t.v[ui.FieldOrderEntryUnit]) {
-		t.fail(ui.FieldOrderEntryUnit, ui.OrderEntrySaid{Key: i18n.OrderEntryUnitNeeded})
+		t.fail(ui.FieldOrderEntryUnit, ui.FormSaid{Key: i18n.OrderEntryUnitNeeded})
 	}
 	if !currencyCode.MatchString(t.v[ui.FieldCurrency]) {
-		t.fail(ui.FieldCurrency, ui.OrderEntrySaid{Key: i18n.ProposeCurrencyInvalid})
+		t.fail(ui.FieldCurrency, ui.FormSaid{Key: i18n.ProposeCurrencyInvalid})
 	}
 	amount, ok := loc.Amount(t.v[ui.FieldOrderEntryPrice])
 	if !ok {
-		t.fail(ui.FieldOrderEntryPrice, ui.OrderEntrySaid{Key: i18n.OrderEntryPriceNeeded})
+		t.fail(ui.FieldOrderEntryPrice, ui.FormSaid{Key: i18n.OrderEntryPriceNeeded})
 	}
 	t.price = gen.Money{Amount: amount, Currency: t.v[ui.FieldCurrency]}
 	if per := t.v[ui.FieldOrderEntryPriceUnit]; per != "" {
 		n, err := strconv.ParseInt(per, 10, 32)
 		if err != nil || n < 1 {
-			t.fail(ui.FieldOrderEntryPriceUnit, ui.OrderEntrySaid{Key: i18n.OrderEntryNumberInvalid})
+			t.fail(ui.FieldOrderEntryPriceUnit, ui.FormSaid{Key: i18n.OrderEntryNumberInvalid})
 		}
 		t.priceUnit = gen.NewOptInt32(int32(n))
 	}
 	var wrong i18n.Key
 	if t.from, wrong = requiredDate(t.v[ui.FieldOrderEntryFrom]); wrong != "" {
-		t.fail(ui.FieldOrderEntryFrom, ui.OrderEntrySaid{Key: wrong})
+		t.fail(ui.FieldOrderEntryFrom, ui.FormSaid{Key: wrong})
 	}
 	if t.to, wrong = dateParam(t.v[ui.FieldOrderEntryTo]); wrong != "" {
-		t.fail(ui.FieldOrderEntryTo, ui.OrderEntrySaid{Key: i18n.ActionDateInvalid})
+		t.fail(ui.FieldOrderEntryTo, ui.FormSaid{Key: i18n.ActionDateInvalid})
 	}
 }
 
@@ -249,9 +249,9 @@ func (t *salesPriceTyped) resolve(ctx context.Context, s *Server) {
 	if typed == "" {
 		return
 	}
-	id, why := s.orderEntryCustomer(ctx, typed)
+	id, why := s.typedCustomer(ctx, typed)
 	if why != "" {
-		t.fail(ui.FieldOrderEntryCustomer, ui.OrderEntrySaid{Key: why})
+		t.fail(ui.FieldOrderEntryCustomer, ui.FormSaid{Key: why})
 	}
 	t.customer = gen.NewOptUUID(id)
 }
@@ -268,7 +268,7 @@ func (t salesPriceTyped) create() *gen.SalesPriceCreate {
 // form has them.
 func (t *salesPriceTyped) refuse(prob gen.Problem, m me) {
 	t.refusal = explainIn(i18n.OrderEntryProblems, i18n.OrderEntryPriceRefused, prob, m)
-	why := ui.OrderEntrySaid{Key: i18n.OrderEntryProblems[prob.Code], Code: prob.Code}
+	why := ui.FormSaid{Key: i18n.OrderEntryProblems[prob.Code], Code: prob.Code}
 	for _, fe := range prob.Errors {
 		if name, ok := salesPriceFields[fe.Field]; ok {
 			t.fail(name, why)

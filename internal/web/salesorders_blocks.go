@@ -67,7 +67,7 @@ func (s *Server) creditBlockPage(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	today := page.Today
 	l.Today, l.TimeZone = &today, page.TimeZone
-	limits := m.may(permWriteSalesLimits)
+	limits := m.may(permWriteCredit)
 	for _, b := range page.Items {
 		row := ui.CreditBlockRow{Path: salesOrderPath(b.SalesOrderID), Number: b.DocumentNumber, Customer: codeName(b.CustomerNumber, b.CustomerName),
 			Date: b.OrderDate, BlockedOn: b.BlockedOn, Gross: optionalMoneyOf(b.GrossAmount), CompanyGross: optionalMoneyOf(b.CompanyGrossAmount), Age: b.AgeDays}

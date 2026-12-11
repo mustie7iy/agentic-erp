@@ -20,7 +20,7 @@ import (
 // stack's own: the statements' (to import, match and post the line that is
 // the receipt), the receivables' reads and application, and the ledger's
 // reads and manual postings (the customer's invoices).
-var arReceiptPermissions = append([]string{permReadArReceipts, permApplyArReceipts, permReadEntries, "ledger.entry.post", "ledger.entry.park"},
+var arReceiptPermissions = append([]string{permReadReceivables, permApplyArReceipts, permReadEntries, "ledger.entry.post", "ledger.entry.park"},
 	fixture.StatementPermissions...)
 
 // withIncomingPayments is the configuration of arReceiptStack's tenant: company
@@ -85,7 +85,7 @@ func arReceiptStack(t *testing.T) (*stack, *arReceiptData) {
 			f.DE, f.Account(t, "2000", "120000"), d.customer, f.Account(t, "2000", "400000")), "")
 		d.invoice = fmt.Sprintf("2026:%s:1", apitest.String(t, entry, "id"))
 		d.statement, d.receipt = postedReceipt(t, f, objects, "R1", "40,00")
-		d.viewer = roleHolder(t, f, "viewer", permReadArReceipts, "tenancy.org.read")
+		d.viewer = roleHolder(t, f, "viewer", permReadReceivables, "tenancy.org.read")
 		d.outsider = roleHolder(t, f, "outsider")
 	}})
 	return s, d

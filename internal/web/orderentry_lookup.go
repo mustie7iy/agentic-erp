@@ -30,44 +30,6 @@ const (
 	orderEntryMaxSuggestions = 100
 )
 
-// orderEntryUnread is what a list that could not be read says on the
-// field that needed it: refused (a permission the person lacks), else
-// failed, logged by the operation, the answer's status and its problem's
-// code, never the answer itself, which may hold another party's data.
-func (s *Server) orderEntryUnread(ctx context.Context, operation string, res any, err error) i18n.Key {
-	prob, _ := problemOf(res) // an answer that is no problem has no status and no code
-	if prob.Status == http.StatusForbidden {
-		return i18n.EntryLookupRefused
-	}
-	s.Log.WarnContext(ctx, "web: a list of a sales form could not be read", "operation", operation, "status", prob.Status, "code", prob.Code,
-		"unanswered", err != nil)
-	return i18n.EntryLookupFailed
-}
-
-// orderEntryCustomer is the customer a person typed: an id as it is, else
-// the customer with the number, else the one customer whose name begins
-// so; or why there is none.
-func (s *Server) orderEntryCustomer(ctx context.Context, typed string) (uuid.UUID, i18n.Key) {
-	if id, err := uuid.Parse(typed); err == nil {
-		return id, ""
-	}
-	customer := gen.NewOptString("customer")
-	for _, by := range []gen.ListBusinessPartnersParams{{Number: gen.NewOptString(typed), Role: customer},
-		{NamePrefix: gen.NewOptString(typed), Role: customer, PageSize: gen.NewOptInt32(2)}} {
-		res, err := s.API.ListBusinessPartners(ctx, by)
-		page, ok := res.(*gen.BusinessPartnerPage)
-		switch {
-		case !ok:
-			return uuid.Nil, s.orderEntryUnread(ctx, "listBusinessPartners", res, err)
-		case len(page.Items) == 1:
-			return page.Items[0].ID, ""
-		case len(page.Items) > 1:
-			return uuid.Nil, i18n.OrderEntryCustomerSeveral
-		}
-	}
-	return uuid.Nil, i18n.OrderEntryCustomerUnknown
-}
-
 // orderEntryPlants are the company's plants (listOrgUnits), none when
 // they could not be read (then why: the API refuses a person who may not
 // read them, who can see no company to sell in either).
@@ -76,7 +38,7 @@ func (s *Server) orderEntryPlants(ctx context.Context, company uuid.UUID) ([]gen
 		PageSize: gen.NewOptInt32(orderEntryMaxPlants)})
 	page, ok := res.(*gen.OrgUnitPage)
 	if !ok {
-		return nil, s.orderEntryUnread(ctx, "listOrgUnits", res, err)
+		return nil, s.lookupUnread(ctx, "listOrgUnits", res, err)
 	}
 	return page.Items, ""
 }
@@ -99,24 +61,6 @@ func (s *Server) orderEntryPlant(ctx context.Context, company uuid.UUID, typed s
 	return uuid.Nil, i18n.OrderEntryPlantUnknown
 }
 
-// orderEntryMaterialFinder finds a material by its number
-// (listMaterials), keeping each it finds in seen: its description and
-// base unit fill a line that leaves them empty.
-func (s *Server) orderEntryMaterialFinder(ctx context.Context, seen map[uuid.UUID]gen.Material) finder {
-	return func(number string) (uuid.UUID, bool, i18n.Key) {
-		res, err := s.API.ListMaterials(ctx, gen.ListMaterialsParams{Number: gen.NewOptString(number)})
-		page, ok := res.(*gen.MaterialPage)
-		switch {
-		case !ok:
-			return uuid.Nil, false, s.orderEntryUnread(ctx, "listMaterials", res, err)
-		case len(page.Items) == 0:
-			return uuid.Nil, false, ""
-		}
-		seen[page.Items[0].ID] = page.Items[0]
-		return page.Items[0].ID, true, ""
-	}
-}
-
 // resolveOrderEntry looks up the codes the form names, in the company and
 // its chart, and sets their ids, or says on each field what is not known:
 // a new order's customer and plant (edit false), then each new line's
@@ -125,7 +69,7 @@ func (s *Server) orderEntryMaterialFinder(ctx context.Context, seen map[uuid.UUI
 func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch chart, t *orderEntryTyped, edit bool) {
 	if !edit {
 		var why i18n.Key
-		if t.customer, why = s.orderEntryCustomer(ctx, t.v[ui.FieldOrderEntryCustomer]); why != "" {
+		if t.customer, why = s.typedCustomer(ctx, t.v[ui.FieldOrderEntryCustomer]); why != "" {
 			t.fail(ui.FieldOrderEntryCustomer, why)
 		}
 		if code := t.v[ui.FieldOrderEntryPlant]; code != "" {
@@ -147,7 +91,7 @@ func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch ch
 	}
 	lk := &lookups{left: maxCodeLookups}
 	seen := map[uuid.UUID]gen.Material{}
-	materials := lk.lookUp(codes(ui.FieldOrderEntryMaterial), book{more: true}, i18n.OrderEntryMaterialUnknown, s.orderEntryMaterialFinder(ctx, seen))
+	materials := lk.lookUp(codes(ui.FieldOrderEntryMaterial), book{more: true}, i18n.OrderEntryMaterialUnknown, s.materialFinder(ctx, seen))
 	accounts := lk.lookUp(codes(ui.FieldOrderEntryAccount), book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
 	for i := range t.lines {
 		l := &t.lines[i]
@@ -201,26 +145,20 @@ func (l *orderEntryLine) finish(seen map[uuid.UUID]gen.Material) {
 	it.Quantity.Unit = l.v[ui.FieldOrderEntryUnit]
 }
 
-// orderEntrySuggestions answers the forms' suggestions alone, for the
+// formSuggestions answers the forms' suggestions alone, for the
 // company its address names: the customers, materials, units and plants
 // a page of each list holds, each list only for a person who may read
 // it, and none for one who may write neither orders nor prices.
-func (s *Server) orderEntrySuggestions(w http.ResponseWriter, r *http.Request, p *person) {
+func (s *Server) formSuggestions(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
 		return
 	}
 	var l ui.OrderEntryLists
-	if company, err := uuid.Parse(r.URL.Query().Get(ui.FieldCompany)); err == nil && (m.may(permOrderEntryWrite) || m.may(permOrderEntryRecord)) {
+	if company, err := uuid.Parse(r.URL.Query().Get(ui.FieldCompany)); err == nil && (m.may(permWriteSalesOrders) || m.may(permOrderEntryRecord)) {
 		l = s.orderEntryLists(r.Context(), m, company)
 	}
 	s.render(w, r, http.StatusOK, ui.OrderEntrySuggestions(l))
-}
-
-// orderEntryOption is a suggestion: a code or a number, with its name
-// beside it.
-func orderEntryOption(code, name string) ui.Option {
-	return ui.Option{Value: code, Text: code + " " + name}
 }
 
 // orderEntryLists reads the company's suggestions.
@@ -231,19 +169,19 @@ func (s *Server) orderEntryLists(ctx context.Context, m me, company uuid.UUID) u
 			PageSize: gen.NewOptInt32(orderEntryMaxSuggestions)})
 		if page, ok := res.(*gen.BusinessPartnerPage); ok {
 			for _, b := range page.Items {
-				l.Customers = append(l.Customers, orderEntryOption(b.Number, b.Name))
+				l.Customers = append(l.Customers, option(b.Number, b.Name))
 			}
 		} else {
-			s.orderEntryUnread(ctx, "listBusinessPartners", res, err)
+			s.lookupUnread(ctx, "listBusinessPartners", res, err)
 		}
 	}
-	if m.may(permOrderEntryMaterials) {
+	if m.may(permReadMaterials) {
 		l.Materials, l.Units = s.orderEntryMaterialLists(ctx)
 	}
 	if m.may(permReadCompanies) {
 		plants, _ := s.orderEntryPlants(ctx, company) // a suggestion that cannot be read is none: the field is typed
 		for _, u := range plants {
-			l.Plants = append(l.Plants, orderEntryOption(u.Code, u.Name))
+			l.Plants = append(l.Plants, option(u.Code, u.Name))
 		}
 	}
 	return l
@@ -255,20 +193,20 @@ func (s *Server) orderEntryMaterialLists(ctx context.Context) (materials, units 
 	res, err := s.API.ListMaterials(ctx, gen.ListMaterialsParams{PageSize: gen.NewOptInt32(orderEntryMaxSuggestions)})
 	if page, ok := res.(*gen.MaterialPage); ok {
 		for _, mt := range page.Items {
-			materials = append(materials, orderEntryOption(mt.Number, mt.Description))
+			materials = append(materials, option(mt.Number, mt.Description))
 		}
 	} else {
-		s.orderEntryUnread(ctx, "listMaterials", res, err)
+		s.lookupUnread(ctx, "listMaterials", res, err)
 	}
 	ures, err := s.API.ListUnitsOfMeasure(ctx)
 	if list, ok := ures.(*gen.UnitOfMeasureList); ok {
 		for _, u := range list.Items {
 			if !u.Retired {
-				units = append(units, orderEntryOption(u.Code, u.Name))
+				units = append(units, option(u.Code, u.Name))
 			}
 		}
 	} else {
-		s.orderEntryUnread(ctx, "listUnitsOfMeasure", ures, err)
+		s.lookupUnread(ctx, "listUnitsOfMeasure", ures, err)
 	}
 	return materials, units
 }

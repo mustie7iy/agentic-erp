@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -82,10 +81,10 @@ func (s *Server) showArInvoice(w http.ResponseWriter, r *http.Request, p *person
 // of it and the documents it links to, those the person may open.
 func arInvoicePage(inv gen.CustomerInvoice, m me) ui.ArInvoicePage {
 	ip := ui.ArInvoicePage{Number: inv.DocumentNumber, Kind: labelOf(arInvoiceKinds, inv.Kind), Status: labelOf(arInvoiceStatuses, inv.Status),
-		Company: inv.CompanyName, Customer: codeName(inv.CustomerNumber, inv.CustomerName), Date: inv.InvoiceDate, Posting: arDateOf(inv.PostingDate),
-		Due: arDateOf(inv.NetDueDate), Term: inv.PaymentTermCode.Or(""), Net: moneyOf(inv.NetAmount), Tax: moneyOf(inv.TaxAmount),
+		Company: inv.CompanyName, Customer: codeName(inv.CustomerNumber, inv.CustomerName), Date: inv.InvoiceDate, Posting: optionalDay(inv.PostingDate),
+		Due: optionalDay(inv.NetDueDate), Term: inv.PaymentTermCode.Or(""), Net: moneyOf(inv.NetAmount), Tax: moneyOf(inv.TaxAmount),
 		Gross: moneyOf(inv.GrossAmount), Reference: inv.ReferenceInvoiceNumber.Or(""), Source: inv.SourceDocumentNumber.Or(""),
-		Entry: inv.JournalEntryNumber.Or(""), Reversal: inv.ReversalEntryNumber.Or(""), ReversalDate: arDateOf(inv.ReversalPostingDate),
+		Entry: inv.JournalEntryNumber.Or(""), Reversal: inv.ReversalEntryNumber.Or(""), ReversalDate: optionalDay(inv.ReversalPostingDate),
 		ReversalReason: inv.ReversalReason.Or(""), Audit: auditLink(m, inv.ID), Statement: ui.ReceivablesStatementFor(inv.CustomerID.String())}
 	for _, it := range inv.Items {
 		ip.Items = append(ip.Items, ui.ArInvoiceItem{No: it.ItemNo, Description: it.Description.Or(""), Account: codeName(it.AccountNumber, it.AccountName),
@@ -214,12 +213,4 @@ func (s *Server) arActed(w http.ResponseWriter, r *http.Request, p *person, m me
 	if prob, show := s.refusal(w, r, p, op, res, err); show {
 		s.showArInvoice(w, r, p, m, id, int(prob.Status), t, explainIn(i18n.ArInvoiceProblems, i18n.ArInvoiceActionRefused, prob, m))
 	}
-}
-
-// arUnanswered logs a read that fails without failing the page: its
-// operation, the answer's status and problem code, never the answer
-// itself (it may hold another party's data) nor the call's address.
-func (s *Server) arUnanswered(ctx context.Context, op string, res any, err error) {
-	prob, _ := problemOf(res) // an answer that is no problem logs no status
-	s.Log.WarnContext(ctx, "web: a read could not be answered", "operation", op, "status", prob.Status, "code", prob.Code, "failed", err != nil)
 }

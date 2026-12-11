@@ -29,7 +29,7 @@ func receivableComponents() map[string]templ.Component {
 		"statement plain":                ReceivablesStatement(signedIn(), receivableStatementPage(false)),
 		"statement no customer":          ReceivablesStatement(signedIn(), ReceivableStatementPage{NoCustomer: true}),
 		"statement refused":              ReceivablesStatement(signedIn(), ReceivableStatementPage{Refusal: &r}),
-		"statement filter error":         ReceivablesStatement(signedIn(), ReceivableStatementPage{Filters: ReceivableStatementFilters{CustomerError: i18n.ReceivableCustomerUnknown}}),
+		"statement filter error":         ReceivablesStatement(signedIn(), ReceivableStatementPage{Filters: ReceivableStatementFilters{CustomerError: i18n.CustomerTypedUnknown}}),
 		"statement without any balances": receivableBalances(ReceivableStatement{}),
 	}
 }

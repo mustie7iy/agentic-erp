@@ -24,7 +24,7 @@ func arReceiptFormPage(f ArReceiptForm) templ.Component {
 	header := arReceiptFormHeader(f)
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.ArReceiptBarredTitle), Body: ds.M(i18n.ArReceiptBarred)}}
+		return barredPage(header, i18n.ArReceiptBarredTitle, i18n.ArReceiptBarred)
 	case f.Invalid:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Danger, Title: ds.M(i18n.ArReceiptNewRefused), Body: ds.M(i18n.FilterInvalid)}}
 	case f.Gone:

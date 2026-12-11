@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -139,7 +138,7 @@ func customerCompanies(bp gen.BusinessPartner, companies map[uuid.UUID]string, c
 // of its credit limit.
 func customerLinks(cp *ui.CustomerPage, id uuid.UUID, m me) {
 	customer := url.Values{ui.CustomerFilter: {id.String()}}
-	if m.may(permReadCustomerOrders) {
+	if m.may(permReadSalesOrders) {
 		cp.Orders = ui.SalesOrdersPath + "?" + customer.Encode()
 	}
 	if m.may(permReadReceivables) {
@@ -187,20 +186,12 @@ func (s *Server) customerCredit(w http.ResponseWriter, r *http.Request, p *perso
 // limitView is a credit limit as the API answers it, with the way to its
 // form for a person who may set one.
 func limitView(l gen.CustomerCreditLimit, m me) ui.CustomerLimit {
-	v := ui.CustomerLimit{Company: l.CompanyCode + " " + l.CompanyName, Limit: moneyOf(l.Limit), From: dayPtr(l.ValidFrom), To: dayPtr(l.ValidTo),
-		Review: dayPtr(l.NextReviewOn), Status: labelOf(limitStatuses, l.Status), Pending: l.PendingChangeID.Set}
+	v := ui.CustomerLimit{Company: l.CompanyCode + " " + l.CompanyName, Limit: moneyOf(l.Limit), From: optionalDay(l.ValidFrom), To: optionalDay(l.ValidTo),
+		Review: optionalDay(l.NextReviewOn), Status: labelOf(limitStatuses, l.Status), Pending: l.PendingChangeID.Set}
 	if m.may(permWriteCredit) {
 		v.Path = ui.CustomerCreditLimitIn(l.CustomerID.String(), l.LegalEntityID.String())
 	}
 	return v
-}
-
-// dayPtr is an optional day, nil when absent.
-func dayPtr(d gen.OptDate) *time.Time {
-	if t, ok := d.Get(); ok {
-		return &t
-	}
-	return nil
 }
 
 // exposureView is a customer's exposure as the API computed it.

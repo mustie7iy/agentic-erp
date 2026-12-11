@@ -19,7 +19,7 @@ import (
 
 // customerPerms are every permission the customers' screens hide by, with
 // those of the companies' names and the approvals.
-var customerPerms = []string{permReadSuppliers, permCreateSuppliers, permReadCredit, permWriteCredit, permReadSalesData, permReadCustomerOrders,
+var customerPerms = []string{permReadSuppliers, permCreateSuppliers, permReadCredit, permWriteCredit, permReadSalesData, permReadSalesOrders,
 	permReadReceivables, permReadCompanies, permReadApprovals, permReadAccounts}
 
 // stubDay is the stubs' day.

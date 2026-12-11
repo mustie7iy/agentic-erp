@@ -42,7 +42,7 @@ func arReceivables(doc *config.Config) {
 func arInvoiceStack(t *testing.T) (*stack, fixture.Env) {
 	t.Helper()
 	var env fixture.Env
-	s := newStack(t, stackOptions{extend: arReceivables, permissions: []string{permReadArInvoices, permWriteArInvoices, permPostArInvoices,
+	s := newStack(t, stackOptions{extend: arReceivables, permissions: []string{permReadReceivables, permWriteArInvoices, permPostArInvoices,
 		permReadEntries, permReadAccounts}, seed: func(f fixture.Env) {
 		env = f
 		id := uuid.Must(uuid.NewV7())

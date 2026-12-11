@@ -23,7 +23,7 @@ import (
 
 // collectionPerms are every permission the lane's pages hide by.
 var collectionPerms = []string{permReadWorklist, permReadDunning, permRunDunning, permReadDisputes, permResolveDisputes, permWriteDisputes,
-	permCollectionStatements, permReadCompanies}
+	permReadReceivables, permReadCompanies}
 
 // dayAt is a year-month-day as the API's dates are.
 func dayAt(s string) time.Time {

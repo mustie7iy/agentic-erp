@@ -24,13 +24,12 @@ import (
 // quotation_id), each linked to its page.
 
 // The permissions the quotation screens hide by: the quotations' read and
-// write, and the sales orders' read (the orders made from a quotation)
-// and write (the order's form an accepted quotation leads to).
+// write; the sales orders' read (the orders made from a quotation) and
+// write (the order's form an accepted quotation leads to) are
+// salesorders.go's.
 const (
-	permReadQuotations              = "sales.quotation.read"
-	permWriteQuotations             = "sales.quotation.write"
-	permReadSalesOrdersQuotations   = "sales.order.read"
-	permCreateSalesOrdersQuotations = "sales.order.write"
+	permReadQuotations  = "sales.quotation.read"
+	permWriteQuotations = "sales.quotation.write"
 )
 
 // quotationPageSize is how many quotations a page of the list shows;
@@ -60,10 +59,11 @@ func (s *Server) quotationRoutes(route func(string, http.HandlerFunc)) {
 // company's accounts to suggest, and looks the customer and the accounts
 // typed up before its write (Lookup).
 var (
-	opQuotation = []Operation{opMe, {ID: "getQuotation", HiddenBy: permReadQuotations}, {ID: "listQuotationRevisions", HiddenBy: permReadQuotations},
-		{ID: "listSalesOrders", HiddenBy: permReadSalesOrdersQuotations}}
-	opQuotationNew = []Operation{opMe, opCompanies, opToday, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}, opAccounts}
-	opQuotationRev = []Operation{opMe, {ID: "getQuotation", HiddenBy: permReadQuotations}, opAccounts}
+	opGetQuotation = Operation{ID: "getQuotation", HiddenBy: permReadQuotations}
+	opQuotation    = []Operation{opMe, opGetQuotation, {ID: "listQuotationRevisions", HiddenBy: permReadQuotations},
+		opSalesOrders}
+	opQuotationNew = []Operation{opMe, opCompanies, opToday, opSupplier, opAccounts}
+	opQuotationRev = []Operation{opMe, opGetQuotation, opAccounts}
 	opQuotationLk  = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listBusinessPartners", Lookup: true}}
 )
 

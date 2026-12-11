@@ -15,7 +15,7 @@ import (
 // quotationPermissions are the sales representative's: quotations read
 // and written, the orders made from them read and made, and the accounts
 // and customers the form suggests.
-var quotationPermissions = []string{permReadQuotations, permWriteQuotations, permReadSalesOrdersQuotations, permCreateSalesOrdersQuotations,
+var quotationPermissions = []string{permReadQuotations, permWriteQuotations, permReadSalesOrders, permWriteSalesOrders,
 	permReadAccounts}
 
 // quotationStack is the workspace in front of a configured tenant with a

@@ -30,7 +30,6 @@ const (
 	maxArLines       = 50  // the most lines the form takes (the API takes 999)
 	maxArDescription = 500 // CustomerInvoiceItemCreate.description
 	maxArTerm        = 20  // CustomerInvoiceCreate.payment_term_code
-	arCustomerRole   = "customer"
 )
 
 // arCurrency is a currency's code as the API takes it.
@@ -154,7 +153,7 @@ func (s *Server) createArInvoice(w http.ResponseWriter, r *http.Request, p *pers
 	t := readArSent(r)
 	// A person who may not enter a document is refused by the form itself
 	// (showArInvoiceForm), before anything is looked up or sent.
-	if r.PostForm.Get(ui.FieldOp) == ui.OpArInvoiceAdd || !m.may(permWriteArInvoices) {
+	if r.PostForm.Get(ui.FieldOp) == ui.OpAdd || !m.may(permWriteArInvoices) {
 		if len(t.lines) < maxArLines {
 			t.lines = append(t.lines, arLine{})
 		}
@@ -307,21 +306,17 @@ func (l *arLine) check(loc i18n.Locale, currency string) {
 }
 
 // arLookUps turns the numbers typed into ids: the customer
-// (listBusinessPartners by number in the customer role), the invoice a
+// (typedCustomer: its number, else the one customer whose name
+// begins so), the invoice a
 // memo names (listCustomerInvoices of the company by number) and each
 // line's account (the company's chart, then by number); what is not known
 // is said on its field.
 func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSent, body *gen.CustomerInvoiceCreate) {
 	if t.customer != "" {
-		res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Number: gen.NewOptString(t.customer), Role: gen.NewOptString(arCustomerRole)})
-		page, ok := res.(*gen.BusinessPartnerPage)
-		switch {
-		case ok && len(page.Items) > 0:
-			body.CustomerID = page.Items[0].ID
-		case ok:
-			arFail(&t.errs, ui.FieldArInvoiceCustomerNumber, i18n.ArInvoiceCustomerUnknown)
-		default:
-			arFail(&t.errs, ui.FieldArInvoiceCustomerNumber, s.arLookupError(ctx, "listBusinessPartners", res, err))
+		if id, why := s.typedCustomer(ctx, t.customer); why != "" {
+			arFail(&t.errs, ui.FieldArInvoiceCustomerNumber, why)
+		} else {
+			body.CustomerID = id
 		}
 	}
 	if t.reference != "" {
@@ -334,7 +329,7 @@ func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSe
 		case ok:
 			arFail(&t.errs, ui.FieldArInvoiceReferenceNumber, i18n.ArInvoiceReferenceUnknown)
 		default:
-			arFail(&t.errs, ui.FieldArInvoiceReferenceNumber, s.arLookupError(ctx, "listCustomerInvoices", res, err))
+			arFail(&t.errs, ui.FieldArInvoiceReferenceNumber, s.lookupUnread(ctx, "listCustomerInvoices", res, err))
 		}
 	}
 	var numbers []string
@@ -360,15 +355,4 @@ func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSe
 			body.Items = append(body.Items, t.lines[i].sent)
 		}
 	}
-}
-
-// arLookupError is what a lookup's answer that is no page says: refused
-// (a permission the person lacks), else failed, logged without the
-// answer.
-func (s *Server) arLookupError(ctx context.Context, op string, res any, err error) i18n.Key {
-	if prob, ok := problemOf(res); ok && prob.Status == http.StatusForbidden {
-		return i18n.EntryLookupRefused
-	}
-	s.arUnanswered(ctx, op, res, err)
-	return i18n.EntryLookupFailed
 }

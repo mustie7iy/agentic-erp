@@ -251,7 +251,7 @@ func (s *Server) limitChanges(w http.ResponseWriter, r *http.Request, p *person,
 // asked by name and its approval request for a person who may read one.
 func limitChangeView(c gen.CreditLimitChange, names map[uuid.UUID]ui.Name, m me) ui.CustomerLimitChange {
 	v := ui.CustomerLimitChange{Kind: labelOf(limitChangeKinds, c.Kind), Status: labelOf(limitChangeStatuses, c.Status), Limit: moneyOf(c.Limit),
-		From: dayPtr(c.ValidFrom), To: dayPtr(c.ValidTo), Review: dayPtr(c.NextReviewOn), By: names[c.RequestedBy], Created: c.CreatedAt,
+		From: optionalDay(c.ValidFrom), To: optionalDay(c.ValidTo), Review: optionalDay(c.NextReviewOn), By: names[c.RequestedBy], Created: c.CreatedAt,
 		Decided: instantOf(c.DecidedAt)}
 	if b, ok := c.LimitBefore.Get(); ok {
 		before := moneyOf(b)

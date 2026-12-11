@@ -69,10 +69,6 @@ const (
 	FieldOrderEntryDone    = "done"
 )
 
-// OpOrderEntryStay saves the order and opens its form of change, which
-// shows the prices and net values the API computed.
-const OpOrderEntryStay = "stay"
-
 // OrderEntrySaved is FieldOrderEntryDone's value on the change's address
 // the save leads to, and on the prices' list after a price is recorded.
 const OrderEntrySaved = "saved"
@@ -136,20 +132,6 @@ func OrderEntryLabel(api string) i18n.Key {
 	return ""
 }
 
-// OrderEntrySaid is what a form says of a field: a text of the catalog,
-// or the API's code where the catalog explains none.
-type OrderEntrySaid struct {
-	Key  i18n.Key
-	Code string // the API's code, said when Key is ""
-}
-
-// OrderEntryRefusal is a line's field the API refused (its label, "" for
-// the line as a whole) and why.
-type OrderEntryRefusal struct {
-	Field i18n.Key
-	Why   OrderEntrySaid
-}
-
 // OrderEntryLine is one line as typed: the order's item it is ("" for a
 // new one; for one the order has, only its quantity and price are typed,
 // the rest shown), its values by field name, what is wrong with each
@@ -160,7 +142,7 @@ type OrderEntryLine struct {
 	ItemNo  string
 	Values  map[string]string
 	Errors  map[string]i18n.Key
-	Refused []OrderEntryRefusal
+	Refused []LineRefusal
 	Focus   bool
 	Removed bool // an item the order has, ticked to be removed
 	Net     *Money
@@ -181,7 +163,7 @@ type OrderEntryForm struct {
 	Local                                string // the company's currency
 	FilledFor                            string
 	Values                               map[string]string
-	Errors                               map[string]OrderEntrySaid
+	Errors                               map[string]FormSaid
 	Lines                                []OrderEntryLine
 	LinesError                           i18n.Key
 	Accounts                             []Option
@@ -233,7 +215,7 @@ type SalesPriceForm struct {
 	Companies       []Option
 	FilledFor       string
 	Values          map[string]string
-	Errors          map[string]OrderEntrySaid
+	Errors          map[string]FormSaid
 	Suggest         string
 	Refusal         *Refusal
 }

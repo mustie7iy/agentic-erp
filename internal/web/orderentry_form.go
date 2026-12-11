@@ -29,7 +29,7 @@ var orderEntrySources = map[string]i18n.Key{"manual": i18n.OrderEntrySourceManua
 // page that says so with 403 and no form.
 func (s *Server) orderEntryMay(w http.ResponseWriter, r *http.Request, p *person, edit bool) (me, bool) {
 	m, ok := s.whoami(w, r, p)
-	if ok && !m.may(permOrderEntryWrite) {
+	if ok && !m.may(permWriteSalesOrders) {
 		title := i18n.OrderEntryNew
 		if edit {
 			title = i18n.OrderEntryEdit

@@ -15,10 +15,11 @@ import (
 // computed at the read (ADR-0063 §10, T75p): the workspace adds no amount up
 // and never puts two currencies into one figure.
 
-// permReadReceivableItems is the permission the aging and the statement are
-// read with, the x-permission of both operations. Other Sales lanes read
-// with it too, under their own names; integration makes them one.
-const permReadReceivableItems = "receivables.invoice.read"
+// permReadReceivables is the permission the aging and the statement are
+// read with, the x-permission of both operations. Every Sales screen that
+// reads a customer invoice, an incoming payment or a statement hides by
+// this one constant.
+const permReadReceivables = "receivables.invoice.read"
 
 // receivablePageSize is how many rows a page of the aging or the statement
 // shows (the Sales lanes' 25, within the page-weight budget).
@@ -31,12 +32,10 @@ func (s *Server) receivableRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.ReceivablesStatementPath, s.signedIn(s.customerStatement))
 }
 
-// opReceivablesAging is the aging's read; opCustomerByNumber looks the
-// statement's customer up by the number typed.
-var (
-	opReceivablesAging = Operation{ID: "getReceivablesAging", HiddenBy: permReadReceivableItems}
-	opCustomerByNumber = Operation{ID: "listBusinessPartners", HiddenBy: permReadSuppliers}
-)
+// opReceivablesAging is the aging's read; the statement's customer is
+// looked up by the number typed through opSupplier (listBusinessPartners,
+// either role).
+var opReceivablesAging = Operation{ID: "getReceivablesAging", HiddenBy: permReadReceivables}
 
 // receivableScreens are the operations each of the lane's routes calls, by its
 // pattern; operations.go's Screens takes them in, and
@@ -45,8 +44,8 @@ var (
 var receivableScreens = map[string][]Operation{
 	"GET " + ui.ReceivablesAgingPath:                {opMe, opCompanies, opToday, opReceivablesAging},
 	"GET " + ui.ReceivablesAgingPath + ui.CSVSuffix: {opMe, paged(opReceivablesAging)},
-	"GET " + ui.ReceivablesStatementPath: {opMe, opCompanies, opToday, opCustomerByNumber,
-		{ID: "getCustomerAccountStatement", HiddenBy: permReadReceivableItems}},
+	"GET " + ui.ReceivablesStatementPath: {opMe, opCompanies, opToday, opSupplier,
+		{ID: "getCustomerAccountStatement", HiddenBy: permReadReceivables}},
 }
 
 // receivableRefusal is the API's refusal of one of the lane's reads as the

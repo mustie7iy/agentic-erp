@@ -91,7 +91,7 @@ func customerLimitPage(lp CustomerLimitPage) ds.DocumentPage {
 	}
 	header.Breadcrumb = append(header.Breadcrumb, ds.Crumb{Label: title})
 	if lp.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.CustomerBarredTitle), Body: ds.M(i18n.CustomerLimitBarred)}}
+		return barredPage(header, i18n.CustomerBarredTitle, i18n.CustomerLimitBarred)
 	}
 	notices := limitNotices(lp)
 	if lp.Choose != nil {

@@ -75,7 +75,7 @@ func customerStatementJSON(company, customer uuid.UUID, next string) string {
 // and its statement.
 func receivablesStub(company, customer uuid.UUID) *stubbed {
 	return &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":              answer(200, meJSON(permReadReceivableItems, permReadCompanies, permReadSuppliers, permReadEntries)),
+		"GET /v1/me":              answer(200, meJSON(permReadReceivables, permReadCompanies, permReadSuppliers, permReadEntries)),
 		"GET /v1/legal-entities":  answer(200, `{"items":[`+companyJSON(company, "2000", "Acme GmbH", "DE", "EUR")+`]}`),
 		"GET /v1/legal-entities/": answer(200, fmt.Sprintf(`{"legal_entity_id":%q,"date":"2026-12-10","time_zone":"Europe/Berlin"}`, company)),
 		"GET /v1/receivables-aging": func(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +339,7 @@ func TestCustomerStatementStubbed(t *testing.T) {
 		t.Errorf("the statement's call: got %v, want the customer looked up over June", got)
 	}
 
-	st.routes["GET /v1/me"] = answer(200, meJSON(permReadReceivableItems, permReadCompanies))
+	st.routes["GET /v1/me"] = answer(200, meJSON(permReadReceivables, permReadCompanies))
 	_, b, _ = stubStack(t, st)
 	r := b.get("/receivables/statement?customer=BP100042")
 	status(t, "a number typed without the lookup", r, http.StatusUnprocessableEntity)
@@ -375,9 +375,9 @@ func TestCustomerStatementRefused(t *testing.T) {
 		"no customer":    {"", nil, "/receivables/statement", 200, "Choose a customer", false},
 		"no from":        {"", nil, "/receivables/statement?from=x" + id, 422, "Enter a date as year-month-day", false},
 		"no today":       {"GET /v1/legal-entities/", answer(500, problemJSON(500, "platform.internal")), "/receivables/statement?x=1" + id, 422, "Enter a date", false},
-		"unknown":        {"GET /v1/business-partners", answer(200, `{"items":[]}`), "/receivables/statement?customer=BP9", 422, "No customer has this number.", false},
+		"unknown":        {"GET /v1/business-partners", answer(200, `{"items":[]}`), "/receivables/statement?customer=BP9", 422, "No customer has this number or a name that begins so.", false},
 		"lookup refused": {"GET /v1/business-partners", answer(403, problemJSON(403, "identity.permission_missing")), "/receivables/statement?customer=BP9", 422, "You may not look this up", false},
-		"lookup failed":  {"GET /v1/business-partners", answer(500, problemJSON(500, "platform.internal")), "/receivables/statement?customer=BP9", 422, "could not be looked up", false},
+		"lookup failed":  {"GET /v1/business-partners", answer(500, problemJSON(500, "platform.internal")), "/receivables/statement?customer=BP9", 422, "could not be looked up just now", false},
 		"period refused": {"GET /v1/customer-account-statement", answer(422, problemJSON(422, "request.validation_failed")), "/receivables/statement?legal_entity_id=" + c + id, 422, "The statement could not be shown A filter is not valid", true},
 		"API down":       {"GET /v1/customer-account-statement", answer(500, problemJSON(500, "platform.internal")), "/receivables/statement?x=1" + id, 503, "", true},
 		"too large":      {"GET /v1/customer-account-statement", answer(422, problemJSON(422, "receivables.amount_too_large")), "/receivables/statement?x=1" + id, 422, "An amount is too large", true},

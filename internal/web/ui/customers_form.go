@@ -43,7 +43,7 @@ func newCustomerPage(f CustomerForm) templ.Component {
 	title := ds.M(i18n.CustomerNewTitle)
 	header := ds.PageHeader{Breadcrumb: customerCrumbs(title), Title: title, Sub: ds.M(i18n.CustomerNewLead)}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.CustomerBarredTitle), Body: ds.M(i18n.CustomerNewBarred)}}
+		return barredPage(header, i18n.CustomerBarredTitle, i18n.CustomerNewBarred)
 	}
 	p := ds.FormPage{Header: header, Form: newPartnerForm(f.SupplierForm, customerFormOf)}
 	if f.Refusal != nil {

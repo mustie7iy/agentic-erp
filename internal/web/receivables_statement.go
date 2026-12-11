@@ -117,36 +117,13 @@ func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Value
 	case err == nil:
 		sq.customer = customer
 	case m.may(permReadSuppliers):
-		sq.customer, f.CustomerError = s.customerOf(ctx, f.Customer)
+		sq.customer, f.CustomerError = s.typedCustomer(ctx, f.Customer)
 	default:
 		// A number typed by a person who may not look customers up: said,
 		// rather than looked up with a permission they lack.
 		f.CustomerError = i18n.EntryLookupRefused
 	}
 	return sq, true
-}
-
-// customerOf is the customer a number names (listBusinessPartners), or why
-// there is none: not known, the lookup refused (a permission the person
-// lacks) or failed (logged by operation, status and code).
-func (s *Server) customerOf(ctx context.Context, number string) (uuid.UUID, i18n.Key) {
-	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Number: gen.NewOptString(number), Role: gen.NewOptString("customer")})
-	page, ok := res.(*gen.BusinessPartnerPage)
-	switch {
-	case ok && len(page.Items) > 0:
-		return page.Items[0].ID, ""
-	case ok:
-		return uuid.Nil, i18n.ReceivableCustomerUnknown
-	}
-	prob, isProblem := problemOf(res)
-	if isProblem && prob.Status == http.StatusForbidden {
-		return uuid.Nil, i18n.EntryLookupRefused
-	}
-	// The operation, the status and the code alone: neither the answer nor
-	// the error, whose address holds the number looked up.
-	s.Log.WarnContext(ctx, "web: a statement's customer could not be looked up", "operation", "listBusinessPartners", "status", prob.Status,
-		"code", prob.Code, "reached", err == nil)
-	return uuid.Nil, i18n.ReceivableCustomerUnread
 }
 
 // receivableStatementOf is the statement as the page shows it: the customer

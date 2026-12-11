@@ -38,9 +38,9 @@ func poFormOf2(refused bool) POForm {
 	if refused {
 		r := refusal()
 		f.Local, f.Changed, f.Refusal, f.LinesError = "EUR", true, &r, i18n.POFormLinesNeeded
-		f.Errors = map[string]POFormSaid{FieldSupplier: {Key: i18n.POFormSupplierUnknown}, FieldCurrency: {Code: "procurement.other"}}
+		f.Errors = map[string]FormSaid{FieldSupplier: {Key: i18n.POFormSupplierUnknown}, FieldCurrency: {Code: "procurement.other"}}
 		f.Lines[0].Errors = map[string]i18n.Key{FieldPOPrice: i18n.POFormPriceNeeded}
-		f.Lines[0].Refused = []POFormRefusal{{Field: i18n.POFormTaxCode, Why: POFormSaid{Key: i18n.POFormProblemTaxCode}}, {Why: POFormSaid{Code: "procurement.other"}}}
+		f.Lines[0].Refused = []LineRefusal{{Field: i18n.POFormTaxCode, Why: FormSaid{Key: i18n.POFormProblemTaxCode}}, {Why: FormSaid{Code: "procurement.other"}}}
 	}
 	return f
 }

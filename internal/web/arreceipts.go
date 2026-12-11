@@ -33,12 +33,12 @@ func (s *Server) arReceiptRoutes(route func(string, http.HandlerFunc)) {
 	route("POST "+ui.ArReceiptsPath+"/{id}/"+ui.ArReceiptApply, s.signedIn(s.csrf(s.arReceiptApply)))
 }
 
-// permReadArReceipts is the receivables' read (incoming payments, the
-// receipts not yet applied); permApplyArReceipts applies a receipt or a
+// The receivables' read (incoming payments, the receipts not yet
+// applied) is permReadReceivables (receivables.go); permApplyArReceipts
+// applies a receipt or a
 // credit on account and resets a payment (createIncomingPayment,
 // applyIncomingPaymentOnAccount, resetIncomingPayment).
 const (
-	permReadArReceipts  = "receivables.invoice.read"
 	permApplyArReceipts = "receivables.payment.apply"
 )
 
@@ -48,9 +48,9 @@ const (
 // lists its open items; a payment's page is its one read, its forms the
 // payment's and its customer's open items.
 var (
-	opArReceipt      = Operation{ID: "getIncomingPayment", HiddenBy: permReadArReceipts}
-	opArReceipts     = []Operation{opMe, opCompanies, {ID: "listIncomingPayments", HiddenBy: permReadArReceipts}}
-	opArUnapplied    = Operation{ID: "listUnappliedReceipts", HiddenBy: permReadArReceipts}
+	opArReceipt      = Operation{ID: "getIncomingPayment", HiddenBy: permReadReceivables}
+	opArReceipts     = []Operation{opMe, opCompanies, {ID: "listIncomingPayments", HiddenBy: permReadReceivables}}
+	opArUnapplied    = Operation{ID: "listUnappliedReceipts", HiddenBy: permReadReceivables}
 	opArReceiptForm  = []Operation{opMe, opArUnapplied, opSupplier, opListItems}
 	opArReceiptPage  = []Operation{opMe, opArReceipt}
 	opArReceiptApply = []Operation{opMe, opArReceipt, opListItems}

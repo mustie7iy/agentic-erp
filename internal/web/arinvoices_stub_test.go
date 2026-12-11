@@ -67,7 +67,7 @@ func arCompanies(uae, de uuid.UUID) string {
 }
 
 // arEverything are every permission the lane's screens hide by.
-var arEverything = []string{permReadArInvoices, permWriteArInvoices, permPostArInvoices, permReadEInvoices, permRenderEInvoices, permSendEInvoices,
+var arEverything = []string{permReadReceivables, permWriteArInvoices, permPostArInvoices, permReadEInvoices, permRenderEInvoices, permSendEInvoices,
 	permReadConnectors, permReadCompanies, permReadEntries, permReadSuppliers, permReadAccounts}
 
 // TestArInvoicesStubbed: the list from a stub behind the real sign-in: a
@@ -78,7 +78,7 @@ var arEverything = []string{permReadArInvoices, permWriteArInvoices, permPostArI
 func TestArInvoicesStubbed(t *testing.T) {
 	company := uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":             answer(200, meJSON(permReadArInvoices, permWriteArInvoices, permReadCompanies)),
+		"GET /v1/me":             answer(200, meJSON(permReadReceivables, permWriteArInvoices, permReadCompanies)),
 		"GET /v1/legal-entities": answer(200, arCompanies(company, uuid.New())),
 		"GET /v1/customer-invoices": answer(200, `{"items":[`+arInvoiceJSON(uuid.New(), company, "invoice", "posted", arPostedExtra())+`,`+
 			arInvoiceJSON(uuid.New(), company, "rebate_memo", "archived", "")+`],"next_page_token":"n2"}`),
@@ -209,7 +209,7 @@ func TestArInvoicePanelVariants(t *testing.T) {
 	id, uae, de := uuid.New(), uuid.New(), uuid.New()
 	path := ui.ArInvoicePath(id.String())
 	valid := `{"items":[` + eInvoiceJSON(uuid.New(), id, "valid", "") + `]}`
-	st := arDocStub([]string{permReadArInvoices, permReadEInvoices, permSendEInvoices, permReadCompanies},
+	st := arDocStub([]string{permReadReceivables, permReadEInvoices, permSendEInvoices, permReadCompanies},
 		arInvoiceJSON(id, uae, "invoice", "posted", arPostedExtra()), valid, `{"items":[]}`, uae)
 	st.routes["GET /v1/legal-entities"] = answer(200, arCompanies(uae, de))
 	_, b, _ := stubStack(t, st)
@@ -223,7 +223,7 @@ func TestArInvoicePanelVariants(t *testing.T) {
 			t.Errorf("%s document: got the e-invoice panel, want none", name)
 		}
 	}
-	st.routes["GET /v1/me"] = answer(200, meJSON(permReadArInvoices))
+	st.routes["GET /v1/me"] = answer(200, meJSON(permReadReceivables))
 	st.routes["GET /v1/customer-invoices/"] = answer(200, arInvoiceJSON(id, uae, "invoice", "posted", ""))
 	if r := b.get(path); strings.Contains(r.body, "E-invoice") {
 		t.Error("a person who may not read e-invoices: got the panel, want none")
@@ -420,14 +420,14 @@ func TestArInvoiceFormStubbed(t *testing.T) {
 	st.routes["GET /v1/business-partners"] = answer(200, `{"items":[]}`)
 	st.routes["GET /v1/customer-invoices"] = answer(200, `{"items":[]}`)
 	st.routes["GET /v1/accounts"] = answer(200, `{"items":[]}`)
-	holds(t, "unknown", arPost(b, token, ui.NewArInvoicePath, arForm(company)).body, "No customer has this number.",
+	holds(t, "unknown", arPost(b, token, ui.NewArInvoicePath, arForm(company)).body, "No customer has this number or a name that begins so.",
 		"No invoice of this company has this number.")
 	st.routes["GET /v1/business-partners"] = answer(403, problemJSON(403, "auth.forbidden"))
 	st.routes["GET /v1/customer-invoices"] = answer(500, problemJSON(500, "platform.internal"))
 	status(t, "lookups refused and failed", arPost(b, token, ui.NewArInvoicePath, arForm(company)), http.StatusUnprocessableEntity)
 	status(t, "not the page's", arPost(b, token, ui.NewArInvoicePath, url.Values{"idempotency_key": {"x"}}), http.StatusBadRequest)
 
-	st.routes["GET /v1/me"] = answer(200, meJSON(permReadArInvoices))
+	st.routes["GET /v1/me"] = answer(200, meJSON(permReadReceivables))
 	for name, r := range map[string]response{"the form barred": b.get(ui.NewArInvoicePath), "the send barred": arPost(b, token, ui.NewArInvoicePath, arForm(company))} {
 		status(t, name, r, http.StatusForbidden)
 		if strings.Contains(r.body, `name="line_account"`) {

@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -121,7 +120,7 @@ func poHeader(po gen.PurchaseOrder, m me, names map[uuid.UUID]ui.Name) ui.POHead
 	if po.SupplyingPlantID.Set {
 		h.Plant = joined(po.SupplyingPlantCode.Or(""), po.SupplyingPlantName.Or(""))
 	}
-	h.IssueDate = poDay(po.IssueDate)
+	h.IssueDate = optionalDay(po.IssueDate)
 	return h
 }
 
@@ -142,7 +141,7 @@ func poItems(po gen.PurchaseOrder) []ui.POItem {
 		out = append(out, ui.POItem{No: it.ItemNo.Or(int32(i + 1)), Per: it.PriceUnit.Or(1), Description: it.Description, Quantity: it.Quantity.Value,
 			Unit: it.Quantity.Unit, TaxCode: it.TaxCode.Or(""), Price: moneyOf(it.UnitPrice), Plant: it.PlantCode.Or(""),
 			Storage: it.StorageLocationCode.Or(""), Received: it.ReceivedQuantity.Or(gen.Quantity{}).Value, Open: it.OpenQuantity.Or(gen.Quantity{}).Value,
-			Completed: it.DeliveryCompleted.Or(false), Delivery: poDay(it.DeliveryDate)})
+			Completed: it.DeliveryCompleted.Or(false), Delivery: optionalDay(it.DeliveryDate)})
 	}
 	return out
 }
@@ -337,12 +336,4 @@ func (s *Server) sendPurchaseOrder(r *http.Request, verb string, id uuid.UUID, i
 	default: // ui.POCancel: the routes are the verbs of purchaseOrderOps
 		return s.API.CancelPurchaseOrder(r.Context(), gen.CancelPurchaseOrderParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
 	}
-}
-
-// poDay is an optional date of the API, nil without one.
-func poDay(d gen.OptDate) *time.Time {
-	if v, ok := d.Get(); ok {
-		return &v
-	}
-	return nil
 }

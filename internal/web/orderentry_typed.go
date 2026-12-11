@@ -44,7 +44,7 @@ type orderEntryLine struct {
 	v       map[string]string
 	removed bool
 	errs    map[string]i18n.Key
-	refused []ui.OrderEntryRefusal
+	refused []ui.LineRefusal
 	focus   bool
 	ids     map[string]uuid.UUID
 	item    gen.SalesItemCreate
@@ -218,7 +218,7 @@ type orderEntryTyped struct {
 	v                 map[string]string
 	ifMatch, op       string
 	filledFor         string
-	errs              map[string]ui.OrderEntrySaid
+	errs              map[string]ui.FormSaid
 	linesErr          i18n.Key
 	lines             []orderEntryLine
 	refusal           *ui.Refusal
@@ -230,12 +230,12 @@ type orderEntryTyped struct {
 }
 
 // fail records what is wrong with a header's field.
-func (t *orderEntryTyped) fail(field string, k i18n.Key) { t.say(field, ui.OrderEntrySaid{Key: k}) }
+func (t *orderEntryTyped) fail(field string, k i18n.Key) { t.say(field, ui.FormSaid{Key: k}) }
 
 // say records what the form says of a header's field.
-func (t *orderEntryTyped) say(field string, said ui.OrderEntrySaid) {
+func (t *orderEntryTyped) say(field string, said ui.FormSaid) {
 	if t.errs == nil {
-		t.errs = map[string]ui.OrderEntrySaid{}
+		t.errs = map[string]ui.FormSaid{}
 	}
 	t.errs[field] = said
 }
@@ -440,7 +440,7 @@ func (t *orderEntryTyped) changeOf(so gen.SalesOrder) *gen.SalesOrderChangeReque
 // its new_items and the items it changes its items.
 func (t *orderEntryTyped) refuse(prob gen.Problem, m me, edit bool) {
 	t.refusal = explainIn(i18n.OrderEntryProblems, i18n.OrderEntryRefusedTitle, prob, m)
-	why := ui.OrderEntrySaid{Key: i18n.OrderEntryProblems[prob.Code], Code: prob.Code}
+	why := ui.FormSaid{Key: i18n.OrderEntryProblems[prob.Code], Code: prob.Code}
 	for _, fe := range prob.Errors {
 		for _, h := range ui.OrderEntryHeaderFields {
 			if fe.Field == h.API {
@@ -458,11 +458,11 @@ func (t *orderEntryTyped) refuse(prob gen.Problem, m me, edit bool) {
 
 // refusedLines records under each line sent in the list (sent, by the
 // line's index) the fields of it the API's refusal names.
-func (t *orderEntryTyped) refusedLines(prob gen.Problem, list string, sent []int, why ui.OrderEntrySaid) {
+func (t *orderEntryTyped) refusedLines(prob gen.Problem, list string, sent []int, why ui.FormSaid) {
 	for i, fields := range refusedFields(prob, list, len(sent)) {
 		l := &t.lines[sent[i]]
 		for _, rf := range fields {
-			l.refused = append(l.refused, ui.OrderEntryRefusal{Field: ui.OrderEntryLabel(rf.api), Why: why})
+			l.refused = append(l.refused, ui.LineRefusal{Field: ui.OrderEntryLabel(rf.api), Why: why})
 		}
 	}
 }
@@ -471,7 +471,7 @@ func (t *orderEntryTyped) refusedLines(prob gen.Problem, list string, sent []int
 // or, asked to see its prices, to its change's form, which shows them as
 // the API computed them.
 func (t orderEntryTyped) after(id uuid.UUID) string {
-	if t.op == ui.OpOrderEntryStay {
+	if t.op == ui.OpStay {
 		return ui.SalesOrderEditPath(id.String()) + "?" + ui.FieldOrderEntryDone + "=" + ui.OrderEntrySaved
 	}
 	return ui.SalesOrderPath(id.String())

@@ -150,7 +150,7 @@ func (s *Server) arSendForm(r *http.Request, p *person, m me, pn *ui.ArEInvoiceP
 	res, err := s.API.ListConnectors(ctx, gen.ListConnectorsParams{Kind: gen.NewOptString("einvoice_provider"), PageSize: gen.NewOptInt32(maxArConnectors)})
 	page, ok := res.(*gen.ConnectorPage)
 	if !ok {
-		s.arUnanswered(ctx, "listConnectors", res, err)
+		s.warnUnread(ctx, "web: a read could not be answered", "listConnectors", res, err)
 		pn.Why = i18n.ArInvoiceSendConnectorsUnread
 		return
 	}

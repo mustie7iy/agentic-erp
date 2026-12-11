@@ -31,7 +31,7 @@ func orderEntryReceivables(doc *config.Config) {
 func orderEntryStack(t *testing.T) (*stack, fixture.Env) {
 	t.Helper()
 	var env fixture.Env
-	permissions := []string{permOrderEntryRead, permOrderEntryWrite, permOrderEntryPrices, permOrderEntryRecord, permOrderEntryMaterials, permReadAccounts}
+	permissions := []string{permReadSalesOrders, permWriteSalesOrders, permOrderEntryPrices, permOrderEntryRecord, permReadMaterials, permReadAccounts}
 	s := newStack(t, stackOptions{permissions: permissions, extend: orderEntryReceivables, seed: func(f fixture.Env) {
 		env = f
 		customer := f.Customer(t, orderEntryCustomerNumber, "Northwind Traders")
@@ -99,7 +99,7 @@ func TestOrderEntryAgainstTheAPI(t *testing.T) {
 	holds(t, "the prices", b.get(r.location()).page(t).mainText(), "The price was recorded.", "SERVICE", "90.00", "Every customer")
 	inventoried(t, "GET "+ui.SalesPricesPath, rec.take())
 	form := orderEntryFormOf(t, b, ui.NewSalesOrderPath+"?"+company.Encode(), url.Values{ui.FieldOrderEntryCustomer: {orderEntryCustomerNumber},
-		ui.FieldOrderEntryDefault + ui.FieldOrderEntryAccount: {"400000"}, ui.FieldOp: {ui.OpOrderEntryStay}},
+		ui.FieldOrderEntryDefault + ui.FieldOrderEntryAccount: {"400000"}, ui.FieldOp: {ui.OpStay}},
 		map[string]string{ui.FieldOrderEntryKey: "SERVICE", ui.FieldOrderEntryDescription: "Consulting", ui.FieldOrderEntryQuantity: "2",
 			ui.FieldOrderEntryUnit: "EA"})
 	inventoried(t, "GET "+ui.NewSalesOrderPath, rec.take())

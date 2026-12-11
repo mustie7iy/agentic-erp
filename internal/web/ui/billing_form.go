@@ -25,7 +25,7 @@ func billingFormPage(f BillingForm) templ.Component {
 	}
 	switch {
 	case f.Barred:
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.BillingBarredTitle), Body: ds.M(i18n.BillingBarred)}}
+		return barredPage(header, i18n.BillingBarredTitle, i18n.BillingBarred)
 	case f.NoOrder, f.Invalid:
 		body := ds.M(i18n.BillingNoOrder)
 		if f.Invalid {

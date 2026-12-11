@@ -153,7 +153,7 @@ func newSupplierPage(f SupplierForm) templ.Component {
 	title := ds.M(i18n.SupplierNewTitle)
 	header := ds.PageHeader{Breadcrumb: supplierCrumbs(title), Title: title, Sub: ds.M(i18n.SupplierNewLead)}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.SupplierBarredTitle), Body: ds.M(i18n.SupplierBarred)}}
+		return barredPage(header, i18n.SupplierBarredTitle, i18n.SupplierBarred)
 	}
 	p := ds.FormPage{Header: header, Form: supplierForm(f)}
 	if f.Refusal != nil {

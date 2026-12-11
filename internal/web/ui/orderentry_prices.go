@@ -126,7 +126,7 @@ func salesPriceFormPage(f SalesPriceForm) templ.Component {
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.OrderEntryPricesTitle), Href: SalesPricesPath}, {Label: ds.M(i18n.OrderEntryNewPriceTitle)}}}
 	switch {
 	case f.Barred:
-		return orderEntryBarred(header, i18n.OrderEntryPriceBarred)
+		return barredPage(header, i18n.OrderEntryBarredTitle, i18n.OrderEntryPriceBarred)
 	case len(f.Companies) == 0:
 		return ds.DocumentPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Body: ds.Empty{Icon: "building", Title: ds.M(i18n.OrderEntryNoCompany)}}
 	}
