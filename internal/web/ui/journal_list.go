@@ -86,7 +86,7 @@ func parkedTable(l ParkedList) ds.Table {
 		}
 		cells := journalCells{ds.M(i18n.ParkedCardTitle, r.DocType, isoDate(r.Posting)), parkedStatus(r.Status)}
 		cells = cells.when(companies, ds.Data(r.Company))
-		cells = append(cells, ds.Data(r.Header))
+		cells = append(cells, ds.Excerpt(r.Header))
 		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, ds.Raw(strconv.Itoa(r.Lines)),
 			principal(r.CreatedBy), ds.Date(r.Created.UTC()), owner)})

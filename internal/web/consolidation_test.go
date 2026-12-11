@@ -176,9 +176,9 @@ func TestConsolidationJob(t *testing.T) {
 	inventoried(t, "GET /consolidation/{id}", rec.take())
 	holds(t, "the entries", b.get(path+"?tab=entries").page(t).mainText(), "Intercompany 2 1,070.00 EUR",
 		"Elimination IC_BALANCES Intercompany receivables and payables Company 1000 Acme Corp US Partner 2000 Acme GmbH",
-		"1 G1250 Intercompany receivables 1000 Acme Corp US 125000 Intercompany receivables 2000 Acme GmbH – (900.00) EUR",
-		"2 G2250 Intercompany payables 2000 Acme GmbH 225000 Intercompany payables 1000 Acme Corp US – 895.00 EUR",
-		"3 G6950 Intercompany differences – – – – 5.00 EUR Debits 900.00 EUR")
+		"1 G1250 Intercompany receivables 1000 Acme Corp US 125000 Intercompany receivables 2000 Acme GmbH (900.00) EUR",
+		"2 G2250 Intercompany payables 2000 Acme GmbH 225000 Intercompany payables 1000 Acme Corp US 895.00 EUR",
+		"3 G6950 Intercompany differences – – – 5.00 EUR Debits 900.00 EUR")
 	inventoried(t, "GET /consolidation/{id}", rec.take())
 	holds(t, "the balance sheet", b.get(path+"/statements/balance_sheet").page(t).mainText(), "Consolidated balance sheet Period end 2026-11-30",
 		"G1250 Intercompany receivables 900.00 EUR (900.00) EUR 0.00 EUR", "Total assets 925.00 EUR (900.00) EUR 25.00 EUR",
@@ -208,7 +208,7 @@ func TestConsolidationJob(t *testing.T) {
 	diffs := b.get(path + "/differences?status=open").page(t)
 	inventoried(t, "GET /consolidation/{id}/differences", rec.take())
 	holds(t, "the open difference", diffs.mainText(), "Open 1 (170.00) EUR 150.00 EUR (20.00) EUR",
-		"IC_RESULTS Intercompany revenue and expenses 1000 Acme Corp US 2000 Acme GmbH (170.00) EUR 150.00 EUR (20.00) EUR 1.00 EUR Open – – Accept")
+		"IC_RESULTS Intercompany revenue and expenses 1000 Acme Corp US 2000 Acme GmbH (170.00) EUR 150.00 EUR (20.00) EUR 1.00 EUR Open Accept")
 	offer := ""
 	for _, a := range diffs.all("a", "") {
 		if strings.Contains(attrOf(a, "href"), "accept=") {

@@ -36,7 +36,7 @@ func supplierDocument(sp SupplierPage) ds.DocumentPage {
 	}
 	var body []templ.Component
 	if sp.Action != nil {
-		body = append(body, ds.Card{Title: ds.M(i18n.SupplierActionsTitle), Body: supplierActionForm(*sp.Action)})
+		body = append(body, ds.Decisions{Label: ds.M(i18n.SupplierActionsTitle), Forms: []ds.ActionForm{supplierActionForm(*sp.Action)}})
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.SupplierCompaniesTitle), Body: supplierCompanies(sp.Companies)},
 		ds.Card{Title: ds.M(i18n.SupplierAddressesTitle), Body: supplierAddresses(sp.Addresses)},
@@ -119,7 +119,8 @@ func supplierActionForm(a SupplierAction) ds.ActionForm {
 	button.Submit, button.Attrs = true, templ.Attributes{"id": "supplier-" + a.Verb + "-button"}
 	field := commentField("supplier-"+a.Verb+"-text", label, i18n.SupplierReasonHint, a.Text, a.TextError)
 	field.Required = true
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(hint), Fields: []ds.Field{field}, Submit: button}
+	return ds.ActionForm{ID: "supplier-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(hint),
+		Fields: []ds.Field{field}, Submit: button}
 }
 
 // yesNo is a flag in words.
@@ -264,7 +265,7 @@ func supplierChanges(sp SupplierPage) templ.Component {
 			request = ds.Link{Label: ds.M(i18n.MatchApprovalOpen), Href: c.Request}
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(c.Number), labelMsg(c.Kind), labelTag(c.Status, changeTone(c.Status)),
-			ds.Data(c.Reason), codeRow(c.Fields), principal(c.RequestedBy), ds.Date(c.Created.UTC()), applied, request}})
+			ds.Excerpt(c.Reason), codeRow(c.Fields), principal(c.RequestedBy), ds.Date(c.Created.UTC()), applied, request}})
 		if len(c.Warnings) > 0 || len(c.Duplicates) > 0 {
 			out = append(out, changeWarnings(c))
 		}

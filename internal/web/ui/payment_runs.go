@@ -97,9 +97,9 @@ func proposeFormView(f ProposeForm) ds.Form {
 	fields = append(fields,
 		msgError(ds.Field{ID: "propose-currency", Name: FieldCurrency, Label: ds.M(i18n.ProposeCurrency), Help: ds.M(i18n.ProposeCurrencyHint),
 			Value: f.Currency, Code: true}, f.CurrencyError),
-		msgError(ds.Field{Kind: ds.DateField, ID: "propose-rundate", Name: FieldRunDate, Label: ds.M(i18n.ProposeRunDate), Help: ds.M(i18n.FilterDateHint),
+		msgError(ds.Field{Kind: ds.DateField, ID: "propose-rundate", Name: FieldRunDate, Label: ds.M(i18n.ProposeRunDate),
 			Value: f.RunDate, Required: true}, f.RunDateError),
-		msgError(ds.Field{Kind: ds.DateField, ID: "propose-dueby", Name: FieldDueBy, Label: ds.M(i18n.ProposeDueBy), Help: ds.M(i18n.FilterDateHint),
+		msgError(ds.Field{Kind: ds.DateField, ID: "propose-dueby", Name: FieldDueBy, Label: ds.M(i18n.ProposeDueBy),
 			Value: f.DueBy, Required: true}, f.DueByError))
 	return ds.Form{Action: ProposePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ProposeTitle), Help: ds.M(i18n.ProposeLead), Fields: fields}},

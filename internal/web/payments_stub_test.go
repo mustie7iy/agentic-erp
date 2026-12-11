@@ -93,13 +93,13 @@ func TestRunsStubbed(t *testing.T) {
 	}}
 	_, b, token := stubStack(t, st)
 	l := b.get("/payments?status=on_hold&page=r1").page(t)
-	holds(t, "the list", l.mainText(), "PR900001 on_hold –", "2026-10-23 2026-10-31 1,250.00 AED Unknown")
+	holds(t, "the list", l.mainText(), "PR900001 on_hold", "2026-10-23 2026-10-31 1,250.00 AED Unknown")
 	if more := nextPageOf(l, 0); more != "/payments?page=r2&status=on_hold" {
 		t.Errorf("next page: got %q", more)
 	}
 	p := b.get(runPath(releasing)).page(t)
 	holds(t, "the run being released", p.mainText(), "Payment run PR900001 Being released", "House bank Chosen per payment by the suppliers' payment methods",
-		"Tyrell Down payment – 1,250.00 AED 25.00 AED 12.50 AED T 0 E2E-1 Yes", "Tyrell sanctions_hit 5.00 AED DP100000")
+		"Tyrell Down payment 1,250.00 AED 25.00 AED 12.50 AED T 0 E2E-1 Yes", "Tyrell sanctions_hit 5.00 AED DP100000")
 	if strings.Contains(p.mainText(), "Company") {
 		t.Error("the run of a company the API did not name: names one")
 	}

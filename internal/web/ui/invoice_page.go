@@ -98,9 +98,9 @@ func invoiceFacts(h InvoiceHeader) ds.Facts {
 
 // invoiceCards are the parts of the invoice, each a card: its lines, the
 // tax per code, the document, the match with the way to the order, the
-// recommendations and the actions.
+// recommendations; the actions first, as the row of decisions.
 func invoiceCards(ip InvoicePage) []templ.Component {
-	cards := []templ.Component{ds.Card{Title: ds.M(i18n.LinesTitle), Body: ds.LineItems{Table: invoiceLines(ip.Lines)}}}
+	cards := []templ.Component{invoiceActions(ip), ds.Card{Title: ds.M(i18n.LinesTitle), Body: ds.LineItems{Table: invoiceLines(ip.Lines)}}}
 	if ip.Tax != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.InvoiceTaxTitle), Body: invoiceTax(*ip.Tax)})
 	}
@@ -111,7 +111,7 @@ func invoiceCards(ip InvoicePage) []templ.Component {
 	if ip.RecsShown {
 		cards = append(cards, invoiceRecs(ip)...)
 	}
-	return append(cards, invoiceActions(ip))
+	return cards
 }
 
 // invoiceNo is a line's or an item's number.
@@ -234,21 +234,24 @@ func invoiceRecForm(f RecommendationForm) ds.ActionForm {
 // status, or why there is nothing. The first action that takes the
 // invoice on is the page's primary button; one that stops or undoes it
 // is a danger button, and its reason is what confirms it.
-func invoiceActions(ip InvoicePage) ds.Card {
-	var body []templ.Component
+func invoiceActions(ip InvoicePage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.ActionsTitle)}
+	var notes []templ.Component
 	if ip.Pending {
-		body = append(body, ds.Message{Body: ds.M(i18n.ActionsPending)})
+		notes = append(notes, ds.Message{Body: ds.M(i18n.ActionsPending)})
 	}
 	if len(ip.Actions) == 0 {
-		body = append(body, ds.M(ip.Why))
+		notes = append(notes, ds.Note{Body: ds.M(ip.Why)})
+	}
+	if notes != nil {
+		d.Note = ds.Group(notes...)
 	}
 	primary := true
 	for _, a := range ip.Actions {
-		form := invoiceActionForm(a, primary)
+		d.Forms = append(d.Forms, invoiceActionForm(a, primary))
 		primary = primary && actionSpecs[a.Verb].Warning
-		body = append(body, form)
 	}
-	return ds.Card{Title: ds.M(i18n.ActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // invoiceActionForm is one action: a real form posting the CSRF token,
@@ -272,7 +275,8 @@ func invoiceActionForm(a ActionForm, primary bool) ds.ActionForm {
 	case primary:
 		button.Kind = ds.Primary
 	}
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Fields: fields, Help: keyMsg(spec.Hint), Submit: button}
+	return ds.ActionForm{ID: "act-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Fields: fields, Help: keyMsg(spec.Hint),
+		Submit: button}
 }
 
 // OrderPage is an invoice's purchase order and receipts as a page of its

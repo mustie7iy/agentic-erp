@@ -39,7 +39,7 @@ func paymentFilter(f PaymentFilter) ds.Form {
 			Error: keyMsg(err)}
 	}
 	day := func(id, name string, label i18n.Key, value string, err i18n.Key) ds.Field {
-		return ds.Field{Kind: ds.DateField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.FilterDateHint), Value: value, Error: keyMsg(err)}
+		return ds.Field{Kind: ds.DateField, ID: id, Name: name, Label: ds.M(label), Value: value, Error: keyMsg(err)}
 	}
 	return ds.Form{
 		Action: f.Action, Get: true,

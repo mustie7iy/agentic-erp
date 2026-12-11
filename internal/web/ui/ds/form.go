@@ -281,7 +281,7 @@ func (f FilterBar) attrs(ctx context.Context) templ.Attributes {
 }
 
 func (f FilterBar) clear() templ.Component {
-	return when(f.Clear != "", Button{Label: M(i18n.DSClearFilters), Kind: Subtle, Href: f.Clear})
+	return when(f.Clear != "", Button{Label: M(i18n.DSClearFilters), Kind: LinkKind, Size: "xs", Href: f.Clear})
 }
 
 func (f FilterBar) chips() templ.Component {

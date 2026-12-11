@@ -67,7 +67,7 @@ var navTable = []NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Module: i18n.ModuleFinance, Path: "/invoices", Label: i18n.NavInvoices, Icon: "receipt", Any: []string{"payables.invoice.read"}},
 	{Module: i18n.ModuleFinance, Path: "/close", Label: i18n.NavBank, Icon: "calendar-month", Any: []string{"ledger.period.read", "ledger.entry.read"}},
-	{Module: i18n.ModuleFinance, Group: "cash", Path: "/cash", Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}, Planned: true},
+	{Module: i18n.ModuleFinance, Group: i18n.NavGroupTreasury, Path: "/cash", Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Label: i18n.ModuleSales, Icon: "handshake"},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
@@ -118,8 +118,11 @@ func parts() map[string]templ.Component {
 		"text area": field(1, 3).textArea(), "required": requiredMark(), "optional": optionalMark(), "help": fieldHelp("f", Raw("h")), "error": fieldError("f", Raw("e")),
 		"paragraph": paragraph(Raw("p")), "form": form, "filter bar": FilterBar{Action: "/x", Fields: []Field{{ID: "q", Label: Raw("Search")}}},
 		"filter chips": filterChips(FilterBar{Summary: Raw("3"), Chips: []Chip{{Label: Raw("Open"), Remove: "/x"}}}),
-		"sheet link":   sheetLink("/static/css/workspace.0.css"), "refresh": refreshMeta("/x"), "sheet": sheet(Raw("c")), "nav head": navHead(i18n.ModuleFinance), "nav rule": navRule(),
-		"nav link": navLink(row, true), "nav soon": navSoon(row), "account": accountMenu("token"), "shell bare": shell.Page(nil),
+		"sheet link":   sheetLink("/static/css/workspace.0.css"), "refresh": refreshMeta("/x"), "sheet": sheet(Raw("c")), "nav head": navHead(i18n.ModuleFinance), "nav group": navGroup(i18n.NavGroupLedger),
+		"decision button": decisionButton(ActionForm{ID: "d", Help: Raw("h"), Submit: Button{Label: Raw("b")}}),
+		"decision fold":   decisionFold(ActionForm{ID: "d", Submit: Button{Label: Raw("b"), Kind: DangerKind}}),
+		"decisions":       Decisions{Forms: []ActionForm{{Submit: Button{Label: Raw("b")}}}}.view(),
+		"nav link":        navLink(row, true), "nav soon": navSoon(row), "account": accountMenu("token"), "shell bare": shell.Page(nil),
 		"list page": ListPage{Header: PageHeader{Title: Raw("Invoices")}, Table: sampleTable()}, "document page": doc, "document aside": documentAside(doc),
 		"document bare": DocumentPage{Header: PageHeader{Title: Raw("Entry")}}, "form page": FormPage{Header: PageHeader{Title: Raw("New")}, Form: form},
 		"dashboard": DashboardPage{Header: PageHeader{Title: Raw("Home")}, Tiles: []Stat{stat}, Cards: []templ.Component{Card{Body: Raw("c")}}},
@@ -269,8 +272,8 @@ func TestNavFor(t *testing.T) {
 // TestShell: the page names its language and direction, marks the
 // current row alone, heads each module once, offers sign-out to a
 // signed-in person alone, links no row of a module without screens nor a
-// screen still planned, and rules off a module's second group where the
-// person sees both.
+// screen still planned, and heads each group of a module the person
+// sees.
 func TestShell(t *testing.T) {
 	ctx := locale(t)
 	got := html(t, ctx, pages()["shell signed in"])
@@ -281,14 +284,14 @@ func TestShell(t *testing.T) {
 		}
 	}
 	for what, n := range map[string]int{`aria-current="page"`: 1, `class="erp-sidenav-head"`: 2, `class="erp-sidenav-item"`: 4, "workspace.0.css": 0, `class="ws"`: 0,
-		`class="erp-sidenav-item erp-sidenav-item--soon"`: 2, `href="/cash"`: 0, `class="erp-sidenav-rule"`: 1} {
+		`class="erp-sidenav-item erp-sidenav-item--soon"`: 2, `href="/cash"`: 0, `class="erp-sidenav-group"`: 1, "Treasury": 1} {
 		if c := strings.Count(got, what); c != n {
 			t.Errorf("signed in: %s: got %d, want %d", what, c, n)
 		}
 	}
 	one := Shell{Title: Raw("x"), Nav: NavFor(navTable, func(p string) bool { return p == "cash.position.read" })}
-	if got := html(t, ctx, one.Page(Value("c"))); strings.Contains(got, "erp-sidenav-rule") || !strings.Contains(got, `class="erp-sidenav-head"`) {
-		t.Error("one group seen: want the module's heading and no rule")
+	if got := html(t, ctx, one.Page(Value("c"))); !strings.Contains(got, `<p class="erp-sidenav-head">Finance</p><p class="erp-sidenav-group">Treasury</p>`) {
+		t.Errorf("one group seen: got %s, want the module's heading, then the group's", got)
 	}
 	out := html(t, ctx, pages()["shell signed out"])
 	for what, n := range map[string]int{`action="/logout"`: 0, "hx-headers": 0, "workspace.0.css": 1, `class="ws"`: 1, `class="erp-sidenav-item"`: 2} {

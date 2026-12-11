@@ -78,7 +78,7 @@ func accrualsTable(l AccrualList) ds.Table {
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
-			ds.Data(r.Description), party(r.Company), ds.M(i18n.PeriodHeading, r.Period, yearText(r.Year)), ds.Data(r.Account), party(r.Supplier),
+			ds.Excerpt(r.Description), party(r.Company), ds.M(i18n.PeriodHeading, r.Period, yearText(r.Year)), ds.Data(r.Account), party(r.Supplier),
 			money(r.Amount), accrualState(r.Status, r.Modified), ds.Principal{Name: r.Agent, Agent: true},
 		}})
 	}

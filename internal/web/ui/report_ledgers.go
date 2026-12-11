@@ -114,7 +114,7 @@ func accountEntriesTable(ap AccountEntriesPage) ds.Table {
 		reportCol(i18n.AccountEntriesText), reportNum(i18n.EntryLineAmount), reportNum(i18n.EntryLineAmountLC))
 	for _, r := range ap.Rows {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			reportEntry(r.Number, r.Entry), number(int64(r.Line)), ds.Date(r.Posting), number(int64(r.Period)), ds.Data(r.Text),
+			reportEntry(r.Number, r.Entry), number(int64(r.Line)), ds.Date(r.Posting), number(int64(r.Period)), ds.Excerpt(r.Text),
 			money(r.Amount), money(r.AmountLC),
 		}})
 	}

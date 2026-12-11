@@ -128,7 +128,7 @@ func TestInvoiceQueue(t *testing.T) {
 		t.Fatalf("cards: got %d, want 5: %v", len(all), all)
 	}
 	for id, want := range map[uuid.UUID][]string{
-		d.clean:    {"Parked 157.80 EUR BP90000001 (BP90000001) INV-1 2026-03-10 Acme GmbH Invoice"},
+		d.clean:    {"Parked 157.80 EUR BP90000001 BP90000001 INV-1 2026-03-10 Acme GmbH Invoice"},
 		d.variance: {"On hold 154.70 EUR", "Invoice Three-way match: 1 issue"},
 		d.captured: {"C-1", "Acme GmbH Invoice – agent"},
 	} {
@@ -204,7 +204,7 @@ func TestInvoicePage(t *testing.T) {
 	p := r.page(t)
 	holds(t, "a clean invoice", p.mainText(), number(t, d.clean)+" Parked", "Supplier's reference INV-1", "Company Acme GmbH",
 		"Gross amount 157.80 EUR", "Tax amount 22.80 EUR", "How it was entered Entered by hand", "Entered by human",
-		"1 1 – 10 EA 120.00 EUR V1", "2 2 – 5 KG 15.00 EUR None", "Not matched yet.", "The invoice was not captured")
+		"1 1 10 EA 120.00 EUR V1", "2 2 5 KG 15.00 EUR None", "Not matched yet.", "The invoice was not captured")
 	forms := map[string]*html.Node{}
 	for _, verb := range []string{"match", "post", "hold", "cancel"} {
 		forms[verb] = p.form(invoicePath(d.clean) + "/" + verb)

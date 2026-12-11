@@ -65,7 +65,7 @@ func TestTaxAgainstTheAPI(t *testing.T) {
 
 	l := b.get("/tax").page(t)
 	inventoried(t, "GET /tax", rec.take())
-	holds(t, "the list", l.mainText(), "GST 1000", "CRA 0001 GST34 Quarterly 2026-01-01 – Active", "VAT 1000", "2000 FTA 5678 VAT201 Monthly 2026-01-15 – Active")
+	holds(t, "the list", l.mainText(), "GST 1000", "CRA 0001 GST34 Quarterly 2026-01-01 Active", "VAT 1000", "2000 FTA 5678 VAT201 Monthly 2026-01-15 Active")
 	for _, secret := range []string{"123456782", "1002003000"} {
 		if strings.Contains(l.raw, secret) {
 			t.Errorf("the list: got the registration number's %q, want its last four characters alone", secret)

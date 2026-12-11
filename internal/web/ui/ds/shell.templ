@@ -52,7 +52,7 @@ templ (s Shell) Page(content templ.Component) {
 					</a>
 					for i, row := range s.Nav {
 						@s.heading(i)
-						@s.rule(i)
+						@s.group(i)
 						@s.entry(row)
 					}
 				</nav>
@@ -89,8 +89,10 @@ templ navHead(module i18n.Key) {
 	</p>
 }
 
-templ navRule() {
-	<hr class="erp-sidenav-rule"/>
+templ navGroup(group i18n.Key) {
+	<p class="erp-sidenav-group">
+		@T(group)
+	</p>
 }
 
 templ navLink(r NavRow, current bool) {

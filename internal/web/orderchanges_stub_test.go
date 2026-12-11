@@ -260,7 +260,7 @@ func TestOrderChangeStubbed(t *testing.T) {
 		"waiting, no requests": {"pending_approval", asked, nil, []string{permReadOrders, permCreateOrders}, []string{"Waiting for approval"}, false, false},
 		"applied":              {"applied", asked + `,"revision":2`, nil, changeWriter, []string{"Applied", "Made revision 2"}, true, false},
 		"a status not known":   {"on_hold", "", nil, changeWriter, []string{"on_hold"}, false, false},
-		"a reader's draft":     {"draft", "", nil, []string{permReadOrders}, []string{"Draft", "1 This change Paper 100 EA 12.00 EUR 1 V1 – –"}, false, false},
+		"a reader's draft":     {"draft", "", nil, []string{permReadOrders}, []string{"Draft", "1 This change Paper 100 EA 12.00 EUR 1 V1 –"}, false, false},
 		"a draft adding an item": {"draft", "", func(c *changeStub) []string {
 			return append(c.orderItems(), poItemJSON(3, "Ink", "2", "EA", "9.50", uuid.New(), ""))
 		},

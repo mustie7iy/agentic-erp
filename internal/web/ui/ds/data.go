@@ -23,6 +23,44 @@ func Data(text string) templ.Component {
 	})
 }
 
+// Excerpt is another party's long text where a row has room for a line or
+// two of it (an entry's header text, a description): Data, cut after
+// its second line with an ellipsis, the whole in its title. A long word
+// (an id an agent wrote) breaks anywhere rather than widen its column.
+func Excerpt(text string) templ.Component {
+	if text == "" {
+		return Data("")
+	}
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		t := templ.EscapeString(text)
+		return write(w, `<bdi class="erp-data erp-excerpt" translate="no" hx-disable title="`+t+`">`+t+`</bdi>`)
+	})
+}
+
+// Party is another party by name and number (a supplier, a customer):
+// the name, a link where Href is given, and the number under it on a
+// line of its own, muted, so a column of names keeps to one line each.
+// A party the API did not name is shown by its number or id alone.
+type Party struct {
+	Name, Number, Href string
+}
+
+// Render draws the name, then the number.
+func (p Party) Render(ctx context.Context, w io.Writer) error {
+	name, number := p.Name, p.Number
+	if name == "" {
+		name, number = number, ""
+	}
+	c := Data(name)
+	if p.Href != "" {
+		c = DataLink{Text: name, Href: p.Href}
+	}
+	if err := draw(ctx, w, c); err != nil || number == "" {
+		return err
+	}
+	return write(w, `<small class="erp-sub"><bdi class="erp-code" translate="no">`+templ.EscapeString(number)+`</bdi></small>`)
+}
+
 // DataLink is a link whose text is another party's (a supplier's name
 // that filters a list by it).
 type DataLink struct {

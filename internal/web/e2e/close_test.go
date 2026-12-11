@@ -150,11 +150,13 @@ func TestCloseJobsInTheBrowser(t *testing.T) {
 	}
 	waitForText(t, phone, "?done=closed", "The period is closed.")
 	audit(t, phone, src, "en", "ltr", 390)
-	if err := chromedp.Do(phone, chromedp.Click(chromedp.CSS("#period-lock-button"))); err != nil {
+	if err := chromedp.Do(phone, chromedp.Click(chromedp.CSS("details:has(#period-lock-button) > summary")),
+		chromedp.Click(chromedp.CSS("#period-lock-button"))); err != nil {
 		t.Fatal(err)
 	}
 	waitForText(t, phone, "?done=locked", "Ask for the unlock")
 	if err := chromedp.Do(phone,
+		chromedp.Click(chromedp.CSS("details:has(#period-unlock-button) > summary")),
 		chromedp.SendKeys(chromedp.CSS("#period-unlock-text"), "Audit adjustment"),
 		chromedp.Click(chromedp.CSS("#period-unlock-button")),
 	); err != nil {

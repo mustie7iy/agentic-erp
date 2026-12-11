@@ -74,7 +74,7 @@ func TestPurchaseOrders(t *testing.T) {
 
 	l := b.get("/purchasing/orders?status=released&document_number=" + d.number)
 	status(t, "the list", l, http.StatusOK)
-	holds(t, "the list", l.page(t).mainText(), d.number+" BP90000001 (BP90000001)", "2026-03-01 Released 120.00 EUR", "New purchase order")
+	holds(t, "the list", l.page(t).mainText(), d.number+" BP90000001 BP90000001", "2026-03-01 Released 120.00 EUR", "New purchase order")
 	inventoried(t, "GET /purchasing/orders", rec.take())
 	if got := len(b.get("/purchasing/orders?status=draft").page(t).rows()); got != 2 {
 		t.Errorf("the drafts: got %d rows, want 2", got)
@@ -83,7 +83,7 @@ func TestPurchaseOrders(t *testing.T) {
 	rec.take()
 	p := b.get(purchaseOrderPath(d.received))
 	status(t, "the order", p, http.StatusOK)
-	holds(t, "the order", p.page(t).mainText(), "Purchase order "+d.number+" Released", "Supplier BP90000001 (BP90000001)", "Through GR/IR",
+	holds(t, "the order", p.page(t).mainText(), "Purchase order "+d.number+" Released", "Supplier BP90000001 BP90000001", "Through GR/IR",
 		"1 Paper 10 EA 12.00 EUR 1 V1", "2026-03-05 101 1 4 EA", "No down payment was requested", "No change to this order was requested", "Close the order",
 		"Cancel the order")
 	inventoried(t, "GET /purchasing/orders/{id}", rec.take())

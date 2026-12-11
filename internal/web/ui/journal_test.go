@@ -303,7 +303,7 @@ func TestEntriesPage(t *testing.T) {
 		`<li><a class="erp-link" href="/journal">Journal entries</a></li>`,
 		`<select class="erp-select" id="entries-cost-center" name="cost_center_id"><option selected value="">Any</option><option value="cc1">CC100</option></select>`,
 		`id="entries-profit-center" name="profit_center_id"><option value="">Any</option><option selected value="c1">Acme</option>`,
-		`aria-describedby="entries-from-help entries-from-error" aria-invalid="true"`, `name="posting_date_from" translate="no" type="date" value="x"`,
+		`aria-describedby="entries-from-error" aria-invalid="true"`, `name="posting_date_from" translate="no" type="date" value="x"`,
 		`<span class="erp-tag">Reversed</span>`, `<span class="erp-tag erp-tag--info">A reversal</span>`, `<th class="erp-num" scope="col">Debits</th>`,
 		`<a class="erp-link" href="/journal/entries/1"><bdi class="erp-code" translate="no">100001</bdi></a>`, `href="/journal/entries?page=t"`,
 	} {
@@ -317,7 +317,7 @@ func TestEntriesPage(t *testing.T) {
 			t.Errorf("a journal whose choices could not be listed holds %s", not)
 		}
 	}
-	if !strings.Contains(plain, `aria-describedby="entries-to-help entries-to-error"`) {
+	if !strings.Contains(plain, `aria-describedby="entries-to-error"`) {
 		t.Error("the last day in error is not described by its error")
 	}
 }

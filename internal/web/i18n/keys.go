@@ -158,7 +158,6 @@ const (
 	FilterNumber              Key = "filter.number"
 	FilterFrom                Key = "filter.from"
 	FilterTo                  Key = "filter.to"
-	FilterDateHint            Key = "filter.date.hint"
 	FilterApply               Key = "filter.apply"
 	FilterClear               Key = "filter.clear"
 	FilterDateInvalid         Key = "filter.date.invalid"
@@ -1386,6 +1385,16 @@ const (
 	DSFilters            Key = "ds.filters"
 	DSShowResults        Key = "ds.filters.apply"
 	DSClearFilters       Key = "ds.filters.clear"
+	DSActions            Key = "ds.actions"
+	NavGroupLedger       Key = "nav.group.ledger" // the side navigation's groups within a module
+	NavGroupPayables     Key = "nav.group.payables"
+	NavGroupTreasury     Key = "nav.group.treasury"
+	NavGroupClose        Key = "nav.group.close"
+	NavGroupReporting    Key = "nav.group.reporting"
+	NavGroupOrdering     Key = "nav.group.ordering"
+	NavGroupSourcing     Key = "nav.group.sourcing"
+	NavGroupReceiving    Key = "nav.group.receiving"
+	NavGroupAnalysis     Key = "nav.group.analysis"
 	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
 	DSViewAsTable        Key = "ds.chart.table"
 	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation

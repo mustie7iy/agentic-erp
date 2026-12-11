@@ -78,7 +78,7 @@ func TestOrderChanges(t *testing.T) {
 
 	list := b.get(ui.PurchaseOrderChangesPath(d.waiting))
 	status(t, "the list", list, http.StatusOK)
-	holds(t, "the list", list.page(t).mainText(), "4500000901", "Paper for the whole year Waiting for approval 1 – 135.00 EUR 1,215.00 EUR")
+	holds(t, "the list", list.page(t).mainText(), "4500000901", "Paper for the whole year Waiting for approval 1 135.00 EUR 1,215.00 EUR")
 	inventoried(t, "GET "+changes, rec.take())
 	waiting := b.get(ui.PurchaseOrderChangePath(d.waiting, d.change))
 	status(t, "the change waiting", waiting, http.StatusOK)

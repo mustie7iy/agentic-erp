@@ -71,14 +71,14 @@ func periodCards(pp PeriodPage) []templ.Component {
 			Foot: ds.Link{Label: ds.M(i18n.MatchApprovalOpen), Href: pp.Unlock, Standalone: true}})
 	}
 	if pp.Why != "" || len(pp.Actions) > 0 {
-		var body []templ.Component
+		d := ds.Decisions{Label: ds.M(i18n.PeriodActionsTitle)}
 		if pp.Why != "" {
-			body = append(body, ds.Message{ID: "period-why", Body: ds.M(pp.Why)})
+			d.Note = ds.Message{ID: "period-why", Body: ds.M(pp.Why)}
 		}
 		for _, f := range pp.Actions {
-			body = append(body, periodForm(f))
+			d.Forms = append(d.Forms, periodForm(f))
 		}
-		cards = append(cards, ds.Card{Title: ds.M(i18n.PeriodActionsTitle), Body: ds.Group(body...)})
+		cards = append([]templ.Component{d}, cards...)
 	}
 	if pp.Revalue != "" {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.RevaluationTitle), Body: ds.M(i18n.PeriodRevalueLead),
@@ -101,7 +101,7 @@ func periodForm(f PeriodForm) ds.ActionForm {
 		// The lock, which only an approved unlock request undoes.
 		kind = ds.DangerKind
 	}
-	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(spec.Hint),
+	form := ds.ActionForm{ID: "period-" + f.Verb, Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(spec.Hint),
 		Submit: ds.Button{Label: ds.M(spec.Button), Kind: kind, Attrs: templ.Attributes{"id": "period-" + f.Verb + "-button"}}}
 	if spec.Text != "" {
 		form.Fields = []ds.Field{commentField("period-"+f.Verb+"-text", spec.Text, spec.TextHint, f.Text, f.TextError)}

@@ -94,7 +94,7 @@ func entryHeaderFields(f EntryForm) []ds.Field {
 	}
 	fields = append(fields,
 		entryField(f, ds.Field{ID: "entry-doctype", Name: FieldDocType, Label: ds.M(i18n.EntryDocType), Help: ds.M(i18n.EntryDocTypeHint), Value: f.DocType, Code: true}),
-		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-docdate", Name: FieldDocDate, Label: ds.M(i18n.EntryDocDate), Help: ds.M(i18n.FilterDateHint), Value: f.DocDate}),
+		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-docdate", Name: FieldDocDate, Label: ds.M(i18n.EntryDocDate), Value: f.DocDate}),
 		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-postingdate", Name: FieldPostingDate, Label: ds.M(i18n.EntryPostingDate),
 			Help: ds.M(i18n.EntryPostingDateHint), Value: f.PostingDate}),
 		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-taxdate", Name: FieldTaxDate, Label: ds.M(i18n.EntryTaxDate), Help: ds.M(i18n.EntryTaxDateHint), Value: f.TaxDate}),

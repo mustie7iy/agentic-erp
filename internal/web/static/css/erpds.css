@@ -332,7 +332,7 @@ body {
 .erp-table tfoot td { background: var(--layer-02); font-weight: 600; border-block-start: 1px solid var(--border-strong); border-block-end: 0; }
 .erp-table .erp-num, .erp-num { text-align: end; font-variant-numeric: tabular-nums; }
 /* a table names its numeric columns once (ds.Table: data-num, ds.NumericColumns places), so a cell of one carries no class */
-.erp-table[data-num~="1"] > :is(tbody, tfoot) > tr > td:nth-child(1), .erp-table[data-num~="2"] > :is(tbody, tfoot) > tr > td:nth-child(2), .erp-table[data-num~="3"] > :is(tbody, tfoot) > tr > td:nth-child(3), .erp-table[data-num~="4"] > :is(tbody, tfoot) > tr > td:nth-child(4), .erp-table[data-num~="5"] > :is(tbody, tfoot) > tr > td:nth-child(5), .erp-table[data-num~="6"] > :is(tbody, tfoot) > tr > td:nth-child(6), .erp-table[data-num~="7"] > :is(tbody, tfoot) > tr > td:nth-child(7), .erp-table[data-num~="8"] > :is(tbody, tfoot) > tr > td:nth-child(8), .erp-table[data-num~="9"] > :is(tbody, tfoot) > tr > td:nth-child(9), .erp-table[data-num~="10"] > :is(tbody, tfoot) > tr > td:nth-child(10), .erp-table[data-num~="11"] > :is(tbody, tfoot) > tr > td:nth-child(11), .erp-table[data-num~="12"] > :is(tbody, tfoot) > tr > td:nth-child(12), .erp-table[data-num~="13"] > :is(tbody, tfoot) > tr > td:nth-child(13), .erp-table[data-num~="14"] > :is(tbody, tfoot) > tr > td:nth-child(14), .erp-table[data-num~="15"] > :is(tbody, tfoot) > tr > td:nth-child(15), .erp-table[data-num~="16"] > :is(tbody, tfoot) > tr > td:nth-child(16) { text-align: end; font-variant-numeric: tabular-nums; }
+.erp-table[data-num~="1"] > :is(tbody, tfoot) > tr > td:nth-child(1), .erp-table[data-num~="2"] > :is(tbody, tfoot) > tr > td:nth-child(2), .erp-table[data-num~="3"] > :is(tbody, tfoot) > tr > td:nth-child(3), .erp-table[data-num~="4"] > :is(tbody, tfoot) > tr > td:nth-child(4), .erp-table[data-num~="5"] > :is(tbody, tfoot) > tr > td:nth-child(5), .erp-table[data-num~="6"] > :is(tbody, tfoot) > tr > td:nth-child(6), .erp-table[data-num~="7"] > :is(tbody, tfoot) > tr > td:nth-child(7), .erp-table[data-num~="8"] > :is(tbody, tfoot) > tr > td:nth-child(8), .erp-table[data-num~="9"] > :is(tbody, tfoot) > tr > td:nth-child(9), .erp-table[data-num~="10"] > :is(tbody, tfoot) > tr > td:nth-child(10), .erp-table[data-num~="11"] > :is(tbody, tfoot) > tr > td:nth-child(11), .erp-table[data-num~="12"] > :is(tbody, tfoot) > tr > td:nth-child(12), .erp-table[data-num~="13"] > :is(tbody, tfoot) > tr > td:nth-child(13), .erp-table[data-num~="14"] > :is(tbody, tfoot) > tr > td:nth-child(14), .erp-table[data-num~="15"] > :is(tbody, tfoot) > tr > td:nth-child(15), .erp-table[data-num~="16"] > :is(tbody, tfoot) > tr > td:nth-child(16) { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .erp-neg { color: var(--danger-text); }
 .erp-code { font-family: var(--font-mono); font-size: 13px; }
 .erp-muted { color: var(--text-secondary); }
@@ -716,7 +716,7 @@ body { overflow-wrap: anywhere; }
    assistive technology. */
 @media (min-width: 900px) {
   [data-nav="rail"] .erp-sidenav { inline-size: var(--shell-rail); }
-  [data-nav="rail"] :is(.erp-sidenav-label, .erp-sidenav-head, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-nav="rail"] :is(.erp-sidenav-label, .erp-sidenav-head, .erp-sidenav-group, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Below 900px the navigation is over the page when the header's switch,
@@ -880,7 +880,13 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 @media (max-width: 720px) { .erp-form-actions { position: static; box-shadow: none; } }
 
 /* Side navigation: a rule between the groups of one module (NavRow.Group). */
-.erp-sidenav-rule { margin: var(--space-4) var(--space-16); border: 0; border-block-start: 1px solid var(--shell-border); }
+/* polish2: a module's heading in bold, then each group's under it in
+   the heading's own colour and weight; a rule above every group but a
+   module's first. No colour of the shell changes here: its palettes come
+   from the design system later. */
+.erp-sidenav-head { font-weight: 600; }
+.erp-sidenav-group { margin: var(--space-8) var(--space-16) 0; padding-block: var(--space-8) var(--space-4); border-block-start: 1px solid var(--shell-border); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
+.erp-sidenav-head + .erp-sidenav-group { margin-block-start: 0; padding-block-start: 0; border-block-start: 0; }
 
 /* f-consolidation: Statement: a financial statement as one table. A
    section's title heads its lines, which are indented under it; a
@@ -951,3 +957,81 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-table thead th:not(.erp-num):not(:empty) { min-inline-size: 6rem; }
 .erp-table :is(.erp-tag, .erp-status) { white-space: normal; }
 .erp-table td.erp-num, .erp-table :is(time, .erp-amount, .erp-btn) { white-space: nowrap; }
+
+/* polish2 (PO try-out, 11 Dec): a table is read row by row, so a row
+   keeps to a line where it can. What identifies or measures a row never
+   wraps: the row's own link (its number or title), a code, a date, an
+   amount, a status. A name (another party's text, a person) is never
+   narrower than 12rem, so a company's or a supplier's name keeps to one
+   line, a party's number on a muted line under it (ds.Party). Only long
+   text wraps, and an excerpt (ds.Excerpt) stops after two lines, the
+   whole in its title. A table wider than its frame scrolls in it. */
+.erp-table :is(.erp-code, time, .erp-amount, .erp-tag, .erp-status) { white-space: nowrap; }
+.erp-table td:first-child > .erp-link:not(:has(.erp-data)) { white-space: nowrap; }
+.erp-table td:has(> bdi:not(.erp-code, .erp-excerpt), > .erp-link > .erp-data, > .erp-persona) { min-inline-size: 12rem; }
+.erp-sub { display: block; color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+.erp-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; min-inline-size: 14rem; max-inline-size: 32rem; }
+
+/* polish2: a filter bar's columns are narrower (9.5rem: a date, a short
+   choice) and its buttons take one of them, the button in the inputs'
+   row and the way to clear the filters, a link, under it: four filters
+   and the buttons share one line from 1200px with the navigation open.
+   From 1400px a select takes two columns, so its choices are read
+   whole. */
+.erp-filterbar { grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr)); }
+@media (min-width: 42rem) and (max-width: 899px), (min-width: 60rem) {
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end { grid-column: -2 / -1; grid-auto-flow: row; justify-items: end; }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end > :nth-child(2) { grid-row: 3; }
+}
+@media (min-width: 1400px) {
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-field:has(> .erp-select) { grid-column: span 2; }
+}
+
+/* polish2: a row's actions (ds.Actions) are links set apart by a rule,
+   on one line in a table. */
+.erp-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); }
+.erp-actions > * + * { padding-inline-start: var(--space-12); border-inline-start: 1px solid var(--border-subtle); }
+.erp-table .erp-actions { flex-wrap: nowrap; white-space: nowrap; }
+
+/* polish2: the choice of a file (ds.File) is the design system's file
+   picker: a dashed box the width of its field, the browser's button in
+   it drawn as a secondary button, the chosen file's name beside it. */
+.erp-input[type="file"] { block-size: auto; min-block-size: var(--control-md); padding-block: var(--space-4); padding-inline: var(--space-4) var(--space-12); border-style: dashed; background: var(--layer-01); color: var(--text-secondary); cursor: pointer; }
+.erp-input[type="file"]::file-selector-button { block-size: var(--control-sm); margin-inline-end: var(--space-12); padding-inline: var(--space-12); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--layer-01); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.erp-input[type="file"]:hover::file-selector-button { background: var(--layer-hover); }
+
+/* polish2: a document's decisions (ds.Decisions) are one row of buttons
+   at the head of its page; a decision that asks for more, or cannot be
+   undone, opens its form under the row. */
+.erp-decisions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.erp-decisions > .erp-note { flex-basis: 100%; }
+.erp-action-form--inline { display: inline-flex; inline-size: auto; }
+.erp-decision > summary { list-style: none; }
+.erp-decision > summary::-webkit-details-marker { display: none; }
+.erp-decision--danger > summary:not(:hover) { color: var(--danger-text); }
+.erp-decision[open] > summary .erp-icon { transform: rotate(180deg); }
+.erp-decision-panel { position: absolute; inset-inline-start: 0; inset-block-start: calc(100% + var(--space-4)); z-index: var(--z-dropdown); inline-size: min(32rem, 100%); padding: var(--space-16); background: var(--layer-01); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-16); }
+
+/* polish2: a select in a form's grid takes two of its columns where the
+   grid has room for them, so its choices are read whole
+   ("camt.053 (ISO 20022 XML)"); the grid is measured as a container. */
+.erp-form-grid { container-type: inline-size; }
+@container (min-width: 30rem) {
+  .erp-form-grid > .erp-field:has(> .erp-select) { grid-column: span 2; }
+}
+
+/* polish2: from 900px the navigation stays beside the page as it
+   scrolls, as tall as the window, and scrolls on its own on a short
+   screen; it opens scrolled to the current screen's row
+   (scroll-initial-target, where the browser has it), so a page whose
+   row is low in a long navigation opens with it in view. */
+@media (min-width: 900px) {
+  .erp-sidenav { position: sticky; inset-block-start: 0; align-self: start; max-block-size: 100vh; overflow-y: auto; overscroll-behavior: contain; }
+  .erp-sidenav-item[aria-current="page"] { scroll-initial-target: nearest; scroll-margin-block: 33vh; }
+}
+
+/* polish2: an exhibit of the gallery is never wider than the gallery: a
+   page template takes its line, and a table wider than it scrolls in
+   its frame there too. */
+.erp-gallery > section > * { max-inline-size: 100%; }
+.erp-gallery > section > :is(.erp-page-list, .erp-page-document, .erp-dashboard, .erp-form) { flex: 1 1 100%; min-inline-size: 0; }

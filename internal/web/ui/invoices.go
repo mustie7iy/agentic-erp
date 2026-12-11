@@ -23,13 +23,18 @@ type Supplier struct {
 	Path             string
 }
 
-// supplierValue is a supplier's name and number as data, linked to the
-// supplier's page when the person may read it.
-func supplierValue(s Supplier) templ.Component {
-	if s.Path == "" {
-		return ds.Data(supplierText(s))
+// supplierValue is a supplier's name, linked to the supplier's page
+// when the person may read it, and its number under it.
+func supplierValue(s Supplier) templ.Component { return supplierParty(s, s.Path) }
+
+// supplierParty is a supplier's name, linked to to where given, and its
+// number under it (ds.Party), or its id when the API's expansion named
+// it not.
+func supplierParty(s Supplier, to string) ds.Party {
+	if s.Name == "" {
+		return ds.Party{Number: s.ID, Href: to}
 	}
-	return ds.DataLink{Text: supplierText(s), Href: s.Path}
+	return ds.Party{Name: s.Name, Number: s.Number, Href: to}
 }
 
 // supplierText is a supplier's name and number, or its id when the API's

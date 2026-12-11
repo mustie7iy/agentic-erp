@@ -26,14 +26,14 @@ func runDocument(rp RunPage) ds.DocumentPage {
 	if rp.Refusal != nil {
 		notices = append(notices, RefusalMessage(*rp.Refusal))
 	}
+	if rp.Why != "" || len(rp.Actions) > 0 {
+		body = append(body, runActions(rp))
+	}
 	if rp.Progress != "" {
 		body = append(body, ProgressLink(rp.Progress))
 	}
 	if rp.Approval != nil {
 		body = append(body, approvalCard(*rp.Approval))
-	}
-	if rp.Why != "" || len(rp.Actions) > 0 {
-		body = append(body, runActions(rp))
 	}
 	body = append(body, paymentsCard(rp))
 	if !rp.Building {
@@ -79,15 +79,15 @@ func runPageHeader(rp RunPage) ds.PageHeader {
 
 // runActions are the person's decisions on the run in its status, or why
 // there are none.
-func runActions(rp RunPage) ds.Card {
-	var body []templ.Component
+func runActions(rp RunPage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.RunActionsTitle)}
 	if rp.Why != "" {
-		body = append(body, ds.Note{Body: ds.M(rp.Why)})
+		d.Note = ds.Note{Body: ds.M(rp.Why)}
 	}
 	for _, f := range rp.Actions {
-		body = append(body, runFormView(f))
+		d.Forms = append(d.Forms, runFormView(f))
 	}
-	return ds.Card{Title: ds.M(i18n.RunActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // runFormView is one decision on a run: a real form posting the CSRF
@@ -96,7 +96,7 @@ func runActions(rp RunPage) ds.Card {
 // button is named by id, so focus stays on it across a swap.
 func runFormView(f RunForm) ds.ActionForm {
 	spec := runSpecs[f.Verb]
-	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Help: ds.M(spec.Hint),
+	form := ds.ActionForm{ID: f.ID, Action: f.Action, CSRF: f.CSRF, Help: ds.M(spec.Hint),
 		Hidden: sentHidden(f.ETag, f.Key)}
 	if f.File != "" {
 		form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldBankFile, Value: f.File})

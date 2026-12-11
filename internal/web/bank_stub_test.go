@@ -83,7 +83,7 @@ func TestBankStubbed(t *testing.T) {
 	l := b.get("/bank?status=in_review&page=t1")
 	status(t, "the list", l, http.StatusOK)
 	lp := l.page(t)
-	holds(t, "the list", lp.mainText(), "STMT-9 in_review •••• 3456 – 9")
+	holds(t, "the list", lp.mainText(), "STMT-9 in_review •••• 3456 9")
 	more := nextPage(lp)
 	if more != "/bank?page=t2&status=in_review" {
 		t.Errorf("next page: got %q", more)

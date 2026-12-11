@@ -108,7 +108,7 @@ func TestYearEndJob(t *testing.T) {
 	done("the check", actOnYearClose(b, id, "PARKED", ui.YearTaskCheck, nil), "checked")
 	inventoried(t, "POST /year-end/{id}/check", rec.take())
 	p = b.get(yearClosePath(id)).page(t)
-	holds(t, "after a completion and a check", p.mainText(), "Tasks done 2 of 3", "Done – accountant", "Note Entered in period 13", "Last check Passed",
+	holds(t, "after a completion and a check", p.mainText(), "Tasks done 2 of 3", "Done accountant", "Note Entered in period 13", "Last check Passed",
 		"Checked by accountant")
 	r = actOnYearClose(b, id, "AUDIT", ui.YearTaskReopen, nil)
 	status(t, "a reopening without a reason", r, http.StatusUnprocessableEntity)
