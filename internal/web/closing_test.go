@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,8 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
@@ -36,27 +33,11 @@ var closingPermissions = []string{permReadCloses, permManageCloses, permSignOffC
 	"ledger.cost_center.read", "ledger.cost_center.change", "agents.session.record", permReadInvoices, "payables.invoice.capture",
 	"payables.invoice.post", "procurement.order.read"}
 
-// withClosing is the configuration of closingStack's tenant: company 2000
-// keeps 2L beside 0L, signs its closes off without separation, reports
-// variances against the prior period and credits accruals to 219500; a
-// close is a manual task and, waiting for it, the parked-entries check.
-func withClosing(doc *config.Config) {
-	fixture.Parallel(doc)
-	for i := range doc.Companies {
-		doc.Companies[i].Close.SignOffSeparation = new(false)
-	}
-	doc.Close.Tasks = []config.CloseTask{
-		{Code: "AP_CUTOFF", Name: "Supplier invoices of the period entered", Kind: config.CloseManual, DueDay: 2},
-		{Code: "NO_PARKED", Name: "No entry of the period left parked", Kind: config.CloseCheck, Check: "no_parked_entries", DueDay: 3,
-			DependsOn: []string{"AP_CUTOFF"}},
-	}
-	co := doc.Company("2000")
-	co.ChartOfAccounts = append(co.ChartOfAccounts, config.Account{Number: "219500", Name: "Accrued liabilities", Type: config.Liability})
-	co.Close.AccrualAccount = "219500"
-	co.Close.Variance = &config.CloseVariance{Bases: []string{config.BasisPriorPeriod}, ThresholdAmount: "100.00", ThresholdPercent: "10"}
-}
-
-// closingStack is the workspace in front of a configured tenant whose
+// closingStack is the workspace in front of a configured tenant
+// (fixture.CloseCockpit: company 2000 keeps 2L beside 0L, signs its closes
+// off without separation, reports variances against the prior period and
+// credits accruals to 219500; a close is a manual task and, waiting for
+// it, the parked-entries check) whose
 // approver closes company 2000's March 2026: its close started, and the
 // close agent's accrual proposal of 100.00 for the courier, citing a
 // posted supplier invoice, parked; a person may only read closes and one
@@ -64,21 +45,11 @@ func withClosing(doc *config.Config) {
 func closingStack(t *testing.T) (*stack, *closingData) {
 	t.Helper()
 	d := &closingData{}
-	s := newStack(t, stackOptions{permissions: closingPermissions, extend: withClosing, seed: func(f fixture.Env) {
+	s := newStack(t, stackOptions{permissions: closingPermissions, extend: fixture.CloseCockpit, seed: func(f fixture.Env) {
 		d.f = f
-		march, _ := f.Must(201, "POST", "/v1/period-closes", fmt.Sprintf(`{"legal_entity_id": %q, "fiscal_year": 2026, "fiscal_period": 3}`, f.DE), "")
-		d.march = uuid.MustParse(apitest.String(t, march, "id"))
-		f.Tenant.AllCompanies(t, f.Tenant.Agent)
-		agent := f.As(f.Tenant.Agent)
-		session, _ := agent.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "Propose the accruals of March", "model": "erp-default"}`, "")
-		d.invoice = f.SupplierInvoice(t, f.Supplier, "COURIER-02", "119.00", "19.00", f.AccountItem(t, "Courier of February", "100.00"))
-		_, tag := f.Must(200, "GET", "/v1/supplier-invoices/"+d.invoice.String(), "", "")
-		f.Must(200, "POST", "/v1/supplier-invoices/"+d.invoice.String()+":post", `{"posting_date": "2026-03-12"}`, tag)
-		a, _ := agent.Must(201, "POST", "/v1/accrual-proposals", fmt.Sprintf(`{"session_id": %q, "close_id": %q, "account_id": %q,
-			"amount": {"amount": "100.00", "currency": "EUR"}, "description": "Courier of March",
-			"reason": "The courier invoices monthly; March's invoice has not arrived.", "evidence": [{"kind": "supplier_invoice", "document_id": %q}],
-			"supplier_id": %q}`, apitest.String(t, session, "id"), d.march, f.Account(t, "2000", "520000"), d.invoice, f.Supplier), "")
-		d.accrual, d.parked = uuid.MustParse(apitest.String(t, a, "id")), uuid.MustParse(apitest.String(t, a, "parked_entry_id"))
+		d.march, _ = f.PeriodClose(t, f.DE, 2026, 3)
+		a := f.AccrualProposal(t, d.march)
+		d.accrual, d.parked, d.invoice = a.ID, a.Parked, a.Invoice
 		d.viewer = roleHolder(t, f, "viewer", permReadCloses, permReadEntries)
 		d.outsider = roleHolder(t, f, "outsider")
 	}})

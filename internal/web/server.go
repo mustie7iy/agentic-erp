@@ -40,6 +40,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/session"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // Server serves the workspace's pages.
@@ -158,7 +159,15 @@ func apiClient(dial string, tlsConfig *tls.Config, identity *tlsconf.Store) *htt
 func (s *Server) Handler() http.Handler {
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(s.refused))
-	return secure(s.localized(cop.Handler(s.mux())))
+	return secure(s.localized(s.iconed(cop.Handler(s.mux()))))
+}
+
+// iconed gives every page and part of one the path of the icons' file,
+// so an icon is a reference to it and not its drawing (ds.WithIconSprite).
+func (s *Server) iconed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(ds.WithIconSprite(r.Context(), s.Assets.Icons)))
+	})
 }
 
 // mux routes the workspace's pages; Screens lists the API operations each

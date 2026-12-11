@@ -331,6 +331,8 @@ body {
 .erp-table tbody tr:last-child > * { border-block-end: 0; }
 .erp-table tfoot td { background: var(--layer-02); font-weight: 600; border-block-start: 1px solid var(--border-strong); border-block-end: 0; }
 .erp-table .erp-num, .erp-num { text-align: end; font-variant-numeric: tabular-nums; }
+/* a table names its numeric columns once (ds.Table: data-num, ds.NumericColumns places), so a cell of one carries no class */
+.erp-table[data-num~="1"] > :is(tbody, tfoot) > tr > td:nth-child(1), .erp-table[data-num~="2"] > :is(tbody, tfoot) > tr > td:nth-child(2), .erp-table[data-num~="3"] > :is(tbody, tfoot) > tr > td:nth-child(3), .erp-table[data-num~="4"] > :is(tbody, tfoot) > tr > td:nth-child(4), .erp-table[data-num~="5"] > :is(tbody, tfoot) > tr > td:nth-child(5), .erp-table[data-num~="6"] > :is(tbody, tfoot) > tr > td:nth-child(6), .erp-table[data-num~="7"] > :is(tbody, tfoot) > tr > td:nth-child(7), .erp-table[data-num~="8"] > :is(tbody, tfoot) > tr > td:nth-child(8), .erp-table[data-num~="9"] > :is(tbody, tfoot) > tr > td:nth-child(9), .erp-table[data-num~="10"] > :is(tbody, tfoot) > tr > td:nth-child(10), .erp-table[data-num~="11"] > :is(tbody, tfoot) > tr > td:nth-child(11), .erp-table[data-num~="12"] > :is(tbody, tfoot) > tr > td:nth-child(12), .erp-table[data-num~="13"] > :is(tbody, tfoot) > tr > td:nth-child(13), .erp-table[data-num~="14"] > :is(tbody, tfoot) > tr > td:nth-child(14), .erp-table[data-num~="15"] > :is(tbody, tfoot) > tr > td:nth-child(15), .erp-table[data-num~="16"] > :is(tbody, tfoot) > tr > td:nth-child(16) { text-align: end; font-variant-numeric: tabular-nums; }
 .erp-neg { color: var(--danger-text); }
 .erp-code { font-family: var(--font-mono); font-size: 13px; }
 .erp-muted { color: var(--text-secondary); }

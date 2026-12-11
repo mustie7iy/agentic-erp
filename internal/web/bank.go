@@ -192,7 +192,7 @@ func (s *Server) houseBanks(ctx context.Context, m me, legalEntity uuid.UUID) ma
 	res, err := s.API.ListHouseBanks(ctx, params)
 	page, ok := res.(*gen.HouseBankPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the house banks could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the house banks could not be read", unanswered("listHouseBanks", res, err)...)
 		return nil
 	}
 	out := make(map[uuid.UUID]gen.HouseBank, len(page.Items))

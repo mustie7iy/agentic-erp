@@ -64,8 +64,8 @@ func TestPlacedObjects(t *testing.T) {
 		want []string
 		link string
 	}{
-		"order change": {b, d.change, "en", []string{"Purchase order change", "Reason given Paper for the whole year", "Total before the change EUR 135.00",
-			"Total after the change EUR 1,215.00", "Date 2026-03-01", "Payment terms NT30", "Items 2", "Status pending_approval"}, ""},
+		"order change": {b, d.change, "en", []string{"Purchase order change", "Reason given Paper for the whole year", "Total before the change 135.00 EUR",
+			"Total after the change 1,215.00 EUR", "Date 2026-03-01", "Payment terms NT30", "Items 2", "Status pending_approval"}, ""},
 		"order change, French": {b, d.change, "fr-CA", []string{"Total avant la modification 135,00 EUR", "Total après la modification 1 215,00 EUR",
 			"Conditions de paiement NT30"}, ""},
 		"bank clearing": {b, d.clearing, "en", []string{"Bank statement clearing", "Line 1", "How it was matched Matched by a rule",
@@ -220,7 +220,7 @@ func TestPlacedSummaries(t *testing.T) {
 	}{
 		"order change": {&gen.GetPurchaseOrderChangeOKHeaders{Response: gen.PurchaseOrderChange{Reason: "<b>Dearer</b>", OrderDate: day, PaymentTermCode: "NT30",
 			Items: make([]gen.PurchaseOrderItem, 3), TotalBefore: eur("100.00"), TotalAfter: eur("1500.00"), Status: "pending_approval"}},
-			[]string{"Reason given <b>Dearer</b>", "Total before the change EUR 100.00", "Total after the change EUR 1,500.00", "Payment terms NT30",
+			[]string{"Reason given <b>Dearer</b>", "Total before the change 100.00 EUR", "Total after the change 1,500.00 EUR", "Payment terms NT30",
 				"Items 3"}, ""},
 		"by a rule": {ruled, []string{"Line 4", "How it was matched Matched by a rule", "Matching rule Transaction code", "Reason given <b>Checked</b>",
 			"What it clears Posting rule NCHG", "Status Matched"}, statementPath(statement) + "#line-4"},

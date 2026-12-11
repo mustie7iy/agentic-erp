@@ -1,25 +1,27 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
-// The year-end screens against the real API (batch 117, lane yearend). No
-// fixture holds a year close or a carry-forward: the year close is made
-// here through the workspace itself, on a configuration whose year tasks
-// this file adds; a carry-forward needs a second fiscal year set up,
-// which the fixture has none of, so its run is seen refused here and its
-// pages are held by the stub tests (yearend_stub_test.go).
+// The year-end screens against the real API (batch 117, lane yearend).
+// The year close is made here through the workspace itself, on a
+// configuration with the fixture's year tasks; a carry-forward needs the
+// next fiscal year and a retained earnings account (fixture.NextYear):
+// without them its run is seen refused, with them it is run and read
+// (TestCarryForwardRun). The stub tests hold the states no small tenant
+// reaches (yearend_stub_test.go).
 
 // yearEndData is what yearEndStack's tenant holds.
 type yearEndData struct {
@@ -27,17 +29,6 @@ type yearEndData struct {
 	accountant pgtest.Actor // works on the year close; holds every role, as the approvers do
 	viewer     pgtest.Actor // may read closes and entries alone
 	outsider   pgtest.Actor // may read nothing
-}
-
-// yearEndTasksOf gives every company the year tasks of a small checklist:
-// the auditors' adjustments, the equity review that waits for them, and
-// the check that nothing of the year is left parked.
-func yearEndTasksOf(doc *config.Config) {
-	doc.Close.YearTasks = []config.CloseTask{
-		{Code: "AUDIT", Name: "Auditors' adjustments entered", Kind: config.CloseManual, DueDay: 20},
-		{Code: "EQUITY", Name: "Retained earnings reviewed", Kind: config.CloseManual, DueDay: 25, DependsOn: []string{"AUDIT"}},
-		{Code: "PARKED", Name: "No entry of the year left parked", Kind: config.CloseCheck, Check: "no_parked_entries", DueDay: 20},
-	}
 }
 
 // yearEndStack is the workspace in front of a configured tenant whose
@@ -48,7 +39,7 @@ func yearEndStack(t *testing.T) (*stack, *yearEndData) {
 	t.Helper()
 	d := &yearEndData{}
 	perms := append([]string{permYearEndRead, permYearEndManage, permYearEndSignOff, permCarryRun}, fixture.ClosePermissions...)
-	s := newStack(t, stackOptions{permissions: perms, extend: yearEndTasksOf, seed: func(f fixture.Env) {
+	s := newStack(t, stackOptions{permissions: perms, extend: fixture.YearTasks, seed: func(f fixture.Env) {
 		d.f = f
 		d.accountant = f.Person(t, "accountant")
 		d.viewer = roleHolder(t, f, "viewer", permYearEndRead, permReadEntries)
@@ -199,4 +190,54 @@ func TestCarryForwardsAgainstTheAPI(t *testing.T) {
 	if got := s.as(d.viewer).get("/carry-forwards").page(t).all("form", "erp-form"); len(got) != 0 {
 		t.Errorf("a reader: got %d forms, want no run offered", len(got))
 	}
+}
+
+// TestCarryForwardRun: the accountant carries company 2000's 2026 forward
+// through the workspace against the API, on a tenant whose next fiscal
+// year is set up and whose companies have a retained earnings account:
+// the year's periods closed, the run is made and listed, and its page
+// shows what the API computed from the year's one sale, the bank's
+// balance carried and the year's result carried to retained earnings.
+// Every route calls only the operations its inventory lists.
+func TestCarryForwardRun(t *testing.T) {
+	var f fixture.Env
+	var accountant pgtest.Actor
+	perms := append(slices.Clone(fixture.YearEndPermissions), fixture.ClosePermissions...)
+	s := newStack(t, stackOptions{permissions: perms, extend: fixture.NextYear, seed: func(env fixture.Env) {
+		f, accountant = env, env.Person(t, "accountant")
+		f.Must(201, "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-10", "posting_date": "2026-03-10",
+			"currency": "EUR", "header_text": "Sale", "lines": [{"account_id": %q, "amount": {"amount": "1000.00", "currency": "EUR"}},
+			{"account_id": %q, "amount": {"amount": "-1000.00", "currency": "EUR"}}]}`, f.DE, f.Account(t, "2000", "100000"), f.Account(t, "2000", "400000")), "")
+		f.CloseYear(t, f.DE, 2026)
+	}})
+	b := s.as(accountant)
+	rec := recordCalls(t, s)
+	l := b.get("/carry-forwards?fiscal_year=2026").page(t)
+	rec.take()
+	r := postForm(b, l.form(ui.CarryRunPath), ui.CarryRunPath, url.Values{"legal_entity_id": {f.DE.String()}, "fiscal_year": {"2026"}})
+	inventoried(t, "POST /carry-forwards/run", rec.take())
+	want := "/carry-forwards?" + url.Values{"legal_entity_id": {f.DE.String()}, "fiscal_year": {"2026"}, "done": {"run"}}.Encode()
+	if r.status != http.StatusSeeOther || r.location() != want {
+		t.Fatalf("the run: got %d to %q, want 303 to %s: %s", r.status, r.location(), want, r.body)
+	}
+	l = b.get(r.location()).page(t)
+	inventoried(t, "GET /carry-forwards", rec.take())
+	holds(t, "the list after the run", l.mainText(), "The year is carried forward.", "2000 Acme GmbH 0L", "2026 into 2027 Current Computed from every year",
+		"(1,000.00) EUR", "accountant")
+	var run uuid.UUID
+	pgtest.Scan(t, `SELECT id FROM ledger.carry_forward_run WHERE tenant_id = $1 AND legal_entity_id = $2`, []any{f.Tenant.ID, f.DE}, &run)
+	if !linked(l, carryPath(run)) {
+		t.Fatalf("the list after the run: no link to the run's page %s", carryPath(run))
+	}
+	p := b.get(carryPath(run)).page(t)
+	inventoried(t, "GET /carry-forwards/{id}", rec.take())
+	holds(t, "the run", p.mainText(), "Carry-forward 2026 into 2027 Current", "Company 2000 Acme GmbH", "Basis Computed from every year",
+		"Retained earnings account 330000 Retained earnings", "Rows 2", "Run by accountant", "Year's result, local currency (1,000.00) EUR",
+		"100000 Bank - Operating Asset Balance 1,000.00 EUR", "330000 Retained earnings", "Year's result (1,000.00) EUR")
+	// The year is closed: a second run supersedes the first, which stays
+	// readable and says so.
+	again := postForm(b, b.get("/carry-forwards").page(t).form(ui.CarryRunPath), ui.CarryRunPath,
+		url.Values{"legal_entity_id": {f.DE.String()}, "fiscal_year": {"2026"}})
+	status(t, "the second run", again, http.StatusSeeOther)
+	holds(t, "the first run after the second", b.get(carryPath(run)).page(t).mainText(), "Carry-forward 2026 into 2027 Superseded")
 }

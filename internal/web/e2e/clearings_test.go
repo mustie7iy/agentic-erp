@@ -15,7 +15,7 @@ import (
 
 // clearings is the stack of a configured tenant whose approver clears
 // open items in company 2000 and parks entries from templates (batch
-// 117), all of it made through the API: the supplier's posted invoice of
+// 117), all of it made through the API by the fixture: the supplier's posted invoice of
 // EUR 119.00 with two debits posted to its payables account, of 119.00
 // and of 50.00; the vendor's invoice of EUR 59.50 cleared against its
 // debit already; and two entry templates the approver saved.
@@ -34,53 +34,16 @@ func newClearings(t *testing.T) clearings {
 		fixture.InvoicePermissions...)...)
 	s := clearings{f: f}
 	f.Payable(t, f.Supplier, "INV-1", "100.00", "19.00", "119.00")
-	f.Payable(t, f.Vendor, "INV-2", "50.00", "9.50", "59.50")
-	items := func() []map[string]any {
-		page, _ := f.Must(200, "GET", "/v1/open-items?legal_entity_id="+f.DE.String(), "", "")
-		var out []map[string]any
-		for _, it := range page["items"].([]any) {
-			out = append(out, it.(map[string]any))
-		}
-		return out
-	}
 	value := func(it map[string]any) string {
 		return fmt.Sprintf("%v:%v:%v", it["fiscal_year"], it["journal_entry_id"], it["line_no"])
 	}
-	// item is the open item of the amount, a debit posted for the item
-	// from first when it is not among the open items yet.
-	item := func(from map[string]any, amount string) map[string]any {
-		if from != nil {
-			f.Must(201, "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-12", "posting_date": "2026-03-12",
-				"currency": "EUR", "header_text": "Paid by hand", "lines": [{"account_id": %q, "partner_id": %q, "amount": {"amount": %q, "currency": "EUR"}},
-				{"account_id": %q, "amount": {"amount": "-%s", "currency": "EUR"}}]}`, f.DE, from["account_id"], from["partner_id"], amount,
-				f.Account(t, "2000", "100000"), amount), "")
-		}
-		for _, it := range items() {
-			if it["amount"].(map[string]any)["amount"] == amount {
-				return it
-			}
-		}
-		t.Fatalf("the item of %s: not among the open items", amount)
-		return nil
-	}
-	invoice, vendors := item(nil, "-119.00"), item(nil, "-59.50")
+	invoice := f.OpenItem(t, "-119.00")
 	bp, _ := f.Must(200, "GET", fmt.Sprintf("/v1/business-partners/%v", invoice["partner_id"]), "", "")
 	s.supplier, s.invoice = bp["number"].(string), value(invoice)
-	s.payment, s.part = value(item(invoice, "119.00")), value(item(invoice, "50.00"))
-	ref := func(it map[string]any) string {
-		return fmt.Sprintf(`{"fiscal_year": %v, "journal_entry_id": %q, "line_no": %v}`, it["fiscal_year"], it["journal_entry_id"], it["line_no"])
-	}
-	made, _ := f.Must(201, "POST", "/v1/clearings", fmt.Sprintf(`{"legal_entity_id": %q, "clearing_date": "2026-03-20", "items": [%s, %s]}`,
-		f.DE, ref(vendors), ref(item(vendors, "59.50"))), "")
-	s.cleared = uuid.MustParse(made["id"].(string))
-	template := func(name, extra string) uuid.UUID {
-		tpl, _ := f.As(f.Approver).Must(201, "POST", "/v1/entry-templates", fmt.Sprintf(`{"legal_entity_id": %q, "name": %q, "currency": "EUR", "reference": "RENT",
-			"header_text": "Office rent"%s, "lines": [{"account_id": %q, "amount": {"amount": "1000.00", "currency": "EUR"}},
-			{"account_id": %q, "amount": {"amount": "-1000.00", "currency": "EUR"}}]}`, f.DE, name, extra, f.Account(t, "2000", "520000"), f.Account(t, "2000", "100000")), "")
-		return uuid.MustParse(tpl["id"].(string))
-	}
-	s.rent = template("Monthly rent", `, "schedule": {"frequency": "monthly", "day_of_month": 31, "starts_on": "2030-01-31", "occurrences": 12}`)
-	s.insurance = template("Quarterly insurance", "")
+	s.payment, s.part = value(f.PaidByHand(t, invoice, "119.00")), value(f.PaidByHand(t, invoice, "50.00"))
+	s.cleared = f.ClearedInvoice(t, f.Vendor, "INV-2", "50.00", "9.50", "59.50")
+	s.rent = f.EntryTemplate(t, f.Approver, "Monthly rent", `{"frequency": "monthly", "day_of_month": 31, "starts_on": "2030-01-31", "occurrences": 12}`)
+	s.insurance = f.EntryTemplate(t, f.Approver, "Quarterly insurance", "")
 	s.stack = stackFor(t, f.Tenant, f.Approver)
 	return s
 }

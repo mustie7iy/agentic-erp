@@ -130,7 +130,8 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("a certificate", func(t *testing.T) {
-		cert := &ssh.Certificate{Key: s.PublicKey(), CertType: ssh.HostCert, ValidBefore: ssh.CertTimeInfinity}
+		// x/crypto v0.60 refuses to sign a certificate without a principal.
+		cert := &ssh.Certificate{Key: s.PublicKey(), CertType: ssh.HostCert, ValidPrincipals: []string{"sftp.example"}, ValidBefore: ssh.CertTimeInfinity}
 		if err := cert.SignCert(rand.Reader, sftptest.Signer(t)); err != nil {
 			t.Fatal(err)
 		}

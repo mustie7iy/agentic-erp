@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
@@ -39,35 +40,12 @@ func clearingStack(t *testing.T) (*stack, *clearingData) {
 	s := newStack(t, stackOptions{permissions: permissions, seed: func(f fixture.Env) {
 		d.f = f
 		f.Payable(t, f.Supplier, "INV-1", "100.00", "19.00", "119.00")
-		open, _ := f.Must(200, "GET", "/v1/open-items?legal_entity_id="+f.DE.String(), "", "")
-		item := open["items"].([]any)[0].(map[string]any)
-		account, partner := item["account_id"].(string), item["partner_id"].(string)
+		item := f.OpenItem(t, "-119.00")
 		d.invoice = itemValue(item)
-		bp, _ := f.Must(200, "GET", "/v1/business-partners/"+partner, "", "")
-		d.supplier = bp["number"].(string)
-		debit := func(amount string) string {
-			f.Must(201, "POST", "/v1/journal-entries", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-12", "posting_date": "2026-03-12",
-				"currency": "EUR", "header_text": "Paid by hand", "lines": [{"account_id": %q, "partner_id": %q, "amount": {"amount": %q, "currency": "EUR"}},
-				{"account_id": %q, "amount": {"amount": "-%s", "currency": "EUR"}}]}`, f.DE, account, partner, amount, f.Account(t, "2000", "100000"), amount), "")
-			now, _ := f.Must(200, "GET", "/v1/open-items?legal_entity_id="+f.DE.String()+"&order_by=posting_date", "", "")
-			for _, it := range now["items"].([]any) {
-				if m := it.(map[string]any); m["amount"].(map[string]any)["amount"] == amount {
-					return itemValue(m)
-				}
-			}
-			t.Fatalf("the debit of %s: not among the open items %v", amount, now["items"])
-			return ""
-		}
-		d.payment, d.part = debit("119.00"), debit("50.00")
-		template := func(c interface {
-			Must(int, string, string, string, string) (map[string]any, string)
-		}, name string) uuid.UUID {
-			tpl, _ := c.Must(201, "POST", "/v1/entry-templates", fmt.Sprintf(`{"legal_entity_id": %q, "name": %q, "currency": "EUR", "reference": "RENT",
-				"lines": [{"account_id": %q, "amount": {"amount": "1000.00", "currency": "EUR"}}, {"account_id": %q, "amount": {"amount": "-1000.00", "currency": "EUR"}}]}`,
-				f.DE, name, f.Account(t, "2000", "520000"), f.Account(t, "2000", "100000")), "")
-			return uuid.MustParse(tpl["id"].(string))
-		}
-		d.mine, d.theirs = template(f.As(f.Approver), "Monthly rent"), template(f, "Quarterly insurance")
+		bp, _ := f.Must(200, "GET", "/v1/business-partners/"+apitest.String(t, item, "partner_id"), "", "")
+		d.supplier = apitest.String(t, bp, "number")
+		d.payment, d.part = itemValue(f.PaidByHand(t, item, "119.00")), itemValue(f.PaidByHand(t, item, "50.00"))
+		d.mine, d.theirs = f.EntryTemplate(t, f.Approver, "Monthly rent", ""), f.EntryTemplate(t, f.Tenant.Human, "Quarterly insurance", "")
 		d.viewer = roleHolder(t, f, "viewer", "ledger.entry.read", "tenancy.org.read")
 		d.outsider = roleHolder(t, f, "outsider")
 	}})

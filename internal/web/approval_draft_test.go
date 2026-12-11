@@ -175,6 +175,10 @@ func TestObjectHiddenOrUnknown(t *testing.T) {
 			if tc.want != "" {
 				holds(t, name, r.page(t).mainText(), tc.want)
 			}
+			// No summary, so no way to the object's page either.
+			if strings.Contains(r.body, ui.SuppliersPath+"/") {
+				t.Errorf("%s: the page links to a supplier's page, want none without the object read", name)
+			}
 		})
 	}
 }
@@ -193,9 +197,9 @@ func TestSummaries(t *testing.T) {
 		link string
 	}{
 		"requisition": {&gen.GetRequisitionOKHeaders{Response: gen.Requisition{DocumentNumber: "PR-1", RequisitionDate: day, NeededBy: gen.NewOptDate(day),
-			TotalAmount: eur, Items: make([]gen.RequisitionItem, 2), Status: "submitted"}}, []string{"Number PR-1", "Needed by 2026-10-22", "Total EUR 12,000.00", "Items 2"}, ""},
-		"partner change": {&gen.GetPartnerChangeOKHeaders{Response: gen.PartnerChange{Number: "PC-1", Kind: "update", Status: "pending", Reason: "<b>New</b>"}},
-			[]string{"Kind of change update", "Reason given <b>New</b>"}, ""},
+			TotalAmount: eur, Items: make([]gen.RequisitionItem, 2), Status: "submitted"}}, []string{"Number PR-1", "Needed by 2026-10-22", "Total 12,000.00 EUR", "Items 2"}, ""},
+		"partner change": {&gen.GetPartnerChangeOKHeaders{Response: gen.PartnerChange{Number: "PC-1", Kind: "update", PartnerID: id, Status: "pending", Reason: "<b>New</b>"}},
+			[]string{"Kind of change update", "Reason given <b>New</b>"}, supplierPath(id)},
 		"configuration": {&gen.GetChangeRequestOKHeaders{Response: gen.ChangeRequest{Number: "CR-1", Title: "Tiers", Status: "pending_approval", Tier: 2}},
 			[]string{"Title Tiers", "Approval tier 2"}, ""},
 		"invoice": {&gen.GetSupplierInvoiceOKHeaders{Response: gen.SupplierInvoice{ID: id, DocumentNumber: "5100", SupplierReference: "INV-9", InvoiceDate: day,
@@ -206,15 +210,15 @@ func TestSummaries(t *testing.T) {
 			Reference: gen.NewOptString("REF-1"), HeaderText: gen.NewOptString("Accrual"), Lines: make([]gen.ParkedJournalLine, 2), Status: "pending_approval"}},
 			[]string{"Document type SA", "Header text Accrual", "Lines 2"}, parkedPath(id)},
 		"order": {&gen.GetPurchaseOrderOKHeaders{Response: gen.PurchaseOrder{DocumentNumber: "4500", OrderDate: day, TotalAmount: eur, Status: "pending_approval"}},
-			[]string{"Number 4500", "Total EUR 12,000.00"}, ""},
+			[]string{"Number 4500", "Total 12,000.00 EUR"}, ""},
 		"center change": {&gen.CenterChangeHeaders{Response: gen.CenterChange{Kind: "lock", Status: "pending", Reason: "Closing"}}, []string{"Kind of change lock", "Reason given Closing"}, ""},
 		"GR/IR clearing": {&gen.GrIrClearingHeaders{Response: gen.GrIrClearing{PurchaseOrderNumber: "4501", PostingDate: day, Total: eur, Status: "pending", Reason: "Closed"}},
 			[]string{"Purchase order 4501", "Reason given Closed"}, ""},
 		"payment run": {&gen.PaymentRunHeaders{Response: gen.PaymentRun{ID: id, DocumentNumber: "PR-9", RunDate: day, DueBy: day, TotalAmount: eur, Status: "proposed"}},
 			[]string{"Number PR-9", "Paying what is due by 2026-10-22"}, runPath(id)},
-		"tax return": {&gen.GetTaxReturnOKHeaders{Response: gen.TaxReturn{ReturnName: "GST/HST return", RegistrationCode: "GST-1", Kind: "original",
+		"tax return": {&gen.GetTaxReturnOKHeaders{Response: gen.TaxReturn{ID: id, ReturnName: "GST/HST return", RegistrationCode: "GST-1", Kind: "original",
 			PeriodStart: day, PeriodEnd: day, ItemCount: 3, Status: "prepared"}},
-			[]string{"Title GST/HST return", "Tax registration GST-1", "Kind of return original", "From 2026-10-22", "Items 3", "Status prepared"}, ""},
+			[]string{"Title GST/HST return", "Tax registration GST-1", "Kind of return original", "From 2026-10-22", "Items 3", "Status prepared"}, taxReturnPath(id)},
 		"material change": {&gen.MaterialChangeHeaders{Response: gen.MaterialChange{Number: "MC00000001", Kind: "create", MaterialNumber: "MA1",
 			MaterialDescription: "Bracket", Status: "pending", Reason: "New"}}, []string{"Number MC00000001", "Kind of change create", "Title MA1 Bracket", "Reason given New"}, ""},
 		"credit limit change": {&gen.CreditLimitChangeHeaders{Response: gen.CreditLimitChange{Kind: "change", CustomerNumber: "BP1", CustomerName: "Northwind",

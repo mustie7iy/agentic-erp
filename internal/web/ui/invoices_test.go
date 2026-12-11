@@ -116,7 +116,7 @@ func TestInvoiceData(t *testing.T) {
 	row.Reference, row.Supplier.Name, row.Gross = `<a hx-get="/x">INV</a>`, "<b>N</b>", Money{Amount: "1234567.80", Currency: "EUR"}
 	got := markup(t, invoicesTable(InvoiceList{Rows: []InvoiceRow{row}}))
 	for _, want := range []string{`<bdi class="erp-data" translate="no" hx-disable>&lt;a hx-get=&#34;/x&#34;&gt;INV&lt;/a&gt;</bdi>`, `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt; (BP1)</bdi>`,
-		`href="/invoices?supplier_id=s1"`, "1,234,567.80", `<small translate="no">EUR</small>`} {
+		`href="/invoices?supplier_id=s1"`, "1,234,567.80", `<small>EUR</small>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("got %s, want it to hold %s", got, want)
 		}

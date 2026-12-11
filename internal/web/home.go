@@ -138,6 +138,6 @@ func (s *Server) endAPISession(ctx context.Context) {
 		return
 	}
 	if _, ok := res.(*gen.SessionEndHeaders); !ok {
-		s.Log.WarnContext(ctx, "web: the API did not end its session at sign-out", "answer", res)
+		s.Log.WarnContext(ctx, "web: the API did not end its session at sign-out", unanswered("endCurrentSession", res, nil)...)
 	}
 }

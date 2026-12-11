@@ -1,6 +1,7 @@
 package ds
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -9,8 +10,10 @@ import (
 	"github.com/a-h/templ"
 )
 
-// Glyph is an icon of the design system's set, drawn inline by the server
-// in the text's colour: Regular, or Filled for the selected navigation
+// Glyph is an icon of the design system's set, drawn by the server in the
+// text's colour, as a reference to the set's file on a page that knows
+// its path (WithIconSprite) and inline otherwise: Regular, or Filled for
+// the selected navigation
 // entry and the solid status icons. It is decoration beside a word
 // (aria-hidden) unless Label names it, as the only content of a button
 // needs. A name the set does not hold fails the render, and so the test of
@@ -46,7 +49,8 @@ func (g Glyph) Render(ctx context.Context, w io.Writer) error {
 	if !ok {
 		return fmt.Errorf("ds: unknown icon %q: the design system's set has no such name (ds.IconNames)", g.Name)
 	}
-	if solid, ok := filled[g.Name]; ok && g.Filled {
+	solid, isFilled := filled[g.Name]
+	if isFilled = isFilled && g.Filled; isFilled {
 		body = solid
 	}
 	size := ""
@@ -64,6 +68,64 @@ func (g Glyph) Render(ctx context.Context, w io.Writer) error {
 	if !g.Label.Empty() {
 		name = ` role="img" aria-label="` + templ.EscapeString(g.Label.String(ctx)) + `"`
 	}
-	return write(w, `<span class="`+classes("erp-icon", size, flip)+`"`+name+
-		`><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" aria-hidden="true" focusable="false">`+body+`</svg></span>`)
+	open := `<span class="` + classes("erp-icon", size, flip) + `"` + name + `>`
+	if sprite := spriteOf(ctx); sprite != "" {
+		return write(w, open+`<svg><use href="`+templ.EscapeString(sprite)+`#`+symbol(g.Name, isFilled)+`"/></svg></span>`)
+	}
+	return write(w, open+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" aria-hidden="true" focusable="false">`+body+`</svg></span>`)
+}
+
+// The drawings are a page's weight when each icon carries its own: about
+// 450 bytes an icon, a navigation row's largest part, and the reports'
+// pages went over ADR-0052 §10's 100 KB with them (batch 117). So the set
+// is also one SVG file of symbols, which the server serves under a
+// content-hashed path and the browser keeps, and a page that knows the
+// file's path (WithIconSprite) names an icon by reference. The reference
+// is to this origin, which the Content Security Policy allows as it
+// stands, and needs no script; currentColor and the sizes reach the
+// symbol through the use element as they reach a path.
+
+// filledSuffix ends the symbol of an icon's Filled variant.
+const filledSuffix = "-filled"
+
+// symbol is the id of the icon's symbol in the sprite.
+func symbol(name string, filled bool) string {
+	if filled {
+		return name + filledSuffix
+	}
+	return name
+}
+
+// IconSprite is the set as one SVG document: a symbol for every Regular
+// icon by its name and for every Filled one by its name and "-filled",
+// in the order of the names.
+func IconSprite() []byte {
+	var b bytes.Buffer
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg">`)
+	for _, name := range IconNames() {
+		writeSymbol(&b, symbol(name, false), regular[name])
+		if solid, ok := filled[name]; ok {
+			writeSymbol(&b, symbol(name, true), solid)
+		}
+	}
+	b.WriteString(`</svg>`)
+	return b.Bytes()
+}
+
+func writeSymbol(b *bytes.Buffer, id, body string) {
+	b.WriteString(`<symbol id="` + id + `" viewBox="0 0 20 20">` + body + `</symbol>`)
+}
+
+type spriteKey struct{}
+
+// WithIconSprite gives the pages rendered with ctx the path the server
+// serves IconSprite at: their icons refer to it. Without it (a component
+// rendered outside a request) an icon is drawn inline.
+func WithIconSprite(ctx context.Context, path string) context.Context {
+	return context.WithValue(ctx, spriteKey{}, path)
+}
+
+func spriteOf(ctx context.Context) string {
+	path, _ := ctx.Value(spriteKey{}).(string) // "" without a sprite: the icon is drawn inline
+	return path
 }

@@ -314,8 +314,11 @@ larger or self-hosted ones:
     below run everything it can change. What they leave to the nightly
     run on `main`: the rest of the suite and its three shuffled runs (the
     web tests run with the race detector once), fuzzing, govulncheck, the
-    budgets (`internal/web`'s reports budget among them), the walkthrough
-    and the images.
+    other packages' budgets, the walkthrough and the images. The budget
+    tests of `internal/web` are the screens' own since batch 117: its
+    reports' pages had gone over ADR-0052 §10's 100 KB of HTML with the
+    design system's tables (batch 116) and the navigation's new rows
+    (batch 117), and only main's full run measured them.
   - *Locally:* `make ci-local-screens` (`CI_LOCAL_FORM=screens`) refuses,
     exit 2, a change the script does not call screens-only (or
     documentation alone), before any gate runs. Otherwise: gofmt,
@@ -328,14 +331,16 @@ larger or self-hosted ones:
     browser), 100% statement coverage of `internal/web/...` by its own
     tests (`scripts/coverage.sh of ./internal/web/...`: only those
     packages instrumented and counted, generated templ code included, the
-    same exclusions and minimum), `make build` and the scripts' own
+    same exclusions and minimum), the budget tests of `internal/web`
+    without the race detector (`scripts/budgets.sh of internal/web`),
+    `make build` and the scripts' own
     tests. Its report's second line is `Form: screens …`.
   - *On GitHub:* for a pull request with `screens=true` the `screens` job
     runs in place of `short`, `shards`, `race`, `coverage-shard`,
     `coverage` and `fuzz`: format, vet, the whole-tree lint, the
     generated code, the build, the layout's tests, the web tests with the
-    race detector (the browser suite on the runner's Chrome) and the web
-    coverage. `ci-ok` requires `changes`, `tracker` and `screens` then; it
+    race detector (the browser suite on the runner's Chrome), the web
+    coverage and the web budgets. `ci-ok` requires `changes`, `tracker` and `screens` then; it
     reads the class from the `changes` job, as it reads `run`, so the
     suite's jobs are rightly skipped only because the script said
     screens-only, and with `screens` unset or false every job of the

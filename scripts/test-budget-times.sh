@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/budget-times.sh on go test -json streams made here: which
-# times it reads, and when it fails (06 §6.5, ci:batch64).
+# times it reads, and when it fails (06 §6.5, ci:batch64); and what
+# scripts/budgets.sh of DIR refuses.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
@@ -68,5 +69,24 @@ echo '{"Action":"skip","Package":"example.com/erp/cash","Test":"TestLiquidityFor
 expect "a stream without a finished test fails: the budgets did not run" 1 'names no finished test'
 : >"$work/in"
 expect "an empty stream fails" 1 'no go test -json output'
+
+# scripts/budgets.sh of DIR (the screens' gate: of internal/web) refuses
+# what would run no budget, before any test is built.
+# refuses NAME STATUS PATTERN ARGS... runs budgets.sh with ARGS.
+refuses() {
+  local name="$1" want="$2" pattern="$3" status=0 out
+  shift 3
+  out="$("$root/scripts/budgets.sh" "$@" 2>&1)" || status=$?
+  if [ "$status" != "$want" ] || ! grep -Eq -- "$pattern" <<<"$out"; then
+    echo "FAIL $name: got status $status and $out, want $want and a line matching $pattern" >&2
+    failed=1
+  else
+    echo "ok   $name"
+  fi
+}
+refuses "budgets.sh of, without a directory, is a usage error" 2 '^usage: budgets.sh' of
+refuses "budgets.sh of a directory that is not there is a usage error" 2 '^usage: budgets.sh' of "$work/none"
+mkdir "$work/empty"
+refuses "budgets.sh of a directory without a budget test fails: the gate would hold nothing" 1 'no budget tests found' of "$work/empty"
 finished
 exit "$failed"
