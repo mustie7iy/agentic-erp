@@ -337,7 +337,7 @@ func (s *Server) setCustomerLimit(w http.ResponseWriter, r *http.Request, p *per
 	}
 	res, op, err := s.sendLimit(r, id, st, gen.Money{Amount: amount, Currency: code}, days, key)
 	if done := limitDoneOf(res); done != "" {
-		http.Redirect(w, r, ui.CustomerCreditLimitIn(id.String(), company.String())+"&done="+done, http.StatusSeeOther)
+		http.Redirect(w, r, ui.CustomerCreditLimitIn(id.String(), company.String())+"&done="+done, http.StatusSeeOther) // #nosec G710 -- a fixed path, two UUIDs and a fixed word
 		return
 	}
 	prob, show := s.refusal(w, r, p, op, res, err)
