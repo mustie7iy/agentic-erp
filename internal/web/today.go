@@ -31,7 +31,7 @@ func (s *Server) companyDay(ctx context.Context, m me, company string) (time.Tim
 	res, err := s.API.GetLegalEntityToday(ctx, gen.GetLegalEntityTodayParams{ID: id})
 	day, ok := res.(*gen.LegalEntityToday)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the company's date could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the company's date could not be read", unanswered("getLegalEntityToday", res, err)...)
 		return time.Time{}, false
 	}
 	return day.Date, true

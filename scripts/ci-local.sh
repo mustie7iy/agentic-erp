@@ -61,11 +61,14 @@
 #          browser suite among them (internal/web/e2e, which fails rather
 #          than skips without a browser), 100% statement coverage of
 #          internal/web/... by its own tests (scripts/coverage.sh of), the
+#          budget tests of internal/web (scripts/budgets.sh of: its pages'
+#          100 KB and 30 ms, which batches 116 and 117 went over unseen
+#          while this form left every budget to the nightly run), the
 #          build, and the scripts' own tests. Left to main's nightly full
 #          run: the rest of the suite and its three shuffled race runs,
 #          the whole-repository coverage gate, fuzzing, govulncheck, the
-#          contract checks, the schema tests, the walkthrough, the budgets
-#          (internal/web's reports budget among them) and the images.
+#          contract checks, the schema tests, the walkthrough, the other
+#          packages' budgets and the images.
 # The report's second line names the form; scripts/merge-pr.sh merges on a
 # light report only when the pull request's own GitHub run held the three
 # gates the light form leaves out, and on a screens report only for a
@@ -241,6 +244,10 @@ if [ "$form" = screens ]; then
   # packages, the pattern would pass without it.
   step web go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
   step web-cover ./scripts/coverage.sh of ./internal/web/...
+  # The pages' budgets (ADR-0052 §10: 100 KB of HTML, 30 ms besides the
+  # API's time), which the race run above skips: a screen's change is what
+  # makes a page heavier.
+  step web-budgets ./scripts/budgets.sh of internal/web
   step build make build
   step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
 else

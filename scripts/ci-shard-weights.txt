@@ -73,16 +73,23 @@
 205 internal/integration TestDatabaseFailures
 185 internal/integration TestGRIRDatabaseFailures
 # Every other package of 20 s or more a run, by the rule above.
+# internal/web, internal/web/e2e and internal/web/ui, 2026-12-10 (b117guard,
+# after batch 117's Finance screens and their tests): seconds of one race
+# run, measured in one parallel invocation of the three on the laptop;
+# they were 623, 402 and 75 (the last from batch 115's fix forward, 74.1 s
+# once its failing writer takes a string in one write; 419 before it, when
+# PR #193's race (19) was stopped at 60 minutes with the package's three
+# runs past go test's 45). internal/web/ui/ds takes 5.3 s and needs no line.
+1069 internal/web
 789 internal/inventory
-623 internal/web
 611 internal/ledger
+607 internal/web/e2e
 513 internal/procurement
 474 internal/sales
 460 internal/assets
 447 internal/payments
 411 internal/cash
 404 internal/controlling
-402 internal/web/e2e
 390 internal/payables
 376 internal/receivables
 350 internal/analytics/store
@@ -98,6 +105,7 @@
 138 internal/consolidation
 138 db
 132 internal/partner
+132 internal/web/ui
 130 internal/analytics/reports
 103 internal/analytics/extract
 101 internal/drverify
@@ -109,12 +117,6 @@
 81 internal/grc
 78 internal/offboarding
 77 cmd/erp-server
-# internal/web/ui, 2026-12-10 (batch 115's fix forward): 74.1 s for one race
-# run on a 10-core laptop with other gates running, once its failing writer
-# takes a string in one write; it was 419 here, and PR #193's race (19) was
-# stopped at 60 minutes with the package's three runs past go test's 45.
-# internal/web/ui/ds takes 5.3 s and needs no line.
-75 internal/web/ui
 62 internal/analytics/watchers
 46 internal/audit
 45 internal/credit

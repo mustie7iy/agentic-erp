@@ -157,7 +157,7 @@ func (s *Server) groupOptions(r *http.Request, chosen string) []ui.Option {
 	if !ok {
 		// Without the groups the list still shows; the filter and the new
 		// run are not offered.
-		s.Log.WarnContext(r.Context(), "web: the consolidation groups could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(r.Context(), "web: the consolidation groups could not be read", unanswered("listConsolidationGroups", res, err)...)
 		return nil
 	}
 	out := make([]ui.Option, 0, len(page.Items))

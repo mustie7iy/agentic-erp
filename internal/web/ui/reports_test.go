@@ -140,13 +140,13 @@ func TestReportsKeepTheirForms(t *testing.T) {
 func TestReportAmountsAsTheAPIGivesThem(t *testing.T) {
 	m := Money{Amount: "-1234567.89", Currency: "EUR"}
 	got := reportText(t, trialBalancePage(TrialBalancePage{Rows: []BalanceRow{{Account: "a", Debit: m, CreditLC: Money{Amount: "0.10", Currency: "USD"}}}}))
-	for _, want := range []string{`(1,234,567.89)<small translate="no">EUR</small>`, `0.10<small translate="no">USD</small>`} {
+	for _, want := range []string{`(1,234,567.89)<small>EUR</small>`, `0.10<small>USD</small>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the trial balance: got %s, want %s in it", got, want)
 		}
 	}
 	got = reportText(t, grirPage(GRIRPage{Positions: []GRIRPosition{{Order: "4500000001", Received: "10.500", Invoiced: "4.000", Unit: "KG"}}}))
-	for _, want := range []string{`10.500<small translate="no">KG</small>`, `4.000<small translate="no">KG</small>`} {
+	for _, want := range []string{`10.500<small>KG</small>`, `4.000<small>KG</small>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the GR/IR positions: got %s, want %s in it", got, want)
 		}

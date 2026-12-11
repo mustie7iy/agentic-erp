@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/nfr"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // accountJSON is an account of the chart, a supplier reconciliation
@@ -62,8 +63,14 @@ func TestReportBudgets(t *testing.T) {
 	entities := many(5, func() string {
 		return fmt.Sprintf(`{"id":%q,"code":"3000","name":"A company named at length, GmbH & Co. KG","country_code":"DE","local_currency":"EUR","status":"active"}`, uuid.New())
 	})
+	// The person may read every screen, so the shell is at its largest too:
+	// every row of the navigation is on every page.
+	may := []string{permReadEntries, permReadAccounts, permReadCompanies, permReadStatements, permReadAudit, permReadSuppliers}
+	for _, row := range ui.Navigation {
+		may = append(may, row.Any...)
+	}
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":                answer(200, meJSON(permReadEntries, permReadAccounts, permReadCompanies, permReadStatements, permReadAudit, permReadSuppliers)),
+		"GET /v1/me":                answer(200, meJSON(may...)),
 		"GET /v1/principal-names":   answer(200, `{"items":[]}`),
 		"GET /v1/ledgers":           answer(200, `{"items":[`+ledgerJSON(ledger, "0L", true, company)+","+ledgerJSON(compare, "2L", false, company)+`]}`),
 		"GET /v1/accounts":          answer(200, `{"items":[`+strings.Join(accounts, ",")+`]}`),

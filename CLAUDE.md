@@ -125,7 +125,9 @@ hard gate. Follow all of them; the later ones will stop you if you skip the earl
   checks' paths, and everything else outside `internal/web`. `make ci-local-screens` runs
   gofmt, build, vet, lint-all, staticcheck, gosec, gitleaks, `make generate` with no diff,
   the tests of `internal/web/...` and `cmd/erp-web` with `-race` once (the browser suite
-  included), 100% coverage of `internal/web/...`, and the layout and tracker tests; GitHub
+  included), 100% coverage of `internal/web/...`, the budget tests of `internal/web`
+  (`scripts/budgets.sh of internal/web`: a page's 100 KB of HTML and its 30 ms), and the
+  layout and tracker tests; GitHub
   runs the `screens` job in place of the short, race, coverage and fuzz jobs.
   `scripts/merge-pr.sh` accepts a screens report only when its own run of
   `scripts/ci-changes.sh` calls the change screens-only. The full suite runs on `main`

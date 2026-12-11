@@ -147,7 +147,7 @@ func (s *Server) centerOptions(ctx context.Context, m me, company uuid.UUID, cos
 			costs = append(costs, ui.Option{Value: c.ID.String(), Text: c.Code + " " + c.Name, Selected: c.ID.String() == cost})
 		}
 	} else {
-		s.Log.WarnContext(ctx, "web: the cost centers could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the cost centers could not be read", unanswered("listCostCenters", res, err)...)
 	}
 	pres, err := s.API.ListProfitCenters(ctx, gen.ListProfitCentersParams{LegalEntityID: gen.NewOptUUID(company), PageSize: gen.NewOptInt32(maxCenters),
 		OrderBy: gen.NewOptString("code")})
@@ -157,7 +157,7 @@ func (s *Server) centerOptions(ctx context.Context, m me, company uuid.UUID, cos
 			profits = append(profits, ui.Option{Value: c.ID.String(), Text: c.Code + " " + c.Name, Selected: c.ID.String() == profit})
 		}
 	} else {
-		s.Log.WarnContext(ctx, "web: the profit centers could not be read", "answer", pres, "error", err)
+		s.Log.WarnContext(ctx, "web: the profit centers could not be read", unanswered("listProfitCenters", pres, err)...)
 	}
 	return costs, profits
 }

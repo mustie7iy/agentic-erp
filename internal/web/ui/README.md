@@ -61,7 +61,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Status** is a `ds.Tag` or `ds.Status` with a tone (`ds.Success`,
   `ds.Warning`, `ds.Danger`, …) and always its word: never colour alone.
 - **Icons**: `ds.Icon("name")`; `ds.IconNames()` lists the set. An unknown
-  name fails the render and the tests.
+  name fails the render and the tests. On a page an icon is a reference
+  to the set's file, not its drawing, so one costs about 125 bytes.
 - **Links and state live in the address**: tabs, sorting (`Column.Sort`),
   pagination (`Pagination.Prev/Next`) and filters (`FilterBar`, a GET
   form) are links, so a view can be kept or shared and works without
@@ -80,6 +81,10 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   shows (none is served: Linux's is wider than macOS's). The components
   wrap or scroll inside their own box; a screen adds nothing that holds
   a line together outside a table.
+- **Weight**: a page is at most 100 KB of HTML at its largest (ADR-0052
+  §10; `TestReportBudgets`, which the screens' gate runs). A table of a
+  hundred rows spends it on its cells: write a value once, with the
+  helper for its kind, and nothing around it.
 - **No inline style, script or handler** (the Content Security Policy
   refuses them) and no physical direction in CSS (`TestLogicalProperties`).
 
