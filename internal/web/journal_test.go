@@ -188,7 +188,7 @@ func TestParkedList(t *testing.T) {
 	r := b.get("/journal")
 	status(t, "the list", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries",
+	holds(t, "the list", p.mainText(), "Journal entries", "Enter a new entry", "Browse the journal of posted entries",
 		"Parked entry Status Company Header text Debits Lines Parked by Parked on Owner",
 		"SA entry of 2026-03-15 Parked Acme GmbH Accrual the agent proposes 10.00 EUR 2 agent", "No one yet: an agent's proposal")
 	if len(p.all("span", "erp-avatar--agent")) != 1 {
@@ -225,7 +225,7 @@ func TestParkedList(t *testing.T) {
 			holds(t, name, r.page(t).mainText(), tc.want)
 		})
 	}
-	holds(t, "French", b.get("/journal", "Accept-Language", "fr-CA").page(t).mainText(), "Écritures de journal manuelles", "Préenregistrée",
+	holds(t, "French", b.get("/journal", "Accept-Language", "fr-CA").page(t).mainText(), "Écritures de journal", "Préenregistrée",
 		"10,00 EUR")
 }
 
@@ -799,7 +799,7 @@ func TestJournalBrowse(t *testing.T) {
 	q := url.Values{"legal_entity_id": {d.f.DE.String()}}
 	list := b.get("/journal/entries?" + q.Encode())
 	status(t, "the journal", list, http.StatusOK)
-	holds(t, "the journal", list.page(t).mainText(), "Journal", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
+	holds(t, "the journal", list.page(t).mainText(), "Posted entries", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
 		"CC100 Cost center hundred", "PC10 Profit center ten")
 	q.Set("cost_center_id", d.centers.Cost.String())
 	byCost := b.get("/journal/entries?" + q.Encode()).page(t).mainText()

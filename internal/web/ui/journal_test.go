@@ -300,7 +300,7 @@ func TestEntriesPage(t *testing.T) {
 	full := markup(t, entriesPage(entryList(true)))
 	for _, want := range []string{
 		`<form action="/journal/entries" aria-label="Filters" class="erp-filterbar" method="get" role="search">`,
-		`<li><a class="erp-link" href="/journal">Manual journal entries</a></li>`,
+		`<li><a class="erp-link" href="/journal">Journal entries</a></li>`,
 		`<select class="erp-select" id="entries-cost-center" name="cost_center_id"><option selected value="">Any</option><option value="cc1">CC100</option></select>`,
 		`id="entries-profit-center" name="profit_center_id"><option value="">Any</option><option selected value="c1">Acme</option>`,
 		`aria-describedby="entries-from-help entries-from-error" aria-invalid="true"`, `name="posting_date_from" translate="no" type="date" value="x"`,
@@ -337,7 +337,7 @@ func TestEntryDocument(t *testing.T) {
 	full := markup(t, entryDocument(ep))
 	for _, want := range []string{
 		`Journal entry<bdi class="erp-code" translate="no">100001</bdi><span class="erp-tag">Reversed</span>`,
-		`<a class="erp-link" href="/journal/entries">Journal</a>`, `<li aria-current="page">Entry 100001</li>`,
+		`<a class="erp-link" href="/journal/entries">Posted entries</a>`, `<li aria-current="page">Entry 100001</li>`,
 		`<bdi class="erp-amount erp-amount--lg" translate="no">10.00<small>EUR</small></bdi>`,
 		`class="erp-message erp-message--success" id="entry-done" role="status"`, `role="alert"`,
 		`href="/reports/audit?object_id=1"`, `href="/journal/parked/1"`, `href="/journal/entries/2"`, `href="/journal/entries/3"`,
