@@ -1,0 +1,291 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+)
+
+// The quotation's form (createQuotation): its company, customer by
+// number, currency and validity, and its items as a table of inputs, as
+// the journal entry's form takes its lines (ui.EditLines). An item names
+// what is sold by a description and an optional key of the company's
+// own, with its quantity and unit, an optional unit price (without one
+// the API prices it from the price records by its key), the revenue
+// account by number, and an optional output tax code and jurisdiction.
+// The customer and the accounts typed are looked up before the write
+// (Lookup); every other rule is the API's, which values the items. The
+// form adds no amounts. A line is added by a submit of its own, so the
+// form works without script; a line left empty is left out.
+
+// The new items' shapes, as SalesItemCreate's lengths say: a key, a
+// description and a tax code.
+const (
+	maxItemKey        = 40
+	maxSalesItemText  = 200
+	maxItemTaxCode    = 20
+	maxRevisionReason = 500
+	quotationValidity = 30 // days a new quotation is valid by default
+)
+
+// itemFields are the API's names of a new item's fields, the label each
+// is refused under on its line.
+var itemFields = map[string]i18n.Key{"item_key": i18n.QuotationItemKey, "description": i18n.QuotationItemDescription, "quantity": i18n.LineQuantity,
+	quantityUnit: i18n.QuotationItemUnit, "unit_price": i18n.QuotationItemPrice, "price_unit": i18n.QuotationItemPrice,
+	"account_id": i18n.QuotationItemAccount, "tax_code": i18n.LineTaxCode, "tax_jurisdiction": i18n.QuotationItemArea}
+
+// quotationLine is a new item as typed, what is wrong with it by its
+// field, what the API refused of it, and, checked, what is sent.
+type quotationLine struct {
+	key, description, quantity, unit, price, account, taxCode, area string
+	errs                                                            map[string]i18n.Key
+	refused                                                         []ui.FieldRefusal
+	sent                                                            gen.SalesItemCreate
+}
+
+// blank reports whether the line holds nothing: it is left out.
+func (l quotationLine) blank() bool {
+	return strings.TrimSpace(l.key+l.description+l.quantity+l.unit+l.price+l.account+l.taxCode+l.area) == ""
+}
+
+// fail records what is wrong with the line's field.
+func (l *quotationLine) fail(field string, k i18n.Key) {
+	if l.errs == nil {
+		l.errs = map[string]i18n.Key{}
+	}
+	l.errs[field] = k
+}
+
+// check checks the line's shapes in the person's locale and the
+// currency, before the API is called so what was typed stays on the
+// page: its description, quantity, unit and account required, a key,
+// description and tax code no longer than the API takes, the quantity a
+// decimal more than zero, the unit price a decimal, the codes in
+// capitals as the API keeps them.
+func (l *quotationLine) check(loc i18n.Locale, currency string) {
+	l.key, l.account = strings.TrimSpace(l.key), strings.TrimSpace(l.account)
+	l.unit, l.taxCode, l.area = strings.ToUpper(strings.TrimSpace(l.unit)), strings.ToUpper(strings.TrimSpace(l.taxCode)), strings.ToUpper(strings.TrimSpace(l.area))
+	l.sent = gen.SalesItemCreate{ItemKey: optional(l.key), TaxCode: optional(l.taxCode), TaxJurisdiction: optional(l.area)}
+	if strings.TrimSpace(l.description) == "" {
+		l.fail(ui.FieldItemDescription, i18n.QuotationDescriptionNeeded)
+	}
+	l.sent.Description = optional(l.description)
+	for field, e := range map[string]i18n.Key{ui.FieldItemKey: textError(l.key, maxItemKey), ui.FieldItemDescription: textError(l.description, maxSalesItemText),
+		ui.FieldItemTaxCode: textError(l.taxCode, maxItemTaxCode)} {
+		if e != "" {
+			l.fail(field, e)
+		}
+	}
+	value, ok := loc.Quantity(l.quantity)
+	switch {
+	case strings.TrimSpace(l.quantity) == "":
+		l.fail(ui.FieldItemQuantity, i18n.QuotationQuantityNeeded)
+	case !ok || strings.HasPrefix(value, "-"):
+		l.fail(ui.FieldItemQuantity, i18n.EntryQuantityInvalid)
+	}
+	if !unitCode.MatchString(l.unit) {
+		l.fail(ui.FieldItemUnit, i18n.EntryUnitInvalid)
+	}
+	l.sent.Quantity = gen.Quantity{Value: value, Unit: l.unit}
+	if strings.TrimSpace(l.price) != "" {
+		price, ok := loc.Amount(l.price)
+		if !ok || strings.HasPrefix(price, "-") {
+			l.fail(ui.FieldItemPrice, i18n.QuotationPriceInvalid)
+		}
+		l.sent.UnitPrice = gen.NewOptMoney(gen.Money{Amount: price, Currency: currency})
+	}
+	if l.account == "" {
+		l.fail(ui.FieldItemAccount, i18n.EntryAccountNeeded)
+	}
+	if l.area != "" && !jurisdiction.MatchString(l.area) {
+		l.fail(ui.FieldItemArea, i18n.EntryTaxAreaInvalid)
+	}
+}
+
+// readLines are the new items the form sent, in its order, those whose
+// box to leave out is ticked left out.
+func readLines(r *http.Request) []quotationLine {
+	f := r.PostForm
+	n := 0
+	for _, name := range []string{ui.FieldItemKey, ui.FieldItemDescription, ui.FieldItemQuantity, ui.FieldItemUnit, ui.FieldItemPrice, ui.FieldItemAccount,
+		ui.FieldItemTaxCode, ui.FieldItemArea} {
+		n = max(n, len(f[name]))
+	}
+	n = min(n, ui.MaxQuotationLines)
+	at := func(name string, i int) string {
+		if v := f[name]; i < len(v) {
+			return v[i]
+		}
+		return ""
+	}
+	var out []quotationLine
+	for i := range n {
+		if slices.Contains(f[ui.FieldItemRemove], strconv.Itoa(i+1)) {
+			continue
+		}
+		out = append(out, quotationLine{key: at(ui.FieldItemKey, i), description: at(ui.FieldItemDescription, i), quantity: at(ui.FieldItemQuantity, i),
+			unit: at(ui.FieldItemUnit, i), price: at(ui.FieldItemPrice, i), account: at(ui.FieldItemAccount, i), taxCode: at(ui.FieldItemTaxCode, i),
+			area: at(ui.FieldItemArea, i)})
+	}
+	return out
+}
+
+// filled are the lines that hold something.
+func filled(lines []quotationLine) []quotationLine {
+	return slices.DeleteFunc(slices.Clone(lines), quotationLine.blank)
+}
+
+// checkLines checks the lines and looks their accounts up in the
+// company's chart (the page read, then one call a number the page does
+// not hold, within the lookups left), setting each line's account id; it
+// reports whether every line can be sent.
+func (s *Server) checkLines(ctx context.Context, loc i18n.Locale, company uuid.UUID, currency string, ch chart, lk *lookups, lines []quotationLine) bool {
+	for i := range lines {
+		lines[i].check(loc, currency)
+	}
+	var numbers []string
+	for _, l := range lines {
+		numbers = append(numbers, l.account)
+	}
+	got := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	ok := true
+	for i := range lines {
+		if f := got[lines[i].account]; f.err != "" && lines[i].account != "" {
+			lines[i].fail(ui.FieldItemAccount, f.err)
+		} else {
+			lines[i].sent.AccountID = f.id
+		}
+		ok = ok && len(lines[i].errs) == 0
+	}
+	return ok
+}
+
+// markItems records on the lines sent the fields the API's problem names
+// (list[i] or list[i].field), each by its label, and why.
+func markItems(prob gen.Problem, list string, lines []quotationLine) {
+	for i, rfs := range refusedFields(prob, list, len(lines)) {
+		for _, rf := range rfs {
+			label, ok := itemFields[rf.api]
+			if !ok {
+				label = i18n.QuotationItemWhole
+			}
+			lines[i].refused = append(lines[i].refused, ui.FieldRefusal{Field: label, Reason: rf.reason})
+		}
+	}
+}
+
+// linesView are the lines as the form shows them, numbered from 1.
+func linesView(lines []quotationLine) []ui.QuotationLine {
+	out := make([]ui.QuotationLine, 0, len(lines))
+	for i, l := range lines {
+		out = append(out, ui.QuotationLine{No: i + 1, Key: l.key, Description: l.description, Quantity: l.quantity, Unit: l.unit, Price: l.price,
+			Account: l.account, TaxCode: l.taxCode, Jurisdiction: l.area, Errors: l.errs, Refused: l.refused})
+	}
+	return out
+}
+
+// sentItems are what the lines send.
+func sentItems(lines []quotationLine) []gen.SalesItemCreate {
+	out := make([]gen.SalesItemCreate, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, l.sent)
+	}
+	return out
+}
+
+// quotationTyped is what the form of a new quotation sent: its header,
+// its lines, what is wrong with the header by its field, the lines' error
+// and the API's refusal.
+type quotationTyped struct {
+	company, customer, currency, validUntil string
+	lines                                   []quotationLine
+	errs                                    map[string]i18n.Key
+	linesErr                                i18n.Key
+	refusal                                 *ui.Refusal
+}
+
+// fail records what is wrong with the header's field.
+func (t *quotationTyped) fail(field string, k i18n.Key) {
+	if t.errs == nil {
+		t.errs = map[string]i18n.Key{}
+	}
+	t.errs[field] = k
+}
+
+// newQuotation is the form of a new quotation, of the company the query
+// names (else the first), its currency the company's and valid for thirty
+// days from the company's date today.
+func (s *Server) newQuotation(w http.ResponseWriter, r *http.Request, p *person) {
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	s.showQuotationForm(w, r, p, m, http.StatusOK, quotationTyped{company: r.URL.Query().Get(ui.FieldCompany), lines: make([]quotationLine, 2)}, true)
+}
+
+// showQuotationForm renders the form of a new quotation with status,
+// with a fresh idempotency key, what was typed and the API's refusal;
+// fresh, its currency and validity the company's defaults. A person who
+// may not write quotations gets no form, and nothing is read.
+func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t quotationTyped, fresh bool) {
+	shell := s.page(i18n.QuotationNewTitle, ui.QuotationsPath, p, m)
+	if !m.may(permWriteQuotations) {
+		s.render(w, r, http.StatusForbidden, ui.QuotationFormPage(shell, ui.QuotationForm{Barred: true}))
+		return
+	}
+	ctx := r.Context()
+	entities := s.entities(ctx, m)
+	names := make(map[uuid.UUID]string, len(entities))
+	for id, e := range entities {
+		names[id] = e.Name
+	}
+	companies := companyOptions(names, t.company)
+	t.company = askedOrFirst(t.company, companies)
+	f := ui.QuotationForm{Action: ui.NewQuotationPath, CSRF: p.CSRF, Key: uuid.NewString(), Back: ui.QuotationsPath, Companies: companies,
+		Customer: t.customer, Currency: t.currency, ValidUntil: t.validUntil, Errors: t.errs, Lines: linesView(t.lines), LinesError: t.linesErr,
+		Refusal: t.refusal, Customers: s.customerOptions(ctx, m)}
+	if company, err := uuid.Parse(t.company); err == nil {
+		if e, ok := entities[company]; ok && fresh {
+			f.Currency = e.LocalCurrency
+		}
+		if day, err := time.Parse(time.DateOnly, s.today(ctx, m, t.company)); err == nil && fresh {
+			f.ValidUntil = day.AddDate(0, 0, quotationValidity).Format(time.DateOnly)
+		}
+		f.Accounts = s.chartOf(ctx, m, company).options()
+	}
+	s.render(w, r, status, ui.QuotationFormPage(shell, f))
+}
+
+// customerOptions are a page of the customers, suggested by number on the
+// form's customer; none without the permission to list them or when they
+// cannot be read (logged: the number typed is looked up all the same).
+func (s *Server) customerOptions(ctx context.Context, m me) []ui.Option {
+	if !m.may(permReadSuppliers) {
+		return nil
+	}
+	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Role: gen.NewOptString("customer"), Status: gen.NewOptString("active"),
+		PageSize: gen.NewOptInt32(maxPartnerIDs)})
+	page, ok := res.(*gen.BusinessPartnerPage)
+	if !ok {
+		// An answer that is no problem logs as status 0: the error says
+		// what failed. Never the whole answer: it may hold a party's data.
+		prob, _ := problemOf(res)
+		s.Log.WarnContext(ctx, "web: the customers could not be read", "operation", "listBusinessPartners", "status", prob.Status, "code", prob.Code,
+			"error", err)
+		return nil
+	}
+	out := make([]ui.Option, 0, len(page.Items))
+	for _, b := range page.Items {
+		out = append(out, ui.Option{Value: b.Number, Text: b.Number + " " + b.Name})
+	}
+	return out
+}
