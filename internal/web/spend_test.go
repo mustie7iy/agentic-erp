@@ -50,6 +50,7 @@ func spendStack(t *testing.T) (*stack, *spendData) {
 // far below a page's weight; a person without the permissions is refused
 // on each page, by the API.
 func TestSpendPages(t *testing.T) {
+	t.Parallel()
 	s, d := spendStack(t)
 	rec := recordCalls(t, s)
 	b := s.browser()

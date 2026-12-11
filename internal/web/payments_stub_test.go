@@ -70,6 +70,7 @@ func operationJSON(id uuid.UUID, kind, status, resource, problem string) string 
 // the second approval is offered again; a proposal whose operation names
 // no run.
 func TestRunsStubbed(t *testing.T) {
+	t.Parallel()
 	releasing, proposed, request, op := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	nothing := `{"type":"about:blank","title":"Stubbed","status":409,"code":"payments.nothing_to_pay"}`
 	withdrawn := fmt.Sprintf(`,"release_approval":{"request_id":%q,"status":"withdrawn","requested_total":{"amount":"1250.00","currency":"AED"}}`, request)
@@ -143,6 +144,7 @@ func TestRunsStubbed(t *testing.T) {
 // operation it refuses is said in the progress section, whose status,
 // asked again, reloads the page.
 func TestRunsRefusedInPlace(t *testing.T) {
+	t.Parallel()
 	run, op := uuid.New(), uuid.New()
 	forbidden := answer(403, problemJSON(403, "identity.permission_missing"))
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -182,6 +184,7 @@ func TestRunsRefusedInPlace(t *testing.T) {
 // refuses is said on a page of its own, one it does not know is not
 // found.
 func TestRunsUnavailable(t *testing.T) {
+	t.Parallel()
 	id, op := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadRuns, permProposeRuns, permReleaseRuns, permReadOperations, permCancelOperations))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +225,7 @@ func TestRunsUnavailable(t *testing.T) {
 			"POST /v1/operations/": answer(409, problemJSON(409, "platform.operation_not_cancellable"))}, http.MethodPost, path + "/cancel", http.StatusConflict, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

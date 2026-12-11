@@ -55,6 +55,7 @@ func bankMatchesJSON(id uuid.UUID, pay1, pay2, pay3 uuid.UUID) string {
 // candidates matched by hand to the payments of one, values the
 // workspace does not know shown as they are.
 func TestBankStubbed(t *testing.T) {
+	t.Parallel()
 	id, pay1, pay2, pay3 := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	var sent map[string]any
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -137,6 +138,7 @@ func reconJSON(bank uuid.UUID) string {
 // account and a difference nothing explains, flagged; a line waiting
 // for its posting's approval links to the request; a next page.
 func TestReconciliationStubbed(t *testing.T) {
+	t.Parallel()
 	bank := uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":          answer(200, meJSON(permReadStatements)),
@@ -206,6 +208,7 @@ func TestBankChoices(t *testing.T) {
 // fails makes a bank page unavailable, never a half page; its 401 signs
 // the person in again, back to the page a form was sent from.
 func TestBankUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	me := answer(200, meJSON(permReadStatements, permMatchLines, permImportStatements))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +242,7 @@ func TestBankUnavailable(t *testing.T) {
 		"upload too large: no call": {map[string]http.HandlerFunc{}, http.MethodPost, "/bank/statements?large", http.StatusRequestEntityTooLarge, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			switch {

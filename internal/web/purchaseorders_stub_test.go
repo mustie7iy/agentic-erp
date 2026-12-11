@@ -143,6 +143,7 @@ func poStub(id, company, supplier uuid.UUID, order string) *stubbed {
 // filters sent as the API takes them and refused before it when they are
 // none; the new order offered only to a person who may create one.
 func TestPurchaseOrdersStubbed(t *testing.T) {
+	t.Parallel()
 	id, other, company, supplier := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, meJSON(permReadOrders, permCreateOrders, permReadCompanies)),
@@ -196,6 +197,7 @@ func TestPurchaseOrdersStubbed(t *testing.T) {
 // token; the pages it leads to and the decisions it offers by its status
 // and the person's permissions, and none to a reader.
 func TestPurchaseOrderStubbed(t *testing.T) {
+	t.Parallel()
 	id, company, supplier, requisition, contract, request, plant := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	full := poExpanded(supplier) + fmt.Sprintf(`,"revision":2,"valuation":"gr_ir","delivery_completed":true,"requisition_id":%q,"contract_id":%q,
 		"release_request_id":%q,"supplying_plant_id":%q,"supplying_plant_code":"P900","supplying_plant_name":"Hamburg","supplying_company_code":"1000",
@@ -255,6 +257,7 @@ func TestPurchaseOrderStubbed(t *testing.T) {
 		"a reader, released":       {"released", []string{permReadOrders}, nil, []string{ui.PurchaseOrderDocumentPath(oid)}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := poStub(id, company, supplier, poJSON(id, company, supplier, tc.status, poExpanded(supplier)+fmt.Sprintf(`,"requisition_id":%q,"contract_id":%q,
 				"release_request_id":%q`, requisition, contract, request)))
 			st.routes["GET /v1/me"] = answer(200, meJSON(tc.permissions...))
@@ -300,6 +303,7 @@ func TestPurchaseOrderStubbed(t *testing.T) {
 // match the API refuses is said in its place, the rest of the page
 // shown.
 func TestPurchaseOrderRefusedInPlace(t *testing.T) {
+	t.Parallel()
 	id, company, supplier := uuid.New(), uuid.New(), uuid.New()
 	st := poStub(id, company, supplier, poJSON(id, company, supplier, "released", `,"valuation":"gr_ir"`))
 	refused := answer(403, problemJSON(403, "identity.permission_missing"))
@@ -331,6 +335,7 @@ func TestPurchaseOrderRefusedInPlace(t *testing.T) {
 // that; refused, the page says why in the screen's words; a form that is
 // not the page's is refused before the API.
 func TestPurchaseOrderDecisionsStubbed(t *testing.T) {
+	t.Parallel()
 	id, company, supplier := uuid.New(), uuid.New(), uuid.New()
 	var mu sync.Mutex
 	var got []string
@@ -392,6 +397,7 @@ func TestPurchaseOrderDecisionsStubbed(t *testing.T) {
 // no position is asked for an order not valued through GR/IR or a
 // person who may not read ledger entries, and no list for a reader.
 func TestPurchaseOrderMatchStubbed(t *testing.T) {
+	t.Parallel()
 	id, company, supplier, invoice := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := poStub(id, company, supplier, poJSON(id, company, supplier, "released", `,"valuation":"gr_ir"`))
 	st.routes["GET /v1/supplier-invoices"] = answer(200, stubOrderInvoicesJSON(id, invoice))
@@ -433,6 +439,7 @@ func TestPurchaseOrderMatchStubbed(t *testing.T) {
 		"a reader of orders and nothing else": {poJSON(id, company, supplier, "draft", ""), []string{permReadOrders}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := poStub(id, company, supplier, tc.order)
 			st.routes["GET /v1/me"] = answer(200, meJSON(tc.permissions...))
 			st.routes["GET /v1/gr-ir-balances"] = answer(418, "not asked")
@@ -451,6 +458,7 @@ func TestPurchaseOrderMatchStubbed(t *testing.T) {
 // plain-text file to keep, never as a page; an order that has none says
 // why with the way back.
 func TestPurchaseOrderDocumentStubbed(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	at := "GET /v1/purchase-orders/" + id.String() + "/document"
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -489,6 +497,7 @@ func TestPurchaseOrderDocumentStubbed(t *testing.T) {
 // calls meets it; an address that names no order is not found, and an
 // order the API refuses is said on a page of its own.
 func TestPurchaseOrdersUnavailable(t *testing.T) {
+	t.Parallel()
 	id, company, supplier := uuid.New(), uuid.New(), uuid.New()
 	me := answer(200, meJSON(poAllPermissions...))
 	unavailable := answer(503, problemJSON(503, "platform.unavailable"))
@@ -532,6 +541,7 @@ func TestPurchaseOrdersUnavailable(t *testing.T) {
 		"decision: unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "POST " + at: unavailable}, http.MethodPost, path + "/cancel", http.StatusServiceUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

@@ -401,6 +401,7 @@ func parkAs(b *browser, d *journalData, lines ...typedLine) uuid.UUID {
 // and the controller gives there, which posts it; one withdrawn returns to
 // parked, and one cancelled is so for good.
 func TestPostAndApprove(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	small := parkAs(b, d, pair("1200.00")...)
@@ -504,6 +505,7 @@ func TestParkedRefusals(t *testing.T) {
 // offered to the person, who takes it on by changing it and then posts
 // it; another person, no longer offered it, is refused by its code.
 func TestTakeOnAgentsProposal(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	p := b.get(parkedPath(d.proposal)).page(t)
@@ -535,6 +537,7 @@ func TestTakeOnAgentsProposal(t *testing.T) {
 // changed, a stale form refused with what was typed kept, and an entry
 // no longer parked not offered for change.
 func TestChangeEntry(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	id := parkAs(b, d, typedLine{account: "520000", amount: "80.00", cost: "CC100", text: "Toner"}, typedLine{account: "100000", amount: "-80.00"})
@@ -871,6 +874,7 @@ func TestJournalBrowse(t *testing.T) {
 // their navigation; a segregation-of-duties rule barring the post refuses
 // it, said by its code with the barred permissions.
 func TestJournalAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/journal")

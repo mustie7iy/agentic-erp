@@ -196,6 +196,7 @@ func TestInvoiceQueue(t *testing.T) {
 // inert text, and the actions its status offers with the invoice's ETag
 // and a fresh idempotency key each.
 func TestInvoicePage(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -285,6 +286,7 @@ func hasAttr(n *html.Node, key string) bool {
 // TestOrderSection: an invoice's order and receipts, as the section htmx
 // loads and as a page of its own.
 func TestOrderSection(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -314,6 +316,7 @@ func TestOrderSection(t *testing.T) {
 // sandboxed, framed by the workspace alone; an invoice without one is not
 // found.
 func TestInvoiceDocument(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -393,6 +396,7 @@ func invoiceStatus(t *testing.T, id uuid.UUID) string {
 // TestCleanPost: matching a clean invoice and posting it, a resubmitted
 // form replaying rather than posting twice; reversing it needs a reason.
 func TestCleanPost(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -432,6 +436,7 @@ func TestCleanPost(t *testing.T) {
 // TestExceptionDecidedElsewhere: an invoice held for a price variance is
 // parked again once someone else approved its exception, and posts.
 func TestExceptionDecidedElsewhere(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -465,6 +470,7 @@ func approveElsewhere(t *testing.T, s *stack, request uuid.UUID) {
 // a person then held by hand keeps the approved request's link; the page
 // does not say the request still waits.
 func TestApprovedThenHeld(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -485,6 +491,7 @@ func TestApprovedThenHeld(t *testing.T) {
 // variance withdraws its exception's request; posting it is then refused
 // until it is matched again, which holds it again.
 func TestVarianceReleasedByHand(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -515,6 +522,7 @@ func TestVarianceReleasedByHand(t *testing.T) {
 // TestHoldReleaseCancel: a person holds a parked invoice with a reason,
 // releases it, and cancels it; then nothing is left to do.
 func TestHoldReleaseCancel(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -590,6 +598,7 @@ func TestInvoiceRefusals(t *testing.T) {
 // agent's recommendation, once; an outcome must be chosen; a decided
 // recommendation offers no form, and an old form is refused by the API.
 func TestDecideRecommendation(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -631,6 +640,7 @@ func TestDecideRecommendation(t *testing.T) {
 // the API's 403 explained; a person who may not read invoices is offered
 // no queue and sees the API's refusal there.
 func TestInvoicesAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	viewer := s.as(d.viewer)
 	p := viewer.get(invoicePath(d.variance)).page(t)

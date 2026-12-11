@@ -21,6 +21,7 @@ import (
 // nothing was filled in, and a company the person may not see fills
 // nothing in. A person who may not post is not offered it.
 func TestCurrencyFollowsTheCompany(t *testing.T) {
+	t.Parallel()
 	toronto, dubai := uuid.New(), uuid.New()
 	_, b, _ := stubStack(t, todayStub(toronto, dubai, nil))
 	p := b.get(ui.NewEntryPath + "?" + ui.FieldCompany + "=" + toronto.String()).page(t)
@@ -109,6 +110,7 @@ func uuidStrings(ids []uuid.UUID) []string {
 // is offered no choice; ledgers that cannot be read offer none and groups
 // that cannot be read none of theirs, logged.
 func TestPostToStubbed(t *testing.T) {
+	t.Parallel()
 	toronto, dubai := uuid.New(), uuid.New()
 	leading, parallel, other := uuid.New(), uuid.New(), uuid.New()
 	st := todayStub(toronto, dubai, nil)
@@ -166,6 +168,7 @@ func TestPostToStubbed(t *testing.T) {
 // leave it by id, logged, and a person who may not read partners reads
 // none.
 func TestChangeFormPartners(t *testing.T) {
+	t.Parallel()
 	me, company, parked, partner := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	line := fmt.Sprintf(`{"line_no":3,"account_id":%q,"amount":%s,"partner_id":%q,"tax_jurisdiction":"CA-ON","tax_base":%s,
 		"quantity":{"value":"1.5","unit":"KG"}}`, uuid.New(), moneyJSON("0.00"), partner, moneyJSON("100.00"))
@@ -211,6 +214,7 @@ func TestChangeFormPartners(t *testing.T) {
 // person is parks nothing, and the page says the workspace is
 // unavailable.
 func TestParkFileUnavailable(t *testing.T) {
+	t.Parallel()
 	st := todayStub(uuid.New(), uuid.New(), nil)
 	_, b, _ := stubStack(t, st)
 	token := field(b.get(ui.NewEntryPath).page(t).form(ui.NewEntryPath), "csrf_token")

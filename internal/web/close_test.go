@@ -199,6 +199,7 @@ func TestPeriodList(t *testing.T) {
 // controller approves it, which leaves the period closed, and the
 // accountant opens it again.
 func TestCloseLockAndUnlock(t *testing.T) {
+	t.Parallel()
 	s, d := closeStack(t)
 	b := s.as(d.accountant)
 	march := periodOf(t, d, d.leading, 3)
@@ -293,6 +294,7 @@ func TestPeriodRefusals(t *testing.T) {
 // 1000, keeping one ledger, has nothing to look at; a query that names
 // no period is refused.
 func TestPreCloseChecks(t *testing.T) {
+	t.Parallel()
 	s, d := closeStack(t)
 	b := s.as(d.accountant)
 	march := periodOf(t, d, d.leading, 3)
@@ -472,6 +474,7 @@ func TestRevaluation(t *testing.T) {
 // cancelled, its entries linked, and offers no cancel; the form sent
 // again with the run's ETag now is refused as cancelled already.
 func TestCancelRevaluation(t *testing.T) {
+	t.Parallel()
 	s, d := closeStack(t)
 	b := s.as(d.accountant)
 	posted := postForm(b, previewAs(b, d, nil).page(t).form("/close/revaluation/post"), "/close/revaluation/post", nil)
@@ -518,6 +521,7 @@ func TestCancelRevaluation(t *testing.T) {
 // read nothing is told why on every page, and the period close is not in
 // their navigation.
 func TestCloseAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := closeStack(t)
 	march := periodOf(t, d, d.leading, 3)
 	viewer := s.as(d.viewer)

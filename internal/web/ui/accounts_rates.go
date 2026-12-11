@@ -88,7 +88,7 @@ func rateFormPage(f RateForm) templ.Component {
 		Title:      ds.M(i18n.MasterRateNewTitle), Sub: ds.M(i18n.MasterRateNewLead),
 	}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.MasterRateBarredTitle), Body: ds.M(i18n.MasterRateBarred)}}
+		return barredPage(header, i18n.MasterRateBarredTitle, i18n.MasterRateBarred)
 	}
 	var notice templ.Component
 	if f.Refusal != nil {

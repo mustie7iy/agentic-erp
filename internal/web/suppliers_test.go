@@ -58,6 +58,7 @@ func decideSupplierAs(b *browser, id uuid.UUID, verb, reason string) response {
 // unblocking waits for approval, a second request refused. Each route
 // calls only the operations its inventory lists.
 func TestSuppliers(t *testing.T) {
+	t.Parallel()
 	s, f := suppliersStack(t)
 	b := s.browser()
 	b.signIn()

@@ -137,6 +137,7 @@ var changeWriter = []string{permReadOrders, permCreateOrders, permReadAccounts, 
 // permission while the order is released; an order that is no id, not
 // found, refused or unavailable; the list refused or unavailable.
 func TestOrderChangesStubbed(t *testing.T) {
+	t.Parallel()
 	c := newChangeStub("released", "pending_approval", `,"revision":2`, nil, changeWriter...)
 	c.routes["GET /v1/purchase-orders/"+c.order.String()+"/changes"] = answer(200, `{"items":[`+
 		orderChangeJSON(c.change, c.order, c.by, "pending_approval", `,"revision":2`, c.orderItems()...)+`,`+
@@ -176,6 +177,7 @@ func TestOrderChangesStubbed(t *testing.T) {
 		"an order not released": {"closed", changeWriter, "Only a released order takes a change.", false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub(tc.order, "pending_approval", "", nil, tc.perms...)
 			_, b, _ := stubStack(t, c.stubbed)
 			r := b.get(c.changesPath())
@@ -200,6 +202,7 @@ func TestOrderChangesStubbed(t *testing.T) {
 		"the list's bad request": {"/changes", 400, "The order's changes could not be shown"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub("released", "draft", "", nil, changeWriter...)
 			route := "GET /v1/purchase-orders/" + c.order.String() + tc.route
 			switch tc.route {
@@ -226,6 +229,7 @@ func TestOrderChangesStubbed(t *testing.T) {
 // one out; a reader's without decisions; one not found, refused or
 // unavailable, or whose order is.
 func TestOrderChangeStubbed(t *testing.T) {
+	t.Parallel()
 	c := newChangeStub("released", "draft", "", nil, changeWriter...)
 	_, b, _ := stubStack(t, c.stubbed)
 	r := b.get(c.changePath() + "?done=created")
@@ -269,6 +273,7 @@ func TestOrderChangeStubbed(t *testing.T) {
 			[]string{"2 Order now Toner 5 KG", "2 This change Not in this change"}, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub("released", "draft", "", nil, tc.perms...)
 			items := c.orderItems()
 			items[0] = poItemJSON(1, "Paper", "100", "EA", "12.00", c.account, `,"tax_code":"V1"`)
@@ -306,6 +311,7 @@ func TestOrderChangeStubbed(t *testing.T) {
 		"who am I, unavailable": {"me", 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub("released", "draft", "", nil, changeWriter...)
 			route := "GET /v1/purchase-orders/" + c.order.String() + tc.route
 			switch tc.route {
@@ -392,6 +398,7 @@ func TestOrderChangeDecisionsStubbed(t *testing.T) {
 // API gives a change's items whole, so its page and form grow with the
 // order's items.
 func TestOrderChangePagesWeigh(t *testing.T) {
+	t.Parallel()
 	c := newChangeStub("released", "draft", "", nil, changeWriter...)
 	items := make([]string, 25)
 	for i := range items {

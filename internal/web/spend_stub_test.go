@@ -129,6 +129,7 @@ func spendStub(company uuid.UUID, permissions ...string) (*stubbed, *spendQuerie
 // of its own; a supplier's name leads to the suppliers' list by its
 // number.
 func TestSpendStubbed(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	st, q := spendStub(company, permReadCompanies, permReadSuppliers)
 	_, b, _ := stubStack(t, st)
@@ -179,6 +180,7 @@ func TestSpendStubbed(t *testing.T) {
 // answer that holds as many rows as were asked for says there may be
 // more, and a row shorter than its columns is read as far as it goes.
 func TestSpendEveryYear(t *testing.T) {
+	t.Parallel()
 	st, q := spendStub(uuid.New())
 	rows := make([][]string, 0, spendVendorRows)
 	for i := range spendVendorRows {
@@ -206,6 +208,7 @@ func TestSpendEveryYear(t *testing.T) {
 // no later query is run; too many queries at once is said on the page
 // with its status; an API that fails is the page for that.
 func TestSpendRefused(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	forbidden := answer(403, problemJSON(403, "identity.permission_missing"))
 	busy := func(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +235,7 @@ func TestSpendRefused(t *testing.T) {
 		"an answer that is none":    {"totals", answer(200, `{}`), "/purchasing/spend", 503, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st, q := spendStub(company, permReadCompanies)
 			switch tc.which {
 			case "totals":
@@ -260,6 +264,7 @@ func TestSpendRefused(t *testing.T) {
 // TestSpendScope: a company the address names is found among those
 // listed only: a person who may not list companies cannot narrow by one.
 func TestSpendScope(t *testing.T) {
+	t.Parallel()
 	st, q := spendStub(uuid.New())
 	_, b, _ := stubStack(t, st)
 	status(t, "a company, none listed", b.get("/purchasing/spend?legal_entity_id="+uuid.NewString()), http.StatusBadRequest)
@@ -353,6 +358,7 @@ func (d *deliveryStub) read() (performance, materials []url.Values) {
 // know as it is, and each supplier's name as a link to its page; a
 // material beyond the first page is found by its number.
 func TestDeliveryStubbed(t *testing.T) {
+	t.Parallel()
 	d := newDeliveryStub(permReadOrders, permReadCompanies, permReadMaterials, permReadSuppliers)
 	_, b, _ := stubStack(t, d.stubbed)
 
@@ -395,6 +401,7 @@ func TestDeliveryStubbed(t *testing.T) {
 // and the API's refusals in the page's words; a person who may not read
 // suppliers gets their names without links.
 func TestDeliveryStates(t *testing.T) {
+	t.Parallel()
 	all := []string{permReadOrders, permReadCompanies, permReadMaterials}
 	down := answer(500, problemJSON(500, "platform.internal"))
 	for name, tc := range map[string]struct {
@@ -427,6 +434,7 @@ func TestDeliveryStates(t *testing.T) {
 		"a plant beyond the list": {all, "", nil, nil, "?material=M-100&plant_id=" + uuid.NewString(), 200, "Plant P100 Toronto plant"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			d := newDeliveryStub(tc.permissions...)
 			if tc.route != "" {
 				d.routes[tc.route] = tc.answer
@@ -455,6 +463,7 @@ func TestDeliveryStates(t *testing.T) {
 // there from the dashboard, and the dashboard of an API that does not
 // say who the person is is the page for that.
 func TestSpendUnavailable(t *testing.T) {
+	t.Parallel()
 	challenge := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", acr_values="urn:erp:mfa"`)
 		answer(401, problemJSON(401, "identity.mfa_required"))(w, r)
@@ -468,6 +477,7 @@ func TestSpendUnavailable(t *testing.T) {
 		"who am I, 503": {answer(503, problemJSON(503, "platform.unavailable")), http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st, _ := spendStub(uuid.New())
 			st.routes["GET /v1/me"] = tc.answer
 			_, b, _ := stubStack(t, st)

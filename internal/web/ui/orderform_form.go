@@ -89,7 +89,7 @@ func poFormOf(f POForm) ds.Form {
 		body = append(body, ds.Message{ID: "poform-requisition", Body: ds.M(i18n.POFormFromRequisition),
 			Items: []ds.Link{{Label: ds.M(i18n.POFormRequisitionLink), Href: RequisitionPath(f.Requisition)}}})
 	}
-	body = append(body, poSuggestions(poAccounts, f.Accounts))
+	body = append(body, formSuggestions(poAccounts, f.Accounts))
 	if f.Suggest != "" {
 		body = append(body, ds.Live{Get: f.Suggest})
 	}
@@ -151,10 +151,14 @@ func poDefaultFields(f POForm) []ds.Field {
 
 // poField is a header's field with its value and its error, by its name,
 // its value kept from translation.
-func poField(f POForm, field ds.Field) ds.Field {
-	field.Value = f.Values[field.Name]
-	if said, wrong := f.Errors[field.Name]; wrong {
-		field.Error = poSaid(said)
+func poField(f POForm, field ds.Field) ds.Field { return saidField(f.Values, f.Errors, field) }
+
+// saidField is a form's field with its value and what the form says of
+// it, by its name, its value kept from translation.
+func saidField(values map[string]string, errs map[string]FormSaid, field ds.Field) ds.Field {
+	field.Value = values[field.Name]
+	if said, wrong := errs[field.Name]; wrong {
+		field.Error = formSaid(said)
 	}
 	if field.Attrs == nil {
 		field.Attrs = templ.Attributes{}
@@ -163,18 +167,18 @@ func poField(f POForm, field ds.Field) ds.Field {
 	return field
 }
 
-// poSaid is what the form says of a field, in the catalog's words or
-// with the API's code.
-func poSaid(s POFormSaid) ds.Msg {
+// formSaid is what an order form says of a field, in the catalog's
+// words or with the API's code.
+func formSaid(s FormSaid) ds.Msg {
 	if s.Key == "" {
 		return ds.M(i18n.POFormFieldRefused, s.Code)
 	}
 	return ds.M(s.Key)
 }
 
-// poSuggestions is a list of suggestions by its id: each value with its
+// formSuggestions is a list of suggestions by its id: each value with its
 // name beside it.
-func poSuggestions(id string, list []Option) ds.Suggestions {
+func formSuggestions(id string, list []Option) ds.Suggestions {
 	s := ds.Suggestions{ID: id}
 	for _, o := range list {
 		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
@@ -186,8 +190,8 @@ func poSuggestions(id string, list []Option) ds.Suggestions {
 // own address answers them: the lists alone, which take the asking
 // part's place.
 func POFormSuggestions(l POFormLists) templ.Component {
-	return ds.Group(poSuggestions(poSuppliers, l.Suppliers), poSuggestions(poMaterials, l.Materials), poSuggestions(poCenters, l.Centers),
-		poSuggestions(poUnits, l.Units), poSuggestions(poPlants, l.Plants), poSuggestions(poLocations, l.Locations), poSuggestions(poOrgs, l.Orgs))
+	return ds.Group(formSuggestions(poSuppliers, l.Suppliers), formSuggestions(poMaterials, l.Materials), formSuggestions(poCenters, l.Centers),
+		formSuggestions(poUnits, l.Units), formSuggestions(poPlants, l.Plants), formSuggestions(poLocations, l.Locations), formSuggestions(poOrgs, l.Orgs))
 }
 
 // poFormLines are the form's lines: a table of inputs, a line a row,
@@ -227,16 +231,16 @@ func poFormLine(l POFormLine) ds.EditLine {
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, FieldLineRemove), Name: FieldLineRemove, Value: strconv.Itoa(l.No), Check: true})
 	for _, rf := range l.Refused {
-		line.Notes = append(line.Notes, poRefusedText(rf))
+		line.Notes = append(line.Notes, lineRefusedText(rf))
 	}
 	return line
 }
 
-// poRefusedText says a line's field the API refused, by its label, and
+// lineRefusedText says a line's field the API refused, by its label, and
 // why; a refusal that names no field of the form is the line's.
-func poRefusedText(rf POFormRefusal) templ.Component {
+func lineRefusedText(rf LineRefusal) templ.Component {
 	return Text(func(ctx context.Context) string {
-		why := poSaid(rf.Why).String(ctx)
+		why := formSaid(rf.Why).String(ctx)
 		if rf.Field == "" {
 			return i18n.T(ctx, i18n.POFormLineSaid, why)
 		}
@@ -249,11 +253,23 @@ func poRefusedText(rf POFormRefusal) templ.Component {
 // with the API's total; the line's add while the form takes another; and
 // the way back.
 func poFormButtons(f POForm) templ.Component {
+	return orderButtons("poform", formWords{save: i18n.POFormSave, stay: i18n.POFormSaveStay, cancel: i18n.POFormCancel}, f.CanAdd(), f.Back)
+}
+
+// formWords are an order form's buttons' words: the save, the save that
+// stays on the form, and the way back.
+type formWords struct{ save, stay, cancel i18n.Key }
+
+// orderButtons are an order form's buttons (the purchase order's, the
+// sales order's), their ids under prefix: the save, its one primary
+// button; the save that opens the form again with what the API computed;
+// the line's add while the form takes another (canAdd); and the way back.
+func orderButtons(prefix string, w formWords, canAdd bool, back string) templ.Component {
 	buttons := []templ.Component{
-		ds.Button{Label: ds.M(i18n.POFormSave), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send", Attrs: templ.Attributes{"id": "poform-save"}},
-		ds.Button{Label: ds.M(i18n.POFormSaveStay), Submit: true, Name: FieldOp, Value: OpStay, Attrs: templ.Attributes{"id": "poform-stay"}}}
-	if f.CanAdd() {
-		buttons = append(buttons, addLineButton("poform-add"))
+		ds.Button{Label: ds.M(w.save), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send", Attrs: templ.Attributes{"id": prefix + "-save"}},
+		ds.Button{Label: ds.M(w.stay), Submit: true, Name: FieldOp, Value: OpStay, Attrs: templ.Attributes{"id": prefix + "-stay"}}}
+	if canAdd {
+		buttons = append(buttons, addLineButton(prefix+"-add"))
 	}
-	return ds.Region{Row: true, Body: ds.Group(append(buttons, ds.Button{Label: ds.M(i18n.POFormCancel), Kind: ds.Subtle, Href: f.Back})...)}
+	return ds.Region{Row: true, Body: ds.Group(append(buttons, ds.Button{Label: ds.M(w.cancel), Kind: ds.Subtle, Href: back})...)}
 }

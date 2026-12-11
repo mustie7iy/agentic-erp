@@ -70,6 +70,7 @@ func sendOrderChange(b *browser, path string, change url.Values) response {
 // center no list holds are refused on the form; a reader gets no form.
 // Each route calls only what its inventory lists.
 func TestOrderChanges(t *testing.T) {
+	t.Parallel()
 	s, d := orderChangeStack(t)
 	b := s.browser()
 	b.signIn()

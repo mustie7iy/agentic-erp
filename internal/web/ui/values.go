@@ -155,3 +155,13 @@ func (l statusList) page(table func() ds.Table) ds.ListPage {
 	}
 	return p
 }
+
+// codeLink is a document's or a partner's number, linked to its page
+// where there is one for the person (path ""; their permissions do not
+// reach it): the number alone.
+func codeLink(number, path string) templ.Component {
+	if path == "" {
+		return ds.Code(number)
+	}
+	return ds.Link{Label: ds.Raw(number), Href: path, Code: true}
+}

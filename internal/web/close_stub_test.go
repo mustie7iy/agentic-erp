@@ -55,6 +55,7 @@ func balanceItemJSON() string {
 // runs with a next page; a run that posted no entries, in values the
 // workspace does not know.
 func TestCloseStubbed(t *testing.T) {
+	t.Parallel()
 	company, ledger, period, run := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	broken := answer(500, problemJSON(500, "platform.internal"))
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -110,6 +111,7 @@ func TestCloseStubbed(t *testing.T) {
 // differences and statements than a check shows; a ledger whose trial
 // balance does not net to zero; a statement after a gap.
 func TestChecksStubbed(t *testing.T) {
+	t.Parallel()
 	company, leading, local, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	m := moneyJSON("5.00")
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -170,6 +172,7 @@ func statementJSON(id uuid.UUID, status string) string {
 // fails makes a close page unavailable, never a half page; its 401 signs
 // the person in again, back to the page a form was sent from.
 func TestCloseUnavailable(t *testing.T) {
+	t.Parallel()
 	id, leading := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadPeriods, permManagePeriods, permLockPeriods, permReadAccounts, permReadEntries, permPostEntries, permReadCompanies,
 		permReadStatements))
@@ -213,6 +216,7 @@ func TestCloseUnavailable(t *testing.T) {
 		"cancel: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/revaluation-runs/": unavailable}, http.MethodPost, revaluationRunPath(id) + "/cancel", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {
@@ -232,6 +236,7 @@ func TestCloseUnavailable(t *testing.T) {
 // valid is said on the page, as the preview's is, and nothing is posted;
 // a preview without the permission to read accounts names them by id.
 func TestPostRefusedBeforeTheAPI(t *testing.T) {
+	t.Parallel()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":               answer(200, meJSON(permReadEntries, permPostEntries)),
 		"GET /v1/revaluation-runs": answer(200, `{"items":[]}`),

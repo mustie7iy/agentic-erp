@@ -55,6 +55,7 @@ func orderedJSON(id, company uuid.UUID, extra string) string {
 // a next page, a movement type the workspace does not know shown as it
 // is; filters that are no ids or dates; the list refused or unavailable.
 func TestGoodsReceiptsStubbed(t *testing.T) {
+	t.Parallel()
 	company, order, receipt, reversal := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, meJSON(permReadReceipts, permReadCompanies)),
@@ -105,6 +106,7 @@ func TestGoodsReceiptsStubbed(t *testing.T) {
 		"who am I, unavailable":   {"", "GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadReceipts)), "GET /v1/goods-receipts": answer(200, `{"items":[]}`)}
 			if tc.route != "" {
 				routes[tc.route] = tc.answer
@@ -126,6 +128,7 @@ func TestGoodsReceiptsStubbed(t *testing.T) {
 // person who may only read receipts is shown; an order that cannot be
 // read; a movement not found, refused or unavailable.
 func TestGoodsReceiptStubbed(t *testing.T) {
+	t.Parallel()
 	company, order, id, entry, first := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	returned := movementJSON(id, company, order, "122", fmt.Sprintf(`,"reference":"DN-7","reason":"Damaged in transit","journal_entry_id":%q,
 		"journal_entry_year":2026,"material_document_id":%q,"material_document_number":"4900000001"`, entry, uuid.New()))
@@ -192,6 +195,7 @@ func TestGoodsReceiptStubbed(t *testing.T) {
 		}, 503, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := base(tc.perms...)
 			tc.change(routes)
 			s, b, _ := stubStack(t, &stubbed{routes: routes})
@@ -312,6 +316,7 @@ func goodsRoutes(company, order uuid.UUID, perms ...string) map[string]http.Hand
 // order read, for a person who may not post; an address without an
 // order; an order refused, not found or unavailable.
 func TestGoodsFormsStubbed(t *testing.T) {
+	t.Parallel()
 	company, order := uuid.New(), uuid.New()
 	perms := []string{permReadReceipts, permPostReceipts, permReadOrders, permReadCompanies}
 	st := &stubbed{routes: goodsRoutes(company, order, perms...)}
@@ -385,6 +390,7 @@ func TestGoodsFormsStubbed(t *testing.T) {
 		}, 200, "Supplier –"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := goodsRoutes(company, order, perms...)
 			tc.change(routes)
 			_, b, _ := stubStack(t, &stubbed{routes: routes})

@@ -143,6 +143,7 @@ var (
 // its status takes; the list or the request refused, not found or
 // unavailable; the quotations refused in their place.
 func TestRfqsStubbed(t *testing.T) {
+	t.Parallel()
 	x := newRfqStub()
 	contract, order, requisition := uuid.New(), uuid.New(), uuid.New()
 	awarded := func(r *gen.Rfq) {
@@ -206,6 +207,7 @@ func TestRfqsStubbed(t *testing.T) {
 		"closed, a manager's": {all, "closed", nil, []string{ui.RfqPublish, ui.RfqClose, ui.RfqCancel}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, &stubbed{routes: base(tc.perms, tc.status, awarded)})
 			p := b.get(rfqPath(x.id)).page(t)
 			for _, verb := range tc.forms {
@@ -248,6 +250,7 @@ func TestRfqsStubbed(t *testing.T) {
 		"no quotation":               {rfqPath(x.id), quotes, answer(200, `{"items":[]}`), 200, "No quotation is recorded yet."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := base([]string{permReadRfqs}, "draft", nil)
 			routes[tc.route] = tc.answer
 			_, b, _ := stubStack(t, &stubbed{routes: routes})
@@ -355,6 +358,7 @@ func TestRfqDecisionsStubbed(t *testing.T) {
 // no form and nothing read; a requisition that is no id; without a
 // company to choose.
 func TestNewRfqStubbed(t *testing.T) {
+	t.Parallel()
 	company, requisition := uuid.New(), uuid.NewString()
 	base := func(perms ...string) *stubbed {
 		return &stubbed{routes: map[string]http.HandlerFunc{
@@ -670,6 +674,7 @@ func TestRfqQuotationStubbed(t *testing.T) {
 // the orders' permission, a purchase order, and to a purchase order
 // alone for a request from a requisition; the comparison refused.
 func TestRfqComparisonStubbed(t *testing.T) {
+	t.Parallel()
 	x := newRfqStub()
 	path, award := ui.RfqComparisonPath(x.id.String()), ui.RfqActionPath(x.id.String(), ui.RfqAward)
 	base := func(perms []string, rfq func(*gen.Rfq), compared func(*gen.RfqComparison)) *stubbed {
@@ -719,6 +724,7 @@ func TestRfqComparisonStubbed(t *testing.T) {
 		"a status the workspace does not know of": {every, nil, func(c *gen.RfqComparison) { c.Status = "frozen" }, false, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, base(tc.perms, tc.rfq, tc.compared))
 			r := b.get(path)
 			status(t, name, r, http.StatusOK)
@@ -749,6 +755,7 @@ func TestRfqComparisonStubbed(t *testing.T) {
 		"who am I, unavailable":      {"GET /v1/me", rfqUnavailable, 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := base(every, nil, nil)
 			st.routes[tc.route] = tc.answer
 			_, b, _ := stubStack(t, st)

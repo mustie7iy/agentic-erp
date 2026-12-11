@@ -71,7 +71,8 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
   token) and it posts with the hidden field. A field's `Error` is the
   message beside it; `Form.Errors` is the summary linking to each field.
 - **One primary button** per page (`Kind: ds.Primary`); destructive
-  actions are `ds.DangerKind` and confirm in a `ds.Dialog`.
+  actions are `ds.DangerKind` (see below: a danger `ds.ActionForm` whose
+  text says what follows, not a dialog).
 - **Empty and refused states**: `Table.Empty` (a `ds.Empty` saying what to
   do next), `ds.Message` for notices, `RefusalMessage` for an API refusal.
 - **Charts**: `ds.Chart` with `ds.BarChart` or `ds.LineChart` and integer
@@ -134,7 +135,11 @@ All of `ds`; `/dev/design-system` shows each with sample data.
 The values every screen writes the same way have one helper each in
 `values.go` (`money`, `optionalMoney`, `principal`, `party`, `code`,
 `codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`, `sentHidden`,
-`columns`); `labelMsg` and `RefusalMessage` are in `close_list.go`. A
+`columns`, `codeLink`: a number linked to its page, or the number alone
+when the person may not open it); `labelMsg` and `RefusalMessage` are in
+`close_list.go`, `instantOf` and `optionalDay` (an instant or a date the
+API may leave out) in `closing.go`. A form's own words are `FormSaid` and
+a line's refusal `LineRefusal` (`orderform.go`). A
 form's page for a person without the write's permission is `barredPage`
 (the handler answers 403 and reads nothing more), the button that adds a
 line to a `ds.EditLines` form is `addLineButton`, and a list by status

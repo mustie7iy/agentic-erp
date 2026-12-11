@@ -148,6 +148,7 @@ func consolStack(t *testing.T) (*stack, *consolData) {
 // is computed and discarded. Each page calls only the operations its
 // inventory lists.
 func TestConsolidationJob(t *testing.T) {
+	t.Parallel()
 	s, d := consolStack(t)
 	b := s.as(d.controller)
 	rec := recordCalls(t, s)
@@ -275,6 +276,7 @@ func TestConsolidationJob(t *testing.T) {
 // API and said in its place. A person who may read nothing is told why
 // on every page, and consolidation is not in their navigation.
 func TestConsolidationAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := consolStack(t)
 	path := consolRunPath(d.run)
 	viewer := s.as(d.viewer)

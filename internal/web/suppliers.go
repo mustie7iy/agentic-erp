@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/a-h/templ"
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
@@ -94,21 +95,46 @@ var (
 // supplierPath is a supplier's page.
 func supplierPath(id uuid.UUID) string { return ui.SuppliersPath + "/" + id.String() }
 
+// partnerListing is what tells one role's list of business partners
+// from another's (the suppliers', the customers' in customers.go): the
+// role, its pages' addresses, its texts and problems, and its view.
+type partnerListing struct {
+	role                    string
+	title, refused, tooLong i18n.Key
+	path, newPath           string
+	list                    func(url.Values) string
+	page                    func(uuid.UUID) string
+	problems                map[string]i18n.Key
+	view                    func(ui.Shell, ui.SupplierList) templ.Component
+}
+
+// supplierListing is the suppliers' list's.
+var supplierListing = partnerListing{role: "supplier", title: i18n.SupplierTitle, refused: i18n.SupplierRefusedTitle,
+	tooLong: i18n.SupplierFilterNumberInvalid, path: ui.SuppliersPath, newPath: ui.NewSupplierPath, list: ui.SuppliersListPath, page: supplierPath,
+	problems: i18n.SupplierProblems, view: ui.Suppliers}
+
 // suppliers is the suppliers' list: the business partners with the role
 // supplier, as the query filters them.
 func (s *Server) suppliers(w http.ResponseWriter, r *http.Request, p *person) {
+	s.partners(w, r, p, supplierListing)
+}
+
+// partners is a list of the business partners with the listing's role,
+// as the query filters them; a person who may request one is offered the
+// way to.
+func (s *Server) partners(w http.ResponseWriter, r *http.Request, p *person, pl partnerListing) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	l := ui.SupplierList{Tabs: supplierStatusTabs(q), Filters: ui.SupplierFilters{Status: q.Get(ui.FieldStatus),
+	l := ui.SupplierList{Tabs: partnerStatusTabs(q, pl.list), Filters: ui.SupplierFilters{Status: q.Get(ui.FieldStatus),
 		Name: strings.TrimSpace(q.Get(ui.FieldSupplierName)), Number: strings.TrimSpace(q.Get(ui.FieldSupplierNumber))}}
 	if m.may(permCreateSuppliers) {
-		l.New = ui.NewSupplierPath
+		l.New = pl.newPath
 	}
 	status := http.StatusOK
-	if params, valid := supplierParams(q, &l.Filters); !valid {
+	if params, valid := partnerParams(pl.role, pl.tooLong, q, &l.Filters); !valid {
 		status = http.StatusBadRequest
 	} else {
 		res, err := s.API.ListBusinessPartners(r.Context(), params)
@@ -118,22 +144,22 @@ func (s *Server) suppliers(w http.ResponseWriter, r *http.Request, p *person) {
 			if !show {
 				return
 			}
-			l.Refusal, status = explainIn(i18n.SupplierProblems, i18n.SupplierRefusedTitle, prob, m), int(prob.Status)
+			l.Refusal, status = explainIn(pl.problems, pl.refused, prob, m), int(prob.Status)
 		} else {
-			l.Rows = supplierRows(page.Items)
-			if next := page.NextPageToken.Or(""); next != "" {
-				l.More = ui.SuppliersListPath(with(q, "page", next))
-			}
+			l.Rows = partnerRows(page.Items, pl.page)
+			l.More = nextList(pl.list, q, page.NextPageToken)
 		}
 	}
-	s.render(w, r, status, ui.Suppliers(s.page(i18n.SupplierTitle, ui.SuppliersPath, p, m), l))
+	s.render(w, r, status, pl.view(s.page(pl.title, pl.path, p, m), l))
 }
 
-// supplierParams are the API's filters the query asks for, and whether
-// they are ones it takes: a name's start of 2 to 100 characters, a number
-// of at most 20. What is wrong is said on the filter's field.
-func supplierParams(q url.Values, f *ui.SupplierFilters) (gen.ListBusinessPartnersParams, bool) {
-	params := gen.ListBusinessPartnersParams{Role: gen.NewOptString("supplier"), PageSize: gen.NewOptInt32(supplierPageSize),
+// partnerParams are the API's filters of the partners of the role the
+// query asks for, and whether they are ones it takes: a name's start of 2
+// to 100 characters, a number of at most 20 (tooLong says so otherwise).
+// What is wrong is said on the filter's field. The suppliers' list and
+// the customers' (customers.go) share it.
+func partnerParams(role string, tooLong i18n.Key, q url.Values, f *ui.SupplierFilters) (gen.ListBusinessPartnersParams, bool) {
+	params := gen.ListBusinessPartnersParams{Role: gen.NewOptString(role), PageSize: gen.NewOptInt32(supplierPageSize),
 		OrderBy: gen.NewOptString("number")}
 	if f.Status != "" {
 		params.Status = gen.NewOptString(f.Status)
@@ -146,7 +172,7 @@ func supplierParams(q url.Values, f *ui.SupplierFilters) (gen.ListBusinessPartne
 	}
 	if f.Number != "" {
 		if utf8.RuneCountInString(f.Number) > maxSupplierNumber {
-			f.NumberError = i18n.SupplierFilterNumberInvalid
+			f.NumberError = tooLong
 		}
 		params.Number = gen.NewOptString(f.Number)
 	}
@@ -156,25 +182,26 @@ func supplierParams(q url.Values, f *ui.SupplierFilters) (gen.ListBusinessPartne
 	return params, f.NameError == "" && f.NumberError == ""
 }
 
-// supplierStatusTabs are the suppliers' statuses, each keeping the other
-// filters.
-func supplierStatusTabs(q url.Values) []ui.StatusTab {
+// partnerStatusTabs are the partners' statuses, each keeping the other
+// filters, on the list's address.
+func partnerStatusTabs(q url.Values, list func(url.Values) string) []ui.StatusTab {
 	tabs := make([]ui.StatusTab, 0, len(supplierTabs))
 	for _, st := range supplierTabs {
 		k := supplierStatuses[st]
 		if st == "" {
 			k = i18n.InvoicesStatusAll
 		}
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: ui.SuppliersListPath(with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
+		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
 	}
 	return tabs
 }
 
-// supplierRows are a page of suppliers, each as the API answers it.
-func supplierRows(items []gen.BusinessPartner) []ui.SupplierRow {
+// partnerRows are a page of partners, each as the API answers it, linked
+// to its page.
+func partnerRows(items []gen.BusinessPartner, path func(uuid.UUID) string) []ui.SupplierRow {
 	out := make([]ui.SupplierRow, 0, len(items))
 	for _, bp := range items {
-		out = append(out, ui.SupplierRow{Path: supplierPath(bp.ID), Number: bp.Number, Name: bp.Name, Country: bp.CountryCode,
+		out = append(out, ui.SupplierRow{Path: path(bp.ID), Number: bp.Number, Name: bp.Name, Country: bp.CountryCode,
 			Kind: labelOf(supplierKinds, bp.Kind), Status: labelOf(supplierStatuses, bp.Status)})
 	}
 	return out

@@ -401,6 +401,7 @@ func TestStatementPage(t *testing.T) {
 // is refused as approver; once approved by another, the statement is
 // reconciled and decided for good.
 func TestLineDecisions(t *testing.T) {
+	t.Parallel()
 	s, d := bankStack(t)
 	b := s.browser()
 	b.signIn()
@@ -628,6 +629,7 @@ func TestStatementUpload(t *testing.T) {
 // and the lines with their matches; the period and a line status narrow
 // it; a date that is no date is said so.
 func TestReconciliationReport(t *testing.T) {
+	t.Parallel()
 	s, d := bankStack(t)
 	b := s.browser()
 	b.signIn()
@@ -676,6 +678,7 @@ func TestReconciliationReport(t *testing.T) {
 // who may read none is told why, and the bank is not in their
 // navigation.
 func TestBankAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := bankStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/bank")

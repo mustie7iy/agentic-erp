@@ -57,6 +57,7 @@ func registrationLinks(p page) map[string]string {
 // not know is not found. Every page calls only the operations its
 // route's inventory lists.
 func TestTaxAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	s := taxStack(t)
 	b := s.browser()
 	b.signIn()
@@ -126,6 +127,7 @@ func TestTaxAgainstTheAPI(t *testing.T) {
 // TestTaxNavigation: the Tax row is a link for a person who may read
 // registrations, and the list marks it current.
 func TestTaxNavigation(t *testing.T) {
+	t.Parallel()
 	s := taxStack(t)
 	b := s.browser()
 	b.signIn()
@@ -148,6 +150,7 @@ func TestTaxNavigation(t *testing.T) {
 // it; the accountant records its filing through the workspace. Every
 // page calls only the operations its route's inventory lists.
 func TestTaxReturnAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	var f fixture.Env
 	var accountant pgtest.Actor
 	var registration, ret uuid.UUID

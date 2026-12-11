@@ -40,7 +40,7 @@ type orderLine struct {
 	v       map[string]string
 	kept    string
 	errs    map[string]i18n.Key
-	refused []ui.POFormRefusal
+	refused []ui.LineRefusal
 	focus   bool
 	ids     map[string]uuid.UUID
 	item    gen.PurchaseOrderItem
@@ -163,7 +163,7 @@ type orderTyped struct {
 	v                        map[string]string
 	ifMatch, op, requisition string
 	filledFor, filledOn      string
-	errs                     map[string]ui.POFormSaid
+	errs                     map[string]ui.FormSaid
 	linesErr                 i18n.Key
 	lines                    []orderLine
 	refusal                  *ui.Refusal
@@ -174,12 +174,12 @@ type orderTyped struct {
 }
 
 // fail records what is wrong with a header's field.
-func (t *orderTyped) fail(field string, k i18n.Key) { t.say(field, ui.POFormSaid{Key: k}) }
+func (t *orderTyped) fail(field string, k i18n.Key) { t.say(field, ui.FormSaid{Key: k}) }
 
 // say records what the form says of a header's field.
-func (t *orderTyped) say(field string, said ui.POFormSaid) {
+func (t *orderTyped) say(field string, said ui.FormSaid) {
 	if t.errs == nil {
-		t.errs = map[string]ui.POFormSaid{}
+		t.errs = map[string]ui.FormSaid{}
 	}
 	t.errs[field] = said
 }
@@ -319,7 +319,7 @@ func (t orderTyped) items() []gen.PurchaseOrderItem {
 // form has them.
 func (t *orderTyped) refuse(prob gen.Problem, m me) {
 	t.refusal = explainIn(i18n.POFormProblems, i18n.POFormRefusedTitle, prob, m)
-	why := ui.POFormSaid{Key: i18n.POFormProblems[prob.Code], Code: prob.Code}
+	why := ui.FormSaid{Key: i18n.POFormProblems[prob.Code], Code: prob.Code}
 	for _, fe := range prob.Errors {
 		for _, h := range ui.POFormHeaderFields {
 			if fe.Field == h.API {
@@ -329,7 +329,7 @@ func (t *orderTyped) refuse(prob gen.Problem, m me) {
 	}
 	for i, fields := range refusedFields(prob, "items", len(t.lines)) {
 		for _, rf := range fields {
-			t.lines[i].refused = append(t.lines[i].refused, ui.POFormRefusal{Field: ui.POFormLabel(rf.api), Why: why})
+			t.lines[i].refused = append(t.lines[i].refused, ui.LineRefusal{Field: ui.POFormLabel(rf.api), Why: why})
 		}
 	}
 }

@@ -134,18 +134,19 @@ func POFormLabel(api string) i18n.Key {
 	return ""
 }
 
-// POFormSaid is what the form says of a field: a text of the catalog, or
+// FormSaid is what a form with lines (the purchase order's, the sales
+// order's, a sales price's) says of a field: a text of the catalog, or
 // Refused with the API's code where the catalog explains none.
-type POFormSaid struct {
+type FormSaid struct {
 	Key  i18n.Key
 	Code string // the API's code, said when Key is ""
 }
 
-// POFormRefusal is a line's field the API refused (its label, "" for the
+// LineRefusal is a line's field the API refused (either order's form) (its label, "" for the
 // line as a whole) and why.
-type POFormRefusal struct {
+type LineRefusal struct {
 	Field i18n.Key
-	Why   POFormSaid
+	Why   FormSaid
 }
 
 // POFormLine is one line as typed: its values by field name, what it
@@ -156,7 +157,7 @@ type POFormLine struct {
 	Values  map[string]string
 	Kept    string
 	Errors  map[string]i18n.Key
-	Refused []POFormRefusal
+	Refused []LineRefusal
 	Focus   bool
 }
 
@@ -174,7 +175,7 @@ type POForm struct {
 	Local                                string // the company's currency
 	FilledFor, FilledOn, Requisition     string
 	Values                               map[string]string
-	Errors                               map[string]POFormSaid
+	Errors                               map[string]FormSaid
 	Lines                                []POFormLine
 	LinesError                           i18n.Key
 	Accounts                             []Option
