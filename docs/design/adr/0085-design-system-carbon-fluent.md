@@ -330,3 +330,33 @@ Decisions of the integration:
   problem maps (`i18n.ConsolProblems` among them) in
   `operations_test.go`'s list, and the way from an
   approval request to the new pages (`approval_object.go`).
+
+## As built (screens polish 1, 2026-12-10)
+
+From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
+in the design system once for every screen (`erpds.css`, the blocks
+marked polish1):
+
+- A filter bar is a grid whose fields share its rows (CSS subgrid):
+  labels on one row, set on their inputs, inputs on the next, a help or
+  an error under its own input; the buttons take the last two columns
+  of the bar's first line, in its inputs' row, or follow the fields where
+  the bar is narrower than three columns (a container query on the
+  bar). A field with help no longer stands higher than one without, and
+  a label that wraps in French or a wider font moves no input. A form's grid of
+  fields shares its rows the same way. `e2e/layout_test.go` holds every
+  list with a filter bar, and the gallery's, to it in English and French
+  at 1280 px.
+- A table's text wraps between its words (never inside a word), a
+  tag's and a status's too; figures, dates and buttons keep to one
+  line; a column of text
+  is at least 6rem wide, so a name never stands one word a line; cells
+  have 12px of padding instead of 16. The lists fit a 1440 px window and
+  scroll in their frame only below their narrowest width (the rule
+  "keep to one line only in a table" of batch 116 is replaced).
+- A form inside a card (start a close, propose a payment run) ends in a
+  plain row of its buttons, not in a form page's bar.
+- The navigation's "Manual journal entries" and the posted entries'
+  title "Journal" are one name: "Journal entries" (*Écritures de
+  journal*) for the row and the parked entries' list, "Posted entries"
+  (*Écritures comptabilisées*) for the journal of posted entries.

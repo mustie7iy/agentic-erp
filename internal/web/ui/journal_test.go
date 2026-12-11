@@ -300,7 +300,7 @@ func TestEntriesPage(t *testing.T) {
 	full := markup(t, entriesPage(entryList(true)))
 	for _, want := range []string{
 		`<form action="/journal/entries" aria-label="Filters" class="erp-filterbar" method="get" role="search">`,
-		`<li><a class="erp-link" href="/journal">Manual journal entries</a></li>`,
+		`<li><a class="erp-link" href="/journal">Journal entries</a></li>`,
 		`<select class="erp-select" id="entries-cost-center" name="cost_center_id"><option selected value="">Any</option><option value="cc1">CC100</option></select>`,
 		`id="entries-profit-center" name="profit_center_id"><option value="">Any</option><option selected value="c1">Acme</option>`,
 		`aria-describedby="entries-from-help entries-from-error" aria-invalid="true"`, `name="posting_date_from" translate="no" type="date" value="x"`,

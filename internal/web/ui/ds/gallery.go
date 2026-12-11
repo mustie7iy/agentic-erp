@@ -76,7 +76,10 @@ func newSamples() samples {
 	filters := FilterBar{Action: "#", Clear: "#", Summary: Raw("37 of 1,284 invoices"),
 		Hidden: []Hidden{{Name: "view", Value: "all"}},
 		Fields: []Field{{Kind: SearchField, ID: "gallery-search", Label: Raw("Search"), Placeholder: Raw("Number, supplier or reference")},
-			{Kind: SelectField, ID: "gallery-status", Label: Raw("Status"), Options: []Option{{Value: "overdue", Label: Raw("Overdue"), Selected: true}, {Value: "", Label: Raw("All")}}}},
+			{Kind: SelectField, ID: "gallery-status", Label: Raw("Status"), Options: []Option{{Value: "overdue", Label: Raw("Overdue"), Selected: true}, {Value: "", Label: Raw("All")}}},
+			// A help under one input and a label of two lines beside one of
+			// one: the inputs stay on one line (erpds.css, Filter bar).
+			{ID: "gallery-name", Label: Raw("Supplier's name starts with, as the supplier registered it"), Help: Raw("At least 2 characters.")}},
 		Chips: []Chip{{Label: Raw("Status: Overdue"), Remove: "#"}}}
 	toolbar := Toolbar{Start: Group(Button{Label: Raw("Create payment proposal"), Kind: Subtle}), End: Button{Label: Raw("Export"), Icon: "arrow-download", IconOnly: true, Kind: Subtle}}
 	tiles := []Stat{
