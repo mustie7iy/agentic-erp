@@ -279,6 +279,10 @@ func TestQuotationOrderStubbed(t *testing.T) {
 	holds(t, "refused", r.page(t).mainText(), "The sales order was not made")
 	status(t, "an order of no quotation", b.do(http.MethodPost, "/quotations/x/order", post), http.StatusNotFound)
 	status(t, "an order without its key", b.do(http.MethodPost, path+"/"+ui.QuotationToOrder, url.Values{"csrf_token": {token}}), http.StatusBadRequest)
+	qs.st.routes["GET /v1/me"] = answer(503, problemJSON(503, "service.unavailable"))
+	if r = b.do(http.MethodPost, path+"/"+ui.QuotationToOrder, post); r.status == http.StatusSeeOther {
+		t.Errorf("an order while the person cannot be read: got %d to %s, want no order made", r.status, r.location())
+	}
 }
 
 // TestQuotationFormStubbed: a new quotation's form sent with a line
