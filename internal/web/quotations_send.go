@@ -132,7 +132,7 @@ func (s *Server) reviseQuotationForm(w http.ResponseWriter, r *http.Request, p *
 	if !ok {
 		return
 	}
-	s.showRevision(w, r, p, m, q, http.StatusOK, revisionTyped{etag: tag, validUntil: q.ValidUntil.Format(time.DateOnly), lines: make([]quotationLine, 1)})
+	s.showRevision(w, r, p, m, q, http.StatusOK, revisionTyped{etag: tag, validUntil: q.ValidUntil.Format(time.DateOnly)})
 }
 
 // mayWriteQuotations reports whether the person may write quotations
@@ -149,14 +149,18 @@ func (s *Server) mayWriteQuotations(w http.ResponseWriter, r *http.Request, p *p
 
 // showRevision renders the revision's form with status, with a fresh
 // idempotency key, the version it was opened at, what was typed and the
-// API's refusal; a quotation no longer open has nothing to revise.
+// API's refusal; a quotation no longer open has nothing to revise. A new
+// item is a line the person adds (it opens with none: most revisions
+// change quantities, and a quotation of 50 items with a line and the
+// chart's accounts weighed over 80 KB), and the accounts are read and
+// suggested only once there is one.
 func (s *Server) showRevision(w http.ResponseWriter, r *http.Request, p *person, m me, q gen.Quotation, status int, t revisionTyped) {
 	loc := localeOf(r.Context())
 	back := quotationPath(q.ID)
 	f := ui.QuotationForm{Revise: true, Action: ui.QuotationRevisePath(q.ID.String()), CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.etag, Back: back,
 		Number: q.DocumentNumber, Customer: codeName(q.CustomerNumber, q.CustomerName), Closed: q.Status != "open", ValidUntil: t.validUntil,
 		Reason: t.reason, Errors: t.errs, Lines: linesView(t.lines), Refusal: t.refusal}
-	if !f.Closed {
+	if !f.Closed && len(t.lines) > 0 {
 		f.Accounts = s.chartOf(r.Context(), m, q.LegalEntityID).options()
 	}
 	for _, it := range q.Items {

@@ -575,3 +575,116 @@ Decided at integration:
   document, a customer invoice, an incoming payment, a customer's
   account statement (`/receivables/statement?customer=`), a dunning run
   and a dispute.
+
+## As built (batch 119, 2026-12-11)
+
+Sales' screens, order to cash, each built from the page templates and
+calling only operations that exist; an amount, a quantity, a charge, an
+interest and a status shown are the API's, and the workspace computes
+none (an order's open, delivered and billed quantities, a run's totals,
+an aging's buckets and a statement's balances are read, never added).
+
+- **Customers.** `/customers` (the partners' list in the customer role),
+  `/customers/new`, `/customers/{id}` (company data, exposure, credit
+  limits, sales data and price group; links to its orders, invoices and
+  statement) and `/customers/{id}/credit-limit` (a first limit, a raise
+  or a new validity waits for another person's approval, its request
+  linked). Suppliers' and customers' list, form and page are one set of
+  role-parameterised helpers.
+- **Orders.** Quotations: `/quotations`, `/quotations/new`,
+  `/quotations/{id}` (items, revisions and orders by ten; accept,
+  decline, make the order), `/quotations/{id}/revise`. Sales orders:
+  `/sales-orders` (status, company, credit block, number, customer),
+  `/sales-orders/{id}` (items with confirmed, delivered and billed
+  quantities, the customer's exposure while blocked, deliveries and
+  billing documents by ten; confirm, cancel, release and reject the
+  credit block, confirm a delivery), `/sales-orders/{id}/changes`,
+  `/sales-orders/new` and `/sales-orders/{id}/edit` (the form, with
+  `/sales-orders/new/suggestions`), `/credit-blocks` (the worklist) and
+  `/sales-prices` with `/sales-prices/new`.
+- **Billing.** `/billing` (status, company, number, one order),
+  `/billing/new?order=`, `/billing/{id}` (post, cancel). Customer
+  invoices: `/customer-invoices`, `/customer-invoices/new` (an invoice,
+  a credit or a debit memo), `/customer-invoices/{id}` (post, reverse,
+  the UAE e-invoice: made, sent, its content downloaded).
+- **Receivables.** Incoming payments: `/receipts`, `/receipts/unapplied`,
+  `/receipts/new` (a receipt applied to the open items ticked),
+  `/receipts/{id}` (reset with a reason) and `/receipts/{id}/apply`
+  (credit on account). `/receivables/aging` with its CSV and
+  `/receivables/statement?customer=`.
+- **Collections.** `/collections` (the worklist on a key date),
+  `/dunning` with a new run, `/dunning/{id}` (notices by ten, their
+  items and the disputed items; confirm, cancel), `/disputes` and
+  `/disputes/{id}` (resolve by credit memo or write-off, close).
+
+Decided at integration:
+
+- **One name each.** `permReadSalesOrders`, `permWriteSalesOrders`,
+  `permReadQuotations`, `permReadBilling`, `permWriteBilling`,
+  `permReadCredit`, `permWriteCredit`, `permReadReceivables`,
+  `permReadMaterials`; the operations `opSalesOrders`, `opSalesOrder`,
+  `opBillingDocuments`, `opGetQuotation`, `opExposure`, and `opSupplier`
+  for any read of a business partner. The customer filter of the orders'
+  and the invoices' lists is `ui.CustomerFilter` (`customer_id`).
+- **One helper each.** A customer typed in a form is found by
+  `typedCustomer` (by number, else the one customer whose name begins
+  so, the customer role on both reads), the order's, the invoice's, the
+  quotation's and the statement's alike; `typedSupplier` shares its
+  `typedPartner`. The order entry takes batch 118's form helpers
+  (`formSaid`, `lineRefusedText`, `saidField`, `orderButtons`,
+  `barredPage`, `addLineButton`, `option`, `materialFinder`), now named
+  for any form (`ui.FormSaid`, `ui.LineRefusal`, `ui.OpStay`). An
+  optional date is `optionalDay` beside `instantOf`. A read that fails
+  without failing its page is logged by `warnUnread` or `lookupUnread`
+  (operation, status, problem code, whether the API answered), the
+  quotation's customers and the invoice's e-invoice connectors included.
+- **A destructive action** is a `ds.ActionForm` with a `ds.DangerKind`
+  button, as in batch 118: the dunning run's cancellation and the dispute
+  case's closing, which the collections lane drew in a dialog opened by a
+  button, are forms on the page, and a refused one keeps the reason typed.
+- **Links between the lanes' screens**, each shown by the target's read
+  permission and without a read more: a customer to its orders,
+  invoices, statement and credit limit; a quotation to the orders made
+  from it and, accepted with none yet, the order made from it in one step
+  (`POST /quotations/{id}/order`: `createSalesOrder` with the quotation
+  alone, human-only; refused, the quotation's page says why) instead of
+  an empty order form; an order to its quotation, billing, the new
+  billing document and its customer's credit limit; a billing document
+  to its order, invoice, entries and credit memo; a dispute case to its
+  customer and credit memos, a dunning notice to its debit memo, a
+  disputed item to its case; anything else is shown as its number
+  (`ui.codeLink`).
+- **Page weight.** `TestSalesPagesWeigh` renders every list at 25 rows,
+  every document with 25 items, and every new document's form at ten
+  lines, as served (icons by reference), in the fullest navigation, and
+  holds each under 80 KB; the heaviest is an order's page at 54 KB. An
+  order's deliveries and billing documents and a run's notices are read
+  ten at a time (the billing beyond them in `/billing?order=`): at 25 an
+  order weighed 93 KB and a run 92 KB drawn inline. A quotation's
+  revision opens with no new item and reads the chart only once one is
+  added: 41 KB at 50 items where it weighed 88 KB. A form's line weighs
+  2.6–2.9 KB, so the order's and the quotation's forms reach 91–95 KB
+  at 25 lines: the design system's `ds.EditLines`, left for January.
+- **French.** A quotation is a *soumission* (a supplier's in
+  Purchasing stays an *offre*), a sales order a *commande client*, a
+  billing document a *document de facturation*, a customer invoice a
+  *facture client*, an incoming payment a *paiement* and the bank's
+  receipt an *encaissement*, a dunning run a *relance*, a dispute a
+  *litige*, a credit limit a *limite de crédit*, a credit memo a *note
+  de crédit*, aging the *âge des comptes*, payment terms *conditions de
+  paiement*.
+- **Left for a change with the full gate** (guarded files): the lanes'
+  problem maps (`i18n.CustomerProblems`, `QuotationProblems`,
+  `SalesOrderProblems`, `OrderEntryProblems`, `BillingProblems`,
+  `ArInvoiceProblems`, `ArReceiptProblems`, `ReceivableProblems`,
+  `CollectionProblems`) in `operations_test.go`'s list.
+- **What the API does not offer** (no screen invents it): a dunning
+  run's disputed items come whole in `getDunningRun`, without paging, so
+  a run of many weighs with them; `listDunningRuns` and
+  `listDunningNotices` take no customer, so a customer's page cannot
+  lead to its dunning.
+- **Later** (no lane built them): a dispute case's creation
+  (`createDisputeCase`) and the customer's disputes from its page
+  (`listDisputeCases?customer_id=`), a customer's change and blocking,
+  credit limit changes' approval from the screens, a sales order's
+  outbound delivery and goods issue for stocked items, bad debt relief.

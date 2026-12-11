@@ -56,13 +56,15 @@ func quotationFormOf(f QuotationForm) ds.Form {
 	if f.Revise {
 		hidden = append(hidden, ds.Hidden{Name: FieldIfMatch, Value: f.ETag})
 	}
-	body := []templ.Component{quotationSuggestions("quotation-accounts", f.Accounts)}
+	var body []templ.Component
 	if f.Revise {
 		body = append(body, quotationRevisedItems(f))
 	} else {
-		body = append(body, quotationSuggestions("quotation-customers", f.Customers))
+		body = append(body, formSuggestions("quotation-customers", f.Customers))
 	}
-	body = append(body, quotationLines(f))
+	if len(f.Lines) > 0 { // a revision opens with no new item: one is added
+		body = append(body, formSuggestions("quotation-accounts", f.Accounts), quotationLines(f))
+	}
 	send := ds.Button{Label: ds.M(i18n.QuotationCreateButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "quotation-send-button"}}
 	if f.Revise {
@@ -111,16 +113,6 @@ func quotationField(f QuotationForm, field ds.Field) ds.Field {
 	}
 	field.Attrs["translate"] = "no"
 	return field
-}
-
-// quotationSuggestions are the values a field suggests: customers by
-// number, accounts by number, with their names.
-func quotationSuggestions(id string, of []Option) ds.Suggestions {
-	s := ds.Suggestions{ID: id}
-	for _, o := range of {
-		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
-	}
-	return s
 }
 
 // quotationLineFields are a new item's inputs in their order, by name and

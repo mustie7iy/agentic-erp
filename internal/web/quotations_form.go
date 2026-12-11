@@ -269,18 +269,11 @@ func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *pe
 // form's customer; none without the permission to list them or when they
 // cannot be read (logged: the number typed is looked up all the same).
 func (s *Server) customerOptions(ctx context.Context, m me) []ui.Option {
-	if !m.may(permReadSuppliers) {
-		return nil
-	}
-	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Role: gen.NewOptString("customer"), Status: gen.NewOptString("active"),
-		PageSize: gen.NewOptInt32(maxPartnerIDs)})
-	page, ok := res.(*gen.BusinessPartnerPage)
+	page, ok := listed[*gen.BusinessPartnerPage](ctx, s, m, permReadSuppliers, "listBusinessPartners", func() (any, error) {
+		return s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Role: gen.NewOptString("customer"), Status: gen.NewOptString("active"),
+			PageSize: gen.NewOptInt32(maxPartnerIDs)})
+	})
 	if !ok {
-		// An answer that is no problem logs as status 0: the error says
-		// what failed. Never the whole answer: it may hold a party's data.
-		prob, _ := problemOf(res)
-		s.Log.WarnContext(ctx, "web: the customers could not be read", "operation", "listBusinessPartners", "status", prob.Status, "code", prob.Code,
-			"error", err)
 		return nil
 	}
 	out := make([]ui.Option, 0, len(page.Items))

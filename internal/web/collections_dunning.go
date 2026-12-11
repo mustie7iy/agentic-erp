@@ -173,7 +173,7 @@ func (s *Server) showDunningRun(w http.ResponseWriter, r *http.Request, p *perso
 			Due: d.NetDueDate, DaysOverdue: d.DaysOverdue, Amount: moneyOf(d.Amount), Local: moneyOf(d.LocalAmount),
 			Case: disputeIf(m, d.DisputeCaseID)})
 	}
-	params := gen.ListDunningNoticesParams{ID: id, PageSize: gen.NewOptInt32(collectionPageSize)}
+	params := gen.ListDunningNoticesParams{ID: id, PageSize: gen.NewOptInt32(collectionNoticesSize)}
 	setString(&params.PageToken, q.Get(ui.FieldPage))
 	nres, err := s.API.ListDunningNotices(r.Context(), params)
 	page, ok := nres.(*gen.DunningNoticePage)

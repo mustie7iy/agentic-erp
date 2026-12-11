@@ -203,6 +203,7 @@ type SalesOrderPage struct {
 	DeliveriesMore    string
 	DeliveriesRefusal *Refusal
 	Billing           []SalesOrderBilling
+	BillingMore       string // the order's billing documents' list, when the card does not hold them all
 	BillingRefusal    *Refusal
 	BillingHidden     bool // the person may not read billing documents
 	Exposure          *SalesOrderExposure

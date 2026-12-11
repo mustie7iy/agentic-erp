@@ -122,7 +122,11 @@ All of `ds`; `/dev/design-system` shows each with sample data.
 The values every screen writes the same way have one helper each in
 `values.go` (`money`, `optionalMoney`, `principal`, `party`, `code`,
 `codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`, `sentHidden`,
-`columns`); `labelMsg` and `RefusalMessage` are in `close_list.go`. A
+`columns`, `codeLink`: a number linked to its page, or the number alone
+when the person may not open it); `labelMsg` and `RefusalMessage` are in
+`close_list.go`, `instantOf` and `optionalDay` (an instant or a date the
+API may leave out) in `closing.go`. A form's own words are `FormSaid` and
+a line's refusal `LineRefusal` (`orderform.go`). A
 form's page for a person without the write's permission is `barredPage`
 (the handler answers 403 and reads nothing more), the button that adds a
 line to a `ds.EditLines` form is `addLineButton`, and a list by status

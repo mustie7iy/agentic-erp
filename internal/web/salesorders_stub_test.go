@@ -128,7 +128,7 @@ func (ss *salesStub) salesStubRoutes(t *testing.T, perms ...string) map[string]h
 			answer(201, created)(w, r)
 		},
 		"GET /v1/sales-orders/" + id + "/changes": answerOf(t, &gen.SalesOrderChangePage{Items: []gen.SalesOrderChange{change}, NextPageToken: next}),
-		"GET /v1/billing-documents":               answerOf(t, &gen.BillingDocumentPage{Items: []gen.BillingDocument{billing}}),
+		"GET /v1/billing-documents":               answerOf(t, &gen.BillingDocumentPage{Items: []gen.BillingDocument{billing}, NextPageToken: next}),
 		"GET /v1/credit-exposure":                 answerOf(t, &exposure),
 		"GET /v1/credit-block-worklist":           answerOf(t, &worklist),
 		"GET /v1/principal-names":                 answer(200, `{"items":[]}`),
@@ -199,7 +199,7 @@ func TestSalesOrdersStubbed(t *testing.T) {
 		"the order": {path, []string{"Sales order", "Blocked for credit", "QT1", "1000 Hamburg", "The customer's credit exposure", "Over the limit", "(300.00) EUR",
 			"80000001", "Reversed", "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,
 			`action="` + path + `/release-credit"`, `action="` + path + `/reject-credit"`, `action="` + path + `/cancel"`, `href="` + path + `/edit"`,
-			`href="` + path + `?page=n2"`}},
+			`href="` + path + `?page=n2"`, `href="/billing?order=` + ss.id.String() + `"`}},
 		"the changes": {path + "/changes?page=n1", []string{"Change 2, version 3", "Customer asked", "2026-11-13", "NT30 to NT60", "split", "Too late",
 			`href="` + path + `/changes?page=n2"`}},
 		"the worklist": {"/credit-blocks?customer_id=" + ss.customer.String(), []string{"Europe/Berlin", "1,428.00 USD", "1,300.00 EUR", "3 days",

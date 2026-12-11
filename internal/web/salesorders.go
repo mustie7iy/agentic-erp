@@ -37,6 +37,11 @@ const (
 	// salesOrderChangesSize is a page of changes: each is a card with its
 	// items, so fewer than a list's rows.
 	salesOrderChangesSize = 10
+	// salesOrderCardSize is a page of an order's deliveries or billing
+	// documents, as of a quotation's revisions and orders: an order's
+	// page with its 25 items and 25 of each weighed 93 KB, over the
+	// screens' 80 KB (TestSalesPagesWeigh).
+	salesOrderCardSize = 10
 )
 
 // The values of the lane's open enumerations the catalog names, and the

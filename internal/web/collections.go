@@ -36,6 +36,11 @@ const (
 	permResolveDisputes = "collections.dispute.resolve"
 	permWriteDisputes   = "collections.dispute.write"
 	collectionPageSize  = 25
+	// collectionNoticesSize is a page of a dunning run's notices: each
+	// adds its items to the page, and 25 of two items each with 25
+	// disputed items weighed 92 KB, over the screens' 80 KB
+	// (TestSalesPagesWeigh).
+	collectionNoticesSize = 10
 )
 
 // The values of the lane's open enumerations the catalog names, and the

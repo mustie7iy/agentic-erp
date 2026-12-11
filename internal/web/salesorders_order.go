@@ -135,7 +135,7 @@ func (s *Server) salesOrderReads(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	sp.BillingHidden = !m.may(permReadBilling)
 	if !sp.BillingHidden {
-		if sp.Billing, sp.BillingRefusal, ok = s.salesOrderBilling(w, r, p, m, o.ID); !ok {
+		if sp.Billing, sp.BillingMore, sp.BillingRefusal, ok = s.salesOrderBilling(w, r, p, m, o.ID); !ok {
 			return false
 		}
 	}
@@ -186,7 +186,7 @@ func salesOrderReleased(o gen.SalesOrder) *ui.SalesOrderReleased {
 // already written.
 func (s *Server) salesOrderDeliveries(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, q url.Values) (
 	[]ui.SalesOrderDelivery, string, *ui.Refusal, bool) {
-	params := gen.ListSalesDeliveriesParams{ID: id, PageSize: gen.NewOptInt32(salesOrderPageSize), OrderBy: gen.NewOptString("delivery_date desc")}
+	params := gen.ListSalesDeliveriesParams{ID: id, PageSize: gen.NewOptInt32(salesOrderCardSize), OrderBy: gen.NewOptString("delivery_date desc")}
 	setString(&params.PageToken, q.Get(ui.FieldPage))
 	res, err := s.API.ListSalesDeliveries(r.Context(), params)
 	page, ok := res.(*gen.SalesDeliveryPage)
@@ -209,23 +209,28 @@ func (s *Server) salesOrderDeliveries(w http.ResponseWriter, r *http.Request, p 
 	return out, more, nil, true
 }
 
-// salesOrderBilling reads the order's billing documents
-// (listBillingDocuments), each linked to its page; a refusal is shown in
+// salesOrderBilling reads the order's latest billing documents
+// (listBillingDocuments), each linked to its page, and, when there are
+// more, the billing documents' list of the order; a refusal is shown in
 // their place.
-func (s *Server) salesOrderBilling(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) ([]ui.SalesOrderBilling, *ui.Refusal, bool) {
+func (s *Server) salesOrderBilling(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) ([]ui.SalesOrderBilling, string, *ui.Refusal, bool) {
 	res, err := s.API.ListBillingDocuments(r.Context(), gen.ListBillingDocumentsParams{SalesOrderID: gen.NewOptUUID(id),
-		PageSize: gen.NewOptInt32(salesOrderPageSize)})
+		PageSize: gen.NewOptInt32(salesOrderCardSize), OrderBy: gen.NewOptString("billing_date desc")})
 	page, ok := res.(*gen.BillingDocumentPage)
 	if !ok {
 		refused, ok := s.inPlace(w, r, p, m, i18n.SalesOrderProblems, "listBillingDocuments", res, err, i18n.SalesOrderBillingRefused, "billing-refusal")
-		return nil, refused, ok
+		return nil, "", refused, ok
+	}
+	more := ""
+	if page.NextPageToken.Set {
+		more = ui.BillingFor(url.Values{ui.BillingOrder: {id.String()}})
 	}
 	out := make([]ui.SalesOrderBilling, 0, len(page.Items))
 	for _, b := range page.Items {
 		out = append(out, ui.SalesOrderBilling{Path: ui.BillingDocumentPath(b.ID.String()), Number: b.DocumentNumber, Date: b.BillingDate,
 			Net: moneyOf(b.NetAmount), Status: labelOf(salesBillingStatuses, b.Status), Invoice: b.CustomerInvoiceNumber.Or("")})
 	}
-	return out, nil, true
+	return out, more, nil, true
 }
 
 // salesOrderExposure reads the customer's credit exposure in the order's

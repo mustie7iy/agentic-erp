@@ -284,8 +284,9 @@ func salesOrderBilling(sp SalesOrderPage) ds.Card {
 		Caption: ds.M(i18n.SalesOrderBillingTitle),
 		Columns: columns([]i18n.Key{i18n.SalesOrderBillingNumber, i18n.SalesOrderBillingDate, i18n.SalesOrderNet, i18n.SalesOrderStatus,
 			i18n.SalesOrderBillingInvoice}, i18n.SalesOrderNet),
-		Empty:   ds.Empty{Icon: "document", Title: ds.M(i18n.SalesOrderBillingNone)},
-		Density: "compact",
+		Empty:      ds.Empty{Icon: "document", Title: ds.M(i18n.SalesOrderBillingNone)},
+		Density:    "compact",
+		Pagination: ds.Pagination{Next: sp.BillingMore},
 	}
 	for _, b := range sp.Billing {
 		t.Rows = append(t.Rows, ds.Row{Href: b.Path, Cells: []templ.Component{ds.Code(b.Number), ds.Date(b.Date), money(b.Net), labelTag(b.Status, ds.Neutral),
