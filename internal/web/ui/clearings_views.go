@@ -138,7 +138,7 @@ func clearingFormPage(f ClearingForm) templ.Component {
 		Title:      ds.M(i18n.ClearingNewTitle), Sub: ds.M(i18n.ClearingNewLead),
 	}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.ClearingBarredTitle), Body: ds.M(i18n.ClearingBarred)}}
+		return barredPage(header, i18n.ClearingBarredTitle, i18n.ClearingBarred)
 	}
 	var notices []templ.Component
 	if f.Refusal != nil {

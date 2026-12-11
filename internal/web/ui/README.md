@@ -120,9 +120,16 @@ All of `ds`; `/dev/design-system` shows each with sample data.
 
 The values every screen writes the same way have one helper each in
 `values.go` (`money`, `optionalMoney`, `principal`, `party`, `code`,
-`codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`); `labelMsg`
-and `RefusalMessage` are in `close_list.go`. Use them before writing
-another.
+`codeOrNone`, `number`, `keyMsg`, `labelTag`, `statusTabs`, `sentHidden`,
+`columns`); `labelMsg` and `RefusalMessage` are in `close_list.go`. A
+form's page for a person without the write's permission is `barredPage`
+(the handler answers 403 and reads nothing more), the button that adds a
+line to a `ds.EditLines` form is `addLineButton`, and a list by status
+tabs and company is `statusList`. Use them before writing another.
+
+A destructive action is a `ds.ActionForm` with a `ds.DangerKind` button
+and a help text that says what follows from it, with a required reason
+where the API takes one; no box to tick.
 
 ## When a component is missing
 

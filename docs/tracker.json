@@ -10021,6 +10021,34 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Purchasing's screens on the design system (batch 118), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row linked: requisitions (list, document with approval, submission and cancellation, the form of a new one and of a draft); purchase orders (list, document with items, goods movements, down payment requests and changes, release, close and cancellation, the match of ordered, received and invoiced per item, the document's download, the form of a new order, from a requisition too, and of a draft); an order's changes (list, a change beside the order as it is, its form, submission and cancellation); requests for quotation (list, the form from scratch or from an approved requisition, document with quotations, publication, closing and cancellation, a quotation's form, the comparison and the award by a person); contracts (list, form, document with release, termination and a scheduling agreement's lines called off as orders); goods receipts (list, receipt and return to the supplier for an order, a movement and its reversal); spend by supplier and fiscal month, under and off contract, per currency, and the suppliers' delivery performance for a material at a plant. One constant for each permission and one helper for each thing the eight lanes wrote alike; the screens lead to one another by the target's read permission; every list and document under 80 KB at 25 rows",
+      "r": "ADR-0085 As built (batch 118) · internal/web/{purchaseorders,orderform,orderchanges,goodsreceipts,requisitions,rfqs,contracts,spend}*.go · internal/web/ui · TestPurchasingPagesWeigh · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 118's screens (guarded files): name the lanes' problem maps (i18n.POProblems, POFormProblems, POChangeProblems, GRProblems, RequisitionProblems, RfqProblems, ContractProblems, SpendProblems, SpendDeliveryProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "API gaps the Purchasing screens met (batch 118): order_by is documented as a comma-separated list and its pattern accepts one, but every keyset list takes one field and answers 400 request.invalid_order_by to two (internal/platform/pagination Sort.Parse; listGoodsReceipts with posting_date desc, document_number desc): the contract and the parser have to agree; a goods movement does not say whether it was reversed, so the reversal is offered on every movement; a goods receipt takes no storage location of its own; a purchase order change holds the values after and the totals, not each value before; materials are found by exact number in a plant only (no search by text); a purchase order's document is plain text; no supplier order confirmation, service entry sheet, source list or info record; supplier evaluation is the delivery performance per plant and material only",
+      "r": "api/openapi.yaml (OrderBy, listGoodsReceipts, GoodsReceipt, PurchaseOrderChange, listMaterials, getPurchaseOrderDocument) · internal/platform/pagination/keyset.go · ADR-0085 As built (batch 118)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Purchasing screens left for later (batch 118's plan): the catalog (list and item); a contract's renewal and update and the creation of a scheduling agreement's lines; GR/IR clearing; the withdrawal of a request for quotation's award; a down payment request from a purchase order; a drill from a spend figure to its invoices",
+      "r": "coordinator plan purchasing-screens (Later) · ADR-0085 As built (batch 118) · internal/web/ui/nav.go",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
       "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",
