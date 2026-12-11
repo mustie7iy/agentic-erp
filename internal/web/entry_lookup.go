@@ -239,7 +239,7 @@ func (s *Server) lookupError(ctx context.Context, what string, res any, err erro
 	if prob, ok := problemOf(res); ok && prob.Status == http.StatusForbidden {
 		return i18n.EntryLookupRefused
 	}
-	s.Log.WarnContext(ctx, "web: a line's code could not be looked up", "what", what, "answer", res, "error", err)
+	s.Log.WarnContext(ctx, "web: a line's code could not be looked up", append([]any{"what", what}, answerAttrs(res, err)...)...)
 	return i18n.EntryLookupFailed
 }
 
@@ -433,7 +433,7 @@ func (s *Server) chartOf(ctx context.Context, m me, company uuid.UUID) chart {
 	res, err := s.API.ListAccounts(ctx, gen.ListAccountsParams{LegalEntityID: gen.NewOptUUID(company), PageSize: gen.NewOptInt32(maxAccounts)})
 	page, ok := res.(*gen.AccountPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the accounts could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the accounts could not be read", unanswered("listAccounts", res, err)...)
 		c.more = true
 		return c
 	}

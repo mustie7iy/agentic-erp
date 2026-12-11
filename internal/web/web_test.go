@@ -31,6 +31,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/telemetry"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // testServer is the workspace with the pseudo-locales on.
@@ -67,11 +68,12 @@ var pages = map[string]int{"/": http.StatusServiceUnavailable, "/login": http.St
 	"/login/acme": http.StatusServiceUnavailable, "/callback": http.StatusServiceUnavailable,
 	"/health": http.StatusOK, "/no/such/page": http.StatusNotFound}
 
-// routes are every kind of response: the pages, both static files and a
-// static path that is none.
+// routes are every kind of response: the pages, a static file of each
+// kind (the icons' is an SVG document, which the CSP keeps from running
+// anything were it opened as a page) and a static path that is none.
 func routes(t *testing.T, s *Server) map[string]int {
 	t.Helper()
-	r := map[string]int{s.Assets.CSS: http.StatusOK, s.Assets.Script: http.StatusOK, "/static/css/workspace.css": http.StatusNotFound}
+	r := map[string]int{s.Assets.CSS: http.StatusOK, s.Assets.Script: http.StatusOK, s.Assets.Icons: http.StatusOK, "/static/css/workspace.css": http.StatusNotFound}
 	for p, code := range pages {
 		r[p] = code
 	}
@@ -131,7 +133,8 @@ func TestCaching(t *testing.T) {
 			}
 		})
 	}
-	for path, typ := range map[string]string{s.Assets.CSS: "text/css; charset=utf-8", s.Assets.Script: "text/javascript; charset=utf-8"} {
+	for path, typ := range map[string]string{s.Assets.CSS: "text/css; charset=utf-8", s.Assets.Script: "text/javascript; charset=utf-8",
+		s.Assets.Icons: "image/svg+xml"} {
 		t.Run(path, func(t *testing.T) {
 			rec := get(t, h, path, "")
 			if got := rec.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
@@ -636,10 +639,47 @@ func TestLoadAssetsRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for got, want := range map[string]string{a.CSS: `css/workspace\.[0-9a-f]{12}\.css`, a.Tokens: `css/tokens\.[0-9a-f]{12}\.css`,
-		a.DesignCSS: `css/erpds\.[0-9a-f]{12}\.css`, a.DesignScript: `js/erpds\.[0-9a-f]{12}\.js`} {
+		a.DesignCSS: `css/erpds\.[0-9a-f]{12}\.css`, a.DesignScript: `js/erpds\.[0-9a-f]{12}\.js`, a.Icons: `img/icons\.[0-9a-f]{12}\.svg`} {
 		if !regexp.MustCompile(`^/static/` + want + `$`).MatchString(got) {
 			t.Errorf("path: got %q, want /static/%s, content-hashed", got, want)
 		}
+	}
+}
+
+// TestIconsByReference: the icons' file is the design system's set, and
+// a page names its icons in it instead of carrying their drawings (a
+// navigation row's largest part, ADR-0052 §10's 100 KB a page).
+func TestIconsByReference(t *testing.T) {
+	s, _ := testServer(t)
+	h := s.Handler()
+	if got := get(t, h, s.Assets.Icons, "").Body.Bytes(); !bytes.Equal(got, ds.IconSprite()) {
+		t.Errorf("%s: got %d bytes, want the design system's set (%d bytes)", s.Assets.Icons, len(got), len(ds.IconSprite()))
+	}
+	page := get(t, h, "/health", "").Body.String()
+	if want := `<svg><use href="` + s.Assets.Icons + `#navigation"/></svg>`; !strings.Contains(page, want) {
+		t.Errorf("a page: got %s, want the navigation's icon as %s", page, want)
+	}
+	if strings.Contains(page, "<path") {
+		t.Errorf("a page: got %s, want no icon's drawing in it", page)
+	}
+}
+
+// TestNumericColumnsStyled: the design system's stylesheet aligns a
+// table's numeric columns by their place, for every place a table names
+// in data-num (ds.NumericColumns): their cells carry no class. The rule
+// reaches the table's own cells alone, not a table's inside one of them.
+func TestNumericColumnsStyled(t *testing.T) {
+	css, err := fs.ReadFile(static, "static/"+DesignCSSFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for place := 1; place <= ds.NumericColumns; place++ {
+		if want := fmt.Sprintf(`.erp-table[data-num~="%d"] > :is(tbody, tfoot) > tr > td:nth-child(%d)`, place, place); !strings.Contains(string(css), want) {
+			t.Errorf("%s: no rule %s", DesignCSSFile, want)
+		}
+	}
+	if beyond := fmt.Sprintf(`[data-num~="%d"]`, ds.NumericColumns+1); strings.Contains(string(css), beyond) {
+		t.Errorf("%s: a rule for %s, a place ds.Table never names: raise ds.NumericColumns with it", DesignCSSFile, beyond)
 	}
 }
 

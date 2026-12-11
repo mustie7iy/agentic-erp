@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // The vendored htmx (ADR-0052 §4): one file, served from this origin, no
@@ -27,11 +29,16 @@ const (
 	ThemeFile        = "css/tokens.css"
 	DesignCSSFile    = "css/erpds.css"
 	DesignScriptFile = "js/erpds.js"
+	// IconsFile is the design system's icons as one file of SVG symbols
+	// (ds.IconSprite): not a file of the tree but the set the binary
+	// holds, so a page names an icon instead of carrying its drawing.
+	IconsFile = "img/icons.svg"
 )
 
 // static is what the workspace serves besides its pages: the stylesheets,
 // htmx and the design system's script, the only scripts (a test walks the
-// tree for any other).
+// tree for any other), and the icons' file, which is built from the
+// design system's set and not read from the tree.
 //
 //go:embed static/css/*.css static/vendor/*.js static/js/*.js
 var static embed.FS
@@ -50,6 +57,7 @@ type Assets struct {
 	Tokens       string // the design system's tokens' path
 	DesignCSS    string // the design system's stylesheet's path
 	DesignScript string // the design system's script's path
+	Icons        string // the design system's icons' path
 	files        map[string]asset
 }
 
@@ -78,13 +86,10 @@ func loadAssets(fsys fs.FS) (*Assets, error) {
 		if types[ext] == "" {
 			return fmt.Errorf("%s: only stylesheets and scripts are served", name)
 		}
-		sum := sha256.Sum256(body)
-		if name == HTMXFile && hex.EncodeToString(sum[:]) != HTMXSHA256 {
+		if sum := sha256.Sum256(body); name == HTMXFile && hex.EncodeToString(sum[:]) != HTMXSHA256 {
 			return fmt.Errorf("%s: SHA-256 %x, want the pinned %s", name, sum, HTMXSHA256)
 		}
-		hashed := "/static/" + strings.TrimSuffix(name, ext) + "." + hex.EncodeToString(sum[:6]) + ext
-		a.files[hashed] = asset{body: body, contentType: types[ext]}
-		paths[name] = hashed
+		paths[name] = a.add(name, body, types[ext])
 		return nil
 	})
 	if err != nil {
@@ -97,7 +102,17 @@ func loadAssets(fsys fs.FS) (*Assets, error) {
 	}
 	a.CSS, a.Script = paths[CSSFile], paths[HTMXFile]
 	a.Tokens, a.DesignCSS, a.DesignScript = paths[ThemeFile], paths[DesignCSSFile], paths[DesignScriptFile]
+	a.Icons = a.add(IconsFile, ds.IconSprite(), "image/svg+xml")
 	return a, nil
+}
+
+// add keeps a file under its content-hashed path, which it returns.
+func (a *Assets) add(name string, body []byte, contentType string) string {
+	ext := path.Ext(name)
+	sum := sha256.Sum256(body)
+	hashed := "/static/" + strings.TrimSuffix(name, ext) + "." + hex.EncodeToString(sum[:6]) + ext
+	a.files[hashed] = asset{body: body, contentType: contentType}
+	return hashed
 }
 
 // ServeHTTP serves a static file by its hashed path, cached for a year.

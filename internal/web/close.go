@@ -152,7 +152,7 @@ func (s *Server) ledgers(ctx context.Context, m me) []gen.Ledger {
 	res, err := s.API.ListLedgers(ctx, gen.ListLedgersParams{PageSize: gen.NewOptInt32(maxLedgers)})
 	page, ok := res.(*gen.LedgerPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the ledgers could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the ledgers could not be read", unanswered("listLedgers", res, err)...)
 		return nil
 	}
 	out := page.Items

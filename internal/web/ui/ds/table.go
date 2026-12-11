@@ -3,6 +3,8 @@ package ds
 import (
 	"context"
 	"io"
+	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 
@@ -79,7 +81,31 @@ func (t Table) attrs() templ.Attributes {
 	if t.Zebra {
 		zebra = "erp-table--zebra"
 	}
-	return class("erp-table", mod("erp-table", t.Density), zebra)
+	a := class("erp-table", mod("erp-table", t.Density), zebra)
+	if places := t.numericPlaces(); places != "" {
+		a["data-num"] = places
+	}
+	return a
+}
+
+// NumericColumns is how many of a table's first columns the stylesheet
+// aligns by their place: the table names its numeric columns once
+// (data-num, their places from 1) and erpds.css has a rule for each
+// place, so a body cell carries no class. A hundred rows of four amounts
+// are 2 KB lighter for it (ADR-0052 §10's 100 KB a page). A numeric
+// column further on has the class on each of its cells.
+const NumericColumns = 16
+
+// numericPlaces are the places of the numeric columns the stylesheet
+// aligns, as data-num says them: "4 5 7".
+func (t Table) numericPlaces() string {
+	var places []string
+	for i, c := range t.Columns {
+		if c.Numeric && i < NumericColumns {
+			places = append(places, strconv.Itoa(i+1))
+		}
+	}
+	return strings.Join(places, " ")
 }
 
 func (t Table) body() templ.Component {
@@ -91,9 +117,10 @@ func (t Table) body() templ.Component {
 
 func (t Table) foot() templ.Component { return when(len(t.Foot) > 0, t.footRow()) }
 
-// numeric is the class of the i-th column's cells.
+// numeric is the class of the i-th column's cells: none for a column the
+// table's data-num names.
 func (t Table) numeric(i int) templ.Attributes {
-	if i < len(t.Columns) && t.Columns[i].Numeric {
+	if i >= NumericColumns && i < len(t.Columns) && t.Columns[i].Numeric {
 		return class("erp-num")
 	}
 	return templ.Attributes{}

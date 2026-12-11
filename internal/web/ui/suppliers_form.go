@@ -57,6 +57,7 @@ type SupplierForm struct {
 	Errors             map[string]i18n.Key
 	Confirm, Confirmed bool
 	Refusal            *Refusal
+	Barred             bool // the person may not request suppliers: no form
 }
 
 // The kinds of partner and the account number schemes the form offers,
@@ -131,9 +132,14 @@ func NewSupplier(s Shell, f SupplierForm) templ.Component {
 }
 
 // newSupplierPage fills the form page: the API's refusal as its notice.
-func newSupplierPage(f SupplierForm) ds.FormPage {
+// A person who may not request suppliers is told so in place of the form.
+func newSupplierPage(f SupplierForm) templ.Component {
 	title := ds.M(i18n.SupplierNewTitle)
-	p := ds.FormPage{Header: ds.PageHeader{Breadcrumb: supplierCrumbs(title), Title: title, Sub: ds.M(i18n.SupplierNewLead)}, Form: supplierForm(f)}
+	header := ds.PageHeader{Breadcrumb: supplierCrumbs(title), Title: title, Sub: ds.M(i18n.SupplierNewLead)}
+	if f.Barred {
+		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.SupplierBarredTitle), Body: ds.M(i18n.SupplierBarred)}}
+	}
+	p := ds.FormPage{Header: header, Form: supplierForm(f)}
 	if f.Refusal != nil {
 		p.Notice = RefusalMessage(*f.Refusal)
 	}

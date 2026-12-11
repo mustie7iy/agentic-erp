@@ -91,8 +91,8 @@ ci-local-light:
 # The screens form (product owner 2026-12-09): for a change to the web
 # workspace's screens alone, as scripts/ci-changes.sh classes it; it
 # refuses any other. The static checks, internal/web's tests with the race
-# detector (the browser suite included) and its 100% coverage; the rest of
-# the suite runs nightly on main. scripts/merge-pr.sh merges on its report
+# detector (the browser suite included), its 100% coverage and its pages'
+# budgets; the rest of the suite runs nightly on main. scripts/merge-pr.sh merges on its report
 # only for a screens-only change whose GitHub run held the screens job.
 ci-local-screens:
 	DATABASE_URL="$(DATABASE_URL)" CI_LOCAL_FORM=screens ./scripts/ci-local.sh

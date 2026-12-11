@@ -228,7 +228,7 @@ func (s *Server) withdrawForm(ctx context.Context, pp *ui.ParkedPage, pe gen.Par
 	if got == nil || got.Response.ID != request {
 		res, err := s.API.GetApprovalRequest(ctx, gen.GetApprovalRequestParams{ID: request})
 		if got, ok = res.(*gen.ApprovalRequestHeaders); !ok {
-			s.Log.WarnContext(ctx, "web: a parked entry's approval request could not be read", "answer", res, "error", err)
+			s.Log.WarnContext(ctx, "web: a parked entry's approval request could not be read", unanswered("getApprovalRequest", res, err)...)
 			return
 		}
 	}

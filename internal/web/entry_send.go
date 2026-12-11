@@ -126,7 +126,7 @@ func (s *Server) postToOptions(ctx context.Context, m me, company uuid.UUID, cho
 	res, err := s.API.ListLedgers(ctx, gen.ListLedgersParams{LegalEntityID: gen.NewOptUUID(company), PageSize: gen.NewOptInt32(maxLedgers)})
 	page, ok := res.(*gen.LedgerPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the company's ledgers could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: the company's ledgers could not be read", unanswered("listLedgers", res, err)...)
 		return keepChosen(nil, chosen)
 	}
 	if len(page.Items) < 2 {
@@ -142,7 +142,7 @@ func (s *Server) postToOptions(ctx context.Context, m me, company uuid.UUID, cho
 	gres, err := s.API.ListLedgerGroups(ctx, gen.ListLedgerGroupsParams{PageSize: gen.NewOptInt32(maxLedgers)})
 	groups, ok := gres.(*gen.LedgerGroupPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: the ledger groups could not be read", "answer", gres, "error", err)
+		s.Log.WarnContext(ctx, "web: the ledger groups could not be read", unanswered("listLedgerGroups", gres, err)...)
 		return keepChosen(out, chosen)
 	}
 	for _, g := range groups.Items {
@@ -223,7 +223,7 @@ func (s *Server) partnersByID(ctx context.Context, m me, what string, named []ge
 	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Ids: ids, PageSize: gen.NewOptInt32(maxPartnerIDs)})
 	page, ok := res.(*gen.BusinessPartnerPage)
 	if !ok {
-		s.Log.WarnContext(ctx, "web: "+what+" could not be read", "answer", res, "error", err)
+		s.Log.WarnContext(ctx, "web: "+what+" could not be read", unanswered("listBusinessPartners", res, err)...)
 		return nil
 	}
 	out := make(map[uuid.UUID]gen.BusinessPartner, len(page.Items))

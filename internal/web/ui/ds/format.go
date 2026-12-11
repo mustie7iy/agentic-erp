@@ -61,14 +61,17 @@ func (a Amount) Render(ctx context.Context, w io.Writer) error {
 		neg = "erp-neg"
 	}
 	if a.Currency != "" {
-		code = `<small translate="no">` + templ.EscapeString(a.Currency) + `</small>`
+		code = `<small>` + templ.EscapeString(a.Currency) + `</small>` // never translated either: the attribute is inherited
 	}
 	return write(w, `<bdi class="`+classes("erp-amount", large, neg)+`" translate="no">`+templ.EscapeString(a.Figure(ctx))+code+`</bdi>`)
 }
 
 // Date is a day, as ISO 8601 (the workspace's one date format until dates
 // follow the locale, ADR-0052 T73l), in a time element that carries the
-// instant.
+// instant, unless the instant is that day's midnight in UTC (a date the
+// API gives as a date): the element's text is then its machine-readable
+// value already (HTML's "valid date string"), and a table of a hundred
+// rows with three dates each is 3 KB lighter without the attribute.
 func Date(t time.Time) templ.Component {
 	return timeOf(t, time.DateOnly)
 }
@@ -84,8 +87,12 @@ func timeOf(t time.Time, layout string) templ.Component {
 	if t.IsZero() {
 		return Dash
 	}
+	text, instant := t.Format(layout), ` datetime="`+t.Format(time.RFC3339)+`"`
+	if layout == time.DateOnly && t.Equal(time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)) {
+		instant = ""
+	}
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		return write(w, `<time translate="no" datetime="`+t.Format(time.RFC3339)+`">`+t.Format(layout)+`</time>`)
+		return write(w, `<time translate="no"`+instant+`>`+text+`</time>`)
 	})
 }
 

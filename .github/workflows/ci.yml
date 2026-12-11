@@ -346,8 +346,9 @@ jobs:
     # this job stands in for short and for the race, coverage and fuzz
     # jobs: the static guards of the whole tree, the build, the tests of
     # internal/web/... and cmd/erp-web with the race detector (the browser
-    # suite among them, on the runner's Chrome) and 100% statement coverage
-    # of internal/web/... by its own tests. The whole suite, the
+    # suite among them, on the runner's Chrome), 100% statement coverage
+    # of internal/web/... by its own tests and internal/web's budget tests
+    # (a page's 100 KB and 30 ms). The whole suite, the
     # whole-repository coverage gate and fuzzing run on main every night
     # (the schedule above); staticcheck, gosec and the secret scan ran on
     # the author's machine (make ci-local-screens), for exactly this tree,
@@ -438,6 +439,15 @@ jobs:
         run: go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
       - name: Coverage of the web workspace, 100% of its statements by its own tests
         run: ./scripts/coverage.sh of ./internal/web/...
+      - name: The web workspace's budgets (a page's 100 KB of HTML, its 30 ms)
+        # Without the race detector, which the budget tests skip under
+        # (internal/nfr.Measure), so the run above never measures them: the
+        # reports' pages went over 100 KB in batches 116 and 117 and only
+        # main's full run saw it. The size is exact anywhere; the time is
+        # held at the scale of the test job's budgets on these runners.
+        env:
+          ERP_BUDGET_SCALE: 2
+        run: ./scripts/budgets.sh of internal/web
 
   test:
     needs: changes

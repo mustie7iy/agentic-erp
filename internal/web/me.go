@@ -64,9 +64,9 @@ func (s *Server) apiFailed(w http.ResponseWriter, r *http.Request, p *person, op
 		return
 	}
 	if err != nil {
-		s.Log.ErrorContext(r.Context(), "web: the API could not be reached", "operation", operation, "error", err)
+		s.Log.ErrorContext(r.Context(), "web: the API could not be reached", unanswered(operation, nil, err)...)
 	} else {
-		s.Log.WarnContext(r.Context(), "web: the API refused a page's call", "operation", operation, "answer", res)
+		s.Log.WarnContext(r.Context(), "web: the API refused a page's call", unanswered(operation, res, nil)...)
 	}
 	s.unavailable(w, r)
 }
@@ -93,7 +93,7 @@ func (s *Server) chrome(r *http.Request, title i18n.Key) ui.Shell {
 	res, err := s.API.GetCurrentPrincipal(r.Context())
 	cp, ok := res.(*gen.CurrentPrincipal)
 	if !ok {
-		s.Log.WarnContext(r.Context(), "web: a page is shown without the person's navigation", "answer", res, "error", err)
+		s.Log.WarnContext(r.Context(), "web: a page is shown without the person's navigation", unanswered("getCurrentPrincipal", res, err)...)
 		sh := s.shell(title, "")
 		sh.Person = &ui.Person{CSRF: p.CSRF}
 		return sh
@@ -179,7 +179,7 @@ func (s *Server) names(ctx context.Context, p *person, ids []uuid.UUID) map[uuid
 		res, err := s.API.ListPrincipalNames(ctx, gen.ListPrincipalNamesParams{Ids: batch})
 		page, ok := res.(*gen.PrincipalNames)
 		if !ok {
-			s.Log.WarnContext(ctx, "web: principals' names could not be read", "answer", res, "error", err)
+			s.Log.WarnContext(ctx, "web: principals' names could not be read", unanswered("listPrincipalNames", res, err)...)
 			return known
 		}
 		found := map[uuid.UUID]ui.Name{}

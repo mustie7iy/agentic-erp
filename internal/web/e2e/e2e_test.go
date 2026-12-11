@@ -478,10 +478,18 @@ var htmxSettled = chromedp.Poll[chromedp.Void](`document.querySelector(".htmx-re
 // expression is simply tried again.
 const shown = `document.readyState === "complete" ? location.pathname + location.search + " " + document.body.innerText : "loading"`
 
+// iconsDrawn waits until the page draws an icon: each is a reference to
+// a symbol of the icons' file (ds.WithIconSprite), which has a box only
+// once the browser has fetched the file and the Content Security Policy
+// let it. Every page has the shell's icons, the header's among them at
+// any width.
+var iconsDrawn = chromedp.Poll[chromedp.Void](`[...document.querySelectorAll(".erp-icon use")].some(u => u.getBBox().width > 0)`,
+	chromedp.WithPollingInterval(50*time.Millisecond), chromedp.WithPollingTimeout(10*time.Second))
+
 // audit checks the page the tab shows as TestPagesInTheBrowser says: its
 // language and direction, htmx, no sideways scrolling at width, the skip
-// link as the first tab stop, and axe-core at zero violations, once the
-// page has loaded.
+// link as the first tab stop, an icon drawn from the icons' file, and
+// axe-core at zero violations, once the page has loaded.
 func audit(t *testing.T, ctx context.Context, src, lang, dir string, width int64) {
 	t.Helper()
 	if err := chromedp.Do(ctx, loaded, chromedp.KeyEvent("\t")); err != nil {
@@ -490,6 +498,9 @@ func audit(t *testing.T, ctx context.Context, src, lang, dir string, width int64
 	got, err := chromedp.Run(ctx, chromedp.Evaluate[page](inspect))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := chromedp.Do(ctx, iconsDrawn); err != nil {
+		t.Errorf("icons: none of the page's is drawn from the icons' file: %v", err)
 	}
 	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](src)); err != nil {
 		t.Fatal(err)

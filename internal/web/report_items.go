@@ -205,7 +205,7 @@ func (s *Server) supplierOf(ctx context.Context, number string) (uuid.UUID, stri
 	if prob, isProblem := problemOf(res); isProblem && prob.Status == http.StatusForbidden {
 		return uuid.Nil, "", i18n.EntryLookupRefused
 	}
-	s.Log.WarnContext(ctx, "web: a report's supplier could not be looked up", "answer", res, "error", err)
+	s.Log.WarnContext(ctx, "web: a report's supplier could not be looked up", unanswered("listBusinessPartners", res, err)...)
 	return uuid.Nil, "", i18n.OpenItemsSupplierUnread
 }
 

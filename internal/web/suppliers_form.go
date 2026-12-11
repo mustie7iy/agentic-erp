@@ -236,8 +236,14 @@ func (s *Server) newSupplier(w http.ResponseWriter, r *http.Request, p *person) 
 }
 
 // showNewSupplier renders the form with status, fresh (a new idempotency
-// key), holding what was sent and what is wrong with it.
+// key), holding what was sent and what is wrong with it. A person who may
+// not request suppliers gets no form, and the page says so with 403:
+// nothing is read for it.
 func (s *Server) showNewSupplier(w http.ResponseWriter, r *http.Request, p *person, m me, status int, d supplierDraft) {
+	if !m.may(permCreateSuppliers) {
+		s.render(w, r, http.StatusForbidden, ui.NewSupplier(s.page(i18n.SupplierNewTitle, ui.SuppliersPath, p, m), ui.SupplierForm{Barred: true}))
+		return
+	}
 	f := ui.SupplierForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
 		Values: d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
 	s.render(w, r, status, ui.NewSupplier(s.page(i18n.SupplierNewTitle, ui.SuppliersPath, p, m), f))
@@ -271,6 +277,11 @@ func (s *Server) createSupplier(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	d := readSupplierDraft(r.PostForm)
+	if !m.may(permCreateSuppliers) {
+		// Nothing is looked up or sent for a person the API would refuse.
+		s.showNewSupplier(w, r, p, m, http.StatusForbidden, d)
+		return
+	}
 	d.check()
 	var account uuid.UUID
 	if d.valid() && d.sent()[groupCompanyData] {
