@@ -74,7 +74,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesOrdersPath, Label: i18n.SalesOrderNav, Icon: "handshake", Any: []string{"sales.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Label: i18n.SalesOrderNavCreditBlocks, Icon: "prohibited", Any: []string{"sales.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesPricesPath, Label: i18n.OrderEntryNavPrices, Icon: "tag", Any: []string{"sales.price.read"}},
-	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BillingPath, Label: i18n.BillingNav, Icon: "document-arrow-right", Any: []string{"sales.billing.read"}, Planned: true},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BillingPath, Label: i18n.BillingNav, Icon: "document-arrow-right", Any: []string{"sales.billing.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ArInvoicesPath, Label: i18n.ArInvoiceNav, Icon: "receipt-money", Any: []string{"receivables.invoice.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ArReceiptsPath, Label: i18n.ArReceiptNav, Icon: "money-hand", Any: []string{"receivables.invoice.read"}, Planned: true},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesAgingPath, Label: i18n.ReceivableNavAging, Icon: "data-histogram", Any: []string{"receivables.invoice.read"}, Planned: true},

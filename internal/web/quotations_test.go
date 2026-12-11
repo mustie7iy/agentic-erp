@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
@@ -18,13 +17,6 @@ import (
 // and customers the form suggests.
 var quotationPermissions = []string{permReadQuotations, permWriteQuotations, permReadSalesOrdersQuotations, permCreateSalesOrdersQuotations,
 	permReadAccounts}
-
-// withReceivables gives company 2000 the customer reconciliation account
-// 120000 its customers are set up on.
-func withReceivables(doc *config.Config) {
-	de := doc.Company("2000")
-	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset, CustomerReconciliation: true})
-}
 
 // quotationStack is the workspace in front of a configured tenant with a
 // customer, BP70000001 Northwind Traders, set up in company 2000 on
