@@ -29,7 +29,7 @@ import (
 // outcomes and business types as the catalog names them.
 var (
 	arEInvoiceStatuses = map[string]i18n.Key{"valid": i18n.ArInvoiceEInvoiceValid, "invalid": i18n.ArInvoiceEInvoiceInvalid}
-	arEInvoiceKinds    = map[string]i18n.Key{"invoice": i18n.ArInvoiceEInvoiceKindInvoice, "credit_note": i18n.ArInvoiceEInvoiceKindCredit}
+	arEInvoiceKinds    = map[string]i18n.Key{"invoice": i18n.ArInvoiceEInvoiceKindInvoice, "credit_note": i18n.ArInvoiceEInvoiceKindNote}
 	arSendStatuses     = map[string]i18n.Key{"queued": i18n.ArInvoiceSendStatusQueued, "sending": i18n.ArInvoiceSendStatusSending,
 		"submitted": i18n.ArInvoiceSendStatusSubmitted, "completed": i18n.ArInvoiceSendStatusCompleted, "failed": i18n.ArInvoiceSendStatusFailed}
 	arOutcomes = map[string]i18n.Key{"pending": i18n.ArInvoiceOutcomePending, "accepted": i18n.ArInvoiceOutcomeAccepted,

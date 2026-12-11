@@ -82,7 +82,7 @@ func arInvoicePage(full bool) ArInvoicePage {
 // arEInvoice is a credit note's e-invoice with a problem and a failed
 // submission.
 func arEInvoice() *ArEInvoice {
-	return &ArEInvoice{Status: Label{Key: i18n.ArInvoiceEInvoiceValid}, Kind: Label{Key: i18n.ArInvoiceEInvoiceKindCredit}, TypeCode: "381",
+	return &ArEInvoice{Status: Label{Key: i18n.ArInvoiceEInvoiceValid}, Kind: Label{Key: i18n.ArInvoiceEInvoiceKindNote}, TypeCode: "381",
 		Spec: "urn:peppol:pint:billing-1@ae-1", Issue: day, Rendered: day, Net: Money{"1000.00", "AED"}, Tax: Money{"50.00", "AED"},
 		Gross: Money{"1050.00", "AED"}, Reference: "CI1", ReasonCode: "VD", ReasonText: "Volume", Problems: []ArEInvoiceProblem{{Rule: "r", Term: "IBT-031", Message: "m"}},
 		Transmission: &ArEInvoiceTransmission{Status: Label{Key: i18n.ArInvoiceSendStatusCompleted}, Outcome: &Label{Key: i18n.ArInvoiceOutcomeRejected},
