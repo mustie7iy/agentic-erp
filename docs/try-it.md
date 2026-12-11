@@ -69,8 +69,8 @@ the story's main company alone.
 
 ### 3. Approvals inbox
 
-Click **Approvals inbox**. **To decide** is empty: the story decided
-everything. Click **All requests**. **What it shows:** every approval
+Click **Approvals inbox**. **To decide** is empty for Carla: what the
+story left waiting is for others (stop 11). Click **All requests**. **What it shows:** every approval
 request of the story, newest first: what was asked (a purchase order's
 release, a configuration change, a payment run), by whom, for how much,
 and its status. Open one to see its steps and who decided each.
@@ -160,8 +160,8 @@ not yet applied, Northwind's 1,200.00 waits to be applied.
 **Collections** is her worklist; **Dunning** has today's run, confirmed,
 with Northwind's notice; **Disputes** has the case on six hours of
 installation, open and assigned to her. A customer's page shows its credit
-limit and sales data; a credit limit raised waits for **Carla Controller**
-to approve it.
+limit and sales data; a raise of a credit limit waits for **Carla
+Controller**'s approval (the story's were decided).
 
 ### 13. Stock, as Wade Warehouse and Mira Materials
 
