@@ -339,13 +339,15 @@ marked polish1):
 
 - A filter bar is a grid whose fields share its rows (CSS subgrid):
   labels on one row, set on their inputs, inputs on the next, a help or
-  an error under its own input; the buttons take the last two columns
-  of the bar's first line, in its inputs' row, or follow the fields where
-  the bar is narrower than three columns (a container query on the
-  bar). A field with help no longer stands higher than one without, and
+  an error under its own input; in a list's bar the buttons take the
+  last two columns of the first line, in its inputs' row, where the
+  window gives the bar three columns (a media query: a query of the
+  bar's own width would make it a size container, which collapses in a
+  box sized by its content); elsewhere (a bar in a card, a phone) they
+  follow the fields. A field with help no longer stands higher than one without, and
   a label that wraps in French or a wider font moves no input. A form's grid of
-  fields shares its rows the same way. `e2e/layout_test.go` holds every
-  list with a filter bar, and the gallery's, to it in English and French
+  fields shares its rows the same way. `e2e/layout_test.go` holds fourteen
+  lists with a filter bar, and the gallery's, to it in English and French
   at 1280 px.
 - A table's text wraps between its words (never inside a word), a
   tag's and a status's too; figures, dates and buttons keep to one

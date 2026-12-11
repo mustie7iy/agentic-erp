@@ -900,11 +900,9 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    the input it names, so a label that wraps (a longer language, a wider
    font) moves no input; every input in the second; a help and an error
    hang under their own input in the third and fourth and move no other
-   field. The buttons end the first line of the bar, in its inputs' row
-   (the last two columns are theirs; the fields fill the others and the
-   lines below). Where the bar may be narrower than three columns (a
-   phone; a window just wide enough for the navigation beside the page)
-   the buttons follow the fields. No height or width here depends on the
+   field. The buttons end the first line of a list's bar, in its inputs'
+   row (the last two columns are theirs; the fields fill the others and
+   the lines below), or follow the fields. No height or width here depends on the
    font. (A query of the bar's own width would need it to be a size
    container, which collapses it in a box sized by its content.) */
 .erp-filterbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); align-items: start; gap: var(--space-4) var(--space-12); padding-block-end: var(--space-8); }
@@ -913,10 +911,14 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-filterbar .erp-field > .erp-check { grid-row: 2; align-self: center; }
 .erp-filterbar .erp-field > .erp-help { grid-row: 3; }
 .erp-filterbar .erp-field > .erp-error { grid-row: 4; }
-.erp-filterbar-end { grid-column: span 2 / -1; grid-row: 1 / span 4; display: grid; grid-template-rows: subgrid; grid-auto-flow: column; justify-content: end; align-self: stretch; row-gap: normal; column-gap: var(--space-8); margin-inline-start: 0; }
-.erp-filterbar-end > * { grid-row: 2; align-self: start; }
-@media (max-width: 42rem), (min-width: 900px) and (max-width: 60rem) {
-  .erp-filterbar-end { grid-column: 1 / -1; grid-row: auto; display: flex; justify-content: flex-start; }
+/* By default the buttons follow the fields (a bar in a card may be of
+   any width); a bar as wide as the page (a list's, the gallery's) takes
+   them into its first line when the window is wide enough for three
+   columns. */
+.erp-filterbar-end { grid-column: 1 / -1; margin-inline-start: 0; }
+@media (min-width: 42rem) and (max-width: 899px), (min-width: 60rem) {
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end { grid-column: span 2 / -1; grid-row: 1 / span 4; display: grid; grid-template-rows: subgrid; grid-auto-flow: column; justify-content: end; align-self: stretch; row-gap: normal; column-gap: var(--space-8); }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end > * { grid-row: 2; align-self: start; }
 }
 
 /* polish1: a form's grid of fields shares its rows the same way, so a
@@ -944,6 +946,6 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    the table's narrowest width it scrolls in its own frame, as before. */
 .erp-table th, .erp-table td { padding-inline: var(--space-12); white-space: normal; overflow-wrap: normal; }
 .erp-table :is(.erp-data, .erp-code) { overflow-wrap: normal; }
-.erp-table thead th:not(.erp-num) { min-inline-size: 6rem; }
+.erp-table thead th:not(.erp-num):not(:empty) { min-inline-size: 6rem; }
 .erp-table :is(.erp-tag, .erp-status) { white-space: normal; }
 .erp-table td.erp-num, .erp-table :is(time, .erp-amount, .erp-btn) { white-space: nowrap; }

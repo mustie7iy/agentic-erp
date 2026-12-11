@@ -337,7 +337,7 @@ func TestEntryDocument(t *testing.T) {
 	full := markup(t, entryDocument(ep))
 	for _, want := range []string{
 		`Journal entry<bdi class="erp-code" translate="no">100001</bdi><span class="erp-tag">Reversed</span>`,
-		`<a class="erp-link" href="/journal/entries">Journal</a>`, `<li aria-current="page">Entry 100001</li>`,
+		`<a class="erp-link" href="/journal/entries">Posted entries</a>`, `<li aria-current="page">Entry 100001</li>`,
 		`<bdi class="erp-amount erp-amount--lg" translate="no">10.00<small translate="no">EUR</small></bdi>`,
 		`class="erp-message erp-message--success" id="entry-done" role="status"`, `role="alert"`,
 		`href="/reports/audit?object_id=1"`, `href="/journal/parked/1"`, `href="/journal/entries/2"`, `href="/journal/entries/3"`,

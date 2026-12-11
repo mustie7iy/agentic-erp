@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // filterRow is one line of a filter bar as the browser drew it: the top
@@ -62,11 +64,11 @@ func TestFilterBarsInTheBrowser(t *testing.T) {
 	company := url.Values{"legal_entity_id": {f.DE.String()}}.Encode()
 	paths := []string{"/suppliers", "/invoices", "/journal/entries?" + company, "/accounts", "/exchange-rates", "/payments", "/bank", "/tax",
 		"/templates", "/close?" + company, "/closing", "/reports/trial-balance?" + company + "&fiscal_year=2026",
-		"/reports/open-items?" + company + "&key_date=2026-04-15", "/dev/design-system"}
+		"/reports/open-items?" + company + "&key_date=2026-04-15", ui.GalleryPath}
 	browserCtx := browse(t)
 	signIn(t, browserCtx, s)
 	for _, l := range []lang{{"", "en", "ltr"}, {"fr-CA", "fr-CA", "ltr"}} {
-		ctx, _ := tab(t, browserCtx, l.header, 1280)
+		ctx, c := tab(t, browserCtx, l.header, 1280)
 		for _, path := range paths {
 			t.Run(fmt.Sprintf("%s %s", l.lang, path), func(t *testing.T) {
 				if err := chromedp.Do(ctx, chromedp.Navigate(s.url+path), chromedp.WaitReady(chromedp.CSS("main")), loaded); err != nil {
@@ -81,6 +83,14 @@ func TestFilterBarsInTheBrowser(t *testing.T) {
 				}
 				for i, bar := range bars {
 					checkFilterBar(t, i, bar)
+				}
+				for _, e := range c.errors() {
+					// The gallery's Frame exhibit frames the page itself, which
+					// frame-ancestors 'none' refuses, as it should.
+					if path == ui.GalleryPath && strings.Contains(e, "frame-ancestors") {
+						continue
+					}
+					t.Errorf("browser: %s", e)
 				}
 			})
 		}
