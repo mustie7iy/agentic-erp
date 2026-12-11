@@ -896,3 +896,58 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 .erp-statement tr.erp-statement--subtotal > * { font-weight: 600; border-block-start: 1px solid var(--border-strong); }
 .erp-statement tr.erp-statement--total > * { font-weight: 600; background: var(--layer-02); border-block-start: 1px solid var(--border-strong); border-block-end: 3px double var(--border-strong); }
 .erp-statement tbody:last-child tr.erp-statement--total:last-child > * { border-block-end: 3px double var(--border-strong); }
+
+/* polish1 (PO try-out, 10 Dec): Filter bar. Its fields are one grid
+   whose rows they share (subgrid): every label in the first row, set on
+   the input it names, so a label that wraps (a longer language, a wider
+   font) moves no input; every input in the second; a help and an error
+   hang under their own input in the third and fourth and move no other
+   field. The buttons end the first line of a list's bar, in its inputs'
+   row (the last two columns are theirs; the fields fill the others and
+   the lines below), or follow the fields. No height or width here depends on the
+   font. (A query of the bar's own width would need it to be a size
+   container, which collapses it in a box sized by its content.) */
+.erp-filterbar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); align-items: start; gap: var(--space-4) var(--space-12); padding-block-end: var(--space-8); }
+.erp-filterbar .erp-field { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: normal; inline-size: auto; max-inline-size: none; flex: none; }
+.erp-filterbar .erp-field > .erp-label { grid-row: 1; align-self: end; }
+.erp-filterbar .erp-field > .erp-check { grid-row: 2; align-self: center; }
+.erp-filterbar .erp-field > .erp-help { grid-row: 3; }
+.erp-filterbar .erp-field > .erp-error { grid-row: 4; }
+/* By default the buttons follow the fields (a bar in a card may be of
+   any width); a bar as wide as the page (a list's, the gallery's) takes
+   them into its first line when the window is wide enough for three
+   columns. */
+.erp-filterbar-end { grid-column: 1 / -1; margin-inline-start: 0; }
+@media (min-width: 42rem) and (max-width: 899px), (min-width: 60rem) {
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end { grid-column: span 2 / -1; grid-row: 1 / span 4; display: grid; grid-template-rows: subgrid; grid-auto-flow: column; justify-content: end; align-self: stretch; row-gap: normal; column-gap: var(--space-8); }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end > * { grid-row: 2; align-self: start; }
+}
+
+/* polish1: a form's grid of fields shares its rows the same way, so a
+   label that wraps moves no input of its row. */
+.erp-form-grid { row-gap: var(--space-4); }
+.erp-form-grid > .erp-field { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: normal; }
+.erp-form-grid > .erp-field > .erp-label { grid-row: 1; align-self: end; margin-block-start: var(--space-8); }
+.erp-form-grid > .erp-field > .erp-check { grid-row: 2; }
+.erp-form-grid > .erp-field > .erp-help { grid-row: 3; }
+.erp-form-grid > .erp-field > .erp-error { grid-row: 4; }
+
+/* polish1: a form inside a card (a list's own form: start a close,
+   propose a run) ends in a plain row of its buttons, not in the bar a
+   form page keeps at the foot of the window. */
+.erp-card .erp-form { gap: var(--space-16); }
+.erp-card .erp-form-section { padding-block-end: 0; border-block-end: 0; }
+.erp-card .erp-form-actions { position: static; justify-content: flex-end; padding: 0; background: none; border: 0; box-shadow: none; }
+.erp-card .erp-form-actions > .erp-grow:empty { display: none; }
+
+/* polish1: a table fits the page where it can. A cell's text wraps
+   between its words (never inside one), so a long name or a header
+   takes two lines rather than the page's width (a tag's sentence too);
+   figures, dates and buttons keep to one line; a column of text is never
+   narrower than a few words, so no name stands one word a line. Below
+   the table's narrowest width it scrolls in its own frame, as before. */
+.erp-table th, .erp-table td { padding-inline: var(--space-12); white-space: normal; overflow-wrap: normal; }
+.erp-table :is(.erp-data, .erp-code) { overflow-wrap: normal; }
+.erp-table thead th:not(.erp-num):not(:empty) { min-inline-size: 6rem; }
+.erp-table :is(.erp-tag, .erp-status) { white-space: normal; }
+.erp-table td.erp-num, .erp-table :is(time, .erp-amount, .erp-btn) { white-space: nowrap; }

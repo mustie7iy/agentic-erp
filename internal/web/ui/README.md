@@ -80,7 +80,11 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Width**: a page never scrolls sideways, whatever font the browser
   shows (none is served: Linux's is wider than macOS's). The components
   wrap or scroll inside their own box; a screen adds nothing that holds
-  a line together outside a table.
+  a line together. In a table a cell's text wraps between its words and
+  figures, dates and buttons keep to one line, so a table fits a
+  desktop's page and scrolls in its own frame only below its narrowest
+  width. A filter bar's and a form's fields share their rows: labels on
+  one line, inputs on the next, a help under its own input.
 - **Weight**: a page is at most 100 KB of HTML at its largest (ADR-0052
   §10; `TestReportBudgets`, which the screens' gate runs). A table of a
   hundred rows spends it on its cells: write a value once, with the
