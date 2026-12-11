@@ -69,11 +69,14 @@ func (st limitState) currency() (code string, digits int, ok bool) {
 	return "", 0, false
 }
 
-// limitTyped is what the person sent: the values by field and what is
-// wrong with each.
+// limitTyped is what the person sent: the values by field, what is
+// wrong with each and the ETag of the version the form was opened at,
+// which a refused form keeps so that a change made meanwhile is refused
+// (412) rather than overwritten unseen.
 type limitTyped struct {
 	values map[string]string
 	errs   map[string]i18n.Key
+	etag   string
 }
 
 // customerLimit is the credit limit's page.
@@ -195,7 +198,9 @@ func limitFormOf(r *http.Request, p *person, id uuid.UUID, st limitState, curren
 		Currency: currency, Values: t.values, Errors: t.errs}
 	if l := st.limit; l != nil {
 		f.Update, f.ETag = true, etag.Format(l.Version)
-		if f.Values == nil {
+		if f.Values != nil { // typed and refused: the version it was opened at
+			f.ETag = t.etag
+		} else {
 			loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 			f.Values = map[string]string{ui.FieldLimitAmount: loc.AmountInput(l.Limit.Amount), ui.FieldLimitFrom: dayText(l.ValidFrom),
 				ui.FieldLimitTo: dayText(l.ValidTo), ui.FieldLimitReview: dayText(l.NextReviewOn)}
@@ -268,7 +273,7 @@ func limitChangeView(c gen.CreditLimitChange, names map[uuid.UUID]ui.Name, m me)
 // field.
 func readLimitTyped(r *http.Request, digits int, known bool) (limitTyped, string, map[string]gen.OptDate) {
 	f := r.PostForm
-	t := limitTyped{values: map[string]string{}, errs: map[string]i18n.Key{}}
+	t := limitTyped{values: map[string]string{}, errs: map[string]i18n.Key{}, etag: f.Get(ui.FieldIfMatch)}
 	for _, name := range append([]string{ui.FieldLimitAmount}, limitDates...) {
 		t.values[name] = strings.TrimSpace(f.Get(name))
 	}

@@ -403,6 +403,11 @@ func TestCustomerLimitStubbed(t *testing.T) {
 	if f := offeredForm(r.page(t), path); f == nil || field(f, ui.FieldLimitAmount) != "7000" {
 		t.Error("a change refused: the amount typed is not kept")
 	}
+	st.routes["PATCH /v1/credit-limits/"] = answer(412, problemJSON(412, "request.precondition_failed"))
+	r = send(map[string]string{ui.FieldLimitAmount: "7000"}, `"2"`)
+	if f := offeredForm(r.page(t), path); f == nil || field(f, ui.FieldIfMatch) != `"2"` {
+		t.Error(`a change made meanwhile: got a form at another version, want it kept at "2", the version it was opened at`)
+	}
 
 	waiting := stubLimit(id, company, gen.NewOptUUID(change))
 	ls.limit = &waiting

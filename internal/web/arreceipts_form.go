@@ -160,7 +160,7 @@ func (s *Server) waitingReceipt(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	for _, u := range page.Items {
 		if u.JournalEntryID == receipt {
-			row := unappliedRow(u, false)
+			row := unappliedRow(u, m, false)
 			f.Receipt = &row
 			return 0, true
 		}

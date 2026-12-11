@@ -154,7 +154,7 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 		}
 		if page != nil {
 			for _, u := range page.Items {
-				l.Rows = append(l.Rows, unappliedRow(u, m.may(permApplyArReceipts)))
+				l.Rows = append(l.Rows, unappliedRow(u, m, m.may(permApplyArReceipts)))
 			}
 			l.More = nextList(ui.UnappliedArReceiptsFor, q, page.NextPageToken)
 		}
@@ -163,13 +163,14 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 }
 
 // unappliedRow is a receipt as the lists and the form show it: its entry
-// and the statement line linked, and, when apply, the form applying it,
-// which finds it again by its company and day.
-func unappliedRow(u gen.UnappliedReceipt, apply bool) ui.ArUnappliedRow {
-	row := ui.ArUnappliedRow{Entry: entryPath(u.JournalEntryID), Number: u.JournalEntryNumber, Date: u.PostingDate, Text: u.Text.Or(""),
+// and the statement line linked for a person who may read them, and,
+// when apply, the form applying it, which finds it again by its company
+// and day.
+func unappliedRow(u gen.UnappliedReceipt, m me, apply bool) ui.ArUnappliedRow {
+	row := ui.ArUnappliedRow{Entry: entryIf(m, u.JournalEntryID), Number: u.JournalEntryNumber, Date: u.PostingDate, Text: u.Text.Or(""),
 		Account: u.AccountNumber + " " + u.AccountName, Bank: u.HouseBankCode, Amount: moneyOf(u.Amount), StatementRef: u.BankStatementRef.Or(""),
 		Line: u.BankStatementLineNo.Or(0)}
-	if id, ok := u.BankStatementID.Get(); ok {
+	if id, ok := u.BankStatementID.Get(); ok && m.may(permReadStatements) {
 		row.Statement = statementPath(id)
 	}
 	if apply {
@@ -206,7 +207,7 @@ func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	ip := got.Response
-	rp := arReceiptPage(ip)
+	rp := arReceiptPage(ip, m)
 	rp.Done, rp.Refusal = arReceiptDone[r.URL.Query().Get("done")], refused
 	if ip.Status == "applied" && m.may(permApplyArReceipts) {
 		reset.Action, reset.CSRF, reset.ETag, reset.Key = arReceiptPath(id)+"/"+ui.ArReceiptReset, p.CSRF, got.ETag.Or(etag.Format(ip.Version)), uuid.NewString()
@@ -218,16 +219,17 @@ func (s *Server) showArReceipt(w http.ResponseWriter, r *http.Request, p *person
 	s.render(w, r, status, ui.ArReceipt(s.page(i18n.ArReceiptDocTitle, ui.ArReceiptsPath, p, m), rp))
 }
 
-// arReceiptPage is the payment as its page shows it. What it left on
+// arReceiptPage is the payment as its page shows it, its entries and
+// statement linked for a person who may read them. What it left on
 // account is still open while its open amount is not zero, as the API
 // writes it.
-func arReceiptPage(ip gen.IncomingPayment) ui.ArReceiptPage {
+func arReceiptPage(ip gen.IncomingPayment, m me) ui.ArReceiptPage {
 	rp := ui.ArReceiptPage{Number: ip.DocumentNumber, Status: labelOf(arReceiptStatuses, ip.Status), Company: ip.CompanyCode + " " + ip.CompanyName,
 		Customer: ip.CustomerNumber + " " + ip.CustomerName, Date: ip.PostingDate, Amount: moneyOf(ip.Amount), Difference: moneyOf(ip.Difference),
-		CashDiscount: moneyOf(ip.CashDiscount), Receipt: entryPath(ip.ReceiptJournalEntryID), ReceiptNumber: ip.ReceiptJournalEntryNumber,
+		CashDiscount: moneyOf(ip.CashDiscount), Receipt: entryIf(m, ip.ReceiptJournalEntryID), ReceiptNumber: ip.ReceiptJournalEntryNumber,
 		ReceiptAccount: ip.ReceiptAccountNumber + " " + ip.ReceiptAccountName, StatementRef: ip.ReceiptBankStatementRef.Or(""),
-		StatementLine: ip.ReceiptBankStatementLineNo.Or(0), Clearing: entryPath(ip.JournalEntryID), ClearingNumber: ip.JournalEntryNumber}
-	if sid, ok := ip.ReceiptBankStatementID.Get(); ok {
+		StatementLine: ip.ReceiptBankStatementLineNo.Or(0), Clearing: entryIf(m, ip.JournalEntryID), ClearingNumber: ip.JournalEntryNumber}
+	if sid, ok := ip.ReceiptBankStatementID.Get(); ok && m.may(permReadStatements) {
 		rp.Statement = statementPath(sid)
 	}
 	if oa, ok := ip.OnAccount.Get(); ok {
@@ -238,10 +240,10 @@ func arReceiptPage(ip gen.IncomingPayment) ui.ArReceiptPage {
 		}
 	}
 	if rs, ok := ip.Reset.Get(); ok {
-		rp.ResetAt, rp.ResetReason, rp.ResetEntry = &rs.CreatedAt, rs.Reason, entryPath(rs.JournalEntryID)
+		rp.ResetAt, rp.ResetReason, rp.ResetEntry = &rs.CreatedAt, rs.Reason, entryIf(m, rs.JournalEntryID)
 	}
 	for _, it := range ip.Items {
-		rp.Items = append(rp.Items, ui.ArReceiptItem{Number: it.JournalEntryNumber, Entry: entryPath(it.JournalEntryID),
+		rp.Items = append(rp.Items, ui.ArReceiptItem{Number: it.JournalEntryNumber, Entry: entryIf(m, it.JournalEntryID),
 			Customer: it.CustomerNumber + " " + it.CustomerName, Reference: it.Reference, Amount: moneyOf(it.Amount), ItemAmount: moneyOf(it.ItemAmount),
 			Application: it.ApplicationNo})
 	}
@@ -287,3 +289,12 @@ func (s *Server) arReceiptReset(w http.ResponseWriter, r *http.Request, p *perso
 
 // maxResetReason is the longest reason the API keeps for a reset.
 const maxResetReason = 200
+
+// entryIf is a journal entry's page for a person who may read entries,
+// else "" (its number is shown alone).
+func entryIf(m me, id uuid.UUID) string {
+	if !m.may(permReadEntries) {
+		return ""
+	}
+	return entryPath(id)
+}

@@ -70,7 +70,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 				`],"next_page_token":"u2"}`),
 		}
 	}
-	st := &stubbed{routes: routes(permReadReceivables, permReadCompanies, permApplyArReceipts)}
+	st := &stubbed{routes: routes(permReadReceivables, permReadCompanies, permApplyArReceipts, permReadEntries, permReadStatements)}
 	_, b, _ := stubStack(t, st)
 	r := b.get("/receipts?legal_entity_id=" + company.String() + "&page=p1")
 	status(t, "the list", r, http.StatusOK)
@@ -157,7 +157,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 			},
 		}
 	}
-	_, b, _ := stubStack(t, &stubbed{routes: routes("applied", true, permReadReceivables, permApplyArReceipts)})
+	_, b, _ := stubStack(t, &stubbed{routes: routes("applied", true, permReadReceivables, permApplyArReceipts, permReadEntries, permReadStatements)})
 	r := b.get(arReceiptPath(payment) + "?done=applied")
 	status(t, "a payment", r, http.StatusOK)
 	p := r.page(t)
@@ -170,7 +170,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 		t.Error("the payment: got no way to apply its credit or to its statement")
 	}
 
-	_, b, _ = stubStack(t, &stubbed{routes: routes("reset", false, permReadReceivables, permApplyArReceipts)})
+	_, b, _ = stubStack(t, &stubbed{routes: routes("reset", false, permReadReceivables, permApplyArReceipts, permReadEntries)})
 	reset := b.get(arReceiptPath(payment)).page(t)
 	holds(t, "a reset payment", reset.mainText(), "Reset", "Wrong invoice", "Show the reversal in the journal", "the receipt waits to be applied again")
 	if formTo(reset, arReceiptPath(payment)+"/reset") != nil || linked(reset, arReceiptPath(payment)+"/apply") {
@@ -180,6 +180,12 @@ func TestArReceiptPageStubbed(t *testing.T) {
 	_, b, _ = stubStack(t, &stubbed{routes: routes("applied", true, permReadReceivables)})
 	if read := b.get(arReceiptPath(payment)).page(t); formTo(read, arReceiptPath(payment)+"/reset") != nil || linked(read, arReceiptPath(payment)+"/apply") {
 		t.Error("a person who may only read: got the reset or the credit's form, want neither")
+	}
+	rr := b.get(arReceiptPath(payment))
+	read := rr.page(t)
+	holds(t, "a person who may read no entry or statement", read.mainText(), "100000007", "R1, line 1", "100000001")
+	if linked(read, statementPath(statement)) || strings.Contains(rr.body, `href="/journal/entries/`) {
+		t.Error("a person who may read no entry or statement: got a link to one, want their numbers alone")
 	}
 	status(t, "a payment that is no id", b.get("/receipts/x"), http.StatusNotFound)
 

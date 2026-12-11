@@ -89,7 +89,7 @@ func arReceiptSource(f ArReceiptForm) ds.Card {
 	}
 	r := f.Receipt
 	return ds.Card{Title: ds.M(i18n.ArReceiptReceiptTitle), Body: ds.Facts{Items: []ds.Fact{
-		{Label: ds.M(i18n.ArReceiptUnappliedEntry), Value: reportEntry(r.Number, r.Entry)},
+		{Label: ds.M(i18n.ArReceiptUnappliedEntry), Value: codeLink(r.Number, r.Entry)},
 		{Label: ds.M(i18n.ArReceiptDate), Value: ds.Date(r.Date)},
 		{Label: ds.M(i18n.ArReceiptAmount), Value: money(r.Amount)},
 		{Label: ds.M(i18n.ArReceiptUnappliedText), Value: ds.Data(r.Text)},

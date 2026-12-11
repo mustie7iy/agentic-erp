@@ -93,7 +93,7 @@ func arReceiptItems(items []ArReceiptItem) ds.Table {
 		if it.Application > 0 {
 			application = number(it.Application)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{reportEntry(it.Number, it.Entry), party(it.Customer), ds.Data(it.Reference),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(it.Number, it.Entry), party(it.Customer), ds.Data(it.Reference),
 			money(it.Amount), money(it.ItemAmount), application}})
 	}
 	return t

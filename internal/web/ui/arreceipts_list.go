@@ -104,7 +104,7 @@ func arUnappliedTable(l ArUnappliedList) ds.Table {
 			apply = ds.Link{Label: ds.M(i18n.ArReceiptApply), Href: r.Apply}
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			reportEntry(r.Number, r.Entry), ds.Date(r.Date), ds.Data(r.Text), code(r.Bank), arStatementLine(r.Statement, r.StatementRef, r.Line),
+			codeLink(r.Number, r.Entry), ds.Date(r.Date), ds.Data(r.Text), code(r.Bank), arStatementLine(r.Statement, r.StatementRef, r.Line),
 			money(r.Amount), apply,
 		}})
 	}
@@ -112,10 +112,14 @@ func arUnappliedTable(l ArUnappliedList) ds.Table {
 }
 
 // arStatementLine is the bank statement and line that posted a receipt,
-// linked to the statement; the dash when the API names none.
+// linked to the statement for a person who may read it (statement ""
+// otherwise); the dash when the API names none.
 func arStatementLine(statement, ref string, line int32) templ.Component {
-	if statement == "" {
+	switch {
+	case ref == "" && statement == "":
 		return none
+	case statement == "":
+		return ds.M(i18n.ArReceiptStatementLine, ref, line)
 	}
 	return ds.Link{Label: ds.M(i18n.ArReceiptStatementLine, ref, line), Href: statement}
 }
