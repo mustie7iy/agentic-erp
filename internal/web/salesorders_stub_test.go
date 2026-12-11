@@ -95,7 +95,7 @@ func (ss *salesStub) salesStubRoutes(t *testing.T, perms ...string) map[string]h
 	billing := gen.BillingDocument{ID: uuid.New(), Version: 1, DocumentNumber: "BD1", SalesOrderID: ss.id, BillingDate: salesDay, Currency: "EUR", NetAmount: eur("240.00"),
 		Status: "posted", CustomerInvoiceNumber: gen.NewOptString("INV1"), PaymentTermCode: "NT30"}
 	change := gen.SalesOrderChange{ID: uuid.New(), ChangeNo: 2, SalesOrderID: ss.id, Version: 3, Reason: gen.NewOptString("Customer asked"),
-		NetAmountBefore: eur("1000.00"), NetAmountAfter: eur("1200.00"), RequestedDeliveryDateAfter: gen.NewOptDate(salesDay),
+		NetAmountBefore: eur("1000.00"), NetAmountAfter: eur("1200.00"), RequestedDeliveryDateBefore: gen.NewOptDate(salesDay.AddDate(0, 0, -7)), RequestedDeliveryDateAfter: gen.NewOptDate(salesDay),
 		PaymentTermCodeBefore: gen.NewOptString("NT30"), PaymentTermCodeAfter: gen.NewOptString("NT60"), CreditBlockBefore: "none", CreditBlockAfter: "blocked",
 		CreatedAt: salesDay, CreatedBy: uuid.New(), Items: []gen.SalesOrderChangeItem{{ItemNo: 1, Change: "split", QuantityBefore: qty("8", "H"),
 			QuantityAfter: qty("10", "H"), UnitPriceBefore: eur("120.00"), UnitPriceAfter: eur("120.00"), PriceUnitBefore: 1, PriceUnitAfter: 1,
@@ -200,7 +200,7 @@ func TestSalesOrdersStubbed(t *testing.T) {
 			"80000001", "Reversed", "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,
 			`action="` + path + `/release-credit"`, `action="` + path + `/reject-credit"`, `action="` + path + `/cancel"`, `href="` + path + `/edit"`,
 			`href="` + path + `?page=n2"`}},
-		"the changes": {path + "/changes?page=n1", []string{"Change 2, version 3", "Customer asked", "NT30 to NT60", "split", "Too late",
+		"the changes": {path + "/changes?page=n1", []string{"Change 2, version 3", "Customer asked", "2026-11-13", "NT30 to NT60", "split", "Too late",
 			`href="` + path + `/changes?page=n2"`}},
 		"the worklist": {"/credit-blocks?customer_id=" + ss.customer.String(), []string{"Europe/Berlin", "1,428.00 USD", "1,300.00 EUR", "3 days",
 			"Customer Contoso", `href="/customers/` + ss.customer.String() + `/credit-limit"`, "page=n2"}},
