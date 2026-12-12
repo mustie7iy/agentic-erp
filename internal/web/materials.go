@@ -27,13 +27,13 @@ import (
 // the x-permission of the operation it stands for, or (the approver's)
 // the one the API names for confirming a duplicate. materials.material.read
 // is permReadMaterials (orderform.go), inventory.stock.read permReadStock
-// (operations.go).
+// (operations.go), inventory.valuation.read and .write permValuationRead
+// and permValuationWrite (valuation.go), mrp.plan.read permMrpPlanRead
+// (mrp.go). permMaterialWrite is the material form's too (createMaterial,
+// updateMaterial).
 const (
-	permMaterialWrite          = "materials.material.write"
-	permMaterialApprove        = "materials.change.approve"
-	permMaterialValuationRead  = "inventory.valuation.read"
-	permMaterialValuationWrite = "inventory.valuation.write"
-	permMaterialPlanRead       = "mrp.plan.read"
+	permMaterialWrite   = "materials.material.write"
+	permMaterialApprove = "materials.change.approve"
 	// materialPageSize is a page of the list and of a material's part.
 	materialPageSize = 25
 )
@@ -45,7 +45,7 @@ var (
 	opMaterialChanges = Operation{ID: "listMaterialChanges", HiddenBy: permReadMaterials}
 	opMaterialChange  = Operation{ID: "getMaterialChange", HiddenBy: permReadMaterials}
 	opMaterialPage    = []Operation{opMe, opMaterial, {ID: "listStock", HiddenBy: permReadStock},
-		{ID: "listMaterialValuations", HiddenBy: permMaterialValuationRead}, {ID: "listMaterialPlans", HiddenBy: permMaterialPlanRead}, opMaterialChanges}
+		{ID: "listMaterialValuations", HiddenBy: permValuationRead}, {ID: "listMaterialPlans", HiddenBy: permMrpPlanRead}, opMaterialChanges}
 	opMaterialChangePage = []Operation{opMe, opMaterialChange, opNames}
 )
 

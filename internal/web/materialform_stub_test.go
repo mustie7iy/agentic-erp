@@ -26,7 +26,7 @@ type materialFormStub struct {
 }
 
 // materialWriters may write materials and read what the form reads.
-var materialWriters = []string{permMaterialFormWrite, permReadMaterials, permReadCompanies}
+var materialWriters = []string{permMaterialWrite, permReadMaterials, permReadCompanies}
 
 // newMaterialFormStub is the stub for a person holding the permissions.
 func newMaterialFormStub(t *testing.T, permissions ...string) materialFormStub {
@@ -352,7 +352,7 @@ func TestMaterialFormListsStubbed(t *testing.T) {
 	}
 	o.routes["GET /v1/org-units"] = answer(200, `{"items":[]}`)
 	holds(t, "a company without plants", b.get(ui.NewMaterialPath).page(t).mainText(), "The company has no active plant.")
-	o.routes["GET /v1/me"] = answer(200, meJSON(permMaterialFormWrite))
+	o.routes["GET /v1/me"] = answer(200, meJSON(permMaterialWrite))
 	holds(t, "a person who may read no company", b.get(ui.NewMaterialPath).page(t).mainText(), "There is no company you may create a material in.")
 	o.routes["GET /v1/me"] = answer(500, problemJSON(500, "platform.internal"))
 	status(t, "the person cannot be read", b.get(ui.NewMaterialPath), http.StatusServiceUnavailable)

@@ -23,10 +23,6 @@ import (
 // they are. A material whose creation or change waits for approval gets
 // no form: the API would refuse every change of it but a block.
 
-// permMaterialFormWrite is the x-permission of createMaterial and
-// updateMaterial.
-const permMaterialFormWrite = "materials.material.write"
-
 // materialFormEditPattern is the change's route pattern.
 const materialFormEditPattern = ui.MaterialsPath + "/{id}/" + ui.MaterialEdit
 
@@ -50,9 +46,9 @@ var materialFormScreens = func() map[string][]Operation {
 	material := Operation{ID: "getMaterial", HiddenBy: permReadMaterials}
 	return map[string][]Operation{
 		"GET " + ui.NewMaterialPath:      {opMe, opCompanies, orgs, units},
-		"POST " + ui.NewMaterialPath:     {{ID: "createMaterial", HiddenBy: permMaterialFormWrite, HumanOnly: true}, opMe, opCompanies, orgs, units},
+		"POST " + ui.NewMaterialPath:     {{ID: "createMaterial", HiddenBy: permMaterialWrite, HumanOnly: true}, opMe, opCompanies, orgs, units},
 		"GET " + materialFormEditPattern: {opMe, material, orgs, units},
-		"POST " + materialFormEditPattern: {{ID: "updateMaterial", HiddenBy: permMaterialFormWrite, HumanOnly: true}, opMe, material, orgs,
+		"POST " + materialFormEditPattern: {{ID: "updateMaterial", HiddenBy: permMaterialWrite, HumanOnly: true}, opMe, material, orgs,
 			units},
 	}
 }()

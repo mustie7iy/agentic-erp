@@ -29,7 +29,7 @@ const materialFormDefaultType = "trading_good"
 // materials, the page that says so with 403 and no form.
 func (s *Server) materialFormMay(w http.ResponseWriter, r *http.Request, p *person, edit bool) (me, bool) {
 	m, ok := s.whoami(w, r, p)
-	if ok && !m.may(permMaterialFormWrite) {
+	if ok && !m.may(permMaterialWrite) {
 		s.render(w, r, http.StatusForbidden, ui.MaterialFormPage(s.materialFormShell(p, m, edit), ui.MaterialForm{Barred: true, Edit: edit}))
 		return m, false
 	}

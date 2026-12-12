@@ -15,8 +15,8 @@ import (
 
 // materialPerms are every permission the materials' pages hide by, with
 // those of the plants' choice and the approvals.
-var materialPerms = []string{permReadMaterials, permMaterialWrite, permMaterialApprove, permReadStock, permMaterialValuationRead, permMaterialValuationWrite,
-	permMaterialPlanRead, permReadCompanies, permReadApprovals}
+var materialPerms = []string{permReadMaterials, permMaterialWrite, permMaterialApprove, permReadStock, permValuationRead, permValuationWrite,
+	permMrpPlanRead, permReadCompanies, permReadApprovals}
 
 // materialMeJSON is the signed-in person with the id and permissions.
 func materialMeJSON(id uuid.UUID, permissions ...string) string {

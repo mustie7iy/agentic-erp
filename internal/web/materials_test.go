@@ -15,7 +15,7 @@ import (
 
 // materialPermissions are what the materials' pages need besides the
 // stack's own and the inventory fixture's.
-var materialPermissions = append([]string{permReadStock, permMaterialPlanRead}, fixture.InventoryPermissions...)
+var materialPermissions = append([]string{permReadStock, permMrpPlanRead}, fixture.InventoryPermissions...)
 
 // materialData is what the materials' tests find: the stocked material
 // Bolt M8 by id and number, and the waiting creation of Bolt M8 zinc,

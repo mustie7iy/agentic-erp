@@ -63,8 +63,8 @@ func (s *Server) materialMaster(w http.ResponseWriter, r *http.Request, p *perso
 func materialHeader(mat gen.Material, m me, tab string) ui.MaterialHeader {
 	h := ui.MaterialHeader{ID: mat.ID.String(), Number: mat.Number, Description: mat.Description, Group: mat.MaterialGroup, Unit: mat.BaseUnit,
 		UnitName: mat.BaseUnitName, Company: mat.CompanyCode, Type: labelOf(materialTypes, mat.MaterialType), Status: labelOf(materialStatuses, mat.Status),
-		Batch: mat.BatchManaged, Serial: mat.SerialManaged, Stock: m.may(permReadStock), Valuation: m.may(permMaterialValuationRead),
-		Planning: m.may(permMaterialPlanRead)}
+		Batch: mat.BatchManaged, Serial: mat.SerialManaged, Stock: m.may(permReadStock), Valuation: m.may(permValuationRead),
+		Planning: m.may(permMrpPlanRead)}
 	if c, ok := mat.PendingChangeID.Get(); ok {
 		h.Pending, h.PendingPath = mat.PendingChangeNumber.Or(""), ui.MaterialChangePath(c.String())
 	}
@@ -99,7 +99,7 @@ func materialPlants(mat gen.Material, m me) []ui.MaterialPlantRow {
 		if m.may(permReadStock) {
 			row.Stock, row.Movements = ui.StockFor(mat.Number, pl.PlantID.String()), ui.MovementsFor(mat.Number, pl.PlantID.String())
 		}
-		if m.may(permMaterialValuationWrite) {
+		if m.may(permValuationWrite) {
 			row.Value = ui.NewValuationFor(mat.Number, pl.PlantID.String())
 		}
 		out = append(out, row)
