@@ -53,7 +53,7 @@ PID_FILE="$DIR/try-it.pid"
 LOGIN_CODE=maple
 
 # The story's tour stops (TRY_IT_PAUSE=tour), in its order (docs/try-it.md).
-TOUR='step_tenant step_procure step_invoices step_payment step_statement step_reports step_capture step_dunning step_sales_order step_close'
+TOUR='step_tenant step_procure step_invoices step_payment step_statement step_reports step_capture step_dunning step_sales_order step_screens_data step_close'
 
 die() {
   echo "try-it: $*" >&2
