@@ -15,43 +15,59 @@ import (
 // person (signedIn outermost) and, for a POST, to the session's CSRF token
 // (csrf, csrfUpload or csrfStream) before its handler runs.
 
-// screenRoutes routes every screen of the workspace.
+// screenRoutes routes every screen of the workspace: one routes function
+// per lane, called in this order (a table, so the list grows by a line
+// and the function stays short).
 func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
-	s.approvalRoutes(route)
-	s.invoiceRoutes(route)
-	s.bankRoutes(route)
-	s.paymentRoutes(route)
-	s.closeRoutes(route)
-	s.journalRoutes(route)
-	s.reportRoutes(route)
-	// The Finance lanes of batch 117, each in its own file.
-	s.consolidationRoutes(route)
-	s.cashRoutes(route)
-	s.closingRoutes(route)
-	s.supplierRoutes(route)
-	s.masterdataRoutes(route)
-	s.taxRoutes(route)
-	s.yearEndRoutes(route)
-	s.clearingRoutes(route)
-	// The Purchasing lanes of batch 118, each in its own file.
-	s.purchaseOrderRoutes(route)
-	s.orderFormRoutes(route)
-	s.goodsReceiptRoutes(route)
-	s.requisitionRoutes(route)
-	s.rfqRoutes(route)
-	s.contractRoutes(route)
-	s.orderChangeRoutes(route)
-	s.spendRoutes(route)
-	// The Sales lanes of batch 119, each in its own file.
-	s.customerRoutes(route)
-	s.quotationRoutes(route)
-	s.salesOrderRoutes(route)
-	s.orderEntryRoutes(route)
-	s.billingRoutes(route)
-	s.arInvoiceRoutes(route)
-	s.arReceiptRoutes(route)
-	s.receivableRoutes(route)
-	s.collectionRoutes(route)
+	for _, routes := range []func(func(string, http.HandlerFunc)){
+		s.approvalRoutes,
+		s.invoiceRoutes,
+		s.bankRoutes,
+		s.paymentRoutes,
+		s.closeRoutes,
+		s.journalRoutes,
+		s.reportRoutes,
+		// The Finance lanes of batch 117, each in its own file.
+		s.consolidationRoutes,
+		s.cashRoutes,
+		s.closingRoutes,
+		s.supplierRoutes,
+		s.masterdataRoutes,
+		s.taxRoutes,
+		s.yearEndRoutes,
+		s.clearingRoutes,
+		// The Purchasing lanes of batch 118, each in its own file.
+		s.purchaseOrderRoutes,
+		s.orderFormRoutes,
+		s.goodsReceiptRoutes,
+		s.requisitionRoutes,
+		s.rfqRoutes,
+		s.contractRoutes,
+		s.orderChangeRoutes,
+		s.spendRoutes,
+		// The Sales lanes of batch 119, each in its own file.
+		s.customerRoutes,
+		s.quotationRoutes,
+		s.salesOrderRoutes,
+		s.orderEntryRoutes,
+		s.billingRoutes,
+		s.arInvoiceRoutes,
+		s.arReceiptRoutes,
+		s.receivableRoutes,
+		s.collectionRoutes,
+		// The Stock and supply lanes of batch 120, each in its own file.
+		s.outboundRoutes,
+		s.stockRoutes,
+		s.materialRoutes,
+		s.materialFormRoutes,
+		s.movementRoutes,
+		s.invCountRoutes,
+		s.valuationRoutes,
+		s.mrpRoutes,
+		s.sopRoutes,
+	} {
+		routes(route)
+	}
 }
 
 // approvalRoutes routes the approvals' pages (T73d).

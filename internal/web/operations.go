@@ -50,6 +50,14 @@ const (
 	permCancelRequests        = "workflow.request.cancel"
 	permReadAudit             = "audit.event.read"
 	permReadSuppliers         = "partner.supplier.read"
+	// Stock and supply's, declared once for its lanes (batch 120) and the
+	// screens that link to them: the stock and its documents, outbound
+	// deliveries and S&OP plans. The materials' read is orderform.go's
+	// permReadMaterials.
+	permReadStock     = "inventory.stock.read"
+	permReadShipping  = "shipping.delivery.read"
+	permWriteShipping = "shipping.delivery.write"
+	permReadSop       = "mrp.sop.read"
 )
 
 // objectApprovers are the decisions' x-object-permissions: the permission
@@ -363,6 +371,13 @@ var Screens = func() map[string][]Operation {
 	// arreceipts.go, receivables.go, collections.go).
 	for _, lane := range []map[string][]Operation{customerScreens, quotationScreens, salesOrderScreens, orderEntryScreens, billingScreens,
 		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens} {
+		maps.Copy(screens, lane)
+	}
+	// And the Stock and supply lanes of batch 120 (outbound.go, stock.go,
+	// materials.go, materialform.go, movements.go, invcounts.go,
+	// valuation.go, mrp.go, sop.go).
+	for _, lane := range []map[string][]Operation{outboundScreens, stockScreens, materialScreens, materialFormScreens, movementScreens,
+		invCountScreens, valuationScreens, mrpScreens, sopScreens} {
 		maps.Copy(screens, lane)
 	}
 	return screens

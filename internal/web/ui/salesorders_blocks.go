@@ -19,7 +19,7 @@ func SalesOrderChangesScreen(s Shell, cp SalesOrderChangesPage) templ.Component 
 
 // salesOrderChangesDocument fills the document.
 func salesOrderChangesDocument(cp SalesOrderChangesPage) ds.DocumentPage {
-	p := ds.DocumentPage{Header: salesOrderHeader(cp.Header, "", "")}
+	p := ds.DocumentPage{Header: salesOrderHeader(cp.Header, "", "", "")}
 	if cp.Refusal != nil {
 		p.Notice = RefusalMessage(*cp.Refusal)
 		return p

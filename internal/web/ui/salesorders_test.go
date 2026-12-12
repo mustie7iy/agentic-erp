@@ -86,11 +86,13 @@ func salesOrderPage(full bool) SalesOrderPage {
 	}
 	actions[1].Reason, actions[1].ReasonError = "", i18n.ActionReasonNeeded
 	return SalesOrderPage{Header: salesOrderHead(true), Done: i18n.SalesOrderDoneConfirmed, Refusal: &r, Edit: "/sales-orders/1/edit",
-		Bill: "/billing/new?order=1", Audit: "/audit/1",
+		Bill: "/billing/new?order=1", Ship: "/outbound-deliveries/new?order=1", Audit: "/audit/1",
 		Items: []SalesOrderItem{{No: 1, Key: "SVC", Description: "Consulting", Unit: "H", Quantity: "10", Confirmed: "10", Delivered: "4", Billed: "2",
 			Price: Money{"120.00", "EUR"}, PriceUnit: 10, Net: Money{"120.00", "EUR"}, TaxCode: "A1", Removed: true, Rejected: true}},
-		Deliveries: []SalesOrderDelivery{{No: 1, Date: day, Outbound: "80000001", Reversed: &day,
-			Items: []SalesOrderDeliveryItem{{No: 1, Description: "Consulting", Quantity: "4", Unit: "H"}}}}, DeliveriesMore: "/sales-orders/1?page=t",
+		Deliveries: []SalesOrderDelivery{{No: 1, Date: day, Outbound: "80000001", OutboundPath: "/outbound-deliveries/d1", Document: "4900000001",
+			DocumentPath: "/stock-movements/m1", ReversalDocument: "4900000002", Reversed: &day,
+			Items: []SalesOrderDeliveryItem{{No: 1, Description: "Consulting", Quantity: "4", Unit: "H"}}},
+			{No: 2, Date: day, Items: []SalesOrderDeliveryItem{{No: 1, Description: "Consulting", Quantity: "1", Unit: "H"}}}}, DeliveriesMore: "/sales-orders/1?page=t",
 		Billing: []SalesOrderBilling{{Path: "/billing/b1", Number: "BD1", Date: day, Net: Money{"240.00", "EUR"}, Status: Label{Key: i18n.SalesOrderBillingPosted}, Invoice: "INV1"}},
 		Exposure: &SalesOrderExposure{Currency: "EUR", OpenItems: Money{"500.00", "EUR"}, OpenOrders: Money{"800.00", "EUR"}, Exposure: Money{"1300.00", "EUR"},
 			Limit: &limit, Available: &Money{"-300.00", "EUR"}, HasLimit: true, OpenItemCount: 2, OpenOrderCount: 1, LimitPath: "/customers/c1/credit-limit"},

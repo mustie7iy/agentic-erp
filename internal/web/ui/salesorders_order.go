@@ -43,7 +43,7 @@ func salesOrderDocument(sp SalesOrderPage) ds.DocumentPage {
 	body = append(body, journalLinks(journalLink{sp.Header.CustomerPath, i18n.SalesOrderCustomerLink},
 		journalLink{SalesOrdersFor(customerOnly(sp.Header)), i18n.SalesOrderCustomerOrders}, journalLink{sp.Audit, i18n.AuditLink})...)
 	lines := salesOrderLines(sp.Header, sp.Items)
-	return ds.DocumentPage{Header: salesOrderHeader(sp.Header, sp.Edit, sp.Bill), Notice: noticeGroup(notices), Body: ds.Group(body...), Lines: &lines}
+	return ds.DocumentPage{Header: salesOrderHeader(sp.Header, sp.Edit, sp.Bill, sp.Ship), Notice: noticeGroup(notices), Body: ds.Group(body...), Lines: &lines}
 }
 
 // customerOnly is the orders' list's query of the order's customer.
@@ -86,9 +86,10 @@ func salesOrderCrumbs(h SalesOrderHeader) ds.Breadcrumb {
 }
 
 // salesOrderHeader is the top of each of an order's pages: its number
-// and state, its key facts, the links to its form and its billing for a
-// person who may use them, and its parts as tabs.
-func salesOrderHeader(h SalesOrderHeader, edit, bill string) ds.PageHeader {
+// and state, its key facts, the links to its form, its billing and its
+// delivery from stock for a person who may use them, and its parts as
+// tabs.
+func salesOrderHeader(h SalesOrderHeader, edit, bill, ship string) ds.PageHeader {
 	facts := []ds.Fact{
 		{Label: ds.M(i18n.SalesOrderCustomer), Value: party(h.Customer)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: party(h.Company)},
@@ -108,6 +109,9 @@ func salesOrderHeader(h SalesOrderHeader, edit, bill string) ds.PageHeader {
 	var actions []templ.Component
 	if edit != "" {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.OrderEntryEdit), Href: edit, Icon: "edit"})
+	}
+	if ship != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.OutboundNew), Href: ship, Icon: "arrow-export"})
 	}
 	if bill != "" {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.BillingNew), Href: bill, Icon: "document-arrow-right"})
@@ -253,24 +257,37 @@ func salesOrderDeliveries(sp SalesOrderPage) ds.Card {
 	t := ds.Table{
 		Caption: ds.M(i18n.SalesOrderDeliveriesTitle),
 		Columns: columns([]i18n.Key{i18n.SalesOrderDelivery, i18n.SalesOrderDeliveryDate, i18n.SalesOrderItem, i18n.SalesOrderItemDescription,
-			i18n.SalesOrderDeliveryQuantity, i18n.SalesOrderDeliveryOutbound}, i18n.SalesOrderDeliveryQuantity),
+			i18n.SalesOrderDeliveryQuantity, i18n.SalesOrderDeliveryOutbound, i18n.SalesOrderDeliveryDocument}, i18n.SalesOrderDeliveryQuantity),
 		Empty:      ds.Empty{Icon: "box", Title: ds.M(i18n.SalesOrderDeliveriesNone), Body: ds.M(i18n.SalesOrderDeliveriesNoneBody)},
 		Density:    "compact",
 		Pagination: ds.Pagination{Next: sp.DeliveriesMore},
 	}
 	for _, d := range sp.Deliveries {
-		outbound := code(d.Outbound)
+		outbound, document := salesOrderDeliveryCode(d.Outbound, d.OutboundPath), salesOrderDeliveryCode(d.Document, d.DocumentPath)
 		if d.Reversed != nil {
-			outbound = ds.Group(code(d.Outbound), ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderDeliveryReversed), Small: true}, ds.Value(" "),
+			outbound = ds.Group(outbound, ds.Value(" "), ds.Tag{Label: ds.M(i18n.SalesOrderDeliveryReversed), Small: true}, ds.Value(" "),
 				ds.Date(*d.Reversed))
+		}
+		if d.ReversalDocument != "" {
+			document = ds.Group(document, ds.Value(" "), salesOrderDeliveryCode(d.ReversalDocument, d.ReversalDocumentPath))
 		}
 		for _, it := range d.Items {
 			t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(d.No), ds.Date(d.Date), number(it.No), ds.Data(it.Description),
-				ds.Money(it.Quantity, it.Unit), outbound}})
+				ds.Money(it.Quantity, it.Unit), outbound, document}})
 		}
 	}
 	c.Body = t
 	return c
+}
+
+// salesOrderDeliveryCode is a delivery's outbound delivery or material
+// document: its number, linked to its page where the person may read it,
+// or the dash on a delivery confirmed by hand.
+func salesOrderDeliveryCode(number, path string) templ.Component {
+	if number == "" {
+		return none
+	}
+	return codeLink(number, path)
 }
 
 // salesOrderBilling are the order's billing documents, each linked to its

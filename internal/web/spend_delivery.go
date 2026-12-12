@@ -18,12 +18,9 @@ import (
 // the plants listed, the material typed by its number and found in the
 // plant.
 
-// The most plants offered and the most of a plant's materials suggested:
-// a page of each.
-const (
-	deliveryPlants    = 100
-	deliveryMaterials = 50
-)
+// The most of a plant's materials suggested: a page of them (the plants
+// offered are a page of maxOrgUnits, storage_lookup.go).
+const deliveryMaterials = 50
 
 // deliveryUnread logs a filter's read that failed without failing the
 // page: the operation, the status and the problem's code, never the
@@ -33,23 +30,13 @@ func (s *Server) deliveryUnread(ctx context.Context, operation string, res any, 
 }
 
 // plantOptions are the plants the person may choose, by code
-// (listOrgUnits); nil when they could not be listed.
+// (storage_lookup.go); nil when they could not be listed.
 func (s *Server) plantOptions(ctx context.Context, m me, chosen string) []ui.Option {
-	if !m.may(permReadCompanies) {
+	units, why := s.orgUnitsBy(ctx, m, "plant", "")
+	if why != "" {
 		return nil
 	}
-	res, err := s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{Kind: gen.NewOptString("plant"), PageSize: gen.NewOptInt32(deliveryPlants),
-		OrderBy: gen.NewOptString("code")})
-	page, ok := res.(*gen.OrgUnitPage)
-	if !ok {
-		s.deliveryUnread(ctx, "listOrgUnits", res, err)
-		return nil
-	}
-	out := make([]ui.Option, 0, len(page.Items))
-	for _, u := range page.Items {
-		out = append(out, ui.Option{Value: u.ID.String(), Text: u.Code + " " + u.Name, Selected: u.ID.String() == chosen})
-	}
-	return out
+	return unitOptions(units, chosen)
 }
 
 // plantMaterials are a page of the plant's materials (listMaterials),

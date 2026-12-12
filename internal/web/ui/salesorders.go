@@ -133,13 +133,17 @@ type SalesOrderItem struct {
 }
 
 // SalesOrderDelivery is a delivery confirmed on the order: its items by
-// number with the quantity delivered.
+// number with the quantity delivered; a goods issue's outbound delivery,
+// its material document and its reversal's, each linked to its page for a
+// person who may read it ("" otherwise).
 type SalesOrderDelivery struct {
-	No       int32
-	Outbound string
-	Date     time.Time
-	Reversed *time.Time
-	Items    []SalesOrderDeliveryItem
+	No                                     int32
+	Outbound, OutboundPath                 string
+	Document, DocumentPath                 string
+	ReversalDocument, ReversalDocumentPath string
+	Date                                   time.Time
+	Reversed                               *time.Time
+	Items                                  []SalesOrderDeliveryItem
 }
 
 // SalesOrderDeliveryItem is an item of a delivery.
@@ -214,6 +218,7 @@ type SalesOrderPage struct {
 	Actions           []SalesOrderAction
 	Deliver           *SalesOrderDeliveryForm
 	Edit, Bill        string // the order's form and its billing, for a person who may use them
+	Ship              string // the form that delivers the order from stock, for a person who may use it
 	Audit             string
 	Done              i18n.Key
 	Refusal           *Refusal

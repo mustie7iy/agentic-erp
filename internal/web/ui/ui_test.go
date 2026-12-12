@@ -142,6 +142,13 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The Stock and supply lanes of batch 120, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{outboundComponents, stockComponents, materialComponents,
+		materialFormComponents, movementComponents, invCountComponents, valuationComponents, mrpComponents, sopComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
 	return out
 }
 
@@ -871,6 +878,12 @@ func TestNavFor(t *testing.T) {
 		"collections":   {"collections.worklist.read", "/ /collections /health"},
 		"dunning":       {"collections.dunning.read", "/ /dunning /health"},
 		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
+		"materials":     {"materials.material.read", "/ /materials /health"},
+		"valuation":     {"inventory.valuation.read", "/ /valuations /health"},
+		"stock":         {"inventory.stock.read", "/ /stock /stock-movements /counts /counts/due /health"},
+		"shipping":      {"shipping.delivery.read", "/ /outbound-deliveries /health"},
+		"plans":         {"mrp.plan.read", "/ /planning/plans /planning/runs /health"},
+		"S&OP":          {"mrp.sop.read", "/ /planning/sop /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -883,7 +896,8 @@ func TestNavFor(t *testing.T) {
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
 		" /purchasing/delivery-performance" +
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
-		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes /health"
+		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
+		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

@@ -53,7 +53,7 @@ func stubbedSalesOrder(id, customer uuid.UUID, status, block string) gen.SalesOr
 		Currency: "EUR", PaymentTermCode: "NT30", NetAmount: eur("1200.00"), Status: status, RequestedDeliveryDate: gen.NewOptDate(salesDay),
 		PlantID: gen.NewOptUUID(uuid.New()), PlantCode: gen.NewOptString("1000"), PlantName: gen.NewOptString("Hamburg"), Changes: 2, CreditBlock: block,
 		Items: []gen.SalesOrderItem{
-			{ItemNo: 1, ItemKey: gen.NewOptString("SVC"), Description: "Consulting", Quantity: qty("10", "H"), UnitPrice: eur("120.00"), PriceUnit: 1,
+			{ItemNo: 1, ItemKey: gen.NewOptString("SVC"), MaterialID: gen.NewOptUUID(uuid.New()), Description: "Consulting", Quantity: qty("10", "H"), UnitPrice: eur("120.00"), PriceUnit: 1,
 				PriceSource: "manual", NetAmount: eur("1200.00"), AccountNumber: "400000", AccountName: "Revenue", DeliveredQuantity: qty("4", "H"),
 				InDeliveryQuantity: qty("0", "H"), ConfirmedQuantity: gen.NewOptQuantity(qty("10", "H")), BilledQuantity: qty("2", "H"), ReturnedQuantity: qty("0", "H"),
 				TaxCode: gen.NewOptString("A1")},
@@ -90,8 +90,10 @@ func (ss *salesStub) salesStubRoutes(t *testing.T, perms ...string) map[string]h
 		answerOf(t, &o)(w, r)
 	}
 	delivery := gen.SalesDelivery{ID: uuid.New(), DeliveryNo: 1, SalesOrderID: ss.id, SalesOrderNumber: "SO1", DeliveryDate: salesDay,
-		OutboundDeliveryNumber: gen.NewOptString("80000001"), ReversalDate: gen.NewOptDate(salesDay),
-		Items: []gen.SalesDeliveryItem{{ItemNo: 1, Description: "Consulting", Quantity: qty("4", "H")}}}
+		OutboundDeliveryID: gen.NewOptUUID(ss.id), OutboundDeliveryNumber: gen.NewOptString("80000001"), MaterialDocumentID: gen.NewOptUUID(ss.customer),
+		MaterialDocumentNumber: gen.NewOptString("4900000001"), ReversalDate: gen.NewOptDate(salesDay), ReversalMaterialDocumentID: gen.NewOptUUID(ss.id),
+		ReversalMaterialDocumentNumber: gen.NewOptString("4900000002"),
+		Items:                          []gen.SalesDeliveryItem{{ItemNo: 1, Description: "Consulting", Quantity: qty("4", "H")}}}
 	billing := gen.BillingDocument{ID: uuid.New(), Version: 1, DocumentNumber: "BD1", SalesOrderID: ss.id, BillingDate: salesDay, Currency: "EUR", NetAmount: eur("240.00"),
 		Status: "posted", CustomerInvoiceNumber: gen.NewOptString("INV1"), PaymentTermCode: "NT30"}
 	change := gen.SalesOrderChange{ID: uuid.New(), ChangeNo: 2, SalesOrderID: ss.id, Version: 3, Reason: gen.NewOptString("Customer asked"),
@@ -178,7 +180,8 @@ func newSalesStub(t *testing.T, perms ...string) (*salesStub, *browser, string) 
 
 // salesEveryone are every permission the lane's pages hide by.
 var salesEveryone = []string{permReadSalesOrders, permWriteSalesOrders, permConfirmSalesOrders, permReleaseSalesCredit, permConfirmDeliveries,
-	permReadBilling, permWriteBilling, permReadCredit, permWriteCredit, permReadQuotations, permReadSuppliers, permReadCompanies}
+	permReadBilling, permWriteBilling, permReadCredit, permWriteCredit, permReadQuotations, permReadSuppliers, permReadCompanies,
+	permReadShipping, permWriteShipping, permReadStock}
 
 // TestSalesOrdersStubbed: the lane's pages with the rarer answers: lists
 // with a next page asked for by the API's token, the customer a link
@@ -197,7 +200,8 @@ func TestSalesOrdersStubbed(t *testing.T) {
 		"the orders": {"/sales-orders?page=n1&customer_id=" + ss.customer.String(), []string{"SO1", "Contoso C1", "Blocked for credit", "Customer Contoso",
 			`href="/sales-orders?customer_id=` + ss.customer.String() + `&amp;page=n2"`, `href="/sales-orders/new"`}},
 		"the order": {path, []string{"Sales order", "Blocked for credit", "QT1", "1000 Hamburg", "The customer's credit exposure", "Over the limit", "(300.00) EUR",
-			"80000001", "Reversed", "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,
+			"80000001", "Reversed", `href="/outbound-deliveries/` + ss.id.String() + `"`, `href="/stock-movements/` + ss.customer.String() + `"`,
+			`href="/stock-movements/` + ss.id.String() + `"`, "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,
 			`action="` + path + `/release-credit"`, `action="` + path + `/reject-credit"`, `action="` + path + `/cancel"`, `href="` + path + `/edit"`,
 			`href="` + path + `?page=n2"`, `href="/billing?order=` + ss.id.String() + `"`}},
 		"the changes": {path + "/changes?page=n1", []string{"Change 2, version 3", "Customer asked", "2026-11-13", "NT30 to NT60", "split", "Too late",
@@ -231,8 +235,9 @@ func TestSalesOrderStates(t *testing.T) {
 		wants, lacks  []string
 	}{
 		"a draft": {"draft", "none", []string{`action="` + path + `/confirm"`, `action="` + path + `/cancel"`},
-			[]string{`/deliveries"`, "/billing/new", "credit exposure"}},
+			[]string{`/deliveries"`, "/billing/new", "/outbound-deliveries/new", "credit exposure"}},
 		"released": {"confirmed", "released", []string{"The credit block is released", "Dana", `action="` + path + `/deliveries"`, "/billing/new?order=",
+			`href="/outbound-deliveries/new?order=` + ss.id.String() + `"`,
 			`name="item_no" type="hidden" value="1"`, `name="item_no" type="hidden" value="2"`}, []string{`action="` + path + `/confirm"`, `name="item_no" type="hidden" value="3"`}},
 		"cancelled": {"cancelled", "none", []string{"The order is cancelled", "Customer withdrew", "Carla"}, []string{`action="` + path, path + "/edit"}},
 	} {
@@ -255,6 +260,41 @@ func TestSalesOrderStates(t *testing.T) {
 	rs, reader, _ := newSalesStub(t, permReadSalesOrders)
 	if p := reader.get(salesOrderPath(rs.id)).page(t); strings.Contains(p.raw, `action="`+salesOrderPath(rs.id)) || strings.Contains(p.raw, "credit exposure") || strings.Contains(p.raw, "/customers/") {
 		t.Errorf("a person who may only read: got a form, the exposure or a customer's link in %s", p.mainText())
+	}
+	if p := reader.get(salesOrderPath(rs.id)).page(t); strings.Contains(p.raw, "/outbound-deliveries/") || strings.Contains(p.raw, "/stock-movements/") {
+		t.Errorf("a person who may only read orders: got a link to a delivery or a material document in %s", p.mainText())
+	}
+}
+
+// TestSalesOrderFromStock: an order is delivered from stock when it is
+// confirmed, neither blocked for credit nor complete, and an item that
+// stands is of a material the availability check confirmed, or of any
+// material on an order without a plant.
+func TestSalesOrderFromStock(t *testing.T) {
+	t.Parallel()
+	material := gen.NewOptUUID(uuid.New())
+	confirmed := gen.NewOptQuantity(qty("1", "EA"))
+	for name, tc := range map[string]struct {
+		order gen.SalesOrder
+		want  bool
+	}{
+		"a checked material": {gen.SalesOrder{Status: "confirmed", PlantID: gen.NewOptUUID(uuid.New()),
+			Items: []gen.SalesOrderItem{{MaterialID: material, ConfirmedQuantity: confirmed}}}, true},
+		"no plant": {gen.SalesOrder{Status: "confirmed", Items: []gen.SalesOrderItem{{MaterialID: material}}}, true},
+		"not checked": {gen.SalesOrder{Status: "confirmed", PlantID: gen.NewOptUUID(uuid.New()),
+			Items: []gen.SalesOrderItem{{MaterialID: material}}}, false},
+		"free text": {gen.SalesOrder{Status: "confirmed", Items: []gen.SalesOrderItem{{Description: "Consulting"}}}, false},
+		"removed":   {gen.SalesOrder{Status: "confirmed", Items: []gen.SalesOrderItem{{MaterialID: material, RemovedInChange: gen.NewOptInt32(1)}}}, false},
+		"complete":  {gen.SalesOrder{Status: "confirmed", Complete: true, Items: []gen.SalesOrderItem{{MaterialID: material}}}, false},
+		"blocked":   {gen.SalesOrder{Status: "confirmed", CreditBlock: "blocked", Items: []gen.SalesOrderItem{{MaterialID: material}}}, false},
+		"a draft":   {gen.SalesOrder{Status: "draft", Items: []gen.SalesOrderItem{{MaterialID: material}}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := salesOrderFromStock(tc.order); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

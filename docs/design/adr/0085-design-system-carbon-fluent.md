@@ -809,3 +809,174 @@ From the product owner's try-out of 11 December 2026 (a laptop,
   blocked order's limit are `ds.Actions`; no format help under a date
   (a key date's meaning stays); navigation headings Master data,
   Selling, Invoicing, Receivables, Collections management.
+
+
+## As built (batch 120 scaffold, 2026-12-11)
+
+- Stock and supply's screens are built by nine lanes as Sales' were
+  (batch 119 scaffold above), each with its own files, which the central
+  ones already call. The stems are `outbound`, `stock`, `materials`,
+  `materialform`, `movements`, `invcounts`, `valuation`, `mrp` and `sop`,
+  their key prefixes `Outbound`, `Stock`, `Material`, `MaterialForm`,
+  `Movement`, `InvCount`, `Valuation`, `Mrp` and `Sop`. Their pages are at
+  the top level (`/outbound-deliveries`, `/stock`, `/materials`,
+  `/stock-movements`, `/counts`, `/valuations`) but for planning's, under
+  `/planning/` (`plans`, `runs`, `sop`). The physical inventory's names
+  begin with `InvCount` (`Count…` is the bank statements'), the
+  valuation's never with `Revaluation` (the foreign currency
+  revaluation's).
+- The module's placeholder row is replaced by ten rows, all `Planned`
+  until their lanes build them, in five groups: the material master
+  (materials and their valuation), the warehouse (stock, stock
+  movements), shipping (outbound deliveries), counting (count documents,
+  counts due) and planning (material plans, planning runs, S&OP). The
+  plan had the valuation as a group of its own; it joins the material
+  master's (SAP keeps it a view of the material master), so that no group
+  heading names its one row. Each row is shown by the x-permission of its
+  list's operation (`materials.material.read`,
+  `inventory.valuation.read`, `inventory.stock.read`,
+  `shipping.delivery.read`, `mrp.plan.read`, `mrp.sop.read`).
+- The pages the lanes and the sales order link to each other by have
+  their paths from the start, each in its own lane's `ui/<stem>.go`
+  (`TestStockPaths`). A list filtered by a material and a plant takes the
+  material by its number (`material`, what a person types) and the plant
+  by its id (`plant_id`), the delivery performance's `FieldMaterial` and
+  `FieldPlant`: the stock of a material, its material documents and the
+  form that values it. The form of an outbound delivery takes the sales
+  order's id in `order`, as the billing's does; the form of a movement
+  its type in `type`.
+- A sales order's page links to the form that delivers it from stock
+  ("Deliver from stock") for a person who may `shipping.delivery.write`,
+  when the order is confirmed, neither blocked for credit nor complete,
+  and an item that stands is of a material the availability check
+  confirmed (it checks only a material kept in stock), or, on an order
+  without a plant, of any material: the API decides, and the form says
+  why it refuses. Its deliveries link a goods issue's outbound delivery
+  (for `shipping.delivery.read`) and its material document and its
+  reversal's (for `inventory.stock.read`, a new column) to their pages.
+- The approvals' summaries of a material change and of an inventory
+  difference are not linked to the material's and the count's pages in
+  the scaffold: their test is `approval_draft_test.go`, a guarded file, so
+  the change would not be screens-only. It is left for a step under the
+  full gates.
+
+## As built (batch 120, 2026-12-12)
+
+Stock and supply's screens, nine lanes on the page templates, each
+calling only operations that exist; a quantity, a value, a price and a
+status shown are the API's, and the workspace adds none to another (a
+location's stocks, a count's differences, a run's lines and a plan's
+consensus are read, never summed).
+
+- **Outbound deliveries** (outbound). `/outbound-deliveries` (status tabs,
+  company, delivery and sales order number), `/outbound-deliveries/new?order=`
+  (a confirmed sales order delivered from a storage location),
+  `/outbound-deliveries/{id}` (items with the stock at their location,
+  partial goods issues, trade compliance, closure, proof of delivery,
+  timeline) with `POST …/{id}/pick`, `goods-issue`, `reverse`,
+  `reverse-partial`, `close-short`, `cancel`, `release`,
+  `proof-of-delivery`, and `/outbound-deliveries/{id}/partial` (GET, POST).
+- **Stock** (stock). `/stock` (by material, plant, storage location,
+  stock type and day), `/stock/batches` and `/stock/batches/{id}`,
+  `/stock/serial-numbers` and `/stock/serial-numbers/{id}`: three tabs of
+  one page under the Stock row, read only.
+- **Materials** (materials). `/materials` (status, plant, type, group,
+  number, GTIN), `/materials/{id}` by tab (plants and descriptions,
+  units, stock, valuation, planning, changes, each behind its
+  permission), `/material-changes`, `/material-changes/{id}` and
+  `POST /material-changes/{id}/confirm-not-duplicate`.
+- **The material's forms** (materialform). `/materials/new` and
+  `/materials/{id}/edit` (GET, POST; `createMaterial`, `updateMaterial`
+  at the form's ETag).
+- **Stock movements** (movements). `/stock-movements` (plant, material,
+  type, reason), `/stock-movements/new?type=` (GET, POST; 561, 501, 201,
+  551, 311, 301 and the stock type transfers 321–350),
+  `/stock-movements/{id}` and `POST /stock-movements/{id}/reverse`.
+- **Physical inventory** (invcounts). `/counts`, `/counts/due`,
+  `/counts/new` (GET, POST), `/counts/{id}` with `POST …/{id}/count`,
+  `recount` and `post`.
+- **Valuation** (valuation). `/valuations` (material, plant),
+  `/valuations/new` (GET, POST), `/valuations/{id}` with
+  `POST …/{id}/price` (danger: posts the difference) and `…/{id}/class`.
+- **Material planning** (mrp). `/planning/plans`, `/planning/plans/new`,
+  `/planning/plans/{id}` and `/planning/plans/{id}/edit` (GET, POST; a
+  merge patch of what differs); `/planning/runs`, `/planning/runs/new`
+  (GET, POST) and `/planning/runs/{id}` (with `?part=status`, which a
+  queued run's page asks for every 2 s).
+- **S&OP** (sop). `/planning/sop`, `/planning/sop/new` (GET, POST),
+  `/planning/sop/{id}` with `POST …/{id}/submit` and `…/{id}/fix`, and
+  `/planning/sop/{id}/edit` (GET, POST: only the lines changed, at the
+  version read).
+
+Decided at integration:
+
+- **Material changes at `/material-changes`** (`ui.MaterialChangesPath`),
+  not under `/materials`: there a change's page `/materials/changes/{id}`
+  and a material's form `/materials/{id}/edit` both matched
+  `/materials/changes/edit`, and the mux refused to start. The routes
+  are a table of the lanes' routes functions (`screenRoutes`), the
+  warehouse group's constant `NavGroupStorage`, a material's stock and
+  valuation rows `materialStockRows` and `materialValuationRows`.
+- **One lookup of plants and storage locations** (`storage_lookup.go`):
+  `listOrgUnits` filters by no parent, so `orgUnitsBy` reads one page
+  (500, by code) of a kind and a status and says why not, `unitsUnder`
+  keeps a plant's storage locations and `unitOptions` offers them by code
+  and name. The stock's, the counts', the movements' and the valuation
+  form's lookups and the filters' `plantOptions` call it; the filters
+  now offer up to 500 plants (were 100). The outbound form keeps its own
+  wrapper on the company's `orgUnits`: it reads the order's company, keeps
+  active plants' locations under the order's plant and offers each as
+  plant/location.
+- **One constant per permission**: `permValuationRead`/`Write`
+  (`inventory.valuation.*`), `permMrpPlanRead` (`mrp.plan.read`),
+  `permMaterialWrite` (`materials.material.write`, the form's too).
+- **A save says so**: the material form's 303 carries `done=saved`; the
+  material's page says it was saved (unless a change waits, whose notice
+  stays), the change's page that it was saved as that change, which
+  applies once approved.
+- **One copy less**: a delivery's and an S&OP version's first read with
+  its ETag are `readTagged` with their `docRead` (the whole-tree lint's
+  one duplicate).
+
+The lanes' defaults, for the product owner to overrule in January:
+
+- outbound: every status first (tabs: created, goods issued, reversed,
+  closed short, cancelled); an order's only storage location is chosen.
+- stock: every plant's stock as it is now (no day typed); a storage
+  location is offered once a plant is chosen; batches and serial numbers
+  are the same page's tabs.
+- materials: 25 a page; the changes' list opens on the waiting ones; a
+  tab the person may not read opens the first.
+- materialform: a new material is a trading good; ticking a storage
+  location ticks its plant.
+- movements: 25 documents a page, 40 lines a document's page; the unit
+  is the material's base unit unless typed; a reversal is offered only on
+  a type the form posts.
+- invcounts: the counts due open on the first plant; a new document
+  takes up to 100 material numbers.
+- valuation: the plant is chosen before the form, which then asks the
+  price in its company's currency.
+- mrp: plans and runs 25 a page, the newest run first; a queued run's
+  page asks again every 2 s.
+- sop: every status first; a new review spans 3 months (the API's
+  default); submitting is the draft's primary decision, fixing the second.
+
+What the API does not offer (no screen invents it): `listOrgUnits` has no
+parent, kind-by-company or company filter for a plant's storage
+locations; no text search of materials (number and GTIN alone); no list
+of valuation classes (typed); `createMaterialValuation` does not pad an
+amount to the currency's decimals (the form sends what is typed);
+`listMaterialDocuments` has no date, location or reference filter;
+`listBatchStock` takes one `batch_id`; the duplicate description's 409
+names the duplicates only in its detail; a `SopPlan` carries no company
+name; `listSopPlans` returns every version with all its lines; an
+`MrpRun` has no advice per line; the goods issue sends no batches or
+serial numbers.
+
+Left for a change with the full gate (guarded files): the lanes' problem
+maps (`i18n.OutboundProblems`, `MaterialProblems`, `MaterialFormProblems`,
+`MovementProblems`, `InvCountProblems`, `ValuationProblems`,
+`MrpProblems`, `SopProblems`) in `operations_test.go`'s list; the
+approvals' links from a material change's and an inventory difference's
+summaries to `ui.MaterialPath` and `ui.CountPath`
+(`approval_draft_test.go`).

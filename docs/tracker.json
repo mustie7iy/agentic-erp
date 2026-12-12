@@ -10105,6 +10105,27 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Stock and supply's screens on the design system (batch 120), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: outbound deliveries (list, the form delivering a confirmed sales order from a storage location, page with picking, goods issue, its reversal and a partial one's, close short, cancel, trade compliance release and proof of delivery, the partial goods issue); stock by material, plant and storage location with the stock of batches and serial numbers; materials (list, page by tab, material changes with the confirmation that a new material is no duplicate) and the material's forms, new and change, whose save says so; stock movements (list, the form of a movement without a purchase order, a material document's page and its reversal); physical inventory (count documents, counts due, the new document's form, a document's counts, recounts and posting); material valuations (list, page with the price and class changes, the form that values a material at a plant); material plans and planning runs (lists, pages, forms, a queued run's page polling its status); S&OP (list, a version's page with submit and fix, the new review's and the consensus forms). One lookup of plants and storage locations, one constant for each permission, material changes at /material-changes",
+      "r": "ADR-0085 As built (batch 120) · internal/web/{outbound,stock,materials,materialform,movements,invcounts,valuation,mrp,sop}*.go · internal/web/storage_lookup.go · internal/web/ui · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 120's screens (guarded files): name the lanes' problem maps (i18n.OutboundProblems, MaterialProblems, MaterialFormProblems, MovementProblems, InvCountProblems, ValuationProblems, MrpProblems, SopProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's material change to the material's page (ui.MaterialPath) and from an inventory difference to its count document (ui.CountPath), with approval_draft_test.go",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 120)",
+      "src": "review:batch120",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "API gaps the Stock and supply screens met (batch 120): listOrgUnits has no parent or company filter for a plant's storage locations; no text search of materials; no list of valuation classes; createMaterialValuation does not pad an amount to the currency's decimals; listMaterialDocuments has no date, storage location or reference filter; listBatchStock takes one batch_id; the duplicate description's 409 names the duplicates only in its detail; a SopPlan carries no company name and listSopPlans returns every version with all its lines; an MrpRun has no advice per line; the goods issue sends no batches or serial numbers",
+      "r": "api/openapi.yaml (listOrgUnits, listMaterials, createMaterialValuation, listMaterialDocuments, listBatchStock, createMaterial, SopPlan, listSopPlans, MrpRun, postOutboundDeliveryGoodsIssue) · ADR-0085 As built (batch 120)",
+      "src": "review:batch120",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
       "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",
