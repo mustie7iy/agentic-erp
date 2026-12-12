@@ -1255,6 +1255,7 @@
   "object.open.run": "Ouvrir le cycle de paiement",
   "object.open.supplier": "Ouvrir le fournisseur",
   "object.open.return": "Ouvrir la déclaration",
+  "object.open.credit_limit": "Ouvrir la limite de crédit",
   "summary.number": "Numéro",
   "summary.status": "Statut",
   "summary.date": "Date",
