@@ -10,8 +10,8 @@ same locally, or `make ci-local-light` all but those three
 (docs/design/06-engineering-process.md §6.5). Since 2026-12-09 the full run
 on `main` also starts every night, and a change to the web workspace's
 screens alone merges on lighter gates: `make ci-local-screens` and the pull
-request's `screens` job (the web tests with the race detector, the browser
-suite, 100% coverage of `internal/web/...`, and the budget tests of
+request's `screens` and `screens-race` jobs (the web tests with the race
+detector, the browser suite, one heavy package per runner, 100% coverage of `internal/web/...`, and the budget tests of
 `internal/web`: a page's 100 KB of HTML and its 30 ms).
 
 ```sh

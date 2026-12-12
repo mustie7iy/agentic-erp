@@ -1254,6 +1254,7 @@
   "object.open.run": "Open the payment run",
   "object.open.supplier": "Open the supplier",
   "object.open.return": "Open the tax return",
+  "object.open.credit_limit": "Open the credit limit",
   "summary.number": "Number",
   "summary.status": "Status",
   "summary.date": "Date",

@@ -690,6 +690,28 @@ Decided at integration:
   outbound delivery and goods issue for stocked items, bad debt relief.
 
 
+## As built (guarded1, 2026-12-11)
+
+The full-gate follow-up of batches 118 and 119 (guarded files):
+
+- **Problem maps held to the contract.** Purchasing's (`i18n.POProblems`,
+  `POFormProblems`, `POChangeProblems`, `GRProblems`,
+  `RequisitionProblems`, `RfqProblems`, `ContractProblems`,
+  `SpendProblems`, `SpendDeliveryProblems`) and Sales' (`CustomerProblems`,
+  `QuotationProblems`, `SalesOrderProblems`, `OrderEntryProblems`,
+  `BillingProblems`, `ArInvoiceProblems`, `ArReceiptProblems`,
+  `ReceivableProblems`, `CollectionProblems`) are in
+  `operations_test.go`'s list; every code they explain is one an
+  operation the screens call answers (no gap).
+- **A credit limit change's request leads to its page.** Its summary
+  links to `/customers/{id}/credit-limit?company=<legal entity>`, the
+  change's own `customer_id` and `legal_entity_id`, with no read more.
+  That page is the form that sets the limit, which `credit.limit.write`
+  opens, so the link is drawn only for a person who holds it (an
+  object read's `linkNeeds`), as a customer's page and a sales order's
+  draw theirs; an approver who reads limits alone sees the summary
+  without it.
+
 
 ## As built (screens polish 1, 2026-12-10)
 

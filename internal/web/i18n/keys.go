@@ -1252,6 +1252,7 @@ const (
 	ObjectOpenRun            Key = "object.open.run"
 	ObjectOpenSupplier       Key = "object.open.supplier"
 	ObjectOpenReturn         Key = "object.open.return"
+	ObjectOpenCreditLimit    Key = "object.open.credit_limit"
 	SummaryNumber            Key = "summary.number"
 	SummaryStatus            Key = "summary.status"
 	SummaryDate              Key = "summary.date"

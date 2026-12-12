@@ -165,7 +165,12 @@ func TestScreensAgainstTheContract(t *testing.T) {
 	for _, explained := range []map[string]i18n.Key{i18n.Problems, i18n.ObjectProblems, i18n.InvoiceProblems, i18n.BankProblems, i18n.PaymentProblems,
 		i18n.PeriodProblems, i18n.RevaluationProblems, i18n.EntryProblems, i18n.DownPaymentProblems,
 		i18n.TaxProblems, i18n.YearEndProblems, i18n.SupplierProblems, i18n.ClosingProblems, i18n.MasterProblems,
-		i18n.CashProblems, i18n.ClearingProblems, i18n.ConsolProblems} {
+		i18n.CashProblems, i18n.ClearingProblems, i18n.ConsolProblems,
+		i18n.POProblems, i18n.POFormProblems, i18n.POChangeProblems, i18n.GRProblems, i18n.RequisitionProblems,
+		i18n.RfqProblems, i18n.ContractProblems, i18n.SpendProblems, i18n.SpendDeliveryProblems,
+		i18n.CustomerProblems, i18n.QuotationProblems, i18n.SalesOrderProblems, i18n.OrderEntryProblems,
+		i18n.BillingProblems, i18n.ArInvoiceProblems, i18n.ArReceiptProblems, i18n.ReceivableProblems,
+		i18n.CollectionProblems} {
 		for _, code := range slices.Sorted(maps.Keys(explained)) {
 			if !answerable[code] {
 				t.Errorf("problem %s: explained by the catalog, but no operation the screens call answers it", code)

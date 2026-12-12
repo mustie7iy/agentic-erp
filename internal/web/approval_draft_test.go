@@ -190,7 +190,7 @@ func TestSummaries(t *testing.T) {
 	ctx := i18n.With(context.Background(), srv.Catalog.Match("en"))
 	day := time.Date(2026, 10, 22, 0, 0, 0, 0, time.UTC)
 	eur := gen.Money{Amount: "12000.00", Currency: "EUR"}
-	id := uuid.New()
+	id, company := uuid.New(), uuid.New()
 	for name, tc := range map[string]struct {
 		res  any
 		want []string
@@ -221,11 +221,11 @@ func TestSummaries(t *testing.T) {
 			[]string{"Title GST/HST return", "Tax registration GST-1", "Kind of return original", "From 2026-10-22", "Items 3", "Status prepared"}, taxReturnPath(id)},
 		"material change": {&gen.MaterialChangeHeaders{Response: gen.MaterialChange{Number: "MC00000001", Kind: "create", MaterialNumber: "MA1",
 			MaterialDescription: "Bracket", Status: "pending", Reason: "New"}}, []string{"Number MC00000001", "Kind of change create", "Title MA1 Bracket", "Reason given New"}, ""},
-		"credit limit change": {&gen.CreditLimitChangeHeaders{Response: gen.CreditLimitChange{Kind: "change", CustomerNumber: "BP1", CustomerName: "Northwind",
-			CompanyCode: "3000", Limit: gen.Money{Amount: "7500.00", Currency: "CAD"}, LimitBefore: gen.NewOptMoney(gen.Money{Amount: "5000.00", Currency: "CAD"}),
+		"credit limit change": {&gen.CreditLimitChangeHeaders{Response: gen.CreditLimitChange{Kind: "change", CustomerID: id, CustomerNumber: "BP1", CustomerName: "Northwind",
+			LegalEntityID: company, CompanyCode: "3000", Limit: gen.Money{Amount: "7500.00", Currency: "CAD"}, LimitBefore: gen.NewOptMoney(gen.Money{Amount: "5000.00", Currency: "CAD"}),
 			ValidFrom: gen.NewOptDate(day), ValidTo: gen.NewOptDate(day), Status: "pending"}},
 			[]string{"Kind of change change", "Title BP1 Northwind, 3000", "Total before the change", "5,000.00", "Total after the change", "7,500.00",
-				"From 2026-10-22", "To 2026-10-22", "Status pending"}, ""},
+				"From 2026-10-22", "To 2026-10-22", "Status pending"}, ui.CustomerCreditLimitIn(id.String(), company.String())},
 		"inventory differences": {&gen.GetPhysicalInventoryDocumentOKHeaders{Response: gen.PhysicalInventoryDocument{Number: "PI1", CompanyCode: "3000",
 			PlantCode: "P100", StorageLocationCode: "SL01", Status: "pending_approval", DifferenceValue: gen.NewOptMoney(gen.Money{Amount: "60.02", Currency: "CAD"})}},
 			[]string{"Number PI1", "Title 3000 P100/SL01", "Status pending_approval", "60.02"}, ""},
@@ -251,5 +251,38 @@ func TestSummaries(t *testing.T) {
 	}
 	if _, ok := summaryOf(&gen.GetRequisitionNotFound{}); ok {
 		t.Error("a refusal summarised")
+	}
+}
+
+// TestCreditLimitLinkNeedsWrite: a credit limit change's summary links to
+// the form that sets the limit only for a person who may set one; a
+// person who reads limits alone, as an approver may, sees no link to a
+// page that would refuse them.
+func TestCreditLimitLinkNeedsWrite(t *testing.T) {
+	read := objectReads["credit_limit_change"]
+	for name, tc := range map[string]struct {
+		perms []string
+		want  string
+	}{
+		"reader":       {[]string{permReadCredit}, ""},
+		"limit setter": {[]string{permReadCredit, permWriteCredit}, "/customers/c/credit-limit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := me{permissions: map[string]bool{}}
+			for _, p := range tc.perms {
+				m.permissions[p] = true
+			}
+			sum := read.shown(&ui.ObjectSummary{Link: "/customers/c/credit-limit", LinkText: i18n.ObjectOpenCreditLimit}, m)
+			if sum.Link != tc.want {
+				t.Errorf("link: got %q, want %q", sum.Link, tc.want)
+			}
+			if (sum.LinkText != "") != (tc.want != "") {
+				t.Errorf("link text: got %q, want one exactly with a link", sum.LinkText)
+			}
+		})
+	}
+	// A type whose read opens its page keeps its link for its reader.
+	if got := objectReads["tax_return"].shown(&ui.ObjectSummary{Link: "/tax/returns/r"}, me{}); got.Link != "/tax/returns/r" {
+		t.Errorf("a tax return's link: got %q, want it kept", got.Link)
 	}
 }

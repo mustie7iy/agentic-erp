@@ -10036,7 +10036,7 @@
      },
      {
       "s": "T",
-      "t": "Full-gate follow-up of batch 118's screens (guarded files): name the lanes' problem maps (i18n.POProblems, POFormProblems, POChangeProblems, GRProblems, RequisitionProblems, RfqProblems, ContractProblems, SpendProblems, SpendDeliveryProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "t": "Full-gate follow-up of batch 118's screens (guarded files; the problem maps are done, guarded1): lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",
       "src": "po:2026-12-09",
       "c": []
@@ -10070,10 +10070,17 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Full-gate follow-up of batch 119's screens (guarded files): name the lanes' problem maps (i18n.CustomerProblems, QuotationProblems, SalesOrderProblems, OrderEntryProblems, BillingProblems, ArInvoiceProblems, ArReceiptProblems, ReceivableProblems, CollectionProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object (a credit limit's change) to the customer's credit limit page",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 119)",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · ADR-0085 As built (batch 119, guarded1)",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Guarded follow-up of batches 118 and 119 (guarded1): Purchasing's and Sales' eighteen problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request for a credit limit change links to the customer's credit limit page in the change's company (/customers/{id}/credit-limit?company=) for a person who holds credit.limit.write, which that form asks; an approver who reads limits alone sees no link",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · TestCreditLimitLinkNeedsWrite · ADR-0085 As built (guarded1)",
+      "src": "review:batch119",
       "c": []
      },
      {
@@ -14574,6 +14581,13 @@
       "t": "The screens job and the nightly run are seen on GitHub: the first screens-only pull request runs the screens job with the suite's jobs skipped and ci-ok green, its time on a runner is recorded in 06 §6.5, and the first nightly run on main starts by schedule and is read by scripts/merge-pr.sh (what only GitHub can show; the scripts' tests use a stand-in for gh)",
       "r": ".github/workflows/ci.yml · 06 §6.5",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The screens job's race tests in parallel jobs, one heavy package per runner: on PR #200 (run 48941883097) the one go test on the screens job's four CPUs ran internal/web (1305 s) and internal/web/ui (589 s) beside the browser suite, which go test stopped at its -timeout 30m (1807 s; 1040 to 1517 s alone before). The screens-race matrix runs internal/web/e2e alone, internal/web alone, and every other package of internal/web/... with cmd/erp-web, each with -race -shuffle=on -count=1 -timeout 30m as before; the screens job keeps format, vet, lint-all, generate, build, layout, coverage and budgets. scripts/screens-race.sh computes the parts from go list (the third is the whole less the other two, so a new package lands in it unnamed) and its check, run first in each job and in scripts/ci-local.sh, fails on a package in no part or two, an empty part, or a matrix that leaves a part out (scripts/test-screens-race.sh); ci-ok and scripts/merge-pr.sh require the matrix wherever they required the screens job. No time limit raised, no test dropped; make ci-local-screens keeps its one go test",
+      "r": "scripts/screens-race.sh · scripts/test-screens-race.sh · .github/workflows/ci.yml · scripts/merge-pr.sh · scripts/test-merge-pr.sh · scripts/test-ci-changes.sh · scripts/ci-local.sh · CLAUDE.md · 06 §6.5 · ADR-0053 As built",
+      "src": "review:batch120",
       "c": []
      }
     ]

@@ -335,12 +335,26 @@ larger or self-hosted ones:
     without the race detector (`scripts/budgets.sh of internal/web`),
     `make build` and the scripts' own
     tests. Its report's second line is `Form: screens …`.
-  - *On GitHub:* for a pull request with `screens=true` the `screens` job
-    runs in place of `short`, `shards`, `race`, `coverage-shard`,
-    `coverage` and `fuzz`: format, vet, the whole-tree lint, the
-    generated code, the build, the layout's tests, the web tests with the
-    race detector (the browser suite on the runner's Chrome), the web
-    coverage and the web budgets. `ci-ok` requires `changes`, `tracker` and `screens` then; it
+  - *On GitHub:* for a pull request with `screens=true` the `screens` and
+    `screens-race` jobs run in place of `short`, `shards`, `race`,
+    `coverage-shard`, `coverage` and `fuzz`. `screens`: format, vet, the
+    whole-tree lint, the generated code, the build, the layout's tests,
+    the web coverage and the web budgets. `screens-race`, a matrix of three
+    jobs beside it: the web tests with the race detector (`go test -race
+    -shuffle=on -count=1 -timeout 30m`, the browser suite on the runner's
+    Chrome), one part per runner (`scripts/screens-race.sh`, review:batch120):
+    `internal/web/e2e` alone, `internal/web` alone, and every other package
+    of `internal/web/...` with `cmd/erp-web`. In one go test on one
+    four-CPU runner the packages shared its CPUs, and on PR #200 the
+    browser suite, 1040–1517 s alone before, was stopped at its 30 minutes
+    with `internal/web` (1305 s) and `internal/web/ui` (589 s) beside it.
+    The parts are computed from `go list`, the third being the whole less
+    the other two, so a new package lands in it unnamed; each job first
+    runs `screens-race.sh check` (the parts partition the whole and the
+    matrix names each part), which `scripts/test-screens-race.sh` tests
+    and `scripts/ci-local.sh` runs too. Locally `make ci-local-screens`
+    keeps one go test, on a machine with more cores. `ci-ok` requires
+    `changes`, `tracker`, `screens` and `screens-race` then; it
     reads the class from the `changes` job, as it reads `run`, so the
     suite's jobs are rightly skipped only because the script said
     screens-only, and with `screens` unset or false every job of the
@@ -354,8 +368,8 @@ larger or self-hosted ones:
     refused for any change that is not screens-only (or documentation
     alone), whatever the report or GitHub's run say; for a screens-only
     change, a screens or a light report counts when every `ci-ok` run of
-    the head was a run of that commit in which the `screens` job ran and
-    succeeded, and a full report counts as always. No path merges a
+    the head was a run of that commit in which the `screens` job and every
+    part of `screens-race` ran and succeeded, and a full report counts as always. No path merges a
     backend change on a screens report: the report's form is only a
     claim, and the class is computed at the merge.
   - *Review, lanes and defaults:* one `go-reviewer` pass per screens-only
