@@ -180,7 +180,8 @@ func TestArReceiptJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, browserCtx, "", 1280)
 	if err := chromedp.Do(desk,
 		chromedp.Navigate(s.url+"/receipts/"+s.payment.String()),
-		chromedp.WaitVisible(chromedp.CSS("#arreceipt-reset-text")),
+		chromedp.WaitVisible(chromedp.CSS("details:has(#arreceipt-reset-button) > summary")),
+		chromedp.Click(chromedp.CSS("details:has(#arreceipt-reset-button) > summary")),
 		chromedp.SetValue(chromedp.CSS("#arreceipt-reset-text"), "Applied to the wrong invoice."),
 		chromedp.Click(chromedp.CSS("#arreceipt-reset-button")),
 	); err != nil {

@@ -76,7 +76,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 	r := b.get("/receipts?legal_entity_id=" + company.String() + "&page=p1")
 	status(t, "the list", r, http.StatusOK)
 	l := r.page(t)
-	holds(t, "the list", l.mainText(), "Incoming payments", "IP100000 2026-04-18 2000 Acme GmbH C4711 Northwind Traders 50.00 EUR Applied", "Reset")
+	holds(t, "the list", l.mainText(), "Incoming payments", "IP100000 2026-04-18 2000 Acme GmbH Northwind Traders C4711 50.00 EUR Applied", "Reset")
 	if want := "/receipts?legal_entity_id=" + company.String() + "&page=p2"; nextPageOf(l, 0) != want {
 		t.Errorf("next page: got %q, want %q", nextPageOf(l, 0), want)
 	}
@@ -165,7 +165,7 @@ func TestArReceiptPageStubbed(t *testing.T) {
 	status(t, "a payment", r, http.StatusOK)
 	p := r.page(t)
 	holds(t, "a payment", p.mainText(), "Incoming payment IP100000", "Applied", "The receipt is applied.", "Company 2000 Acme GmbH", "Left on account 10.00 EUR",
-		"Still open on account 10.00 EUR", "R1, line 1", "100000001 C4711 Northwind Traders AR-2026-118 40.00 EUR 40.00 EUR", "Reset the payment")
+		"Still open on account 10.00 EUR", "R1, line 1", "100000001 Northwind Traders C4711 AR-2026-118 40.00 EUR 40.00 EUR", "Reset the payment")
 	if got := field(formTo(p, arReceiptPath(payment)+"/reset"), "if_match"); got != `"2"` {
 		t.Errorf("the reset's If-Match: got %q, want the payment's ETag", got)
 	}

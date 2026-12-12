@@ -67,8 +67,8 @@ func salesPriceTable(l SalesPriceList) ds.Table {
 // every customer.
 func salesPriceFor(r SalesPriceRow) templ.Component {
 	switch {
-	case r.Customer != "":
-		return ds.Data(r.Customer)
+	case r.Customer != (PartyName{}):
+		return partyCell(r.Customer)
 	case r.Group != "":
 		return ds.Group(ds.M(i18n.OrderEntryGroup), ds.Value(" "), ds.Data(r.Group))
 	}

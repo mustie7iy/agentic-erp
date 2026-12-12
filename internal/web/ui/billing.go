@@ -66,10 +66,11 @@ type BillingFilters struct {
 // BillingRow is a billing document in the list, its customer and order by
 // number and name as the API names them.
 type BillingRow struct {
-	Path, Number, Company, Customer, Order, Invoice string
-	Date                                            time.Time
-	Amount                                          Money
-	Status                                          Label
+	Path, Number, Company, Order, Invoice string
+	Customer                              PartyName
+	Date                                  time.Time
+	Amount                                Money
+	Status                                Label
 }
 
 // BillingPage is a billing document's page: what the API says of it, the

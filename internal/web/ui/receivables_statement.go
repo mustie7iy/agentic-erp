@@ -102,10 +102,7 @@ func receivablesStatementPage(sp ReceivableStatementPage) ds.ListPage {
 	if st == nil { // a filter's own error says why
 		return p
 	}
-	customer := ds.Group(ds.Code(st.CustomerNumber), ds.Value(" "), ds.Data(st.CustomerName))
-	if st.CustomerPage != "" {
-		customer = ds.Group(ds.Link{Label: ds.Raw(st.CustomerNumber), Href: st.CustomerPage, Code: true}, ds.Value(" "), ds.Data(st.CustomerName))
-	}
+	customer := ds.Party{Name: st.CustomerName, Number: st.CustomerNumber, Href: st.CustomerPage}
 	p.Header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.ReceivableCustomer), Value: customer},
 		{Label: ds.M(i18n.FilterCompany), Value: receivableCompany(st.CompanyCode, st.CompanyName)},
 		{Label: ds.M(i18n.ReceivablePeriod), Value: ds.Group(ds.Date(st.From), ds.Value(" "), ds.M(i18n.ReceivableUntil), ds.Value(" "), ds.Date(st.To))},

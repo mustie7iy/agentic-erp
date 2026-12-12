@@ -1395,6 +1395,11 @@ const (
 	NavGroupSourcing     Key = "nav.group.sourcing"
 	NavGroupReceiving    Key = "nav.group.receiving"
 	NavGroupAnalysis     Key = "nav.group.analysis"
+	NavGroupSalesMaster  Key = "nav.group.sales_master"
+	NavGroupSelling      Key = "nav.group.selling"
+	NavGroupInvoicing    Key = "nav.group.invoicing"
+	NavGroupReceivables  Key = "nav.group.receivables"
+	NavGroupCollections  Key = "nav.group.collections"
 	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
 	DSViewAsTable        Key = "ds.chart.table"
 	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation

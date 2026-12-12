@@ -59,7 +59,7 @@ func billingTable(l BillingList) ds.Table {
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), ds.Data(r.Customer), code(r.Order),
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer), code(r.Order),
 			ds.Data(r.Company), money(r.Amount), labelTag(r.Status, billingTone(r.Status)), code(r.Invoice)}})
 	}
 	return t

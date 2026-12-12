@@ -63,7 +63,7 @@ type ArReceiptRow struct {
 	Number   string
 	Date     time.Time
 	Company  string
-	Customer string
+	Customer PartyName
 	Amount   Money
 	Reset    bool
 }
@@ -162,7 +162,7 @@ type ArReceiptForm struct {
 type ArReceiptItem struct {
 	Number      string
 	Entry       string
-	Customer    string
+	Customer    PartyName
 	Reference   string
 	Amount      Money
 	ItemAmount  Money

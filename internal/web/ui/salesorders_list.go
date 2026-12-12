@@ -87,7 +87,7 @@ func salesOrdersTable(l SalesOrderList) ds.Table {
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), party(r.Customer), party(r.Company),
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer), party(r.Company),
 			money(r.Net), salesOrderState(r.Status, r.Credit), optionalDate(r.Requested)}})
 	}
 	return t

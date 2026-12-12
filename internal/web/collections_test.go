@@ -97,7 +97,7 @@ func TestCollectionsJob(t *testing.T) {
 	status(t, "the worklist", w, http.StatusOK)
 	inventoried(t, "GET /collections", rec.take())
 	holds(t, "the worklist", w.page(t).mainText(), "Customers 1", "Overdue 140.00 EUR", "Disputed 40.00 EUR 1 cases",
-		"BP70000001 Southwind 140.00 EUR 140.00 EUR 2026-03-31 0 – 40.00 EUR 1 cases")
+		"Southwind BP70000001 140.00 EUR 140.00 EUR 2026-03-31 0 40.00 EUR 1 cases")
 
 	lf := b.get("/dunning?legal_entity_id=" + company).page(t).form("/dunning/new")
 	inventoried(t, "GET /dunning", rec.take())
@@ -111,7 +111,7 @@ func TestCollectionsJob(t *testing.T) {
 	run := b.get(started.location()).page(t)
 	inventoried(t, "GET /dunning/{id}", rec.take())
 	holds(t, "the proposed run", run.mainText(), "Dunning run 2000 Proposed", "The run is started.", "Notices 1", "Items 1", "Overdue 100.00 EUR",
-		"Disputed items 1 items 40.00 EUR", "BP70000001 Southwind 1 1 100.00 EUR 0.00 EUR 0.00 EUR 100.00 EUR –",
+		"Disputed items 1 items 40.00 EUR", "Southwind BP70000001 1 1 100.00 EUR 0.00 EUR 0.00 EUR 100.00 EUR",
 		"BP70000001 100000 CI100000 2026-03-31 91 100.00 EUR 100.00 EUR 0 to 1 0.00 EUR", "2026-05-01 60 40.00 EUR 40.00 EUR")
 	decide := func(verb, reason string) response {
 		f := b.get(path).page(t).form(path + "/" + verb)
@@ -126,7 +126,7 @@ func TestCollectionsJob(t *testing.T) {
 	}
 	holds(t, "the confirmed run", b.get(confirmed.location()).page(t).mainText(), "Confirmed", "The run is confirmed.", "Cancel the run")
 	holds(t, "the worklist after", b.get("/collections?key_date=2026-06-30&legal_entity_id="+company).page(t).mainText(),
-		"BP70000001 Southwind 140.00 EUR 140.00 EUR 2026-03-31 1 2026-06-30")
+		"Southwind BP70000001 140.00 EUR 140.00 EUR 2026-03-31 1 2026-06-30")
 	cancelled := decide("cancel", "Run at the wrong key date")
 	inventoried(t, "POST /dunning/{id}/cancel", rec.take())
 	if cancelled.status != http.StatusSeeOther || cancelled.location() != path+"?done=cancelled" {
@@ -138,7 +138,7 @@ func TestCollectionsJob(t *testing.T) {
 
 	cases := b.get("/disputes?status=open")
 	inventoried(t, "GET /disputes", rec.take())
-	holds(t, "the cases", cases.page(t).mainText(), "BP70000001 Southwind 40.00 EUR Delivered two weeks late – Open")
+	holds(t, "the cases", cases.page(t).mainText(), "Southwind BP70000001 40.00 EUR Delivered two weeks late Open")
 	dp := "/disputes/" + d.dispute.String()
 	holds(t, "the case", b.get(dp).page(t).mainText(), "Dispute case", "Open", "Disputed amount 40.00 EUR", "Reason Delivered two weeks late",
 		"Resolve the case", "Close the case")
@@ -177,7 +177,7 @@ func TestCollectionsAsOthers(t *testing.T) {
 	viewer := s.as(d.viewer)
 	company := d.f.DE.String()
 	holds(t, "the viewer's worklist", viewer.get("/collections?key_date=2026-06-30&legal_entity_id="+company).page(t).mainText(),
-		"BP70000001 Southwind 140.00 EUR")
+		"Southwind BP70000001 140.00 EUR")
 	runs := viewer.get("/dunning")
 	status(t, "the viewer's runs", runs, http.StatusOK)
 	if strings.Contains(runs.body, "/dunning/new") {

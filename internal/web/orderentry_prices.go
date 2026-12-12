@@ -89,7 +89,7 @@ func salesPriceRows(items []gen.SalesPrice) []ui.SalesPriceRow {
 			Condition: sp.ConditionType.Or(""), Unit: sp.Unit.Or(""), Percent: sp.Percent.Or(""), PriceUnit: sp.PriceUnit.Or(1),
 			From: sp.ValidFrom.Format(time.DateOnly), Scaled: len(sp.Scale) > 0}
 		if number, ok := sp.CustomerNumber.Get(); ok {
-			r.Customer = number + " " + sp.CustomerName.Or("")
+			r.Customer = ui.PartyName{Number: number, Name: sp.CustomerName.Or("")}
 		}
 		if group, ok := sp.PriceGroup.Get(); ok {
 			r.Group = strings.TrimSpace(group + " " + sp.PriceGroupName.Or(""))

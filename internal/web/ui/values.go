@@ -42,6 +42,19 @@ func party(name string) templ.Component {
 	return ds.Principal{Name: name}
 }
 
+// PartyName is a business partner (a customer) by its number and name
+// as the API gave them, for a list's column of partners (polish 2).
+type PartyName struct{ Number, Name string }
+
+// partyCell is a partner's name over its muted number (ds.Party), or the
+// dash where there is none.
+func partyCell(p PartyName) templ.Component {
+	if p == (PartyName{}) {
+		return none
+	}
+	return ds.Party{Name: p.Name, Number: p.Number}
+}
+
 // code is a code or a document's number, or the dash where there is none.
 func code(s string) templ.Component {
 	if s == "" {

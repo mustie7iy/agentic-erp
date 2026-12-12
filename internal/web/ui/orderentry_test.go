@@ -73,7 +73,7 @@ func salesPriceListOf() SalesPriceList {
 	return SalesPriceList{Companies: []Option{{Value: "c1", Text: "Acme"}}, ItemKey: "BRACKET", New: NewSalesPricePath, Created: true,
 		More: SalesPricesFor(url.Values{FieldPage: {"n"}}),
 		Rows: []SalesPriceRow{
-			{ItemKey: "BRACKET", Company: "3000 Maple", Customer: "BP1 Northwind", Kind: Label{Key: i18n.OrderEntryKindPrice}, Unit: "EA",
+			{ItemKey: "BRACKET", Company: "3000 Maple", Customer: PartyName{Number: "BP1", Name: "Northwind"}, Kind: Label{Key: i18n.OrderEntryKindPrice}, Unit: "EA",
 				Price: &Money{Amount: "1175.00", Currency: "CAD"}, PriceUnit: 100, From: "2026-11-01", To: "2027-10-31"},
 			{ItemKey: "BRACKET", Company: "3000 Maple", Group: "VIP Key accounts", Kind: Label{Raw: "discount_percent"}, Condition: "K007", Percent: "5",
 				From: "2026-11-01", Scaled: true},
@@ -167,7 +167,7 @@ func TestOrderEntryForm(t *testing.T) {
 // prices gets no form.
 func TestSalesPrices(t *testing.T) {
 	list := orderEntryHTML(t, salesPricesPage(salesPriceListOf()))
-	for _, want := range []string{"BP1 Northwind", "Price group", "VIP Key accounts", "Every customer", "1,175.00", "5 %", "Scaled", "K007", "2027-10-31",
+	for _, want := range []string{`translate="no">BP1</bdi></small>`, "Northwind", "Price group", "VIP Key accounts", "Every customer", "1,175.00", "5 %", "Scaled", "K007", "2027-10-31",
 		`href="/sales-prices/new"`, "The price was recorded.", `href="/sales-prices?page=n"`, "discount_percent"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the prices: no %q", want)

@@ -162,7 +162,7 @@ func TestQuotationsStubbed(t *testing.T) {
 		path  string
 		wants []string
 	}{
-		"the list": {"/quotations?page=n1&status=open", []string{"QT100001", "BP1 Northwind", "Acme GmbH", "3,000.00", "Open", "Accepted",
+		"the list": {"/quotations?page=n1&status=open", []string{"QT100001", "Northwind BP1", "Acme GmbH", "3,000.00", "Open", "Accepted",
 			`href="/quotations?page=n2&amp;status=open"`, `href="/quotations/new"`}},
 		"the open quotation": {open + "?done=created", []string{"The quotation was made.", "BRACKET-M8", "S5", "AE-DU", "rebate", "Entered",
 			"Sally Sales", "More brackets", "Added", `action="` + open + `/accept"`, `action="` + open + `/decline"`, `href="` + open + `/revise"`,

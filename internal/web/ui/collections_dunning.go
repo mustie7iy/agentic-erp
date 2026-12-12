@@ -195,7 +195,7 @@ func dunningNoticesCard(rp DunningRunPage) ds.Card {
 		if n.Memo != nil {
 			memo = ds.Group(codeLink(n.Memo.Number, n.Memo.Path), ds.Value(" "), labelTag(n.Memo.Status, ds.Neutral))
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{named(n.Customer, n.CustomerName), number(n.Level), number(n.Items), money(n.Overdue),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{partyCell(PartyName{Number: n.Customer, Name: n.CustomerName}), number(n.Level), number(n.Items), money(n.Overdue),
 			money(n.Charge), money(n.Interest), money(n.Total), memo}})
 	}
 	return ds.Card{Title: ds.M(i18n.CollectionNoticesTitle), Body: t}
@@ -255,22 +255,22 @@ func dunningDisputedCard(items []DunningItemRow) ds.Card {
 // why there are none: confirming is the page's primary action; cancelling
 // reverses the debit memos its confirmation posted and asks for a reason:
 // a danger form whose text says so (README: destructive actions).
-func dunningActions(rp DunningRunPage) ds.Card {
-	var body []templ.Component
+func dunningActions(rp DunningRunPage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.CollectionActionsTitle)}
 	if rp.Why != "" {
-		body = append(body, ds.Note{Body: ds.M(rp.Why)})
+		d.Note = ds.Note{Body: ds.M(rp.Why)}
 	}
 	for _, a := range rp.Actions {
 		if a.Verb == DunningConfirm {
-			body = append(body, ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Help: ds.M(i18n.CollectionConfirmHint), Hidden: sentHidden(a.ETag, a.Key),
+			d.Forms = append(d.Forms, ds.ActionForm{ID: "run-confirm", Action: a.Action, CSRF: a.CSRF, Help: ds.M(i18n.CollectionConfirmHint), Hidden: sentHidden(a.ETag, a.Key),
 				Submit: ds.Button{Label: ds.M(i18n.CollectionConfirmButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "run-confirm-button"}}})
 			continue
 		}
-		body = append(body, ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Title: ds.M(i18n.CollectionCancelTitle), Help: ds.M(i18n.CollectionCancelHint),
+		d.Forms = append(d.Forms, ds.ActionForm{ID: "run-cancel", Action: a.Action, CSRF: a.CSRF, Title: ds.M(i18n.CollectionCancelTitle), Help: ds.M(i18n.CollectionCancelHint),
 			Hidden: sentHidden(a.ETag, a.Key),
 			Fields: []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: "run-cancel-text", Name: FieldComment, Label: ds.M(i18n.CollectionReason),
 				Help: ds.M(i18n.ActionReasonHint), Value: a.Text, Required: true}, a.TextError)},
 			Submit: ds.Button{Label: ds.M(i18n.CollectionCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "run-cancel-button"}}})
 	}
-	return ds.Card{Title: ds.M(i18n.CollectionActionsTitle), Body: ds.Group(body...)}
+	return d
 }

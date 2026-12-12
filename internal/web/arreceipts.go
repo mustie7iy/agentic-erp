@@ -119,7 +119,7 @@ func (s *Server) arReceiptList(w http.ResponseWriter, r *http.Request, p *person
 		if page != nil {
 			for _, ip := range page.Items {
 				l.Rows = append(l.Rows, ui.ArReceiptRow{Path: arReceiptPath(ip.ID), Number: ip.DocumentNumber, Date: ip.PostingDate,
-					Company: ip.CompanyCode + " " + ip.CompanyName, Customer: ip.CustomerNumber + " " + ip.CustomerName, Amount: moneyOf(ip.Amount),
+					Company: ip.CompanyCode + " " + ip.CompanyName, Customer: ui.PartyName{Number: ip.CustomerNumber, Name: ip.CustomerName}, Amount: moneyOf(ip.Amount),
 					Reset: ip.Status == "reset"})
 			}
 			l.More = nextList(ui.ArReceiptsFor, q, page.NextPageToken)
@@ -244,7 +244,7 @@ func arReceiptPage(ip gen.IncomingPayment, m me) ui.ArReceiptPage {
 	}
 	for _, it := range ip.Items {
 		rp.Items = append(rp.Items, ui.ArReceiptItem{Number: it.JournalEntryNumber, Entry: entryIf(m, it.JournalEntryID),
-			Customer: it.CustomerNumber + " " + it.CustomerName, Reference: it.Reference, Amount: moneyOf(it.Amount), ItemAmount: moneyOf(it.ItemAmount),
+			Customer: ui.PartyName{Number: it.CustomerNumber, Name: it.CustomerName}, Reference: it.Reference, Amount: moneyOf(it.Amount), ItemAmount: moneyOf(it.ItemAmount),
 			Application: it.ApplicationNo})
 	}
 	return rp

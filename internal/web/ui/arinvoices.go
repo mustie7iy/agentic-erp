@@ -89,12 +89,13 @@ type ArInvoiceFilters struct {
 
 // ArInvoiceRow is a document of the list.
 type ArInvoiceRow struct {
-	Path, Number      string
-	Kind, Status      Label
-	Customer, Company string
-	Date              time.Time
-	Due               *time.Time
-	Gross             Money
+	Path, Number string
+	Kind, Status Label
+	Company      string
+	Customer     PartyName
+	Date         time.Time
+	Due          *time.Time
+	Gross        Money
 }
 
 // ArInvoicePage is a customer invoice, credit memo or debit memo: what the

@@ -778,3 +778,12 @@ From the product owner's try-out of 11 December 2026 (a laptop,
 - Left as they are: `TestFilterBarsInTheBrowser`'s 1280 px check of the
   fourteen lists is unchanged; a list's column that a person filters on
   is still left out when every row of the page is empty in it.
+- **The Sales screens** (batch 119, merged in) follow the same rules: a
+  customer in a list or a header fact is `ds.Party` (`ui.PartyName`);
+  reasons and a receipt's text are `ds.Excerpt`; the quotation, sales
+  order, customer invoice, billing document, incoming payment, dunning
+  run and dispute case put their decisions in `ds.Decisions`; a
+  customer's companies' and limits' links, a receipt's apply and a
+  blocked order's limit are `ds.Actions`; no format help under a date
+  (a key date's meaning stays); navigation headings Master data,
+  Selling, Invoicing, Receivables, Collections management.

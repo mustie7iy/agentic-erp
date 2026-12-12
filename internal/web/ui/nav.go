@@ -107,13 +107,15 @@ const (
 	navAnalysis  = i18n.NavGroupAnalysis
 )
 
-// Sales' groups.
+// Sales' groups, each a heading (polish 2) that names no single row of
+// the same name: the customers' master data, selling (quotations, orders,
+// credit blocks, prices), invoicing, receivables and collections.
 const (
-	navSalesMaster  = "master"
-	navSalesOrders  = "orders"
-	navSalesBilling = "billing"
-	navReceivables  = "receivables"
-	navCollections  = "collections"
+	navSalesMaster  = i18n.NavGroupSalesMaster
+	navSalesOrders  = i18n.NavGroupSelling
+	navSalesBilling = i18n.NavGroupInvoicing
+	navReceivables  = i18n.NavGroupReceivables
+	navCollections  = i18n.NavGroupCollections
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

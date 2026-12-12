@@ -153,7 +153,7 @@ func quotationRows(items []gen.Quotation) []ui.QuotationRow {
 	out := make([]ui.QuotationRow, 0, len(items))
 	for _, q := range items {
 		out = append(out, ui.QuotationRow{Path: ui.QuotationPath(q.ID.String()), Number: q.DocumentNumber, Company: q.CompanyName,
-			Customer: codeName(q.CustomerNumber, q.CustomerName), Date: q.QuotationDate, ValidUntil: q.ValidUntil, Net: moneyOf(q.NetAmount),
+			Customer: ui.PartyName{Number: q.CustomerNumber, Name: q.CustomerName}, Date: q.QuotationDate, ValidUntil: q.ValidUntil, Net: moneyOf(q.NetAmount),
 			Status: labelOf(quotationStatuses, q.Status), Revision: q.Revision})
 	}
 	return out

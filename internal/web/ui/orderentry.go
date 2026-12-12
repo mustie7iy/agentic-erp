@@ -183,7 +183,8 @@ type OrderEntryLists struct {
 // whom, its price per price unit or its discount, and when it is valid.
 type SalesPriceRow struct {
 	ItemKey, Company string
-	Customer, Group  string // a customer's number and name, a price group's name; both "" for a general record
+	Customer         PartyName // a customer's number and name; empty for a price group's or a general record
+	Group            string    // a price group's name; "" for a customer's or a general record
 	Kind             Label
 	Condition, Unit  string
 	Percent          string

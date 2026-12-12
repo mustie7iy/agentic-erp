@@ -81,7 +81,7 @@ func salesOrderChangeItems(c SalesOrderChange) ds.Table {
 	}
 	for _, it := range c.Items {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), labelMsg(it.Change), ds.Money(it.QuantityBefore, it.Unit),
-			ds.Money(it.QuantityAfter, it.Unit), money(it.NetBefore), money(it.NetAfter), ds.Data(it.Reason)}})
+			ds.Money(it.QuantityAfter, it.Unit), money(it.NetBefore), money(it.NetAfter), ds.Excerpt(it.Reason)}})
 	}
 	return t
 }
@@ -156,9 +156,9 @@ func creditBlocksTable(l CreditBlockList) ds.Table {
 	for _, r := range l.Rows {
 		limit := templ.Component(none)
 		if r.LimitPath != "" {
-			limit = ds.Link{Label: ds.M(i18n.SalesOrderBlocksLimit), Href: r.LimitPath}
+			limit = ds.Actions{{Label: ds.M(i18n.SalesOrderBlocksLimit), Href: r.LimitPath}}
 		}
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), party(r.Customer), optionalMoney(r.Gross),
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer), optionalMoney(r.Gross),
 			optionalMoney(r.CompanyGross), ds.Date(r.BlockedOn), ds.M(i18n.SalesOrderBlocksDays, r.Age), limit}})
 	}
 	return t
