@@ -240,7 +240,7 @@ func TestArReceipts(t *testing.T) {
 	held := arSendForm(b, after, second+"/reset", url.Values{"comment": {"Wrong customer."}})
 	status(t, "a reset while the credit is applied", held, http.StatusConflict)
 	holds(t, "a reset while the credit is applied", held.page(t).mainText(), "The payment was not reset", "Undo those applications first.")
-	holds(t, "the list", b.get("/receipts").page(t).mainText(), "C4711 Northwind Traders 40.00 EUR Applied", "Reset")
+	holds(t, "the list", b.get("/receipts").page(t).mainText(), "Northwind Traders C4711 40.00 EUR Applied", "Reset")
 }
 
 // TestArReceiptsAsOthers: a person who may only read sees the lists and

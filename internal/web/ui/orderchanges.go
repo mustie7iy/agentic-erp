@@ -149,7 +149,7 @@ func POChanges(s Shell, l POChangeList) templ.Component {
 	p.Table = ds.Table{Caption: ds.M(i18n.POChangeListCaption), Columns: columns(labels, i18n.POChangeColBefore, i18n.POChangeColAfter),
 		Empty: ds.Empty{Icon: "document-search", Title: ds.M(i18n.POChangeListEmpty)}, Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
-		p.Table.Rows = append(p.Table.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Data(r.Reason), poChangeStatus(r.Status), number(r.Base),
+		p.Table.Rows = append(p.Table.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Excerpt(r.Reason), poChangeStatus(r.Status), number(r.Base),
 			poChangeRevision(r.Revision), money(r.Before), money(r.After), principal(r.By), ds.Date(r.At.UTC())}})
 	}
 	return Screen(s, p)

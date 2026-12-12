@@ -61,16 +61,15 @@ func quotationItems(items []QuotationItem) ds.Table {
 	return t
 }
 
-// quotationCards are the quotation's sections: the customer's answer, the
-// orders made from it, its revisions and its audit trail.
+// quotationCards are the quotation's sections: the customer's answer as
+// the row of decisions first (polish 2), the orders made from it, its
+// revisions and its audit trail.
 func quotationCards(qp QuotationPage) []templ.Component {
-	var cards []templ.Component
-	switch {
-	case qp.Accept != nil || qp.Decline != nil:
-		cards = append(cards, ds.Card{Title: ds.M(i18n.QuotationAnswerTitle), Body: ds.Group(quotationAnswers(qp)...)})
-	case qp.Why != "":
-		cards = append(cards, ds.Card{Title: ds.M(i18n.QuotationAnswerTitle), Body: ds.Note{Body: ds.M(qp.Why)}})
+	d := ds.Decisions{Label: ds.M(i18n.QuotationAnswerTitle), Forms: quotationAnswers(qp)}
+	if d.Forms == nil && qp.Why != "" {
+		d.Note = ds.Note{Body: ds.M(qp.Why)}
 	}
+	cards := []templ.Component{d}
 	if qp.OrdersShown {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.QuotationOrdersTitle), Body: quotationOrders(qp)})
 	}
@@ -82,8 +81,8 @@ func quotationCards(qp QuotationPage) []templ.Component {
 // primary action; declined, which cannot be undone. Each is a real form
 // posting the CSRF token, the quotation's ETag as If-Match and its own
 // idempotency key; neither takes a text.
-func quotationAnswers(qp QuotationPage) []templ.Component {
-	var out []templ.Component
+func quotationAnswers(qp QuotationPage) []ds.ActionForm {
+	var out []ds.ActionForm
 	if a := qp.Accept; a != nil {
 		out = append(out, ds.ActionForm{ID: "quotation-accept", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key),
 			Help: ds.M(i18n.QuotationAcceptHint), Submit: ds.Button{Label: ds.M(i18n.QuotationAcceptButton), Kind: ds.Primary,
@@ -139,7 +138,7 @@ func quotationRevisions(qp QuotationPage) templ.Component {
 			i18n.QuotationQtyAfter, i18n.QuotationNetBefore, i18n.QuotationNetAfter},
 			i18n.QuotationQtyBefore, i18n.QuotationQtyAfter, i18n.QuotationNetBefore, i18n.QuotationNetAfter)}
 	for _, r := range qp.Revisions {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(r.No), ds.DateTime(r.At), party(r.By), ds.Data(r.Reason), money(r.NetBefore),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(r.No), ds.DateTime(r.At), party(r.By), ds.Excerpt(r.Reason), money(r.NetBefore),
 			money(r.NetAfter), ds.Date(r.UntilBefore), ds.Date(r.UntilAfter)}})
 		for _, it := range r.Items {
 			items.Rows = append(items.Rows, ds.Row{Cells: []templ.Component{number(r.No), number(it.No), ds.Data(it.Description), labelMsg(it.Change),

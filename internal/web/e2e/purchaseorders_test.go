@@ -117,6 +117,8 @@ func TestPurchaseOrderJobsInTheBrowser(t *testing.T) {
 	waitForText(t, desk, "?done=pending", "The order waits for the approval of its release.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	if err := chromedp.Do(desk,
+		chromedp.Click(chromedp.CSS("details:has(#po-cancel-button) > summary")),
+		chromedp.WaitVisible(chromedp.CSS("#po-cancel-button")),
 		chromedp.Click(chromedp.CSS("#po-cancel-button")),
 	); err != nil {
 		t.Fatal(err)

@@ -93,7 +93,8 @@ ci-local-light:
 # refuses any other. The static checks, internal/web's tests with the race
 # detector (the browser suite included), its 100% coverage and its pages'
 # budgets; the rest of the suite runs nightly on main. scripts/merge-pr.sh merges on its report
-# only for a screens-only change whose GitHub run held the screens job.
+# only for a screens-only change whose GitHub run held the screens and
+# screens-race jobs.
 ci-local-screens:
 	DATABASE_URL="$(DATABASE_URL)" CI_LOCAL_FORM=screens ./scripts/ci-local.sh
 

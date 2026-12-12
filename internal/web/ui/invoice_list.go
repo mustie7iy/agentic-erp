@@ -58,9 +58,9 @@ func invoiceFilterFields(bar ds.FilterBar, f InvoiceFilters) ds.FilterBar {
 	bar.Fields = append(bar.Fields,
 		ds.Field{ID: "filter-number", Name: "document_number", Label: ds.M(i18n.FilterNumber), Help: ds.M(i18n.FilterNumberHint), Value: f.Number,
 			Attrs: invoiceTyped()},
-		ds.Field{Kind: ds.DateField, ID: "filter-from", Name: "invoice_date_from", Label: ds.M(i18n.FilterFrom), Help: ds.M(i18n.FilterDateHint),
+		ds.Field{Kind: ds.DateField, ID: "filter-from", Name: "invoice_date_from", Label: ds.M(i18n.FilterFrom),
 			Value: f.From, Error: keyMsg(f.FromError), Attrs: invoiceTyped()},
-		ds.Field{Kind: ds.DateField, ID: "filter-to", Name: "invoice_date_to", Label: ds.M(i18n.FilterTo), Help: ds.M(i18n.FilterDateHint),
+		ds.Field{Kind: ds.DateField, ID: "filter-to", Name: "invoice_date_to", Label: ds.M(i18n.FilterTo),
 			Value: f.To, Error: keyMsg(f.ToError), Attrs: invoiceTyped()})
 	return bar
 }
@@ -88,7 +88,7 @@ func invoicesTable(l InvoiceList) ds.Table {
 			agent = principal(*r.Agent)
 		}
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
-			ds.Code(r.Number), invoiceStatus(r.Status), ds.Money(r.Gross.Amount, r.Gross.Currency), ds.DataLink{Text: supplierText(r.Supplier), Href: r.FilterPath},
+			ds.Code(r.Number), invoiceStatus(r.Status), ds.Money(r.Gross.Amount, r.Gross.Currency), supplierParty(r.Supplier, r.FilterPath),
 			ds.Data(r.Reference), ds.Date(r.Date), ds.Data(r.Company), Labelled(r.Kind), ds.Data(r.HoldReason), agent,
 		}})
 	}

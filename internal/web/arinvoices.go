@@ -168,7 +168,7 @@ func arInvoiceRows(items []gen.CustomerInvoice) []ui.ArInvoiceRow {
 	out := make([]ui.ArInvoiceRow, 0, len(items))
 	for _, c := range items {
 		out = append(out, ui.ArInvoiceRow{Path: arInvoicePath(c.ID), Number: c.DocumentNumber, Kind: labelOf(arInvoiceKinds, c.Kind),
-			Status: labelOf(arInvoiceStatuses, c.Status), Customer: codeName(c.CustomerNumber, c.CustomerName), Company: c.CompanyName,
+			Status: labelOf(arInvoiceStatuses, c.Status), Customer: ui.PartyName{Number: c.CustomerNumber, Name: c.CustomerName}, Company: c.CompanyName,
 			Date: c.InvoiceDate, Due: optionalDay(c.NetDueDate), Gross: moneyOf(c.GrossAmount)})
 	}
 	return out

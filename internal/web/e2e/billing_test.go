@@ -112,13 +112,14 @@ func TestBillingJobsInTheBrowser(t *testing.T) {
 	}
 	waitForText(t, desk, "?done=created", "The billing document was created.")
 	audit(t, desk, src, "en", "ltr", 1280)
-	if err := chromedp.Do(desk, chromedp.SetValue(chromedp.CSS("#billing-post-date"), "2026-03-20"), chromedp.Click(chromedp.CSS("#billing-post-button"))); err != nil {
+	if err := chromedp.Do(desk, chromedp.Click(chromedp.CSS("details:has(#billing-post-button) > summary")), chromedp.SetValue(chromedp.CSS("#billing-post-date"), "2026-03-20"), chromedp.Click(chromedp.CSS("#billing-post-button"))); err != nil {
 		t.Fatal(err)
 	}
 	waitForText(t, desk, "?done=posted", "The billing document was posted as a customer invoice.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	shot(t, desk, "billing-posted-1280")
-	if err := chromedp.Do(desk, chromedp.SetValue(chromedp.CSS("#billing-cancel-text"), "Billed at the wrong price."),
+	if err := chromedp.Do(desk, chromedp.Click(chromedp.CSS("details:has(#billing-cancel-button) > summary")),
+		chromedp.SetValue(chromedp.CSS("#billing-cancel-text"), "Billed at the wrong price."),
 		chromedp.SetValue(chromedp.CSS("#billing-cancel-date"), "2026-03-21"), chromedp.Click(chromedp.CSS("#billing-cancel-button"))); err != nil {
 		t.Fatal(err)
 	}

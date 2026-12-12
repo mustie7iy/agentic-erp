@@ -10028,8 +10028,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Demo data for the January demonstrations: the try-out's story (scripts/walkthrough.sh, which scripts/try-it.sh tells) leaves work in progress in Maple Industries Canada for the Purchasing, Sales and Stock screens, through the API as the story's people, before the close signs off today's period: a requisition waiting for Priya's approval; an approved requisition ordered, the order released, part received and a change of its quantity drafted; two customer invoices dated weeks ago and overdue today, one disputed in an open case assigned to Ruth, the other in a dunning run of today, confirmed; a customer receipt matched as incoming and left to apply; an installation service as a material (services added to Maple's material types through a governed change). The rest the screens show the steps before already make; docs/try-it.md tours Purchasing, Sales and Stock by person. The story ends with today's month open in Maple and the previous one closed and locked in every ledger (po:2026-12-11): after the sign-off, today's period is unlocked through an approved unlock request (T32) and opened, so the demonstrations post today, and the last check of step_close holds it",
+      "r": "scripts/walkthrough.sh step_screens_data, close_month_open · scripts/try-it.sh TOUR · docs/try-it.md (stops 11-13) · TestWalkthrough",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "Full-gate follow-up of batch 118's screens (guarded files): name the lanes' problem maps (i18n.POProblems, POFormProblems, POChangeProblems, GRProblems, RequisitionProblems, RfqProblems, ContractProblems, SpendProblems, SpendDeliveryProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "t": "Full-gate follow-up of batch 118's screens (guarded files; the problem maps are done, guarded1): lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",
       "src": "po:2026-12-09",
       "c": []
@@ -10050,16 +10057,30 @@
      },
      {
       "s": "D",
+      "t": "Screens polish 2 (the product owner's try-out of 11 Dec 2026), in the design system for every screen: a table's identifiers, numbers, dates, statuses and amounts keep to one line, a name column is at least 12rem, only long text wraps and a wide table scrolls in its card; a column empty on every row of the page is left out (ds.Table); stored text with raw ids is cut to two lines with its whole text as a title (ds.Excerpt); a partner's number is a muted line under its name (ds.Party); a row's actions are set apart (ds.Actions); a filter bar has no help under its dates and holds four filters and its buttons on one line from 1200px; the file input is a picker and a select is not cut; every navigation group has a heading, the navigation scrolls on its own and opens at the current row; an object page's decisions are one compact row under its header (ds.Decisions), a decision with fields, a consequence or a reason opening under its button",
+      "r": "ADR-0085 As built (screens polish 2) · internal/web/static/css/erpds.css · internal/web/ui/ds/{table_collapse,decisions,rowactions,data}.go · internal/web/ui/nav.go · internal/web/e2e/layout_test.go (TestWideListInTheBrowser)",
+      "src": "po:2026-12-11",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "Sales' screens on the design system (batch 119), order to cash, each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row linked: customers (list, form, page with company data, exposure, credit limits and sales data, the credit limit's form and its approval); quotations (list, form, page with revisions and orders, accept, decline, the order made from an accepted one, the revision's form); sales orders (list, page with deliveries, billing and the customer's exposure, confirm, cancel, credit block release and rejection, a delivery's confirmation, changes, the form of a new order and its change), the credit block worklist and sales prices; billing documents (list, the billing of an order, page with post and cancel); customer invoices (list, form of an invoice or memo, page with post, reverse and the UAE e-invoice); incoming payments (list, receipts to apply, the application's form, page with reset, credit on account); receivables aging with its CSV and the customer's account statement; collections (worklist, dunning runs with a new run, confirmation and cancellation, dispute cases with resolution and closing). One constant for each permission and one helper for each thing the nine lanes wrote alike; one danger form for every destructive action; the screens lead to one another by the target's read permission; every list and document under 80 KB at 25 rows",
       "r": "ADR-0085 As built (batch 119) · internal/web/{customers,quotations,salesorders,orderentry,billing,arinvoices,arreceipts,receivables,collections}*.go · internal/web/ui · TestSalesPagesWeigh · internal/web/e2e",
       "src": "po:2026-12-09",
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Full-gate follow-up of batch 119's screens (guarded files): name the lanes' problem maps (i18n.CustomerProblems, QuotationProblems, SalesOrderProblems, OrderEntryProblems, BillingProblems, ArInvoiceProblems, ArReceiptProblems, ReceivableProblems, CollectionProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object (a credit limit's change) to the customer's credit limit page",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 119)",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · ADR-0085 As built (batch 119, guarded1)",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Guarded follow-up of batches 118 and 119 (guarded1): Purchasing's and Sales' eighteen problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request for a credit limit change links to the customer's credit limit page in the change's company (/customers/{id}/credit-limit?company=) for a person who holds credit.limit.write, which that form asks; an approver who reads limits alone sees no link",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · TestCreditLimitLinkNeedsWrite · ADR-0085 As built (guarded1)",
+      "src": "review:batch119",
       "c": []
      },
      {
@@ -14560,6 +14581,13 @@
       "t": "The screens job and the nightly run are seen on GitHub: the first screens-only pull request runs the screens job with the suite's jobs skipped and ci-ok green, its time on a runner is recorded in 06 §6.5, and the first nightly run on main starts by schedule and is read by scripts/merge-pr.sh (what only GitHub can show; the scripts' tests use a stand-in for gh)",
       "r": ".github/workflows/ci.yml · 06 §6.5",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The screens job's race tests in parallel jobs, one heavy package per runner: on PR #200 (run 48941883097) the one go test on the screens job's four CPUs ran internal/web (1305 s) and internal/web/ui (589 s) beside the browser suite, which go test stopped at its -timeout 30m (1807 s; 1040 to 1517 s alone before). The screens-race matrix runs internal/web/e2e alone, internal/web alone, and every other package of internal/web/... with cmd/erp-web, each with -race -shuffle=on -count=1 -timeout 30m as before; the screens job keeps format, vet, lint-all, generate, build, layout, coverage and budgets. scripts/screens-race.sh computes the parts from go list (the third is the whole less the other two, so a new package lands in it unnamed) and its check, run first in each job and in scripts/ci-local.sh, fails on a package in no part or two, an empty part, or a matrix that leaves a part out (scripts/test-screens-race.sh); ci-ok and scripts/merge-pr.sh require the matrix wherever they required the screens job. No time limit raised, no test dropped; make ci-local-screens keeps its one go test",
+      "r": "scripts/screens-race.sh · scripts/test-screens-race.sh · .github/workflows/ci.yml · scripts/merge-pr.sh · scripts/test-merge-pr.sh · scripts/test-ci-changes.sh · scripts/ci-local.sh · CLAUDE.md · 06 §6.5 · ADR-0053 As built",
+      "src": "review:batch120",
       "c": []
      }
     ]

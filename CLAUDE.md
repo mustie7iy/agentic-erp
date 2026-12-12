@@ -128,7 +128,9 @@ hard gate. Follow all of them; the later ones will stop you if you skip the earl
   included), 100% coverage of `internal/web/...`, the budget tests of `internal/web`
   (`scripts/budgets.sh of internal/web`: a page's 100 KB of HTML and its 30 ms), and the
   layout and tracker tests; GitHub
-  runs the `screens` job in place of the short, race, coverage and fuzz jobs.
+  runs the `screens` job, and the web tests' race run split over the `screens-race` jobs
+  (one heavy package per runner, `scripts/screens-race.sh`), in place of the short, race,
+  coverage and fuzz jobs.
   `scripts/merge-pr.sh` accepts a screens report only when its own run of
   `scripts/ci-changes.sh` calls the change screens-only. The full suite runs on `main`
   every night; a red full run still stops every merge but the fix forward, and only a
@@ -201,7 +203,7 @@ GitHub's `ci-ok` green · a slice's walkthrough step passes in the batch's run �
 built (06-engineering-process §6.8).
 
 For a screens-only batch (PO 2026-12-09), in place of the batch's gates and the walkthrough
-step: `make ci-local-screens` passes, the pull request's `screens` job and `ci-ok` are
-green, the batch's one `go-reviewer` pass has no blocking finding (security, tenancy, money,
+step: `make ci-local-screens` passes, the pull request's `screens` and `screens-race` jobs
+and `ci-ok` are green, the batch's one `go-reviewer` pass has no blocking finding (security, tenancy, money,
 data correctness), its other findings and the screen defaults decided are listed for
 January, and the tracker matches what was built. The backend's rules are unchanged.

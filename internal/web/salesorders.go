@@ -181,7 +181,7 @@ func salesOrderParams(q url.Values) (gen.ListSalesOrdersParams, bool) {
 func salesOrderRows(items []gen.SalesOrder) []ui.SalesOrderRow {
 	out := make([]ui.SalesOrderRow, 0, len(items))
 	for _, o := range items {
-		row := ui.SalesOrderRow{Path: salesOrderPath(o.ID), Number: o.DocumentNumber, Date: o.OrderDate, Customer: codeName(o.CustomerNumber, o.CustomerName),
+		row := ui.SalesOrderRow{Path: salesOrderPath(o.ID), Number: o.DocumentNumber, Date: o.OrderDate, Customer: ui.PartyName{Number: o.CustomerNumber, Name: o.CustomerName},
 			Company: codeName(o.CompanyCode, o.CompanyName), Net: moneyOf(o.NetAmount), Status: labelOf(salesOrderStatuses, o.Status),
 			Credit: labelOf(salesCreditBlocks, o.CreditBlock)}
 		if d, ok := o.RequestedDeliveryDate.Get(); ok {

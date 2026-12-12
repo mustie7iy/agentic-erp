@@ -34,9 +34,11 @@ func arInvoiceDocument(ip ArInvoicePage) ds.DocumentPage {
 	}
 }
 
-// arInvoiceCards are the document's sections.
+// arInvoiceCards are the document's sections, its decisions first as one
+// row (polish 2).
 func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 	cards := []templ.Component{
+		arInvoiceDecisions(ip),
 		ds.Card{Title: ds.M(i18n.ArInvoiceFactsTitle), Body: arInvoiceFacts(ip)},
 		ds.Card{Title: ds.M(i18n.LinesTitle), Body: arInvoiceItems(ip)},
 	}
@@ -46,12 +48,6 @@ func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 			{Label: ds.M(i18n.ArInvoicePostingDate), Value: optionalDate(ip.ReversalDate)},
 			{Label: ds.M(i18n.ArInvoiceReverseReason), Value: ds.Data(ip.ReversalReason)},
 		}}})
-	}
-	if ip.Post != nil {
-		cards = append(cards, ds.Card{Body: arInvoicePostForm(*ip.Post)})
-	}
-	if ip.Reverse != nil {
-		cards = append(cards, ds.Card{Body: arInvoiceReverseForm(*ip.Reverse)})
 	}
 	if ip.EInvoice != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ArInvoiceEInvoiceTitle), Body: ds.Region{ID: "arinvoice-einvoice", Body: ds.Group(arEInvoicePanel(*ip.EInvoice)...)}})
@@ -108,6 +104,19 @@ func arInvoiceCenters(it ArInvoiceItem) templ.Component {
 	default:
 		return code(it.ProfitCenter)
 	}
+}
+
+// arInvoiceDecisions are the person's decisions on the document in its
+// status: post the draft, reverse the posted memo.
+func arInvoiceDecisions(ip ArInvoicePage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.ActionsTitle)}
+	if ip.Post != nil {
+		d.Forms = append(d.Forms, arInvoicePostForm(*ip.Post))
+	}
+	if ip.Reverse != nil {
+		d.Forms = append(d.Forms, arInvoiceReverseForm(*ip.Reverse))
+	}
+	return d
 }
 
 // arInvoicePostForm posts the draft (the page's primary action): a real

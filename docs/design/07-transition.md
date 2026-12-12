@@ -1875,7 +1875,7 @@ keep passing.
    one screen stream of up to eight lanes that merges several times a day
    (ADR-0053 As built): a screens-only change, as `scripts/ci-changes.sh`
    classes it, merges on `make ci-local-screens` and the pull request's
-   `screens` job, and the coordinator decides screen defaults and lists them
+   `screens` and `screens-race` jobs, and the coordinator decides screen defaults and lists them
    for the demonstrations.
 2. **Behaviour and refactoring apart.** A refactoring commit never changes
    behaviour. A bug found on the way is noted and fixed as its own commit with a
@@ -1929,7 +1929,8 @@ keep passing.
      summary from a `make walkthrough` run on the batch for the digest).
    - *a screens-only batch (product owner 2026-12-09, 06 §6.5):*
      `make ci-local-screens`, which refuses any other change, and the pull
-     request's `screens` job, in place of the batch's gates above; the full
+     request's `screens` and `screens-race` jobs, in place of the batch's
+     gates above; the full
      suite runs on `main` every night. One `go-reviewer` pass per batch,
      blocking only on security, tenancy, money and data correctness
      (`REVIEW.md`).

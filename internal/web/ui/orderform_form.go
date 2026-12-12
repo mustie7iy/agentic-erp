@@ -118,7 +118,7 @@ func poHeaderFields(f POForm) []ds.Field {
 	return append(fields,
 		poField(f, ds.Field{ID: "poform-supplier", Name: FieldSupplier, Label: ds.M(i18n.POFormSupplier), Help: ds.M(i18n.POFormSupplierHint), Code: true,
 			Attrs: supplier}),
-		poField(f, ds.Field{Kind: ds.DateField, ID: "poform-date", Name: FieldPOOrderDate, Label: ds.M(i18n.POFormOrderDate), Help: ds.M(i18n.FilterDateHint)}),
+		poField(f, ds.Field{Kind: ds.DateField, ID: "poform-date", Name: FieldPOOrderDate, Label: ds.M(i18n.POFormOrderDate)}),
 		poField(f, ds.Field{ID: "poform-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: currencyHelp, Code: true}),
 		poField(f, ds.Field{ID: "poform-term", Name: FieldPOPaymentTerm, Label: ds.M(i18n.POFormPaymentTerm), Help: ds.M(i18n.POFormPaymentTermHint),
 			Code: true, Optional: true}),

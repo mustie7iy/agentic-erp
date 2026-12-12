@@ -208,15 +208,15 @@ func TestInvoiceJobsInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, ctx, invoicePath(s.clean)+"?done=matched", "The latest match is clean")
-	if err := chromedp.Do(ctx, settled, chromedp.Click(chromedp.CSS(`form[action$="/post"] button`))); err != nil {
+	if err := chromedp.Do(ctx, settled, chromedp.Click(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)), chromedp.Click(chromedp.CSS(`form[action$="/post"] button`))); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, ctx, invoicePath(s.clean)+"?done=posted", "The invoice is posted.")
 	audit(t, ctx, src, "en", "ltr", 1280)
 	if err := chromedp.Do(ctx,
 		chromedp.Navigate(s.url+invoicePath(s.taxWrong)),
-		chromedp.WaitVisible(chromedp.CSS(`form[action$="/post"] button`)),
-		chromedp.Click(chromedp.CSS(`form[action$="/post"] button`)),
+		chromedp.WaitVisible(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)),
+		chromedp.Click(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)), chromedp.Click(chromedp.CSS(`form[action$="/post"] button`)),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -350,8 +350,8 @@ func TestInvoiceChangeInTheBrowser(t *testing.T) {
 	ctx, c := tab(t, browserCtx, "fr-CA", 390)
 	if err := chromedp.Do(ctx,
 		chromedp.Navigate(s.url+invoicePath(s.taxWrong)),
-		chromedp.WaitVisible(chromedp.CSS(`form[action$="/post"] button`)),
-		chromedp.Click(chromedp.CSS(`form[action$="/post"] button`)),
+		chromedp.WaitVisible(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)),
+		chromedp.Click(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)), chromedp.Click(chromedp.CSS(`form[action$="/post"] button`)),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestInvoiceChangeInTheBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, ctx, invoicePath(s.taxWrong)+"?done=changed", "La facture est modifiée.")
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS(`form[action$="/post"] button`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS(`details:has(form[action$="/post"]) > summary`)), chromedp.Click(chromedp.CSS(`form[action$="/post"] button`))); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, ctx, invoicePath(s.taxWrong)+"?done=posted", "La facture est comptabilisée.")

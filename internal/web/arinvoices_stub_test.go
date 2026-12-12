@@ -88,7 +88,7 @@ func TestArInvoicesStubbed(t *testing.T) {
 	r := b.get(ui.ArInvoicesPath + "?legal_entity_id=" + company.String() + "&kind=invoice&document_number=CI1&status=posted&page=n1")
 	status(t, "the list", r, http.StatusOK)
 	l := r.page(t)
-	holds(t, "the list", l.mainText(), "CI100001 Invoice BP1 Desert Rose Gulf Trading 2026-10-22 2026-11-21", "rebate_memo", "archived", "New invoice or memo")
+	holds(t, "the list", l.mainText(), "CI100001 Invoice Desert Rose BP1 Gulf Trading 2026-10-22 2026-11-21", "rebate_memo", "archived", "New invoice or memo")
 	asked := st.queries[len(st.queries)-1]
 	for name, want := range map[string]string{"legal_entity_id": company.String(), "kind": "invoice", "document_number": "CI1", "status": "posted",
 		"page_token": "n1", "page_size": "25", "order_by": "invoice_date desc"} {

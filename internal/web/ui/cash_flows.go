@@ -72,8 +72,8 @@ func cashFlowFilters(f ForecastFlowFilters) ds.FilterBar {
 	item := reportField("flows-item", FieldItem, i18n.CashItem, "", f.Item, "")
 	item.Code = true
 	return ds.FilterBar{Action: CashFlowsPath, Fields: append(cashCompany("flows-company", f.Companies), currency,
-		reportDate("flows-from", FieldFrom, i18n.CashFilterFrom, i18n.FilterDateHint, f.From, f.FromError),
-		reportDate("flows-to", FieldTo, i18n.CashFilterTo, i18n.FilterDateHint, f.To, f.ToError), item,
+		reportDate("flows-from", FieldFrom, i18n.CashFilterFrom, "", f.From, f.FromError),
+		reportDate("flows-to", FieldTo, i18n.CashFilterTo, "", f.To, f.ToError), item,
 		ds.Field{Kind: ds.CheckboxField, ID: "flows-unclassified", Name: FieldUnclassified, Label: ds.M(i18n.CashFilterUnclassified), Checked: f.Unclassified},
 		cashSelect("flows-certainty", FieldCertainty, i18n.CashFilterCertainty, i18n.CashCertaintyAll, cashCertainties, CashCertainties, f.Certainty),
 		ds.Field{Kind: ds.CheckboxField, ID: "flows-blocked", Name: FieldBlocked, Label: ds.M(i18n.CashFilterBlocked), Checked: f.Blocked})}

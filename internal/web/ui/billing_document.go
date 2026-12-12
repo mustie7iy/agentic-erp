@@ -42,15 +42,13 @@ func billingDocumentPage(bp BillingPage) ds.DocumentPage {
 	return p
 }
 
-// billingCards are the document's sections: where it stands, its
-// cancellation, its actions or why there are none, and its links.
+// billingCards are the document's sections: its decisions or why there
+// are none as the row first (polish 2), where it stands, its
+// cancellation and its links.
 func billingCards(bp BillingPage) []templ.Component {
-	cards := []templ.Component{ds.Card{Title: ds.M(i18n.BillingNextTitle), Body: ds.Group(billingStanding(bp)...)}}
+	cards := []templ.Component{billingActions(bp), ds.Card{Title: ds.M(i18n.BillingNextTitle), Body: ds.Group(billingStanding(bp)...)}}
 	if c := bp.Cancellation; c != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.BillingCancellationTitle), Body: billingCancellationFacts(*c)})
-	}
-	if actions := billingActions(bp); actions != nil {
-		cards = append(cards, ds.Card{Title: ds.M(i18n.BillingActionsTitle), Body: ds.Group(actions...)})
 	}
 	var cancelled BillingCancellationView
 	if bp.Cancellation != nil {
@@ -96,26 +94,26 @@ func billingCancellationFacts(c BillingCancellationView) ds.Facts {
 	}}
 }
 
-// billingActions are the document's forms in its status, or why there are
-// none; nil for a document that takes no action.
-func billingActions(bp BillingPage) []templ.Component {
-	var out []templ.Component
+// billingActions are the document's decisions in its status, or why there
+// are none; nothing drawn for a document that takes no action.
+func billingActions(bp BillingPage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.BillingActionsTitle)}
 	if bp.Why != "" {
-		out = append(out, ds.Note{Body: ds.M(bp.Why)})
+		d.Note = ds.Note{Body: ds.M(bp.Why)}
 	}
 	if bp.Post != nil {
-		out = append(out, billingPostForm(*bp.Post))
+		d.Forms = append(d.Forms, billingPostForm(*bp.Post))
 	}
 	if bp.Cancel != nil {
-		out = append(out, billingCancelForm(*bp.Cancel))
+		d.Forms = append(d.Forms, billingCancelForm(*bp.Cancel))
 	}
-	return out
+	return d
 }
 
 // billingPostForm posts the document, on the date typed or the company's
 // today: the page's primary action.
 func billingPostForm(a BillingAction) ds.ActionForm {
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(i18n.BillingPostHint),
+	return ds.ActionForm{ID: "billing-post", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(i18n.BillingPostHint),
 		Fields: []ds.Field{msgError(ds.Field{Kind: ds.DateField, ID: "billing-post-date", Name: FieldDate, Label: ds.M(i18n.BillingPostingDate),
 			Help: ds.M(i18n.BillingPostDateHint), Value: a.Date, Optional: true}, a.DateError)},
 		Submit: ds.Button{Label: ds.M(i18n.BillingPostButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "billing-post-button"}}}
@@ -133,7 +131,7 @@ func billingCancelForm(a BillingAction) ds.ActionForm {
 		Help: ds.M(i18n.BillingCancelReasonHint), Value: a.Text, Required: true}, a.TextError)
 	date := msgError(ds.Field{Kind: ds.DateField, ID: "billing-cancel-date", Name: FieldDate, Label: ds.M(i18n.BillingCancellationDate),
 		Help: ds.M(i18n.BillingCancelDateHint), Value: a.Date, Optional: true}, a.DateError)
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(hint), Fields: []ds.Field{reason, date},
+	return ds.ActionForm{ID: "billing-cancel", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(hint), Fields: []ds.Field{reason, date},
 		Submit: ds.Button{Label: ds.M(i18n.BillingCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "billing-cancel-button"}}}
 }
 

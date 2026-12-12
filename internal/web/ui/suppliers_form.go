@@ -116,7 +116,7 @@ func partnerSections(k partnerKeys) []supplierSection {
 			{name: FieldSupplierCity, label: i18n.SupplierCity, help: i18n.SupplierCityHint},
 			{name: FieldSupplierPostalCode, label: i18n.SupplierPostalCode, help: i18n.SupplierPostalCodeHint},
 			{name: FieldSupplierRegion, label: i18n.SupplierRegion, help: i18n.SupplierCityHint},
-			{name: FieldSupplierAddressFrom, label: i18n.SupplierValidFrom, help: i18n.FilterDateHint, kind: ds.DateField},
+			{name: FieldSupplierAddressFrom, label: i18n.SupplierValidFrom, kind: ds.DateField},
 		}},
 		{title: i18n.SupplierFormTax, help: i18n.SupplierFormTaxHelp, fields: []supplierInput{
 			{name: FieldSupplierTaxScheme, label: i18n.SupplierTaxScheme, help: i18n.SupplierTaxSchemeHint, code: true},
@@ -138,7 +138,7 @@ var supplierSections = append(partnerSections(partnerKeys{main: i18n.SupplierFor
 		{name: FieldSupplierBankTransit, label: i18n.SupplierBankTransit, help: i18n.SupplierBankTransitHint, code: true},
 		{name: FieldSupplierBankCountry, label: i18n.SupplierAccountCountry, help: i18n.SupplierCountryHint, code: true},
 		{name: FieldSupplierBankHolder, label: i18n.SupplierAccountHolder, help: i18n.SupplierBankHolderHint},
-		{name: FieldSupplierBankFrom, label: i18n.SupplierValidFrom, help: i18n.FilterDateHint, kind: ds.DateField},
+		{name: FieldSupplierBankFrom, label: i18n.SupplierValidFrom, kind: ds.DateField},
 	}})
 
 // NewSupplier is the form that requests a new supplier, under the

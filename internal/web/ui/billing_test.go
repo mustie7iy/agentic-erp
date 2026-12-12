@@ -23,7 +23,7 @@ func billingComponents() map[string]templ.Component {
 		"billing unknown":    labelTag(Label{Raw: "reversed"}, billingTone(Label{Raw: "reversed"})),
 		"BillingDocument":    BillingDocument(signedIn(), billingPage(true)),
 		"billing doc plain":  billingDocumentPage(billingPage(false)),
-		"billing not yours":  ds.Group(billingActions(BillingPage{Why: i18n.BillingNotYours})...),
+		"billing not yours":  billingActions(BillingPage{Why: i18n.BillingNotYours}),
 		"NewBilling":         NewBilling(signedIn(), billingForm(true)),
 		"billing form plain": billingFormPage(billingForm(false)),
 		"billing barred":     billingFormPage(BillingForm{Barred: true}),
@@ -34,7 +34,7 @@ func billingComponents() map[string]templ.Component {
 
 // billingList is the list: everything, or a page of one document.
 func billingList(full bool) BillingList {
-	row := BillingRow{Path: "/billing/1", Number: "BD1", Company: "2000 Acme GmbH", Customer: "BP7 Northwind", Order: "SO1", Date: day,
+	row := BillingRow{Path: "/billing/1", Number: "BD1", Company: "2000 Acme GmbH", Customer: PartyName{Number: "BP7", Name: "Northwind"}, Order: "SO1", Date: day,
 		Amount: Money{Amount: "1500.00", Currency: "EUR"}, Status: Label{Key: i18n.BillingStatusCreated}}
 	if !full {
 		return BillingList{Rows: []BillingRow{row}}

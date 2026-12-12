@@ -62,7 +62,7 @@ func quotationsTable(l QuotationList) ds.Table {
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), party(r.Customer), party(r.Company), ds.Date(r.Date),
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), partyCell(r.Customer), party(r.Company), ds.Date(r.Date),
 			ds.Date(r.ValidUntil), money(r.Net), labelTag(r.Status, quotationTone(r.Status))}})
 	}
 	return t

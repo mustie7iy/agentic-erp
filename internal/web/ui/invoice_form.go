@@ -70,7 +70,7 @@ func invoiceOpened(f InvoiceForm) []ds.Hidden {
 // what is wrong with it; an amount beside the invoice's currency.
 func invoiceHeaderFields(f InvoiceForm) []ds.Field {
 	text := func(kind, id, name string, label, hint i18n.Key, value string) ds.Field {
-		return ds.Field{Kind: kind, ID: id, Name: name, Label: ds.M(label), Help: ds.M(hint), Value: value, Error: keyMsg(f.Errors[name]), Attrs: invoiceTyped()}
+		return ds.Field{Kind: kind, ID: id, Name: name, Label: ds.M(label), Help: keyMsg(hint), Value: value, Error: keyMsg(f.Errors[name]), Attrs: invoiceTyped()}
 	}
 	amount := func(id, name string, label i18n.Key, value string) ds.Field {
 		return ds.Field{Kind: ds.AmountField, ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.InvoiceEditAmountHint, f.Currency), Value: value,
@@ -78,7 +78,7 @@ func invoiceHeaderFields(f InvoiceForm) []ds.Field {
 	}
 	return []ds.Field{
 		text(ds.TextField, "invoice-reference", FieldSupplierReference, i18n.InvoiceReference, i18n.InvoiceEditReferenceHint, f.Reference),
-		text(ds.DateField, "invoice-date", FieldInvoiceDate, i18n.InvoiceDate, i18n.FilterDateHint, f.InvoiceDate),
+		text(ds.DateField, "invoice-date", FieldInvoiceDate, i18n.InvoiceDate, "", f.InvoiceDate),
 		text(ds.DateField, "invoice-posting", FieldPostingDate, i18n.InvoicePosting, i18n.InvoiceEditPostingHint, f.PostingDate),
 		text(ds.DateField, "invoice-taxdate", FieldTaxDate, i18n.InvoiceTaxDate, i18n.InvoiceEditTaxDateHint, f.TaxDate),
 		amount("invoice-gross", FieldGross, i18n.InvoiceGross, f.Gross),

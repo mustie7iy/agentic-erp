@@ -66,8 +66,7 @@ func reportBank(b HouseBank) ds.ListItem {
 	if b.Inactive {
 		title = append(title, ds.Value(" "), ds.Tag{Label: ds.M(i18n.BankInactive), Small: true})
 	}
-	return ds.ListItem{Title: ds.Group(title...), Sub: ds.Raw(b.Company), End: ds.Group(
-		ds.Link{Label: ds.M(i18n.BankItsStatements), Href: b.Statements}, ds.Value(" "), ds.Link{Label: ds.M(i18n.BankItsReport), Href: b.Report})}
+	return ds.ListItem{Title: ds.Group(title...), Sub: ds.Raw(b.Company), End: bankActions(b)}
 }
 
 // auditFilters name the document whose audit history to show, by its id:

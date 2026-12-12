@@ -50,11 +50,16 @@ type Table struct {
 	Pagination Pagination
 }
 
-// Render draws the table in its frame, with its pagination; a table
-// without columns (a list that could not be read) draws nothing.
+// Render draws the table in its frame, with its pagination, without the
+// columns of text empty on every row (collapsed); a table without
+// columns (a list that could not be read) draws nothing.
 func (t Table) Render(ctx context.Context, w io.Writer) error {
 	if len(t.Columns) == 0 {
 		return nil
+	}
+	t, err := t.collapsed(ctx)
+	if err != nil {
+		return err
 	}
 	return draw(ctx, w, t.view())
 }

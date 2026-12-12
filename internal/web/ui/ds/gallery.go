@@ -175,6 +175,7 @@ func (s samples) pages() []Exhibit {
 		{"Document page", Group(DocumentPage{Header: header, Notice: Message{Tone: Warning, Body: Raw("The supplier's bank account changed 6 days ago.")},
 			Body: Card{Title: Raw("Overview"), Body: header.Facts}, Lines: &lines, Approval: &approval, Timeline: timeline, History: Raw("History")},
 			DocumentPage{Header: PageHeader{Title: Raw("Journal entry")}})},
+		{"List page, wide", ListPage{Header: PageHeader{Title: Raw("Supplier invoices")}, Filters: laptopFilters(), Table: laptopTable(s.day)}},
 		{"Form page", FormPage{Header: PageHeader{Title: Raw("New supplier invoice")}, Notice: Message{Body: Raw("Draft saved 10:42.")}, Form: form}},
 		{"Dashboard page", DashboardPage{Header: PageHeader{Title: Raw("Finance overview")}, Notice: Message{Body: Raw("Figures as of today.")},
 			Tiles: tiles, Cards: []templ.Component{waiting, Chart{Kind: LineChart, Title: line.Title, Sub: line.Sub, Category: line.Category, Series: line.Series, Points: line.Points, Span: 8}, nil}}},
@@ -196,6 +197,33 @@ func sampleTable() Table {
 		Density:    "relaxed",
 		Pagination: Pagination{Range: Raw("1–2 of 2"), Next: "#"},
 	}
+}
+
+// laptopFilters are a list's four filters: a company, a number and two
+// dates, on one line with the buttons on a desktop (polish 2).
+func laptopFilters() FilterBar {
+	return FilterBar{Action: "#", Clear: "#", Fields: []Field{
+		{Kind: SelectField, ID: "gallery-wide-company", Label: Raw("Company"), Options: []Option{{Label: Raw("All companies")}, {Value: "1", Label: Raw("Maple Industries Canada")}}},
+		{ID: "gallery-wide-number", Label: Raw("Document number"), Help: Raw("For example SI100001.")},
+		{Kind: DateField, ID: "gallery-wide-from", Label: Raw("From")}, {Kind: DateField, ID: "gallery-wide-to", Label: Raw("To")}}}
+}
+
+// laptopTable is a list's table wider than a laptop's page: identifiers,
+// dates, amounts and statuses on one line, names at least 12rem, a
+// party's number under its name, a long text cut after two lines, and
+// two columns empty on every row, which the table leaves out (polish 2).
+func laptopTable(day time.Time) Table {
+	row := func(no, supplier, number, header string) Row {
+		return Row{Href: "#", Cells: []templ.Component{Code(no), Tag{Label: Raw("Awaiting approval"), Tone: Info}, Money("1234567.80", "CAD"),
+			Party{Name: supplier, Number: number, Href: "#"}, Data("TY-INV-2026-0042"), Date(day), Principal{Name: "Maple Industries Canada"},
+			Excerpt(header), Data(""), nil}}
+	}
+	return Table{Caption: Raw("Supplier invoices, wide"),
+		Columns: []Column{{Label: Raw("Document number")}, {Label: Raw("Status")}, {Label: Raw("Gross amount"), Numeric: true}, {Label: Raw("Supplier")},
+			{Label: Raw("Supplier's reference")}, {Label: Raw("Invoice date")}, {Label: Raw("Company")}, {Label: Raw("Header text")},
+			{Label: Raw("Why it is on hold")}, {Label: Raw("Entered by")}},
+		Rows: []Row{row("SI100001", "Tyrell Office Products", "BP00000001", "Accrual proposal 01a26559-7a07-7269-9a3c-5f1c2e0b7d44 for the December rent"),
+			row("SI100002", "Cedar & Sons", "BP00000002", "Office chairs")}}
 }
 
 // sampleLines are a document's lines.

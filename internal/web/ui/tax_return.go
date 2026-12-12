@@ -198,11 +198,11 @@ func taxReturnDocument(rp TaxReturnPage) ds.DocumentPage {
 		body = append(body, taxDecisionCard(*rp.Decision))
 	}
 	if len(rp.Actions) > 0 {
-		forms := make([]templ.Component, 0, len(rp.Actions))
+		d := ds.Decisions{Label: ds.M(i18n.TaxActionsTitle)}
 		for _, f := range rp.Actions {
-			forms = append(forms, taxReturnForm(f))
+			d.Forms = append(d.Forms, taxReturnForm(f))
 		}
-		body = append(body, ds.Card{Title: ds.M(i18n.TaxActionsTitle), Body: ds.Group(forms...)})
+		body = append([]templ.Component{d}, body...)
 	}
 	title := ds.M(i18n.TaxReturnTitle)
 	return ds.DocumentPage{
@@ -261,13 +261,13 @@ func taxDecisionCard(d TaxDecision) ds.Card {
 // key. Recording the filing, with the authority's confirmation, is the
 // page's primary action; the withdrawal takes a reason.
 func taxReturnForm(f TaxReturnForm) ds.ActionForm {
-	form := ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key)}
+	form := ds.ActionForm{ID: "tax-" + f.Verb, Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key)}
 	if f.Verb == TaxFile {
 		form.Help = ds.M(i18n.TaxFileHint)
 		form.Fields = []ds.Field{
 			msgError(ds.Field{ID: "tax-file-number", Name: FieldConfirmation, Label: ds.M(i18n.TaxFilingNumber), Help: ds.M(i18n.TaxFileNumberHint),
 				Value: f.Number, Required: true}, f.NumberError),
-			msgError(ds.Field{Kind: ds.DateField, ID: "tax-file-date", Name: FieldFiledOn, Label: ds.M(i18n.TaxFiledOn), Help: ds.M(i18n.FilterDateHint),
+			msgError(ds.Field{Kind: ds.DateField, ID: "tax-file-date", Name: FieldFiledOn, Label: ds.M(i18n.TaxFiledOn),
 				Value: f.FiledOn, Required: true}, f.DateError),
 		}
 		form.Submit = ds.Button{Label: ds.M(i18n.TaxFileButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "tax-file-button"}}

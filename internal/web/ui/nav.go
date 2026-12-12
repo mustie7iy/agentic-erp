@@ -17,8 +17,9 @@ import (
 // the module replaces it.
 //
 // Finance's rows are in their final order (batch 117), in the groups a
-// finance person works by, a rule between them: the ledger and its master
-// data, payables, bank and cash, the closes, tax, consolidation, reports.
+// finance person works by, each under its heading (polish 2): the ledger
+// and its master data, payables, treasury (bank and cash), the closes,
+// reporting (tax, consolidation, reports).
 // A row marked Planned is a screen a lane of batch 117 is building: it
 // has its path and its permissions already and is shown by its name, not
 // as a link, until the lane, with the screen's route, deletes
@@ -68,9 +69,9 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}},
-	{Module: i18n.ModuleFinance, Group: navTax, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
-	{Module: i18n.ModuleFinance, Group: navConsolidation, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
-	{Module: i18n.ModuleFinance, Group: navReports, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
+	{Module: i18n.ModuleFinance, Group: navReporting, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
+	{Module: i18n.ModuleFinance, Group: navReporting, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
+	{Module: i18n.ModuleFinance, Group: navReporting, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
 		Any: []string{"ledger.entry.read", "payments.statement.read", "audit.event.read"}},
 	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: RequisitionsPath, Label: i18n.RequisitionNav, Icon: "clipboard-text-ltr", Any: []string{"procurement.requisition.read"}},
 	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: PurchaseOrdersPath, Label: i18n.PONav, Icon: "cart", Any: []string{"procurement.order.read"}},
@@ -106,41 +107,45 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
-// Finance's groups (ds.NavRow.Group): names the navigation never shows.
+// Finance's groups (ds.NavRow.Group), each a heading under the module's
+// (polish 2): tax, consolidation and the reports are one group,
+// reporting, so no heading names a single row of the same name.
 const (
-	navLedger        = "ledger"
-	navPayables      = "payables"
-	navCash          = "cash"
-	navClose         = "close"
-	navTax           = "tax"
-	navConsolidation = "consolidation"
-	navReports       = "reports"
+	navLedger    = i18n.NavGroupLedger
+	navPayables  = i18n.NavGroupPayables
+	navCash      = i18n.NavGroupTreasury
+	navClose     = i18n.NavGroupClose
+	navReporting = i18n.NavGroupReporting
 )
 
 // Purchasing's groups.
 const (
-	navOrdering  = "ordering"
-	navSourcing  = "sourcing"
-	navReceiving = "receiving"
-	navAnalysis  = "analysis"
+	navOrdering  = i18n.NavGroupOrdering
+	navSourcing  = i18n.NavGroupSourcing
+	navReceiving = i18n.NavGroupReceiving
+	navAnalysis  = i18n.NavGroupAnalysis
 )
 
-// Sales' groups.
+// Sales' groups, each a heading (polish 2) that names no single row of
+// the same name: the customers' master data, selling (quotations, orders,
+// credit blocks, prices), invoicing, receivables and collections.
 const (
-	navSalesMaster  = "master"
-	navSalesOrders  = "orders"
-	navSalesBilling = "billing"
-	navReceivables  = "receivables"
-	navCollections  = "collections"
+	navSalesMaster  = i18n.NavGroupSalesMaster
+	navSalesOrders  = i18n.NavGroupSelling
+	navSalesBilling = i18n.NavGroupInvoicing
+	navReceivables  = i18n.NavGroupReceivables
+	navCollections  = i18n.NavGroupCollections
 )
 
-// Stock and supply's groups.
+// Stock and supply's groups, each a heading that names no single row of
+// the same name: the material master (with the valuation), the warehouse,
+// shipping, physical inventory and planning.
 const (
-	navStockMaster = "stockmaster"
-	navWarehouse   = "warehouse"
-	navShipping    = "shipping"
-	navCounting    = "counting"
-	navPlanning    = "planning"
+	navStockMaster = i18n.NavGroupStockMaster
+	navWarehouse   = i18n.NavGroupWarehouse
+	navShipping    = i18n.NavGroupShipping
+	navCounting    = i18n.NavGroupCounting
+	navPlanning    = i18n.NavGroupPlanning
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

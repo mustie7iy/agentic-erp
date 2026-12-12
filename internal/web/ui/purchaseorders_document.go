@@ -234,19 +234,20 @@ var poSpecs = map[string]poSpec{
 	POCancel:  {Button: i18n.POCancelButton, Hint: i18n.POCancelHint, Danger: true},
 }
 
-// poActions are the person's decisions on the order in its status.
-func poActions(actions []POAction) ds.Card {
-	body := make([]templ.Component, 0, len(actions))
+// poActions are the person's decisions on the order in its status: the
+// row of decisions at the head of the page (ds.Decisions).
+func poActions(actions []POAction) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.POActionsTitle)}
 	for _, a := range actions {
-		body = append(body, poActionForm(a))
+		d.Forms = append(d.Forms, poActionForm(a))
 	}
-	return ds.Card{Title: ds.M(i18n.POActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // poActionForm is one decision on the order: a real form posting the
 // CSRF token, the order's ETag as If-Match and the form's own
-// idempotency key. A decision that cannot be undone is confirmed by a
-// box the person ticks, with no script. Its button is named by id.
+// idempotency key. A decision that cannot be undone opens its form, which
+// says what follows, before it is sent. Its button is named by id.
 func poActionForm(a POAction) ds.ActionForm {
 	spec := poSpecs[a.Verb]
 	button := ds.Button{Label: ds.M(spec.Button), Attrs: templ.Attributes{"id": "po-" + a.Verb + "-button"}}
@@ -351,7 +352,7 @@ func poChangesCard(pp POPage) ds.Card {
 	}
 	for _, c := range pp.Changes {
 		t.Rows = append(t.Rows, ds.Row{Href: c.Path, Cells: []templ.Component{ds.Date(c.At.UTC()), poChangeStatus(c.Status),
-			ds.Data(c.Reason), number(c.Base), poChangeRevision(c.Revision), money(c.Before), money(c.After)}})
+			ds.Excerpt(c.Reason), number(c.Base), poChangeRevision(c.Revision), money(c.Before), money(c.After)}})
 	}
 	card := ds.Card{Title: ds.M(i18n.POEditsTitle), Body: poSectionBody(pp.ChangesList, t)}
 	if pp.Links.Changes != "" {

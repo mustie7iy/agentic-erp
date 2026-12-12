@@ -576,7 +576,7 @@ func TestSalesPricesStubbed(t *testing.T) {
 		uuid.New(), uuid.New(), o.company, o.customer, uuid.New(), uuid.New(), o.company))
 	q := url.Values{ui.FieldCompany: {o.company.String()}, ui.FieldOrderEntryKey: {"M-1"}, ui.FieldOrderEntryValidOn: {"2026-11-15"}, ui.FieldOrderEntryDone: {"saved"}}
 	p := b.get(ui.SalesPricesFor(q)).page(t)
-	holds(t, "the prices", p.mainText(), "BP1 Northwind", "1,175.00", "2027-10-31", "VIP Key accounts", "Discount", "5 %", "Scaled", "The price was recorded.")
+	holds(t, "the prices", p.mainText(), "Northwind BP1", "1,175.00", "2027-10-31", "VIP Key accounts", "Discount", "5 %", "Scaled", "The price was recorded.")
 	asked := o.queries[len(o.queries)-1]
 	for name, want := range map[string]string{"legal_entity_id": o.company.String(), "item_key": "M-1", "valid_on": "2026-11-15", "page_size": "25"} {
 		if got := asked.Get(name); got != want {

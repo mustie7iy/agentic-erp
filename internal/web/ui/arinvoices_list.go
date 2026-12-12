@@ -65,7 +65,7 @@ func arInvoicesTable(l ArInvoiceList) ds.Table {
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
-			ds.Code(r.Number), labelMsg(r.Kind), party(r.Customer), party(r.Company), ds.Date(r.Date), optionalDate(r.Due), money(r.Gross),
+			ds.Code(r.Number), labelMsg(r.Kind), partyCell(r.Customer), party(r.Company), ds.Date(r.Date), optionalDate(r.Due), money(r.Gross),
 			arInvoiceStatus(r.Status),
 		}})
 	}

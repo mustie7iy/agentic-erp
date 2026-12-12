@@ -44,7 +44,7 @@ func arReceiptsTable(l ArReceiptList) ds.Table {
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{
-			ds.Code(r.Number), ds.Date(r.Date), party(r.Company), party(r.Customer), money(r.Amount), arReceiptState(r.Reset),
+			ds.Code(r.Number), ds.Date(r.Date), party(r.Company), partyCell(r.Customer), money(r.Amount), arReceiptState(r.Reset),
 		}})
 	}
 	return t
@@ -101,10 +101,10 @@ func arUnappliedTable(l ArUnappliedList) ds.Table {
 	for _, r := range l.Rows {
 		apply := templ.Component(none)
 		if r.Apply != "" {
-			apply = ds.Link{Label: ds.M(i18n.ArReceiptApply), Href: r.Apply}
+			apply = ds.Actions{{Label: ds.M(i18n.ArReceiptApply), Href: r.Apply}}
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
-			codeLink(r.Number, r.Entry), ds.Date(r.Date), ds.Data(r.Text), code(r.Bank), arStatementLine(r.Statement, r.StatementRef, r.Line),
+			codeLink(r.Number, r.Entry), ds.Date(r.Date), ds.Excerpt(r.Text), code(r.Bank), arStatementLine(r.Statement, r.StatementRef, r.Line),
 			money(r.Amount), apply,
 		}})
 	}

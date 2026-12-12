@@ -260,8 +260,8 @@ func TestPropose(t *testing.T) {
 	}
 	built := b.get(runPath(run)).page(t)
 	holds(t, "the run proposed", built.mainText(), "Payment run PR100000 Proposed", "Company Acme GmbH", "House bank MAIN", "Total 119.00 EUR",
-		"Proposed by proposer", "You proposed this run, so another person releases or rejects it.", "BP90000001 MAIN 119.00 EUR – – – 1",
-		"Not yet", "BP90000002 The supplier has no bank account valid on the payment date 59.50 EUR –")
+		"Proposed by proposer", "You proposed this run, so another person releases or rejects it.", "BP90000001 MAIN 119.00 EUR – – 1",
+		"Not yet", "BP90000002 The supplier has no bank account valid on the payment date 59.50 EUR")
 	if strings.Contains(built.mainText(), "Show the progress") {
 		t.Error("the proposer's built run: offers its progress")
 	}
@@ -416,13 +416,13 @@ func TestReleaseAndTransmit(t *testing.T) {
 		t.Errorf("the files' Vary: got %v, want HX-Request in it", v)
 	}
 	files := section.page(t)
-	holds(t, "the files' section", text(files.doc), "Bank files", "Format Payment method Status Written on", "pain.001.001.03 – Written, not sent",
+	holds(t, "the files' section", text(files.doc), "Bank files", "Format Status Written on", "pain.001.001.03 Written, not sent",
 		"Send to the bank")
 	if len(files.all("ol", "erp-breadcrumb")) != 0 {
 		t.Error("the files' section: holds the page's way back")
 	}
 	filesPage := b.get(filesPath(run)).page(t)
-	holds(t, "the files' page", filesPage.mainText(), "Payment runs Payment run Bank files", "pain.001.001.03 – Written, not sent")
+	holds(t, "the files' page", filesPage.mainText(), "Payment runs Payment run Bank files", "pain.001.001.03 Written, not sent")
 	if back := filesPage.all("ol", "erp-breadcrumb"); len(back) != 1 || !strings.Contains(filesPage.raw, `href="`+runPath(run)+`"`) {
 		t.Errorf("the files' page: %d breadcrumbs, want one with the way back to the run", len(back))
 	}
@@ -435,12 +435,12 @@ func TestReleaseAndTransmit(t *testing.T) {
 		t.Fatalf("transmit: got %d to %q: %s", sent.status, sent.location(), sent.body)
 	}
 	holds(t, "the file queued", b.get(sent.location()).page(t).mainText(), "The bank file is queued for the bank.")
-	holds(t, "the file queued", text(b.get(filesPath(run), "HX-Request", "true").page(t).doc), "pain.001.001.03 – Queued for the bank")
+	holds(t, "the file queued", text(b.get(filesPath(run), "HX-Request", "true").page(t).doc), "pain.001.001.03 Queued for the bank")
 	if n := fixture.RunTransmissions(t, s.objects); n != 1 {
 		t.Fatalf("files sent: got %d, want 1", n)
 	}
 	after := b.get(filesPath(run), "HX-Request", "true").page(t)
-	holds(t, "the file sent", text(after.doc), "pain.001.001.03 – Sent to the bank")
+	holds(t, "the file sent", text(after.doc), "pain.001.001.03 Sent to the bank")
 	if runForm(after, run, "transmit") != nil {
 		t.Error("a file sent is offered its transmission again")
 	}

@@ -143,13 +143,14 @@ var salesOrderActionSpecs = map[string]struct {
 	SalesOrderReject:  {i18n.SalesOrderRejectButton, i18n.SalesOrderRejectHint, i18n.SalesOrderRejectReason, ds.DangerKind},
 }
 
-// salesOrderActions are the person's actions on the order in its state.
-func salesOrderActions(actions []SalesOrderAction) ds.Card {
-	body := make([]templ.Component, 0, len(actions))
+// salesOrderActions are the person's actions on the order in its state,
+// as the row of decisions first in the page's body (polish 2).
+func salesOrderActions(actions []SalesOrderAction) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.SalesOrderActionsTitle)}
 	for _, a := range actions {
-		body = append(body, salesOrderActionForm(a))
+		d.Forms = append(d.Forms, salesOrderActionForm(a))
 	}
-	return ds.Card{Title: ds.M(i18n.SalesOrderActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // salesOrderActionForm is one action: a real form posting the CSRF
@@ -163,7 +164,7 @@ func salesOrderActionForm(a SalesOrderAction) ds.ActionForm {
 		fields = append(fields, ds.Field{Kind: ds.TextAreaField, ID: "order-" + a.Verb + "-text", Name: FieldComment, Label: ds.M(spec.Reason),
 			Help: ds.M(i18n.ActionReasonHint), Value: a.Reason, Error: keyMsg(a.ReasonError), Required: true})
 	}
-	return ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(spec.Hint), Fields: fields,
+	return ds.ActionForm{ID: "order-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(spec.Hint), Fields: fields,
 		Submit: ds.Button{Label: ds.M(spec.Button), Kind: spec.Kind, Attrs: templ.Attributes{"id": "order-" + a.Verb + "-button"}}}
 }
 

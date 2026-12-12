@@ -117,6 +117,7 @@ func TestSalesOrderJobsInTheBrowser(t *testing.T) {
 	waitForText(t, phone, "?done=released", "The credit block is released")
 	audit(t, phone, src, "en", "ltr", 390)
 	if err := chromedp.Do(phone,
+		chromedp.Click(chromedp.CSS("details:has(#order-cancel-button) > summary")),
 		chromedp.SendKeys(chromedp.CSS("#order-cancel-text"), "The customer withdrew the order."),
 		chromedp.Click(chromedp.CSS("#order-cancel-button")),
 	); err != nil {

@@ -40,7 +40,7 @@ func arInvoiceComponents() map[string]templ.Component {
 // arInvoiceList is the list: everything, or a page of one draft.
 func arInvoiceList(full bool) ArInvoiceList {
 	draft := ArInvoiceRow{Path: "/customer-invoices/1", Number: "CI100001", Kind: Label{Key: i18n.ArInvoiceKindInvoice}, Status: Label{Key: i18n.ArInvoiceStatusDraft},
-		Customer: "BP1 Northwind", Company: "Acme", Date: day, Gross: Money{Amount: "1050.00", Currency: "EUR"}}
+		Customer: PartyName{Number: "BP1", Name: "Northwind"}, Company: "Acme", Date: day, Gross: Money{Amount: "1050.00", Currency: "EUR"}}
 	if !full {
 		return ArInvoiceList{Rows: []ArInvoiceRow{draft}}
 	}

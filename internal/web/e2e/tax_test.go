@@ -115,6 +115,7 @@ func TestTaxJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, browserCtx, "", 1280)
 	if err := chromedp.Do(desk,
 		chromedp.Navigate(s.url+"/tax/returns/"+ret.String()),
+		chromedp.Click(chromedp.CSS("details:has(#tax-file-button) > summary")),
 		chromedp.WaitVisible(chromedp.CSS("#tax-file-button")),
 		chromedp.SendKeys(chromedp.CSS("#tax-file-number"), "CRA-2026-0420-00042"),
 		chromedp.SetValue(chromedp.CSS("#tax-file-date"), "2026-04-20"),

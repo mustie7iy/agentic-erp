@@ -92,7 +92,7 @@ func requisitionHeaderFields(f RequisitionForm) []ds.Field {
 		ds.Field{ID: "requisition-currency", Name: FieldCurrency, Label: ds.M(i18n.RequisitionCurrency), Help: ds.M(i18n.RequisitionCurrencyHint),
 			Value: f.Currency, Code: true, Required: true},
 		ds.Field{Kind: ds.DateField, ID: "requisition-needed-by", Name: FieldRequisitionNeededBy, Label: ds.M(i18n.RequisitionNeededBy),
-			Help: ds.M(i18n.FilterDateHint), Value: f.NeededBy, Optional: true},
+			Value: f.NeededBy, Optional: true},
 		ds.Field{ID: "requisition-supplier", Name: FieldRequisitionSupplier, Label: ds.M(i18n.RequisitionSupplier), Help: ds.M(i18n.RequisitionSupplierHint),
 			Value: f.Supplier, Code: true, Optional: true})
 	for i := range fields {
