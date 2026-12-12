@@ -24,6 +24,8 @@ import (
 // movementRoutes routes the lane's pages; routes.go's screenRoutes calls it.
 func (s *Server) movementRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.MovementsPath, s.signedIn(s.movementList))
+	route("GET "+ui.NewMovementPath, s.signedIn(s.movementFormNew))
+	route("POST "+ui.NewMovementPath, s.signedIn(s.csrf(s.movementFormPost)))
 	route("GET "+ui.MovementsPath+"/{id}", s.signedIn(s.movementDoc))
 	route("POST "+ui.MovementsPath+"/{id}/"+ui.MovementReverse, s.signedIn(s.csrf(s.movementReverse)))
 }
@@ -53,7 +55,10 @@ var (
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var movementScreens = map[string][]Operation{
-	"GET " + ui.MovementsPath:           opMovements,
+	"GET " + ui.MovementsPath:   opMovements,
+	"GET " + ui.NewMovementPath: opMovementForm,
+	"POST " + ui.NewMovementPath: append(append([]Operation{{ID: "createMaterialDocument", HiddenBy: permMovementPost, HumanOnly: true}},
+		opMovementForm...), opMovementSends...),
 	"GET " + ui.MovementsPath + "/{id}": opMovement,
 	"POST " + ui.MovementsPath + "/{id}/" + ui.MovementReverse: append([]Operation{{ID: "reverseMaterialDocument", HiddenBy: permMovementPost,
 		HumanOnly: true}}, opMovement...),
