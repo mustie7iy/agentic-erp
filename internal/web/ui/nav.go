@@ -142,7 +142,7 @@ const (
 // shipping, physical inventory and planning.
 const (
 	navStockMaster = i18n.NavGroupStockMaster
-	navWarehouse   = i18n.NavGroupWarehouse
+	navWarehouse   = i18n.NavGroupStorage
 	navShipping    = i18n.NavGroupShipping
 	navCounting    = i18n.NavGroupCounting
 	navPlanning    = i18n.NavGroupPlanning

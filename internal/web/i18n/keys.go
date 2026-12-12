@@ -1402,7 +1402,7 @@ const (
 	NavGroupReceivables  Key = "nav.group.receivables"
 	NavGroupCollections  Key = "nav.group.collections"
 	NavGroupStockMaster  Key = "nav.group.stock_master"
-	NavGroupWarehouse    Key = "nav.group.warehouse"
+	NavGroupStorage      Key = "nav.group.warehouse"
 	NavGroupShipping     Key = "nav.group.shipping"
 	NavGroupCounting     Key = "nav.group.counting"
 	NavGroupPlanning     Key = "nav.group.planning"
