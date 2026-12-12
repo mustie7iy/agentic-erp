@@ -16,6 +16,7 @@ import (
 // workspace does not know that no person owns, a next page; a company
 // that is no id; the list refused or unavailable.
 func TestTemplatesStubbed(t *testing.T) {
+	t.Parallel()
 	company, owned, other, owner := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	scheduled := fmt.Sprintf(`,"owner_id":%q,"schedule":{"frequency":"monthly","day_of_month":1,"starts_on":"2026-11-01"},"next_due_on":"2026-12-01"`, owner)
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -63,6 +64,7 @@ func TestTemplatesStubbed(t *testing.T) {
 		"who am I, unavailable": {"GET /v1/me", 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			code := "identity.permission_missing"
 			routes := map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadEntries))}
 			routes[tc.route] = answer(tc.status, problemJSON(tc.status, code))
@@ -100,6 +102,7 @@ func templateStub(me, id, company uuid.UUID, status, extra string, perms ...stri
 // offered to take on; a retired one and a reader's, without decisions;
 // one not found or refused.
 func TestTemplateStubbed(t *testing.T) {
+	t.Parallel()
 	me, id, company := uuid.New(), uuid.New(), uuid.New()
 	all := []string{permReadEntries, permParkEntries, permReadCompanies, permReadAccounts, permReadSuppliers}
 	mine := fmt.Sprintf(`,"owner_id":%q,"reference":"RENT","header_text":"Office rent","schedule":{"frequency":"monthly","day_of_month":1,"starts_on":"2026-11-01",
@@ -133,6 +136,7 @@ func TestTemplateStubbed(t *testing.T) {
 		"a reader's": {"active", fmt.Sprintf(`,"owner_id":%q`, me), []string{permReadEntries}, false, false, "Monthly rent"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, _ := stubStack(t, templateStub(me, id, company, tc.status, tc.extra, tc.perms...))
 			r := b.get(templatePath(id))
 			status(t, name, r, http.StatusOK)
@@ -158,6 +162,7 @@ func TestTemplateStubbed(t *testing.T) {
 		"who am I, unavailable": {"GET /v1/me", 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := templateStub(me, id, company, "active", "", all...)
 			st.routes[tc.route] = answer(tc.status, problemJSON(tc.status, "identity.permission_missing"))
 			_, b, _ := stubStack(t, st)

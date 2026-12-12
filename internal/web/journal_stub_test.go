@@ -50,6 +50,7 @@ func journalEntryJSON(id, company uuid.UUID, extra string) string {
 // waiting for an approval request it cannot read, or one no longer
 // pending.
 func TestJournalStubbed(t *testing.T) {
+	t.Parallel()
 	company, entry, parked, waiting, decided, request := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	me := uuid.New()
 	broken := answer(500, problemJSON(500, "platform.internal"))
@@ -122,6 +123,7 @@ func TestJournalStubbed(t *testing.T) {
 // sent; a partner named by its id is sent as it is; without the
 // companies, a new entry has no company to choose.
 func TestEntryLookups(t *testing.T) {
+	t.Parallel()
 	company, account, partner := uuid.New(), uuid.New(), uuid.New()
 	var parked string
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -190,6 +192,7 @@ func (st *stubbed) queriesWith(key, value string) []url.Values {
 // fails makes a journal page unavailable, never a half page; its 401
 // signs the person in again, back to the page a form was sent from.
 func TestJournalUnavailable(t *testing.T) {
+	t.Parallel()
 	id, company := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadEntries, permParkEntries, permPostEntries, permReadCompanies, permReadAccounts, permCancelRequests))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -234,6 +237,7 @@ func TestJournalUnavailable(t *testing.T) {
 		"save: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": parkedOK, "GET /v1/accounts": empty, "PATCH /v1/parked-journal-entries/": unavailable}, http.MethodPost, parkedPath(id) + "/edit", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

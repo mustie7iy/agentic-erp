@@ -132,6 +132,7 @@ func taskForm(p page, close uuid.UUID, code, verb string) *html.Node {
 // the start's form and the way to the carry-forwards are offered to those
 // who may use them.
 func TestYearClosesStubbed(t *testing.T) {
+	t.Parallel()
 	company, open, signed := uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, yearEndMe()),
@@ -180,6 +181,7 @@ func TestYearClosesStubbed(t *testing.T) {
 // shown in its place; the start of a close is checked before it is sent,
 // and its refusal keeps what was sent.
 func TestYearClosesRefused(t *testing.T) {
+	t.Parallel()
 	company, created := uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, yearEndMe()),
@@ -232,6 +234,7 @@ func TestYearClosesRefused(t *testing.T) {
 // completion unless it waits, a check its run, a done task its
 // reopening, a task the workspace does not know nothing.
 func TestYearCloseStubbed(t *testing.T) {
+	t.Parallel()
 	company, id := uuid.New(), uuid.New()
 	signedOff := fmt.Sprintf(`,"signed_off_at":"2027-01-20T10:00:00Z","signed_off_by":%q,"signed_off_by_name":"Carla Controller"`, uuid.New())
 	ledgers := []string{yearLedgerJSON("0L", true, "locked", "closed"), yearLedgerJSON("2L", false, "locked", "frozen")}
@@ -390,6 +393,7 @@ func TestYearCloseActions(t *testing.T) {
 // run of a year is checked before it is sent, shows the year's runs when
 // done and keeps what was sent when refused.
 func TestCarryForwardsStubbed(t *testing.T) {
+	t.Parallel()
 	company, current, old := uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":             answer(200, yearEndMe()),
@@ -496,6 +500,7 @@ func carryBalancesJSON(run uuid.UUID, more string) string {
 // another and superseded links both; the rows' refusal is shown in their
 // place.
 func TestCarryForwardStubbed(t *testing.T) {
+	t.Parallel()
 	company, id, from, by := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	extra := fmt.Sprintf(`,"chained_from_id":%q,"superseded_by_id":%q,"superseded_at":"2027-02-01T10:00:00Z","stale":true,
 		"opened_since":[{"ledger_id":%q,"ledger_code":"0L","fiscal_year":2026,"period":12}]`, from, by, uuid.New())
@@ -541,6 +546,7 @@ func TestCarryForwardStubbed(t *testing.T) {
 // document it refuses is said on a page of its own, one it does not know
 // is not found.
 func TestYearEndUnavailable(t *testing.T) {
+	t.Parallel()
 	id, company := uuid.New(), uuid.New()
 	me := answer(200, yearEndMe())
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -586,6 +592,7 @@ func TestYearEndUnavailable(t *testing.T) {
 			"GET /v1/balance-carry-forwards/": answer(200, carryRunJSON(id, company, "current", "chained", ""))}, http.MethodGet, run, http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

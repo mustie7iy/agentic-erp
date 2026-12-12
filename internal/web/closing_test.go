@@ -86,6 +86,7 @@ func closingRefused(t *testing.T, what string, r response, want int, texts ...st
 // form without a company and a close the company already has are said on
 // the list, which keeps what was typed.
 func TestClosesList(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -132,6 +133,7 @@ func TestClosesList(t *testing.T) {
 // unless everyone's are asked for, each linked to its close with the task
 // chosen; filters that cannot be read are said.
 func TestCloseWorklist(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -173,6 +175,7 @@ func closePeriods(t *testing.T, d *closingData) {
 // closed, the check passes and the sign-off locks the periods, after
 // which the page offers no decision.
 func TestCloseTasksAndSignOff(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -235,6 +238,7 @@ func rejectAccrualIn(t *testing.T, b *browser, d *closingData) response {
 // have, to a close that is none, or at a version the close has left, is
 // refused; the last is rendered again fresh.
 func TestCloseTaskForms(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -263,6 +267,7 @@ func TestCloseTaskForms(t *testing.T) {
 // needing a comment or unexplained; a basis the company does not compare
 // against and filters that cannot be read are said.
 func TestCloseVariances(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -290,6 +295,7 @@ func TestCloseVariances(t *testing.T) {
 // entry, its close and its evidence, and rejects it with a reason; a
 // rejected proposal offers no rejection and a second one is refused.
 func TestAccrualProposalsPages(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -343,6 +349,7 @@ func TestAccrualProposalsPages(t *testing.T) {
 // pages without a decision and is told which permission each needs; one
 // who may read nothing is refused each page, on a page that says so.
 func TestClosingPermissions(t *testing.T) {
+	t.Parallel()
 	s, d := closingStack(t)
 	v := s.as(d.viewer)
 	if got := v.get("/closing").page(t); len(got.all("form", "erp-action-form")) != 0 || strings.Contains(got.mainText(), "Start a close") {

@@ -94,6 +94,7 @@ func decide(b *browser, p page, action string, more url.Values) response {
 // line from the page as it was is refused by the API. Each route calls
 // only what its inventory lists.
 func TestContracts(t *testing.T) {
+	t.Parallel()
 	s, d := contractStack(t)
 	b := s.browser()
 	b.signIn()
@@ -169,6 +170,7 @@ func TestContracts(t *testing.T) {
 // agreement and its schedule but is offered no decision and no form of a
 // new contract, whose address answers 403 with a notice.
 func TestContractsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := contractStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/purchasing/contracts")

@@ -64,6 +64,7 @@ func asHTMX(v url.Values, op string) (url.Values, []string) {
 // the same form sent again parks it once; a post the API refuses is said
 // on the form, what was typed kept.
 func TestPostAtOnce(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	p := b.get("/journal/new?legal_entity_id=" + d.f.DE.String()).page(t)
@@ -104,6 +105,7 @@ func TestPostAtOnce(t *testing.T) {
 // said so, and parked when sent again; with htmx, choosing the company
 // renders the form for it at once.
 func TestCompanyChosenOnTheForm(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	v := withLines(newEntryForm(b, d, nil), pair("5.00")...)
@@ -145,6 +147,7 @@ func TestCompanyChosenOnTheForm(t *testing.T) {
 // rendered, and alone with htmx when an amount changes, in the person's
 // locale; a new entry's and a change's.
 func TestRunningTotals(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	v := withLines(newEntryForm(b, d, nil), typedLine{account: "520000", amount: "1200,5"}, typedLine{account: "530000", amount: "99,50"},

@@ -77,6 +77,7 @@ func (rs *requisitionStub) with(route string, h http.HandlerFunc) *requisitionSt
 // expansion and a status the catalog does not name; the filters sent as
 // the API's; a company that is no id; the list refused or unavailable.
 func TestRequisitionListStubbed(t *testing.T) {
+	t.Parallel()
 	rs := newRequisitionStub(requisitionPerms...)
 	one, two := uuid.New(), uuid.New()
 	rs.with("GET /v1/requisitions", answer(200, `{"items":[`+
@@ -120,6 +121,7 @@ func TestRequisitionListStubbed(t *testing.T) {
 		"who am I, unavailable": {"GET /v1/me", answer(503, problemJSON(503, "platform.unavailable")), 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadRequisitions)), tc.route: tc.answer}
 			st := &stubbed{routes: routes}
 			_, b, _ := stubStack(t, st)
@@ -148,6 +150,7 @@ func TestRequisitionListStubbed(t *testing.T) {
 // only read; accounts and cost centers the lists do not hold, by their
 // ids; not found, refused, unavailable.
 func TestRequisitionDocStubbed(t *testing.T) {
+	t.Parallel()
 	id, request, rfq, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	path := requisitionPath(id)
 	links := fmt.Sprintf(`,"workflow_request_id":%q,"rfq_id":%q,"rfq_document_number":"6000000001","needed_by":"2026-11-30"`, request, rfq)
@@ -193,6 +196,7 @@ func TestRequisitionDocStubbed(t *testing.T) {
 		}, 503, nil, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := newRequisitionStub(tc.perms...)
 			requester := rs.me
 			if !tc.mine {
@@ -268,6 +272,7 @@ func markupOfApproved(t *testing.T, id uuid.UUID, more string) string {
 // approved at once said so); a form that is not the page's; the API's
 // refusal, said on the page read again; the API unavailable.
 func TestDecideRequisitionStubbed(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	path := requisitionPath(id)
 	for name, tc := range map[string]struct {
@@ -303,6 +308,7 @@ func TestDecideRequisitionStubbed(t *testing.T) {
 		"not this page": {"submit", nil, "", 404, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := newRequisitionStub(requisitionPerms...)
 			rs.with("GET /v1/requisitions/", answer(200, requisitionJSON(id, rs.company, rs.me, "draft", requisitionItemJSON(1, rs.account, ""), "")))
 			var sent string
@@ -370,6 +376,7 @@ func requisitionLineValues(change url.Values) url.Values {
 // may not request, no form; without a company, none either; who am I
 // unavailable.
 func TestNewRequisitionStubbed(t *testing.T) {
+	t.Parallel()
 	rs := newRequisitionStub(requisitionPerms...)
 	_, b, _ := stubStack(t, &stubbed{routes: rs.routes})
 	r := b.get("/purchasing/requisitions/new?legal_entity_id=" + rs.company.String())
@@ -394,6 +401,7 @@ func TestNewRequisitionStubbed(t *testing.T) {
 		"who am I":        {requisitionPerms, "GET /v1/me", 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := newRequisitionStub(tc.perms...)
 			if tc.route != "" {
 				rs.with(tc.route, answer(503, problemJSON(503, "platform.unavailable")))
@@ -422,6 +430,7 @@ func TestNewRequisitionStubbed(t *testing.T) {
 // up one by one; the API's refusal, said on the form and on the line its
 // field errors name.
 func TestCreateRequisitionStubbed(t *testing.T) {
+	t.Parallel()
 	made := uuid.New()
 	type tcase struct {
 		perms  []string
@@ -486,6 +495,7 @@ func TestCreateRequisitionStubbed(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			perms := tc.perms
 			if perms == nil {
 				perms = requisitionPerms
@@ -538,6 +548,7 @@ func TestCreateRequisitionStubbed(t *testing.T) {
 // page; a draft of more items than the form takes is not changed here; a
 // person who may not request gets no form.
 func TestEditRequisitionStubbed(t *testing.T) {
+	t.Parallel()
 	id, catalog, material, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	path := requisitionPath(id) + "/edit"
 	long := make([]string, 0, 101)
@@ -571,6 +582,7 @@ func TestEditRequisitionStubbed(t *testing.T) {
 		}, 503, "", "", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rs := newRequisitionStub(tc.perms...)
 			requester := rs.me
 			if !tc.mine {
@@ -633,6 +645,7 @@ func fieldOf(form *html.Node, name string) string {
 // for; what is wrong said before any write; the API's refusal said on
 // the form as typed, at the version sent; a form that is not the page's.
 func TestSaveRequisitionStubbed(t *testing.T) {
+	t.Parallel()
 	id, catalog, material := uuid.New(), uuid.New(), uuid.New()
 	path := requisitionPath(id) + "/edit"
 	long := make([]string, 0, 101)
@@ -680,6 +693,7 @@ func TestSaveRequisitionStubbed(t *testing.T) {
 		"no version": {form: requisitionLineValues(nil), drop: "if_match", code: 400},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			perms := tc.perms
 			if perms == nil {
 				perms = requisitionPerms

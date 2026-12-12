@@ -107,6 +107,7 @@ func offeredForm(p page, action string) *html.Node {
 // more, and its preparation; a prepared return approved, with both
 // decisions at its ETag, and an amendment filed and withdrawn.
 func TestTaxStubbed(t *testing.T) {
+	t.Parallel()
 	group, reg, company, entry, approved, amendment, amended, prepared := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	u := uuid.NewString
 	done := fmt.Sprintf(`,"amends_id":%q,"approved_by":%q,"approved_at":"2026-10-06T10:00:00Z","filing":{"confirmation_number":"CRA-2026-1015-00042",
@@ -227,6 +228,7 @@ func TestTaxStubbed(t *testing.T) {
 // returns; one who may read returns alone gets no form on a draft or a
 // return, no link to an entry or to the approval request.
 func TestTaxAdvisory(t *testing.T) {
+	t.Parallel()
 	reg, ret := uuid.New(), uuid.New()
 	routes := func(perms ...string) map[string]http.HandlerFunc {
 		return map[string]http.HandlerFunc{
@@ -269,6 +271,7 @@ func TestTaxAdvisory(t *testing.T) {
 // that is not the page's is refused; a registration or a return the API
 // does not know is not found.
 func TestTaxRefused(t *testing.T) {
+	t.Parallel()
 	reg, ret := uuid.New(), uuid.New()
 	forbidden := answer(403, problemJSON(403, "identity.permission_missing"))
 	notFound := answer(404, problemJSON(404, "request.not_found"))
@@ -349,6 +352,7 @@ func TestTaxRefused(t *testing.T) {
 			retPath + "/withdraw", post("comment", "Prepared too early"), 412, []string{"The return changed since this page was loaded."}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: base(tc.routes)})
 			r := b.get(tc.path)
 			if tc.form != nil {
@@ -366,6 +370,7 @@ func TestTaxRefused(t *testing.T) {
 // ETag and under a new idempotency key; a refused preparation keeps the
 // kind chosen.
 func TestTaxKeepsWhatWasTyped(t *testing.T) {
+	t.Parallel()
 	reg, ret := uuid.New(), uuid.New()
 	_, b, token := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":                  answer(200, meJSON(taxPerms...)),
@@ -418,6 +423,7 @@ func TestTaxKeepsWhatWasTyped(t *testing.T) {
 // makes a tax page unavailable, never a half page; its 401 signs the
 // person in again, back to the page a form was sent from.
 func TestTaxUnavailable(t *testing.T) {
+	t.Parallel()
 	reg, ret := uuid.New(), uuid.New()
 	me := answer(200, meJSON(taxPerms...))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -464,6 +470,7 @@ func TestTaxUnavailable(t *testing.T) {
 		"withdraw: unavailable":   {who(map[string]http.HandlerFunc{"POST /v1/tax-returns/": unavailable}), http.MethodPost, retPath + "/withdraw", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

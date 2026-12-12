@@ -50,6 +50,7 @@ func invoiceRow(t *testing.T, id uuid.UUID) string {
 // optional date is cleared; an invoice on an order keeps its lines' order
 // items; an invoice no longer parked is not offered the form.
 func TestChangeInvoice(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -139,6 +140,7 @@ func TestChangeInvoice(t *testing.T) {
 // TestChangeInvoiceInFrench: the form shows amounts and quantities as a
 // French speaker types them, and reads them back.
 func TestChangeInvoiceInFrench(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -164,6 +166,7 @@ func TestChangeInvoiceInFrench(t *testing.T) {
 // form whose lines are not the invoice's is shown again as the invoice is;
 // a person who may not change invoices is refused by the API.
 func TestChangeInvoiceRefusals(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -239,6 +242,7 @@ func TestChangeInvoiceRefusals(t *testing.T) {
 // invoice states, the tax its codes' rates give and each code's, in the
 // person's words; the clerk corrects the invoice's tax and posts it.
 func TestTaxCorrected(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -387,6 +391,7 @@ func TestChangeInvoiceLines(t *testing.T) {
 // changes to them, and says so, keeping the person's other changes, which
 // sent again apply alone.
 func TestChangeInvoiceLinesMeanwhile(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -458,6 +463,7 @@ func TestChangeInvoiceLinesMeanwhile(t *testing.T) {
 // item of src review:batch38). Someone else left out another line: the
 // person's change goes on its line.
 func TestChangeInvoiceLinesByOrderItem(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -502,6 +508,7 @@ func TestChangeInvoiceLinesByOrderItem(t *testing.T) {
 // order item typed wrong is said on its field, one the order has not is
 // refused by the API on its line.
 func TestChangeInvoiceOrderItems(t *testing.T) {
+	t.Parallel()
 	s, d := invoicesStack(t)
 	b := s.browser()
 	b.signIn()
@@ -531,6 +538,7 @@ func TestChangeInvoiceOrderItems(t *testing.T) {
 // TestChangeInvoiceCenters: a line's cost center is shown and typed by its
 // code; one the API refuses (locked for actual costs) is said on its line.
 func TestChangeInvoiceCenters(t *testing.T) {
+	t.Parallel()
 	var inv uuid.UUID
 	// CostCenters gives the tenant's person ledger.cost_center.read itself.
 	permissions := slices.DeleteFunc(slices.Clone(fixture.InvoicePermissions), func(p string) bool { return p == "ledger.cost_center.read" })
@@ -565,6 +573,7 @@ func TestChangeInvoiceCenters(t *testing.T) {
 // person's words, the line each concerns, and the API's explanation as
 // data (decision D3).
 func TestTaxAndIssuesShown(t *testing.T) {
+	t.Parallel()
 	var first, second uuid.UUID
 	s := newStack(t, stackOptions{permissions: fixture.InvoicePermissions, seed: func(f fixture.Env) {
 		po := f.Order(t, f.Supplier, "PO-1")

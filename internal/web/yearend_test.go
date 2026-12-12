@@ -68,6 +68,7 @@ func actOnYearClose(b *browser, id uuid.UUID, task, verb string, fields url.Valu
 // while a manual task is open; a second close of the year is refused.
 // Every route calls only the operations its inventory lists.
 func TestYearEndJob(t *testing.T) {
+	t.Parallel()
 	s, d := yearEndStack(t)
 	b := s.as(d.accountant)
 	rec := recordCalls(t, s)
@@ -167,6 +168,7 @@ func TestYearEndJob(t *testing.T) {
 // said on the list with what was sent; a run that is none is not found.
 // Every route calls only the operations its inventory lists.
 func TestCarryForwardsAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	s, d := yearEndStack(t)
 	b := s.as(d.accountant)
 	rec := recordCalls(t, s)
@@ -200,6 +202,7 @@ func TestCarryForwardsAgainstTheAPI(t *testing.T) {
 // balance carried and the year's result carried to retained earnings.
 // Every route calls only the operations its inventory lists.
 func TestCarryForwardRun(t *testing.T) {
+	t.Parallel()
 	var f fixture.Env
 	var accountant pgtest.Actor
 	perms := append(slices.Clone(fixture.YearEndPermissions), fixture.ClosePermissions...)

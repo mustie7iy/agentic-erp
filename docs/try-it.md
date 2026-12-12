@@ -60,7 +60,7 @@ choose **Carla Controller**. You land in the workspace, signed in as Carla.
 **What it shows:** Carla's companies (Maple Industries Canada and the
 others the story set up), and the one job still planned for the
 workspace. The links along the top are the screens: Approvals inbox,
-Invoices, Bank, Payment runs, Manual journal entries, Period close,
+Invoices, Bank, Payment runs, Journal entries, Period close,
 Reports.
 
 Most screens list every company at once; pick **Maple Industries
@@ -75,9 +75,9 @@ request of the story, newest first: what was asked (a purchase order's
 release, a configuration change, a payment run), by whom, for how much,
 and its status. Open one to see its steps and who decided each.
 
-### 4. Manual journal entries and the journal
+### 4. Journal entries and the posted entries
 
-Click **Manual journal entries**. **What it shows:** entries parked
+Click **Journal entries**. **What it shows:** entries parked
 before posting, by status, including the close agent's proposals, which a
 person must post. **Browse the journal of posted entries** lists what was
 posted, latest first; open an entry to see its lines.

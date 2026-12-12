@@ -102,6 +102,7 @@ var contractPermissions = []string{permReadContracts, permManageContracts, permC
 // draft's release; a person who may only read is offered nothing and
 // linked nowhere they may not go; every refusal.
 func TestContractsStubbed(t *testing.T) {
+	t.Parallel()
 	c := newContractStub(contractPermissions...)
 	_, b, _ := stubStack(t, c.st)
 	r := b.get("/purchasing/contracts?legal_entity_id=" + c.company.String() + "&status=active&kind=scheduling_agreement&page=c1")
@@ -192,6 +193,7 @@ func TestContractsStubbed(t *testing.T) {
 // contract not found, the schedule refused in its place under the
 // contract, and an API that cannot answer.
 func TestContractPagesRefused(t *testing.T) {
+	t.Parallel()
 	refused, missing, down := answer(403, problemJSON(403, "identity.permission_missing")), answer(404, problemJSON(404, "request.not_found")),
 		answer(503, problemJSON(503, "platform.unavailable"))
 	const list, form, me = "/purchasing/contracts", "/purchasing/contracts/new", "GET /v1/me"
@@ -214,6 +216,7 @@ func TestContractPagesRefused(t *testing.T) {
 		"the form: who am I":       {form, me, down, 503, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newContractStub(contractPermissions...)
 			path, route := tc.path, tc.route
 			if path == "" {

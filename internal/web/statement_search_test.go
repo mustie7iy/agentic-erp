@@ -38,6 +38,7 @@ func sendForm(b *browser, path string, fields map[string]string) response {
 // the API's refusal on the page; whoever may not match is not offered it
 // (T73g2).
 func TestRulesAgain(t *testing.T) {
+	t.Parallel()
 	s, d := bankStack(t)
 	b := s.browser()
 	b.signIn()
@@ -78,6 +79,7 @@ func TestRulesAgain(t *testing.T) {
 // inline, never cached, under a sandbox; a person who may not read
 // statements is told so, and a statement not found is not found (T73g2).
 func TestStatementFile(t *testing.T) {
+	t.Parallel()
 	s, d := bankStack(t)
 	b := s.browser()
 	b.signIn()
@@ -177,6 +179,7 @@ func foundPaymentsJSON(pay1, pay2 uuid.UUID) string {
 // statement with the choice kept. A reconciled statement's line lists
 // what was found without a form.
 func TestLineSearchStubbed(t *testing.T) {
+	t.Parallel()
 	id, pay1, pay2 := uuid.New(), uuid.New(), uuid.New()
 	var sent map[string]any
 	var query url.Values
@@ -256,6 +259,7 @@ func TestLineSearchStubbed(t *testing.T) {
 // TestLineSearchClosed: a reconciled statement's line shows what the
 // search found, without a form, saying why.
 func TestLineSearchClosed(t *testing.T) {
+	t.Parallel()
 	id, pay1, pay2 := uuid.New(), uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me": answer(200, meJSON(permReadStatements, permMatchLines)),
@@ -281,6 +285,7 @@ func TestLineSearchClosed(t *testing.T) {
 // run the API cannot answer is the unavailable page; a currency without
 // minor units takes whole amounts; a camt.053 file is named .xml.
 func TestStatementSearchUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	broken := answer(500, problemJSON(500, "platform.internal"))
 	var query url.Values

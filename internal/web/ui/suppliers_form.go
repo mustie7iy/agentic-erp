@@ -86,34 +86,51 @@ type supplierSection struct {
 	fields      []supplierInput
 }
 
-// supplierSections are the form's sections in their order.
-var supplierSections = []supplierSection{
-	{title: i18n.SupplierFormMain, help: i18n.SupplierFormMainHelp, fields: []supplierInput{
-		{name: FieldSupplierKind, label: i18n.SupplierKind, kind: ds.SelectField, required: true},
-		{name: FieldSupplierFullName, label: i18n.SupplierName, help: i18n.SupplierNameHint, required: true},
-		{name: FieldSupplierLegalName, label: i18n.SupplierLegalName, help: i18n.SupplierLegalNameHint},
-		{name: FieldSupplierCountry, label: i18n.SupplierCountry, help: i18n.SupplierCountryHint, required: true, code: true},
-		{name: FieldSupplierLanguage, label: i18n.SupplierLanguage, help: i18n.SupplierLanguageHint, code: true},
-		{name: FieldSupplierReason, label: i18n.SupplierFormReason, help: i18n.SupplierReasonHint, kind: ds.TextAreaField, required: true, wide: true},
-	}},
-	{title: i18n.SupplierCompaniesTitle, help: i18n.SupplierFormCompanyHelp, company: true, fields: []supplierInput{
-		{name: FieldCompany, label: i18n.InvoiceCompany, kind: ds.SelectField},
-		{name: FieldSupplierAccount, label: i18n.SupplierReconciliation, help: i18n.SupplierReconciliationHint, code: true},
-		{name: FieldSupplierTerm, label: i18n.SupplierTerm, help: i18n.SupplierTermHint, code: true},
-	}},
-	{title: i18n.SupplierFormAddress, help: i18n.SupplierFormAddressHelp, fields: []supplierInput{
-		{name: FieldSupplierLine1, label: i18n.SupplierLine1, help: i18n.SupplierLine1Hint, wide: true},
-		{name: FieldSupplierLine2, label: i18n.SupplierLine2, help: i18n.SupplierLine1Hint, wide: true},
-		{name: FieldSupplierCity, label: i18n.SupplierCity, help: i18n.SupplierCityHint},
-		{name: FieldSupplierPostalCode, label: i18n.SupplierPostalCode, help: i18n.SupplierPostalCodeHint},
-		{name: FieldSupplierRegion, label: i18n.SupplierRegion, help: i18n.SupplierCityHint},
-		{name: FieldSupplierAddressFrom, label: i18n.SupplierValidFrom, help: i18n.FilterDateHint, kind: ds.DateField},
-	}},
-	{title: i18n.SupplierFormTax, help: i18n.SupplierFormTaxHelp, fields: []supplierInput{
-		{name: FieldSupplierTaxScheme, label: i18n.SupplierTaxScheme, help: i18n.SupplierTaxSchemeHint, code: true},
-		{name: FieldSupplierTaxValue, label: i18n.SupplierFormTaxValue, help: i18n.SupplierTaxValueHint, code: true},
-	}},
-	{title: i18n.SupplierFormBank, help: i18n.SupplierFormBankHelp, fields: []supplierInput{
+// partnerKeys are a role's words in the sections a partner's form has
+// whatever its role.
+type partnerKeys struct {
+	main, mainHelp, reason, companies, companyHelp, reconciliation, reconciliationHint, addressHelp i18n.Key
+}
+
+// partnerSections are the sections of a new partner's form in the role's
+// words: its main data, its data in a company, its address and its tax
+// number.
+func partnerSections(k partnerKeys) []supplierSection {
+	return []supplierSection{
+		{title: k.main, help: k.mainHelp, fields: []supplierInput{
+			{name: FieldSupplierKind, label: i18n.SupplierKind, kind: ds.SelectField, required: true},
+			{name: FieldSupplierFullName, label: i18n.SupplierName, help: i18n.SupplierNameHint, required: true},
+			{name: FieldSupplierLegalName, label: i18n.SupplierLegalName, help: i18n.SupplierLegalNameHint},
+			{name: FieldSupplierCountry, label: i18n.SupplierCountry, help: i18n.SupplierCountryHint, required: true, code: true},
+			{name: FieldSupplierLanguage, label: i18n.SupplierLanguage, help: i18n.SupplierLanguageHint, code: true},
+			{name: FieldSupplierReason, label: k.reason, help: i18n.SupplierReasonHint, kind: ds.TextAreaField, required: true, wide: true},
+		}},
+		{title: k.companies, help: k.companyHelp, company: true, fields: []supplierInput{
+			{name: FieldCompany, label: i18n.InvoiceCompany, kind: ds.SelectField},
+			{name: FieldSupplierAccount, label: k.reconciliation, help: k.reconciliationHint, code: true},
+			{name: FieldSupplierTerm, label: i18n.SupplierTerm, help: i18n.SupplierTermHint, code: true},
+		}},
+		{title: i18n.SupplierFormAddress, help: k.addressHelp, fields: []supplierInput{
+			{name: FieldSupplierLine1, label: i18n.SupplierLine1, help: i18n.SupplierLine1Hint, wide: true},
+			{name: FieldSupplierLine2, label: i18n.SupplierLine2, help: i18n.SupplierLine1Hint, wide: true},
+			{name: FieldSupplierCity, label: i18n.SupplierCity, help: i18n.SupplierCityHint},
+			{name: FieldSupplierPostalCode, label: i18n.SupplierPostalCode, help: i18n.SupplierPostalCodeHint},
+			{name: FieldSupplierRegion, label: i18n.SupplierRegion, help: i18n.SupplierCityHint},
+			{name: FieldSupplierAddressFrom, label: i18n.SupplierValidFrom, help: i18n.FilterDateHint, kind: ds.DateField},
+		}},
+		{title: i18n.SupplierFormTax, help: i18n.SupplierFormTaxHelp, fields: []supplierInput{
+			{name: FieldSupplierTaxScheme, label: i18n.SupplierTaxScheme, help: i18n.SupplierTaxSchemeHint, code: true},
+			{name: FieldSupplierTaxValue, label: i18n.SupplierFormTaxValue, help: i18n.SupplierTaxValueHint, code: true},
+		}},
+	}
+}
+
+// supplierSections are the form's sections in their order: a partner's,
+// then its bank account.
+var supplierSections = append(partnerSections(partnerKeys{main: i18n.SupplierFormMain, mainHelp: i18n.SupplierFormMainHelp, reason: i18n.SupplierFormReason,
+	companies: i18n.SupplierCompaniesTitle, companyHelp: i18n.SupplierFormCompanyHelp, reconciliation: i18n.SupplierReconciliation,
+	reconciliationHint: i18n.SupplierReconciliationHint, addressHelp: i18n.SupplierFormAddressHelp}),
+	supplierSection{title: i18n.SupplierFormBank, help: i18n.SupplierFormBankHelp, fields: []supplierInput{
 		{name: FieldSupplierBankScheme, label: i18n.SupplierAccountScheme, kind: ds.SelectField},
 		{name: FieldSupplierBankNumber, label: i18n.SupplierFormBankNumber, help: i18n.SupplierBankNumberHint, code: true},
 		{name: FieldSupplierBankBIC, label: i18n.SupplierBankBIC, help: i18n.SupplierBankBICHint, code: true},
@@ -122,8 +139,7 @@ var supplierSections = []supplierSection{
 		{name: FieldSupplierBankCountry, label: i18n.SupplierAccountCountry, help: i18n.SupplierCountryHint, code: true},
 		{name: FieldSupplierBankHolder, label: i18n.SupplierAccountHolder, help: i18n.SupplierBankHolderHint},
 		{name: FieldSupplierBankFrom, label: i18n.SupplierValidFrom, help: i18n.FilterDateHint, kind: ds.DateField},
-	}},
-}
+	}})
 
 // NewSupplier is the form that requests a new supplier, under the
 // suppliers' list.
@@ -137,7 +153,7 @@ func newSupplierPage(f SupplierForm) templ.Component {
 	title := ds.M(i18n.SupplierNewTitle)
 	header := ds.PageHeader{Breadcrumb: supplierCrumbs(title), Title: title, Sub: ds.M(i18n.SupplierNewLead)}
 	if f.Barred {
-		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, Title: ds.M(i18n.SupplierBarredTitle), Body: ds.M(i18n.SupplierBarred)}}
+		return barredPage(header, i18n.SupplierBarredTitle, i18n.SupplierBarred)
 	}
 	p := ds.FormPage{Header: header, Form: supplierForm(f)}
 	if f.Refusal != nil {
@@ -149,15 +165,32 @@ func newSupplierPage(f SupplierForm) templ.Component {
 // supplierFieldID is the id of the form's field of the name.
 func supplierFieldID(name string) string { return "supplier-" + name }
 
-// supplierForm is the form itself: a real form posting the CSRF token
+// partnerForm is what tells one role's form of a new partner from
+// another's (the suppliers', the customers'): its id, address, sections,
+// button and the way back, and the section that asks to confirm a
+// possible duplicate.
+type partnerForm struct {
+	id, action, back string
+	sections         []supplierSection
+	submit, confirm  i18n.Key
+}
+
+// supplierFormOf is the new supplier's.
+var supplierFormOf = partnerForm{id: "supplier-form", action: NewSupplierPath, back: SuppliersPath, sections: supplierSections,
+	submit: i18n.SupplierNewSubmit, confirm: i18n.SupplierFormTax}
+
+// supplierForm is the form itself.
+func supplierForm(f SupplierForm) ds.Form { return newPartnerForm(f, supplierFormOf) }
+
+// newPartnerForm is a role's form: a real form posting the CSRF token
 // and its own idempotency key; a summary of what is wrong first, linking
 // to each field; its one primary button, and the way back.
-func supplierForm(f SupplierForm) ds.Form {
-	form := ds.Form{ID: "supplier-form", Action: NewSupplierPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Actions: ds.Group(ds.Button{Label: ds.M(i18n.SupplierNewSubmit), Kind: ds.Primary, Submit: true},
-			ds.Button{Label: ds.M(i18n.SupplierNewCancel), Href: SuppliersPath})}
+func newPartnerForm(f SupplierForm, pf partnerForm) ds.Form {
+	form := ds.Form{ID: pf.id, Action: pf.action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
+		Actions: ds.Group(ds.Button{Label: ds.M(pf.submit), Kind: ds.Primary, Submit: true},
+			ds.Button{Label: ds.M(i18n.SupplierNewCancel), Href: pf.back})}
 	var wrong []ds.Link
-	for _, sec := range supplierSections {
+	for _, sec := range pf.sections {
 		if sec.company && f.Companies == nil {
 			continue
 		}
@@ -168,7 +201,7 @@ func supplierForm(f SupplierForm) ds.Form {
 				wrong = append(wrong, ds.Link{Label: ds.M(in.label), Href: "#" + supplierFieldID(in.name)})
 			}
 		}
-		if sec.title == i18n.SupplierFormTax && f.Confirm {
+		if sec.title == pf.confirm && f.Confirm {
 			section.Fields = append(section.Fields, ds.Field{Kind: ds.CheckboxField, ID: supplierFieldID(FieldSupplierConfirm), Name: FieldSupplierConfirm,
 				Label: ds.M(i18n.SupplierConfirmDuplicate), Help: ds.M(i18n.SupplierConfirmDuplicateHint), Checked: f.Confirmed, Wide: true})
 		}

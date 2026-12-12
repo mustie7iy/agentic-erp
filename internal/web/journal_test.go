@@ -188,7 +188,7 @@ func TestParkedList(t *testing.T) {
 	r := b.get("/journal")
 	status(t, "the list", r, http.StatusOK)
 	p := r.page(t)
-	holds(t, "the list", p.mainText(), "Manual journal entries", "Enter a new entry", "Browse the journal of posted entries",
+	holds(t, "the list", p.mainText(), "Journal entries", "Enter a new entry", "Browse the journal of posted entries",
 		"Parked entry Status Company Header text Debits Lines Parked by Parked on Owner",
 		"SA entry of 2026-03-15 Parked Acme GmbH Accrual the agent proposes 10.00 EUR 2 agent", "No one yet: an agent's proposal")
 	if len(p.all("span", "erp-avatar--agent")) != 1 {
@@ -225,7 +225,7 @@ func TestParkedList(t *testing.T) {
 			holds(t, name, r.page(t).mainText(), tc.want)
 		})
 	}
-	holds(t, "French", b.get("/journal", "Accept-Language", "fr-CA").page(t).mainText(), "Écritures de journal manuelles", "Préenregistrée",
+	holds(t, "French", b.get("/journal", "Accept-Language", "fr-CA").page(t).mainText(), "Écritures de journal", "Préenregistrée",
 		"10,00 EUR")
 }
 
@@ -401,6 +401,7 @@ func parkAs(b *browser, d *journalData, lines ...typedLine) uuid.UUID {
 // and the controller gives there, which posts it; one withdrawn returns to
 // parked, and one cancelled is so for good.
 func TestPostAndApprove(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	small := parkAs(b, d, pair("1200.00")...)
@@ -504,6 +505,7 @@ func TestParkedRefusals(t *testing.T) {
 // offered to the person, who takes it on by changing it and then posts
 // it; another person, no longer offered it, is refused by its code.
 func TestTakeOnAgentsProposal(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	p := b.get(parkedPath(d.proposal)).page(t)
@@ -535,6 +537,7 @@ func TestTakeOnAgentsProposal(t *testing.T) {
 // changed, a stale form refused with what was typed kept, and an entry
 // no longer parked not offered for change.
 func TestChangeEntry(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	b := s.as(d.accountant)
 	id := parkAs(b, d, typedLine{account: "520000", amount: "80.00", cost: "CC100", text: "Toner"}, typedLine{account: "100000", amount: "-80.00"})
@@ -799,7 +802,7 @@ func TestJournalBrowse(t *testing.T) {
 	q := url.Values{"legal_entity_id": {d.f.DE.String()}}
 	list := b.get("/journal/entries?" + q.Encode())
 	status(t, "the journal", list, http.StatusOK)
-	holds(t, "the journal", list.page(t).mainText(), "Journal", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
+	holds(t, "the journal", list.page(t).mainText(), "Posted entries", "100000 SA 2026-03-10 Office supplies 250.00 EUR A manual entry", "A supplier invoice",
 		"CC100 Cost center hundred", "PC10 Profit center ten")
 	q.Set("cost_center_id", d.centers.Cost.String())
 	byCost := b.get("/journal/entries?" + q.Encode()).page(t).mainText()
@@ -871,6 +874,7 @@ func TestJournalBrowse(t *testing.T) {
 // their navigation; a segregation-of-duties rule barring the post refuses
 // it, said by its code with the barred permissions.
 func TestJournalAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := journalStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/journal")

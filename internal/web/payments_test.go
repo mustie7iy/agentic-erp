@@ -48,7 +48,10 @@ func paymentsStack(t *testing.T, limit string) (*stack, *runData) {
 	}
 	s := newStack(t, opts)
 	// The workers take every tenant's work in the package database: none of
-	// this test's is left for a later test's to count as its own.
+	// this test's is left for a later test's to count as its own. For the
+	// same reason no test of a payments stack calls t.Parallel: another's
+	// worker would build or release this test's run while it reads the run
+	// still waiting (TestPropose), or count it among its own.
 	t.Cleanup(func() {
 		fixture.RunProposals(t)
 		fixture.RunReleases(t, s.objects)

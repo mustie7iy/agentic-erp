@@ -10056,6 +10056,41 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Sales' screens on the design system (batch 119), order to cash, each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row linked: customers (list, form, page with company data, exposure, credit limits and sales data, the credit limit's form and its approval); quotations (list, form, page with revisions and orders, accept, decline, the order made from an accepted one, the revision's form); sales orders (list, page with deliveries, billing and the customer's exposure, confirm, cancel, credit block release and rejection, a delivery's confirmation, changes, the form of a new order and its change), the credit block worklist and sales prices; billing documents (list, the billing of an order, page with post and cancel); customer invoices (list, form of an invoice or memo, page with post, reverse and the UAE e-invoice); incoming payments (list, receipts to apply, the application's form, page with reset, credit on account); receivables aging with its CSV and the customer's account statement; collections (worklist, dunning runs with a new run, confirmation and cancellation, dispute cases with resolution and closing). One constant for each permission and one helper for each thing the nine lanes wrote alike; one danger form for every destructive action; the screens lead to one another by the target's read permission; every list and document under 80 KB at 25 rows",
+      "r": "ADR-0085 As built (batch 119) · internal/web/{customers,quotations,salesorders,orderentry,billing,arinvoices,arreceipts,receivables,collections}*.go · internal/web/ui · TestSalesPagesWeigh · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 119's screens (guarded files): name the lanes' problem maps (i18n.CustomerProblems, QuotationProblems, SalesOrderProblems, OrderEntryProblems, BillingProblems, ArInvoiceProblems, ArReceiptProblems, ReceivableProblems, CollectionProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object (a credit limit's change) to the customer's credit limit page",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 119)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "API gaps the Sales screens met (batch 119): getDunningRun returns a run's disputed items whole, without paging, so a run of many weighs with them on its page; listDunningRuns and listDunningNotices take no customer, so a customer's page cannot lead to its dunning",
+      "r": "api/openapi.yaml (getDunningRun, listDunningRuns, listDunningNotices) · ADR-0085 As built (batch 119)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Demo data for the Sales screens (internal/platform/fixture is not a screens path): customers with credit limits and sales data, an open and an accepted quotation, orders blocked for credit, confirmed, delivered and billed, posted customer invoices overdue on the key date, a bank receipt matched as incoming and left to apply, a confirmed dunning run and an open dispute case, in one company, so the January demonstrations open every Sales page with data",
+      "r": "internal/platform/fixture · internal/web/e2e · ADR-0085 As built (batch 119)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Sales screens left for later (batch 119): a dispute case's creation and a customer's disputes from its page; a customer's change and blocking; a sales order's outbound delivery and goods issue for stocked items; bad debt relief; a form's line in ds.EditLines weighs 2.6 to 2.9 KB, so the sales order's and the quotation's forms reach 91 to 95 KB at 25 lines before the accounts' suggestions (the journal's and the purchase order's forms likewise): a lighter line for the design system",
+      "r": "ADR-0085 As built (batch 119) · internal/web/ui/ds (EditLines) · TestSalesPagesWeigh · internal/web/ui/nav.go",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Move what is still on the legacy sheet onto the design system's page templates, then remove workspace.css and ui.Layout: the status, sign-in, not-found, problem and continue pages (ui/pages.templ), and the page of a refusal alone (ui.RefusalPage) that the journal entry, the payment run, the bank statement and its payment search and the reports' downloads still answer with",
       "r": "ADR-0085 §7, As built (batch 116) · internal/web/ui/README.md · internal/web/ui/pages.templ · internal/web/ui/invoices.templ (RefusalPage)",

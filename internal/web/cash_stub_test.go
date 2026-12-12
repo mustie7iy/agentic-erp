@@ -119,6 +119,7 @@ func (st *stubbed) asked(param string) url.Values {
 // period and an item lead to their flows with the forecast's filters;
 // each page asks the API for what its address says.
 func TestCashStubbed(t *testing.T) {
+	t.Parallel()
 	company, bank := uuid.New(), uuid.New()
 	st := cashStub(company, bank)
 	_, b, _ := stubStack(t, st)
@@ -188,6 +189,7 @@ func sorted(address string) string {
 // without their BIC; a person who reads the position alone has no tab to
 // the forecast, and the forecast without periods chosen asks for none.
 func TestCashPlain(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	st := cashStub(company, uuid.New())
 	st.routes["GET /v1/me"] = answer(200, meJSON(permReadCashPosition, permReadCompanies))
@@ -219,6 +221,7 @@ func TestCashPlain(t *testing.T) {
 // filters kept; a person who sees no company is told so; without a
 // currency the flows' page offers its form.
 func TestCashRefused(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	c := company.String()
 	forbidden, unknown := answer(403, problemJSON(403, "identity.permission_missing")), answer(422, problemJSON(422, "cash.unknown_currency"))
@@ -251,6 +254,7 @@ func TestCashRefused(t *testing.T) {
 		"position: another's refus": {"GET /v1/cash-position", answer(404, problemJSON(404, "request.not_found")), "/cash?legal_entity_id=" + uuid.NewString(), 404, "The cash position could not be shown", true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := cashStub(company, uuid.New())
 			if tc.route != "" {
 				st.routes[tc.route] = tc.answer
@@ -275,6 +279,7 @@ func TestCashRefused(t *testing.T) {
 // unavailable, never a half page; its 401 signs the person in again, back
 // to the page.
 func TestCashUnavailable(t *testing.T) {
+	t.Parallel()
 	company := uuid.New()
 	challenge := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_user_authentication", acr_values="urn:erp:mfa"`)
@@ -296,6 +301,7 @@ func TestCashUnavailable(t *testing.T) {
 		"flows: unavailable":      {"GET /v1/liquidity-forecast-flows", unavailable, "/cash/forecast/flows?currency=AED", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			st := cashStub(company, uuid.New())
 			st.routes[tc.route] = tc.answer
 			_, b, _ := stubStack(t, st)

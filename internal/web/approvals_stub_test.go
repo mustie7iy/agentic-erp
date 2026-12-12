@@ -104,7 +104,7 @@ func pageJSON(next string, ids ...uuid.UUID) string {
 // browser's CSRF token.
 func stubStack(t *testing.T, st *stubbed) (*stack, *browser, string) {
 	t.Helper()
-	s := newStack(t, stackOptions{})
+	s := standInStack(t)
 	b := s.browser()
 	b.signIn()
 	token := b.csrf()
@@ -124,6 +124,7 @@ func stubStack(t *testing.T, st *stubbed) (*stack, *browser, string) {
 // are said to be unknown; values the workspace does not know are shown as
 // they are.
 func TestInboxReadsOn(t *testing.T) {
+	t.Parallel()
 	r1, r2 := uuid.New(), uuid.New()
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":                 answer(200, meJSON(permReadApprovals)),
@@ -176,6 +177,7 @@ func TestInboxReadsOn(t *testing.T) {
 // fails makes the page unavailable, never a half page; its 401 signs the
 // person in again, back to the request a decision was sent from.
 func TestApprovalsUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	me := answer(200, meJSON(permReadApprovals, permDecide))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +211,7 @@ func TestApprovalsUnavailable(t *testing.T) {
 			http.MethodPost, requestPath(id) + "/approve", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {
@@ -274,6 +277,7 @@ func TestCommentError(t *testing.T) {
 // TestNameCache: names last five minutes per session; a full cache drops
 // the expired sessions, and empties when none has expired.
 func TestNameCache(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)
 	id := uuid.New()
 	c := &nameCache{max: 2}

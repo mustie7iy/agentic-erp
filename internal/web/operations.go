@@ -358,5 +358,12 @@ var Screens = func() map[string][]Operation {
 		contractScreens, orderChangeScreens, spendScreens} {
 		maps.Copy(screens, lane)
 	}
+	// And the Sales lanes of batch 119 (customers.go, quotations.go,
+	// salesorders.go, orderentry.go, billing.go, arinvoices.go,
+	// arreceipts.go, receivables.go, collections.go).
+	for _, lane := range []map[string][]Operation{customerScreens, quotationScreens, salesOrderScreens, orderEntryScreens, billingScreens,
+		arInvoiceScreens, arReceiptScreens, receivableScreens, collectionScreens} {
+		maps.Copy(screens, lane)
+	}
 	return screens
 }()

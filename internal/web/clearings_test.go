@@ -81,6 +81,7 @@ func clearAs(b *browser, d *clearingData, items ...string) response {
 // and lines, the list shows it and the form the item left. Each route
 // calls only what its inventory lists.
 func TestClearings(t *testing.T) {
+	t.Parallel()
 	s, d := clearingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -142,6 +143,7 @@ func TestClearings(t *testing.T) {
 // says so and offers nothing more; another person's template is parked
 // from but not retired. Each route calls only what its inventory lists.
 func TestTemplates(t *testing.T) {
+	t.Parallel()
 	s, d := clearingStack(t)
 	b := s.browser()
 	b.signIn()
@@ -208,6 +210,7 @@ func TestTemplates(t *testing.T) {
 // template without anything to do; a person who may read nothing is told
 // why on each page, and neither row is in their navigation.
 func TestClearingsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := clearingStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/clearings")

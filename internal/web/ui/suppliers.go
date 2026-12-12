@@ -73,44 +73,59 @@ func Suppliers(s Shell, l SupplierList) templ.Component {
 	return Screen(s, suppliersPage(l))
 }
 
+// partnerList is what tells one list of business partners from another
+// (the suppliers', the customers'): its address, its texts and the label
+// of its status tabs. The rows, filters and columns are the same.
+type partnerList struct {
+	path                                       string
+	title, lead, tabs, newLabel, number, empty i18n.Key
+}
+
+// supplierTexts are the suppliers' list's.
+var supplierTexts = partnerList{path: SuppliersPath, title: i18n.SupplierTitle, lead: i18n.SupplierLead, tabs: i18n.SupplierStatusNav,
+	newLabel: i18n.SupplierNew, number: i18n.SupplierNumber, empty: i18n.SupplierEmpty}
+
 // suppliersPage fills the list; a filter that is not valid is said on
 // its field, with no list under it.
-func suppliersPage(l SupplierList) ds.ListPage {
+func suppliersPage(l SupplierList) ds.ListPage { return partnersPage(l, supplierTexts) }
+
+// partnersPage fills a list of business partners of one role.
+func partnersPage(l SupplierList, pl partnerList) ds.ListPage {
 	p := ds.ListPage{
-		Header:  ds.PageHeader{Title: ds.M(i18n.SupplierTitle), Sub: ds.M(i18n.SupplierLead), Tabs: statusTabs(i18n.SupplierStatusNav, l.Tabs)},
-		Filters: supplierFilters(l.Filters),
+		Header:  ds.PageHeader{Title: ds.M(pl.title), Sub: ds.M(pl.lead), Tabs: statusTabs(pl.tabs, l.Tabs)},
+		Filters: partnerFilters(l.Filters, pl),
 	}
 	if l.New != "" {
-		p.Header.Actions = ds.Button{Label: ds.M(i18n.SupplierNew), Kind: ds.Primary, Icon: "add", Href: l.New}
+		p.Header.Actions = ds.Button{Label: ds.M(pl.newLabel), Kind: ds.Primary, Icon: "add", Href: l.New}
 	}
 	switch {
 	case l.Filters.NameError != "" || l.Filters.NumberError != "":
 	case l.Refusal != nil:
 		p.Notice = RefusalMessage(*l.Refusal)
 	default:
-		p.Table = suppliersTable(l)
+		p.Table = partnersTable(l, pl)
 	}
 	return p
 }
 
-// supplierFilters are the list's filters, a plain GET form keeping the
+// partnerFilters are the list's filters, a plain GET form keeping the
 // status, so a filtered list is an address to keep or share.
-func supplierFilters(f SupplierFilters) ds.FilterBar {
-	return ds.FilterBar{Action: SuppliersPath, Hidden: []ds.Hidden{{Name: FieldStatus, Value: f.Status}}, Clear: SuppliersListPath(statusOnly(f.Status)),
+func partnerFilters(f SupplierFilters, pl partnerList) ds.FilterBar {
+	return ds.FilterBar{Action: pl.path, Hidden: []ds.Hidden{{Name: FieldStatus, Value: f.Status}}, Clear: listPath(pl.path, statusOnly(f.Status)),
 		Fields: []ds.Field{
 			msgError(ds.Field{ID: "filter-name", Name: FieldSupplierName, Label: ds.M(i18n.SupplierFilterName), Help: ds.M(i18n.SupplierFilterNameHint),
 				Value: f.Name}, f.NameError),
-			msgError(ds.Field{ID: "filter-number", Name: FieldSupplierNumber, Label: ds.M(i18n.SupplierNumber), Value: f.Number, Code: true}, f.NumberError),
+			msgError(ds.Field{ID: "filter-number", Name: FieldSupplierNumber, Label: ds.M(pl.number), Value: f.Number, Code: true}, f.NumberError),
 		}}
 }
 
-// suppliersTable is a page of suppliers, by number.
-func suppliersTable(l SupplierList) ds.Table {
+// partnersTable is a page of partners, by number.
+func partnersTable(l SupplierList, pl partnerList) ds.Table {
 	t := ds.Table{
-		Caption: ds.M(i18n.SupplierTitle),
-		Columns: []ds.Column{{Label: ds.M(i18n.SupplierNumber)}, {Label: ds.M(i18n.SupplierName)}, {Label: ds.M(i18n.SupplierCountry)},
+		Caption: ds.M(pl.title),
+		Columns: []ds.Column{{Label: ds.M(pl.number)}, {Label: ds.M(i18n.SupplierName)}, {Label: ds.M(i18n.SupplierCountry)},
 			{Label: ds.M(i18n.SupplierKind)}, {Label: ds.M(i18n.SupplierStatus)}},
-		Empty:      ds.Empty{Icon: "contact-card", Title: ds.M(i18n.SupplierEmpty)},
+		Empty:      ds.Empty{Icon: "contact-card", Title: ds.M(pl.empty)},
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {

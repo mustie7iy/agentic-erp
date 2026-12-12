@@ -31,6 +31,15 @@ import (
 // suppliers' page has its one row under Finance: a path is in the table
 // once (it is what marks the current row), so Purchasing does not repeat
 // it.
+//
+// Sales' rows are in their final order as well (batch 119), in the groups
+// order-to-cash runs through: the customers, the orders (quotations, sales
+// orders, the orders blocked for credit, prices), billing (billing
+// documents, customer invoices), receivables (incoming payments, aging,
+// account statement) and collections (the worklist, dunning, disputes).
+// They are Planned until their lanes build them. The customers' row is
+// shown by partner.supplier.read, the permission the contract gives
+// listBusinessPartners in either role.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -60,7 +69,19 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: GoodsReceiptsPath, Label: i18n.GRNav, Icon: "vehicle-truck-profile", Any: []string{"procurement.receipt.read"}},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: DeliveryPerformancePath, Label: i18n.SpendNavDelivery, Icon: "data-trending", Any: []string{"procurement.order.read"}},
-	{Module: i18n.ModuleSales, Label: i18n.ModuleSales, Icon: "handshake"},
+	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: QuotationsPath, Label: i18n.QuotationNav, Icon: "document-text", Any: []string{"sales.quotation.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesOrdersPath, Label: i18n.SalesOrderNav, Icon: "handshake", Any: []string{"sales.order.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: CreditBlocksPath, Label: i18n.SalesOrderNavBlockedOrders, Icon: "prohibited", Any: []string{"sales.order.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: SalesPricesPath, Label: i18n.OrderEntryNavPrices, Icon: "tag", Any: []string{"sales.price.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: BillingPath, Label: i18n.BillingNav, Icon: "document-arrow-right", Any: []string{"sales.billing.read"}},
+	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: ArInvoicesPath, Label: i18n.ArInvoiceNav, Icon: "receipt-money", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ArReceiptsPath, Label: i18n.ArReceiptNav, Icon: "money-hand", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesAgingPath, Label: i18n.ReceivableNavAging, Icon: "data-histogram", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesStatementPath, Label: i18n.ReceivableNavStatement, Icon: "document-table", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: DunningPath, Label: i18n.CollectionNavDunning, Icon: "mail", Any: []string{"collections.dunning.read"}},
+	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
 	{Module: i18n.ModuleStock, Label: i18n.ModuleStock, Icon: "box"},
 	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
@@ -83,6 +104,15 @@ const (
 	navSourcing  = "sourcing"
 	navReceiving = "receiving"
 	navAnalysis  = "analysis"
+)
+
+// Sales' groups.
+const (
+	navSalesMaster  = "master"
+	navSalesOrders  = "orders"
+	navSalesBilling = "billing"
+	navReceivables  = "receivables"
+	navCollections  = "collections"
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of
