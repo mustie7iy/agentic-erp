@@ -56,12 +56,14 @@ func (s *Server) outboundDelivery(w http.ResponseWriter, r *http.Request, p *per
 // on a page of its own.
 func (s *Server) readOutbound(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) (gen.OutboundDelivery, string, bool) {
 	res, err := s.API.GetOutboundDelivery(r.Context(), gen.GetOutboundDeliveryParams{ID: id})
-	if got, ok := res.(*gen.GetOutboundDeliveryOKHeaders); ok {
-		return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
-	}
-	s.docRefused(w, r, p, m, "getOutboundDelivery", res, err, ui.OutboundDeliveriesPath, i18n.OutboundDocTitle, i18n.OutboundDocRefusedTitle, i18n.OutboundBack)
-	return gen.OutboundDelivery{}, "", false
+	return readTagged(s, w, r, p, m, outboundRead, res, err, func(got *gen.GetOutboundDeliveryOKHeaders) (gen.OutboundDelivery, string) {
+		return got.Response, got.ETag.Or(etag.Format(got.Response.Version))
+	})
 }
+
+// outboundRead is how a delivery's page answers its read refused.
+var outboundRead = docRead{op: "getOutboundDelivery", list: ui.OutboundDeliveriesPath, title: i18n.OutboundDocTitle,
+	heading: i18n.OutboundDocRefusedTitle, back: i18n.OutboundBack}
 
 // showOutbound reads the delivery and renders its page with status: its
 // forms fresh (its current ETag, new idempotency keys) holding what the

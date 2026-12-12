@@ -48,12 +48,13 @@ func (s *Server) sopPlanDoc(w http.ResponseWriter, r *http.Request, p *person) {
 // is already written: not found, or the refusal on a page of its own.
 func (s *Server) readSopPlan(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID) (gen.SopPlan, string, bool) {
 	res, err := s.API.GetSopPlan(r.Context(), gen.GetSopPlanParams{ID: id})
-	if got, ok := res.(*gen.GetSopPlanOKHeaders); ok {
-		return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
-	}
-	s.docRefused(w, r, p, m, "getSopPlan", res, err, ui.SopPlansPath, i18n.SopDocTitle, i18n.SopDocRefusedTitle, i18n.SopBack)
-	return gen.SopPlan{}, "", false
+	return readTagged(s, w, r, p, m, sopPlanRead, res, err, func(got *gen.GetSopPlanOKHeaders) (gen.SopPlan, string) {
+		return got.Response, got.ETag.Or(etag.Format(got.Response.Version))
+	})
 }
+
+// sopPlanRead is how a version's page answers its read refused.
+var sopPlanRead = docRead{op: "getSopPlan", list: ui.SopPlansPath, title: i18n.SopDocTitle, heading: i18n.SopDocRefusedTitle, back: i18n.SopBack}
 
 // showSopPlan reads the version and renders its page with status: its
 // forms fresh (the version's current ETag, new idempotency keys) and the
