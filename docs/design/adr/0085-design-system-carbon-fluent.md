@@ -722,3 +722,52 @@ marked polish1):
   title "Journal" are one name: "Journal entries" (*Écritures de
   journal*) for the row and the parked entries' list, "Posted entries"
   (*Écritures comptabilisées*) for the journal of posted entries.
+
+## As built (batch 120 scaffold, 2026-12-11)
+
+- Stock and supply's screens are built by nine lanes as Sales' were
+  (batch 119 scaffold above), each with its own files, which the central
+  ones already call. The stems are `outbound`, `stock`, `materials`,
+  `materialform`, `movements`, `invcounts`, `valuation`, `mrp` and `sop`,
+  their key prefixes `Outbound`, `Stock`, `Material`, `MaterialForm`,
+  `Movement`, `InvCount`, `Valuation`, `Mrp` and `Sop`. Their pages are at
+  the top level (`/outbound-deliveries`, `/stock`, `/materials`,
+  `/stock-movements`, `/counts`, `/valuations`) but for planning's, under
+  `/planning/` (`plans`, `runs`, `sop`). The physical inventory's names
+  begin with `InvCount` (`Count…` is the bank statements'), the
+  valuation's never with `Revaluation` (the foreign currency
+  revaluation's).
+- The module's placeholder row is replaced by ten rows, all `Planned`
+  until their lanes build them, in five groups: the material master
+  (materials and their valuation), the warehouse (stock, stock
+  movements), shipping (outbound deliveries), counting (count documents,
+  counts due) and planning (material plans, planning runs, S&OP). The
+  plan had the valuation as a group of its own; it joins the material
+  master's (SAP keeps it a view of the material master), so that no group
+  heading names its one row. Each row is shown by the x-permission of its
+  list's operation (`materials.material.read`,
+  `inventory.valuation.read`, `inventory.stock.read`,
+  `shipping.delivery.read`, `mrp.plan.read`, `mrp.sop.read`).
+- The pages the lanes and the sales order link to each other by have
+  their paths from the start, each in its own lane's `ui/<stem>.go`
+  (`TestStockPaths`). A list filtered by a material and a plant takes the
+  material by its number (`material`, what a person types) and the plant
+  by its id (`plant_id`), the delivery performance's `FieldMaterial` and
+  `FieldPlant`: the stock of a material, its material documents and the
+  form that values it. The form of an outbound delivery takes the sales
+  order's id in `order`, as the billing's does; the form of a movement
+  its type in `type`.
+- A sales order's page links to the form that delivers it from stock
+  ("Deliver from stock") for a person who may `shipping.delivery.write`,
+  when the order is confirmed, neither blocked for credit nor complete,
+  and an item that stands is of a material the availability check
+  confirmed (it checks only a material kept in stock), or, on an order
+  without a plant, of any material: the API decides, and the form says
+  why it refuses. Its deliveries link a goods issue's outbound delivery
+  (for `shipping.delivery.read`) and its material document and its
+  reversal's (for `inventory.stock.read`, a new column) to their pages.
+- The approvals' summaries of a material change and of an inventory
+  difference are not linked to the material's and the count's pages in
+  the scaffold: their test is `approval_draft_test.go`, a guarded file, so
+  the change would not be screens-only. It is left for a step under the
+  full gates.

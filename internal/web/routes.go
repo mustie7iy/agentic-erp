@@ -52,6 +52,16 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 	s.arReceiptRoutes(route)
 	s.receivableRoutes(route)
 	s.collectionRoutes(route)
+	// The Stock and supply lanes of batch 120, each in its own file.
+	s.outboundRoutes(route)
+	s.stockRoutes(route)
+	s.materialRoutes(route)
+	s.materialFormRoutes(route)
+	s.movementRoutes(route)
+	s.invCountRoutes(route)
+	s.valuationRoutes(route)
+	s.mrpRoutes(route)
+	s.sopRoutes(route)
 }
 
 // approvalRoutes routes the approvals' pages (T73d).

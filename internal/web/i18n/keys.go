@@ -3960,6 +3960,7 @@ const (
 	SalesOrderProblemUnit            Key = "salesorder.problem.unit"
 	SalesOrderProblemUnknownItem     Key = "salesorder.problem.unknownitem"
 	SalesOrderProblemItemRemoved     Key = "salesorder.problem.itemremoved"
+	SalesOrderDeliveryDocument       Key = "salesorder.delivery.document" // the goods issue's material document (batch 120 scaffold)
 
 	// OrderEntry: the lane orderentry (orderentry.go). The orders' list
 	// links to the form by OrderEntryNew, an order's page by OrderEntryEdit.
@@ -4686,4 +4687,54 @@ const (
 	CollectionProblemNoInvoice       Key = "collection.problem.no_invoice"
 	CollectionProblemNoWriteOff      Key = "collection.problem.no_write_off"
 	CollectionProblemUnknownItem     Key = "collection.problem.unknown_item"
+
+	// The Stock and supply lanes of batch 120: one block for each lane, as
+	// the Sales lanes' above, with the same rule: a lane adds its keys at
+	// the end of its own block, each named with the block's prefix (the
+	// constant and, in lower case, the key), and its texts in the locale
+	// files after the last line of the same prefix. "invcount." is the
+	// physical inventory's: Count… and "count." are the bank statements';
+	// "valuation." is not "revaluation." (the foreign currency
+	// revaluation's); "outbound." is not "delivery." nor
+	// "salesorder.delivery".
+
+	// Outbound: the lane outbound (outbound.go). A sales order's page links
+	// to the form that delivers it from stock by OutboundNew.
+	OutboundNav Key = "outbound.nav"
+	OutboundNew Key = "outbound.new"
+
+	// Stock: the lane stock (stock.go).
+	StockNav Key = "stock.nav"
+
+	// Material: the lane materials (materials.go).
+	MaterialNav Key = "material.nav"
+
+	// MaterialForm: the lane materialform (materialform.go). The materials'
+	// list links to the form by MaterialFormNew, a material's page by
+	// MaterialFormEdit.
+	MaterialFormNew  Key = "materialform.new"
+	MaterialFormEdit Key = "materialform.edit"
+
+	// Movement: the lane movements (movements.go). The material documents'
+	// list links to the form of a movement by MovementNew.
+	MovementNav Key = "movement.nav"
+	MovementNew Key = "movement.new"
+
+	// InvCount: the lane invcounts (invcounts.go). The count documents'
+	// list links to the form of a new one by InvCountNew.
+	InvCountNav    Key = "invcount.nav"
+	InvCountNavDue Key = "invcount.nav.due"
+	InvCountNew    Key = "invcount.new"
+
+	// Valuation: the lane valuation (valuation.go). A material's page and
+	// the valuations' list link to the form of a new one by ValuationNew.
+	ValuationNav Key = "valuation.nav"
+	ValuationNew Key = "valuation.new"
+
+	// Mrp: the lane mrp (mrp.go).
+	MrpNavPlans Key = "mrp.nav.plans"
+	MrpNavRuns  Key = "mrp.nav.runs"
+
+	// Sop: the lane sop (sop.go).
+	SopNav Key = "sop.nav"
 )

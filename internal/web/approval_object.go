@@ -155,7 +155,7 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetTaxReturn(ctx, gen.GetTaxReturnParams{ID: id})
 		})},
-	"material_change": {op: Operation{ID: "getMaterialChange", HiddenBy: "materials.material.read", PerObject: true},
+	"material_change": {op: Operation{ID: "getMaterialChange", HiddenBy: permReadMaterials, PerObject: true},
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetMaterialChange(ctx, gen.GetMaterialChangeParams{ID: id})
 		})},
@@ -163,11 +163,11 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetCreditLimitChange(ctx, gen.GetCreditLimitChangeParams{ID: id})
 		})},
-	"inventory_difference": {op: Operation{ID: "getPhysicalInventoryDocument", HiddenBy: "inventory.stock.read", PerObject: true},
+	"inventory_difference": {op: Operation{ID: "getPhysicalInventoryDocument", HiddenBy: permReadStock, PerObject: true},
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetPhysicalInventoryDocument(ctx, gen.GetPhysicalInventoryDocumentParams{ID: id})
 		})},
-	"sop_plan": {op: Operation{ID: "getSopPlan", HiddenBy: "mrp.sop.read", PerObject: true},
+	"sop_plan": {op: Operation{ID: "getSopPlan", HiddenBy: permReadSop, PerObject: true},
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetSopPlan(ctx, gen.GetSopPlanParams{ID: id})
 		})},

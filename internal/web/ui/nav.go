@@ -40,6 +40,16 @@ import (
 // They are Planned until their lanes build them. The customers' row is
 // shown by partner.supplier.read, the permission the contract gives
 // listBusinessPartners in either role.
+//
+// Stock and supply's rows are in their final order (batch 120), in the
+// groups the inventory controller, the warehouse clerk, the shipping
+// clerk and the planner work by: the material master (materials and
+// their valuation), the warehouse (stock, stock movements), shipping
+// (outbound deliveries), counting (count documents, counts due) and
+// planning (material plans, planning runs, S&OP). They are Planned until
+// their lanes build them. The valuation is in the material master's group
+// (SAP keeps it a view of the material master), so no group holds one row
+// of its own name.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -82,7 +92,16 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DunningPath, Label: i18n.CollectionNavDunning, Icon: "mail", Any: []string{"collections.dunning.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
-	{Module: i18n.ModuleStock, Label: i18n.ModuleStock, Icon: "box"},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navWarehouse, Path: StockPath, Label: i18n.StockNav, Icon: "box-multiple", Any: []string{"inventory.stock.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navWarehouse, Path: MovementsPath, Label: i18n.MovementNav, Icon: "arrow-swap", Any: []string{"inventory.stock.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navShipping, Path: OutboundDeliveriesPath, Label: i18n.OutboundNav, Icon: "arrow-export", Any: []string{"shipping.delivery.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navCounting, Path: CountsPath, Label: i18n.InvCountNav, Icon: "calculator", Any: []string{"inventory.stock.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navCounting, Path: CountsDuePath, Label: i18n.InvCountNavDue, Icon: "clock-alarm", Any: []string{"inventory.stock.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navPlanning, Path: MaterialPlansPath, Label: i18n.MrpNavPlans, Icon: "data-line", Any: []string{"mrp.plan.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navPlanning, Path: PlanningRunsPath, Label: i18n.MrpNavRuns, Icon: "arrow-sync", Any: []string{"mrp.plan.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navPlanning, Path: SopPlansPath, Label: i18n.SopNav, Icon: "chart-multiple", Any: []string{"mrp.sop.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
@@ -113,6 +132,15 @@ const (
 	navSalesBilling = "billing"
 	navReceivables  = "receivables"
 	navCollections  = "collections"
+)
+
+// Stock and supply's groups.
+const (
+	navStockMaster = "stockmaster"
+	navWarehouse   = "warehouse"
+	navShipping    = "shipping"
+	navCounting    = "counting"
+	navPlanning    = "planning"
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

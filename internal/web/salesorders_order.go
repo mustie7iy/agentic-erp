@@ -118,6 +118,9 @@ func (s *Server) showSalesOrder(w http.ResponseWriter, r *http.Request, p *perso
 	if o.Status == "confirmed" && o.CreditBlock != "blocked" && m.may(permWriteBilling) {
 		sp.Bill = ui.NewBillingFor(o.ID.String())
 	}
+	if salesOrderFromStock(o) && m.may(permWriteShipping) {
+		sp.Ship = ui.NewOutboundDeliveryFor(o.ID.String())
+	}
 	if !s.salesOrderReads(w, r, p, m, o, q, &sp) {
 		return
 	}
@@ -145,6 +148,25 @@ func (s *Server) salesOrderReads(w http.ResponseWriter, r *http.Request, p *pers
 		}
 	}
 	return true
+}
+
+// salesOrderFromStock is whether the order may be delivered from stock
+// by an outbound delivery (ADR-0083): it is confirmed, not blocked for
+// credit nor complete, and an item that stands is of a material the
+// availability check confirmed, which it does only for a material kept
+// in stock, or, on an order without a plant, which nothing checks, of
+// any material. The API decides (createOutboundDelivery); the form says
+// why it refuses.
+func salesOrderFromStock(o gen.SalesOrder) bool {
+	if o.Status != "confirmed" || o.CreditBlock == "blocked" || o.Complete {
+		return false
+	}
+	for _, it := range o.Items {
+		if it.MaterialID.Set && !it.RemovedInChange.Set && (it.ConfirmedQuantity.Set || !o.PlantID.Set) {
+			return true
+		}
+	}
+	return false
 }
 
 // salesOrderItems are the order's items as the API gives them.
@@ -196,10 +218,7 @@ func (s *Server) salesOrderDeliveries(w http.ResponseWriter, r *http.Request, p 
 	}
 	out := make([]ui.SalesOrderDelivery, 0, len(page.Items))
 	for _, d := range page.Items {
-		v := ui.SalesOrderDelivery{No: d.DeliveryNo, Outbound: d.OutboundDeliveryNumber.Or(""), Date: d.DeliveryDate}
-		if rd, ok := d.ReversalDate.Get(); ok {
-			v.Reversed = &rd
-		}
+		v := salesOrderDelivery(d, m)
 		for _, it := range d.Items {
 			v.Items = append(v.Items, ui.SalesOrderDeliveryItem{No: it.ItemNo, Description: it.Description, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit})
 		}
@@ -207,6 +226,30 @@ func (s *Server) salesOrderDeliveries(w http.ResponseWriter, r *http.Request, p 
 	}
 	more := nextList(func(v url.Values) string { return salesOrderPath(id) + "?" + v.Encode() }, without(q, "done"), page.NextPageToken)
 	return out, more, nil, true
+}
+
+// salesOrderDelivery is a delivery as its row shows it: a goods issue's
+// outbound delivery and material documents, each linked to its page for a
+// person who may read it.
+func salesOrderDelivery(d gen.SalesDelivery, m me) ui.SalesOrderDelivery {
+	v := ui.SalesOrderDelivery{No: d.DeliveryNo, Outbound: d.OutboundDeliveryNumber.Or(""), Document: d.MaterialDocumentNumber.Or(""),
+		ReversalDocument: d.ReversalMaterialDocumentNumber.Or(""), Date: d.DeliveryDate}
+	if rd, ok := d.ReversalDate.Get(); ok {
+		v.Reversed = &rd
+	}
+	if id, ok := d.OutboundDeliveryID.Get(); ok && m.may(permReadShipping) {
+		v.OutboundPath = ui.OutboundDeliveryPath(id.String())
+	}
+	if !m.may(permReadStock) {
+		return v
+	}
+	if id, ok := d.MaterialDocumentID.Get(); ok {
+		v.DocumentPath = ui.MovementPath(id.String())
+	}
+	if id, ok := d.ReversalMaterialDocumentID.Get(); ok {
+		v.ReversalDocumentPath = ui.MovementPath(id.String())
+	}
+	return v
 }
 
 // salesOrderBilling reads the order's latest billing documents
