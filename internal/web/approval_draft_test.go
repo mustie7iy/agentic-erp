@@ -253,3 +253,36 @@ func TestSummaries(t *testing.T) {
 		t.Error("a refusal summarised")
 	}
 }
+
+// TestCreditLimitLinkNeedsWrite: a credit limit change's summary links to
+// the form that sets the limit only for a person who may set one; a
+// person who reads limits alone, as an approver may, sees no link to a
+// page that would refuse them.
+func TestCreditLimitLinkNeedsWrite(t *testing.T) {
+	read := objectReads["credit_limit_change"]
+	for name, tc := range map[string]struct {
+		perms []string
+		want  string
+	}{
+		"reader":       {[]string{permReadCredit}, ""},
+		"limit setter": {[]string{permReadCredit, permWriteCredit}, "/customers/c/credit-limit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := me{permissions: map[string]bool{}}
+			for _, p := range tc.perms {
+				m.permissions[p] = true
+			}
+			sum := read.shown(&ui.ObjectSummary{Link: "/customers/c/credit-limit", LinkText: i18n.ObjectOpenCreditLimit}, m)
+			if sum.Link != tc.want {
+				t.Errorf("link: got %q, want %q", sum.Link, tc.want)
+			}
+			if (sum.LinkText != "") != (tc.want != "") {
+				t.Errorf("link text: got %q, want one exactly with a link", sum.LinkText)
+			}
+		})
+	}
+	// A type whose read opens its page keeps its link for its reader.
+	if got := objectReads["tax_return"].shown(&ui.ObjectSummary{Link: "/tax/returns/r"}, me{}); got.Link != "/tax/returns/r" {
+		t.Errorf("a tax return's link: got %q, want it kept", got.Link)
+	}
+}

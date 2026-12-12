@@ -28,11 +28,24 @@ import (
 // inventory (hidden by its x-permission), the contract's path of that
 // operation where the read follows the request's object_resource ("" for
 // a read by the object id), and the call. A call that finds no object
-// where the request places it answers nil and no error.
+// where the request places it answers nil and no error. linkNeeds is the
+// permission the page the summary links to asks beyond the read ("" when
+// the read's permission opens it): the link is drawn only for a person
+// who holds it.
 type objectRead struct {
-	op   Operation
-	path string
-	call func(ctx context.Context, api *gen.Client, a gen.ApprovalRequest) (any, error)
+	op        Operation
+	path      string
+	call      func(ctx context.Context, api *gen.Client, a gen.ApprovalRequest) (any, error)
+	linkNeeds string
+}
+
+// shown is the summary as the person may use it: without its link when
+// the page it leads to would refuse them.
+func (read objectRead) shown(sum *ui.ObjectSummary, m me) *ui.ObjectSummary {
+	if read.linkNeeds != "" && !m.may(read.linkNeeds) {
+		sum.Link, sum.LinkText = "", ""
+	}
+	return sum
 }
 
 // byObjectID is a read of the object by the request's object id.
@@ -159,7 +172,7 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetMaterialChange(ctx, gen.GetMaterialChangeParams{ID: id})
 		})},
-	"credit_limit_change": {op: Operation{ID: "getCreditLimitChange", HiddenBy: "credit.limit.read", PerObject: true},
+	"credit_limit_change": {op: Operation{ID: "getCreditLimitChange", HiddenBy: permReadCredit, PerObject: true}, linkNeeds: permWriteCredit,
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetCreditLimitChange(ctx, gen.GetCreditLimitChangeParams{ID: id})
 		})},
@@ -180,10 +193,11 @@ func amountOf(m gen.Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
 // creditLimitSummary is a credit limit change as its approver judges it:
 // the limit asked for beside the limit before, and the validity asked for,
 // which a change may move alone (T77d), linked to the customer's credit
-// limit page in the change's company. That page reads with
-// credit.limit.read, the permission that read the change
-// (objectReads), so whoever sees the summary may open it, and the link is
-// the change's own customer_id and legal_entity_id: no read more.
+// limit page in the change's company, by the change's own customer_id and
+// legal_entity_id: no read more. That page is the form that sets the
+// limit, which credit.limit.write opens, so the link is drawn only for a
+// person who holds it (objectReads' linkNeeds), as a customer's page and
+// a sales order's draw theirs.
 func creditLimitSummary(c gen.CreditLimitChange) *ui.ObjectSummary {
 	rows := []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
 		{Key: i18n.SummaryTitle, Value: ds.Data(c.CustomerNumber + " " + c.CustomerName + ", " + c.CompanyCode)}}
@@ -232,7 +246,7 @@ func (s *Server) object(w http.ResponseWriter, r *http.Request, p *person, m me,
 		return true
 	}
 	if sum, ok := summaryOf(res); ok {
-		rp.Object = sum
+		rp.Object = read.shown(sum, m)
 		return true
 	}
 	refused, ok := s.inPlace(w, r, p, m, i18n.ObjectProblems, read.op.ID, res, err, i18n.ObjectRefusedTitle, "object-refusal")

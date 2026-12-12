@@ -10064,8 +10064,8 @@
      },
      {
       "s": "D",
-      "t": "Guarded follow-up of batches 118 and 119 (guarded1): Purchasing's and Sales' eighteen problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request for a credit limit change links to the customer's credit limit page in the change's company (/customers/{id}/credit-limit?company=), which credit.limit.read reads as it reads the change",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · ADR-0085 As built (guarded1)",
+      "t": "Guarded follow-up of batches 118 and 119 (guarded1): Purchasing's and Sales' eighteen problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request for a credit limit change links to the customer's credit limit page in the change's company (/customers/{id}/credit-limit?company=) for a person who holds credit.limit.write, which that form asks; an approver who reads limits alone sees no link",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · TestCreditLimitLinkNeedsWrite · ADR-0085 As built (guarded1)",
       "src": "review:batch119",
       "c": []
      },
