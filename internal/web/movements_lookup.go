@@ -30,18 +30,11 @@ type movementOrgs struct {
 	err   i18n.Key
 }
 
-// movementOrgUnits reads the active org units the person may see.
+// movementOrgUnits reads the active org units the person may see
+// (storage_lookup.go).
 func (s *Server) movementOrgUnits(ctx context.Context, m me) movementOrgs {
-	if !m.may(permReadCompanies) {
-		return movementOrgs{err: i18n.EntryLookupRefused}
-	}
-	res, err := s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{Status: gen.NewOptString("active"), PageSize: gen.NewOptInt32(maxOrgUnits),
-		OrderBy: gen.NewOptString("code")})
-	page, ok := res.(*gen.OrgUnitPage)
-	if !ok {
-		return movementOrgs{err: s.lookupUnread(ctx, "listOrgUnits", res, err)}
-	}
-	return movementOrgs{units: page.Items}
+	units, why := s.orgUnitsBy(ctx, m, "", "active")
+	return movementOrgs{units: units, err: why}
 }
 
 // plant is the plant of the code (or the id typed), or why there is none:

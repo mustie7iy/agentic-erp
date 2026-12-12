@@ -102,24 +102,13 @@ func (s *Server) stockFilters(ctx context.Context, m me, q url.Values, f *ui.Sto
 }
 
 // stockLocations are the plant's storage locations by code, the chosen
-// one marked: listOrgUnits has no parent filter, so the tenant's first
-// maxOrgUnits are read and the plant's kept. nil when they could not be
-// listed.
+// one marked (storage_lookup.go); nil when they could not be listed.
 func (s *Server) stockLocations(ctx context.Context, m me, plant uuid.UUID, chosen string) []ui.Option {
-	page, ok := listed[*gen.OrgUnitPage](ctx, s, m, permReadCompanies, "listOrgUnits", func() (any, error) {
-		return s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{Kind: gen.NewOptString("storage_location"), PageSize: gen.NewOptInt32(maxOrgUnits),
-			OrderBy: gen.NewOptString("code")})
-	})
-	if !ok {
+	units, why := s.orgUnitsBy(ctx, m, "storage_location", "")
+	if why != "" {
 		return nil
 	}
-	out := []ui.Option{}
-	for _, u := range page.Items {
-		if parent, ok := u.ParentID.Get(); ok && parent == plant {
-			out = append(out, ui.Option{Value: u.ID.String(), Text: codeName(u.Code, u.Name), Selected: u.ID.String() == chosen})
-		}
-	}
-	return out
+	return unitOptions(unitsUnder(units, plant), chosen)
 }
 
 // stockPage is the page token the query asks for.

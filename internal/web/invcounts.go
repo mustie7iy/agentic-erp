@@ -74,12 +74,8 @@ var invCountScreens = func() map[string][]Operation {
 }()
 
 // invCountPageSize is how many documents or counts due a list page
-// shows; invCountUnitsSize how many plants and storage locations a
-// filter or the form offers (the API's largest page).
-const (
-	invCountPageSize  = 25
-	invCountUnitsSize = 500
-)
+// shows.
+const invCountPageSize = 25
 
 // invCountStatuses are a count document's statuses the API names (an
 // open enumeration), in the pages' words.
@@ -107,29 +103,14 @@ type invCountUnits struct {
 	locations []gen.OrgUnit
 }
 
-// invCountUnitsOf reads the plants, then the storage locations.
+// invCountUnitsOf reads the plants, then the storage locations
+// (storage_lookup.go).
 func (s *Server) invCountUnitsOf(ctx context.Context, m me) invCountUnits {
-	read := func(kind string) []gen.OrgUnit {
-		page, ok := listed[*gen.OrgUnitPage](ctx, s, m, permReadCompanies, "listOrgUnits", func() (any, error) {
-			return s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{Kind: gen.NewOptString(kind), PageSize: gen.NewOptInt32(invCountUnitsSize),
-				OrderBy: gen.NewOptString("code")})
-		})
-		if !ok {
-			return nil
-		}
-		return page.Items
-	}
-	return invCountUnits{plants: read("plant"), locations: read("storage_location")}
+	return invCountUnits{plants: s.plantsOf(ctx, m), locations: s.storageLocationsOf(ctx, m)}
 }
 
 // plantOptions are the plants to choose, by code and name.
-func (u invCountUnits) plantOptions(chosen string) []ui.Option {
-	out := make([]ui.Option, 0, len(u.plants))
-	for _, p := range u.plants {
-		out = append(out, ui.Option{Value: p.ID.String(), Text: codeName(p.Code, p.Name), Selected: p.ID.String() == chosen})
-	}
-	return out
-}
+func (u invCountUnits) plantOptions(chosen string) []ui.Option { return unitOptions(u.plants, chosen) }
 
 // locationOptions are the storage locations to choose, each named after
 // its plant's code; only the plant's when one is given.

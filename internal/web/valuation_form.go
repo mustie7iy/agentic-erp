@@ -23,9 +23,6 @@ import (
 // a class its company does not hold. A person who may not value
 // materials is told so with 403 and nothing is read (GET and POST alike).
 
-// valuationPlantCount is the most plants the form offers: a page of them.
-const valuationPlantCount = 100
-
 // valuationMaxPriceUnit is the largest price unit the API takes.
 const valuationMaxPriceUnit = 10000
 
@@ -62,22 +59,14 @@ type valuationPlace struct {
 	company *gen.LegalEntity
 }
 
-// valuationPlace reads the plants (listOrgUnits) and, when the plant
+// valuationPlace reads the plants (storage_lookup.go) and, when the plant
 // asked for is one of them, its company (listLegalEntities). A list
 // that could not be read is logged and offers nothing.
 func (s *Server) valuationPlace(ctx context.Context, m me, asked string) valuationPlace {
-	var place valuationPlace
-	page, ok := listed[*gen.OrgUnitPage](ctx, s, m, permReadCompanies, "listOrgUnits", func() (any, error) {
-		return s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{Kind: gen.NewOptString("plant"), PageSize: gen.NewOptInt32(valuationPlantCount),
-			OrderBy: gen.NewOptString("code")})
-	})
-	if !ok {
-		return place
-	}
-	place.plants = page.Items
-	for i := range page.Items {
-		if page.Items[i].ID.String() == asked {
-			place.plant = &page.Items[i]
+	place := valuationPlace{plants: s.plantsOf(ctx, m)}
+	for i := range place.plants {
+		if place.plants[i].ID.String() == asked {
+			place.plant = &place.plants[i]
 		}
 	}
 	if place.plant == nil {
@@ -122,9 +111,7 @@ func (s *Server) showValuationForm(w http.ResponseWriter, r *http.Request, p *pe
 	case len(place.plants) == 0:
 		f.NoPlant = true
 	case place.plant == nil:
-		for _, u := range place.plants {
-			f.Plants = append(f.Plants, ui.Option{Value: u.ID.String(), Text: codeName(u.Code, u.Name)})
-		}
+		f.Plants = unitOptions(place.plants, "")
 	default:
 		f.Plant, f.PlantName = place.plant.ID.String(), codeName(place.plant.Code, place.plant.Name)
 		if c := place.company; c != nil {
