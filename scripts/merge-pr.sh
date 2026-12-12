@@ -22,9 +22,10 @@
 #     commits, calls screens-only (or documentation alone): for anything
 #     else, a backend change above all, it is refused, whatever the report
 #     or GitHub's run say. And it counts only when every ci-ok run of the
-#     head was a run of that very commit in which the screens job ran and
-#     succeeded; a light report on a screens-only change is held to the
-#     same job, in place of the race, coverage and fuzz jobs GitHub rightly
+#     head was a run of that very commit in which the screens job and
+#     every part of the screens-race jobs (scripts/screens-race.sh) ran
+#     and succeeded; a light report on a screens-only change is held to the
+#     same jobs, in place of the race, coverage and fuzz jobs GitHub rightly
 #     skipped. The class is this checkout's scripts/ci-changes.sh's, main's,
 #     never the pull request's own copy;
 #   - main is not red, and its full run is not under way (the red-main rule,
@@ -190,7 +191,8 @@ main_is_green() {
 # github_held_the_gates fails unless every ci-ok run of the head is a run
 # of the head commit in which the gates the report leaves to GitHub ran
 # and succeeded (or, for documentation alone, were skipped): for a
-# screens-only change the screens job, for any other the race, coverage
+# screens-only change the screens job and the screens-race matrix's
+# parts, for any other the race, coverage
 # and fuzz jobs a light report leaves out.
 github_held_the_gates() {
   local runs run sha jobs docs=false rc=0 gate gates
@@ -207,7 +209,7 @@ github_held_the_gates() {
   # job named "race"; the coverage gate is "coverage". These four are the
   # gates the light form leaves out (scripts/ci-local.sh), not ci-ok's list.
   gates=('^race( [(]|$)' '^coverage-shard( [(]|$)' '^coverage$' '^fuzz$')
-  [ "$kind" != screens ] || gates=('^screens$')
+  [ "$kind" != screens ] || gates=('^screens$' '^screens-race( [(]|$)')
   for run in $runs; do
     sha="$($GH api "repos/$repo/actions/runs/$run" --jq .head_sha)" || sha=unreadable
     if [ "$sha" != "$head" ]; then
@@ -280,12 +282,12 @@ if grep -q '^Form: screens' <<<"$form"; then
     exit 1
   fi
   if ! github_held_the_gates; then
-    echo "merge-pr: the report for tree $tree is a screens report: GitHub's run must have held the screens job on $head" >&2
+    echo "merge-pr: the report for tree $tree is a screens report: GitHub's run must have held the screens and screens-race jobs on $head" >&2
     exit 1
   fi
 elif grep -q '^Form: light' <<<"$form"; then
   if ! github_held_the_gates; then
-    echo "merge-pr: the report for tree $tree is light: run make ci-local (the full form), or let GitHub's run hold the race, coverage and fuzz gates on $head (for a screens-only change, its screens job)" >&2
+    echo "merge-pr: the report for tree $tree is light: run make ci-local (the full form), or let GitHub's run hold the race, coverage and fuzz gates on $head (for a screens-only change, its screens and screens-race jobs)" >&2
     exit 1
   fi
 elif ! grep -Eq '^(Form: full)?$' <<<"$form"; then

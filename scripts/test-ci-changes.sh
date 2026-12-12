@@ -333,21 +333,28 @@ ci_ok() { # ci_ok NAME pass|fail EVENT RUN SCREENS JOB=RESULT...
 always=(changes=success tracker=success signing=skipped release-scripts=skipped test=skipped)
 none=(short=skipped shards=skipped race=skipped coverage-shard=skipped coverage=skipped fuzz=skipped)
 suite=(short=success shards=success race=success coverage-shard=success coverage=success fuzz=success)
-night=(changes=success tracker=success signing=success release-scripts=success short=skipped screens=skipped shards=success race=success coverage-shard=success coverage=success fuzz=success)
-ci_ok "a screens-only pull request passes on its screens job" pass pull_request true true "${always[@]}" "${none[@]}" screens=success
-ci_ok "and fails when that job was skipped" fail pull_request true true "${always[@]}" "${none[@]}" screens=skipped
-ci_ok "and when it failed" fail pull_request true true "${always[@]}" "${none[@]}" screens=failure
-ci_ok "a pull request of code passes on the suite's jobs" pass pull_request true false "${always[@]}" "${suite[@]}" screens=skipped
-ci_ok "and fails with a job skipped though screens is false" fail pull_request true false "${always[@]}" "${suite[@]/race=success/race=skipped}" screens=skipped
-ci_ok "the suite's jobs skipped without screens=true fail, a screens job passed or not" fail pull_request true false "${always[@]}" "${none[@]}" screens=success
-ci_ok "an unset screens is not screens-only" fail pull_request true "" "${always[@]}" "${none[@]}" screens=success
-ci_ok "documentation alone passes on changes and tracker" pass pull_request false false "${always[@]}" "${none[@]}" screens=skipped
-ci_ok "a failed changes job fails whatever was skipped" fail pull_request "" "" changes=failure tracker=success "${none[@]}" screens=skipped
-ci_ok "a push of screens passes on changes and tracker" pass push true true "${always[@]}" "${none[@]}" screens=skipped
-ci_ok "a push of code needs fuzzing" fail push true false "${always[@]}" "${none[@]}" screens=skipped
+night=(changes=success tracker=success signing=success release-scripts=success short=skipped screens=skipped screens-race=skipped shards=success race=success coverage-shard=success coverage=success fuzz=success)
+# The screens' jobs: the screens job and the screens-race matrix
+# (scripts/screens-race.sh), which reports one result for its parts.
+web=(screens=success screens-race=success)
+noweb=(screens=skipped screens-race=skipped)
+ci_ok "a screens-only pull request passes on its screens and screens-race jobs" pass pull_request true true "${always[@]}" "${none[@]}" "${web[@]}"
+ci_ok "and fails when the screens job was skipped" fail pull_request true true "${always[@]}" "${none[@]}" screens=skipped screens-race=success
+ci_ok "and when it failed" fail pull_request true true "${always[@]}" "${none[@]}" screens=failure screens-race=success
+ci_ok "and when the screens-race jobs were skipped" fail pull_request true true "${always[@]}" "${none[@]}" screens=success screens-race=skipped
+ci_ok "and when one of them failed" fail pull_request true true "${always[@]}" "${none[@]}" screens=success screens-race=failure
+ci_ok "and when they are missing" fail pull_request true true "${always[@]}" "${none[@]}" screens=success
+ci_ok "a pull request of code passes on the suite's jobs" pass pull_request true false "${always[@]}" "${suite[@]}" "${noweb[@]}"
+ci_ok "and fails with a job skipped though screens is false" fail pull_request true false "${always[@]}" "${suite[@]/race=success/race=skipped}" "${noweb[@]}"
+ci_ok "the suite's jobs skipped without screens=true fail, the screens' jobs passed or not" fail pull_request true false "${always[@]}" "${none[@]}" "${web[@]}"
+ci_ok "an unset screens is not screens-only" fail pull_request true "" "${always[@]}" "${none[@]}" "${web[@]}"
+ci_ok "documentation alone passes on changes and tracker" pass pull_request false false "${always[@]}" "${none[@]}" "${noweb[@]}"
+ci_ok "a failed changes job fails whatever was skipped" fail pull_request "" "" changes=failure tracker=success "${none[@]}" "${noweb[@]}"
+ci_ok "a push of screens passes on changes and tracker" pass push true true "${always[@]}" "${none[@]}" "${noweb[@]}"
+ci_ok "a push of code needs fuzzing" fail push true false "${always[@]}" "${none[@]}" "${noweb[@]}"
 ci_ok "the nightly run passes on the full run's jobs" pass schedule true false "${night[@]}" test=success
 ci_ok "and fails without the test job" fail schedule true false "${night[@]}" test=skipped
-ci_ok "the nightly run on a head already green passes on changes and tracker" pass schedule false false "${always[@]}" "${none[@]}" screens=skipped
+ci_ok "the nightly run on a head already green passes on changes and tracker" pass schedule false false "${always[@]}" "${none[@]}" "${noweb[@]}"
 ci_ok "a nightly run is never screens-only" fail schedule true true "${night[@]}" test=success
 ci_ok "nor a manual one" fail workflow_dispatch true true "${night[@]}" test=success
 ci_ok "an event ci-ok does not know fails" fail merge_group true false "${always[@]}" "${suite[@]}"

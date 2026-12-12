@@ -18,8 +18,8 @@
 # It always writes screens=true|false as well (product owner 2026-12-09,
 # ADR-0053 As built): true when the jobs run and every changed path is one
 # of the web workspace's screens, or documentation beside them. Such a
-# change takes the screens' lighter gates (ci.yml's screens job, make
-# ci-local-screens) in place of the suite's; scripts/merge-pr.sh accepts a
+# change takes the screens' lighter gates (ci.yml's screens and
+# screens-race jobs, make ci-local-screens) in place of the suite's; scripts/merge-pr.sh accepts a
 # screens report only for a change this script, run there on the same
 # commits, calls screens-only. A screen's path is one of
 #   internal/web/ui/, internal/web/static/css/, internal/web/i18n/,

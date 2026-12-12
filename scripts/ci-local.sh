@@ -73,7 +73,7 @@
 # light report only when the pull request's own GitHub run held the three
 # gates the light form leaves out, and on a screens report only for a
 # change scripts/ci-changes.sh, run there, calls screens-only, whose
-# GitHub run held the screens job.
+# GitHub run held the screens and screens-race jobs.
 #
 # Needs PostgreSQL (make db-up, max_connections 300), the Temporal CLI and,
 # for the image steps, Docker with buildx.
@@ -249,7 +249,7 @@ if [ "$form" = screens ]; then
   # makes a page heavier.
   step web-budgets ./scripts/budgets.sh of internal/web
   step build make build
-  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
+  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/test-screens-race.sh && ./scripts/ci-shards.sh check && ./scripts/screens-race.sh check'
 else
   step contract vacuum lint -r api/vacuum-ruleset.yaml -b -q -d api/openapi.yaml api/control.yaml api/directory.yaml api/model.yaml
   step breaking breaking
@@ -288,7 +288,7 @@ else
     step fuzz make fuzz FUZZTIME=30s
   fi
   step build make build
-  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/ci-shards.sh check'
+  step skip-rules bash -c './scripts/test-ci-changes.sh && ./scripts/test-each-module.sh && ./scripts/test-vulncheck.sh && ./scripts/test-on-exit.sh && ./scripts/test-try-it.sh && ./scripts/test-ci-shards.sh && ./scripts/test-coverage-gate.sh && ./scripts/test-budget-times.sh && ./scripts/test-merge-pr.sh && ./scripts/test-screens-race.sh && ./scripts/ci-shards.sh check && ./scripts/screens-race.sh check'
   # The images (ADR-0032): built twice and compared when their inputs
   # changed, otherwise once, then scanned; linux/amd64, as pull requests
   # built them on GitHub.

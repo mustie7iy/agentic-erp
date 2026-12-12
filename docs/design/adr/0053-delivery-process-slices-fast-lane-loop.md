@@ -178,7 +178,8 @@ unchanged, no CI time limit was raised and no test dropped for them.
 1. *A lighter gate for screen-only changes; the full suite nightly on
    `main`; backend changes keep today's gate.* `scripts/ci-changes.sh`
    decides the class from the changed paths (06 §6.5 lists them);
-   `make ci-local-screens` and GitHub's `screens` job are the gates;
+   `make ci-local-screens` and GitHub's `screens` job are the gates (its
+   race tests, since batch 120, in the `screens-race` jobs: As built);
    `scripts/merge-pr.sh` accepts a screens report only when its own run of
    the script calls the change screens-only; `ci.yml`'s `schedule` runs the
    full suite on `main` every night.
@@ -219,8 +220,19 @@ Decided by default, since the decision left them open:
   the browser suite's harness and its pinned axe-core, a `go.mod`, `go.sum`
   or `go.work` anywhere, and a change that reaches the deploy or promotion
   checks' paths.
-- A light report on a screens-only change is held to the `screens` job, in
+- A light report on a screens-only change is held to the `screens` job
+  (and, since batch 120, every part of the `screens-race` jobs), in
   place of the race, coverage and fuzz jobs GitHub rightly skipped for it.
+- The screens job's race tests run as the `screens-race` matrix, one heavy
+  package per runner (batch 120, review:batch120): `internal/web/e2e`
+  alone, `internal/web` alone, the rest of `internal/web/...` with
+  `cmd/erp-web`, each `go test -race -shuffle=on -count=1 -timeout 30m` as
+  before. In one go test on one four-CPU runner the browser suite was
+  stopped at its 30 minutes on PR #200 with the other packages beside it;
+  no limit was raised and no test dropped. The parts come from `go list`
+  (`scripts/screens-race.sh check`: they partition the whole, the matrix
+  names each); `ci-ok` and `scripts/merge-pr.sh` require the matrix where
+  they required `screens`.
 - The comparison behind the classes lists both names of a renamed file:
   without that, code moved into a screen's path would have read as a
   screen, and code moved into `docs/` read as documentation alone, a gap
