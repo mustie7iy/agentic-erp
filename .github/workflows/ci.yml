@@ -14,9 +14,9 @@ on:
   # The same full run on main every night (product owner 2026-12-09,
   # replacing the decision of 2026-10-27 against it: the repository is
   # public now, so the run costs nothing): the screens merge several times
-  # a day on their own lighter gates (the screens job), and this run is
-  # the suite's for them. 01:17 UTC, off the hour, when GitHub's scheduled
-  # runs start late. A schedule runs on the default branch alone. It is
+  # a day on their own lighter gates (the screens and screens-race jobs),
+  # and this run is the suite's for them. 01:17 UTC, off the hour, when
+  # GitHub's scheduled runs start late. A schedule runs on the default branch alone. It is
   # skipped, but for the changes and tracker jobs, when main's newest full
   # run finished green on main's head (scripts/ci-changes.sh).
   schedule:
@@ -45,9 +45,10 @@ jobs:
   changes:
     # Always runs: the secret scan, and whether the jobs below have to run
     # (scripts/ci-changes.sh, 06 §6.5): they are skipped for documentation
-    # alone, and for the web workspace's screens alone the screens job runs
-    # in place of the suite's (screens, product owner 2026-12-09). A skipped
-    # job counts as passed for a required check.
+    # alone, and for the web workspace's screens alone the screens and
+    # screens-race jobs run in place of the suite's (screens, product
+    # owner 2026-12-09). A skipped job counts as passed for a required
+    # check.
     # No Go and no tool builds here: it gates everything, so it stays a
     # minute long. gitleaks comes as its released binary, checked by hash.
     runs-on: ubuntu-latest
@@ -97,7 +98,8 @@ jobs:
         # (scripts/lib/on-exit.sh); that make try-it refuses production
         # and databases not its own; then the shard plan (no package or test
         # left out), the coverage gate over the shards' profiles, the budget
-        # tests' time limit and the merge rules.
+        # tests' time limit, the merge rules and the screens-race parts
+        # (no package of the web workspace left out).
         run: |
           ./scripts/test-ci-changes.sh
           ./scripts/test-each-module.sh
@@ -107,6 +109,7 @@ jobs:
           ./scripts/test-coverage-gate.sh
           ./scripts/test-budget-times.sh
           ./scripts/test-merge-pr.sh
+          ./scripts/test-screens-race.sh
       - name: Does the suite have to run?
         id: decide
         env:
@@ -191,7 +194,8 @@ jobs:
     # machine (scripts/ci-local.sh), for exactly this tree, which
     # scripts/merge-pr.sh requires. A manual run on main after each batch
     # of merges runs the test job instead. A pull request that changes the
-    # web workspace's screens alone runs the screens job below instead.
+    # web workspace's screens alone runs the screens and screens-race jobs
+    # below instead.
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens != 'true'
     runs-on: ubuntu-latest
@@ -344,17 +348,19 @@ jobs:
     # outside internal/web but documentation). Such a change reaches no
     # package but internal/web/..., whose one importer is cmd/erp-web, so
     # this job stands in for short and for the race, coverage and fuzz
-    # jobs: the static guards of the whole tree, the build, the tests of
+    # jobs: the static guards of the whole tree, the build, 100% statement
+    # coverage of internal/web/... by its own tests and internal/web's
+    # budget tests (a page's 100 KB and 30 ms), here; the tests of
     # internal/web/... and cmd/erp-web with the race detector (the browser
-    # suite among them, on the runner's Chrome), 100% statement coverage
-    # of internal/web/... by its own tests and internal/web's budget tests
-    # (a page's 100 KB and 30 ms). The whole suite, the
+    # suite among them, on the runner's Chrome) in the screens-race jobs
+    # beside it. The whole suite, the
     # whole-repository coverage gate and fuzzing run on main every night
     # (the schedule above); staticcheck, gosec and the secret scan ran on
     # the author's machine (make ci-local-screens), for exactly this tree,
     # which scripts/merge-pr.sh requires, and it accepts that report only
     # when its own run of scripts/ci-changes.sh calls the change
-    # screens-only and this job succeeded on the head.
+    # screens-only and this job and the screens-race jobs succeeded on the
+    # head.
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens == 'true'
     runs-on: ubuntu-latest
@@ -433,10 +439,6 @@ jobs:
       - name: The import rules (internal/layout)
         # The tracker's own test is the tracker job's, on every event.
         run: go test -count=1 ./internal/layout
-      - name: The web workspace's tests with the race detector, the browser suite included
-        # The browser suite by name as well: were it to leave the module's
-        # packages, the pattern would pass without it.
-        run: go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
       - name: Coverage of the web workspace, 100% of its statements by its own tests
         run: ./scripts/coverage.sh of ./internal/web/...
       - name: The web workspace's budgets (a page's 100 KB of HTML, its 30 ms)
@@ -448,6 +450,76 @@ jobs:
         env:
           ERP_BUDGET_SCALE: 2
         run: ./scripts/budgets.sh of internal/web
+
+  screens-race:
+    # The screens job's race tests (above), one part per job
+    # (scripts/screens-race.sh, review:batch120): internal/web/e2e, the
+    # browser suite; internal/web; and every other package of
+    # internal/web/... with cmd/erp-web. Until batch 120 they were one go
+    # test on the screens job's four CPUs, where the packages ran side by
+    # side: on PR #200 (run 48941883097) internal/web took 1305 s,
+    # internal/web/ui 589 s, and the browser suite, which has no
+    # t.Parallel and took 1040 to 1517 s alone on earlier pull requests,
+    # was stopped by its -timeout 30m at 1807 s. Here no heavy package
+    # shares its runner's CPUs with another. The parts are computed from go
+    # list, so a new package lands in the third without being named, and
+    # each job first checks that the parts partition the whole and that the
+    # matrix below names each of them.
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens == 'true'
+    strategy:
+      fail-fast: false # every part's failures in one run
+      matrix:
+        part: [e2e, web, rest] # screens-race.sh check holds this line to its parts
+    runs-on: ubuntu-latest
+    # The screens job's limit: each go test names a hung package by its own
+    # -timeout 30m first.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:dev@localhost:5432/postgres?sslmode=disable
+      # The browser suite fails rather than skips without a browser
+      # (internal/web/e2e, ADR-0052), as in the race jobs.
+      ERP_E2E_REQUIRE_BROWSER: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # No cache, as in the race jobs: the race build shares nothing
+          # with the screens job's plain one, and the three parts would
+          # each try to save theirs under the key the others restore.
+          cache: false
+      - name: Install the Temporal CLI
+        # The in-process API the web tests run against starts the workflow
+        # engine's development server when the CLI is on the path (ADR-0012).
+        run: |
+          ./scripts/install-temporal-cli.sh >> "$GITHUB_PATH" # pinned, hash-checked
+      - name: Raise the database connection limit
+        # As in the test job: the tests' parallel pools exceed the default 100.
+        run: |
+          PGPASSWORD=dev psql -h localhost -U postgres -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart $(docker ps -q --filter ancestor=postgres:17)
+          for i in $(seq 1 60); do
+            PGPASSWORD=dev psql -h localhost -U postgres -tAc "SHOW max_connections" 2>/dev/null | grep -qx 300 && exit 0
+            sleep 1
+          done
+          echo "the database did not come back with max_connections = 300" >&2; exit 1
+      - name: Every package of the web workspace is in exactly one part
+        run: ./scripts/screens-race.sh check
+      - name: This part's tests with the race detector, once, shuffled
+        env:
+          PART: ${{ matrix.part }}
+        run: ./scripts/screens-race.sh run "$PART"
 
   test:
     needs: changes
@@ -901,17 +973,20 @@ jobs:
     # equal; when main's newest full run finished green on main's head it
     # runs changes and tracker alone (run=false). For the web workspace's screens alone
     # (screens=true, which scripts/ci-changes.sh writes on a pull request
-    # and a push only): on a pull request the screens job in place of
-    # short, shards, race, coverage and fuzz, on a push changes and tracker.
+    # and a push only): on a pull request the screens and screens-race
+    # jobs in place of short, shards, race, coverage and fuzz, on a push
+    # changes and tracker.
     # The class is read from the changes job, as run is, so a job is
     # skipped rightly only because scripts/ci-changes.sh said so: with
     # screens unset or false every job of the event's own list must have
-    # succeeded, and with screens=true the screens job must have.
+    # succeeded, and with screens=true the screens and screens-race jobs
+    # must have (screens-race, a matrix, reports success only when every
+    # part succeeded).
     # scripts/merge-pr.sh reads the manual run's list from the
     # workflow_dispatch line below, as it is written, to judge a full run
     # whose ci-ok never ran: keep the line's form, and the schedule line
     # equal to it (scripts/test-merge-pr.sh).
-    needs: [changes, tracker, shards, race, coverage-shard, coverage, short, screens, test, fuzz, signing, release-scripts]
+    needs: [changes, tracker, shards, race, coverage-shard, coverage, short, screens, screens-race, test, fuzz, signing, release-scripts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -935,7 +1010,7 @@ jobs:
           esac
           if [ "$RUN" != false ] && [ "$SCREENS" = true ]; then
             case "$EVENT" in
-              pull_request) required='["changes","tracker","screens"]' ;;
+              pull_request) required='["changes","tracker","screens","screens-race"]' ;;
               push) required='["changes","tracker"]' ;;
               *) echo "screens=true on $EVENT, whose runs are never screens-only" >&2; exit 1 ;;
             esac

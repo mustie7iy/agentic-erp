@@ -14575,6 +14575,13 @@
       "r": ".github/workflows/ci.yml · 06 §6.5",
       "src": "po:2026-12-09",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The screens job's race tests in parallel jobs, one heavy package per runner: on PR #200 (run 48941883097) the one go test on the screens job's four CPUs ran internal/web (1305 s) and internal/web/ui (589 s) beside the browser suite, which go test stopped at its -timeout 30m (1807 s; 1040 to 1517 s alone before). The screens-race matrix runs internal/web/e2e alone, internal/web alone, and every other package of internal/web/... with cmd/erp-web, each with -race -shuffle=on -count=1 -timeout 30m as before; the screens job keeps format, vet, lint-all, generate, build, layout, coverage and budgets. scripts/screens-race.sh computes the parts from go list (the third is the whole less the other two, so a new package lands in it unnamed) and its check, run first in each job and in scripts/ci-local.sh, fails on a package in no part or two, an empty part, or a matrix that leaves a part out (scripts/test-screens-race.sh); ci-ok and scripts/merge-pr.sh require the matrix wherever they required the screens job. No time limit raised, no test dropped; make ci-local-screens keeps its one go test",
+      "r": "scripts/screens-race.sh · scripts/test-screens-race.sh · .github/workflows/ci.yml · scripts/merge-pr.sh · scripts/test-merge-pr.sh · scripts/test-ci-changes.sh · scripts/ci-local.sh · CLAUDE.md · 06 §6.5 · ADR-0053 As built",
+      "src": "review:batch120",
+      "c": []
      }
     ]
    },

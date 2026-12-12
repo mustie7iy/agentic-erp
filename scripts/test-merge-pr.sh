@@ -108,9 +108,10 @@ pull() {
   echo "{\"headRefOid\":\"$head\",\"statusCheckRollup\":[${checks%,}],\"files\":[{\"path\":\"internal/x.go\"}],\"comments\":[]}" >"$fake/pr.json"
 }
 
-# run_ ID SHA EVENT JOB=CONCLUSION... is one run and its jobs. A race or
-# coverage-shard job stands for two shards, the first green, as a matrix
-# does; skipped, for the one job a matrix skipped whole leaves.
+# run_ ID SHA EVENT JOB=CONCLUSION... is one run and its jobs. A race,
+# coverage-shard or screens-race job stands for two shards, the first
+# green, as a matrix does; skipped, for the one job a matrix skipped whole
+# leaves.
 run_() {
   local id="$1" sha="$2" event="$3" jobs="" j name
   shift 3
@@ -120,8 +121,8 @@ run_() {
     j="${j#*=}"
     if [ "$j" = none ]; then j=null; else j="\"$j\""; fi
     case "$name:$j" in
-    race:\"skipped\" | coverage-shard:\"skipped\") jobs+="{\"name\":\"$name\",\"conclusion\":$j}," ;;
-    race:* | coverage-shard:*) jobs+="{\"name\":\"$name (1)\",\"conclusion\":\"success\"},{\"name\":\"$name (2)\",\"conclusion\":$j}," ;;
+    race:\"skipped\" | coverage-shard:\"skipped\" | screens-race:\"skipped\") jobs+="{\"name\":\"$name\",\"conclusion\":$j}," ;;
+    race:* | coverage-shard:* | screens-race:*) jobs+="{\"name\":\"$name (1)\",\"conclusion\":\"success\"},{\"name\":\"$name (2)\",\"conclusion\":$j}," ;;
     *) jobs+="{\"name\":\"$name\",\"conclusion\":$j}," ;;
     esac
   done
@@ -322,8 +323,9 @@ expect "no push run yet merges" merged "^merge $code\$"
 green
 
 # The screens report (product owner 2026-12-09): only for a change
-# scripts/ci-changes.sh calls screens-only, whose run held the screens job.
-screens_run=(changes=success tracker=success screens=success short=skipped shards=skipped race=skipped coverage-shard=skipped coverage=skipped fuzz=skipped ci-ok=success)
+# scripts/ci-changes.sh calls screens-only, whose run held the screens job
+# and the screens-race matrix's parts.
+screens_run=(changes=success tracker=success screens=success screens-race=success short=skipped shards=skipped race=skipped coverage-shard=skipped coverage=skipped fuzz=skipped ci-ok=success)
 screens_form="Form: screens (the web workspace's screens alone)"
 pull "$screens" SUCCESS 30
 run_ 30 "$screens" pull_request "${screens_run[@]}"
@@ -333,14 +335,20 @@ run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=skippe
 expect "a skipped screens job refuses a screens report" refused "jobs matching \^screens\\$ are screens: skipped"
 run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=failure}"
 expect "a failed screens job refuses a screens report" refused "jobs matching \^screens\\$ are screens: failure"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens-race=success/screens-race=failure}"
+expect "a failed part of the screens-race jobs refuses a screens report" refused "jobs matching \^screens-race.* are screens-race \(1\): success, screens-race \(2\): failure"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens-race=success/screens-race=skipped}"
+expect "skipped screens-race jobs refuse a screens report" refused "jobs matching \^screens-race.* are screens-race: skipped"
+run_ 30 "$screens" pull_request "${screens_run[@]/screens-race=success/screens-race=none}"
+expect "a part of the screens-race jobs still running refuses a screens report" refused "screens-race \(2\): PENDING"
 run_ 30 "$screens" pull_request changes=success tracker=success ci-ok=success
 expect "a run without the screens job refuses a screens report" refused "jobs matching \^screens\\$ are missing"
-expect "and says what the report needs" refused "GitHub's run must have held the screens job on $screens"
+expect "and says what the report needs" refused "GitHub's run must have held the screens and screens-race jobs on $screens"
 run_ 30 "$code" pull_request "${screens_run[@]}"
 expect "a screens job of another commit refuses a screens report" refused "run 30 is a run of $code, not of $screens"
 run_ 30 "$screens" pull_request "${screens_run[@]}"
 report "$screens" "Form: light"
-expect "a light report on a screens-only change is held to the screens job" merged "^merge $screens\$"
+expect "a light report on a screens-only change is held to the screens and screens-race jobs" merged "^merge $screens\$"
 run_ 30 "$screens" pull_request "${screens_run[@]/screens=success/screens=skipped}"
 expect "and refused without it" refused "jobs matching \^screens\\$ are screens: skipped"
 report "$screens" "Form: full"
