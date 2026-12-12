@@ -93,7 +93,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DunningPath, Label: i18n.CollectionNavDunning, Icon: "mail", Any: []string{"collections.dunning.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
-	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}, Planned: true},
 	{Module: i18n.ModuleStock, Group: navWarehouse, Path: StockPath, Label: i18n.StockNav, Icon: "box-multiple", Any: []string{"inventory.stock.read"}},
 	{Module: i18n.ModuleStock, Group: navWarehouse, Path: MovementsPath, Label: i18n.MovementNav, Icon: "arrow-swap", Any: []string{"inventory.stock.read"}},

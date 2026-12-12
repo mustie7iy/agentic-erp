@@ -1,5 +1,7 @@
 package ui
 
+import "net/url"
+
 // Materials: the list, a material with its plants, units, stock,
 // valuation, planning and changes, and the material changes waiting or
 // decided (batch 120, lane materials; ADR-0082, ADR-0085): the lane's
@@ -29,3 +31,49 @@ func MaterialEditPath(id string) string { return MaterialPath(id) + "/" + Materi
 
 // MaterialChangePath is a material change's page.
 func MaterialChangePath(id string) string { return MaterialChangesPath + "/" + id }
+
+// The query fields of the materials' pages besides the shared ones (the
+// status, the plant by its id in FieldPlant, the number in FieldMaterial,
+// the page's token in FieldPage): the API's own names for its filters,
+// and the part of a material's page that is shown.
+const (
+	FieldMaterialType   = "material_type"
+	FieldMaterialGroup  = "material_group"
+	FieldMaterialGtin   = "gtin"
+	FieldMaterialKind   = "kind"
+	FieldMaterialTab    = "tab"
+	MaterialChangeAll   = "all"
+	MaterialConfirmPart = "confirm-not-duplicate"
+)
+
+// The parts of a material's page, each a tab: its plants and
+// descriptions (the first, ""), its units, its stock, its valuation, its
+// planning data and its changes.
+const (
+	MaterialTabUnits     = "units"
+	MaterialTabStock     = "stock"
+	MaterialTabValuation = "valuation"
+	MaterialTabPlanning  = "planning"
+	MaterialTabChanges   = "changes"
+)
+
+// MaterialChangeConfirmPath is where a material change is confirmed no
+// duplicate of the similar materials it lists.
+func MaterialChangeConfirmPath(id string) string {
+	return MaterialChangePath(id) + "/" + MaterialConfirmPart
+}
+
+// MaterialsFor is the materials' list with the query, "" values left out.
+func MaterialsFor(q url.Values) string { return listPath(MaterialsPath, q) }
+
+// MaterialChangesFor is the material changes' list with the query.
+func MaterialChangesFor(q url.Values) string { return listPath(MaterialChangesPath, q) }
+
+// MaterialPartPath is a material's page with the query (its part and
+// the part's page), "" values left out.
+func MaterialPartPath(id string, q url.Values) string { return listPath(MaterialPath(id), q) }
+
+// MaterialTabPath is a part of a material's page.
+func MaterialTabPath(id, tab string) string {
+	return listPath(MaterialPath(id), url.Values{FieldMaterialTab: {tab}})
+}
