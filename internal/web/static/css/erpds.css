@@ -141,8 +141,8 @@ body {
 .erp-input-group > .erp-btn { border: 0; border-radius: 0; block-size: auto; background: none; }
 .erp-input-group > .erp-btn:hover { background: var(--layer-hover); }
 .erp-input-group > .erp-btn:last-child { border-start-end-radius: 3px; border-end-end-radius: 3px; }
-.erp-input-group--pill { border-radius: var(--radius-pill); padding-inline: var(--space-4); }
-.erp-input-group--pill > .erp-btn:last-child { border-radius: var(--radius-pill); }
+.erp-input-group--search { padding-inline: var(--space-4); }
+.erp-input-group--search > .erp-btn:last-child { border-radius: var(--radius-sm); }
 
 /* ---------- Checkbox, radio, switch ---------- */
 .erp-check, .erp-radio, .erp-switch { display: inline-flex; align-items: flex-start; gap: var(--space-8); cursor: pointer; min-block-size: 20px; }
@@ -252,7 +252,7 @@ body {
 .erp-shell-context { display: flex; align-items: center; gap: var(--space-8); block-size: var(--control-sm); padding-inline: var(--space-12); border: 1px solid var(--shell-border); border-radius: var(--radius-md); background: none; color: var(--shell-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .erp-shell-context:hover { background: var(--shell-hover); }
 .erp-shell-context small { color: var(--shell-text-secondary); font-size: 12px; }
-.erp-sidenav { inline-size: var(--shell-nav); background: var(--shell-layer); color: var(--shell-text); padding-block: var(--space-8); overflow-y: auto; }
+.erp-sidenav { inline-size: var(--shell-nav); background: var(--shell-layer); color: var(--shell-text); padding-block: var(--space-8); overflow-y: auto; border-inline-end: 1px solid var(--shell-border); }
 .erp-sidenav--rail { inline-size: var(--shell-rail); }
 .erp-sidenav--rail .erp-sidenav-label, .erp-sidenav--rail .erp-sidenav-head, .erp-sidenav--rail .erp-sidenav-sub { display: none; }
 .erp-sidenav-head { padding: var(--space-16) var(--space-16) var(--space-4); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
@@ -599,9 +599,6 @@ dialog.erp-dialog::backdrop { background: var(--overlay); }
 .erp-segbar > * { border-radius: var(--radius-pill); min-inline-size: 4px; }
 .erp-segbar--tall { block-size: 28px; }
 .erp-segbar--tall > * { border-radius: var(--radius-md); display: flex; align-items: center; padding-inline: var(--space-8); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: #ffffff; overflow: visible; white-space: nowrap; }
-.erp-segbar--tall > .bg-q1, .erp-segbar--tall > .bg-q2 { color: #161616; }
-[data-theme="dark"] .erp-segbar--tall > .bg-q1, [data-theme="dark"] .erp-segbar--tall > .bg-q2 { color: #ffffff; }
-[data-theme="dark"] .erp-segbar--tall > .bg-q4, [data-theme="dark"] .erp-segbar--tall > .bg-q5 { color: #161616; }
 .erp-meter { display: grid; grid-template-columns: minmax(96px, 1fr) 3fr auto; align-items: center; gap: var(--space-12); inline-size: 100%; }
 .erp-meter-track { block-size: 8px; border-radius: var(--radius-pill); background: var(--chart-track); overflow: hidden; }
 .erp-meter-fill { block-size: 100%; border-radius: var(--radius-pill); background: var(--brand); }
@@ -629,8 +626,10 @@ dialog.erp-dialog::backdrop { background: var(--overlay); }
 .erp-page-header:not(:has(.erp-tabs)) { padding-block-end: var(--space-16); }
 
 .erp-filterbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); padding: var(--space-12) var(--space-16); background: var(--layer-01); border: 1px solid var(--border-subtle); border-block-end: 0; inline-size: 100%; }
-.erp-filterbar .erp-field { inline-size: auto; flex: 0 1 180px; }
-.erp-filterbar-end { margin-inline-start: auto; display: flex; gap: var(--space-8); }
+.erp-filterbar .erp-field { inline-size: auto; flex: 1 1 140px; min-inline-size: 140px; max-inline-size: 200px; }
+.erp-filterbar .erp-field--search { flex: 2 1 220px; max-inline-size: 320px; }
+.erp-filterbar-end { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-8); }
+.erp-filter-chips > span:first-child { margin-inline-end: var(--space-4); }
 .erp-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-16); background: var(--layer-01); border: 1px solid var(--border-subtle); border-block-end: 0; font-size: 12px; color: var(--text-secondary); inline-size: 100%; }
 
 .erp-form { display: flex; flex-direction: column; gap: var(--space-24); inline-size: 100%; }
@@ -663,6 +662,85 @@ dialog.erp-dialog::backdrop { background: var(--overlay); }
 .erp-col-3 { grid-column: span 3; } .erp-col-4 { grid-column: span 4; } .erp-col-6 { grid-column: span 6; } .erp-col-8 { grid-column: span 8; } .erp-col-12 { grid-column: span 12; }
 @media (max-width: 900px) { .erp-col-3, .erp-col-4 { grid-column: span 6; } .erp-col-6, .erp-col-8 { grid-column: span 12; } }
 @media (max-width: 560px) { .erp-col-3, .erp-col-4 { grid-column: span 12; } }
+
+.erp-chart tspan.erp-chart-value { fill: var(--text-primary); font-weight: 600; }
+.erp-surface--brand .erp-btn { background: var(--on-gradient-brand); color: var(--gradient-brand-end); border-color: transparent; }
+.erp-surface--brand .erp-btn:hover { background: var(--indigo-50); }
+.erp-surface--brand :focus-visible { outline-color: var(--on-gradient-brand); }
+
+/* GENERATED by tools/tokens.py: side bar themes (data-erp-sidebar on .erp-shell) and the top bar that goes with each (data-erp-topbar="page|sidebar"). */
+.erp-shell-header { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-bg: var(--indigo-900); --shell-layer: var(--indigo-800); }
+.erp-shell:not([data-erp-sidebar])[data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-100); --shell-selected: var(--paper-200); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--paper-200); --shell-accent: var(--indigo-600); --shell-bg: #ffffff; --shell-layer: var(--paper-50); }
+.erp-sidenav { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-layer: var(--indigo-900); }
+[data-erp-sidebar="stone"] .erp-sidenav { --shell-hover: var(--stone-300); --shell-selected: var(--stone-50); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--stone-300); --shell-accent: var(--indigo-600); --shell-layer: var(--stone-200); }
+[data-erp-sidebar="stone"]:not([data-erp-topbar]) .erp-shell-header, [data-erp-sidebar="stone"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-100); --shell-selected: var(--paper-200); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--paper-200); --shell-accent: var(--indigo-600); --shell-bg: #ffffff; --shell-layer: var(--paper-50); }
+[data-erp-sidebar="stone"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--stone-300); --shell-selected: var(--stone-50); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--stone-300); --shell-accent: var(--indigo-600); --shell-bg: var(--stone-200); --shell-layer: var(--stone-50); }
+[data-erp-sidebar="graphite"] .erp-sidenav { --shell-hover: var(--graphite-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--graphite-800); --shell-accent: var(--indigo-300); --shell-layer: var(--graphite-900); }
+[data-erp-sidebar="graphite"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-100); --shell-selected: var(--paper-200); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--paper-200); --shell-accent: var(--indigo-600); --shell-bg: #ffffff; --shell-layer: var(--paper-50); }
+[data-erp-sidebar="graphite"]:not([data-erp-topbar]) .erp-shell-header, [data-erp-sidebar="graphite"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--graphite-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--graphite-800); --shell-accent: var(--indigo-300); --shell-bg: var(--graphite-900); --shell-layer: var(--graphite-800); }
+[data-erp-sidebar="indigo"] .erp-sidenav { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-layer: var(--indigo-900); }
+[data-erp-sidebar="indigo"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-100); --shell-selected: var(--paper-200); --shell-text: var(--graphite-900); --shell-text-secondary: var(--slate-700); --shell-border: var(--paper-200); --shell-accent: var(--indigo-600); --shell-bg: #ffffff; --shell-layer: var(--paper-50); }
+[data-erp-sidebar="indigo"]:not([data-erp-topbar]) .erp-shell-header, [data-erp-sidebar="indigo"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-bg: var(--indigo-900); --shell-layer: var(--indigo-800); }
+[data-theme="dark"] .erp-shell-header { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-bg: var(--indigo-900); --shell-layer: var(--indigo-800); }
+[data-theme="dark"] .erp-shell:not([data-erp-sidebar])[data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-bg: var(--paper-900); --shell-layer: var(--graphite-900); }
+[data-theme="dark"] .erp-sidenav { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-layer: var(--indigo-900); }
+[data-theme="dark"] [data-erp-sidebar="stone"] .erp-sidenav { --shell-hover: var(--stone-800); --shell-selected: var(--stone-700); --shell-text: var(--stone-50); --shell-text-secondary: var(--stone-300); --shell-border: var(--stone-800); --shell-accent: var(--indigo-300); --shell-layer: var(--stone-900); }
+[data-theme="dark"] [data-erp-sidebar="stone"]:not([data-erp-topbar]) .erp-shell-header, [data-theme="dark"] [data-erp-sidebar="stone"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-bg: var(--paper-900); --shell-layer: var(--graphite-900); }
+[data-theme="dark"] [data-erp-sidebar="stone"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--stone-800); --shell-selected: var(--stone-700); --shell-text: var(--stone-50); --shell-text-secondary: var(--stone-300); --shell-border: var(--stone-800); --shell-accent: var(--indigo-300); --shell-bg: var(--stone-900); --shell-layer: var(--stone-800); }
+[data-theme="dark"] [data-erp-sidebar="graphite"] .erp-sidenav { --shell-hover: var(--graphite-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-layer: var(--graphite-900); }
+[data-theme="dark"] [data-erp-sidebar="graphite"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-bg: var(--paper-900); --shell-layer: var(--graphite-900); }
+[data-theme="dark"] [data-erp-sidebar="graphite"]:not([data-erp-topbar]) .erp-shell-header, [data-theme="dark"] [data-erp-sidebar="graphite"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--graphite-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-bg: var(--graphite-900); --shell-layer: var(--graphite-800); }
+[data-theme="dark"] [data-erp-sidebar="indigo"] .erp-sidenav { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-layer: var(--indigo-900); }
+[data-theme="dark"] [data-erp-sidebar="indigo"][data-erp-topbar="page"] .erp-shell-header { --shell-hover: var(--paper-800); --shell-selected: var(--graphite-700); --shell-text: var(--graphite-50); --shell-text-secondary: var(--graphite-300); --shell-border: var(--paper-800); --shell-accent: var(--indigo-300); --shell-bg: var(--paper-900); --shell-layer: var(--graphite-900); }
+[data-theme="dark"] [data-erp-sidebar="indigo"]:not([data-erp-topbar]) .erp-shell-header, [data-theme="dark"] [data-erp-sidebar="indigo"][data-erp-topbar="sidebar"] .erp-shell-header { --shell-hover: var(--indigo-800); --shell-selected: var(--indigo-700); --shell-text: var(--indigo-50); --shell-text-secondary: var(--indigo-200); --shell-border: var(--indigo-800); --shell-accent: var(--indigo-50); --shell-bg: var(--indigo-900); --shell-layer: var(--indigo-800); }
+/* gradient fill, the default: the side bar runs from the theme's start stop to its end stop; a top bar that matches the side bar takes the start stop, so the two meet without a seam. data-erp-sidebar-fill="solid" keeps the flat fill. */
+.erp-sidenav { background: var(--shell-fill, var(--shell-layer)); }
+[data-erp-sidebar="stone"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-stone-start) 0%, var(--gradient-stone-end) 100%); --shell-hover: rgba(31, 30, 28, 0.06); --shell-selected: rgba(255, 255, 255, 0.72); }
+[data-erp-sidebar="stone"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header { --shell-bg: var(--gradient-stone-start); --shell-hover: rgba(31, 30, 28, 0.06); --shell-selected: rgba(255, 255, 255, 0.72); }
+[data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-graphite-start) 0%, var(--gradient-graphite-end) 100%); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, [data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header { --shell-bg: var(--gradient-graphite-start); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav, .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-indigo-start) 0%, var(--gradient-indigo-end) 100%); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, [data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header, .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header { --shell-bg: var(--gradient-indigo-start); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="stone"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-stone-start) 0%, var(--gradient-stone-end) 100%); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="stone"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header { --shell-bg: var(--gradient-stone-start); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-graphite-start) 0%, var(--gradient-graphite-end) 100%); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, [data-theme="dark"] [data-erp-sidebar="graphite"]:not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header { --shell-bg: var(--gradient-graphite-start); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"]) .erp-sidenav, [data-theme="dark"] .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"]) .erp-sidenav { --shell-fill: linear-gradient(180deg, var(--gradient-indigo-start) 0%, var(--gradient-indigo-end) 100%); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+[data-theme="dark"] [data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, [data-theme="dark"] .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"])[data-erp-topbar="sidebar"] .erp-shell-header, [data-theme="dark"] [data-erp-sidebar="indigo"]:not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header, [data-theme="dark"] .erp-shell:not([data-erp-sidebar]):not([data-erp-sidebar-fill="solid"]):not([data-erp-topbar]) .erp-shell-header { --shell-bg: var(--gradient-indigo-start); --shell-hover: rgba(255, 255, 255, 0.08); --shell-selected: rgba(255, 255, 255, 0.16); }
+@media (prefers-contrast: more) { .erp-shell .erp-sidenav { background: var(--shell-layer); } }
+/* surfaces: one brand surface per screen at most (sign-in panel, welcome banner, cover); the tint for the featured stat tile */
+.erp-surface--brand { background: linear-gradient(135deg, var(--gradient-brand-start) 0%, var(--gradient-brand-end) 100%); color: var(--on-gradient-brand); --text-primary: var(--on-gradient-brand); --text-secondary: var(--on-gradient-brand); --focus: var(--on-gradient-brand); --link: var(--on-gradient-brand); }
+.erp-surface--tint, .erp-stat--featured { background: linear-gradient(135deg, var(--gradient-tint-start) 0%, var(--gradient-tint-end) 100%); }
+@media (prefers-contrast: more) { .erp-surface--brand { background: var(--gradient-brand-end); } .erp-surface--tint, .erp-stat--featured { background: var(--layer-01); } }
+/* ink inside a filled chart mark (segmented bar, treemap): white or graphite-900, whichever reads better on that fill in that theme */
+.erp-segbar--tall > .bg-c1, .erp-chart text.ink-c1 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-c2, .erp-chart text.ink-c2 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-c3, .erp-chart text.ink-c3 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-c4, .erp-chart text.ink-c4 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-c5, .erp-chart text.ink-c5 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-c6, .erp-chart text.ink-c6 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-c7, .erp-chart text.ink-c7 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-c8, .erp-chart text.ink-c8 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-q1, .erp-chart text.ink-q1 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-q2, .erp-chart text.ink-q2 { color: var(--graphite-900); fill: var(--graphite-900); }
+.erp-segbar--tall > .bg-q3, .erp-chart text.ink-q3 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-q4, .erp-chart text.ink-q4 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-q5, .erp-chart text.ink-q5 { color: #ffffff; fill: #ffffff; }
+.erp-segbar--tall > .bg-total, .erp-chart text.ink-total { color: #ffffff; fill: #ffffff; }
+[data-theme="dark"] .erp-segbar--tall > .bg-c1, [data-theme="dark"] .erp-chart text.ink-c1 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-c2, [data-theme="dark"] .erp-chart text.ink-c2 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-c3, [data-theme="dark"] .erp-chart text.ink-c3 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-c4, [data-theme="dark"] .erp-chart text.ink-c4 { color: #ffffff; fill: #ffffff; }
+[data-theme="dark"] .erp-segbar--tall > .bg-c5, [data-theme="dark"] .erp-chart text.ink-c5 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-c6, [data-theme="dark"] .erp-chart text.ink-c6 { color: #ffffff; fill: #ffffff; }
+[data-theme="dark"] .erp-segbar--tall > .bg-c7, [data-theme="dark"] .erp-chart text.ink-c7 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-c8, [data-theme="dark"] .erp-chart text.ink-c8 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-q1, [data-theme="dark"] .erp-chart text.ink-q1 { color: #ffffff; fill: #ffffff; }
+[data-theme="dark"] .erp-segbar--tall > .bg-q2, [data-theme="dark"] .erp-chart text.ink-q2 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-q3, [data-theme="dark"] .erp-chart text.ink-q3 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-q4, [data-theme="dark"] .erp-chart text.ink-q4 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-q5, [data-theme="dark"] .erp-chart text.ink-q5 { color: var(--graphite-900); fill: var(--graphite-900); }
+[data-theme="dark"] .erp-segbar--tall > .bg-total, [data-theme="dark"] .erp-chart text.ink-total { color: var(--graphite-900); fill: var(--graphite-900); }
 
 figure.erp-chart { margin: 0; }
 .erp-chart .erp-rule { stroke: var(--border-strong); stroke-width: 1; opacity: 0; shape-rendering: crispEdges; }
@@ -1028,6 +1106,16 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 @media (min-width: 900px) {
   .erp-sidenav { position: sticky; inset-block-start: 0; align-self: start; max-block-size: 100vh; overflow-y: auto; overscroll-behavior: contain; }
   .erp-sidenav-item[aria-current="page"] { scroll-initial-target: nearest; scroll-margin-block: 33vh; }
+}
+
+/* theme1 (design system 2.2): the navigation's fill, a gradient by
+   default, reaches the window's foot however short its list: it is as
+   tall as the window, and the header's height it would add below the
+   page is taken back (the negative margin) and clipped (the shell clips,
+   without becoming a scroller, so the navigation still sticks). */
+@media (min-width: 900px) {
+  .erp-shell { overflow: clip; }
+  .erp-sidenav { min-block-size: 100vh; margin-block-end: calc(-1 * var(--control-lg)); }
 }
 
 /* polish2: an exhibit of the gallery is never wider than the gallery: a
