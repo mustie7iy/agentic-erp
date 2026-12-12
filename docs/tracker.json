@@ -10028,6 +10028,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Demo data for the January demonstrations: the try-out's story (scripts/walkthrough.sh, which scripts/try-it.sh tells) leaves work in progress in Maple Industries Canada for the Purchasing, Sales and Stock screens, through the API as the story's people, before the close signs off today's period: a requisition waiting for Priya's approval; an approved requisition ordered, the order released, part received and a change of its quantity drafted; two customer invoices dated weeks ago and overdue today, one disputed in an open case assigned to Ruth, the other in a dunning run of today, confirmed; a customer receipt matched as incoming and left to apply; an installation service as a material (services added to Maple's material types through a governed change). The rest the screens show the steps before already make; docs/try-it.md tours Purchasing, Sales and Stock by person. The story ends with today's month open in Maple and the previous one closed and locked in every ledger (po:2026-12-11): after the sign-off, today's period is unlocked through an approved unlock request (T32) and opened, so the demonstrations post today, and the last check of step_close holds it",
+      "r": "scripts/walkthrough.sh step_screens_data, close_month_open · scripts/try-it.sh TOUR · docs/try-it.md (stops 11-13) · TestWalkthrough",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Full-gate follow-up of batch 118's screens (guarded files; the problem maps are done, guarded1): lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",

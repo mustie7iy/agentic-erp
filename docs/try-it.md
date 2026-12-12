@@ -41,7 +41,7 @@ it, or type `scripts/try-it.sh stop` in another Terminal window.
 afresh with a new copy of the company; `scripts/try-it.sh reset` deletes
 the try-out's data.
 
-## Part 1: the screens (about ten stops)
+## Part 1: the screens (about thirteen stops)
 
 ### 1. Sign in as Carla Controller
 
@@ -69,8 +69,8 @@ the story's main company alone.
 
 ### 3. Approvals inbox
 
-Click **Approvals inbox**. **To decide** is empty: the story decided
-everything. Click **All requests**. **What it shows:** every approval
+Click **Approvals inbox**. **To decide** is empty for Carla: what the
+story left waiting is for others (stop 11). Click **All requests**. **What it shows:** every approval
 request of the story, newest first: what was asked (a purchase order's
 release, a configuration change, a payment run), by whom, for how much,
 and its status. Open one to see its steps and who decided each.
@@ -127,6 +127,62 @@ Still as Tom, click **Bank**. **What it shows:** the house banks, their
 imported statements line by line and what each line was matched to, and
 each bank's reconciliation with its account in the ledger.
 
+### 11. Purchasing, as Ben Buyer and Priya Purchasing Manager
+
+Sign in as **Ben Buyer**, who buys for Maple, and open **Purchasing**.
+**Requisitions** lists his requests: the safety glasses wait for approval,
+the safety gloves were approved and ordered. **Purchase orders** lists the
+orders, newest first; open the gloves' order: 200 ordered, 120 received,
+and under its changes the 250 Ben drafted and has not submitted yet. Its
+**Match** compares what was ordered, received and invoiced. **RFQs** has
+the story's requests for quotation with their quotations (one in US
+dollars, one in yen) and the comparison; **Contracts** the contracts their
+awards created; **Goods receipts** every receipt and the return to a
+supplier; **Spend** what Maple bought by supplier and month.
+
+Then sign in as **Priya Purchasing Manager**: the glasses' requisition is
+in her **Approvals inbox** under **To decide**. Ben cannot approve his own
+request; Priya can.
+
+### 12. Sales, as Sally Sales and Ruth Receivables
+
+The Sales screens arrive with the workspace's next update. Sign in as
+**Sally Sales**, who sells. **Quotations** has open quotations and one
+accepted; **Sales orders** the orders, one of them blocked for credit
+(**Credit blocks** lists it); an order's page shows what was delivered and
+billed, and its outbound deliveries and goods issues. **Billing** lists
+the billing documents, posted ones with their customer invoices.
+
+Then sign in as **Ruth Receivables**, who looks after credit and chases
+customers. **Customer invoices** lists Maple's invoices: two to Northwind
+Traders were dated weeks ago and are overdue today. Among the **Incoming payments**
+not yet applied, Northwind's 1,200.00 waits to be applied.
+**Collections** is her worklist; **Dunning** has today's run, confirmed,
+with Northwind's notice; **Disputes** has the case on six hours of
+installation, open and assigned to her. A customer's page shows its credit
+limit and sales data; a raise of a credit limit waits for **Carla
+Controller**'s approval (the story's were decided).
+
+### 13. Stock, as Wade Warehouse and Mira Materials
+
+The Stock screens come after Sales. The story leaves Maple's Toronto plant
+with its stores, about twenty materials (trading goods valued at moving
+average price, batch-managed and serial-numbered ones, and an installation
+service), their stock, goods movements, physical inventory counts and
+outbound deliveries with their goods issues. **Wade Warehouse** works the
+warehouse, **Ines Inventory** counts, and **Mira Materials** keeps the
+material master.
+
+**This month stays open in Maple.** The story closes and signs off
+today's month for Maple Industries Canada, as a real close does, then
+unlocks it again through an approved unlock request and closes and locks
+the previous month instead. So you can post today in Maple (goods
+receipts, billing, invoices), while **Period close** still shows a closed,
+locked month. Period close still shows today's close as signed off while
+its periods are open (it reopens on its next change), the group MAPLE's
+final run for this month reads as stale, and in January the locked month
+is last year's December. Everything the story made can be looked at.
+
 ## Part 2: the story in the terminal
 
 Everything the screens show was made by the story. To read it, open the
@@ -158,8 +214,12 @@ each of these steps.
    customer; nothing is sent until it is confirmed.
 9. **Step 63, a customer order** delivered in two shipments; delivering
    more than ordered is refused.
-10. **The final step, the close.** The checklist, the checks the system
-    runs, and Carla's sign-off.
+10. **Step 170, work in progress for the screens.** A requisition left
+    waiting for approval, an order part received with a change drafted,
+    invoices overdue today, a dispute left open, a receipt left to apply.
+11. **The final step, the close.** The checklist, the checks the system
+    runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
+    the try-out and the previous month closed and locked.
 
 At the end the story lists every step, passed or skipped.
 
@@ -174,15 +234,20 @@ The web workspace covers finance work. These have screens:
 - **Bank**: statements, matching lines to payments, reconciliation
 - **Journal**: posted and parked entries, new entries (also from a file)
 - **Close**: periods, close checks, foreign-currency revaluation
+- **Tax returns**: registrations, draft returns, preparing and filing
+- **Consolidation**: the group's runs, intercompany differences and
+  consolidated statements
+- **Year-end**: year closes and balance carry-forwards
 - **Reports**: trial balance, supplier open items, GR/IR, ledger
   reconciliation (each also as a download), a document's audit history
+- **Purchasing**: requisitions, purchase orders and their changes,
+  requests for quotation, contracts, goods receipts, spend
 
 These are built and work, as the story shows, but have **no screen yet**
 (they are used through the system's interface, by other systems and by
 the story):
 
-- Purchasing: requests, orders, goods receipts, requests for quotation,
-  supplier catalogs
+- Purchasing: supplier catalogs
 - Sales: quotations, sales orders, deliveries, billing, returns, credit
   memos, price lists, scheduling agreements
 - Customers: customer invoices, incoming payments, dunning, collections,
@@ -190,7 +255,7 @@ the story):
 - Stock and supply chain: materials, stock movements, counts, batches and
   serial numbers, material requirements planning, warehouse and transport
 - Fixed assets and leases; cash management and liquidity forecasts
-- Tax returns and e-invoicing; consolidation and year-end
+- E-invoicing
 - Cost centers, internal orders, profitability, planning
 - Controls, access reviews, risks, retention and privacy
 - The AI agents and natural-language questions
