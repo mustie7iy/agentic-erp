@@ -115,12 +115,14 @@ type MaterialPage struct {
 	Plans      []MaterialPlanRow
 	Changes    []MaterialChangeRow
 	More       string
+	Done       i18n.Key
 	Refusal    *Refusal
 }
 
 // MaterialDocument is one material on the document template (ADR-0085):
 // its number, status and key facts in the header with its parts as tabs,
-// its waiting change as a notice, and the part chosen.
+// its waiting change as a notice (else that it was just saved), and the
+// part chosen.
 func MaterialDocument(s Shell, mp MaterialPage) templ.Component {
 	return Screen(s, materialDocument(mp))
 }
@@ -128,9 +130,12 @@ func MaterialDocument(s Shell, mp MaterialPage) templ.Component {
 // materialDocument fills the document.
 func materialDocument(mp MaterialPage) ds.DocumentPage {
 	p := ds.DocumentPage{Header: materialHeader(mp.Header)}
-	if h := mp.Header; h.Pending != "" {
+	switch h := mp.Header; {
+	case h.Pending != "": // a change waiting outweighs a save's notice
 		p.Notice = ds.Message{Tone: ds.Warning, Title: ds.M(i18n.MaterialPendingTitle, h.Pending), Body: ds.M(i18n.MaterialPendingBody),
 			Actions: ds.Link{Label: ds.M(i18n.MaterialPendingOpen), Href: h.PendingPath}}
+	case mp.Done != "":
+		p.Notice = ds.Message{Tone: ds.Success, Title: ds.M(i18n.InvoiceDoneTitle), Body: ds.M(mp.Done)}
 	}
 	if mp.Refusal != nil {
 		p.Body = RefusalMessage(*mp.Refusal)

@@ -5152,6 +5152,8 @@ const (
 	MaterialConfirmButton        Key = "material.confirm.button"
 	MaterialConfirmRefused       Key = "material.confirm.refused"
 	MaterialDoneConfirmed        Key = "material.done.confirmed"
+	MaterialDoneSaved            Key = "material.done.saved"
+	MaterialDoneSavedWaiting     Key = "material.done.saved_waiting"
 	MaterialEventAsked           Key = "material.event.asked"
 	MaterialEventConfirmed       Key = "material.event.confirmed"
 	MaterialEventApplied         Key = "material.event.applied"

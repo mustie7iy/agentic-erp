@@ -240,13 +240,13 @@ func (s *Server) materialFormSave(w http.ResponseWriter, r *http.Request, p *per
 }
 
 // materialSaved is where a save goes: the change it became when that
-// waits for approval, else the material. Neither page is given a done
-// value: neither reads one of this form's (integration adds the notice).
+// waits for approval, else the material, each told it was saved
+// (done=saved, which both pages say in a notice).
 func materialSaved(mt gen.Material) string {
 	if c, ok := mt.PendingChangeID.Get(); ok {
-		return ui.MaterialChangePath(c.String())
+		return ui.MaterialChangePath(c.String()) + "?done=" + materialDoneSaved
 	}
-	return ui.MaterialPath(mt.ID.String())
+	return ui.MaterialPath(mt.ID.String()) + "?done=" + materialDoneSaved
 }
 
 // materialLists are what the form offers of a company: its org units

@@ -56,7 +56,7 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 		ui.FieldMaterialFormLocation: {ui.MaterialFormLocationValue(d.plant.String(), d.location.String())}, ui.FieldMaterialFormBase + "gross_weight": {"0.01"},
 		ui.FieldMaterialFormBase + "weight_unit": {"KG"}, ui.FieldMaterialFormTextLang: {"fr"}, ui.FieldMaterialFormText: {"Écrou M6"},
 		ui.FieldMaterialFormUnitCode: {"BOX"}, ui.FieldMaterialFormNumerator: {"100"}, ui.FieldMaterialFormDenominator: {"1"}}
-	change := wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, materialSent(t, b, path, nut)), ui.MaterialChangesPath+"/", "")
+	change := wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, materialSent(t, b, path, nut)), ui.MaterialChangesPath+"/", "?done=saved")
 	var got string
 	pgtest.Scan(t, `SELECT concat_ws('|', m.status, m.material_group, (SELECT count(*) FROM materials.storage_location_data l WHERE l.material_id = m.id),
 		(SELECT numerator FROM materials.unit_conversion u WHERE u.material_id = m.id)) FROM materials.material m
@@ -71,7 +71,7 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 	holds(t, "a description another has", dp.mainText(), "Bolt M8", "It is another material")
 	again := formValues(dp.form(ui.NewMaterialPath))
 	again.Set(ui.FieldMaterialFormConfirm, "true")
-	wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, again), ui.MaterialChangesPath+"/", "")
+	wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, again), ui.MaterialChangesPath+"/", "?done=saved")
 
 	edit := ui.MaterialEditPath(d.bolt)
 	ep := b.get(edit).page(t)
@@ -81,7 +81,7 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 		t.Errorf("the bolt's change: got group %q and plant %q, want BOLTS at P100", ev.Get(ui.FieldMaterialFormGroup), ev.Get(ui.FieldMaterialFormPlant))
 	}
 	ev.Set(ui.FieldMaterialFormDescription, "Bolt M8 zinc")
-	waits := wentTo(t, b.do(http.MethodPost, edit, ev), ui.MaterialChangesPath+"/", "")
+	waits := wentTo(t, b.do(http.MethodPost, edit, ev), ui.MaterialChangesPath+"/", "?done=saved")
 	var pending string
 	pgtest.Scan(t, `SELECT status FROM materials.material_change WHERE id = $1 AND material_id = $2 AND kind = 'update'`, []any{waits, d.bolt}, &pending)
 	if pending != "pending" {

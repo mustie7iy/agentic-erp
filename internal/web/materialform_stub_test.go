@@ -143,7 +143,7 @@ func TestMaterialFormNewStubbed(t *testing.T) {
 		ui.FieldMaterialFormUnitCode: {"box"}, ui.FieldMaterialFormNumerator: {"20"}, ui.FieldMaterialFormDenominator: {"1"},
 		ui.FieldMaterialFormUnit + "gtin": {"4006381333931"}}
 	r := b.do(http.MethodPost, ui.NewMaterialPath, materialSent(t, b, path, good))
-	if r.status != http.StatusSeeOther || r.location() != ui.MaterialPath(o.material.String()) {
+	if r.status != http.StatusSeeOther || r.location() != ui.MaterialPath(o.material.String())+"?done=saved" {
 		t.Fatalf("a new material: got %d to %q, want its page: %s", r.status, r.location(), r.body)
 	}
 	holds(t, "the material sent", *o.sent, `"legal_entity_id":"`+o.company.String(), `"base_unit":"EA"`, `"material_group":"BRACKETS"`,
@@ -264,7 +264,7 @@ func TestMaterialFormEditStubbed(t *testing.T) {
 	}
 	holds(t, "the change's form", p.mainText(), "MA000001", "Trading good", "Request the change")
 	r := b.do(http.MethodPost, edit, materialSent(t, b, edit, url.Values{ui.FieldMaterialFormGroup: {"tools"}}))
-	if r.status != http.StatusSeeOther || r.location() != ui.MaterialPath(o.material.String()) {
+	if r.status != http.StatusSeeOther || r.location() != ui.MaterialPath(o.material.String())+"?done=saved" {
 		t.Fatalf("a change: got %d to %q, want the material's page: %s", r.status, r.location(), r.body)
 	}
 	holds(t, "the change sent", *o.sent, `"1" `, `"material_group":"TOOLS"`, `"plant_id":"`+o.otherPlant.String()+`","storage_location_ids":["`+o.idle.String(),

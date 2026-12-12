@@ -51,7 +51,7 @@ func (s *Server) materialMaster(w http.ResponseWriter, r *http.Request, p *perso
 	mat := got.Response
 	q := r.URL.Query()
 	mp := ui.MaterialPage{Header: materialHeader(mat, m, q.Get(ui.FieldMaterialTab)), Plants: materialPlants(mat, m), Texts: materialTexts(mat),
-		Units: materialUnits(mat)}
+		Units: materialUnits(mat), Done: materialDone[q.Get("done")]}
 	if !s.materialPart(w, r, p, m, mat, q, &mp) {
 		return
 	}

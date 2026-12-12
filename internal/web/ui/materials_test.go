@@ -23,6 +23,7 @@ func materialComponents() map[string]templ.Component {
 		"materials refused":        materialsPage(MaterialList{Refusal: &r}),
 		"MaterialDocument":         MaterialDocument(signedIn(), full),
 		"material plain":           materialDocument(materialPage(false)),
+		"material saved":           materialDocument(MaterialPage{Done: i18n.MaterialDoneSaved}),
 		"material refused":         materialDocument(MaterialPage{Header: MaterialHeader{Tab: MaterialTabStock}, Refusal: &r}),
 		"MaterialChanges":          MaterialChanges(signedIn(), changeList(true)),
 		"material changes plain":   materialChangesPage(changeList(false)),

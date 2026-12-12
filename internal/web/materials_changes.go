@@ -30,8 +30,14 @@ var (
 		"unblock": i18n.MaterialKindUnblock}
 	materialDuplicateReasons = map[string]i18n.Key{"same_description": i18n.MaterialDuplicateSame,
 		"similar_description": i18n.MaterialDuplicateSimilar}
-	materialChangeDone = map[string]i18n.Key{"confirmed": i18n.MaterialDoneConfirmed}
+	materialChangeDone = map[string]i18n.Key{"confirmed": i18n.MaterialDoneConfirmed, materialDoneSaved: i18n.MaterialDoneSavedWaiting}
+	// materialDone is the notice of a material's page: the material form
+	// saved it (materialSaved).
+	materialDone = map[string]i18n.Key{materialDoneSaved: i18n.MaterialDoneSaved}
 )
+
+// materialDoneSaved is the done value of a save by the material's form.
+const materialDoneSaved = "saved"
 
 // materialChangePath is a material change's page.
 func materialChangePath(id uuid.UUID) string { return ui.MaterialChangePath(id.String()) }

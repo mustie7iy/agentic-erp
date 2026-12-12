@@ -78,6 +78,8 @@ func TestMaterials(t *testing.T) {
 		inventoried(t, "GET /materials/{id}", rec.take())
 	}
 	_ = id
+	holds(t, "the material saved", b.get(ui.MaterialPath(d.bolt)+"?done=saved").page(t).mainText(), "Done The material was saved.")
+	inventoried(t, "GET /materials/{id}", rec.take())
 
 	c := b.get(ui.MaterialChangesPath)
 	status(t, "the changes", c, http.StatusOK)

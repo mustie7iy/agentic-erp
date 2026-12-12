@@ -5005,6 +5005,8 @@
   "material.confirm.button": "Confirmer qu'il ne s'agit pas d'un doublon",
   "material.confirm.refused": "L'absence de doublon n'a pas pu être confirmée",
   "material.done.confirmed": "Le nouvel article a été confirmé comme n'étant pas un doublon. Son approbation peut maintenant être décidée dans Approbations.",
+  "material.done.saved": "L'article a été enregistré.",
+  "material.done.saved_waiting": "L'article a été enregistré dans cette modification, qui s'applique une fois approuvée dans Approbations.",
   "material.event.asked": "Demandée",
   "material.event.confirmed": "Confirmée sans doublon",
   "material.event.applied": "Appliquée à l'article",

@@ -5005,6 +5005,8 @@
   "material.confirm.button": "Confirm it is no duplicate",
   "material.confirm.refused": "The material could not be confirmed no duplicate",
   "material.done.confirmed": "The new material was confirmed no duplicate. Its approval can now be decided in Approvals.",
+  "material.done.saved": "The material was saved.",
+  "material.done.saved_waiting": "The material was saved as this change, which applies once it is approved in Approvals.",
   "material.event.asked": "Asked for",
   "material.event.confirmed": "Confirmed no duplicate",
   "material.event.applied": "Applied to the material",

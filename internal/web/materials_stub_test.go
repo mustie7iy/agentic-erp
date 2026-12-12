@@ -215,6 +215,7 @@ func TestMaterialChangesStubbed(t *testing.T) {
 	status(t, "a kind too long", r, http.StatusBadRequest)
 
 	path := materialChangePath(change)
+	holds(t, "the change saved", b.get(path+"?done=saved").page(t).mainText(), "The material was saved as this change")
 	p := b.get(path + "?done=confirmed").page(t)
 	holds(t, "the change", p.mainText(), "Material change MC00000002 Waiting for approval", "Avery Stone", "The new material was confirmed no duplicate.",
 		"Confirm it is no duplicate", "Description Bolt M8", "Serial numbers Yes", "fr Boulon M8", "P100 2000 SL01 Main store Z1", "EA Base unit 4006381333931",
