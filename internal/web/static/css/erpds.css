@@ -1035,3 +1035,42 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
    its frame there too. */
 .erp-gallery > section > * { max-inline-size: 100%; }
 .erp-gallery > section > :is(.erp-page-list, .erp-page-document, .erp-dashboard, .erp-form) { flex: 1 1 100%; min-inline-size: 0; }
+
+/* polish2 (CI's browsers, 12 Dec): the layout holds under any font. The
+   fonts are named, not served (tokens.css), so a machine without IBM
+   Plex draws its own: a Mac's system font is narrow, Linux's DejaVu Sans
+   a sixth wider. Nothing below depends on a text's width.
+
+   A name in a table keeps to one line: its column takes its width (a
+   table wider than its frame scrolls in it). */
+.erp-table td:has(> bdi:not(.erp-code, .erp-excerpt), > .erp-link > .erp-data, > .erp-persona) { white-space: nowrap; }
+
+/* A list's filter bar counts its columns as before (9.5rem and a gap
+   each, the buttons' one among them), from the width of the box it is
+   in, and gives its buttons a column as wide as they are, never
+   wrapped: the fields share the rest, so a longer label ("Afficher les
+   résultats") or a wider font moves the button off no line. A field
+   lends the buttons' column no width of its own on a later line. */
+:is(.erp-page-list, .erp-gallery > section) { container: erp-bar-host / inline-size; }
+@container erp-bar-host (min-width: 514px) {
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 2; grid-template-columns: repeat(var(--erp-bar-fields), minmax(0, 1fr)) max-content; }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-field { contain: inline-size; grid-template-columns: minmax(0, 1fr); }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end { grid-column: -2 / -1; grid-row: 1 / span 4; display: grid; grid-template-rows: subgrid; grid-auto-flow: row; justify-items: end; align-self: stretch; row-gap: normal; margin-inline-start: 0; }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end > * { grid-row: 2; align-self: start; white-space: nowrap; max-inline-size: none; }
+  :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar > .erp-filterbar-end > :nth-child(2) { grid-row: 3; }
+}
+@container erp-bar-host (min-width: 678px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 3; } }
+@container erp-bar-host (min-width: 842px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 4; } }
+@container erp-bar-host (min-width: 1006px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 5; } }
+@container erp-bar-host (min-width: 1170px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 6; } }
+@container erp-bar-host (min-width: 1334px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 7; } }
+@container erp-bar-host (min-width: 1498px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 8; } }
+@container erp-bar-host (min-width: 1662px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 9; } }
+@container erp-bar-host (min-width: 1826px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 10; } }
+@container erp-bar-host (min-width: 1990px) { :is(.erp-page-list, .erp-gallery > section) > .erp-filterbar { --erp-bar-fields: 11; } }
+
+/* A form page's bar of actions at the foot of the window leaves 24px
+   above and below its buttons, so a field the bar half covers at the
+   fold is either clear of the buttons by a target's 24px or wholly under
+   the bar (WCAG 2.5.8), wherever the fold falls. */
+@media (min-width: 721px) { .erp-form-actions { padding-block: var(--space-24); } }
