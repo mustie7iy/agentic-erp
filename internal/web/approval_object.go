@@ -179,7 +179,11 @@ func amountOf(m gen.Money) ds.Amount { return ds.Money(m.Amount, m.Currency) }
 
 // creditLimitSummary is a credit limit change as its approver judges it:
 // the limit asked for beside the limit before, and the validity asked for,
-// which a change may move alone (T77d).
+// which a change may move alone (T77d), linked to the customer's credit
+// limit page in the change's company. That page reads with
+// credit.limit.read, the permission that read the change
+// (objectReads), so whoever sees the summary may open it, and the link is
+// the change's own customer_id and legal_entity_id: no read more.
 func creditLimitSummary(c gen.CreditLimitChange) *ui.ObjectSummary {
 	rows := []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
 		{Key: i18n.SummaryTitle, Value: ds.Data(c.CustomerNumber + " " + c.CustomerName + ", " + c.CompanyCode)}}
@@ -193,7 +197,8 @@ func creditLimitSummary(c gen.CreditLimitChange) *ui.ObjectSummary {
 	if d, ok := c.ValidTo.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.SummaryTo, Value: ds.Date(d)})
 	}
-	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)})}
+	return &ui.ObjectSummary{Rows: append(rows, ui.Row{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}),
+		Link: ui.CustomerCreditLimitIn(c.CustomerID.String(), c.LegalEntityID.String()), LinkText: i18n.ObjectOpenCreditLimit}
 }
 
 // objectOps are the object reads in the inventory: a request's page calls
