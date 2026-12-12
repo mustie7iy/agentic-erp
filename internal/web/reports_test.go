@@ -116,6 +116,7 @@ func sheet(t *testing.T, what string, r response) [][]string {
 // the navigation; a person who may read nothing is told so and has no
 // reports in theirs.
 func TestReportsIndex(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	p := s.as(d.accountant).get("/reports").page(t)
 	holds(t, "the index", p.mainText(), "Reports", "Trial balance", "Supplier open items", "GR/IR positions", "Ledger reconciliation",
@@ -196,6 +197,7 @@ func TestTrialBalance(t *testing.T) {
 // April's; the way back is the trial balance; an address without an
 // account refuses the filters; French.
 func TestAccountEntries(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	payables := d.f.Account(t, "2000", "211000").String()
@@ -239,6 +241,7 @@ func TestAccountEntries(t *testing.T) {
 // the supplier named by number; items due by a date; a supplier number
 // no supplier has is said before the API is called; the download.
 func TestOpenItemsReport(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	r := b.get("/reports/open-items?" + companyQuery(d, "key_date", "2026-04-15"))
@@ -284,6 +287,7 @@ func TestOpenItemsReport(t *testing.T) {
 // TestGRIRReport: company 2000's open GR/IR position, every position when
 // asked, and the download.
 func TestGRIRReport(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	p := b.get("/reports/gr-ir?" + companyQuery(d)).page(t)
@@ -306,6 +310,7 @@ func TestGRIRReport(t *testing.T) {
 // with the leading ledger; company 1000, keeping one ledger, has nothing
 // to reconcile; the pre-close checks link to these reports.
 func TestLedgerReconReport(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	p := b.get("/reports/ledger-reconciliation?" + companyQuery(d, "fiscal_year", "2026")).page(t)
@@ -404,6 +409,7 @@ func periodOfReports(t *testing.T, d *reportData) uuid.UUID {
 // entry's link theirs; an id that is none is said; a person who may not
 // read the audit trail is offered no link and refused the history.
 func TestAuditHistory(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	b := s.as(d.accountant)
 	items := b.get("/reports/open-items?" + companyQuery(d, "key_date", "2026-04-15", "supplier", "BP90000001")).page(t)
@@ -466,6 +472,7 @@ func auditDownload(t *testing.T, b *browser, history page) {
 // trail has the ledger's reports and no audit history; one who may read
 // nothing is refused each report, said in its words.
 func TestReportsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := reportsStack(t)
 	viewer := s.as(d.viewer)
 	idx := viewer.get("/reports").page(t)

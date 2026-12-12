@@ -115,12 +115,7 @@ func rfqOutcome(rp RfqPage) []templ.Component {
 
 // rfqLinked is a document's or a supplier's number, linked to its page
 // for a person who may read it.
-func rfqLinked(l RfqLink) templ.Component {
-	if l.Path == "" {
-		return ds.Code(l.Number)
-	}
-	return ds.Link{Label: ds.Raw(l.Number), Href: l.Path, Code: true}
-}
+func rfqLinked(l RfqLink) templ.Component { return codeLink(l.Number, l.Path) }
 
 // rfqItemsTable are the items a request asks for. Their keys,
 // descriptions and accounts' names are what people typed: data.

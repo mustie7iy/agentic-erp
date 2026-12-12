@@ -87,6 +87,7 @@ func requisitionValues(t *testing.T, p page, action string, change url.Values) u
 // requisition leads to the new purchase order's form with the requisition
 // in its address. Each route calls only what its inventory lists.
 func TestRequisitions(t *testing.T) {
+	t.Parallel()
 	s, d := requisitionStack(t)
 	b := s.browser()
 	b.signIn()
@@ -217,6 +218,7 @@ func TestRequisitions(t *testing.T) {
 // they may not request; a person who may read nothing is told why on
 // each page, and the row is not in their navigation.
 func TestRequisitionsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := requisitionStack(t)
 	viewer := s.as(d.viewer)
 	list := viewer.get("/purchasing/requisitions")

@@ -67,6 +67,7 @@ func supplierForm(p page, id uuid.UUID, verb string) *html.Node {
 // changes, a company and principals that cannot be named; the decision
 // each status offers, and none without the permission.
 func TestSuppliersStubbed(t *testing.T) {
+	t.Parallel()
 	active, blocked, pending, request, duplicate, company := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	full := fmt.Sprintf(`,"legal_name":"Tyrell Corp. FZE","language":"en","roles":["supplier","carrier"],
 		"supplier_companies":[{"legal_entity_id":%q,"reconciliation_account_id":%q,"payment_term_code":"NT30","is_posting_blocked":true,"is_payment_blocked":false,
@@ -185,6 +186,7 @@ func TestSuppliersStubbed(t *testing.T) {
 // page says why in the screen's words and keeps what was typed; a form
 // that is not the page's is refused before the API.
 func TestSupplierDecisionsStubbed(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	var mu sync.Mutex
 	var got []string
@@ -278,6 +280,7 @@ func supplierValues(token string, company uuid.UUID) url.Values {
 // for the confirmation of a duplicate tax number, which is then sent,
 // and never writes the tax identifier or the account number back.
 func TestNewSupplierStubbed(t *testing.T) {
+	t.Parallel()
 	created, company, account := uuid.New(), uuid.New(), uuid.New()
 	var mu sync.Mutex
 	var bodies []string
@@ -462,6 +465,7 @@ func TestNewSupplierBarred(t *testing.T) {
 // API refuses are said in their place, the rest of the page shown; the
 // list it refuses says so in the list's place.
 func TestSuppliersRefusedInPlace(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	forbidden := answer(403, problemJSON(403, "identity.permission_missing"))
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -494,6 +498,7 @@ func TestSuppliersRefusedInPlace(t *testing.T) {
 // refuses is said on a page of its own, one it does not know is not
 // found.
 func TestSuppliersUnavailable(t *testing.T) {
+	t.Parallel()
 	id := uuid.New()
 	me := answer(200, meJSON(permReadSuppliers, permCreateSuppliers, permChangeSuppliers))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -529,6 +534,7 @@ func TestSuppliersUnavailable(t *testing.T) {
 		"new: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/business-partners": unavailable}, http.MethodPost, "/suppliers/new", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

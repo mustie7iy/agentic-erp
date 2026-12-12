@@ -34,6 +34,7 @@ func orderChangeForm(token string, change url.Values) url.Values {
 // changes gets neither and nothing is read; an order not released and a
 // change no longer a draft have no form.
 func TestOrderChangeFormStubbed(t *testing.T) {
+	t.Parallel()
 	c := newChangeStub("released", "draft", "", nil, changeWriter...)
 	_, b, _ := stubStack(t, c.stubbed)
 	form := ui.NewPurchaseOrderChangePath(c.order.String())
@@ -72,6 +73,7 @@ func TestOrderChangeFormStubbed(t *testing.T) {
 			[]string{"1", "2", "3"}, 0, []string{"Paper", "Toner", "Ink"}, "Item 3 (L)"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub("released", "draft", "", nil, changeWriter...)
 			if tc.items != nil {
 				c.routes["GET "+c.path()] = answer(200, orderChangeJSON(c.change, c.order, c.by, "draft", "", tc.items(c)...))
@@ -114,6 +116,7 @@ func TestOrderChangeFormStubbed(t *testing.T) {
 		"no longer a draft":     {"released", "applied", changeWriter, true, 409, "Only a draft is edited."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub(tc.order, tc.change, "", nil, tc.perms...)
 			_, b, token := stubStack(t, c.stubbed)
 			path := ui.NewPurchaseOrderChangePath(c.order.String())
@@ -148,6 +151,7 @@ func TestOrderChangeFormStubbed(t *testing.T) {
 		"who am I, unavailable":  {"me", 503},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newChangeStub("released", "draft", "", nil, changeWriter...)
 			route := "GET /v1/purchase-orders/" + c.order.String() + tc.route
 			switch tc.route {
@@ -171,6 +175,7 @@ func TestOrderChangeFormStubbed(t *testing.T) {
 // added item names its account and cost center by their codes, looked
 // up; the last item is taken out; a draft is patched at its version.
 func TestOrderChangeSendStubbed(t *testing.T) {
+	t.Parallel()
 	c := newChangeStub("released", "draft", "", nil, changeWriter...)
 	_, b, token := stubStack(t, c.stubbed)
 	form, edit := ui.NewPurchaseOrderChangePath(c.order.String()), ui.POChangeEditPath(c.order.String(), c.change.String())

@@ -1,0 +1,85 @@
+package web
+
+import (
+	"net/http"
+	"net/url"
+
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+)
+
+// creditBlocks is a company's credit block worklist
+// (getCreditBlockWorklist): the API's is a company's, so the page shows
+// the company chosen, else the first by name; without the companies to
+// choose from it says so and reads nothing more.
+func (s *Server) creditBlocks(w http.ResponseWriter, r *http.Request, p *person) {
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	chosen := q.Get(ui.FieldCompany)
+	l := ui.CreditBlockList{Customer: q.Get(ui.FieldSalesCustomer)}
+	if l.Companies = companyOptions(s.companies(r.Context(), m), chosen); len(l.Companies) > 0 && chosen == "" {
+		chosen = firstCompany(l.Companies)
+	}
+	params := gen.GetCreditBlockWorklistParams{PageSize: gen.NewOptInt32(salesOrderPageSize)}
+	company, companyOK := idParam(chosen)
+	customer, customerOK := idParam(l.Customer)
+	status := http.StatusOK
+	switch {
+	case !companyOK || !customerOK:
+		l.Invalid, status = true, http.StatusBadRequest
+	case !company.Set:
+		l.NoCompany = true
+	default:
+		params.LegalEntityID, params.CustomerID = company.Value, customer
+		setString(&params.PageToken, q.Get(ui.FieldPage))
+		status = s.creditBlockPage(w, r, p, m, params, q, &l)
+		if status == 0 {
+			return
+		}
+	}
+	s.render(w, r, status, ui.CreditBlocks(s.page(i18n.SalesOrderBlocksTitle, ui.CreditBlocksPath, p, m), l))
+}
+
+// firstCompany marks the first company, by name, chosen, and is its id:
+// the worklist of a person who chose none.
+func firstCompany(companies []ui.Option) string {
+	companies[0].Selected = true
+	return companies[0].Value
+}
+
+// creditBlockPage reads a page of the worklist into l and is the page's
+// status; 0 when the answer is already written.
+func (s *Server) creditBlockPage(w http.ResponseWriter, r *http.Request, p *person, m me, params gen.GetCreditBlockWorklistParams, q url.Values,
+	l *ui.CreditBlockList) int {
+	res, err := s.API.GetCreditBlockWorklist(r.Context(), params)
+	page, ok := res.(*gen.CreditBlockWorklist)
+	if !ok {
+		prob, show := s.refusal(w, r, p, "getCreditBlockWorklist", res, err)
+		if !show {
+			return 0
+		}
+		l.Refusal = explainIn(i18n.SalesOrderProblems, i18n.SalesOrderBlocksRefused, prob, m)
+		return int(prob.Status)
+	}
+	today := page.Today
+	l.Today, l.TimeZone = &today, page.TimeZone
+	limits := m.may(permWriteCredit)
+	for _, b := range page.Items {
+		row := ui.CreditBlockRow{Path: salesOrderPath(b.SalesOrderID), Number: b.DocumentNumber, Customer: codeName(b.CustomerNumber, b.CustomerName),
+			Date: b.OrderDate, BlockedOn: b.BlockedOn, Gross: optionalMoneyOf(b.GrossAmount), CompanyGross: optionalMoneyOf(b.CompanyGrossAmount), Age: b.AgeDays}
+		if limits {
+			row.LimitPath = ui.CustomerCreditLimitPath(b.CustomerID.String())
+		}
+		l.Rows = append(l.Rows, row)
+	}
+	if len(page.Items) > 0 && params.CustomerID.Set {
+		l.CustomerName = page.Items[0].CustomerName
+	}
+	q = with(q, ui.FieldCompany, params.LegalEntityID.String())
+	l.More = nextList(ui.CreditBlocksFor, q, page.NextPageToken)
+	return http.StatusOK
+}

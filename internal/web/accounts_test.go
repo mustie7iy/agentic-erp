@@ -48,6 +48,7 @@ func masterStack(t *testing.T) (*stack, *masterData) {
 // the account without balances; the pages call only the operations
 // their inventory lists.
 func TestAccountsAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	s, d := masterStack(t)
 	b := s.as(d.accountant)
 	rec := recordCalls(t, s)
@@ -178,6 +179,7 @@ func TestRatesAgainstTheAPI(t *testing.T) {
 // read companies is refused; the pages call only the operations their
 // inventory lists.
 func TestCompaniesAgainstTheAPI(t *testing.T) {
+	t.Parallel()
 	s, d := masterStack(t)
 	b := s.as(d.accountant)
 	rec := recordCalls(t, s)

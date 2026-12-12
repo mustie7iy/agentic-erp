@@ -72,6 +72,7 @@ func stubbedCapture(b *browser, doc string) response {
 // TestCaptureStubbed: the capture's answers the real API gives only in
 // states hard to reach.
 func TestCaptureStubbed(t *testing.T) {
+	t.Parallel()
 	up, invoice, op := uuid.New(), uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadInvoices, permCaptureInvoices, permReadCompanies, permReadOperations))
 	companies := answer(200, fmt.Sprintf(`{"items":[{"id":%q,"version":1,"created_at":"2026-10-22T10:00:00Z","created_by":%q,
@@ -134,6 +135,7 @@ func TestCaptureStubbed(t *testing.T) {
 			"GET /v1/uploads/": answer(404, problemJSON(404, "request.not_found"))}, status: http.StatusNotFound, want: "The invoice was not captured"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": companies}
 			for k, v := range c.routes {
 				routes[k] = v
@@ -163,6 +165,7 @@ func TestCaptureStubbed(t *testing.T) {
 // stopped (why, on the page), once it names the invoice (the person goes
 // there); refused, of another kind, or no operation at all.
 func TestCaptureWait(t *testing.T) {
+	t.Parallel()
 	op, invoice := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadInvoices, permCaptureInvoices, permReadOperations))
 	running := answer(200, operationJSON(op, "payables.capture", "running", "null", ""))
@@ -193,6 +196,7 @@ func TestCaptureWait(t *testing.T) {
 		"the form, no companies": {running, ui.CapturePath, nil, http.StatusOK, "", "Your companies could not be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			routes := map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/operations/": c.operation,
 				"GET /v1/legal-entities": answer(503, problemJSON(503, "platform.unavailable"))}
 			if strings.HasSuffix(name, "unavailable") && strings.HasPrefix(name, "who am I") || name == "the form, unavailable" {
@@ -210,6 +214,7 @@ func TestCaptureWait(t *testing.T) {
 		})
 	}
 	t.Run("polled, unchanged", func(t *testing.T) {
+		t.Parallel()
 		_, b := captureStub(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/operations/": running}})
 		page := b.get(wait).page(t)
 		var poll string
@@ -224,6 +229,7 @@ func TestCaptureWait(t *testing.T) {
 		status(t, "polled, unchanged", b.get(poll, htmx...), http.StatusNoContent)
 	})
 	t.Run("the form sent, who am I unavailable", func(t *testing.T) {
+		t.Parallel()
 		s, b := captureStub(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": answer(200, `{"items":[]}`)}})
 		token := b.csrf()
 		s.srv.API, _ = NewAPI("http://127.0.0.1:1", http.DefaultClient) // nothing listens there
@@ -235,11 +241,13 @@ func TestCaptureWait(t *testing.T) {
 		status(t, "who am I", b.raw(http.MethodPost, ui.CapturePath, &body, w.FormDataContentType()), http.StatusServiceUnavailable)
 	})
 	t.Run("a part without its headers' end", func(t *testing.T) {
+		t.Parallel()
 		_, b := captureStub(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": answer(200, `{"items":[]}`)}})
 		body := "--b\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n" + b.csrf() + "\r\n--b\r\nContent-Disposition"
 		status(t, "no headers' end", b.raw(http.MethodPost, ui.CapturePath, strings.NewReader(body), "multipart/form-data; boundary=b"), http.StatusForbidden)
 	})
 	t.Run("a form cut short", func(t *testing.T) {
+		t.Parallel()
 		_, b := captureStub(t, &stubbed{routes: map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": answer(200, `{"items":[]}`)}})
 		body := "--b\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n" + b.csrf()
 		status(t, "cut short", b.raw(http.MethodPost, ui.CapturePath, strings.NewReader(body), "multipart/form-data; boundary=b"), http.StatusForbidden)
@@ -250,6 +258,7 @@ func TestCaptureWait(t *testing.T) {
 // session's token, an address that is no URL; and the limit it holds a
 // document to.
 func TestRelay(t *testing.T) {
+	t.Parallel()
 	up := gen.Upload{ID: uuid.New(), Via: "api", Method: http.MethodPut}
 	up.URL = signedPath(up.ID)
 	rl := newRelay(&url.URL{Scheme: "http", Host: "127.0.0.1:1", Path: "/api/"}, http.DefaultClient)

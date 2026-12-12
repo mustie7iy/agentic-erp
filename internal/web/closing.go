@@ -234,6 +234,14 @@ func instantOf(at gen.OptDateTime) *time.Time {
 	return nil
 }
 
+// optionalDay is a date the API may leave out, nil when it does.
+func optionalDay(d gen.OptDate) *time.Time {
+	if v, ok := d.Get(); ok {
+		return &v
+	}
+	return nil
+}
+
 // startForm is the start form, fresh (a new idempotency key; its year
 // that of its company's date today, the company the list is filtered by
 // or the only one) or holding what was sent.

@@ -146,6 +146,7 @@ func requestPath(id uuid.UUID) string { return "/approvals/" + id.String() }
 // by name and step, linked to its page; an agent's request is badged and
 // its text inert; the names are cached for the session.
 func TestInboxPage(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	b := s.browser()
 	b.signIn()
@@ -281,6 +282,7 @@ func TestInboxInPseudoLocales(t *testing.T) {
 // decisions, and the decision forms with the request's ETag and a fresh
 // idempotency key each.
 func TestRequestPage(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	b := s.browser()
 	b.signIn()
@@ -322,6 +324,7 @@ func TestRequestPage(t *testing.T) {
 // to reject; a stale ETag is refused with what the person typed kept; the
 // API's refusals are explained by their codes.
 func TestDecide(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	b := s.browser()
 	b.signIn()
@@ -444,6 +447,7 @@ func TestDecideRefusals(t *testing.T) {
 // TestNoPermission: a person without the permission to read approval
 // requests is offered no inbox, and sees the API's own refusal there.
 func TestNoPermission(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	b := s.as(sd.outsider)
 	home := b.get("/").page(t)
@@ -463,6 +467,7 @@ func TestNoPermission(t *testing.T) {
 // deciding: the inbox says so and lists them, the forms are not offered,
 // and a decision sent anyway is refused with them listed.
 func TestSegregationOfDuties(t *testing.T) {
+	t.Parallel()
 	s, sd := approvalsStack(t)
 	b := s.browser()
 	b.signIn()

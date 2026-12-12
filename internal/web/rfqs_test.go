@@ -68,6 +68,7 @@ func rfqSend(b *browser, from, action string, fields url.Values) response {
 // contract the request's page names. Each route calls only what its
 // inventory lists; a person who may only read is offered no write.
 func TestRfqs(t *testing.T) {
+	t.Parallel()
 	s, d := rfqStack(t)
 	b := s.browser()
 	b.signIn()

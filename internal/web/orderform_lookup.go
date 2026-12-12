@@ -35,14 +35,15 @@ const (
 	maxSuggestions    = 100
 )
 
-// orderUnread is what a list that could not be read says on the field
-// that needed it: refused (a permission the person lacks), else failed,
-// logged without the answer, which may hold another party's data.
-func (s *Server) orderUnread(ctx context.Context, operation string, res any, err error) i18n.Key {
+// lookupUnread is what a list that could not be read says on the field
+// of a form (Purchasing's or Sales') that needed it: refused (a
+// permission the person lacks), else failed, logged without the answer,
+// which may hold another party's data.
+func (s *Server) lookupUnread(ctx context.Context, operation string, res any, err error) i18n.Key {
 	if prob, _ := problemOf(res); prob.Status == http.StatusForbidden { // an answer that is no problem has no status
 		return i18n.EntryLookupRefused
 	}
-	s.warnUnread(ctx, "web: a list of a purchasing form could not be read", operation, res, err)
+	s.warnUnread(ctx, "web: a list of a form could not be read", operation, res, err)
 	return i18n.EntryLookupFailed
 }
 
@@ -65,7 +66,7 @@ func listed[P any](ctx context.Context, s *Server, m me, perm, operation string,
 	res, err := call()
 	page, ok := res.(P)
 	if !ok {
-		s.orderUnread(ctx, operation, res, err)
+		s.lookupUnread(ctx, operation, res, err)
 	}
 	return page, ok
 }
@@ -90,7 +91,7 @@ func (s *Server) orgUnits(ctx context.Context, m me, company uuid.UUID) orgBook 
 	res, err := s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{LegalEntityID: gen.NewOptUUID(company), PageSize: gen.NewOptInt32(maxOrgUnits)})
 	page, ok := res.(*gen.OrgUnitPage)
 	if !ok {
-		b.err = s.orderUnread(ctx, "listOrgUnits", res, err)
+		b.err = s.lookupUnread(ctx, "listOrgUnits", res, err)
 		return b
 	}
 	b.units = page.Items
@@ -131,27 +132,44 @@ func (b orgBook) code(id uuid.UUID) string {
 }
 
 // typedSupplier is the supplier a person typed in a purchasing form (an
-// order's, a requisition's, a contract's): an id as it is, else the
-// partner with the number, else the one supplier whose name begins so;
-// or why there is none.
+// order's, a requisition's, a contract's).
 func (s *Server) typedSupplier(ctx context.Context, typed string) (uuid.UUID, i18n.Key) {
+	return s.typedPartner(ctx, typed, gen.ListBusinessPartnersParams{}, gen.NewOptString("supplier"), i18n.POFormSupplierSeveral,
+		i18n.POFormSupplierUnknown)
+}
+
+// typedCustomer is the customer a person typed in a sales form or filter
+// (an order's, a quotation's, an invoice's, a statement's, an incoming
+// payment's): only a partner in the role is found, by number or name.
+func (s *Server) typedCustomer(ctx context.Context, typed string) (uuid.UUID, i18n.Key) {
+	customer := gen.NewOptString("customer")
+	return s.typedPartner(ctx, typed, gen.ListBusinessPartnersParams{Role: customer}, customer, i18n.CustomerTypedSeveral,
+		i18n.CustomerTypedUnknown)
+}
+
+// typedPartner is the partner a person typed: an id as it is, else the
+// partner with the number (byNumber's filter beside it), else the one
+// partner in the role whose name begins so; or why there is none
+// (several, unknown, or the lookup refused or failed: lookupUnread).
+func (s *Server) typedPartner(ctx context.Context, typed string, byNumber gen.ListBusinessPartnersParams, role gen.OptString,
+	several, unknown i18n.Key) (uuid.UUID, i18n.Key) {
 	if id, err := uuid.Parse(typed); err == nil {
 		return id, ""
 	}
-	for _, by := range []gen.ListBusinessPartnersParams{{Number: gen.NewOptString(typed)},
-		{NamePrefix: gen.NewOptString(typed), Role: gen.NewOptString("supplier"), PageSize: gen.NewOptInt32(2)}} {
+	byNumber.Number = gen.NewOptString(typed)
+	for _, by := range []gen.ListBusinessPartnersParams{byNumber, {NamePrefix: gen.NewOptString(typed), Role: role, PageSize: gen.NewOptInt32(2)}} {
 		res, err := s.API.ListBusinessPartners(ctx, by)
 		page, ok := res.(*gen.BusinessPartnerPage)
 		switch {
 		case !ok:
-			return uuid.Nil, s.orderUnread(ctx, "listBusinessPartners", res, err)
+			return uuid.Nil, s.lookupUnread(ctx, "listBusinessPartners", res, err)
 		case len(page.Items) == 1:
 			return page.Items[0].ID, ""
 		case len(page.Items) > 1:
-			return uuid.Nil, i18n.POFormSupplierSeveral
+			return uuid.Nil, several
 		}
 	}
-	return uuid.Nil, i18n.POFormSupplierUnknown
+	return uuid.Nil, unknown
 }
 
 // orderContract is the contract the person typed: an id as it is, else
@@ -165,7 +183,7 @@ func (s *Server) orderContract(ctx context.Context, company, supplier uuid.UUID,
 		PageSize: gen.NewOptInt32(maxOrderContracts)})
 	page, ok := res.(*gen.ContractPage)
 	if !ok {
-		return uuid.Nil, s.orderUnread(ctx, "listContracts", res, err)
+		return uuid.Nil, s.lookupUnread(ctx, "listContracts", res, err)
 	}
 	for _, c := range page.Items {
 		if c.DocumentNumber == typed {
@@ -184,7 +202,7 @@ func (s *Server) materialFinder(ctx context.Context, seen map[uuid.UUID]gen.Mate
 		page, ok := res.(*gen.MaterialPage)
 		switch {
 		case !ok:
-			return uuid.Nil, false, s.orderUnread(ctx, "listMaterials", res, err)
+			return uuid.Nil, false, s.lookupUnread(ctx, "listMaterials", res, err)
 		case len(page.Items) == 0:
 			return uuid.Nil, false, ""
 		}

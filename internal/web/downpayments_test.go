@@ -186,6 +186,7 @@ func TestClearDownPayments(t *testing.T) {
 // TestClearDownPaymentsInFrench: the screen, its refusal and its notice
 // in French.
 func TestClearDownPaymentsInFrench(t *testing.T) {
+	t.Parallel()
 	s, d := downPaymentsStack(t)
 	b := s.browser()
 	b.signIn()
@@ -204,6 +205,7 @@ func TestClearDownPaymentsInFrench(t *testing.T) {
 // clearing, and the screen, reached by its address, shows the API's 403
 // where the down payments would be.
 func TestClearDownPaymentsAsOthers(t *testing.T) {
+	t.Parallel()
 	s, d := downPaymentsStack(t)
 	b := s.as(d.viewer)
 	for _, a := range b.get(invoicePath(d.posted)).page(t).all("a", "erp-btn") {
@@ -219,6 +221,7 @@ func TestClearDownPaymentsAsOthers(t *testing.T) {
 // TestDownPaymentsCallTheirInventory: the clearing's screen, shown and
 // sent and refused, calls only operations its routes' inventory lists.
 func TestDownPaymentsCallTheirInventory(t *testing.T) {
+	t.Parallel()
 	s, d := downPaymentsStack(t)
 	b := s.browser()
 	b.signIn()

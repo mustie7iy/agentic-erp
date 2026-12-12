@@ -44,6 +44,7 @@ func TestDebits(t *testing.T) {
 // TestCSVLimits: a file of more lines than an entry holds is refused, and
 // a file's refused fields beyond the rows listed are counted.
 func TestCSVLimits(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString("account,amount\n")
 	for range maxFileLines + 1 {
@@ -104,6 +105,7 @@ func TestKeepChosen(t *testing.T) {
 // holds or that is an id needs none, and a book that holds all its
 // kind's codes says the others are not known.
 func TestLookupsBounded(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	find := func(string) (uuid.UUID, bool, i18n.Key) { calls++; return uuid.Nil, false, "" }
 	lk := &lookups{left: 2}

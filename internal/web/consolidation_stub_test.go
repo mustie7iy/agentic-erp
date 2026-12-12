@@ -186,6 +186,7 @@ func asked(st *stubbed, key, value string) bool {
 // finalized it and the runs it superseded and was superseded by, without
 // decisions.
 func TestConsolidationStubbed(t *testing.T) {
+	t.Parallel()
 	run, final, open := uuid.New(), uuid.New(), uuid.New()
 	st := consolStub(run, final, open, consolPerms...)
 	_, b, _ := stubStack(t, st)
@@ -261,6 +262,7 @@ func TestConsolidationStubbed(t *testing.T) {
 // that lists it and to no one who may not accept; its reason required;
 // the API's refusal said with the form holding what was typed.
 func TestConsolidationDifferencesStubbed(t *testing.T) {
+	t.Parallel()
 	run, final, open := uuid.New(), uuid.New(), uuid.New()
 	st := consolStub(run, final, open, consolPerms...)
 	accept := "POST /v1/consolidation-runs/" + run.String() + "/differences/" + open.String() + ":accept"
@@ -360,6 +362,7 @@ func acceptLinks(p page) int {
 // an account leads to its translated balances; a statement of a run
 // without figures says why in its place.
 func TestConsolidationStatementsStubbed(t *testing.T) {
+	t.Parallel()
 	run, final, open := uuid.New(), uuid.New(), uuid.New()
 	st := consolStub(run, final, open, consolPerms...)
 	st.routes["GET /v1/consolidation-runs/"+final.String()+"/statements/"] = answer(409, problemJSON(409, "consolidation.run_not_computed"))
@@ -411,6 +414,7 @@ func TestConsolidationStatementsStubbed(t *testing.T) {
 // what was sent. A run is finalized and discarded at its ETag; a refusal
 // is said on its page. A failed run says why and may only be discarded.
 func TestConsolidationWrites(t *testing.T) {
+	t.Parallel()
 	run, final, open, op := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	st := consolStub(run, final, open, consolPerms...)
 	st.routes["POST /v1/consolidation-runs"] = answer(202, operationJSON(op, "consolidation.run", "queued", `"/v1/consolidation-runs/`+run.String()+`"`, ""))
@@ -486,6 +490,7 @@ func TestConsolidationWrites(t *testing.T) {
 // not found; a list of a run it refuses is said in its place, and the
 // groups it does not list leave the list without the new run.
 func TestConsolidationUnavailable(t *testing.T) {
+	t.Parallel()
 	id, difference := uuid.New(), uuid.New()
 	me := answer(200, meJSON(consolPerms...))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -537,6 +542,7 @@ func TestConsolidationUnavailable(t *testing.T) {
 		"statement: 503":             {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/statements/": unavailable}, http.MethodGet, path + "/statements/profit_and_loss", http.StatusServiceUnavailable, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

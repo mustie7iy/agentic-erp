@@ -36,6 +36,7 @@ func openDownPaymentJSON(entry uuid.UUID, next string) string {
 // without its box; none open said so; the requests refused in their place; an invoice no
 // longer posted when a clearing is refused lists none.
 func TestClearDownPaymentsStubbed(t *testing.T) {
+	t.Parallel()
 	id, entry := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadInvoices, permPostInvoices, permReadEntries))
 	st := &stubbed{routes: map[string]http.HandlerFunc{
@@ -98,6 +99,7 @@ func TestClearDownPaymentsStubbed(t *testing.T) {
 // rate or fails makes the screen unavailable, never a half screen; its 401
 // signs the person in again.
 func TestClearDownPaymentsUnavailable(t *testing.T) {
+	t.Parallel()
 	id, entry := uuid.New(), uuid.New()
 	me := answer(200, meJSON(permReadInvoices, permPostInvoices, permReadEntries))
 	challenge := func(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +134,7 @@ func TestClearDownPaymentsUnavailable(t *testing.T) {
 			http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			_, b, token := stubStack(t, &stubbed{routes: tc.routes})
 			var r response
 			if tc.method == http.MethodGet {

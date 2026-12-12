@@ -135,6 +135,13 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The Sales lanes of batch 119, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{customerComponents, quotationComponents, salesOrderComponents,
+		orderEntryComponents, billingComponents, arInvoiceComponents, arReceiptComponents, receivableComponents, collectionComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
 	return out
 }
 
@@ -845,7 +852,7 @@ func TestNavFor(t *testing.T) {
 		"accounts":      {"ledger.account.read", "/ /accounts /health"},
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
 		"companies":     {"tenancy.org.read", "/ /companies /health"},
-		"suppliers":     {"partner.supplier.read", "/ /suppliers /health"},
+		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
 		"closing":       {"closing.close.read", "/ /closing /accruals /year-end /health"},
 		"tax":           {"tax.registration.read", "/ /tax /health"},
@@ -856,6 +863,14 @@ func TestNavFor(t *testing.T) {
 		"contracts":     {"procurement.contract.read", "/ /purchasing/contracts /health"},
 		"receipts":      {"procurement.receipt.read", "/ /purchasing/receipts /health"},
 		"spend":         {"analytics.query.run", "/ /purchasing/spend /health"},
+		"quotations":    {"sales.quotation.read", "/ /quotations /health"},
+		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
+		"prices":        {"sales.price.read", "/ /sales-prices /health"},
+		"billing":       {"sales.billing.read", "/ /billing /health"},
+		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /receipts /receivables/aging /receivables/statement /health"},
+		"collections":   {"collections.worklist.read", "/ /collections /health"},
+		"dunning":       {"collections.dunning.read", "/ /dunning /health"},
+		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -866,7 +881,9 @@ func TestNavFor(t *testing.T) {
 	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /payments /bank /cash" +
 		" /close /closing /accruals /year-end /tax /consolidation /reports" +
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
-		" /purchasing/delivery-performance /health"
+		" /purchasing/delivery-performance" +
+		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
+		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

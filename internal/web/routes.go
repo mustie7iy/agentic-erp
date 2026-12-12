@@ -42,6 +42,16 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 	s.contractRoutes(route)
 	s.orderChangeRoutes(route)
 	s.spendRoutes(route)
+	// The Sales lanes of batch 119, each in its own file.
+	s.customerRoutes(route)
+	s.quotationRoutes(route)
+	s.salesOrderRoutes(route)
+	s.orderEntryRoutes(route)
+	s.billingRoutes(route)
+	s.arInvoiceRoutes(route)
+	s.arReceiptRoutes(route)
+	s.receivableRoutes(route)
+	s.collectionRoutes(route)
 }
 
 // approvalRoutes routes the approvals' pages (T73d).
