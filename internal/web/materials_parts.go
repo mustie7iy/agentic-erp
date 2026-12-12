@@ -10,9 +10,9 @@ import (
 // token, or false when the answer is not the list (a refusal, explained
 // in the part's place).
 
-// stockRows are a page of the material's stock by storage location, each
+// materialStockRows are a page of the material's stock by storage location, each
 // with the way to the material's movements at its plant.
-func stockRows(res any, mat gen.Material, mp *ui.MaterialPage) (gen.OptString, bool) {
+func materialStockRows(res any, mat gen.Material, mp *ui.MaterialPage) (gen.OptString, bool) {
 	page, ok := res.(*gen.StockPage)
 	if !ok {
 		return gen.OptString{}, false
@@ -31,9 +31,9 @@ func quantityOf(q gen.Quantity) ui.MaterialQuantity {
 	return ui.MaterialQuantity{Value: q.Value, Unit: q.Unit}
 }
 
-// valuationRows are a page of the material's valuations, one a plant,
+// materialValuationRows are a page of the material's valuations, one a plant,
 // each linked to its page.
-func valuationRows(res any, mp *ui.MaterialPage) (gen.OptString, bool) {
+func materialValuationRows(res any, mp *ui.MaterialPage) (gen.OptString, bool) {
 	page, ok := res.(*gen.MaterialValuationPage)
 	if !ok {
 		return gen.OptString{}, false

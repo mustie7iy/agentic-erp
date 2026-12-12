@@ -160,11 +160,11 @@ func (s *Server) materialPart(w http.ResponseWriter, r *http.Request, p *person,
 	case ui.MaterialTabStock:
 		op = "listStock"
 		res, err = s.API.ListStock(ctx, gen.ListStockParams{MaterialID: gen.NewOptUUID(mat.ID), PageSize: size, PageToken: token})
-		read = func(res any) (gen.OptString, bool) { return stockRows(res, mat, mp) }
+		read = func(res any) (gen.OptString, bool) { return materialStockRows(res, mat, mp) }
 	case ui.MaterialTabValuation:
 		op = "listMaterialValuations"
 		res, err = s.API.ListMaterialValuations(ctx, gen.ListMaterialValuationsParams{MaterialID: gen.NewOptUUID(mat.ID), PageSize: size, PageToken: token})
-		read = func(res any) (gen.OptString, bool) { return valuationRows(res, mp) }
+		read = func(res any) (gen.OptString, bool) { return materialValuationRows(res, mp) }
 	case ui.MaterialTabPlanning:
 		op = "listMaterialPlans"
 		res, err = s.API.ListMaterialPlans(ctx, gen.ListMaterialPlansParams{MaterialID: gen.NewOptUUID(mat.ID), PageSize: size, PageToken: token})
