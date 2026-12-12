@@ -164,7 +164,7 @@ func billingRows(items []gen.BillingDocument) []ui.BillingRow {
 	out := make([]ui.BillingRow, 0, len(items))
 	for _, d := range items {
 		out = append(out, ui.BillingRow{Path: billingDocumentPath(d.ID), Number: d.DocumentNumber, Company: codeName(d.CompanyCode, d.CompanyName),
-			Customer: codeName(d.CustomerNumber, d.CustomerName), Order: d.SalesOrderNumber, Invoice: d.CustomerInvoiceNumber.Or(""), Date: d.BillingDate,
+			Customer: ui.PartyName{Number: d.CustomerNumber, Name: d.CustomerName}, Order: d.SalesOrderNumber, Invoice: d.CustomerInvoiceNumber.Or(""), Date: d.BillingDate,
 			Amount: moneyOf(d.NetAmount), Status: labelOf(billingStatuses, d.Status)})
 	}
 	return out

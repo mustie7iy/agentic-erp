@@ -56,7 +56,7 @@ func itemFilters(f ItemFilters) ds.FilterBar {
 		bar.Fields = append(bar.Fields, reportField("items-supplier", FieldSupplier, i18n.OpenItemsSupplier, i18n.OpenItemsSupplierHint, f.Supplier, f.SupplierError))
 	}
 	bar.Fields = append(bar.Fields,
-		reportDate("items-posting-to", FieldPostingDateTo, i18n.OpenItemsPostingTo, i18n.FilterDateHint, f.PostingTo, f.PostingError),
+		reportDate("items-posting-to", FieldPostingDateTo, i18n.OpenItemsPostingTo, "", f.PostingTo, f.PostingError),
 		reportDate("items-due-to", FieldDueDateTo, i18n.OpenItemsDueTo, i18n.OpenItemsDueToHint, f.DueTo, f.DueError),
 		reportDate("items-key-date", FieldKeyDate, i18n.OpenItemsKeyDate, i18n.OpenItemsKeyDateHint, f.KeyDate, f.KeyDateError),
 		reportField("items-aging-days", FieldAgingDays, i18n.AgingDaysField, i18n.AgingDaysHint, f.AgingDays, f.AgingError))

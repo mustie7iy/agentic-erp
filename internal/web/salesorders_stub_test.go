@@ -194,7 +194,7 @@ func TestSalesOrdersStubbed(t *testing.T) {
 		path  string
 		wants []string
 	}{
-		"the orders": {"/sales-orders?page=n1&customer_id=" + ss.customer.String(), []string{"SO1", "C1 Contoso", "Blocked for credit", "Customer Contoso",
+		"the orders": {"/sales-orders?page=n1&customer_id=" + ss.customer.String(), []string{"SO1", "Contoso C1", "Blocked for credit", "Customer Contoso",
 			`href="/sales-orders?customer_id=` + ss.customer.String() + `&amp;page=n2"`, `href="/sales-orders/new"`}},
 		"the order": {path, []string{"Sales order", "Blocked for credit", "QT1", "1000 Hamburg", "The customer's credit exposure", "Over the limit", "(300.00) EUR",
 			"80000001", "Reversed", "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,

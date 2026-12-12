@@ -60,11 +60,12 @@ const MaxQuotationLines = 50
 
 // QuotationRow is one quotation of the list.
 type QuotationRow struct {
-	Path, Number, Company, Customer string
-	Date, ValidUntil                time.Time
-	Net                             Money
-	Status                          Label
-	Revision                        int32
+	Path, Number, Company string
+	Customer              PartyName
+	Date, ValidUntil      time.Time
+	Net                   Money
+	Status                Label
+	Revision              int32
 }
 
 // QuotationFilters are the list's filters as the person chose them: the

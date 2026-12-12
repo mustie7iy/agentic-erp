@@ -118,7 +118,8 @@ func TestCollectionsJobsInTheBrowser(t *testing.T) {
 	waitForText(t, desk, "done=confirmed", "The run is confirmed.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	if err := chromedp.Do(desk,
-		chromedp.WaitVisible(chromedp.CSS("#run-cancel-text")),
+		chromedp.WaitVisible(chromedp.CSS("details:has(#run-cancel-button) > summary")),
+		chromedp.Click(chromedp.CSS("details:has(#run-cancel-button) > summary")),
 		chromedp.SendKeys(chromedp.CSS("#run-cancel-text"), "Run at the wrong key date"),
 		chromedp.Click(chromedp.CSS("#run-cancel-button")),
 	); err != nil {
@@ -130,7 +131,8 @@ func TestCollectionsJobsInTheBrowser(t *testing.T) {
 	phone, pc := tab(t, browserCtx, "", 390)
 	if err := chromedp.Do(phone,
 		chromedp.Navigate(s.url+"/disputes/"+s.dispute.String()),
-		chromedp.WaitVisible(chromedp.CSS("#case-close-text")),
+		chromedp.WaitVisible(chromedp.CSS("details:has(#case-close-button) > summary")),
+		chromedp.Click(chromedp.CSS("details:has(#case-close-button) > summary")),
 		chromedp.SetValue(chromedp.CSS("#case-outcome"), "rejected"),
 		chromedp.SendKeys(chromedp.CSS("#case-close-text"), "Delivered on the agreed date"),
 		chromedp.Click(chromedp.CSS("#case-close-button")),

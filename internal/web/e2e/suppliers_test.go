@@ -119,6 +119,7 @@ func TestSupplierJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, browserCtx, "", 1280)
 	if err := chromedp.Do(desk,
 		chromedp.Navigate(s.url+supplierPage(s, true)),
+		chromedp.Click(chromedp.CSS("details:has(#supplier-block-button) > summary")),
 		chromedp.WaitVisible(chromedp.CSS("#supplier-block-text")),
 		chromedp.SendKeys(chromedp.CSS("#supplier-block-text"), "Fraud alert"),
 		chromedp.Click(chromedp.CSS("#supplier-block-button")),
@@ -128,6 +129,7 @@ func TestSupplierJobsInTheBrowser(t *testing.T) {
 	waitForText(t, desk, "?done=block", "The supplier is blocked.")
 	audit(t, desk, src, "en", "ltr", 1280)
 	if err := chromedp.Do(desk,
+		chromedp.Click(chromedp.CSS("details:has(#supplier-unblock-button) > summary")),
 		chromedp.SendKeys(chromedp.CSS("#supplier-unblock-text"), "Cleared by the bank"),
 		chromedp.Click(chromedp.CSS("#supplier-unblock-button")),
 	); err != nil {

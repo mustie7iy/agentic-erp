@@ -48,7 +48,7 @@ func disputesTable(l DisputeList) ds.Table {
 	}
 	for _, r := range l.Rows {
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{dunningDocument(DunningItemRow{Document: r.Document, Reference: r.Reference}),
-			named(r.Customer, r.CustomerName), money(r.Disputed), ds.Data(r.Reason), party(r.Assignee), labelTag(r.Status, disputeTone(r.Status)),
+			partyCell(PartyName{Number: r.Customer, Name: r.CustomerName}), money(r.Disputed), ds.Excerpt(r.Reason), party(r.Assignee), labelTag(r.Status, disputeTone(r.Status)),
 			ds.Date(r.Opened.UTC())}})
 	}
 	return t
@@ -100,8 +100,7 @@ func disputeHeader(c DisputeCaseView) ds.PageHeader {
 		Title: ds.M(i18n.CollectionCaseTitle), Code: c.Document, Status: labelTag(c.Status, disputeTone(c.Status)),
 		Facts: ds.Facts{Items: []ds.Fact{
 			{Label: ds.M(i18n.CollectionCompany), Value: named(c.Company, c.CompanyName)},
-			{Label: ds.M(i18n.CollectionCustomer), Value: ds.Group(codeLink(c.Customer, c.CustomerPath), ds.Value(" "),
-				ds.Data(c.CustomerName))},
+			{Label: ds.M(i18n.CollectionCustomer), Value: ds.Party{Name: c.CustomerName, Number: c.Customer, Href: c.CustomerPath}},
 			{Label: ds.M(i18n.CollectionDisputedAmount), Value: money(c.Disputed)},
 			{Label: ds.M(i18n.CollectionLocalAmount), Value: money(c.LocalDisputed)},
 			{Label: ds.M(i18n.CollectionOpened), Value: ds.Date(c.Opened.UTC())},
@@ -171,18 +170,18 @@ func disputeLines(c DisputeCaseView) *ds.LineItems {
 // there are none: resolving it by credit memo or write-off is the page's
 // primary action; closing it without posting asks for its outcome and a
 // reason, in a danger form that says what follows.
-func disputeActions(dp DisputePage) ds.Card {
-	var body []templ.Component
+func disputeActions(dp DisputePage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.CollectionActionsTitle)}
 	if dp.Why != "" {
-		body = append(body, ds.Note{Body: ds.M(dp.Why)})
+		d.Note = ds.Note{Body: ds.M(dp.Why)}
 	}
 	if dp.Resolve != nil {
-		body = append(body, disputeResolveForm(*dp.Resolve))
+		d.Forms = append(d.Forms, disputeResolveForm(*dp.Resolve))
 	}
 	if dp.Close != nil {
-		body = append(body, disputeCloseForm(*dp.Close))
+		d.Forms = append(d.Forms, disputeCloseForm(*dp.Close))
 	}
-	return ds.Card{Title: ds.M(i18n.CollectionActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // disputeResolveForm resolves the case: the resolution, the reason, an
@@ -210,14 +209,14 @@ func disputeResolveForm(f DisputeResolveForm) ds.ActionForm {
 			Label: ds.M(i18n.CollectionAcceptedOf, it.No, it.Document), Help: ds.M(i18n.CollectionAcceptedHint), Value: it.Value, Unit: it.Currency,
 			Optional: true}, it.Error))
 	}
-	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Title: ds.M(i18n.CollectionResolveTitle), Help: ds.M(i18n.CollectionResolveHint),
+	return ds.ActionForm{ID: "case-resolve", Action: f.Action, CSRF: f.CSRF, Title: ds.M(i18n.CollectionResolveTitle), Help: ds.M(i18n.CollectionResolveHint),
 		Hidden: append(sentHidden(f.ETag, f.Key), ds.Hidden{Name: FieldCurrency, Value: f.Currency}), Fields: fields,
 		Submit: ds.Button{Label: ds.M(i18n.CollectionResolveButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "case-resolve-button"}}}
 }
 
 // disputeCloseForm closes the case as accepted or rejected with a reason,
 // posting nothing.
-func disputeCloseForm(f DisputeCloseForm) templ.Component {
+func disputeCloseForm(f DisputeCloseForm) ds.ActionForm {
 	outcomes := []ds.Option{{Value: "", Label: ds.M(i18n.CollectionChoose)}}
 	for _, o := range []struct {
 		value string
@@ -225,7 +224,7 @@ func disputeCloseForm(f DisputeCloseForm) templ.Component {
 	}{{"rejected", i18n.CollectionCaseRejected}, {"accepted", i18n.CollectionCaseAccepted}} {
 		outcomes = append(outcomes, ds.Option{Value: o.value, Label: ds.M(o.label), Selected: f.Outcome == o.value})
 	}
-	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Title: ds.M(i18n.CollectionCloseTitle), Help: ds.M(i18n.CollectionCloseHint),
+	return ds.ActionForm{ID: "case-close", Action: f.Action, CSRF: f.CSRF, Title: ds.M(i18n.CollectionCloseTitle), Help: ds.M(i18n.CollectionCloseHint),
 		Hidden: sentHidden(f.ETag, f.Key),
 		Fields: []ds.Field{
 			msgError(ds.Field{Kind: ds.SelectField, ID: "case-outcome", Name: FieldOutcome, Label: ds.M(i18n.CollectionOutcome), Options: outcomes,

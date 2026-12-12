@@ -113,8 +113,8 @@ func TestCollectionWorklistStubbed(t *testing.T) {
 	holds(t, "the worklist", p.mainText(), "Collection worklist", "Company 2000 Acme GmbH", "Key date 2026-06-30", "Customers 2",
 		"Overdue 250.00 EUR", "Open 300.00 EUR", "Disputed 50.00 EUR 1 cases", "Promised 20.00 EUR", "Waiting for resubmission 1",
 		"Overdue, waiting for resubmission 10.00 EUR",
-		"BP2 Southwind 200.00 EUR 250.00 EUR 2026-03-31 2 2026-05-31 50.00 EUR 1 cases 20.00 EUR 1 broken Promised to pay 2026-06-20 Avery Lee No longer active",
-		"BP1 Northwind 50.00 EUR 50.00 EUR 2026-05-31 0 – – – – –")
+		"Southwind BP2 200.00 EUR 250.00 EUR 2026-03-31 2 2026-05-31 50.00 EUR 1 cases 20.00 EUR 1 broken Promised to pay 2026-06-20 Avery Lee No longer active",
+		"Northwind BP1 50.00 EUR 50.00 EUR 2026-05-31 0 – – – – –")
 	for k, v := range map[string]string{"legal_entity_id": collectionCompany.String(), "key_date": "2026-06-30", "collector": "me", "page_token": "w1"} {
 		if !asked(st, k, v) {
 			t.Errorf("the worklist's %s=%s: not asked of the API", k, v)
@@ -269,7 +269,7 @@ func TestDunningRunStubbed(t *testing.T) {
 	holds(t, "the proposed run", p.mainText(), "Dunning run 2000 Proposed", "The run is started.", "Company 2000 Acme GmbH", "Key date 2026-06-30",
 		"Notices 1", "Items 2", "Overdue 250.00 EUR", "Charges 5.00 EUR", "Interest 1.23 EUR", "Total 256.23 EUR", "Grace days 3", "Minimum amount 10.00 EUR",
 		"Interest rate, percent a year 8.500", "Notices below the minimum 1 items 4.00 EUR", "Disputed items 1 items 50.00 EUR",
-		"BP2 Southwind 2 2 250.00 EUR 5.00 EUR 1.23 EUR 256.23 EUR DM-1 parked",
+		"Southwind BP2 2 2 250.00 EUR 5.00 EUR 1.23 EUR 256.23 EUR DM-1 parked",
 		"BP2 1800000001 INV-1 2026-03-31 91 125.00 EUR 125.00 EUR 1 to 2 0.62 EUR", "1800000009 BP3 2026-04-30 61 50.00 EUR 50.00 EUR", "Confirm the run")
 	if !asked(st, "page_token", "n1") {
 		t.Error("the notices' page: not asked of the API")
@@ -378,7 +378,7 @@ func TestDisputesStubbed(t *testing.T) {
 		*disputeOf(uuid.New(), "escalated")}, NextPageToken: gen.NewOptString("d2")})
 	_, b, _ := stubStack(t, st)
 	l := b.get("/disputes?status=open&page=d1&legal_entity_id=" + collectionCompany.String()).page(t)
-	holds(t, "the list", l.mainText(), "Dispute cases", "1800000001 INV-1 BP2 Southwind 80.00 EUR Priced above the quotation Avery Lee Open 2026-06-01",
+	holds(t, "the list", l.mainText(), "Dispute cases", "1800000001 INV-1 Southwind BP2 80.00 EUR Priced above the quotation Avery Lee Open 2026-06-01",
 		"escalated")
 	if more := nextPageOf(l, 0); !strings.Contains(more, "page=d2") || !strings.Contains(more, "status=open") {
 		t.Errorf("next page: got %q", more)
@@ -413,7 +413,7 @@ func TestDisputeStubbed(t *testing.T) {
 	st.routes["POST "+api+":close"] = sent.answering(answer(409, problemJSON(409, "collections.dispute_closed")))
 	_, b, token := stubStack(t, st)
 	p := b.get(path + "?done=resolved").page(t)
-	holds(t, "the open case", p.mainText(), "Dispute case 1800000001 Open", "The case is resolved.", "Customer BP2 Southwind",
+	holds(t, "the open case", p.mainText(), "Dispute case 1800000001 Open", "The case is resolved.", "Customer Southwind BP2",
 		"Disputed amount 80.00 EUR", "Reason Priced above the quotation", "Assignee Avery Lee", "Note Called the buyer",
 		"1 1800000001 30.00 EUR 30.00 EUR – –", "2 1800000002 INV-2 50.00 EUR 50.00 EUR 50.00 EUR CM-1", "Resolve the case", "Close the case")
 	for _, verb := range []string{"resolve", "close"} {

@@ -114,3 +114,82 @@ func checkFilterBar(t *testing.T, i int, lines []filterRow) {
 		t.Errorf("bar %d: the submit button stands on no line of inputs (lines %+v)", i, lines)
 	}
 }
+
+// wideList is the gallery's wide list (ds: "List page, wide") as the
+// browser drew it: the tops of its filter bar's inputs and of its submit
+// button, the values of its table that took more than one line, the
+// excerpts taller than two lines, its table's headers, and whether the
+// list reaches past the page's edge.
+type wideList struct {
+	Tops     []float64 `json:"tops"`
+	Button   float64   `json:"button"`
+	Wrapped  []string  `json:"wrapped"`
+	Tall     []string  `json:"tall"`
+	Headers  []string  `json:"headers"`
+	Scrolled bool      `json:"scrolled"`
+}
+
+const readWideList = `(() => {
+	const bar = document.querySelector("#gallery-wide-company").closest("form");
+	const table = document.querySelector('table[aria-label="Supplier invoices, wide"]');
+	const lines = e => e.getClientRects().length > 1 || (e.matches(".erp-tag") && e.getBoundingClientRect().height > 26);
+	return {
+		tops: [...bar.querySelectorAll("input:not([type=hidden]), select")].map(e => e.getBoundingClientRect().top),
+		button: bar.querySelector("button[type=submit]").getBoundingClientRect().top,
+		wrapped: [...table.querySelectorAll("td :is(.erp-code, time, .erp-amount, .erp-tag), td > a.erp-link > .erp-data, td > bdi:not(.erp-excerpt)")].filter(lines).map(e => e.textContent),
+		tall: [...table.querySelectorAll(".erp-excerpt")].filter(e => e.getBoundingClientRect().height > 2 * 18 + 1).map(e => e.textContent),
+		headers: [...table.querySelectorAll("th")].map(h => h.textContent.trim()),
+		scrolled: table.closest(".erp-page-list").getBoundingClientRect().right > document.documentElement.clientWidth + 1,
+	};
+})()`
+
+// TestWideListInTheBrowser: on a laptop's page (1200px and 1512px wide,
+// the navigation open, the product owner's try-out of 11 Dec 2026) a
+// list's four filters and its button stand on one line; in its table an
+// identifier, a date, an amount, a status and a name keep to one line,
+// a long text to two, the columns empty on every row are left out, and
+// a table wider than the page scrolls in its frame, not the page.
+func TestWideListInTheBrowser(t *testing.T) {
+	browserCtx := browse(t)
+	s := newStack(t)
+	signIn(t, browserCtx, s)
+	for _, width := range []int64{1200, 1512} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			ctx, c := tab(t, browserCtx, "", width)
+			if err := chromedp.Do(ctx, chromedp.Navigate(s.url+ui.GalleryPath), chromedp.WaitReady(chromedp.CSS("main")), loaded); err != nil {
+				t.Fatal(err)
+			}
+			l, err := chromedp.Run(ctx, chromedp.Evaluate[wideList](readWideList))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, top := range l.Tops {
+				if top-l.Tops[0] > 1 || l.Tops[0]-top > 1 {
+					t.Errorf("an input's top at %.1f, want the first's %.1f: the filters on one line (tops %v)", top, l.Tops[0], l.Tops)
+				}
+			}
+			if l.Button-l.Tops[0] > 1 || l.Tops[0]-l.Button > 1 {
+				t.Errorf("the button's top at %.1f, want the inputs' %.1f", l.Button, l.Tops[0])
+			}
+			if len(l.Wrapped) > 0 {
+				t.Errorf("got %q on more than one line, want each on one", l.Wrapped)
+			}
+			if len(l.Tall) > 0 {
+				t.Errorf("got %q taller than two lines, want it cut after the second", l.Tall)
+			}
+			for _, empty := range []string{"Why it is on hold", "Entered by"} {
+				if slices.Contains(l.Headers, empty) {
+					t.Errorf("got the column %q, empty on every row, want it left out (headers %q)", empty, l.Headers)
+				}
+			}
+			if l.Scrolled {
+				t.Error("the list reaches past the page's edge, want its table to scroll in its frame")
+			}
+			for _, e := range c.errors() {
+				if !strings.Contains(e, "frame-ancestors") {
+					t.Errorf("browser: %s", e)
+				}
+			}
+		})
+	}
+}

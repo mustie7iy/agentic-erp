@@ -135,19 +135,20 @@ var consolActionSpecs = map[string]struct {
 }
 
 // consolActions are the person's decisions on the run in its status, or
-// why there are none: each a real form posting the CSRF token, the run's
+// why there are none, as the row of decisions at the head of the page
+// (ds.Decisions): each a real form posting the CSRF token, the run's
 // ETag as If-Match and its own idempotency key.
-func consolActions(rp ConsolRunPage) ds.Card {
-	var body []templ.Component
+func consolActions(rp ConsolRunPage) ds.Decisions {
+	d := ds.Decisions{Label: ds.M(i18n.ConsolActionsTitle)}
 	if rp.Why != "" {
-		body = append(body, ds.Note{Body: ds.M(rp.Why)})
+		d.Note = ds.Note{Body: ds.M(rp.Why)}
 	}
 	for _, a := range rp.Actions {
 		spec := consolActionSpecs[a.Verb]
-		body = append(body, ds.ActionForm{Action: a.Action, CSRF: a.CSRF, Help: ds.M(spec.Hint), Hidden: sentHidden(a.ETag, a.Key),
+		d.Forms = append(d.Forms, ds.ActionForm{ID: "run-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Help: ds.M(spec.Hint), Hidden: sentHidden(a.ETag, a.Key),
 			Submit: ds.Button{Label: ds.M(spec.Button), Kind: spec.Kind, Submit: true, Attrs: templ.Attributes{"id": "run-" + a.Verb + "-button"}}})
 	}
-	return ds.Card{Title: ds.M(i18n.ConsolActionsTitle), Body: ds.Group(body...)}
+	return d
 }
 
 // named is a code and the name it stands for, the name as data.

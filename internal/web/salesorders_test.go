@@ -59,12 +59,12 @@ func TestSalesOrderPages(t *testing.T) {
 	b.signIn()
 	rec := recordCalls(t, s)
 	for _, tc := range []struct{ route, path, want string }{
-		{"GET /sales-orders", "/sales-orders?customer_id=" + d.customer.String(), "C1 Contoso"},
+		{"GET /sales-orders", "/sales-orders?customer_id=" + d.customer.String(), "Contoso C1"},
 		{"GET /sales-orders", "/sales-orders?status=draft&credit_block=none", "Draft"},
 		{"GET /sales-orders/{id}", salesOrderPath(d.blocked), "Blocked for credit"},
 		{"GET /sales-orders/{id}", salesOrderPath(d.open), "Confirm a delivery"},
 		{"GET /sales-orders/{id}/changes", salesOrderPath(d.open) + "/changes", "The order has not been changed"},
-		{"GET /credit-blocks", "/credit-blocks?legal_entity_id=" + d.f.DE.String(), "C1 Contoso"},
+		{"GET /credit-blocks", "/credit-blocks?legal_entity_id=" + d.f.DE.String(), "Contoso C1"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			r := b.get(tc.path)

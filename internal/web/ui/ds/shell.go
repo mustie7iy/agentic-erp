@@ -31,11 +31,11 @@ type Assets struct {
 // screens do not exist yet: its row is shown, and is not a link.
 type NavRow struct {
 	Module i18n.Key // the group's heading; "": none (home)
-	// Group is the row's group within its module, a name the navigation
-	// never shows: a rule is drawn where it changes between two rows of
-	// one module that the person sees, so a long module reads as a few
-	// short lists. "": the module has one group.
-	Group string
+	// Group is the row's group within its module, by its name: a heading
+	// under the module's where it changes between two rows of one module
+	// that the person sees (polish 2), so a long module reads as a few
+	// short lists, each named. "": the module has one group.
+	Group i18n.Key
 	Path  string
 	// Planned is a screen whose route does not exist yet: its row is
 	// shown by its name to the people who will read it, and is not a
@@ -151,10 +151,12 @@ func (s Shell) heading(i int) templ.Component {
 	return when(m != "" && s.Nav[i].Path != "" && (i == 0 || s.Nav[i-1].Module != m), navHead(m))
 }
 
-// rule is the rule before the i-th row: where the group changes within a
-// module, between two rows the person sees.
-func (s Shell) rule(i int) templ.Component {
-	return when(i > 0 && s.Nav[i-1].Module == s.Nav[i].Module && s.Nav[i-1].Group != s.Nav[i].Group, navRule())
+// group is the group's heading before the i-th row: where the group
+// changes within a module, between two rows the person sees, or the
+// module begins.
+func (s Shell) group(i int) templ.Component {
+	r := s.Nav[i]
+	return when(r.Group != "" && (i == 0 || s.Nav[i-1].Module != r.Module || s.Nav[i-1].Group != r.Group), navGroup(r.Group))
 }
 
 // entry is a row's entry: a link, the current page's marked and with the

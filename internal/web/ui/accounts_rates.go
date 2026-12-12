@@ -41,7 +41,7 @@ func rateFilters(f RateFilters) ds.FilterBar {
 		{Kind: ds.SelectField, ID: "rates-type", Name: FieldRateType, Label: ds.M(i18n.MasterRateType), Options: choices(i18n.MasterRateTypeAll, RateTypes, f.Type)},
 		currencyField("rates-from", FieldFromCurrency, i18n.MasterRateFrom, f.From, f.FromError),
 		currencyField("rates-to", FieldToCurrency, i18n.MasterRateTo, f.To, f.ToError),
-		msgError(ds.Field{Kind: ds.DateField, ID: "rates-valid-on", Name: FieldValidOn, Label: ds.M(i18n.MasterRateValidOn), Help: ds.M(i18n.FilterDateHint),
+		msgError(ds.Field{Kind: ds.DateField, ID: "rates-valid-on", Name: FieldValidOn, Label: ds.M(i18n.MasterRateValidOn),
 			Value: f.ValidOn}, f.ValidError),
 	}}
 }

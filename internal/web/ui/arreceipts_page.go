@@ -28,16 +28,17 @@ func arReceiptDocument(rp ArReceiptPage) ds.DocumentPage {
 	if rp.ResetAt != nil {
 		notices = append(notices, ds.Message{Tone: ds.Warning, ID: "arreceipt-reset", Title: ds.M(i18n.ArReceiptStatusReset), Body: ds.M(i18n.ArReceiptResetNote)})
 	}
-	body := []templ.Component{ds.Card{Title: ds.M(i18n.ArReceiptFactsTitle), Body: ds.Facts{Rows: true, Items: arReceiptFacts(rp)}}}
+	var body []templ.Component
+	if rp.Reset != nil { // the decision first, as one row (polish 2)
+		body = append(body, ds.Decisions{Label: ds.M(i18n.ArReceiptResetTitle), Forms: []ds.ActionForm{arReceiptResetForm(*rp.Reset)}})
+	}
+	body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptFactsTitle), Body: ds.Facts{Rows: true, Items: arReceiptFacts(rp)}})
 	body = append(body, journalLinks(journalLink{rp.Receipt, i18n.ArReceiptReceiptLink}, journalLink{rp.Clearing, i18n.ArReceiptClearingLink},
 		journalLink{rp.Statement, i18n.ArReceiptStatementLink}, journalLink{rp.ResetEntry, i18n.ArReceiptResetLink})...)
 	body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptItemsTitle), Body: arReceiptItems(rp.Items)})
 	if rp.Apply != "" {
 		body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptApplyTitle), Body: ds.Group(ds.Note{Body: ds.M(i18n.ArReceiptApplyLead)},
 			ds.Button{Label: ds.M(i18n.ArReceiptApplyTitle), Href: rp.Apply})})
-	}
-	if rp.Reset != nil {
-		body = append(body, ds.Card{Title: ds.M(i18n.ArReceiptResetTitle), Body: arReceiptResetForm(*rp.Reset)})
 	}
 	return ds.DocumentPage{
 		Header: ds.PageHeader{
@@ -93,7 +94,7 @@ func arReceiptItems(items []ArReceiptItem) ds.Table {
 		if it.Application > 0 {
 			application = number(it.Application)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(it.Number, it.Entry), party(it.Customer), ds.Data(it.Reference),
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(it.Number, it.Entry), partyCell(it.Customer), ds.Data(it.Reference),
 			money(it.Amount), money(it.ItemAmount), application}})
 	}
 	return t
@@ -107,6 +108,6 @@ func arReceiptItems(items []ArReceiptItem) ds.Table {
 func arReceiptResetForm(f ArReceiptResetForm) ds.ActionForm {
 	field := commentField("arreceipt-reset-text", i18n.ArReceiptResetReason, i18n.ArReceiptResetReasonHint, f.Reason, f.ReasonError)
 	field.Required = true
-	return ds.ActionForm{Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(i18n.ArReceiptResetHint), Fields: []ds.Field{field},
+	return ds.ActionForm{ID: "arreceipt-reset", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(i18n.ArReceiptResetHint), Fields: []ds.Field{field},
 		Submit: ds.Button{Label: ds.M(i18n.ArReceiptResetButton), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": "arreceipt-reset-button"}}}
 }

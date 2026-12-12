@@ -93,7 +93,7 @@ func collectionTable(w CollectionWorklist) ds.Table {
 		Pagination: ds.Pagination{Next: w.More},
 	}
 	for _, c := range w.Rows {
-		row := ds.Row{Cells: []templ.Component{named(c.Number, c.Name), money(c.Overdue), money(c.Open), ds.Date(c.OldestDue),
+		row := ds.Row{Cells: []templ.Component{partyCell(PartyName{Number: c.Number, Name: c.Name}), money(c.Overdue), money(c.Open), ds.Date(c.OldestDue),
 			number(c.Level), optionalDate(c.LastDunned), collectionDisputed(c), collectionPromised(c), collectionContact(c), collectionCollector(c)}}
 		if w.Statements {
 			row.Href = ReceivablesStatementFor(c.ID)

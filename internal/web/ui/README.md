@@ -81,11 +81,17 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Width**: a page never scrolls sideways, whatever font the browser
   shows (none is served: Linux's is wider than macOS's). The components
   wrap or scroll inside their own box; a screen adds nothing that holds
-  a line together. In a table a cell's text wraps between its words and
-  figures, dates and buttons keep to one line, so a table fits a
-  desktop's page and scrolls in its own frame only below its narrowest
-  width. A filter bar's and a form's fields share their rows: labels on
-  one line, inputs on the next, a help under its own input.
+  a line together. In a table only long text wraps: identifiers
+  (`Code`), dates, amounts, numbers, tags and statuses keep to one line,
+  a name column is at least 12rem, and a table wider than its card
+  scrolls in the card. Stored free text that may hold raw ids is
+  `ds.Excerpt` (two lines, its whole text as a title); a partner is
+  `ds.Party` (name, its number on a muted line). A column empty on every
+  row of a page is left out by `ds.Table` itself (not the first, a
+  numeric, a sortable or a footed one). A filter bar's and a form's
+  fields share their rows: labels on one line, inputs on the next, a
+  help under its own input (none under a date); four filters and the
+  buttons fit one line from 1200px.
 - **Weight**: a page is at most 100 KB of HTML at its largest (ADR-0052
   §10; `TestReportBudgets`, which the screens' gate runs). A table of a
   hundred rows spends it on its cells: write a value once, with the
@@ -115,12 +121,15 @@ All of `ds`; `/dev/design-system` shows each with sample data.
   as a table of inputs), `Choices` (radio buttons), `Check` (one box of
   several under a name), `Suggestions` (a text input's list), and
   `ActionForm`: one action on a document as a small form of its own,
-  where a page offers several.
-- **Actions and state**: `Button`, `Link`, `Tag`, `Status`, `Message`,
-  `Empty`.
+  where a page offers several. A document's decisions are
+  `ds.Decisions`, one row of `ActionForm`s first in the page's body: a
+  decision with fields, a body or a danger opens under its button.
+- **Actions and state**: `Button`, `Link`, `Actions` (a row's links,
+  set apart), `Tag`, `Status`, `Message`, `Empty`.
 - **Values**: `Money`/`Number`/`Amount`, `Date`, `DateTime`, `Code`,
   `Principal`, `Count`, `Compact`, `Data` and `DataLink` (another party's
-  text), `Inert` (a block of another party's values), `Note` (a
+  text), `Excerpt` (long stored text, cut to two lines), `Party` (a
+  partner's name and number), `Inert` (a block of another party's values), `Note` (a
   paragraph), `Icon`, `Group` (several components in a row of a slot).
 
 The values every screen writes the same way have one helper each in

@@ -124,7 +124,7 @@ func downPaymentsHeader(v DownPaymentsPage) ds.PageHeader {
 	return ds.PageHeader{
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.NavInvoices), Href: InvoicesPath}, {Label: invoice, Href: v.Back}, {Label: ds.M(i18n.DownPaymentsTitle)}},
 		Title:      ds.M(i18n.DownPaymentsTitle),
-		Facts: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceSupplier), Value: party(supplierText(v.Supplier))},
+		Facts: ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.InvoiceSupplier), Value: supplierParty(v.Supplier, "")},
 			{Label: ds.M(i18n.InvoiceGross), Value: money(v.Gross)}}},
 	}
 }

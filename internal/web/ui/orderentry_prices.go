@@ -45,8 +45,7 @@ func salesPriceFilters(l SalesPriceList) ds.FilterBar {
 	bar.Fields = append(bar.Fields,
 		ds.Field{ID: "prices-key", Name: FieldOrderEntryKey, Label: ds.M(i18n.OrderEntryItemKey), Value: l.ItemKey, Code: true,
 			Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}},
-		ds.Field{Kind: ds.DateField, ID: "prices-valid-on", Name: FieldOrderEntryValidOn, Label: ds.M(i18n.OrderEntryValidOn), Value: l.ValidOn,
-			Help: ds.M(i18n.FilterDateHint)})
+		ds.Field{Kind: ds.DateField, ID: "prices-valid-on", Name: FieldOrderEntryValidOn, Label: ds.M(i18n.OrderEntryValidOn), Value: l.ValidOn})
 	return bar
 }
 
@@ -68,8 +67,8 @@ func salesPriceTable(l SalesPriceList) ds.Table {
 // every customer.
 func salesPriceFor(r SalesPriceRow) templ.Component {
 	switch {
-	case r.Customer != "":
-		return ds.Data(r.Customer)
+	case r.Customer != (PartyName{}):
+		return partyCell(r.Customer)
 	case r.Group != "":
 		return ds.Group(ds.M(i18n.OrderEntryGroup), ds.Value(" "), ds.Data(r.Group))
 	}
@@ -167,7 +166,7 @@ func salesPriceForm(f SalesPriceForm) ds.Form {
 				Optional: true, Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}),
 			field(ds.Field{ID: "price-unit", Name: FieldOrderEntryUnit, Label: ds.M(i18n.OrderEntryUnit), Code: true,
 				Attrs: templ.Attributes{"list": oeUnits, "autocomplete": "off"}}),
-			field(ds.Field{Kind: ds.DateField, ID: "price-from", Name: FieldOrderEntryFrom, Label: ds.M(i18n.OrderEntryValidFrom), Help: ds.M(i18n.FilterDateHint)}),
+			field(ds.Field{Kind: ds.DateField, ID: "price-from", Name: FieldOrderEntryFrom, Label: ds.M(i18n.OrderEntryValidFrom)}),
 			field(ds.Field{Kind: ds.DateField, ID: "price-to", Name: FieldOrderEntryTo, Label: ds.M(i18n.OrderEntryValidTo), Help: ds.M(i18n.OrderEntryValidToHint),
 				Optional: true}),
 		}}},

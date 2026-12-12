@@ -34,7 +34,7 @@ func quotationComponents() map[string]templ.Component {
 
 // quotationRow is a quotation of the list.
 func quotationRow(status i18n.Key) QuotationRow {
-	return QuotationRow{Path: "/quotations/1", Number: "QT100001", Company: "Acme GmbH", Customer: "BP1 Northwind", Date: day, ValidUntil: day,
+	return QuotationRow{Path: "/quotations/1", Number: "QT100001", Company: "Acme GmbH", Customer: PartyName{Number: "BP1", Name: "Northwind"}, Date: day, ValidUntil: day,
 		Net: Money{Amount: "1737.53", Currency: "EUR"}, Status: Label{Key: status}, Revision: 2}
 }
 

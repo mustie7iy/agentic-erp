@@ -115,13 +115,13 @@ func TestInvoiceData(t *testing.T) {
 	row := invoiceRow(true)
 	row.Reference, row.Supplier.Name, row.Gross = `<a hx-get="/x">INV</a>`, "<b>N</b>", Money{Amount: "1234567.80", Currency: "EUR"}
 	got := markup(t, invoicesTable(InvoiceList{Rows: []InvoiceRow{row}}))
-	for _, want := range []string{`<bdi class="erp-data" translate="no" hx-disable>&lt;a hx-get=&#34;/x&#34;&gt;INV&lt;/a&gt;</bdi>`, `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt; (BP1)</bdi>`,
+	for _, want := range []string{`<bdi class="erp-data" translate="no" hx-disable>&lt;a hx-get=&#34;/x&#34;&gt;INV&lt;/a&gt;</bdi>`, `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt;</bdi></a><small class="erp-sub"><bdi class="erp-code" translate="no">BP1</bdi></small>`,
 		`href="/invoices?supplier_id=s1"`, "1,234,567.80", `<small>EUR</small>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("got %s, want it to hold %s", got, want)
 		}
 	}
-	for path, want := range map[string]string{"": `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt; (BP1)</bdi></dd>`,
+	for path, want := range map[string]string{"": `<bdi class="erp-data" translate="no" hx-disable>&lt;b&gt;N&lt;/b&gt;</bdi><small class="erp-sub"><bdi class="erp-code" translate="no">BP1</bdi></small></dd>`,
 		"/suppliers/s1": `href="/suppliers/s1"`} {
 		h := invoicePage(true).Header
 		h.Supplier.Name, h.Supplier.Path = "<b>N</b>", path

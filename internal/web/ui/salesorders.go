@@ -83,12 +83,13 @@ type SalesOrderFilters struct {
 
 // SalesOrderRow is an order of the list.
 type SalesOrderRow struct {
-	Path, Number      string
-	Date              time.Time
-	Customer, Company string
-	Net               Money
-	Status, Credit    Label
-	Requested         *time.Time
+	Path, Number   string
+	Date           time.Time
+	Company        string
+	Customer       PartyName
+	Net            Money
+	Status, Credit Label
+	Requested      *time.Time
 }
 
 // SalesOrderList is a page of the orders' list, the API's refusal, or
@@ -265,10 +266,11 @@ type SalesOrderChangesPage struct {
 
 // CreditBlockRow is an order of the credit block worklist.
 type CreditBlockRow struct {
-	Path, Number, Customer, LimitPath string
-	Date, BlockedOn                   time.Time
-	Gross, CompanyGross               *Money
-	Age                               int32
+	Path, Number, LimitPath string
+	Customer                PartyName
+	Date, BlockedOn         time.Time
+	Gross, CompanyGross     *Money
+	Age                     int32
 }
 
 // CreditBlockList is a page of a company's credit block worklist: the

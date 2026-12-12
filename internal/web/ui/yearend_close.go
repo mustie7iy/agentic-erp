@@ -229,7 +229,7 @@ func yearSignOffsTable(rows []YearEndSignOffRow) ds.Table {
 		Columns: []ds.Column{{Label: ds.M(i18n.YearEndColSignedOffBy)}, {Label: ds.M(i18n.YearEndColSignedOffAt)}, {Label: ds.M(i18n.YearEndNote)}},
 	}
 	for _, r := range rows {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(r.By), ds.Date(r.At.UTC()), ds.Data(r.Note)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(r.By), ds.Date(r.At.UTC()), ds.Excerpt(r.Note)}})
 	}
 	return t
 }

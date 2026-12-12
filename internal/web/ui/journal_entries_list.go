@@ -54,12 +54,12 @@ func entryFilters(f EntryFilters) ds.FilterBar {
 		}
 	}
 	typed := templ.Attributes{"translate": "no"}
-	from := ds.Field{Kind: ds.DateField, ID: "entries-from", Name: FieldPostingDateFrom, Label: ds.M(i18n.EntriesFrom), Help: ds.M(i18n.FilterDateHint),
+	from := ds.Field{Kind: ds.DateField, ID: "entries-from", Name: FieldPostingDateFrom, Label: ds.M(i18n.EntriesFrom),
 		Value: f.From, Attrs: typed}
 	if f.FromError != "" {
 		from.Error = ds.M(f.FromError)
 	}
-	to := ds.Field{Kind: ds.DateField, ID: "entries-to", Name: FieldPostingDateTo, Label: ds.M(i18n.EntriesTo), Help: ds.M(i18n.FilterDateHint),
+	to := ds.Field{Kind: ds.DateField, ID: "entries-to", Name: FieldPostingDateTo, Label: ds.M(i18n.EntriesTo),
 		Value: f.To, Attrs: typed}
 	if f.ToError != "" {
 		to.Error = ds.M(f.ToError)
@@ -95,7 +95,7 @@ func entriesTable(l EntryList) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.EntriesListLabel), Columns: append(cols, ds.Column{Label: ds.M(i18n.EntrySource)}, ds.Column{Label: ds.M(i18n.EntryReversal)}),
 		Empty: ds.Empty{Icon: "book-open", Title: ds.M(i18n.EntriesEmpty)}, Pagination: ds.Pagination{Next: l.More}}
 	for _, r := range l.Rows {
-		cells := journalCells{ds.Code(r.Number), ds.Code(r.DocType), ds.Date(r.Posting), ds.Data(r.Header)}
+		cells := journalCells{ds.Code(r.Number), ds.Code(r.DocType), ds.Date(r.Posting), ds.Excerpt(r.Header)}
 		cells = cells.when(debits, optionalMoney(r.Debits))
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, labelMsg(r.Source), reversalTag(r.Reversed, r.Reversal))})
 	}

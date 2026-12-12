@@ -141,7 +141,7 @@ func TestBillingStubbed(t *testing.T) {
 		code  int
 		wants []string
 	}{
-		"the list": {"/billing?page=n1", http.StatusOK, []string{"BD1", "BP7 Northwind", "SO1", "2000 Acme GmbH", "25.03", "Not posted", "Cancelled", "reversed",
+		"the list": {"/billing?page=n1", http.StatusOK, []string{"BD1", "Northwind BP7", "SO1", "2000 Acme GmbH", "25.03", "Not posted", "Cancelled", "reversed",
 			`href="/billing?page=n2"`, `href="` + billingDocumentPath(bs.open) + `"`}},
 		"an order's":            {"/billing?order=" + order, http.StatusOK, []string{"Open the sales order", `href="/sales-orders/` + order + `"`}},
 		"a filter":              {"/billing?legal_entity_id=x", http.StatusBadRequest, []string{"A filter in the address is not valid"}},

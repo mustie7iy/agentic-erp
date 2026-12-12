@@ -44,7 +44,7 @@ func arReceiptComponents() map[string]templ.Component {
 // next page.
 func arReceiptList() ArReceiptList {
 	return ArReceiptList{Companies: []Option{{Value: "c1", Text: "Acme GmbH"}}, More: "/receipts?page=t2", Unapplied: UnappliedArReceiptsPath,
-		Rows: []ArReceiptRow{{Path: "/receipts/1", Number: "IP100000", Date: day, Company: "2000 Acme GmbH", Customer: "C4711 Northwind", Amount: Money{"40.00", "EUR"}},
+		Rows: []ArReceiptRow{{Path: "/receipts/1", Number: "IP100000", Date: day, Company: "2000 Acme GmbH", Customer: PartyName{Number: "C4711", Name: "Northwind"}, Amount: Money{"40.00", "EUR"}},
 			{Path: "/receipts/2", Number: "IP100001", Date: day, Amount: Money{"5.00", "EUR"}, Reset: true}}}
 }
 
@@ -94,7 +94,7 @@ func arReceiptPageOf(held bool) ArReceiptPage {
 		Date: day, Amount: Money{"50.00", "EUR"}, Difference: Money{"0.00", "EUR"}, CashDiscount: Money{"0.00", "EUR"}, OnAccount: &open,
 		Receipt: "/journal/entries/7", ReceiptNumber: "100000007", ReceiptAccount: "103000 Incoming", Statement: "/bank/statements/1", StatementRef: "R1",
 		StatementLine: 1, Clearing: "/journal/entries/9", ClearingNumber: "100000009",
-		Items: []ArReceiptItem{{Number: "100000001", Entry: "/journal/entries/1", Customer: "C4711 Northwind", Reference: "AR-1", Amount: Money{"40.00", "EUR"},
+		Items: []ArReceiptItem{{Number: "100000001", Entry: "/journal/entries/1", Customer: PartyName{Number: "C4711", Name: "Northwind"}, Reference: "AR-1", Amount: Money{"40.00", "EUR"},
 			ItemAmount: Money{"40.00", "EUR"}}, {Number: "100000002", Entry: "/journal/entries/2", Amount: Money{"5.00", "EUR"}, ItemAmount: Money{"5.00", "EUR"},
 			Application: 1}}}
 	if held {

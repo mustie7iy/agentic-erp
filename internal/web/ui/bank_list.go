@@ -111,8 +111,7 @@ func statementsTable(l StatementList) ds.Table {
 func houseBanksTable(banks []HouseBank) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.BankHouseBanks),
-		Columns: []ds.Column{{Label: ds.M(i18n.StatementBank)}, {Label: ds.M(i18n.InvoiceCompany)}, {Label: ds.M(i18n.BankItsStatements), Hidden: true},
-			{Label: ds.M(i18n.BankItsReport), Hidden: true}},
+		Columns: []ds.Column{{Label: ds.M(i18n.StatementBank)}, {Label: ds.M(i18n.InvoiceCompany)}, {Label: ds.M(i18n.DSActions), Hidden: true}},
 	}
 	for _, b := range banks {
 		bank := []templ.Component{ds.Code(bankText(b)), ds.Value(" "), ds.Code(b.Currency)}
@@ -120,9 +119,15 @@ func houseBanksTable(banks []HouseBank) ds.Table {
 			bank = append(bank, ds.Value(" "), ds.Tag{Label: ds.M(i18n.BankInactive)})
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Group(bank...), party(b.Company),
-			ds.Link{Label: ds.M(i18n.BankItsStatements), Href: b.Statements}, ds.Link{Label: ds.M(i18n.BankItsReport), Href: b.Report}}})
+			bankActions(b)}})
 	}
 	return t
+}
+
+// bankActions are a house bank's two ways on: its statements and its
+// reconciliation report.
+func bankActions(b HouseBank) ds.Actions {
+	return ds.Actions{{Label: ds.M(i18n.BankItsStatements), Href: b.Statements}, {Label: ds.M(i18n.BankItsReport), Href: b.Report}}
 }
 
 // uploadForm imports a bank's statement file: the house bank, the file's

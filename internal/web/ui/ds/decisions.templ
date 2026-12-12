@@ -1,0 +1,36 @@
+package ds
+
+templ (d Decisions) view() {
+	<div { d.attrs(ctx)... }>
+		@slot(d.Note)
+		for _, f := range d.Forms {
+			@entry(f)
+		}
+	</div>
+}
+
+templ decisionButton(f ActionForm) {
+	<form { f.inlineAttrs()... }>
+		for _, h := range f.hidden() {
+			<input { h.attrs()... }/>
+		}
+		if f.ID != "" && !f.Help.Empty() {
+			<span { f.helpID()... }>
+				@f.Help
+			</span>
+		}
+		@f.inline(ctx)
+	</form>
+}
+
+templ decisionFold(f ActionForm) {
+	<details { f.fold()... }>
+		<summary { f.opener()... }>
+			@f.Submit.Label
+			@Glyph{Name: "chevron-down", Small: true}
+		</summary>
+		<div class="erp-decision-panel">
+			@f.folded()
+		</div>
+	</details>
+}

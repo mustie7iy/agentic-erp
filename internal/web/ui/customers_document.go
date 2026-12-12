@@ -138,13 +138,14 @@ func customerLinks(cp CustomerPage) []templ.Component {
 }
 
 // customerCompanies is the customer's data in each company the API
-// answers to the person, each with the way to its exposure and to its
-// credit limit's form; that it has none is said in its place.
+// answers to the person, each with its ways on set apart (ds.Actions,
+// polish 2): to its exposure and to its credit limit's form; that it
+// has none is said in its place.
 func customerCompanies(cs []CustomerCompany) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.CustomerCompaniesTitle),
-		Columns: columns([]i18n.Key{i18n.InvoiceCompany, i18n.CustomerReconciliation, i18n.SupplierTerm, i18n.SupplierPostingBlocked,
-			i18n.CustomerExposureTitle, i18n.CustomerLimitColumn}),
+		Columns: append(columns([]i18n.Key{i18n.InvoiceCompany, i18n.CustomerReconciliation, i18n.SupplierTerm, i18n.SupplierPostingBlocked}),
+			ds.Column{Label: ds.M(i18n.DSActions), Hidden: true}),
 		Empty:   ds.Empty{Icon: "building", Title: ds.M(i18n.CustomerCompaniesNone), Body: ds.M(i18n.CustomerCompaniesNoneHint)},
 		Density: "compact",
 	}
@@ -153,18 +154,28 @@ func customerCompanies(cs []CustomerCompany) ds.Table {
 		if c.Named {
 			company = party(c.Company)
 		}
-		exposure, limit := templ.Component(none), templ.Component(none)
-		if c.Current {
-			exposure = ds.Tag{Label: ds.M(i18n.CustomerExposureShown), Small: true}
-		} else if c.Exposure != "" {
-			exposure = ds.Link{Label: ds.M(i18n.CustomerExposureShow), Href: c.Exposure}
-		}
-		if c.Limit != "" {
-			limit = ds.Link{Label: ds.M(i18n.CustomerCreditLimit), Href: c.Limit}
-		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{company, code(c.Account), code(c.Term), yesNo(c.PostingBlocked), exposure, limit}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{company, code(c.Account), code(c.Term), yesNo(c.PostingBlocked), customerCompanyActions(c)}})
 	}
 	return t
+}
+
+// customerCompanyActions are a company's ways on: its exposure (marked as
+// the one shown when it is) and its credit limit; the dash for none.
+func customerCompanyActions(c CustomerCompany) templ.Component {
+	var links ds.Actions
+	if !c.Current && c.Exposure != "" {
+		links = append(links, ds.Link{Label: ds.M(i18n.CustomerExposureShow), Href: c.Exposure})
+	}
+	if c.Limit != "" {
+		links = append(links, ds.Link{Label: ds.M(i18n.CustomerCreditLimit), Href: c.Limit})
+	}
+	switch {
+	case c.Current:
+		return ds.Group(ds.Tag{Label: ds.M(i18n.CustomerExposureShown), Small: true}, ds.Value(" "), links)
+	case links == nil:
+		return none
+	}
+	return links
 }
 
 // customerExposure is the customer's credit exposure in the company
@@ -214,7 +225,7 @@ func customerLimits(cp CustomerPage) templ.Component {
 	for _, l := range cp.Limits {
 		form := templ.Component(none)
 		if l.Path != "" {
-			form = ds.Link{Label: ds.M(i18n.CustomerLimitOpen), Href: l.Path}
+			form = ds.Actions{{Label: ds.M(i18n.CustomerLimitOpen), Href: l.Path}}
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{party(l.Company), money(l.Limit), until(l.From), until(l.To), until(l.Review),
 			limitStatus(l), form}})

@@ -293,7 +293,7 @@ func TestCustomerStatementStubbed(t *testing.T) {
 	c := company.String()
 
 	p := b.get("/receivables/statement?customer=" + customer.String()).page(t)
-	holds(t, "the statement", p.mainText(), "Customer account statement", "Customer BP100042 Northwind Traders Company 2000 Acme GmbH",
+	holds(t, "the statement", p.mainText(), "Customer account statement", "Customer Northwind Traders BP100042 Company 2000 Acme GmbH",
 		"Period 2026-01-01 to 2026-12-10", "Balance in EUR 2 lines", "Brought forward 40.00 EUR 40.00 EUR", "Open at the period's end 100.00 EUR 100.00 EUR",
 		"Balance in USD 1 lines", "Credits (10.00) USD (9.00) EUR",
 		"2026-03-12 100000 DR INV-77 100.00 EUR 100.00 EUR Open due 2026-04-11", "2026-03-20 100001 DZ – (40.00) EUR (40.00) EUR Cleared 2026-03-20 100001",

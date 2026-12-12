@@ -172,6 +172,7 @@ func TestPaymentJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, releaser, "", 1280)
 	if err := chromedp.Do(desk,
 		chromedp.Navigate(s.url+run),
+		chromedp.Click(chromedp.CSS("details:has(#run-release-button) > summary")),
 		chromedp.WaitVisible(chromedp.CSS("#run-release-button")),
 		chromedp.Click(chromedp.CSS("#run-release-button")),
 	); err != nil {

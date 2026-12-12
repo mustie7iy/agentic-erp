@@ -104,7 +104,7 @@ func orderEntryForm(f OrderEntryForm) ds.Form {
 // typed is data, never translated.
 func orderEntryHeader(f OrderEntryForm) []ds.Field {
 	requested := orderEntryField(f, ds.Field{Kind: ds.DateField, ID: "orderentry-requested", Name: FieldOrderEntryRequested,
-		Label: ds.M(i18n.OrderEntryRequested), Help: ds.M(i18n.FilterDateHint), Optional: true})
+		Label: ds.M(i18n.OrderEntryRequested), Optional: true})
 	term := orderEntryField(f, ds.Field{ID: "orderentry-term", Name: FieldOrderEntryTerm, Label: ds.M(i18n.OrderEntryTerm),
 		Help: ds.M(i18n.OrderEntryTermHint), Code: true, Optional: true})
 	if f.Edit {

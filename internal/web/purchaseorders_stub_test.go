@@ -154,7 +154,7 @@ func TestPurchaseOrdersStubbed(t *testing.T) {
 	_, b, _ := stubStack(t, st)
 	query := "status=archived&legal_entity_id=" + company.String() + "&document_number=+45+&order_date_from=2026-01-01&order_date_to=2026-12-31&page=p1"
 	l := b.get("/purchasing/orders?" + query).page(t)
-	holds(t, "the list", l.mainText(), "4500000001 Tyrell (S0001) Acme FZE 2026-03-10 archived 135.00 EUR", "4500000001 – – 2026-03-10 Released",
+	holds(t, "the list", l.mainText(), "4500000001 Tyrell S0001 Acme FZE 2026-03-10 archived 135.00 EUR", "4500000001 – – 2026-03-10 Released",
 		"New purchase order")
 	if more := nextPageOf(l, 0); !strings.Contains(more, "page=p2") || !strings.Contains(more, "status=archived") {
 		t.Errorf("next page: got %q, want the next token and the filters kept", more)
@@ -206,7 +206,7 @@ func TestPurchaseOrderStubbed(t *testing.T) {
 	_, b, _ := stubStack(t, st)
 	path := purchaseOrderPath(id)
 	p := b.get(path + "?done=release&receipts_page=r1&down_page=d1").page(t)
-	holds(t, "the order", p.mainText(), "Purchase order 4500000001 Released", "The order is released.", "Supplier Tyrell (S0001)", "Order date 2026-03-10",
+	holds(t, "the order", p.mainText(), "Purchase order 4500000001 Released", "The order is released.", "Supplier Tyrell S0001", "Order date 2026-03-10",
 		"Total 135.00 EUR", "Payment terms NT30", "Revision 2", "Through GR/IR", "Delivered completely", "Open the requisition", "Open the contract",
 		"Open the approval request", "Supplying plant P900 Hamburg", "Supplying company 1000", "Goods issue 4900000001", "2026-03-11", "Created by Unknown",
 		"1 Paper 10 EA 12.00 EUR 1 V1 – –", "2 Toner 5 KG 3.00 EUR 100 None 2026-04-01 P100 S001", "5000000002 2026-03-12 102 1 1 EA",

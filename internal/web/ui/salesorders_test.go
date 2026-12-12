@@ -39,7 +39,7 @@ func salesOrderComponents() map[string]templ.Component {
 // salesOrderRow is an order of the list: blocked and asked for a day, or
 // plain.
 func salesOrderRow(full bool) SalesOrderRow {
-	r := SalesOrderRow{Path: "/sales-orders/1", Number: "SO1", Date: day, Customer: "C1 Contoso", Company: "2000 Acme GmbH", Net: Money{"1200.00", "EUR"},
+	r := SalesOrderRow{Path: "/sales-orders/1", Number: "SO1", Date: day, Customer: PartyName{Number: "C1", Name: "Contoso"}, Company: "2000 Acme GmbH", Net: Money{"1200.00", "EUR"},
 		Status: Label{Key: i18n.SalesOrderStatusDraft}, Credit: Label{Key: i18n.SalesOrderCreditNone, Raw: "none"}}
 	if full {
 		r.Status, r.Credit, r.Requested = Label{Key: i18n.SalesOrderStatusConfirmed}, Label{Key: i18n.SalesOrderCreditBlocked, Raw: "blocked"}, &day
@@ -121,7 +121,7 @@ func salesOrderChanges(full bool) SalesOrderChangesPage {
 // creditBlockList is the worklist: everything with a customer chosen by
 // name, or one order of a customer chosen by id alone.
 func creditBlockList(full bool) CreditBlockList {
-	row := CreditBlockRow{Path: "/sales-orders/1", Number: "SO1", Customer: "C1 Contoso", Date: day, BlockedOn: day, Age: 3}
+	row := CreditBlockRow{Path: "/sales-orders/1", Number: "SO1", Customer: PartyName{Number: "C1", Name: "Contoso"}, Date: day, BlockedOn: day, Age: 3}
 	if !full {
 		return CreditBlockList{Rows: []CreditBlockRow{row}, Customer: "c1"}
 	}
