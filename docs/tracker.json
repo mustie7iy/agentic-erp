@@ -10029,7 +10029,7 @@
      },
      {
       "s": "T",
-      "t": "Full-gate follow-up of batch 118's screens (guarded files): name the lanes' problem maps (i18n.POProblems, POFormProblems, POChangeProblems, GRProblems, RequisitionProblems, RfqProblems, ContractProblems, SpendProblems, SpendDeliveryProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
+      "t": "Full-gate follow-up of batch 118's screens (guarded files; the problem maps are done, guarded1): lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",
       "src": "po:2026-12-09",
       "c": []
@@ -10056,10 +10056,17 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Full-gate follow-up of batch 119's screens (guarded files): name the lanes' problem maps (i18n.CustomerProblems, QuotationProblems, SalesOrderProblems, OrderEntryProblems, BillingProblems, ArInvoiceProblems, ArReceiptProblems, ReceivableProblems, CollectionProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's object (a credit limit's change) to the customer's credit limit page",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 119)",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · ADR-0085 As built (batch 119, guarded1)",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Guarded follow-up of batches 118 and 119 (guarded1): Purchasing's and Sales' eighteen problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request for a credit limit change links to the customer's credit limit page in the change's company (/customers/{id}/credit-limit?company=), which credit.limit.read reads as it reads the change",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · ADR-0085 As built (guarded1)",
+      "src": "review:batch119",
       "c": []
      },
      {
