@@ -10113,7 +10113,7 @@
      },
      {
       "s": "D",
-      "t": "Full-gate follow-up of batch 120's screens (guarded files; done in guarded2): name the lanes' problem maps (i18n.OutboundProblems, MaterialProblems, MaterialFormProblems, MovementProblems, InvCountProblems, ValuationProblems, MrpProblems, SopProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's material change to the material's page (ui.MaterialPath) and from an inventory difference to its count document (ui.CountPath), with approval_draft_test.go",
+      "t": "Full-gate follow-up of batch 120's screens (guarded files; done in guarded2): name the lanes' problem maps (i18n.OutboundProblems, MaterialProblems, MaterialFormProblems, MovementProblems, InvCountProblems, ValuationProblems, MrpProblems, SopProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's material change to the material's page (ui.MaterialPath; built as the change's own page, ui.MaterialChangePath, see the guarded2 leaf) and from an inventory difference to its count document (ui.CountPath), with approval_draft_test.go",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 120)",
       "src": "review:batch120",
       "c": []
