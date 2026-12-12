@@ -366,6 +366,14 @@ func outboundProofOf(r *http.Request) (*outboundLines, outboundBody) {
 		proof.Items = append(proof.Items, gen.OutboundDeliveryProofOfDeliveryItemInput{ItemNo: no, ReceivedQuantity: q, DifferenceReason: gen.NewOptString(reason)})
 		sent = append(sent, no)
 	})
+	// A line left empty is received as issued, so a damaged box ticked on it
+	// would be dropped and the receipt recorded as whole: the person is asked
+	// for the quantity instead (batch 120 review).
+	for no := range l.damaged {
+		if _, refused := l.errs[no]; !refused && l.quantities[no] == "" {
+			l.errs[no] = i18n.OutboundDamagedNoQuantity
+		}
+	}
 	return l, outboundBody{proof: proof, sent: sent}
 }
 

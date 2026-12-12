@@ -4693,6 +4693,7 @@
   "outbound.damaged": "Endommagé",
   "outbound.proof.button": "Saisir la réception",
   "outbound.quantity.invalid": "Saisissez une quantité de zéro ou plus, avec au plus six décimales.",
+  "outbound.quantity.damaged_none": "Saisissez la quantité reçue d’un article endommagé, zéro si rien n’est arrivé en état.",
   "outbound.lines.invalid": "Les articles n'ont pas pu être lus dans le formulaire. Rouvrez la page.",
   "outbound.line.refused": "Cet article a été refusé : voyez le message ci-dessus.",
   "outbound.action.refused": "La livraison sortante n'a pas été modifiée",

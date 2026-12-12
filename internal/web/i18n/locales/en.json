@@ -4693,6 +4693,7 @@
   "outbound.damaged": "Damaged",
   "outbound.proof.button": "Record the receipt",
   "outbound.quantity.invalid": "Type a quantity of zero or more, with at most six decimals.",
+  "outbound.quantity.damaged_none": "Type the quantity received of a damaged item, zero if none arrived usable.",
   "outbound.lines.invalid": "The items could not be read from the form. Open the page again.",
   "outbound.line.refused": "This item was refused: see the message above.",
   "outbound.action.refused": "The outbound delivery was not changed",

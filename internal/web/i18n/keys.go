@@ -4836,6 +4836,7 @@ const (
 	OutboundDamaged                 Key = "outbound.damaged"
 	OutboundProofButton             Key = "outbound.proof.button"
 	OutboundQuantityInvalid         Key = "outbound.quantity.invalid"
+	OutboundDamagedNoQuantity       Key = "outbound.quantity.damaged_none" // a damaged box ticked with no quantity received
 	OutboundLinesInvalid            Key = "outbound.lines.invalid"
 	OutboundLineRefused             Key = "outbound.line.refused"
 	OutboundActionRefused           Key = "outbound.action.refused"

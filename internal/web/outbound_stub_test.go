@@ -415,6 +415,9 @@ func TestOutboundActionsStubbed(t *testing.T) {
 		"who signed": {func() response {
 			return send(issued+"/proof-of-delivery", url.Values{"date": {"2026-11-22"}, "signed_by": {strings.Repeat("x", 81)}})
 		}, http.StatusUnprocessableEntity, []string{"at most 80"}, false},
+		"damaged with no quantity": {func() response {
+			return send(issued+"/proof-of-delivery", url.Values{"date": {"2026-11-22"}, "item_no": {"1"}, "unit": {"EA"}, "quantity": {""}, "damaged": {"1"}})
+		}, http.StatusUnprocessableEntity, []string{"Type the quantity received of a damaged item"}, false},
 		"no partial issue": {func() response { return send(doc+"/reverse-partial", nil) }, http.StatusBadRequest, nil, false},
 		"refused":          {func() response { return send(fresh+"/cancel", url.Values{"comment": {"Withdrawn"}}) }, http.StatusUnprocessableEntity, []string{"Withdrawn"}, true},
 		"no version":       {func() response { return send(doc+"/cancel", url.Values{"if_match": {""}}) }, http.StatusBadRequest, nil, false},
