@@ -116,7 +116,7 @@ func TestMaterialForm(t *testing.T) {
 		}
 	}
 	waiting := html(materialFormPage(MaterialForm{Waiting: true, Edit: true, Number: "MA1", Change: "c1", ChangeNumber: "MC1"}))
-	if !strings.Contains(waiting, `href="/materials/changes/c1"`) || strings.Contains(waiting, `id="materialform"`) {
+	if !strings.Contains(waiting, `href="/material-changes/c1"`) || strings.Contains(waiting, `id="materialform"`) {
 		t.Error("a waiting material: want the link to its change and no form")
 	}
 	for name, f := range map[string]MaterialForm{"barred": {Barred: true}, "no company": {}} {

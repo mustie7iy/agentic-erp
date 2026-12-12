@@ -47,7 +47,7 @@ func checkMaterials(t *testing.T, s materialsData, langs []lang) {
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
 	paths := []string{"/materials", "/materials/" + s.bolt, "/materials/" + s.bolt + "?tab=units", "/materials/" + s.bolt + "?tab=valuation",
-		"/materials/changes", "/materials/changes/" + s.zinc}
+		"/material-changes", "/material-changes/" + s.zinc}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {
@@ -95,8 +95,8 @@ func TestMaterialJobsInTheBrowser(t *testing.T) {
 	shot(t, desk, "materials-stock-1280")
 
 	phone, pc := tab(t, browserCtx, "fr-CA", 390)
-	change := `main a[href="/materials/changes/` + s.zinc + `"]`
-	if err := chromedp.Do(phone, chromedp.Navigate(s.url+"/materials/changes"), chromedp.WaitReady(chromedp.CSS(change)),
+	change := `main a[href="/material-changes/` + s.zinc + `"]`
+	if err := chromedp.Do(phone, chromedp.Navigate(s.url+"/material-changes"), chromedp.WaitReady(chromedp.CSS(change)),
 		chromedp.Evaluate[chromedp.Void](`document.querySelector('`+change+`').scrollIntoView({block: "center"})`),
 		chromedp.Click(chromedp.CSS(change)),
 		chromedp.WaitVisible(chromedp.CSS("#change-confirm-button")),

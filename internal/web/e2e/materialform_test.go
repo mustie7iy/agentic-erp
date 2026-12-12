@@ -77,18 +77,18 @@ func leftForm(t *testing.T, ctx context.Context, path string) {
 	pgtest.Eventually(t, 20*time.Second, func() bool {
 		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.pathname`))
 		at = got
-		return err == nil && strings.HasPrefix(got, "/materials/") && got != path
+		return err == nil && strings.HasPrefix(got, "/material") && got != path // a material's page or its change's (ui.MaterialChangesPath)
 	}, "the browser did not leave %s: at %s", path, at)
 }
 
-// TestMaterialJobsInTheBrowser: the material clerk's job as they do it,
+// TestMaterialFormJobsInTheBrowser: the material clerk's job as they do it,
 // each state checked by axe. At a desktop's width they type a new
 // material with a weight that is no number, save, and are told beside
 // it, what they typed kept; they correct it, tick the storage location
 // and save, landing on the change that creates it. At a phone's width, in French, they
 // add a unit to the bolt and request the change; its form then says the
 // change waits for approval.
-func TestMaterialJobsInTheBrowser(t *testing.T) {
+func TestMaterialFormJobsInTheBrowser(t *testing.T) {
 	s := newMaterialForms(t)
 	src := axe(t)
 	browserCtx := browse(t)
@@ -137,9 +137,9 @@ func TestMaterialJobsInTheBrowser(t *testing.T) {
 	audit(t, phone, src, "fr-CA", "ltr", 390)
 	shot(t, phone, "materialform-waiting-390")
 	for _, e := range append(pc.errors(), dc.errors()...) {
-		// The refused form is the browser's to log, and so is the material's
-		// page, which the lane materials builds.
-		if !strings.Contains(e, "status of 422") && !strings.Contains(e, "status of 404") {
+		// The refused form is the browser's to log (422); the change's page the
+		// form lands on is built, so a 404 is a failure.
+		if !strings.Contains(e, "status of 422") {
 			t.Errorf("browser: %s", e)
 		}
 	}

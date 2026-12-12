@@ -82,19 +82,19 @@ func TestMaterials(t *testing.T) {
 	c := b.get(ui.MaterialChangesPath)
 	status(t, "the changes", c, http.StatusOK)
 	holds(t, "the changes", c.page(t).mainText(), "Bolt M8 zinc", "Creation Waiting for approval Duplicate check open")
-	inventoried(t, "GET /materials/changes", rec.take())
+	inventoried(t, "GET /material-changes", rec.take())
 
 	path := ui.MaterialChangePath(d.zinc)
 	p := b.get(path).page(t)
 	holds(t, "the change", p.mainText(), "Similar description", "Confirm it is no duplicate")
-	inventoried(t, "GET /materials/changes/{id}", rec.take())
+	inventoried(t, "GET /material-changes/{id}", rec.take())
 	form := p.form(ui.MaterialChangeConfirmPath(d.zinc))
 	r := b.do(http.MethodPost, ui.MaterialChangeConfirmPath(d.zinc), url.Values{"csrf_token": {field(form, "csrf_token")},
 		"if_match": {field(form, "if_match")}, "idempotency_key": {field(form, "idempotency_key")}})
 	if r.status != http.StatusSeeOther || r.location() != path+"?done=confirmed" {
 		t.Fatalf("confirmed: got %d to %q: %s", r.status, r.location(), r.body)
 	}
-	inventoried(t, "POST /materials/changes/{id}/confirm-not-duplicate", rec.take())
+	inventoried(t, "POST /material-changes/{id}/confirm-not-duplicate", rec.take())
 	done := b.get(r.location()).page(t)
 	holds(t, "confirmed", done.mainText(), "The new material was confirmed no duplicate.", "Confirmed no duplicate")
 	if offeredForm(done, ui.MaterialChangeConfirmPath(d.zinc)) != nil {

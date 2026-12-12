@@ -67,7 +67,7 @@ func materialPage(full bool) MaterialPage {
 	days := int32(5)
 	mp.Header = MaterialHeader{ID: "1", Number: "MA1", Description: "Bolt M8", Group: "BOLTS", Unit: "EA", UnitName: "Each", Company: "2000",
 		Type: Label{Key: i18n.MaterialTypeTrading}, Status: Label{Key: i18n.MaterialStatusActive}, Batch: true, Pending: "MC00000002",
-		PendingPath: "/materials/changes/2", Edit: "/materials/1/edit", Stock: true, Valuation: true, Planning: true}
+		PendingPath: "/material-changes/2", Edit: "/materials/1/edit", Stock: true, Valuation: true, Planning: true}
 	mp.Plants = []MaterialPlantRow{{Plant: "P100 Plant", Company: "2000", Locations: "P100S Store", Status: "Z1 Phase-out", StatusFrom: &day,
 		Blocks: []Label{{Key: i18n.MaterialBlocksSales}}, DeliveryDays: &days, Inspection: true, Stock: "/stock?material=MA1", Movements: "/stock-movements?material=MA1",
 		Value: "/valuations/new?material=MA1"}, {Plant: "P200 Plant"}, {Plant: "P300 Plant", Status: "Z2"}}
@@ -89,7 +89,7 @@ func materialPage(full bool) MaterialPage {
 // changeRow is a change in the status given: a waiting one whose new
 // material is still to be confirmed no duplicate.
 func changeRow(status string) MaterialChangeRow {
-	c := MaterialChangeRow{Path: "/materials/changes/2", Number: "MC00000002", Reason: "New supplier part", Material: PartyName{Number: "MA1", Name: "Bolt M8"},
+	c := MaterialChangeRow{Path: "/material-changes/2", Number: "MC00000002", Reason: "New supplier part", Material: PartyName{Number: "MA1", Name: "Bolt M8"},
 		MaterialPath: "/materials/1", Kind: Label{Key: i18n.MaterialKindCreate, Raw: "create"}, By: Name{Text: "Avery"}, Created: day}
 	switch status {
 	case "pending":
@@ -109,7 +109,7 @@ func changeList(full bool) MaterialChangeList {
 	if !full {
 		return l
 	}
-	l.Kinds[0].Selected, l.More = true, "/materials/changes?page=p2"
+	l.Kinds[0].Selected, l.More = true, "/material-changes?page=p2"
 	l.Rows = []MaterialChangeRow{changeRow("pending"), changeRow("applied"), changeRow("rejected")}
 	return l
 }
@@ -125,7 +125,7 @@ func changePage(full bool) MaterialChangePage {
 	}
 	yes, no, days := true, false, int32(3)
 	return MaterialChangePage{Change: changeRow("pending"), Required: true, Confirmed: &day, ConfirmedBy: Name{Text: "Avery"}, Request: "/approvals/9",
-		Done: i18n.MaterialDoneConfirmed, Confirm: &MaterialConfirm{Action: "/materials/changes/2/confirm-not-duplicate", CSRF: "c", ETag: `"2"`, Key: "k"},
+		Done: i18n.MaterialDoneConfirmed, Confirm: &MaterialConfirm{Action: "/material-changes/2/confirm-not-duplicate", CSRF: "c", ETag: `"2"`, Key: "k"},
 		Requested: MaterialRequested{Description: "Bolt M8", Language: "en", Unit: "EA", Group: "BOLTS", Type: Label{Key: i18n.MaterialTypeTrading},
 			Status: Label{Key: i18n.MaterialStatusActive}, Batch: &yes, Serial: &no, Texts: []MaterialText{{Language: "ar", Text: "مسمار"}},
 			Plants: []MaterialPlantRow{{Plant: "P100", Company: "2000", Status: "Z1", DeliveryDays: &days}},
@@ -137,8 +137,8 @@ func changePage(full bool) MaterialChangePage {
 // TestMaterialConfirmForm: the confirmation posts the token, the change's
 // ETag and its own key to the change's address, with nothing else.
 func TestMaterialConfirmForm(t *testing.T) {
-	form := find(parse(t, locale(t), confirmForm(MaterialConfirm{Action: "/materials/changes/2/confirm-not-duplicate", CSRF: "c", ETag: `"2"`, Key: "k"})), "form")
-	if got, _ := attr(form, "action"); got != "/materials/changes/2/confirm-not-duplicate" {
+	form := find(parse(t, locale(t), confirmForm(MaterialConfirm{Action: "/material-changes/2/confirm-not-duplicate", CSRF: "c", ETag: `"2"`, Key: "k"})), "form")
+	if got, _ := attr(form, "action"); got != "/material-changes/2/confirm-not-duplicate" {
 		t.Errorf("action: got %q, want the change's confirmation", got)
 	}
 	names, values := formFields(form)
@@ -156,7 +156,7 @@ func TestMaterialPaths(t *testing.T) {
 	for got, want := range map[string]string{
 		MaterialTabPath("1", MaterialTabStock): "/materials/1?tab=stock",
 		MaterialTabPath("1", ""):               "/materials/1",
-		MaterialChangeConfirmPath("2"):         "/materials/changes/2/confirm-not-duplicate",
+		MaterialChangeConfirmPath("2"):         "/material-changes/2/confirm-not-duplicate",
 		MaterialEditPath("1"):                  "/materials/1/edit",
 		MaterialPartPath("1", url.Values{FieldMaterialTab: {MaterialTabStock}, FieldPage: {"p2"}}): "/materials/1?page=p2&tab=stock",
 	} {

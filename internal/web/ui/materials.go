@@ -11,10 +11,14 @@ import "net/url"
 
 // MaterialsPath is the materials' list, NewMaterialPath the form of a new
 // one (the lane materialform's), MaterialChangesPath the material changes.
+// The changes are a path of their own, not /material-changes: under
+// /materials, "/material-changes/{id}" and a material's edit form
+// "/materials/{id}/edit" both match /material-changes/edit, and the
+// server's mux refuses two patterns neither of which is more specific.
 const (
 	MaterialsPath       = "/materials"
 	NewMaterialPath     = MaterialsPath + "/new"
-	MaterialChangesPath = MaterialsPath + "/changes"
+	MaterialChangesPath = "/material-changes"
 )
 
 // MaterialEdit is the segment after a material's id of the form that

@@ -64,11 +64,11 @@ func (s *Server) materialRoutes(route func(string, http.HandlerFunc)) {
 // TestScreensAgainstTheContract holds them to the contract. A material's
 // page reads one of its parts at a time: six reads at most.
 var materialScreens = map[string][]Operation{
-	"GET /materials":              {opMe, opMaterials, {ID: "listOrgUnits", HiddenBy: permReadCompanies}},
-	"GET /materials/{id}":         opMaterialPage,
-	"GET /materials/changes":      {opMe, opMaterialChanges, opNames},
-	"GET /materials/changes/{id}": opMaterialChangePage,
-	"POST /materials/changes/{id}/confirm-not-duplicate": append([]Operation{{ID: "confirmMaterialChangeNotDuplicate", HiddenBy: permReadMaterials,
+	"GET /materials":             {opMe, opMaterials, {ID: "listOrgUnits", HiddenBy: permReadCompanies}},
+	"GET /materials/{id}":        opMaterialPage,
+	"GET /material-changes":      {opMe, opMaterialChanges, opNames},
+	"GET /material-changes/{id}": opMaterialChangePage,
+	"POST /material-changes/{id}/confirm-not-duplicate": append([]Operation{{ID: "confirmMaterialChangeNotDuplicate", HiddenBy: permReadMaterials,
 		HumanOnly: true}}, opMaterialChangePage...),
 }
 
