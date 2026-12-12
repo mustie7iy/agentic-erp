@@ -266,6 +266,8 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 		return creditLimitSummary(v.Response), true
 	case *gen.GetPhysicalInventoryDocumentOKHeaders:
 		return countSummary(v.Response), true
+	case *gen.GetSopPlanOKHeaders:
+		return sopSummary(v.Response), true
 	case *gen.GetPartnerChangeOKHeaders:
 		return partnerChangeSummary(v.Response), true
 	case *gen.GetChangeRequestOKHeaders:
@@ -308,22 +310,42 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 	return nil, false
 }
 
-// materialChangeSummary is a material change's summary.
+// materialChangeSummary is a material change's summary, linked to the
+// change's own page (batch 120): the values asked for beside the
+// material's and the possible duplicates, which the approver judges, read
+// by getMaterialChange as the summary is, so whoever sees it may open it.
+// The material's page is one link further, and a material a change
+// creates is not active until it is approved.
 func materialChangeSummary(c gen.MaterialChange) *ui.ObjectSummary {
 	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
 		{Key: i18n.SummaryTitle, Value: ds.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
-		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
+		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}},
+		Link: ui.MaterialChangePath(c.ID.String()), LinkText: i18n.ObjectOpenMaterialChange}
 }
 
 // countSummary is a physical inventory count document's summary, with the
-// value of its differences once they wait for approval.
+// value of its differences once they wait for approval, linked to the
+// count document's page (batch 120), which reads it with
+// getPhysicalInventoryDocument as the summary does.
 func countSummary(d gen.PhysicalInventoryDocument) *ui.ObjectSummary {
 	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(d.Number)},
 		{Key: i18n.SummaryTitle, Value: ds.Data(d.CompanyCode + " " + d.PlantCode + "/" + d.StorageLocationCode)}, {Key: i18n.SummaryStatus, Value: ds.Code(d.Status)}}
 	if value, ok := d.DifferenceValue.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.SummaryTotal, Value: amountOf(value)})
 	}
-	return &ui.ObjectSummary{Rows: rows}
+	return &ui.ObjectSummary{Rows: rows, Link: invCountPath(d.ID), LinkText: i18n.ObjectOpenCount}
+}
+
+// sopSummary is an S&OP plan version's summary: its number in its company,
+// the months it plans and how many lines, linked to the version's page
+// (batch 120), which reads it with getSopPlan as the summary does. The
+// lines' quantities are the page's: a summary sums none.
+func sopSummary(v gen.SopPlan) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(strconv.Itoa(int(v.Number)))},
+		{Key: i18n.SummaryTitle, Value: ds.Data(v.CompanyCode)}, {Key: i18n.SummaryFrom, Value: ds.Date(v.FirstDay)},
+		{Key: i18n.SummaryTo, Value: ds.Date(v.LastDay)}, {Key: i18n.SummaryLines, Value: ds.Count(len(v.Lines))},
+		{Key: i18n.SummaryStatus, Value: ds.Code(v.Status)}},
+		Link: sopPlanPath(v.ID), LinkText: i18n.ObjectOpenSop}
 }
 
 // requisitionSummary is a requisition's summary.

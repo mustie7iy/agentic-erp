@@ -10112,9 +10112,16 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 120's screens (guarded files): name the lanes' problem maps (i18n.OutboundProblems, MaterialProblems, MaterialFormProblems, MovementProblems, InvCountProblems, ValuationProblems, MrpProblems, SopProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's material change to the material's page (ui.MaterialPath) and from an inventory difference to its count document (ui.CountPath), with approval_draft_test.go",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 120's screens (guarded files; done in guarded2): name the lanes' problem maps (i18n.OutboundProblems, MaterialProblems, MaterialFormProblems, MovementProblems, InvCountProblems, ValuationProblems, MrpProblems, SopProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's material change to the material's page (ui.MaterialPath) and from an inventory difference to its count document (ui.CountPath), with approval_draft_test.go",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 120)",
+      "src": "review:batch120",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Guarded follow-up of batch 120 (guarded2): the home page shows the companies only (polish 2's step, its handler guarded); Stock and supply's eight problem maps are in internal/web/operations_test.go's list, so a code that no operation the screens call answers is refused (none was); an approval request's material change links to the change's own page (/material-changes/{id}), an inventory difference to its count document (/counts/{id}), and an S&OP plan version, whose request's page failed for want of a summary, is summarised and links to its page (/planning/sop/{id}), each read with the permission that read the summary",
+      "r": "internal/web/ui/home.go · internal/web/operations_test.go · internal/web/approval_object.go · TestScreensAgainstTheContract · TestSummaries · ADR-0085 As built (guarded2)",
       "src": "review:batch120",
       "c": []
      },

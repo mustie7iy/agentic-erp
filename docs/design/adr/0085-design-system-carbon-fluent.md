@@ -713,6 +713,37 @@ The full-gate follow-up of batches 118 and 119 (guarded files):
   without it.
 
 
+## As built (guarded2, 2026-12-12)
+
+The full-gate follow-up of batch 120 (guarded files):
+
+- **Home shows the companies only** (polish 2's step, merged here with
+  the full gate since `home.go`'s handler is guarded): the "screens are
+  coming" banner, the "Coming to the workspace" tile and card, the "Your
+  work" list, their texts and `ui.Jobs` are gone; nothing batch 120
+  added refers to them.
+- **Problem maps held to the contract.** Stock and supply's
+  (`i18n.OutboundProblems`, `MaterialProblems`, `MaterialFormProblems`,
+  `MovementProblems`, `InvCountProblems`, `ValuationProblems`,
+  `MrpProblems`, `SopProblems`) are in `operations_test.go`'s list;
+  every code they explain is one an operation the screens call answers
+  (no gap).
+- **The approvals lead to Stock and supply's pages**, each the most
+  specific page of the request's object, read by the operation that
+  read the summary, so whoever sees the summary may open it (no
+  `linkNeeds`): a material change's summary links to the change's own
+  page (`ui.MaterialChangePath`), where the values asked for, the
+  material's and the possible duplicates are, rather than the
+  material's (`ui.MaterialPath`, one link further; a material a change
+  creates is pending until approved); an inventory difference's to its
+  count document (`ui.CountPath`).
+- **An S&OP plan's request is summarised** (found here): `sop_plan` was
+  read (`getSopPlan`) but had no summary, so its request's page failed
+  as if the API had (the API's answer was no refusal). Its summary is
+  the version's number, company code, first and last day, number of
+  lines and status, linked to the version's page (`ui.SopPlanPath`);
+  no quantity is summed.
+
 ## As built (screens polish 1, 2026-12-10)
 
 From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
@@ -977,7 +1008,8 @@ name; `listSopPlans` returns every version with all its lines; an
 `MrpRun` has no advice per line; the goods issue sends no batches or
 serial numbers.
 
-Left for a change with the full gate (guarded files): the lanes' problem
+Left for a change with the full gate (guarded files; done in guarded2,
+below): the lanes' problem
 maps (`i18n.OutboundProblems`, `MaterialProblems`, `MaterialFormProblems`,
 `MovementProblems`, `InvCountProblems`, `ValuationProblems`,
 `MrpProblems`, `SopProblems`) in `operations_test.go`'s list; the
