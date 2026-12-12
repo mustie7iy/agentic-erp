@@ -41,10 +41,11 @@ func materialFormStack(t *testing.T) (*stack, *materialFormData) {
 
 // TestMaterialFormCreatesAndChanges: the writer creates a material of
 // company 2000 kept at P100S with a box of 100 and a French description;
-// saved, the person goes to it, which waits for approval as typed. A
-// description another material has is refused, naming it, until
-// confirmed. The approved bolt's change shows it as it is; sent, its
-// change waits for approval, and its form says so until it is decided.
+// saved, the person goes to its creation's change, the material waiting
+// for approval as typed. A description another material has is refused,
+// naming it, until confirmed. The approved bolt's change shows it as it
+// is; sent, the person goes to its change, which waits for approval, and
+// the bolt's form says so until it is decided.
 func TestMaterialFormCreatesAndChanges(t *testing.T) {
 	t.Parallel()
 	s, d := materialFormStack(t)
@@ -55,10 +56,11 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 		ui.FieldMaterialFormLocation: {ui.MaterialFormLocationValue(d.plant.String(), d.location.String())}, ui.FieldMaterialFormBase + "gross_weight": {"0.01"},
 		ui.FieldMaterialFormBase + "weight_unit": {"KG"}, ui.FieldMaterialFormTextLang: {"fr"}, ui.FieldMaterialFormText: {"Écrou M6"},
 		ui.FieldMaterialFormUnitCode: {"BOX"}, ui.FieldMaterialFormNumerator: {"100"}, ui.FieldMaterialFormDenominator: {"1"}}
-	id := wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, materialSent(t, b, path, nut)), ui.MaterialsPath+"/", "")
+	change := wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, materialSent(t, b, path, nut)), ui.MaterialChangesPath+"/", "")
 	var got string
 	pgtest.Scan(t, `SELECT concat_ws('|', m.status, m.material_group, (SELECT count(*) FROM materials.storage_location_data l WHERE l.material_id = m.id),
-		(SELECT numerator FROM materials.unit_conversion u WHERE u.material_id = m.id)) FROM materials.material m WHERE m.id = $1`, []any{id}, &got)
+		(SELECT numerator FROM materials.unit_conversion u WHERE u.material_id = m.id)) FROM materials.material m
+		JOIN materials.material_change c ON c.material_id = m.id WHERE c.id = $1`, []any{change}, &got)
 	if want := "pending|NUTS|1|100"; got != want {
 		t.Errorf("the material created: got %s, want %s", got, want)
 	}
@@ -69,7 +71,7 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 	holds(t, "a description another has", dp.mainText(), "Bolt M8", "It is another material")
 	again := formValues(dp.form(ui.NewMaterialPath))
 	again.Set(ui.FieldMaterialFormConfirm, "true")
-	wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, again), ui.MaterialsPath+"/", "")
+	wentTo(t, b.do(http.MethodPost, ui.NewMaterialPath, again), ui.MaterialChangesPath+"/", "")
 
 	edit := ui.MaterialEditPath(d.bolt)
 	ep := b.get(edit).page(t)
@@ -79,11 +81,9 @@ func TestMaterialFormCreatesAndChanges(t *testing.T) {
 		t.Errorf("the bolt's change: got group %q and plant %q, want BOLTS at P100", ev.Get(ui.FieldMaterialFormGroup), ev.Get(ui.FieldMaterialFormPlant))
 	}
 	ev.Set(ui.FieldMaterialFormDescription, "Bolt M8 zinc")
-	if r := b.do(http.MethodPost, edit, ev); r.status != http.StatusSeeOther || r.location() != ui.MaterialPath(d.bolt) {
-		t.Fatalf("the bolt changed: got %d to %q, want its page: %s", r.status, r.location(), r.body)
-	}
+	waits := wentTo(t, b.do(http.MethodPost, edit, ev), ui.MaterialChangesPath+"/", "")
 	var pending string
-	pgtest.Scan(t, `SELECT status FROM materials.material_change WHERE material_id = $1 AND kind = 'update'`, []any{d.bolt}, &pending)
+	pgtest.Scan(t, `SELECT status FROM materials.material_change WHERE id = $1 AND material_id = $2 AND kind = 'update'`, []any{waits, d.bolt}, &pending)
 	if pending != "pending" {
 		t.Errorf("the bolt's change: got %q, want it pending", pending)
 	}

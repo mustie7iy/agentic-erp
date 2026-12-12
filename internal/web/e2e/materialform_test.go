@@ -70,7 +70,7 @@ func TestMaterialFormsInPseudoLocalesInTheBrowser(t *testing.T) {
 }
 
 // leftForm waits until the browser has left the form at path for the
-// material's page.
+// material's page or its change waiting for approval.
 func leftForm(t *testing.T, ctx context.Context, path string) {
 	t.Helper()
 	var at string
@@ -85,7 +85,7 @@ func leftForm(t *testing.T, ctx context.Context, path string) {
 // each state checked by axe. At a desktop's width they type a new
 // material with a weight that is no number, save, and are told beside
 // it, what they typed kept; they correct it, tick the storage location
-// and save, landing on the material. At a phone's width, in French, they
+// and save, landing on the change that creates it. At a phone's width, in French, they
 // add a unit to the bolt and request the change; its form then says the
 // change waits for approval.
 func TestMaterialJobsInTheBrowser(t *testing.T) {

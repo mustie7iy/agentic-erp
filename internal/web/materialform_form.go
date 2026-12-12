@@ -115,7 +115,7 @@ func (s *Server) materialFormCreate(w http.ResponseWriter, r *http.Request, p *p
 	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // check refused one that is no id
 	res, err := s.API.CreateMaterial(ctx, t.create(company), gen.CreateMaterialParams{IdempotencyKey: key})
 	if got, ok := res.(*gen.MaterialHeaders); ok {
-		http.Redirect(w, r, ui.MaterialPath(got.Response.ID.String()), http.StatusSeeOther)
+		http.Redirect(w, r, materialSaved(got.Response), http.StatusSeeOther)
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createMaterial", res, err); show {
@@ -228,8 +228,8 @@ func (s *Server) materialFormSave(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	res, err := s.API.UpdateMaterial(ctx, t.change(mt), gen.UpdateMaterialParams{ID: mt.ID, IfMatch: t.ifMatch, IdempotencyKey: key})
-	if _, ok := res.(*gen.UpdateMaterialOKHeaders); ok {
-		http.Redirect(w, r, ui.MaterialPath(mt.ID.String()), http.StatusSeeOther)
+	if got, ok := res.(*gen.UpdateMaterialOKHeaders); ok {
+		http.Redirect(w, r, materialSaved(got.Response), http.StatusSeeOther)
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "updateMaterial", res, err); show {
@@ -237,6 +237,16 @@ func (s *Server) materialFormSave(w http.ResponseWriter, r *http.Request, p *per
 		t.pad()
 		s.showMaterialEdit(w, r, p, m, mt, int(prob.Status), t)
 	}
+}
+
+// materialSaved is where a save goes: the change it became when that
+// waits for approval, else the material. Neither page is given a done
+// value: neither reads one of this form's (integration adds the notice).
+func materialSaved(mt gen.Material) string {
+	if c, ok := mt.PendingChangeID.Get(); ok {
+		return ui.MaterialChangePath(c.String())
+	}
+	return ui.MaterialPath(mt.ID.String())
 }
 
 // materialLists are what the form offers of a company: its org units
