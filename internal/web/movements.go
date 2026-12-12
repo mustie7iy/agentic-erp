@@ -24,6 +24,8 @@ import (
 // movementRoutes routes the lane's pages; routes.go's screenRoutes calls it.
 func (s *Server) movementRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.MovementsPath, s.signedIn(s.movementList))
+	route("GET "+ui.MovementsPath+"/{id}", s.signedIn(s.movementDoc))
+	route("POST "+ui.MovementsPath+"/{id}/"+ui.MovementReverse, s.signedIn(s.csrf(s.movementReverse)))
 }
 
 // permMovementPost is createMaterialDocument's and
@@ -51,7 +53,10 @@ var (
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var movementScreens = map[string][]Operation{
-	"GET " + ui.MovementsPath: opMovements,
+	"GET " + ui.MovementsPath:           opMovements,
+	"GET " + ui.MovementsPath + "/{id}": opMovement,
+	"POST " + ui.MovementsPath + "/{id}/" + ui.MovementReverse: append([]Operation{{ID: "reverseMaterialDocument", HiddenBy: permMovementPost,
+		HumanOnly: true}}, opMovement...),
 }
 
 // movementPageSize is how many documents a list page shows.
