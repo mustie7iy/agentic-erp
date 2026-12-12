@@ -95,7 +95,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}, Planned: true},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}, Planned: true},
-	{Module: i18n.ModuleStock, Group: navWarehouse, Path: StockPath, Label: i18n.StockNav, Icon: "box-multiple", Any: []string{"inventory.stock.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navWarehouse, Path: StockPath, Label: i18n.StockNav, Icon: "box-multiple", Any: []string{"inventory.stock.read"}},
 	{Module: i18n.ModuleStock, Group: navWarehouse, Path: MovementsPath, Label: i18n.MovementNav, Icon: "arrow-swap", Any: []string{"inventory.stock.read"}, Planned: true},
 	{Module: i18n.ModuleStock, Group: navShipping, Path: OutboundDeliveriesPath, Label: i18n.OutboundNav, Icon: "arrow-export", Any: []string{"shipping.delivery.read"}, Planned: true},
 	{Module: i18n.ModuleStock, Group: navCounting, Path: CountsPath, Label: i18n.InvCountNav, Icon: "calculator", Any: []string{"inventory.stock.read"}, Planned: true},
