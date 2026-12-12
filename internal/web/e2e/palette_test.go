@@ -85,10 +85,12 @@ func TestShellPalettesInTheBrowser(t *testing.T) {
 	if _, err := chromedp.Call(ctx, emulation.SetEmulatedMedia, more); err != nil {
 		t.Fatal(err)
 	}
-	for _, palette := range []string{"", "graphite", "stone"} {
-		t.Run(fmt.Sprintf("%q more contrast", palette), func(t *testing.T) {
-			checkShell(t, ctx, fmt.Sprintf("%s(%q, %q, %q)", shellContrast, palette, "", "light"), false)
-		})
+	for _, theme := range []string{"light", "dark"} {
+		for _, palette := range []string{"", "graphite", "stone", "indigo"} {
+			t.Run(fmt.Sprintf("%q more contrast %s", palette, theme), func(t *testing.T) {
+				checkShell(t, ctx, fmt.Sprintf("%s(%q, %q, %q)", shellContrast, palette, "", theme), false)
+			})
+		}
 	}
 }
 

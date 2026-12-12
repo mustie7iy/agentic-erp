@@ -1018,9 +1018,12 @@ on 11 December, 2.2 on 12 December); the workspace follows it.
   `data-erp-topbar` for the header), as does the solid fill
   (`data-erp-sidebar-fill="solid"`); `prefers-contrast: more` draws the
   solid fill whatever the page says. From 900px the navigation is as
-  tall as the window (taken back from the page by a negative margin, the
-  shell clipping without becoming a scroller), so its gradient reaches
-  the window's foot on a short list and while it sticks.
+  tall as the window (polish 2 already capped it there and stuck it to
+  the top), so its gradient reaches the window's foot on a short list and
+  while it sticks; a page shorter than the window scrolls by the header's
+  height, as before, and the navigation's last entry is always reachable
+  (a clip that saved those 48px hid it, the review found, and was
+  dropped).
 - **Surfaces.** `.erp-surface--brand`, `.erp-surface--tint` and
   `.erp-stat--featured` are in the stylesheet; `ds.Stat` has `Featured`
   for the one tile a dashboard leads with (the gallery shows it). No

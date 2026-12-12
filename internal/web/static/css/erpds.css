@@ -1109,13 +1109,13 @@ progress.erp-progress-track::-moz-progress-bar { background: var(--brand); borde
 }
 
 /* theme1 (design system 2.2): the navigation's fill, a gradient by
-   default, reaches the window's foot however short its list: it is as
-   tall as the window, and the header's height it would add below the
-   page is taken back (the negative margin) and clipped (the shell clips,
-   without becoming a scroller, so the navigation still sticks). */
+   default, reaches the window's foot however short its list. From 900px
+   the navigation is as tall as the window (polish 2 caps it there and
+   sticks it to the top), so once the page has scrolled past the header
+   it fills the window's side, its last entry in view; a page shorter
+   than the window scrolls by the header's height, as it did before. */
 @media (min-width: 900px) {
-  .erp-shell { overflow: clip; }
-  .erp-sidenav { min-block-size: 100vh; margin-block-end: calc(-1 * var(--control-lg)); }
+  .erp-sidenav { min-block-size: 100vh; }
 }
 
 /* polish2: an exhibit of the gallery is never wider than the gallery: a
