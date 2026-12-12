@@ -102,7 +102,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleStock, Group: navCounting, Path: CountsDuePath, Label: i18n.InvCountNavDue, Icon: "clock-alarm", Any: []string{"inventory.stock.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: MaterialPlansPath, Label: i18n.MrpNavPlans, Icon: "data-line", Any: []string{"mrp.plan.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: PlanningRunsPath, Label: i18n.MrpNavRuns, Icon: "arrow-sync", Any: []string{"mrp.plan.read"}},
-	{Module: i18n.ModuleStock, Group: navPlanning, Path: SopPlansPath, Label: i18n.SopNav, Icon: "chart-multiple", Any: []string{"mrp.sop.read"}, Planned: true},
+	{Module: i18n.ModuleStock, Group: navPlanning, Path: SopPlansPath, Label: i18n.SopNav, Icon: "chart-multiple", Any: []string{"mrp.sop.read"}},
 	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
