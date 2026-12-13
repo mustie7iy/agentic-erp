@@ -104,7 +104,11 @@ func TestRevRecPages(t *testing.T) {
 	revRecRunPosted(t, b, rec, d, number)
 
 	outsider := s.as(d.outsider)
-	for _, path := range []string{ui.NewRevenueContractFor(d.order.String()), ui.RevenueContractEditPath(id), ui.NewRevenueRunPath} {
+	// A reader of contracts follows the order's link to its contract.
+	if led := outsider.get(ui.NewRevenueContractFor(d.order.String())); led.status != http.StatusSeeOther || led.location() != contract {
+		t.Errorf("the outsider at the order's link: got %d to %q, want 303 to its contract", led.status, led.location())
+	}
+	for _, path := range []string{ui.RevenueContractEditPath(id), ui.NewRevenueRunPath} {
 		status(t, "the outsider at "+path, outsider.get(path), http.StatusForbidden)
 	}
 	status(t, "the outsider's run sent", outsider.do(http.MethodPost, ui.NewRevenueRunPath, url.Values{"csrf_token": {outsider.csrf()},

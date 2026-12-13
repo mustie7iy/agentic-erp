@@ -1329,3 +1329,129 @@ reason (above).
   order's contract first (`listRevenueContracts?sales_order_id=`) and
   lead to it rather than offer a form the API refuses (decided by
   default for the lane, listed for January).
+
+## As built (batch 122, 2026-12-13)
+
+Finance's fixed assets, leases and revenue recognition and Controlling's
+analytics, nine lanes on the page templates, each calling only
+operations that exist; every amount is the API's with its currency,
+never summed across currencies or computed in the workspace (the
+explorer's chart is one per currency), and every posting is the
+person's (human only) under a once-only Idempotency-Key.
+
+- **Fixed assets** (fixedassets). `/fixed-assets` (active first; tabs
+  planned, retired, cancelled, all; company, class, cost center,
+  number), `/fixed-assets/{id}` (overview, `?view=schedule`,
+  `?view=movements`), `/fixed-assets/new`, `/fixed-assets/{id}/edit`
+  (only what differs is sent) and `POST …/cancel` (danger).
+- **Asset postings** (assetpostings). `/asset-clearing-items` (what is
+  left first), `/asset-acquisitions` with `/new` and `/{id}` with
+  `POST …/reverse` (danger), `/asset-impairments` with `/new` (an
+  asset's, at its version) and `/{id}`.
+- **Depreciation runs** (deprruns). `/depreciation-runs`,
+  `/depreciation-runs/new` (a GET form answered by the preview, then the
+  start's danger form), `/depreciation-runs/{id}` (polling every 2 s),
+  `/asset-history-sheet` with its CSV and `/asset-order-expenses`.
+- **Leases** (leases). `/leases` (active first), `/leases/new`,
+  `/leases/{id}` (payments or schedule by tab) with `/edit` and
+  `POST …/activate` (danger), `/lease-runs` with `/new` (danger) and
+  `/{id}`, `/lease-liability-split`.
+- **Revenue recognition** (revrec). `/revenue-contracts` (drafts first),
+  `/revenue-contracts/new?order=` (leads to the order's contract),
+  `/revenue-contracts/{id}` with `/edit` (a draft's obligations) and
+  `POST …/activate`, `/revenue-runs` with `/new` and `/{id}`.
+- **Retirements and transfers** (assetretire). `/asset-retirements` and
+  `/asset-transfers` (each also by `?asset=`), `/new` (an asset's form, or
+  the company and the asset's number first), `/{id}` with
+  `POST …/reverse` (danger, a reason).
+- **Saved reports** (savedreports). `/saved-reports` (mine; shared with
+  me; removed), `/saved-reports/new` (prefilled from the explorer),
+  `/saved-reports/{id}` (run on current data, schedule, shares to its
+  owner alone, removal) with `/schedule`, `/shares/new` and
+  `POST …/shares/{share}/end`; `/report-runs` and `/report-runs/{id}`
+  with the API's CSV.
+- **Metric watchers** (metrics). `/metric-watchers` (active first),
+  `/metric-watchers/new`, `/metric-watchers/{id}` with evaluate, pause,
+  snooze, resume and remove; `/metric-alerts` (open first) and
+  `/metric-alerts/{id}` with `POST …/acknowledge`.
+- **Explore** (explore). `/analytics` (one metric by up to three
+  dimensions, a company and a year, at most 50 rows),
+  `/analytics/documents`, `/analytics/forecast`, `/process-maps` and its
+  event log as one CSV.
+
+Decided at integration:
+
+- **Keys**: every form keeps its key after the screen's own refusal and
+  takes a fresh one after the API's (`keptOrNew`). Every money-posting
+  write has a resubmit test against the real API; the integration added
+  the acquisition's reversal, the impairment, the transfer and both
+  reversals of retirements and transfers (sent twice, posted once).
+- **No permission value has two constants**; the lanes' own
+  (`permFixedAssetChange`, `permDeprRunStart`, `permLease…`,
+  `permRevRec…`, `permSavedRep…`, `permMetric…`, `permExploreProcess`)
+  name values the scaffold's do not.
+- **One helper where lanes wrote the same**: `companyNames`,
+  `modelSection` (the analytics model's metrics or dimensions, for the
+  watchers, the explorer and the saved reports), `statusTabsOf`,
+  `neededNumber`, `assetByNumber`, `ui.journalNotice`,
+  `ui.dangerActions` beside `formActions`, `ui.settleErrors`.
+- **Links, no further read**: an asset's page lists its acquisitions,
+  impairments, retirements and transfers (by `?asset=`) and its
+  company's depreciation runs (the runs have no asset filter); a lease
+  its company's lease runs (no contract filter); a revenue contract its
+  sales order (`ui.SalesOrderPath`, for a reader of orders); a saved
+  report its runs; the explorer "Save as report"; entries their journal
+  pages for a reader of entries (an asset's movements were not gated).
+- **A sales order's revenue contract**: the API creates it once the order
+  is confirmed, so the order's link leads to it; the link is offered to
+  a reader of contracts too, who is led to the contract, or told they
+  may not create one when there is none yet.
+- **gosec G710** at the contract's two redirects: a fixed path and the
+  contract's typed UUID (`#nosec`, as the other screens say).
+- **The components' render test** refuses a write only when it is made
+  from a line no earlier refusal has passed through (`writeSitesOf`,
+  `ui_test.go`) rather than every write of every page in turn, which
+  grew with the square of a page's size.
+
+The lanes' defaults, for the product owner to overrule in January:
+
+- fixedassets: active first; the schedule in the leading ledger and the
+  workspace's year; each list row's net book value in its first ledger.
+- assetpostings: the clearing items of the company's year, what is left
+  first; acquisitions and impairments latest posting first; an
+  impairment a loss until chosen.
+- deprruns: the preview before the start; a run's page asks again every
+  2 s; the history sheet by class.
+- leases: active first; 25 payments or schedule lines a page; a run in
+  the company's year today.
+- revrec: drafts first; a run in the company's year today.
+- assetretire: latest posting first, 25 a page; a share as a percentage.
+- savedreports: my active reports by title; a run on current data drawn
+  at once, nothing kept.
+- metrics: active watchers and open alerts first; a new watcher monthly,
+  "above".
+- explore: largest first, 50 rows, the chart of the first 12; documents
+  25 a page; process maps purchase to pay.
+
+Left for a change with the full gate (guarded4): the batch's problem
+maps (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
+`LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
+`AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
+`ExploreDrillProblems`, `ExploreForecastProblems`,
+`ExploreProcessProblems`) in `operations_test.go`'s list.
+
+For January, not built: lease payment amounts typed with their decimals
+(no source of a currency's digits); an asset's `held_for_sale_from`;
+metric watchers with more than one filter; the forecast's scenarios;
+saved reports in Excel, as charts and edited; cancelling a depreciation
+run. And the review's backlog (batch 122, none blocking): the schedule
+and share forms are drawn for a non-owner or a removed report, the API
+refusing the write (`savedreports_forms.go:55`); a removed report's
+shares still offer "End" (`savedreports_page.go:168`); "Save as report"
+drops the explorer's year and company (`explore.go:144`); after the
+screen's own refusal an acquisition's reversal takes the ETag read again
+where retirements keep the one sent (`assetpostings_acq.go:142`); no
+`etag.Format(version)` fallback when an answer has no ETag
+(`assetretire_docs.go:186`, `assetpostings_acq.go:142`,
+`assetpostings_imp.go:123`, `revrec_contracts.go:88`); the history
+sheet's CSV refusal names the reports' way back (`deprruns_sheet.go:183`).

@@ -77,7 +77,7 @@ func fixedAssetMovesJSON(ledger, acquisition, entry uuid.UUID) string {
 }
 
 // fixedAssetAll are every permission the lane's pages look at.
-var fixedAssetAll = []string{permReadAssets, permReadCompanies, permReadCenters, permFixedAssetChange, permPostAssets}
+var fixedAssetAll = []string{permReadAssets, permReadCompanies, permReadCenters, permFixedAssetChange, permPostAssets, permReadEntries}
 
 // fixedAssetClassesJSON are the classes MACHINES and VEHICLES.
 const fixedAssetClassesJSON = `{"items":[{"code":"MACHINES","name":"Machinery","terms":[],"companies":[]},

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -552,16 +554,22 @@ func locale(t *testing.T) context.Context {
 }
 
 // TestComponentsRender renders every component as a page would (into a
-// plain writer, also with nil children) and then into a writer that refuses its first, second, …
-// write until one succeeds, so every write's error path in the generated
-// code runs and returns the error; and with a cancelled context, which
-// every component refuses before writing.
+// plain writer, also with nil children) and then into a writer that
+// refuses its first, second, … write, so every write's error path in the
+// generated code runs and returns the error; and with a cancelled
+// context, which every component refuses before writing. A write is
+// refused only when the code it is written from passes through a line no
+// refusal has passed through yet (writeSitesOf): refusing each of a
+// page's writes in turn renders the page once per write, which grows
+// with the square of its size, and took a race run of this package past
+// twenty minutes with the Finance screens of batch 122.
 func TestComponentsRender(t *testing.T) {
 	ctx := locale(t)
 	size := templruntime.DefaultBufferSize
 	// One byte: every write reaches the failing writer at once.
 	templruntime.DefaultBufferSize = 1
 	t.Cleanup(func() { templruntime.DefaultBufferSize = size })
+	covered := lines{}
 	for name, c := range components() {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -580,25 +588,97 @@ func TestComponentsRender(t *testing.T) {
 			if err := c.Render(cancelled, &out); !errors.Is(err, context.Canceled) {
 				t.Errorf("cancelled: got %v, want context.Canceled", err)
 			}
-			for n := 0; ; n++ {
-				if n > 40000 {
-					t.Fatal("no render succeeded within 40000 writes")
+			sites := writeSitesOf(ctx, c)
+			for n, site := range sites {
+				if covered.all(site) {
+					continue
 				}
-				var b templruntime.Buffer
-				b.Reset(&failAfter{n: n})
-				err := c.Render(ctx, &b)
-				if err == nil {
-					err = b.Flush()
-				}
-				if err == nil {
-					break
-				}
-				if !errors.Is(err, errWrite) {
+				if err := renderThrough(ctx, c, n); !errors.Is(err, errWrite) {
 					t.Fatalf("write %d: got %v, want the write's error", n, err)
 				}
+				covered.add(site)
+			}
+			if err := renderThrough(ctx, c, len(sites)); err != nil {
+				t.Fatalf("all %d writes accepted: got %v, want the page", len(sites), err)
 			}
 		})
 	}
+}
+
+// renderThrough renders c into templ's buffer over a writer that accepts
+// n writes and refuses the next.
+func renderThrough(ctx context.Context, c templ.Component, n int) error {
+	var b templruntime.Buffer
+	b.Reset(&failAfter{n: n})
+	err := c.Render(ctx, &b)
+	if err == nil {
+		err = b.Flush()
+	}
+	return err
+}
+
+// lines are source lines, "file:line", as a set.
+type lines map[string]bool
+
+// all reports whether every line of site is in the set.
+func (l lines) all(site []string) bool {
+	for _, line := range site {
+		if !l[line] {
+			return false
+		}
+	}
+	return true
+}
+
+// add puts the site's lines in the set.
+func (l lines) add(site []string) {
+	for _, line := range site {
+		l[line] = true
+	}
+}
+
+// siteRecorder accepts every write as failAfter does (so it is handed the
+// same writes, in the same order) and notes, for each, the lines of the
+// package's own code on its stack: the error checks a refusal of that
+// write returns through.
+type siteRecorder struct{ sites [][]string }
+
+func (r *siteRecorder) note() {
+	pcs := make([]uintptr, 128)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	var site []string
+	for {
+		f, more := frames.Next()
+		if strings.Contains(f.File, "/internal/web/ui/") && !strings.HasSuffix(f.File, "_test.go") {
+			site = append(site, f.File+":"+strconv.Itoa(f.Line))
+		}
+		if !more {
+			break
+		}
+	}
+	r.sites = append(r.sites, site)
+}
+
+func (r *siteRecorder) Write(p []byte) (int, error) {
+	r.note()
+	return len(p), nil
+}
+
+func (r *siteRecorder) WriteString(s string) (int, error) {
+	r.note()
+	return len(s) - 1, nil
+}
+
+// writeSitesOf are the sites of the writes c's rendering makes, in order.
+func writeSitesOf(ctx context.Context, c templ.Component) [][]string {
+	rec := &siteRecorder{}
+	var b templruntime.Buffer
+	b.Reset(rec)
+	if c.Render(ctx, &b) == nil {
+		// A rendering that fails here fails the test's first one too.
+		_ = b.Flush()
+	}
+	return rec.sites
 }
 
 // attr is the value of an element's attribute.
