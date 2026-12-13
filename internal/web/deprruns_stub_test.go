@@ -259,22 +259,29 @@ func TestDeprRunFormStubbed(t *testing.T) {
 	status(t, "a reader's start", b.do(http.MethodPost, ui.NewDepreciationRunPath, deprRunStartForm(token, x)), http.StatusForbidden)
 }
 
-// TestDeprRunKeyKept: a start whose own checks refused it is drawn again
-// with the key it was sent, so sent again it is the one request.
+// TestDeprRunKeyKept: a start its own checks refused sent nothing, so
+// sent again whole it goes to the API under the key the form was given:
+// the one request, never a second run.
 func TestDeprRunKeyKept(t *testing.T) {
 	t.Parallel()
 	x := newDeprRunStub()
-	_, b, token := stubStack(t, &stubbed{routes: deprRunRoutes(t, x, deprRunPermissions...)})
+	st := &stubbed{routes: deprRunRoutes(t, x, deprRunPermissions...)}
+	var sent sentCall
+	st.routes["POST /v1/depreciation-runs"] = receive(&sent, 202, operationJSON(uuid.New(), "assets.depreciate", "queued", `null`, ""))
+	_, b, token := stubStack(t, st)
 	v := deprRunStartForm(token, x, ui.FieldPeriod, "")
-	invalid := b.do(http.MethodPost, ui.NewDepreciationRunPath, v)
-	status(t, "a start without its period", invalid, http.StatusUnprocessableEntity)
-	v.Set(ui.FieldPeriod, "1")
-	r := b.do(http.MethodPost, ui.NewDepreciationRunPath, v)
-	if r.status != http.StatusSeeOther {
-		t.Errorf("sent again with its period: got %d, want 303", r.status)
+	status(t, "a start without its period", b.do(http.MethodPost, ui.NewDepreciationRunPath, v), http.StatusUnprocessableEntity)
+	if sent.key != "" {
+		t.Errorf("a start without its period: got %q sent, want nothing", sent.key)
 	}
-	if got := field(formByID(t, invalid.page(t), "deprrun-ask"), ui.FieldPeriod); got != "" {
-		t.Errorf("a start without its period: got period %q, want it empty", got)
+	v.Set(ui.FieldPeriod, "1")
+	status(t, "sent again with its period", b.do(http.MethodPost, ui.NewDepreciationRunPath, v), http.StatusSeeOther)
+	if sent.key != v.Get("idempotency_key") {
+		t.Errorf("sent again: got key %q, want the form's %q", sent.key, v.Get("idempotency_key"))
+	}
+	want := fmt.Sprintf(`{"legal_entity_id":%q,"ledger_id":%q,"fiscal_year":2026,"period":1}`, x.company, x.ledger)
+	if sent.body != want {
+		t.Errorf("sent again: got %s, want %s", sent.body, want)
 	}
 }
 
