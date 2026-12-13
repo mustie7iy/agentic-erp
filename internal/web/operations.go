@@ -67,6 +67,19 @@ const (
 	permChangeCenters = "ledger.cost_center.change"
 	permReadIntOrders = "controlling.order.read"
 	permReadPlans     = "controlling.plan.read"
+	// Batch 122's, declared once for its lanes and the screens that link
+	// to them: the assets' read (the assets', postings', depreciation
+	// runs' and retirements' lanes) and their postings (acquisition,
+	// impairment, retirement, transfer: the postings' and retirements'
+	// lanes, and the asset's page that links to their forms); a revenue
+	// contract's creation (the revenue lane and the sales order's page);
+	// a saved report's creation (the saved reports' lane and the
+	// explorer's "Save as report"). The analytics query's permission is
+	// spend.go's permSpendAnalytics.
+	permReadAssets   = "assets.asset.read"
+	permPostAssets   = "assets.asset.post"
+	permWriteRevenue = "revenue.contract.write"
+	permWriteReports = "analytics.report.write"
 )
 
 // objectApprovers are the decisions' x-object-permissions: the permission
@@ -394,6 +407,13 @@ var Screens = func() map[string][]Operation {
 	// intorders.go, settlements.go, allocations.go).
 	for _, lane := range []map[string][]Operation{centerScreens, profitCtrScreens, hierScreens, costPlanScreens, coReportScreens,
 		intOrderScreens, settleScreens, allocScreens} {
+		maps.Copy(screens, lane)
+	}
+	// And the lanes of batch 122 (fixedassets.go, assetpostings.go,
+	// deprruns.go, leases.go, savedreports.go, revrec.go, assetretire.go,
+	// metrics.go, explore.go).
+	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, savedRepScreens,
+		revRecScreens, assetRetScreens, metricScreens, exploreScreens} {
 		maps.Copy(screens, lane)
 	}
 	return screens

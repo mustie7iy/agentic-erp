@@ -1270,3 +1270,62 @@ to the change's page (`ui.CenterChangePath`) or its center or hierarchy
 (the form creates one segment; the page shows several), the plan
 versions' page defaulting to the first company, the reversals' missing
 reason (above).
+
+## As built (batch 122 scaffold, 2026-12-13)
+
+- Finance's fixed assets, leases and revenue recognition and
+  Controlling's analytics are built by nine lanes as Controlling's were
+  (batch 121 scaffold above), each with its own files, which the central
+  ones already call. The stems are `fixedassets`, `assetpostings`,
+  `deprruns`, `leases`, `savedreports`, `revrec`, `assetretire`,
+  `metrics` and `explore`, their prefixes `FixedAsset`, `AssetPost`,
+  `DeprRun`, `Lease`, `SavedRep`, `RevRec`, `AssetRet`, `Metric` and
+  `Explore`. No stem is `assets` (`internal/web/assets.go` is the static
+  files', a guarded file) and none begins with `report` (`Report…` are
+  Finance's reports): the saved reports are `SavedRep…`.
+- Finance gains two groups after the closes, each a heading: assets and
+  leases (fixed assets, asset acquisitions, the asset clearing account's
+  items, retirements, transfers, depreciation runs, the asset history
+  sheet, leases, lease runs) and revenue recognition (revenue contracts,
+  recognition runs). Controlling gains analytics (saved reports, report
+  runs, metric watchers, alerts, explore, process maps): analytics is no
+  module of its own, the modules being fixed (Home to Administration).
+  The seventeen rows are `Planned` until their lanes build them, each
+  shown by the x-permission of its list's operation
+  (`assets.asset.read`, `leases.contract.read`, `revenue.contract.read`,
+  `analytics.report.read`, `analytics.watcher.read`,
+  `analytics.alert.read`), the asset history sheet's by
+  `getAssetHistorySheet`'s (`assets.asset.read`), the explorer's by
+  `getAnalyticsModel`'s (`analytics.query.run`, so the explorer shows
+  beside Purchasing's spend analysis) and the process maps' by
+  `getProcessMap`'s (`processmining.log.read`). The assets' group key is
+  `NavGroupFixedAssets`, not `NavGroupAssets`: gosec's G101 reads
+  "GrouPASSets" as a password, as it read "GrouPWarehouse" (batch 121).
+- Every page is at the top level (`/fixed-assets`, `/asset-acquisitions`,
+  `/asset-clearing-items`, `/asset-impairments`, `/asset-retirements`,
+  `/asset-transfers`, `/depreciation-runs`, `/asset-history-sheet`,
+  `/leases`, `/lease-runs`, `/revenue-contracts`, `/revenue-runs`,
+  `/saved-reports`, `/report-runs`, `/metric-watchers`, `/metric-alerts`,
+  `/analytics`, `/process-maps`). The paths the lanes link to each other
+  by are there from the start (`TestAssetPaths`, `TestAnalyticsPaths`):
+  an asset's page to the forms that acquire, impair, retire and transfer
+  it (`NewAcquisitionForAsset`, `NewImpairmentFor`, `NewRetirementFor`,
+  `NewTransferFor`, each taking the asset in `ui.FieldAsset`, `asset`),
+  a clearing item to its acquisition (`NewAcquisitionFor`, the line in
+  `ui.FieldSource`), the explorer to a new saved report holding its
+  query (`NewSavedReportFor` takes the explorer's form values as they
+  are, "" values left out: the saved reports' form reads the same fields).
+- The permissions the lanes share are declared once in `operations.go`:
+  `permReadAssets` (`assets.asset.read`), `permPostAssets`
+  (`assets.asset.post`), `permWriteRevenue` (`revenue.contract.write`)
+  and `permWriteReports` (`analytics.report.write`); the analytics
+  query's is `spend.go`'s `permSpendAnalytics`.
+  `TestAssetAndAnalyticsPermissions` holds them to the contract.
+- A confirmed sales order's page links "Revenue contract" to
+  `ui.NewRevenueContractFor(order)` for a person who may create one
+  (`revenue.contract.write`). The API creates an order's contract by
+  itself once it is confirmed and refuses a second
+  (`revenue.contract_exists`), so the revenue lane's form is to find the
+  order's contract first (`listRevenueContracts?sales_order_id=`) and
+  lead to it rather than offer a form the API refuses (decided by
+  default for the lane, listed for January).

@@ -10187,6 +10187,13 @@
       "r": "api/openapi.yaml (reverseInternalOrderSettlement, reverseInternalOrderSettlementRun, reverseAllocationRun, createAllocationCycle) · internal/web/allocations_cycleform.go · internal/web/costplans_versions.go · ADR-0085 As built (batch 121)",
       "src": "review:batch121",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "Finance's assets, leases and revenue recognition and Controlling's analytics on the design system (batch 122), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: fixed assets (list, page with schedule and movements, new, a planned asset's changes and cancellation); acquisitions from the asset clearing account's items or against an offset account, their reversal, and impairments; depreciation runs (preview, start), the asset history sheet and the assets' order expenses; lease contracts (new, correction, activation, schedule), lease runs and the liability's split; revenue contracts from a confirmed sales order (obligations of a draft, activation, schedule) and recognition runs; asset retirements and transfers with their reversal; saved reports (run, schedule, share, remove) and report runs; metric watchers and their alerts; the explorer (query, documents behind a row, forecast) and process maps. Scaffold: nine lanes' files, routes and inventories, seventeen Planned rows in three new groups (Finance's assets and leases, revenue recognition; Controlling's analytics), the shared paths (TestAssetPaths, TestAnalyticsPaths) and permissions (TestAssetAndAnalyticsPermissions), the sales order's link to its revenue contract's form",
+      "r": "ADR-0085 As built (batch 122 scaffold) · internal/web/{fixedassets,assetpostings,deprruns,leases,savedreports,revrec,assetretire,metrics,explore}*.go · internal/web/salesorders_order.go · internal/web/ui · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    }

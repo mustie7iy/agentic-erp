@@ -1409,6 +1409,9 @@ const (
 	NavGroupCOOrders     Key = "nav.group.co_orders"
 	NavGroupCOPeriod     Key = "nav.group.co_period"
 	NavGroupCOReporting  Key = "nav.group.co_reporting"
+	NavGroupFixedAssets  Key = "nav.group.fixed_assets"
+	NavGroupRevenue      Key = "nav.group.revenue"
+	NavGroupAnalytics    Key = "nav.group.analytics"
 	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
 	DSViewAsTable        Key = "ds.chart.table"
 	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation
@@ -7211,4 +7214,48 @@ const (
 	AllocProblemKeyExists        Key = "alloc.problem.key_exists"
 	AllocProblemKeyInvalid       Key = "alloc.problem.key_invalid"
 	AllocProblemPostingInvalid   Key = "alloc.problem.posting_invalid"
+
+	// The lanes of batch 122 (Finance's assets, leases and revenue,
+	// Controlling's analytics): one block for each lane, with the rule of
+	// the Controlling lanes' above. "fixedasset." is the fixed assets'
+	// (the stem is never assets: internal/web/assets.go is the static
+	// files'); "savedrep." is not "report." nor "reports." (Finance's);
+	// "metric." is not "spend.metric".
+
+	// FixedAsset: the lane fixedassets (fixedassets.go).
+	FixedAssetNav Key = "fixedasset.nav"
+
+	// AssetPost: the lane assetpostings (assetpostings.go).
+	AssetPostNav         Key = "assetpost.nav"
+	AssetPostNavClearing Key = "assetpost.nav.clearing"
+
+	// DeprRun: the lane deprruns (deprruns.go).
+	DeprRunNav      Key = "deprrun.nav"
+	DeprRunNavSheet Key = "deprrun.nav.sheet"
+
+	// Lease: the lane leases (leases.go).
+	LeaseNav     Key = "lease.nav"
+	LeaseNavRuns Key = "lease.nav.runs"
+
+	// SavedRep: the lane savedreports (savedreports.go).
+	SavedRepNav     Key = "savedrep.nav"
+	SavedRepNavRuns Key = "savedrep.nav.runs"
+
+	// RevRec: the lane revrec (revrec.go). RevRecForOrder is the sales
+	// order's link to its new contract (salesorders_order.go).
+	RevRecNav      Key = "revrec.nav"
+	RevRecNavRuns  Key = "revrec.nav.runs"
+	RevRecForOrder Key = "revrec.for_order"
+
+	// AssetRet: the lane assetretire (assetretire.go).
+	AssetRetNav          Key = "assetret.nav"
+	AssetRetNavTransfers Key = "assetret.nav.transfers"
+
+	// Metric: the lane metrics (metrics.go).
+	MetricNav       Key = "metric.nav"
+	MetricNavAlerts Key = "metric.nav.alerts"
+
+	// Explore: the lane explore (explore.go).
+	ExploreNav        Key = "explore.nav"
+	ExploreNavProcess Key = "explore.nav.process"
 )

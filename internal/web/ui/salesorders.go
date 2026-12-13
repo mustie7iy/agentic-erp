@@ -219,6 +219,7 @@ type SalesOrderPage struct {
 	Deliver           *SalesOrderDeliveryForm
 	Edit, Bill        string // the order's form and its billing, for a person who may use them
 	Ship              string // the form that delivers the order from stock, for a person who may use it
+	Revenue           string // the form that creates a confirmed order's revenue contract, for a person who may use it
 	Audit             string
 	Done              i18n.Key
 	Refusal           *Refusal

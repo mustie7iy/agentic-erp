@@ -43,7 +43,7 @@ func salesOrderDocument(sp SalesOrderPage) ds.DocumentPage {
 	body = append(body, journalLinks(journalLink{sp.Header.CustomerPath, i18n.SalesOrderCustomerLink},
 		journalLink{SalesOrdersFor(customerOnly(sp.Header)), i18n.SalesOrderCustomerOrders}, journalLink{sp.Audit, i18n.AuditLink})...)
 	lines := salesOrderLines(sp.Header, sp.Items)
-	return ds.DocumentPage{Header: salesOrderHeader(sp.Header, sp.Edit, sp.Bill, sp.Ship), Notice: noticeGroup(notices), Body: ds.Group(body...), Lines: &lines}
+	return ds.DocumentPage{Header: salesOrderHeader(sp.Header, sp.Edit, sp.Bill, sp.Ship, sp.Revenue), Notice: noticeGroup(notices), Body: ds.Group(body...), Lines: &lines}
 }
 
 // customerOnly is the orders' list's query of the order's customer.
@@ -89,7 +89,7 @@ func salesOrderCrumbs(h SalesOrderHeader) ds.Breadcrumb {
 // and state, its key facts, the links to its form, its billing and its
 // delivery from stock for a person who may use them, and its parts as
 // tabs.
-func salesOrderHeader(h SalesOrderHeader, edit, bill, ship string) ds.PageHeader {
+func salesOrderHeader(h SalesOrderHeader, edit, bill, ship, revenue string) ds.PageHeader {
 	facts := []ds.Fact{
 		{Label: ds.M(i18n.SalesOrderCustomer), Value: party(h.Customer)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: party(h.Company)},
@@ -115,6 +115,9 @@ func salesOrderHeader(h SalesOrderHeader, edit, bill, ship string) ds.PageHeader
 	}
 	if bill != "" {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.BillingNew), Href: bill, Icon: "document-arrow-right"})
+	}
+	if revenue != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.RevRecForOrder), Href: revenue, Icon: "document-checkmark"})
 	}
 	return ds.PageHeader{Breadcrumb: salesOrderCrumbs(h), Title: ds.M(i18n.SalesOrderTitle), Code: h.Number, Status: salesOrderState(h.Status, h.Credit),
 		Facts: ds.Facts{Items: facts}, Actions: ds.Group(actions...), Tabs: salesOrderTabs(h)}
