@@ -10168,10 +10168,24 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Controlling's screens on the design system (batch 121), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: cost centers and profit centers with segments (lists, pages with hierarchy paths and pending changes, requests that wait in Approvals as center changes); hierarchies, their nodes and the center changes' list and page; plan versions (new, lock, unlock, copy) and plan lines (by batch and by upload); plan/actual, plan comparison, center balances, margin and profitability reports; internal orders (list, page with budget, settlement rule and balances, release, close, budget changes and transfers); their settlement, one order or by run (preview, start, reverse); allocation cycles, runs and statistical key figures with their postings. Scaffold: eight lanes' files, routes and inventories, seventeen Planned rows in five groups, the shared paths (TestControllingPaths) and permissions",
-      "r": "ADR-0085 As built (batch 121 scaffold) · internal/web/{centers,profitcenters,hierarchies,costplans,coreports,intorders,settlements,allocations}*.go · internal/web/ui · internal/web/e2e",
+      "s": "D",
+      "t": "Controlling's screens on the design system (batch 121), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: cost centers and profit centers with segments (lists, pages with hierarchy paths and pending changes, requests that wait in Approvals as center changes); hierarchies, their nodes and the center changes' list and page; plan versions (new, lock, unlock, copy) and plan lines (by batch and by upload); plan/actual, plan comparison, center balances, margin and profitability reports; internal orders (list, page with budget, settlement rule and balances, release, close, budget changes and transfers); their settlement, one order or by run (preview, start, reverse); allocation cycles, runs and statistical key figures with their postings. Scaffold: eight lanes' files, routes and inventories, seventeen Planned rows in five groups, the shared paths (TestControllingPaths) and permissions. Built: the seventeen rows, every page and form of ADR-0085 As built (batch 121); one rule for a form's Idempotency-Key (kept after the screen's own refusal, fresh after the API's: keptOrNew), one constant per permission, one helper where two lanes wrote the same, a cost center linked wherever an order or an allocation names one",
+      "r": "ADR-0085 As built (batch 121 scaffold), As built (batch 121) · internal/web/{centers,profitcenters,hierarchies,costplans,coreports,intorders,settlements,allocations}*.go · internal/web/entry_form.go (keptOrNew) · internal/web/ui · internal/web/e2e",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 121's screens (guarded files, guarded3): name the lanes' problem maps (i18n.CenterProblems, HierProblems, IntOrderProblems, CoReportProblems, ProfitCtrProblems, CostPlanProblems, SettleProblems, AllocProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's center change to the change's page (ui.CenterChangePath) and its center or hierarchy, with approval_draft_test.go",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 121)",
+      "src": "review:batch121",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Controlling's screens, for January (batch 121): a reason on a settlement's, a settlement run's and an allocation run's reversal once the API takes one (the operations take no body); the allocation cycle's form for a cycle of several segments and senders (it creates the first segment alone; the page shows several); the plan versions' page asks for its company rather than defaulting to the first",
+      "r": "api/openapi.yaml (reverseInternalOrderSettlement, reverseInternalOrderSettlementRun, reverseAllocationRun, createAllocationCycle) · internal/web/allocations_cycleform.go · internal/web/costplans_versions.go · ADR-0085 As built (batch 121)",
+      "src": "review:batch121",
       "c": []
      }
     ]

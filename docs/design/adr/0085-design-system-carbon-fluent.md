@@ -1135,3 +1135,138 @@ on 11 December, 2.2 on 12 December); the workspace follows it.
   lines carry a center's code only, not its id, and the approvals'
   center change summary's link waits for a step under the full gates
   (its test, `approval_draft_test.go`, is guarded).
+
+## As built (batch 121, 2026-12-13)
+
+Controlling's screens, eight lanes on the page templates, each calling
+only operations that exist; an amount, a variance, a margin and a status
+shown are the API's, per currency, never summed across currencies or
+computed in the workspace. Every write but a center's texts and the
+segments' and hierarchies' own is the person's (x-agent false, human
+only), and every request about a center waits in Approvals as a center
+change, which the screens say and link.
+
+- **Cost centers** (centers). `/cost-centers` (company, code; tabs
+  active, pending, rejected, all), `/cost-centers/{id}` (company, texts,
+  periods with category, profit center and locks, hierarchy paths, its
+  changes with the waiting one on top), `/cost-centers/new` (GET, POST),
+  `/cost-centers/{id}/edit` (texts, saved at once at the center's ETag),
+  `/redate`, `/lock` (danger) and `/move` (GET, POST each, a request).
+- **Profit centers and segments** (profitcenters). `/profit-centers`
+  (status tabs, company, segment, code), `/profit-centers/{id}`,
+  `/profit-centers/new`, `/{id}/edit`, `/redate`, `/lock` (danger),
+  `/move`, `/assign` (GET, POST each); `/segments`, `/segments/{id}` with
+  its profit centers, `/segments/new` and `/segments/{id}/edit`.
+- **Hierarchies and center changes** (hierarchies). `/hierarchies` (kind
+  tabs, code, standard or alternative), `/hierarchies/new`,
+  `/hierarchies/{id}` (the tree as an accordion),
+  `/hierarchies/{id}/nodes/{node}` with `…/add`, `rename`, `move`,
+  `remove` and `/hierarchies/{id}/place` (GET, POST each, a center
+  change at the tree's ETag); `/center-changes` (pending first) and
+  `/center-changes/{id}` with its approval request linked.
+- **Cost planning** (costplans). `/plan-categories`, `/plan-categories/new`,
+  `/plan-categories/{id}` (its first 25 lines of a company's year) with
+  `POST …/lock` and `…/unlock` (danger), `/plan-categories/{id}/copy`
+  (GET, POST; replacing a planned target asked on a danger button);
+  `/plan-lines` (company, year, version, center, account, batch),
+  `/plan-lines/new` (a batch typed in lines) and `/plan-lines/upload` (a
+  CSV within the API's 1 MB), each with a batch key made once per form.
+- **Management reports** (coreports), reads alone: `/plan-actual` and
+  `/plan-comparison` (`?by=cost|profit`, the comparison also
+  `account`), `/center-balances` (`?by=cost|profit`), `/margin-report`
+  and `/profitability`; one filter bar (company, year, periods, plan
+  versions, center, hierarchy node, account, customer by number) and a
+  signed chart of the API's variance or margin per currency beside each
+  table.
+- **Internal orders** (intorders). `/internal-orders` (status tabs,
+  company, responsible cost center, code, type), `/internal-orders/new`,
+  `/internal-orders/{id}` (six reads: budget against actual costs, the
+  settlement rule, actual costs by account and period, budget changes)
+  with `POST …/release` and `…/close`, and `…/budget`, `…/budget-change`,
+  `…/budget-transfer`, `…/settlement-rule` (GET, POST each).
+- **Settlement** (settlements), posting: `/internal-orders/{id}/settlements`
+  with `POST …/settlements/{settlement}/reverse` (danger),
+  `/internal-orders/{id}/settle` (GET, POST; danger); `/settlement-runs`,
+  `/settlement-runs/new` (the preview, a POST used as a read, then the
+  start: 202), `/settlement-runs/{id}` (polling `?part=status` every 2 s
+  while the run or its reversal runs) with `POST …/reverse` (danger).
+- **Allocations** (allocations), posting: `/allocation-cycles`,
+  `/allocation-cycles/new`, `/allocation-cycles/{id}` (segments and
+  runs), `/allocation-cycles/{id}/run` (GET, POST; danger);
+  `/allocation-runs` (all, in force, reversed), `/allocation-runs/{id}`
+  with `POST …/reverse` (danger); `/key-figures`, `/key-figures/new`,
+  `/key-figures/{id}` (values in a period with the API's total) and
+  `/key-figures/{id}/post` (GET, POST: values per cost center).
+
+Decided at integration:
+
+- **One rule for a form's key** (`keptOrNew`, `entry_form.go`): a form the
+  screen's own checks refuse is drawn again with the key it was sent with
+  (nothing was sent under it, so a resubmit stays one request); one the
+  API refuses with a fresh key (the API keeps its refusal under the key,
+  so the corrected form is another request). The internal order's create
+  form kept its key after the API's refusal, so a corrected order was
+  answered with the first refusal; the hierarchies', profit centers',
+  segments', an order's four forms and the plan forms drew a fresh key
+  after the screen's own refusal. Each form's test says both. The
+  posting forms (settle, settlement run and reversals, allocation run and
+  reversal, key figure posting, plan batch and upload with their batch
+  key) already did, with a resubmit test against the real API.
+- **One constant per permission**: `controlling.order.settle` is
+  `permSettlePost` (settlements.go), which the order's close uses too.
+- **One helper where two lanes wrote the same**: `ui.ChosenText`; the
+  reports read and offer the plan versions through the plan lane's
+  `costPlanVersions` and `costPlanOptions`; a form's fields with the
+  links to the wrong ones are `saidWrong` and a form's actions
+  `formActions` (`ui/values.go`; the whole-tree lint's one duplicate).
+  The center and profit center lookups stay per lane: each reads other
+  statuses, companies or orders and refuses differently.
+- **Links across lanes, no further read**: an order's responsible cost
+  center and its rule's receiver, an allocation cycle's receivers and a
+  run's sender lead to the cost center's page for a person who may read
+  cost centers (`centerLink`). The lanes' own links stand: an order to its
+  settle form and settlements, a center to its hierarchies and changes, a
+  profit center to its segment and back, the reports' rows to their
+  centers, settlements and runs to their orders and entries.
+
+The lanes' defaults, for the product owner to overrule in January:
+
+- centers: the list opens on active, 25 rows; a center's page puts the
+  waiting change on top; a new center is asked its company first, its
+  validity from the company's today, its profit centers the active ones,
+  its place one of the standard hierarchy's nodes.
+- profitcenters: active first; a profit center's changes newest first; a
+  person who sees one company has it ticked.
+- hierarchies: the kind's tabs, cost centers first; the center changes
+  pending first, then the latest.
+- costplans: versions by code; a version's page shows a company's year
+  of lines, the first company until chosen; a copy is 100% until typed;
+  a batch's company is chosen before its lines (its currency).
+- coreports: the company's year (the workspace clock's year on the
+  reports by center), periods open, the first version by code and the
+  next one compared.
+- intorders: the list opens on released, by code; an order's costs are of
+  the workspace's year until chosen.
+- settlements: the settle form and a new run in the company's year
+  today; the preview before the start; a run's page asks again every 2 s.
+- allocations: a key figure's posting in the company's year; runs of
+  every kind first (all, in force, reversed).
+
+What the API does not offer (no screen invents it): no reason on a
+settlement's or an allocation run's reversal (the operations take no
+body); no text search of centers or orders (codes alone); no flat list of
+a hierarchy's nodes (`getHierarchy` returns the tree); plan/actual and
+balances of one company and year; no list of order types, allocation
+kinds or settlement receivers' kinds (typed, explained by code); no
+product costing.
+
+Left for a change with the full gate (guarded files, guarded3): the
+lanes' problem maps (`i18n.CenterProblems`, `HierProblems`,
+`IntOrderProblems`, `CoReportProblems`, `ProfitCtrProblems`,
+`CostPlanProblems`, `SettleProblems`, `AllocProblems`) in
+`operations_test.go`'s list; the approvals' center change summary's link
+to the change's page (`ui.CenterChangePath`) or its center or hierarchy
+(`approval_draft_test.go`). For January: a multi-segment cycle's form
+(the form creates one segment; the page shows several), the plan
+versions' page defaulting to the first company, the reversals' missing
+reason (above).
