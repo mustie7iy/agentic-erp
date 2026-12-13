@@ -115,6 +115,27 @@ func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {
 	return out
 }
 
+// saidWrong are the fields with what was typed and what is wrong with
+// each, and the way to each wrong one for the summary.
+func saidWrong(values map[string]string, errs map[string]FormSaid, fields []ds.Field) ([]ds.Field, []ds.Link) {
+	var wrong []ds.Link
+	for i := range fields {
+		fields[i] = saidField(values, errs, fields[i])
+		if _, bad := errs[fields[i].Name]; bad {
+			wrong = append(wrong, ds.Link{Label: fields[i].Label, Href: "#" + fields[i].ID})
+		}
+	}
+	return fields, wrong
+}
+
+// formActions are a form's actions in a row: its primary submit, with
+// the id a test or a link finds it by, and the subtle way back.
+func formActions(submit i18n.Key, submitID string, back i18n.Key, backHref string) ds.Region {
+	return ds.Region{Row: true, Body: ds.Group(
+		ds.Button{Label: ds.M(submit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": submitID}},
+		ds.Button{Label: ds.M(back), Kind: ds.Subtle, Href: backHref})}
+}
+
 // barredPage is a create or edit form's page for a person without the
 // write's permission: the page's header and a notice that says so, and
 // no form (the handler answers 403 and reads nothing more).

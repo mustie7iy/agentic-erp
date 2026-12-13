@@ -58,6 +58,15 @@ const (
 	permReadShipping  = "shipping.delivery.read"
 	permWriteShipping = "shipping.delivery.write"
 	permReadSop       = "mrp.sop.read"
+	// Controlling's, declared once for its lanes (batch 121): a cost or
+	// profit center's, a segment's and a hierarchy's requests (each a
+	// center change, ADR-0050), the internal orders' read (the orders'
+	// and their settlements' lanes) and the plans' read (the plan
+	// versions' and the management reports' lanes). The centers' read is
+	// permReadCenters.
+	permChangeCenters = "ledger.cost_center.change"
+	permReadIntOrders = "controlling.order.read"
+	permReadPlans     = "controlling.plan.read"
 )
 
 // objectApprovers are the decisions' x-object-permissions: the permission
@@ -378,6 +387,13 @@ var Screens = func() map[string][]Operation {
 	// valuation.go, mrp.go, sop.go).
 	for _, lane := range []map[string][]Operation{outboundScreens, stockScreens, materialScreens, materialFormScreens, movementScreens,
 		invCountScreens, valuationScreens, mrpScreens, sopScreens} {
+		maps.Copy(screens, lane)
+	}
+	// And the Controlling lanes of batch 121 (centers.go,
+	// profitcenters.go, hierarchies.go, costplans.go, coreports.go,
+	// intorders.go, settlements.go, allocations.go).
+	for _, lane := range []map[string][]Operation{centerScreens, profitCtrScreens, hierScreens, costPlanScreens, coReportScreens,
+		intOrderScreens, settleScreens, allocScreens} {
 		maps.Copy(screens, lane)
 	}
 	return screens

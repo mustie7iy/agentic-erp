@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/a-h/templ"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // purchasingBudget is the most HTML a Purchasing page may weigh at a
@@ -26,7 +28,10 @@ func grown[T any](rows []T, n int) []T {
 // 25 rows its handler asks the API for, and every document with 25
 // lines (an order's page and its match with the ten receipts and the
 // ten changes their handlers ask for at a time), in the shell of a person who holds every permission (the
-// longest navigation), stays under purchasingBudget bytes of HTML.
+// longest navigation), stays under purchasingBudget bytes of HTML as
+// served (icons by reference to the sprite, as the Sales pages' test
+// measures them; inline, Controlling's rows took the navigation over the
+// budget in the batch 121 scaffold).
 func TestPurchasingPagesWeigh(t *testing.T) {
 	const rows = 25
 	s := signedIn()
@@ -60,7 +65,7 @@ func TestPurchasingPagesWeigh(t *testing.T) {
 		"delivery performance":   Delivery(s, delivery(true)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := len(markup(t, page))
+			got := len(markupOf(t, ds.WithIconSprite(locale(t), "/static/img/icons.0123456789ab.svg"), page))
 			t.Logf("%s: %d bytes", name, got)
 			if got > purchasingBudget {
 				t.Errorf("%s at %d rows: got %d bytes of HTML, want at most %d", name, rows, got, purchasingBudget)

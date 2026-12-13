@@ -21,6 +21,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/feature/plural"
 	"golang.org/x/text/language"
@@ -64,9 +65,24 @@ type Catalog struct {
 	pseudo  bool
 }
 
-// Load builds the catalog from the embedded locale files, with the
-// pseudo-locales when pseudo is true (never in production).
-func Load(pseudo bool) (*Catalog, error) { return load(files, pseudo) }
+// Load is the catalog of the embedded locale files, with the
+// pseudo-locales when pseudo is true (never in production). It is built
+// once per value of pseudo and shared: a Catalog is never changed after
+// load, and a Printer copies itself for each message, so one serves every
+// request already. internal/web's tests start hundreds of servers, dozens
+// alive at once, and each building its own catalog (some 30 MB, several
+// times that under -race) took that package's race run past 9 GB.
+func Load(pseudo bool) (*Catalog, error) {
+	if pseudo {
+		return withPseudo()
+	}
+	return withoutPseudo()
+}
+
+var (
+	withPseudo    = sync.OnceValues(func() (*Catalog, error) { return load(files, true) })
+	withoutPseudo = sync.OnceValues(func() (*Catalog, error) { return load(files, false) })
+)
 
 // load builds the catalog from fsys's locales/*.json, English first.
 func load(fsys fs.FS, pseudo bool) (*Catalog, error) {

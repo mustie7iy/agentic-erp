@@ -149,6 +149,13 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The Controlling lanes of batch 121, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{centerComponents, profitCtrComponents, hierComponents,
+		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
 	return out
 }
 
@@ -884,6 +891,13 @@ func TestNavFor(t *testing.T) {
 		"shipping":      {"shipping.delivery.read", "/ /outbound-deliveries /health"},
 		"plans":         {"mrp.plan.read", "/ /planning/plans /planning/runs /health"},
 		"S&OP":          {"mrp.sop.read", "/ /planning/sop /health"},
+		"centers":       {"ledger.cost_center.read", "/ /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
+		"plan versions": {"controlling.plan.read", "/ /plan-categories /plan-lines /plan-actual /plan-comparison /health"},
+		"int. orders":   {"controlling.order.read", "/ /internal-orders /settlement-runs /health"},
+		"allocations":   {"controlling.allocation.read", "/ /allocation-cycles /allocation-runs /health"},
+		"key figures":   {"controlling.key_figure.read", "/ /key-figures /health"},
+		"margin":        {"controlling.margin.read", "/ /margin-report /health"},
+		"profitability": {"controlling.profitability.read", "/ /profitability /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -897,7 +911,9 @@ func TestNavFor(t *testing.T) {
 		" /purchasing/delivery-performance" +
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
 		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
-		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop /health"
+		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
+		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
+		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

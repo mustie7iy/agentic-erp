@@ -456,6 +456,18 @@ func (s *Server) formKey(w http.ResponseWriter, r *http.Request, back string, ba
 	return key, true
 }
 
+// keptOrNew is the idempotency key a form is drawn again with: the one
+// it was sent with when the screen's own checks refused it (nothing was
+// sent under it, so a resubmit stays the one request), a new one when it
+// is "" (the form is fresh, or the API refused it and keeps its refusal
+// under the key, so what is sent again is another request).
+func keptOrNew(key string) string {
+	if key != "" {
+		return key
+	}
+	return uuid.NewString()
+}
+
 // parkEntry sends the new entry (sendNew), or, when the form's lines
 // were changed or its company chosen instead, renders it again; asked
 // for its running totals, they alone. A form whose company was changed
