@@ -236,7 +236,12 @@ is "the short plan: a heavy package in parts, its heavy test apart, the rest who
 is "the parts' tests: Test, Fuzz and Example functions; TestMain and benchmarks left to go test" "$(sp tests internal/sp 1 2 short | paste -sd' ' -)|$(sp tests internal/sp 2 2 short | paste -sd' ' -)" \
   "ExampleE TestB TestD|TestA TestC"
 is "without MODE, tests gives the race plan's parts" "$(sp tests internal/sp 2 2 | paste -sd' ' -)" "TestA TestC TestHeavy"
-refuses "tests refuses a mode it does not know" "tests DIR PART PARTS \[race\|short\]" sp tests internal/sp 1 2 shrot
+refuses "tests refuses a mode it does not know" "tests DIR PART PARTS \[race\|short\|all\]" sp tests internal/sp 1 2 shrot
+# all: every test function dealt, TestHeavy (run alone by the short weights) too
+# (screens-race.sh's parts of the browser suite).
+is "MODE all deals every test function, none run alone" "$(sp tests internal/sp 1 2 all | paste -sd' ' -)|$(sp tests internal/sp 2 2 all | paste -sd' ' -)" \
+  "ExampleE TestB TestD|TestA TestC TestHeavy"
+is "and one part of one is every test function" "$(sp tests internal/sp 1 1 all | paste -sd' ' -)" "ExampleE TestA TestB TestC TestD TestHeavy"
 is "the check passes with the short plan" "$(sp check)" "ci-shards: 2 packages, each in one race shard of 1 and one coverage shard of 4; 1 in parts in the short job"
 printf '%s\n' "1000 internal/sp" "700 internal/sp TestHeavy" >"$work/sp-over"
 spover() { SPW="$work/sp-over" sp check; }
