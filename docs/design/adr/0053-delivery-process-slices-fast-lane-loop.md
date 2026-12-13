@@ -232,7 +232,13 @@ Decided by default, since the decision left them open:
   no limit was raised and no test dropped. The parts come from `go list`
   (`scripts/screens-race.sh check`: they partition the whole, the matrix
   names each); `ci-ok` and `scripts/merge-pr.sh` require the matrix where
-  they required `screens`.
+  they required `screens`. Since 2026-12-13 (cisplit2) the browser suite
+  is itself three parts, `e2e-1` to `e2e-3`, its test functions sorted and
+  dealt in turn, each a `go test -run`: alone it was stopped at 1804 s on
+  PR #206. `check` holds each of its test functions in exactly one part,
+  and a part first asks the compiled suite (`go test -list`) for any test
+  no part holds; in the full suite's race shards its weight became a
+  runner's (1800 s a run), which plans its three runs in four parts.
 - The comparison behind the classes lists both names of a renamed file:
   without that, code moved into a screen's path would have read as a
   screen, and code moved into `docs/` read as documentation alone, a gap

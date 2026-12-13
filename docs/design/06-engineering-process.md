@@ -339,20 +339,30 @@ larger or self-hosted ones:
     `screens-race` jobs run in place of `short`, `shards`, `race`,
     `coverage-shard`, `coverage` and `fuzz`. `screens`: format, vet, the
     whole-tree lint, the generated code, the build, the layout's tests,
-    the web coverage and the web budgets. `screens-race`, a matrix of three
+    the web coverage and the web budgets. `screens-race`, a matrix of five
     jobs beside it: the web tests with the race detector (`go test -race
     -shuffle=on -count=1 -timeout 30m`, the browser suite on the runner's
     Chrome), one part per runner (`scripts/screens-race.sh`, review:batch120):
-    `internal/web/e2e` alone, `internal/web` alone, and every other package
-    of `internal/web/...` with `cmd/erp-web`. In one go test on one
-    four-CPU runner the packages shared its CPUs, and on PR #200 the
-    browser suite, 1040–1517 s alone before, was stopped at its 30 minutes
-    with `internal/web` (1305 s) and `internal/web/ui` (589 s) beside it.
-    The parts are computed from `go list`, the third being the whole less
-    the other two, so a new package lands in it unnamed; each job first
-    runs `screens-race.sh check` (the parts partition the whole and the
-    matrix names each part), which `scripts/test-screens-race.sh` tests
-    and `scripts/ci-local.sh` runs too. Locally `make ci-local-screens`
+    `internal/web/e2e` in three parts (`e2e-1` to `e2e-3`), `internal/web`
+    alone, and every other package of `internal/web/...` with
+    `cmd/erp-web` (`rest`). In one go test on one four-CPU runner the
+    packages shared its CPUs, and on PR #200 the browser suite, 1040–1517 s
+    alone before, was stopped at its 30 minutes with `internal/web`
+    (1305 s) and `internal/web/ui` (589 s) beside it. Alone it outgrew the
+    30 minutes too (cisplit2, 2026-12-13): stopped at 1804 s on PR #206's
+    first attempt, 1739 s on its third. So its test functions, sorted, are
+    dealt in turn to three parts (`ci-shards.sh tests … all`, the race
+    shards' dealing), each a go test with `-run`; no limit was raised and
+    no test left out. The parts are computed from `go list` and the
+    suite's test files, `rest` being the whole less the other two
+    packages, so a new package lands in it and a new browser test in a
+    browser part unnamed; each job first runs `screens-race.sh check` (the
+    parts partition the packages, the browser parts hold each of the
+    suite's test functions once, and the matrix names each part), and a
+    browser part asks the compiled suite for its tests (`go test -list`)
+    and fails when one is in no part, before it runs its own.
+    `scripts/test-screens-race.sh` tests both, and `scripts/ci-local.sh`
+    runs it. Locally `make ci-local-screens`
     keeps one go test, on a machine with more cores. `ci-ok` requires
     `changes`, `tracker`, `screens` and `screens-race` then; it
     reads the class from the `changes` job, as it reads `run`, so the
@@ -446,7 +456,12 @@ larger or self-hosted ones:
   `cmd/specjson`; `TestSpecJSON` holds it to `openapi.yaml`'s
   document), 40 ms a process where the YAML took 160: the walkthrough's
   6000 calls had spent two thirds of its time there (walkrace,
-  2026-12-07). 25 race shards on 2026-12-06, after the
+  2026-12-07). 30 race shards on 2026-12-13 (cisplit2), when
+  `internal/web/e2e`'s weight became a runner's 1800 s a run instead of
+  the laptop's 607, some 40% of a runner's: its two parts had taken 2299 and
+  2333 s for three runs on PR #207, and race (19) was cancelled at 60
+  minutes with part 1/2 behind another piece; its three runs are now four
+  parts of some 22 minutes. 25 race shards on 2026-12-06, after the
   weights a month old had drifted until shards took 15 to 48 minutes and
   two of PR #182's were stopped at 60 with no test failed (behind
   `internal/integration`'s parts); about as many job-minutes as the 21

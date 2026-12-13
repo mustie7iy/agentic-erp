@@ -80,10 +80,19 @@
 # once its failing writer takes a string in one write; 419 before it, when
 # PR #193's race (19) was stopped at 60 minutes with the package's three
 # runs past go test's 45). internal/web/ui/ds takes 5.3 s and needs no line.
+# internal/web/e2e, 2026-12-13 (cisplit2), a runner's time, not the
+# laptop's 607, which planned it at some 40% of what it took. On PR #207 (run 49067355583) its
+# two parts took 2299 and 2333 s for three runs, 1544 s a run; race (19)
+# of the first attempt, part 1/2 behind 504 s of internal/integration's
+# TestGRIRDatabaseFailures, was cancelled at the job's 60 minutes, and
+# race (20) passed in 59. Alone in a screens-race job it took 1739 s on
+# PR #206 (run 49049610436) and was stopped at 1804 s on that run's first
+# attempt. At 1800 its three runs are planned in four parts of some 22
+# minutes, 33 on a runner 1.45 times slower, inside go test's 45.
+1800 internal/web/e2e
 1069 internal/web
 789 internal/inventory
 611 internal/ledger
-607 internal/web/e2e
 513 internal/procurement
 474 internal/sales
 460 internal/assets

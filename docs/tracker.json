@@ -14631,6 +14631,13 @@
       "r": "scripts/screens-race.sh · scripts/test-screens-race.sh · .github/workflows/ci.yml · scripts/merge-pr.sh · scripts/test-merge-pr.sh · scripts/test-ci-changes.sh · scripts/ci-local.sh · CLAUDE.md · 06 §6.5 · ADR-0053 As built",
       "src": "review:batch120",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The browser suite split by test function, in the screens-race jobs and in the full suite's race shards: alone in its screens-race job it was stopped by go test's -timeout 30m at 1804 s on PR #206 (run 49049610436, first attempt; 1739 s on the third), and on PR #207 (run 49067355583) race (19) was cancelled at the job's 60 minutes with its part 1/2 behind another piece (its two parts took 2299 and 2333 s for three runs; race (20) passed in 59 minutes). The screens-race matrix runs e2e-1 to e2e-3, web and rest: the suite's test functions, sorted, dealt in turn to three parts (scripts/ci-shards.sh tests … all, the race shards' dealing), each a go test -race -shuffle=on -count=1 -timeout 30m -run of its own; screens-race.sh check fails on a browser part without a test, a test function in two parts or none, or a matrix that leaves a part out, and a browser part first asks the compiled suite (go test -race -list) for a test no part holds and fails on one. In the race shards internal/web/e2e weighs a runner's 1800 s a run instead of the laptop's 607, so its three runs are planned in four parts of some 22 minutes (30 shards, from 27). No time limit raised, no test dropped",
+      "r": "scripts/screens-race.sh · scripts/test-screens-race.sh · scripts/ci-shards.sh · scripts/test-ci-shards.sh · scripts/ci-shard-weights.txt · .github/workflows/ci.yml · 06 §6.5 · ADR-0053 As built",
+      "src": "review:batch120",
+      "c": []
      }
     ]
    },

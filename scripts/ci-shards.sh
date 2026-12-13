@@ -28,7 +28,10 @@
 #   ci-shards.sh tests DIR PART PARTS [MODE]
 #                                        the test functions of one part
 #                                        (those not run alone) of the race
-#                                        plan, or of MODE's (short)
+#                                        plan, or of MODE's (short); MODE
+#                                        all deals every test function, none
+#                                        run alone (scripts/screens-race.sh's
+#                                        parts of the browser suite)
 #   ci-shards.sh verify DIR PARTS [FLAG] the parts hold every test the
 #                                        compiled test binary lists (go test
 #                                        FLAG... -list), the race plan's
@@ -152,9 +155,14 @@ once_set='BEGIN { m = split(once, o, ","); for (i = 1; i <= m; i++) single[o[i]]
 # race weights, or the short ones while the short plan is checked or run.
 active="$weights"
 
-# weights_of MODE prints the weights file of a plan.
+# weights_of MODE prints the weights file of a plan; all has none, so no
+# test is run alone.
 weights_of() {
-  if [ "$1" = short ]; then echo "$short_weights"; else echo "$weights"; fi
+  case "$1" in
+  short) echo "$short_weights" ;;
+  all) echo /dev/null ;;
+  *) echo "$weights" ;;
+  esac
 }
 
 # packages prints the directory of every package, relative to the root.
@@ -516,7 +524,7 @@ check)
   exit "$rc"
   ;;
 tests)
-  case "${5:-race}" in race | short) ;; *) echo "ci-shards: tests DIR PART PARTS [race|short]" >&2; exit 2 ;; esac
+  case "${5:-race}" in race | short | all) ;; *) echo "ci-shards: tests DIR PART PARTS [race|short|all]" >&2; exit 2 ;; esac
   active="$(weights_of "${5:-race}")"
   tests "${2:?DIR}" "${3:?PART}" "${4:?PARTS}"
   ;;
