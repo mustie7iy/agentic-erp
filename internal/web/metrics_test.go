@@ -57,7 +57,11 @@ func TestMetricWatchers(t *testing.T) {
 		return r
 	}
 	const newPath = "/metric-watchers/new"
-	v := formValues(formTo(get("GET /metric-watchers/new", newPath, "Revenue (revenue)", "2000"), newPath))
+	form := get("GET /metric-watchers/new", newPath, "Revenue (revenue)", "2000")
+	if len(form.raw) >= 100<<10 {
+		t.Errorf("the form with every metric and dimension: got %d bytes, want under 100 KB", len(form.raw))
+	}
+	v := formValues(formTo(form, newPath))
 	// The harness reads an unchosen select as its last option; a browser
 	// sends the first, the dimension's "no filter".
 	for k, x := range map[string]string{"name": "Revenue above 100", "metric": "revenue", "company": "2000", "value": "100.00", "currency": "eur",
