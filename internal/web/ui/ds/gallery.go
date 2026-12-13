@@ -83,7 +83,7 @@ func newSamples() samples {
 		Chips: []Chip{{Label: Raw("Status: Overdue"), Remove: "#"}}}
 	toolbar := Toolbar{Start: Group(Button{Label: Raw("Create payment proposal"), Kind: Subtle}), End: Button{Label: Raw("Export"), Icon: "arrow-download", IconOnly: true, Kind: Subtle}}
 	tiles := []Stat{
-		{Label: Raw("Cash, all accounts"), Value: Raw(Compact(1_130_000)), Unit: Raw("AED"), Exact: "AED 1,130,000.00", Delta: Raw("6.6%"), Note: Raw("vs. November"), Tone: "good", Href: "#"},
+		{Label: Raw("Cash, all accounts"), Value: Raw(Compact(1_130_000)), Unit: Raw("AED"), Exact: "AED 1,130,000.00", Delta: Raw("6.6%"), Note: Raw("vs. November"), Tone: "good", Href: "#", Featured: true},
 		{Label: Raw("Open payables"), Value: Raw(Compact(1_204_718)), Unit: Raw("AED"), Delta: Raw("42"), Note: Raw("due this week")},
 		{Label: Raw("Overdue receivables"), Value: Raw(Compact(84_310)), Unit: Raw("AED"), Delta: Raw("12.6%"), Note: Raw("vs. November"), Tone: "bad", Href: "#"},
 		{Label: Raw("Invoices matched automatically"), Value: Raw("86%")},

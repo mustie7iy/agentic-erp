@@ -255,6 +255,9 @@ type Stat struct {
 	Tone  string // "good", "bad" or "": colours the change, which the words say too
 	Href  string // the tile is a link to the list behind the number
 	Span  int
+	// Featured fills the tile with the tint gradient (design system 2.2):
+	// the one number a dashboard leads with, at most one per screen.
+	Featured bool
 }
 
 // Render draws the tile.
@@ -266,7 +269,11 @@ func (s Stat) Render(ctx context.Context, w io.Writer) error {
 }
 
 func (s Stat) attrs() templ.Attributes {
-	a := class("erp-card", "erp-stat", span(s.Span))
+	featured := ""
+	if s.Featured {
+		featured = "erp-stat--featured"
+	}
+	a := class("erp-card", "erp-stat", featured, span(s.Span))
 	if s.Href != "" {
 		a["href"] = href(s.Href)
 	}

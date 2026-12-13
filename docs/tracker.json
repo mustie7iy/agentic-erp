@@ -10141,9 +10141,23 @@
      },
      {
       "s": "T",
-      "t": "Brand for the web workspace: a brand colour in place of the design system's blue (#0f62fe) and a logo in the header, when the product owner names them",
-      "r": "ADR-0085 Defaults",
+      "t": "Brand for the web workspace: a brand colour in place of the design system's indigo (indigo-600, #3a4fd1, since version 2) and a logo in the header, when the product owner names them",
+      "r": "ADR-0085 Defaults, As built (theme1)",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The web workspace on the ERP Design System 2.2 (theme1): its tokens regenerated from the design system's tokens.json (the Paper, Stone, Slate, Graphite and Indigo ramps, every semantic token mapped onto them in both themes, brand indigo, info cyan, the gradient stops); the shell's Indigo palette by default with Graphite and Stone keyed on data-erp-sidebar, the side navigation filled with its palette's gradient unless data-erp-sidebar-fill=\"solid\" and solid under prefers-contrast: more, as tall as the window; the brand and tint surfaces and the featured stat tile (ds.Stat Featured); the 2.1 search box and filter bar rules; every shell text at 5.34:1 or more on every fill (TestShellPalettesInTheBrowser)",
+      "r": "ADR-0085 As built (theme1) · internal/web/static/css/{tokens,erpds}.css · internal/web/ui/ds/components.go (Stat.Featured) · internal/web/e2e/palette_test.go",
+      "src": "po:2026-12-12",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "A person's choice of the shell's palette (Indigo, Graphite or Stone) and of the navigation's solid fill: a stored preference read with the session (a user setting in the API or the session's store), the shell's attributes data-erp-sidebar and data-erp-sidebar-fill rendered from it, and a control to change it; outside the screens-only paths (session, API), so a step under the full gate",
+      "r": "ADR-0085 As built (theme1) · internal/web/ui/ds/shell.templ · internal/web/session",
+      "src": "po:2026-12-12",
       "c": []
      }
     ]
