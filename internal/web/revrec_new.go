@@ -55,7 +55,7 @@ func (s *Server) showRevRecNew(w http.ResponseWriter, r *http.Request, p *person
 	case !ok:
 		return
 	case contract != uuid.Nil:
-		http.Redirect(w, r, ui.RevenueContractPath(contract.String()), http.StatusSeeOther)
+		http.Redirect(w, r, ui.RevenueContractPath(contract.String()), http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 		return
 	case refused != 0 && status == http.StatusOK:
 		status = refused
@@ -134,7 +134,7 @@ func (s *Server) revRecCreate(w http.ResponseWriter, r *http.Request, p *person)
 		var f ui.RevRecNewForm
 		if contract, _, ok := s.revRecOfOrder(w, r, p, m, id, &f); !ok || contract != uuid.Nil {
 			if ok {
-				http.Redirect(w, r, ui.RevenueContractPath(contract.String())+"?done=exists", http.StatusSeeOther)
+				http.Redirect(w, r, ui.RevenueContractPath(contract.String())+"?done=exists", http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 			}
 			return
 		}
