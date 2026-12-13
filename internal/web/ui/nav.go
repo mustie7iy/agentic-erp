@@ -113,7 +113,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: MaterialPlansPath, Label: i18n.MrpNavPlans, Icon: "data-line", Any: []string{"mrp.plan.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: PlanningRunsPath, Label: i18n.MrpNavRuns, Icon: "arrow-sync", Any: []string{"mrp.plan.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: SopPlansPath, Label: i18n.SopNav, Icon: "chart-multiple", Any: []string{"mrp.sop.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: CostCentersPath, Label: i18n.CenterNav, Icon: "organization", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: CostCentersPath, Label: i18n.CenterNav, Icon: "organization", Any: []string{"ledger.cost_center.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: ProfitCentersPath, Label: i18n.ProfitCtrNav, Icon: "target", Any: []string{"ledger.cost_center.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: SegmentsPath, Label: i18n.ProfitCtrNavSegments, Icon: "layer", Any: []string{"ledger.cost_center.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: HierarchiesPath, Label: i18n.HierNav, Icon: "branch", Any: []string{"ledger.cost_center.read"}},
