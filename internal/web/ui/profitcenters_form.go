@@ -47,10 +47,8 @@ func profitCtrFormPage(f ProfitCtrForm) templ.Component {
 	form := ds.Form{ID: "profitctr-form", Action: NewProfitCenterPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ProfitCtrFormSection), Help: ds.M(i18n.ProfitCtrFormHelp), Fields: said.fields(fields)},
 			{Title: ds.M(i18n.ProfitCtrValiditySection), Fields: said.fields(validity)}},
-		Body: profitCtrCompanyBoxes(f.Companies, f.Errors[FieldProfitCtrCompanies], &said),
-		Actions: ds.Region{Row: true, Body: ds.Group(
-			ds.Button{Label: ds.M(i18n.ProfitCtrRequest), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "profitctr-save"}},
-			ds.Button{Label: ds.M(i18n.ProfitCtrCancel), Kind: ds.Subtle, Href: ProfitCentersPath})}}
+		Body:    profitCtrCompanyBoxes(f.Companies, f.Errors[FieldProfitCtrCompanies], &said),
+		Actions: formActions(i18n.ProfitCtrRequest, "profitctr-save", i18n.ProfitCtrCancel, ProfitCentersPath)}
 	form.Errors = said.summary()
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
 }
@@ -242,8 +240,7 @@ func profitCtrSegmentFormPage(f ProfitCtrSegmentForm) templ.Component {
 	said := profitCtrSaid{values: f.Values, errs: f.Errors}
 	form := ds.Form{ID: "segment-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Help: ds.M(i18n.ProfitCtrSegmentFormHelp), Fields: said.fields(fields)}},
-		Actions: ds.Region{Row: true, Body: ds.Group(ds.Button{Label: ds.M(submit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "segment-save"}},
-			ds.Button{Label: ds.M(i18n.ProfitCtrCancel), Kind: ds.Subtle, Href: f.Back})}}
+		Actions:  formActions(submit, "segment-save", i18n.ProfitCtrCancel, f.Back)}
 	form.Errors = said.summary()
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
 }

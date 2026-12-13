@@ -46,9 +46,7 @@ func hierNewPage(f HierNewForm) templ.Component {
 		Label: ds.M(i18n.HierIsStandard), Help: ds.M(i18n.HierIsStandardHint), Checked: f.Values[FieldHierIsStandard] == "true"})
 	form := ds.Form{ID: "hier-new", Action: NewHierarchyPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.HierNewSection), Help: ds.M(i18n.HierNewHelp), Fields: fields}},
-		Actions: ds.Region{Row: true, Body: ds.Group(
-			ds.Button{Label: ds.M(i18n.HierNewSubmit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "hier-new-submit"}},
-			ds.Button{Label: ds.M(i18n.HierCancel), Kind: ds.Subtle, Href: HierarchiesPath})}}
+		Actions:  formActions(i18n.HierNewSubmit, "hier-new-submit", i18n.HierCancel, HierarchiesPath)}
 	form.Errors = hierErrors(wrong)
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
 }

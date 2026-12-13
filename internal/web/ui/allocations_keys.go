@@ -132,9 +132,7 @@ func allocKeyFormPage(f AllocKeyForm) ds.DocumentPage {
 	}
 	form := ds.Form{ID: "alloc-key-form", Action: NewKeyFigurePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.AllocKeySection), Help: ds.M(i18n.AllocKeyHelp), Fields: fields}},
-		Actions: ds.Region{Row: true, Body: ds.Group(
-			ds.Button{Label: ds.M(i18n.AllocKeyCreate), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "alloc-key-create"}},
-			ds.Button{Label: ds.M(i18n.AllocCancel), Kind: ds.Subtle, Href: KeyFiguresPath})}}
+		Actions:  formActions(i18n.AllocKeyCreate, "alloc-key-create", i18n.AllocCancel, KeyFiguresPath)}
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "alloc-key-errors", Title: ds.M(i18n.AllocFormErrors), Items: wrong}
 	}

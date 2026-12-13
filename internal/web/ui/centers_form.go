@@ -76,9 +76,7 @@ func centerForm(f CenterForm) ds.Form {
 	}
 	form := ds.Form{ID: "center-form", Action: NewCostCenterPath, CSRF: f.CSRF,
 		Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldCompany, Value: f.Company}}, Sections: sections,
-		Actions: ds.Region{Row: true, Body: ds.Group(
-			ds.Button{Label: ds.M(i18n.CenterNewSubmit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "center-save"}},
-			ds.Button{Label: ds.M(i18n.CenterOtherCompany), Kind: ds.Subtle, Href: NewCostCenterPath})}}
+		Actions: formActions(i18n.CenterNewSubmit, "center-save", i18n.CenterOtherCompany, NewCostCenterPath)}
 	form.Errors = centerErrors(sections, f.Errors)
 	return form
 }

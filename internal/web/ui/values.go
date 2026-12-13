@@ -115,6 +115,14 @@ func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {
 	return out
 }
 
+// formActions are a form's actions in a row: its primary submit, with
+// the id a test or a link finds it by, and the subtle way back.
+func formActions(submit i18n.Key, submitID string, back i18n.Key, backHref string) ds.Region {
+	return ds.Region{Row: true, Body: ds.Group(
+		ds.Button{Label: ds.M(submit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": submitID}},
+		ds.Button{Label: ds.M(back), Kind: ds.Subtle, Href: backHref})}
+}
+
 // barredPage is a create or edit form's page for a person without the
 // write's permission: the page's header and a notice that says so, and
 // no form (the handler answers 403 and reads nothing more).
