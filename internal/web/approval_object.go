@@ -317,10 +317,25 @@ func purchaseOrderSummary(po gen.PurchaseOrder) *ui.ObjectSummary {
 		{Key: i18n.SummaryItems, Value: ds.Count(len(po.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(po.Status)}}}
 }
 
-// centerChangeSummary is a cost or profit center change's summary.
+// centerChangeSummary is a cost or profit center change's, or a
+// hierarchy's, summary, linked to the page of what it changes (batch 121):
+// the hierarchy's for a change of its tree (a place names its center too,
+// but it is the tree that changes), else the cost center's or the profit
+// center's, the pending center a creation made included. Each page reads
+// with ledger.cost_center.read, as getCenterChange does, so whoever sees
+// the summary may open it, and each lists the change waiting with a link
+// to it. A change that names none of the three has no link.
 func centerChangeSummary(c gen.CenterChange) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+	sum := &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
 		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
+	if id, ok := c.HierarchyID.Get(); ok {
+		sum.Link, sum.LinkText = ui.HierarchyPath(id.String()), i18n.ObjectOpenHierarchy
+	} else if id, ok := c.CostCenterID.Get(); ok {
+		sum.Link, sum.LinkText = ui.CostCenterPath(id.String()), i18n.ObjectOpenCostCenter
+	} else if id, ok := c.ProfitCenterID.Get(); ok {
+		sum.Link, sum.LinkText = ui.ProfitCenterPath(id.String()), i18n.ObjectOpenProfitCenter
+	}
+	return sum
 }
 
 // grIrSummary is a GR/IR clearing's summary.
