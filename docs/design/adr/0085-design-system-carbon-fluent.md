@@ -754,18 +754,18 @@ The full-gate follow-up of batch 121 (guarded files):
   `SettleProblems`, `AllocProblems`) are in `operations_test.go`'s list;
   every code they explain is one an operation the screens call answers
   (no gap, no code dropped).
-- **The approvals lead from a center change to what it changes**: the
-  summary links to the hierarchy's page (`ui.HierarchyPath`) when the
-  change names a hierarchy (`node_*` and `place`: a place names its
-  center too, but it is the tree that changes), else to the cost
-  center's (`ui.CostCenterPath`) or the profit center's
-  (`ui.ProfitCenterPath`); a creation's pending center has its page.
-  The change's own page (`ui.CenterChangePath`) is one link further:
-  each of those pages lists the change waiting and links to it. Every
-  one of them reads with `ledger.cost_center.read`, the permission
-  `getCenterChange` hides the summary by, so whoever sees the summary
-  may open it (no `linkNeeds`). A change that names none of the three
-  has no link.
+- **The approvals lead from a center change to the change's own page**
+  (`ui.CenterChangePath`, link text `center.change.open`, "Open the
+  change"), as a material change's summary does: there are the values
+  asked for, which the approver judges, and the cost center, profit
+  center or hierarchy it changes, one link further. The centers' and
+  hierarchies' pages list only the changes waiting, so a decided
+  change is reached from its request by this link alone (review round
+  1's nit, applied at the coordinator's request; the first cut linked
+  the hierarchy's or center's page by the change's kind). The page
+  reads with `ledger.cost_center.read`, the permission `getCenterChange`
+  hides the summary by, and the principals' names, which ask for none,
+  so whoever sees the summary may open it (no `linkNeeds`).
 
 ## As built (screens polish 1, 2026-12-10)
 
