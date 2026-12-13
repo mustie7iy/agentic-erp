@@ -127,7 +127,7 @@ func (s *Server) showAllocRun(w http.ResponseWriter, r *http.Request, p *person,
 			ETag: cycle.ETag.Or(etag.Format(cycle.Response.Version)), Key: uuid.NewString()}
 	}
 	if read {
-		rp.Receivers = allocReceivers(cycle.Response.Receivers)
+		rp.Receivers = allocReceivers(m, cycle.Response.Receivers)
 	}
 	by := []uuid.UUID{run.CreatedBy}
 	if who, ok := run.ReversedBy.Get(); ok {
@@ -147,7 +147,7 @@ func allocRunPage(run gen.AllocationRun, m me) ui.AllocRunPage {
 	rp := ui.AllocRunPage{Cycle: run.AllocationCycleCode, CycleName: run.AllocationCycleName, CyclePath: ui.AllocationCyclePath(run.AllocationCycleID.String()),
 		Kind: labelOf(allocKinds, run.Kind), Year: run.FiscalYear, Period: run.FiscalPeriod, Posting: run.PostingDate, Sender: run.SenderCostCenterCode,
 		Amount: moneyOf(run.Amount), Accounts: run.AccountCount, Entry: run.JournalEntryNumber, At: run.CreatedAt,
-		Reversal: run.ReversalJournalEntryNumber.Or("")}
+		Reversal: run.ReversalJournalEntryNumber.Or(""), SenderPath: centerLink(m, run.SenderCostCenterID)}
 	if at, ok := run.ReversedAt.Get(); ok {
 		rp.ReversedAt = &at
 	}

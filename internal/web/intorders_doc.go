@@ -96,7 +96,8 @@ func (s *Server) showIntOrder(w http.ResponseWriter, r *http.Request, p *person,
 func intOrderPageOf(o gen.InternalOrder, m me, p *person, tag string) ui.IntOrderPage {
 	path := intOrderPath(o.ID)
 	op := ui.IntOrderPage{Code: o.Code, Name: o.Name, Center: o.ResponsibleCostCenterCode, Type: o.OrderType.Or(""),
-		Status: labelOf(intOrderStatuses, o.Status), State: o.Status, Created: o.CreatedAt, Path: path, Settlements: ui.IntOrderSettlementsPath(o.ID.String())}
+		Status: labelOf(intOrderStatuses, o.Status), State: o.Status, Created: o.CreatedAt, Path: path, Settlements: ui.IntOrderSettlementsPath(o.ID.String()),
+		CenterPath: centerLink(m, o.ResponsibleCostCenterID)}
 	action := func(segment string) *ui.IntOrderAction {
 		return &ui.IntOrderAction{Action: path + "/" + segment, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 	}
@@ -181,6 +182,9 @@ func (s *Server) intOrderRuleOf(w http.ResponseWriter, r *http.Request, p *perso
 		return ok
 	}
 	op.Receiver = got.Response.ReceiverCostCenterCode.Or("")
+	if receiver, set := got.Response.ReceiverCostCenterID.Get(); set {
+		op.ReceiverPath = centerLink(m, receiver)
+	}
 	return true
 }
 

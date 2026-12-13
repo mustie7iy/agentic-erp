@@ -187,16 +187,17 @@ func allocSegment(m me, seg gen.AllocationSegment) ui.AllocSegmentView {
 	for _, a := range seg.BasisAccounts {
 		v.BasisAccounts = append(v.BasisAccounts, a.AccountNumber)
 	}
-	v.Receivers = allocReceivers(seg.Receivers)
+	v.Receivers = allocReceivers(m, seg.Receivers)
 	return v
 }
 
 // allocReceivers are a segment's receivers with their shares as the API
-// wrote them.
-func allocReceivers(in []gen.AllocationReceiver) []ui.AllocReceiverView {
+// wrote them, each linked to its cost center's page for a person who may
+// open it.
+func allocReceivers(m me, in []gen.AllocationReceiver) []ui.AllocReceiverView {
 	out := make([]ui.AllocReceiverView, 0, len(in))
 	for _, rc := range in {
-		v := ui.AllocReceiverView{Center: rc.CostCenterCode, Percentage: rc.Percentage.Or("")}
+		v := ui.AllocReceiverView{Center: rc.CostCenterCode, Path: centerLink(m, rc.CostCenterID), Percentage: rc.Percentage.Or("")}
 		if a, ok := rc.Amount.Get(); ok {
 			amount := moneyOf(a)
 			v.Amount = &amount

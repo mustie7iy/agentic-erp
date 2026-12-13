@@ -113,6 +113,16 @@ var (
 // centerPath is a cost center's page.
 func centerPath(id uuid.UUID) string { return ui.CostCenterPath(id.String()) }
 
+// centerLink is a cost center's page for a person who may read cost
+// centers, "" otherwise (its code is shown without a link): the other
+// lanes' pages link the centers they name by it.
+func centerLink(m me, id uuid.UUID) string {
+	if !m.may(permReadCenters) {
+		return ""
+	}
+	return centerPath(id)
+}
+
 // centerList is the cost centers' list (listCostCenters), by code: a
 // company's or every one the person may read, of a status (the active
 // ones unless another is asked for), or the one with a code.

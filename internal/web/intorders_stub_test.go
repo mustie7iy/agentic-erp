@@ -184,7 +184,7 @@ func intOrderPageStub(id, company uuid.UUID, status string, perms []string, over
 	parts := map[string]http.HandlerFunc{
 		"":                 tagged(`"3"`, intOrderJSON(id, company, "IO-1", status, `,"order_type":"FAIR"`)),
 		"/budget":          tagged(`"2"`, intOrderBudgetJSON(id, company, intOrderFullBudget)),
-		"/settlement-rule": answer(200, intOrderRuleJSON(id, company, `,"receiver_cost_center_code":"CC-200"`)),
+		"/settlement-rule": answer(200, intOrderRuleJSON(id, company, fmt.Sprintf(`,"receiver_cost_center_id":%q,"receiver_cost_center_code":"CC-200"`, uuid.New()))),
 		"/budget-changes": answer(200, `{"items":[`+intOrderChangeJSON(id, 3, "transfer_out", fmt.Sprintf(`,"counterpart_internal_order_id":%q,
 			"counterpart_internal_order_code":"IO-2","budget_before":%s,"text":"Stand moved"`, uuid.New(), eurJSON("22500.00")))+`,`+
 			intOrderChangeJSON(id, 2, "supplement", `,"fiscal_year":2026`)+`],"next_page_token":"c2"}`),
@@ -272,6 +272,20 @@ func TestIntOrderStubbed(t *testing.T) {
 				if !linked(p, href) {
 					t.Errorf("%s: got no link to %s", name, href)
 				}
+			}
+			// The responsible cost center and the rule's receiver lead to
+			// their pages for a person who may read cost centers.
+			centers, want := strings.Count(p.raw, `href="`+ui.CostCentersPath+"/"), 0
+			switch name {
+			case "created":
+				want = 2
+			case "may only read":
+				want = 0
+			default:
+				centers = want
+			}
+			if centers != want {
+				t.Errorf("%s: got %d links to cost centers, want %d", name, centers, want)
 			}
 		})
 	}

@@ -155,7 +155,7 @@ func allocReceiverTable(receivers []AllocReceiverView) ds.Table {
 		if r.Percentage != "" {
 			pct = ds.M(i18n.AllocPercent, r.Percentage)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{code(r.Center), pct, optionalMoney(r.Amount)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(r.Center, r.Path), pct, optionalMoney(r.Amount)}})
 	}
 	return t
 }

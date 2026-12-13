@@ -167,7 +167,8 @@ func TestAllocRunStubbed(t *testing.T) {
 	path := "/allocation-runs/" + as.run.String()
 	checkAllocPages(t, b, map[string]allocCheck{
 		"in force": {path + "?done=posted", http.StatusOK, []string{"The cycle was run and its entry posted.", "SHARED", "1,234.56", "100000043",
-			"Carla", "2000", "100.00", `action="` + path + `/reverse"`, `href="/journal/entries/`, `href="/allocation-cycles/` + as.cycle.String()}},
+			"Carla", "2000", "100.00", `action="` + path + `/reverse"`, `href="/journal/entries/`, `href="/allocation-cycles/` + as.cycle.String(),
+			`href="/cost-centers/`}},
 		"reversed":  {"/allocation-runs/" + as.reversed.String(), http.StatusOK, []string{"Its reversal", "100000050", "Reversed"}},
 		"not found": {"/allocation-runs/" + uuid.New().String(), http.StatusNotFound, nil},
 	})

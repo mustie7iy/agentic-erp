@@ -97,7 +97,7 @@ func allocRunActions(rp AllocRunPage) ds.Decisions {
 func allocRunFacts(rp AllocRunPage) ds.Facts {
 	return ds.Facts{Rows: true, Items: []ds.Fact{
 		{Label: ds.M(i18n.AllocPosting), Value: ds.Date(rp.Posting)},
-		{Label: ds.M(i18n.AllocSender), Value: code(rp.Sender)},
+		{Label: ds.M(i18n.AllocSender), Value: codeLink(rp.Sender, rp.SenderPath)},
 		{Label: ds.M(i18n.AllocRunAmount), Value: money(rp.Amount)},
 		{Label: ds.M(i18n.AllocAccounts), Value: number(rp.Accounts)},
 		{Label: ds.M(i18n.AllocEntry), Value: codeLink(rp.Entry, rp.EntryPath)},

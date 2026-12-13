@@ -183,6 +183,7 @@ type IntOrderChange struct {
 // done or refused.
 type IntOrderPage struct {
 	Code, Name, Center, Type          string
+	CenterPath, ReceiverPath          string
 	Status                            Label
 	State                             string
 	Created                           time.Time

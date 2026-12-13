@@ -107,10 +107,11 @@ type AllocCycleList struct {
 }
 
 // AllocReceiverView is a receiver of a cycle's segment with its share: a
-// percentage or an amount where the basis has one.
+// percentage or an amount where the basis has one; Path is its cost
+// center's page ("" where the person may not open it).
 type AllocReceiverView struct {
-	Center, Percentage string
-	Amount             *Money
+	Center, Path, Percentage string
+	Amount                   *Money
 }
 
 // AllocSegmentView is a segment of a cycle: its place (1 the cycle's own),
@@ -184,7 +185,7 @@ type AllocRunPage struct {
 	Kind                        Label
 	Year, Period                int32
 	Posting                     time.Time
-	Sender                      string
+	Sender, SenderPath          string
 	Amount                      Money
 	Accounts                    int32
 	Entry, EntryPath            string

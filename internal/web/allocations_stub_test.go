@@ -353,7 +353,7 @@ func TestAllocCycleStubbed(t *testing.T) {
 	checkAllocPages(t, b, map[string]allocCheck{
 		"the cycle": {path + "?done=created&page=r1", http.StatusOK, []string{"The cycle was created.", "SHARED", "Shared services", "Acme GmbH",
 			"Segment 1", "Segment 2", "100.00", "10.00", "699000", `href="/key-figures/` + as.key.String(), `href="` + path + `/run"`,
-			`href="` + path + `?page=r2"`, `href="/allocation-runs?allocation_cycle_id=` + as.cycle.String(), "100000043"}},
+			`href="` + path + `?page=r2"`, `href="/allocation-runs?allocation_cycle_id=` + as.cycle.String(), "100000043", `href="/cost-centers/`}},
 		"nothing posted": {path + "?done=nothing&fiscal_year=2026&period=11", http.StatusOK, []string{"Nothing was posted", "2026/11"}},
 		"not found":      {"/allocation-cycles/" + uuid.New().String(), http.StatusNotFound, nil},
 		"no id":          {"/allocation-cycles/x", http.StatusNotFound, nil},
@@ -364,6 +364,9 @@ func TestAllocCycleStubbed(t *testing.T) {
 	as.perms.Store([]string{permAllocRead})
 	if p := b.get(path).page(t); strings.Contains(p.raw, `href="`+path+`/run"`) || strings.Contains(p.raw, `href="/key-figures/`) {
 		t.Error("a reader: got the way to run it or to the key figure, want neither")
+	}
+	if p := b.get(path).page(t); strings.Contains(p.raw, `href="/cost-centers/`) {
+		t.Error("a reader of cycles alone: got a receiver linked to its cost center, want its code alone")
 	}
 	as.perms.Store(allocPerms)
 	as.down.Store("GET /v1/allocation-runs")

@@ -43,10 +43,11 @@ func intOrderDocument(op IntOrderPage) ds.DocumentPage {
 	}
 }
 
-// intOrderFacts are the order's facts: its responsible cost center, its
-// type (if it has one) and when it was created.
+// intOrderFacts are the order's facts: its responsible cost center
+// (linked to its page for a person who may open it), its type (if it has
+// one) and when it was created.
 func intOrderFacts(op IntOrderPage) []ds.Fact {
-	return []ds.Fact{{Label: ds.M(i18n.IntOrderCenter), Value: ds.Code(op.Center)},
+	return []ds.Fact{{Label: ds.M(i18n.IntOrderCenter), Value: codeLink(op.Center, op.CenterPath)},
 		{Label: ds.M(i18n.IntOrderType), Value: codeOrNone(op.Type)}, {Label: ds.M(i18n.IntOrderCreated), Value: ds.Date(op.Created.UTC())}}
 }
 
@@ -168,7 +169,7 @@ func intOrderRule(op IntOrderPage) templ.Component {
 	case op.Receiver == "":
 		return ds.Group(ds.Note{Body: ds.M(i18n.IntOrderRuleNone), Muted: true}, links)
 	}
-	return ds.Group(ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.IntOrderReceiver), Value: ds.Code(op.Receiver)}}}, links)
+	return ds.Group(ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.IntOrderReceiver), Value: codeLink(op.Receiver, op.ReceiverPath)}}}, links)
 }
 
 // intOrderActual is the actual costs' card: the fiscal year to show (a
