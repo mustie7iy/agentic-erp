@@ -111,7 +111,7 @@ func newValuationStub(t *testing.T) (*valuationStub, *browser, string) {
 			CompanyCode: "2000", FiscalYear: 2026, MovementType: "561", MovementTypeName: "Initial entry", PostingDate: day, Lines: []gen.MaterialDocumentLine{
 				{LineNo: 1, ItemNo: 1, MaterialID: vs.material, MaterialNumber: "M1", PlantID: vs.plant, Quantity: gen.Quantity{Value: "40", Unit: "EA"},
 					EntryQuantity: gen.Quantity{Value: "40", Unit: "EA"}, StockType: "unrestricted", Amount: gen.NewOptMoney(eur("500.00"))},
-				{LineNo: 2, ItemNo: 2, MaterialID: uuid.New(), MaterialNumber: "M2", PlantID: vs.plant, Quantity: gen.Quantity{Value: "7", Unit: "KG"},
+				{LineNo: 2, ItemNo: 2, MaterialID: uuid.New(), MaterialNumber: "OTHER-M2", PlantID: vs.plant, Quantity: gen.Quantity{Value: "7", Unit: "KG"},
 					EntryQuantity: gen.Quantity{Value: "7", Unit: "KG"}, StockType: "unrestricted"},
 			}}}, NextPageToken: gen.NewOptString("d2")}),
 		"GET /v1/principal-names": answerOf(t, &gen.PrincipalNames{Items: []gen.PrincipalName{{ID: vs.who, DisplayName: "Carla", Kind: "human"}}}),
@@ -256,7 +256,7 @@ func TestValuationStubbed(t *testing.T) {
 		"not found": {"/valuations/" + uuid.New().String(), http.StatusNotFound, nil},
 		"no id":     {"/valuations/x", http.StatusNotFound, nil},
 	})
-	if p := b.get(path).page(t); strings.Contains(p.raw, "M2") {
+	if p := b.get(path).page(t); strings.Contains(p.mainText(), "OTHER-M2") {
 		t.Error("the documents: got another material's line, want the valuation's material's alone")
 	}
 	vs.perms.Store([]string{permValuationRead})
