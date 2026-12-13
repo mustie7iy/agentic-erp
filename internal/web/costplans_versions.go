@@ -107,7 +107,7 @@ func (s *Server) costPlanCreate(w http.ResponseWriter, r *http.Request, p *perso
 	if !ok {
 		return
 	}
-	f := ui.CostPlanForm{CSRF: p.CSRF, Key: uuid.NewString(), Errors: map[string]ui.FormSaid{}, Values: map[string]string{
+	f := ui.CostPlanForm{CSRF: p.CSRF, Key: key, Errors: map[string]ui.FormSaid{}, Values: map[string]string{
 		ui.FieldCostPlanCode: strings.ToUpper(strings.TrimSpace(r.PostForm.Get(ui.FieldCostPlanCode))),
 		ui.FieldCostPlanName: strings.TrimSpace(r.PostForm.Get(ui.FieldCostPlanName))}}
 	if !costPlanCode.MatchString(f.Values[ui.FieldCostPlanCode]) {
@@ -128,7 +128,9 @@ func (s *Server) costPlanCreate(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createPlanCategory", res, err); show {
-		f.Refusal = explainIn(i18n.CostPlanProblems, i18n.CostPlanCreateRefused, prob, m)
+		// The API keeps its refusal under the key: what is sent again,
+		// corrected, is another request.
+		f.Refusal, f.Key = explainIn(i18n.CostPlanProblems, i18n.CostPlanCreateRefused, prob, m), uuid.NewString()
 		if prob.Code == "controlling.plan_category_exists" {
 			f.Errors[ui.FieldCostPlanCode] = ui.FormSaid{Key: i18n.CostPlanProblemExists}
 		}

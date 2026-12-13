@@ -164,11 +164,19 @@ func TestIntOrderFormsWrongStubbed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			sent = ""
-			r := send(tc.segment, tc.form)
+			key := uuid.NewString()
+			typed := url.Values{"idempotency_key": {key}}
+			for k, vs := range tc.form {
+				typed[k] = vs
+			}
+			r := send(tc.segment, typed)
 			status(t, name, r, http.StatusUnprocessableEntity)
 			p := r.page(t)
 			holds(t, name, p.mainText(), tc.says)
 			f := formTo(p, path+"/"+tc.segment)
+			if got := field(f, "idempotency_key"); got != key {
+				t.Errorf("%s: got key %q, want the one sent, %q (nothing was sent under it)", name, got, key)
+			}
 			if got := field(f, "if_match"); got != `"1"` {
 				t.Errorf("%s: If-Match got %q, want the version the form was sent at", name, got)
 			}
@@ -200,9 +208,17 @@ func TestIntOrderFormsWrongStubbed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			reply = answer(tc.status, problemJSON(tc.status, tc.code))
-			r := send(tc.segment, tc.form)
+			key := uuid.NewString()
+			typed := url.Values{"idempotency_key": {key}}
+			for k, vs := range tc.form {
+				typed[k] = vs
+			}
+			r := send(tc.segment, typed)
 			status(t, name, r, tc.status)
 			holds(t, name, r.page(t).mainText(), tc.says)
+			if got := field(formTo(r.page(t), path+"/"+tc.segment), "idempotency_key"); got == key || got == "" {
+				t.Errorf("%s: got key %q, want a fresh one (the API keeps its refusal under %q)", name, got, key)
+			}
 		})
 	}
 	reply = answer(503, problemJSON(503, "platform.unavailable"))

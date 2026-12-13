@@ -127,6 +127,9 @@ func checkCostPlanBatchRefusals(t *testing.T, cs *costPlanStub, b *browser, sent
 	status(t, "wrong", r, http.StatusUnprocessableEntity)
 	holds(t, "wrong", r.page(t).mainText(), "A line plans a cost center or a profit center, not both.", "Type a period from 1 to 16.",
 		"Choose the plan version.", "Enter the account's number.")
+	if got := field(formTo(r.page(t), path), "idempotency_key"); got != sent.Get("idempotency_key") {
+		t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, sent.Get("idempotency_key"))
+	}
 	r = post(url.Values{"line_account": {"999999", "610000"}, "line_cost_center": {"9999", ""}, "line_profit_center": {"", "NONE"}})
 	status(t, "unknown", r, http.StatusUnprocessableEntity)
 	holds(t, "unknown", r.page(t).mainText(), "No account of the company's chart has this number.", "The company has no cost center with this code.",
@@ -149,6 +152,9 @@ func checkCostPlanBatchRefusals(t *testing.T, cs *costPlanStub, b *browser, sent
 	r = post(nil)
 	status(t, "refused", r, http.StatusUnprocessableEntity)
 	holds(t, "refused", r.page(t).mainText(), "The batch was not applied", "Refused by the ERP (not_plannable).", "Refused by the ERP (closed).")
+	if got := field(formTo(r.page(t), path), "idempotency_key"); got == sent.Get("idempotency_key") || got == "" {
+		t.Errorf("refused: got key %q, want a fresh one (the API keeps its refusal under %q)", got, sent.Get("idempotency_key"))
+	}
 	cs.answerWith("applyPlanBatch", answer(409, problemJSON(409, "controlling.plan_batch_reused")))
 	r = post(nil)
 	status(t, "reused", r, http.StatusConflict)
@@ -213,17 +219,25 @@ func TestCostPlanUploadStubbed(t *testing.T) {
 	if body, key := cs.sent("uploadPlanLines"); !strings.Contains(body, "1,610000,100.00,EUR") || !strings.Contains(body, "web-") || key == "" {
 		t.Errorf("uploaded: got %s with key %q, want the file, the batch's key and a key", body, key)
 	}
-	r = costPlanUpload(b, page, nil, url.Values{"plan_category_id": {""}, "legal_entity_id": {"x"}, "fiscal_year": {""}, "batch_key": {""}})
+	key := uuid.NewString()
+	r = costPlanUpload(b, page, nil, url.Values{"plan_category_id": {""}, "legal_entity_id": {"x"}, "fiscal_year": {""}, "batch_key": {""},
+		"idempotency_key": {key}})
 	status(t, "wrong", r, http.StatusUnprocessableEntity)
 	holds(t, "wrong", r.page(t).mainText(), "Choose the CSV file.", "Choose the plan version.", "Choose a company.")
+	if got := field(formTo(r.page(t), "/plan-lines/upload"), "idempotency_key"); got != key {
+		t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
 	r = costPlanUpload(b, page, bytes.Repeat([]byte("x"), costPlanMaxFile+1), nil)
 	status(t, "large", r, http.StatusUnprocessableEntity)
 	holds(t, "large", r.page(t).mainText(), "The file is larger than 1 MB.")
 	cs.answerWith("uploadPlanLines", answer(422, `{"type":"about:blank","title":"x","status":422,"code":"controlling.plan_upload_invalid",
 		"errors":[{"field":"rows[3].account","code":"unknown","message":"x"},{"field":"rows[2].amount","code":"invalid","message":"x"},
 		{"field":"rows[2].account","code":"unknown","message":"x"},{"field":"file","code":"no_header","message":"x"}]}`))
-	r = costPlanUpload(b, page, csv, nil)
+	r = costPlanUpload(b, page, csv, url.Values{"idempotency_key": {key}})
 	status(t, "refused", r, http.StatusUnprocessableEntity)
+	if got := field(formTo(r.page(t), "/plan-lines/upload"), "idempotency_key"); got == key || got == "" {
+		t.Errorf("refused: got key %q, want a fresh one (the API keeps its refusal under %q)", got, key)
+	}
 	holds(t, "refused", r.page(t).mainText(), "The file was not loaded", "2 account unknown 2 amount invalid 3 account unknown",
 		"Refused by the ERP (no_header).")
 	cs.answerWith("uploadPlanLines", answer(409, problemJSON(409, "controlling.plan_batch_reused")))

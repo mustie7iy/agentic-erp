@@ -35,9 +35,11 @@ const costPlanMaxRows = 5002
 
 // costPlanUploadTyped is what the person sent in the form: the company,
 // version, year and batch's key, what is wrong with each, whether a file
-// was sent, the API's refusal and the rows it names.
+// was sent, the API's refusal and the rows it names, and the form's
+// idempotency key while nothing was sent under it (keptOrNew).
 type costPlanUploadTyped struct {
 	company, version, year, key string
+	sentKey                     string
 	errs                        map[string]ui.FormSaid
 	sent                        bool
 	refusal                     *ui.Refusal
@@ -70,11 +72,11 @@ func (s *Server) costPlanUploadNew(w http.ResponseWriter, r *http.Request, p *pe
 }
 
 // showCostPlanUpload renders the form with status, holding what was
-// chosen, a fresh idempotency key, the batch's key and the API's refusal
+// chosen, its idempotency key (keptOrNew), the batch's key and the API's refusal
 // with the rows it names.
 func (s *Server) showCostPlanUpload(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t costPlanUploadTyped) {
 	ctx := r.Context()
-	f := ui.CostPlanUploadForm{CSRF: p.CSRF, Key: uuid.NewString(), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
+	f := ui.CostPlanUploadForm{CSRF: p.CSRF, Key: keptOrNew(t.sentKey), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
 		Companies: companyOptions(s.companies(ctx, m), t.company), Errors: t.errs, Again: t.sent && t.errs[ui.FieldFile] == (ui.FormSaid{}),
 		Refusal: t.refusal, Rows: t.rows, Year: t.year}
 	if company := askedOrFirst(t.company, f.Companies); f.Year == "" && company != "" {
@@ -97,7 +99,7 @@ func (s *Server) costPlanUploadSend(w http.ResponseWriter, r *http.Request, p *p
 	}
 	f := r.PostForm
 	t := costPlanUploadTyped{company: f.Get(ui.FieldCompany), version: f.Get(ui.FieldPlanVersion), year: strings.TrimSpace(f.Get(ui.FieldYear)),
-		key: f.Get(ui.FieldCostPlanBatchKey), errs: map[string]ui.FormSaid{}, sent: true}
+		key: f.Get(ui.FieldCostPlanBatchKey), errs: map[string]ui.FormSaid{}, sent: true, sentKey: key}
 	if !costPlanKeyShape.MatchString(t.key) {
 		t.key = costPlanNewKey()
 	}
@@ -112,7 +114,7 @@ func (s *Server) costPlanUploadSend(w http.ResponseWriter, r *http.Request, p *p
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "uploadPlanLines", res, err); show {
-		t.refusal = explainIn(i18n.CostPlanProblems, i18n.CostPlanUploadRefused, prob, m)
+		t.refusal, t.sentKey = explainIn(i18n.CostPlanProblems, i18n.CostPlanUploadRefused, prob, m), ""
 		if prob.Code == "controlling.plan_batch_reused" {
 			t.key = costPlanNewKey()
 		}

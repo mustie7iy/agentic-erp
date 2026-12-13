@@ -42,13 +42,16 @@ type intOrderBase struct {
 }
 
 // intOrderSent is what the person sent on an order's form: the values by
-// field, what is wrong with each, the annual budgets' lines, and the
-// ETag the form was opened at.
+// field, what is wrong with each, the annual budgets' lines, the ETag
+// the form was opened at, and its key when the screen's own checks
+// refused it (nothing was sent under it, so the form keeps it; "" after
+// the API's refusal, which the API keeps under the key it was sent).
 type intOrderSent struct {
 	values map[string]string
 	errs   map[string]i18n.Key
 	lines  []ui.IntOrderYearLine
 	etag   string
+	key    string
 }
 
 // intOrderFormKind tells one of an order's forms from another: its
@@ -130,13 +133,13 @@ func (k intOrderFormKind) read(s *Server, w http.ResponseWriter, r *http.Request
 	return intOrderBase{}, false
 }
 
-// show renders the form with status: fresh (a new idempotency key) with
-// what was sent, at the ETag it was opened at when it was sent, and the
-// API's refusal.
+// show renders the form with status: with what was sent, at the ETag it
+// was opened at when it was sent, its key kept when the screen's checks
+// refused it (a new one otherwise), and the API's refusal.
 func (k intOrderFormKind) show(s *Server, w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, b intOrderBase, status int,
 	t intOrderSent, refused *ui.Refusal) {
 	f := ui.IntOrderForm{Order: intOrderPath(id), Code: b.code, Name: b.name, Action: intOrderPath(id) + "/" + k.segment, CSRF: p.CSRF, ETag: b.etag,
-		Key: uuid.NewString(), Currency: b.currency, Values: t.values, Errors: t.errs, Lines: t.lines, Refusal: refused}
+		Key: keptOrNew(t.key), Currency: b.currency, Values: t.values, Errors: t.errs, Lines: t.lines, Refusal: refused}
 	if t.etag != "" {
 		f.ETag = t.etag
 	}
@@ -190,6 +193,7 @@ func (s *Server) intOrderSendOf(k intOrderFormKind) func(http.ResponseWriter, *h
 		t := intOrderSent{values: map[string]string{}, errs: map[string]i18n.Key{}, etag: ifMatch}
 		res, err, sent := k.send(s, r, b, &t, id, ifMatch, key)
 		if !sent {
+			t.key = key
 			k.show(s, w, r, p, m, id, b, http.StatusUnprocessableEntity, t, nil)
 			return
 		}

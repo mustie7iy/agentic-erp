@@ -35,13 +35,15 @@ var costPlanCopyFields = map[string]string{"target_plan_category_id": ui.FieldCo
 	"fiscal_year": ui.FieldYear, "percentage": ui.FieldCostPlanPercentage}
 
 // costPlanCopyTyped is the copy as the person typed it, what is wrong
-// with it, whether it asks to replace the target's plan, and the API's
-// refusal.
+// with it, whether it asks to replace the target's plan, the API's
+// refusal, and the key the form keeps when the screen's checks refused it
+// (keptOrNew).
 type costPlanCopyTyped struct {
 	values  map[string]string
 	errs    map[string]ui.FormSaid
 	replace bool
 	refusal *ui.Refusal
+	key     string
 }
 
 // costPlanCopyMay reads the signed-in person; ok is false when the answer
@@ -76,15 +78,15 @@ func (s *Server) costPlanCopyForm(w http.ResponseWriter, r *http.Request, p *per
 }
 
 // showCostPlanCopy reads the version and renders the form with status:
-// fresh (the version's current ETag, a new idempotency key), holding
-// what was typed, or the question whether to replace the target's plan.
+// at the version's current ETag, with its key (keptOrNew), holding what
+// was typed, or the question whether to replace the target's plan.
 func (s *Server) showCostPlanCopy(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t costPlanCopyTyped) {
 	v, tag, ok := s.readCostPlan(w, r, p, m, id)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	f := ui.CostPlanCopyForm{ID: id.String(), Code: v.Code, Name: v.Name, CSRF: p.CSRF, Key: uuid.NewString(), ETag: tag, Values: t.values,
+	f := ui.CostPlanCopyForm{ID: id.String(), Code: v.Code, Name: v.Name, CSRF: p.CSRF, Key: keptOrNew(t.key), ETag: tag, Values: t.values,
 		Errors: t.errs, Refusal: t.refusal, Replace: t.replace,
 		Targets: costPlanOptions(s.costPlanVersions(ctx, m), t.values[ui.FieldCostPlanTarget], id.String())}
 	f.Companies = companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany])
@@ -158,7 +160,7 @@ func (s *Server) costPlanCopy(w http.ResponseWriter, r *http.Request, p *person)
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	body := t.check(loc)
 	if len(t.errs) > 0 {
-		t.replace = false
+		t.replace, t.key = false, key
 		s.showCostPlanCopy(w, r, p, m, id, http.StatusUnprocessableEntity, t)
 		return
 	}

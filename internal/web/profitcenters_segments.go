@@ -151,10 +151,10 @@ func (s *Server) profitCtrSegmentNew(w http.ResponseWriter, r *http.Request, p *
 		profitCtrDraft{values: map[string]string{}})
 }
 
-// showProfitCtrSegmentForm renders a segment's form with status, fresh
-// (a new idempotency key), holding what was typed.
+// showProfitCtrSegmentForm renders a segment's form with status, holding
+// what was typed and its key (keptOrNew).
 func (s *Server) showProfitCtrSegmentForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.ProfitCtrSegmentForm, d profitCtrDraft) {
-	f.CSRF, f.Key, f.Values, f.Errors, f.Refusal = p.CSRF, uuid.NewString(), d.values, d.errs, d.refusal
+	f.CSRF, f.Key, f.Values, f.Errors, f.Refusal = p.CSRF, keptOrNew(d.key), d.values, d.errs, d.refusal
 	title := map[bool]i18n.Key{false: i18n.ProfitCtrSegmentNewTitle, true: i18n.ProfitCtrSegmentEditTitle}[f.Edit]
 	s.render(w, r, status, ui.ProfitCtrSegmentFormPage(s.page(title, ui.SegmentsPath, p, m), f))
 }
@@ -177,6 +177,7 @@ func (s *Server) profitCtrSegmentCreate(w http.ResponseWriter, r *http.Request, 
 	d.text(ui.FieldProfitCtrDescription, profitCtrMaxDescription, false)
 	f := ui.ProfitCtrSegmentForm{Action: ui.NewSegmentPath, Back: ui.SegmentsPath}
 	if !d.valid() {
+		d.key = key
 		s.showProfitCtrSegmentForm(w, r, p, m, http.StatusUnprocessableEntity, f, d)
 		return
 	}
@@ -248,6 +249,7 @@ func (s *Server) profitCtrSegmentUpdate(w http.ResponseWriter, r *http.Request, 
 	d.text(ui.FieldProfitCtrName, profitCtrMaxName, true)
 	d.text(ui.FieldProfitCtrDescription, profitCtrMaxDescription, false)
 	if !d.valid() {
+		d.key = key
 		s.showProfitCtrSegmentEdit(w, r, p, m, id, http.StatusUnprocessableEntity, &d)
 		return
 	}

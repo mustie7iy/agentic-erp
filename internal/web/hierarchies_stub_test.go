@@ -309,9 +309,14 @@ func TestHierNewStubbed(t *testing.T) {
 	if form := f.form(ui.NewHierarchyPath); field(form, "idempotency_key") == "" {
 		t.Error("the form: no idempotency key")
 	}
-	r := hierPost(b, token, ui.NewHierarchyPath, url.Values{"kind": {"segment"}, "code": {"no good"}, "name": {strings.Repeat("n", 101)}})
+	key := uuid.NewString()
+	r := hierPost(b, token, ui.NewHierarchyPath, url.Values{"kind": {"segment"}, "code": {"no good"}, "name": {strings.Repeat("n", 101)},
+		"idempotency_key": {key}})
 	status(t, "wrong", r, http.StatusUnprocessableEntity)
 	holds(t, "wrong", r.page(t).mainText(), "Correct these fields", "Choose cost centers or profit centers.", "Up to 24 capitals", "At most 100 characters.")
+	if got := field(r.page(t).form(ui.NewHierarchyPath), "idempotency_key"); got != key {
+		t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
 	if sent != "" {
 		t.Errorf("wrong: the API was sent %q", sent)
 	}
@@ -322,9 +327,13 @@ func TestHierNewStubbed(t *testing.T) {
 	}
 	holds(t, "created: sent", sent, `"kind":"profit_center"`, `"code":"ALT"`, `"name":"Regions"`, `"is_standard":false`)
 	st.routes["POST /v1/hierarchies"] = answer(409, `{"type":"about:blank","title":"Conflict","status":409,"code":"ledger.standard_hierarchy_exists","errors":[{"field":"is_standard","code":"x","message":"m"}]}`)
-	r = hierPost(b, token, ui.NewHierarchyPath, url.Values{"kind": {"cost_center"}, "code": {"STD2"}, "name": {"Second"}, "is_standard": {"true"}})
+	r = hierPost(b, token, ui.NewHierarchyPath, url.Values{"kind": {"cost_center"}, "code": {"STD2"}, "name": {"Second"}, "is_standard": {"true"},
+		"idempotency_key": {key}})
 	status(t, "refused", r, http.StatusConflict)
 	p := r.page(t)
+	if got := field(p.form(ui.NewHierarchyPath), "idempotency_key"); got == key || got == "" {
+		t.Errorf("refused: got key %q, want a fresh one (the API keeps its refusal under %q)", got, key)
+	}
 	holds(t, "refused", p.mainText(), "The hierarchy was not created", "There is already a standard hierarchy of this kind")
 	if form := p.form(ui.NewHierarchyPath); field(form, "code") != "STD2" || field(form, "name") != "Second" {
 		t.Errorf("refused: the form lost what was typed")
@@ -397,9 +406,17 @@ func TestHierRequestsStubbed(t *testing.T) {
 			}
 			holds(t, "sent", sent, append([]string{`"4" `}, tc.sentWant...)...)
 			sent = ""
-			r = hierPost(b, token, action, tc.wrong)
+			key := uuid.NewString()
+			wrong := url.Values{"idempotency_key": {key}}
+			for k, vs := range tc.wrong {
+				wrong[k] = vs
+			}
+			r = hierPost(b, token, action, wrong)
 			status(t, "wrong", r, http.StatusUnprocessableEntity)
 			holds(t, "wrong", r.page(t).mainText(), "Correct these fields", tc.wrongMsg)
+			if got := field(r.page(t).form(action), "idempotency_key"); got != key {
+				t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+			}
 			if sent != "" {
 				t.Errorf("wrong: the API was sent %q", sent)
 			}

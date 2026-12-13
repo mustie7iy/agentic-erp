@@ -404,9 +404,14 @@ func TestProfitCtrNewStubbed(t *testing.T) {
 		for k, vals := range tc.set {
 			v[k] = vals
 		}
+		key := uuid.NewString()
+		v.Set("idempotency_key", key)
 		r := profitCtrPost(b, token, "/profit-centers/new", v)
 		status(t, name, r, http.StatusUnprocessableEntity)
 		holds(t, name, r.page(t).mainText(), append([]string{"Check these fields"}, tc.wants...)...)
+		if got := field(r.page(t).form("/profit-centers/new"), "idempotency_key"); got != key {
+			t.Errorf("%s: got key %q, want the one sent, %q (nothing was sent under it)", name, got, key)
+		}
 	}
 	if got := ps.writes.Load(); got != writes {
 		t.Errorf("forms not valid: got %d writes, want none", got-writes)
@@ -513,9 +518,14 @@ func TestProfitCtrRequestsStubbed(t *testing.T) {
 		"assign none":  {"assign", url.Values{"reason": {"r"}}, "Choose at least one company."},
 		"assign shape": {"assign", url.Values{"legal_entity_ids": {"x"}}, "Choose at least one company."},
 	} {
+		key := uuid.NewString()
+		tc.v.Set("idempotency_key", key)
 		r := profitCtrSend(b, token, ps.pc, tc.verb, tc.v)
 		status(t, name, r, http.StatusUnprocessableEntity)
 		holds(t, name, r.page(t).mainText(), "Check these fields", tc.want)
+		if got := field(r.page(t).form("/profit-centers/"+ps.pc.String()+"/"+tc.verb), "idempotency_key"); got != key {
+			t.Errorf("%s: got key %q, want the one sent, %q (nothing was sent under it)", name, got, key)
+		}
 	}
 	if got := ps.writes.Load(); got != writes {
 		t.Errorf("forms not valid: got %d writes, want none", got-writes)
@@ -593,8 +603,17 @@ func TestProfitCtrSegmentsStubbed(t *testing.T) {
 		t.Errorf("renamed: sent %s, want the name alone", got)
 	}
 	writes := ps.writes.Load()
-	holds(t, "new not valid", profitCtrPost(b, token, "/segments/new", url.Values{"code": {""}, "name": {""}}).page(t).mainText(), "Fill this in.")
-	holds(t, "edit not valid", update(url.Values{"name": {""}}).page(t).mainText(), "Fill this in.")
+	key := uuid.NewString()
+	notValid := profitCtrPost(b, token, "/segments/new", url.Values{"code": {""}, "name": {""}, "idempotency_key": {key}}).page(t)
+	holds(t, "new not valid", notValid.mainText(), "Fill this in.")
+	if got := field(notValid.form("/segments/new"), "idempotency_key"); got != key {
+		t.Errorf("new not valid: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
+	notValid = update(url.Values{"name": {""}, "idempotency_key": {key}}).page(t)
+	holds(t, "edit not valid", notValid.mainText(), "Fill this in.")
+	if got := field(notValid.form(path+"/edit"), "idempotency_key"); got != key {
+		t.Errorf("edit not valid: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
 	if got := ps.writes.Load(); got != writes {
 		t.Errorf("forms not valid: got %d writes, want none", got-writes)
 	}

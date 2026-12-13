@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/a-h/templ"
-	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -27,11 +26,15 @@ const (
 )
 
 // hierEntry is what the person typed in a form: its fields by name, what
-// is wrong with each and the API's refusal.
+// is wrong with each, the API's refusal and the key the form sends: the
+// one it was sent with when the screen's own checks refuse it (nothing
+// was sent under it), a fresh one otherwise ("": the API keeps its
+// refusal under the key, so what is sent again is another request).
 type hierEntry struct {
 	v       map[string]string
 	errs    map[string]ui.FormSaid
 	refusal *ui.Refusal
+	key     string
 }
 
 // fail records what is wrong with a field.
@@ -120,7 +123,7 @@ func (s *Server) hierNew(w http.ResponseWriter, r *http.Request, p *person) {
 
 // showHierNew renders the form with status, holding what was typed.
 func (s *Server) showHierNew(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t hierEntry) {
-	f := ui.HierNewForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, Refusal: t.refusal}
+	f := ui.HierNewForm{CSRF: p.CSRF, Key: keptOrNew(t.key), Values: t.v, Errors: t.errs, Refusal: t.refusal}
 	s.render(w, r, status, ui.HierNewPage(s.page(i18n.HierNewTitle, ui.HierarchiesPath, p, m), f))
 }
 
@@ -142,6 +145,7 @@ func (s *Server) hierCreate(w http.ResponseWriter, r *http.Request, p *person) {
 	t.checkCode()
 	t.checkText(ui.FieldHierName, hierMaxName, i18n.HierNameNeeded, i18n.HierNameLong)
 	if len(t.errs) > 0 {
+		t.key = key
 		s.showHierNew(w, r, p, m, http.StatusUnprocessableEntity, t)
 		return
 	}

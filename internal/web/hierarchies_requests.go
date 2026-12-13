@@ -123,7 +123,7 @@ func (s *Server) hierForm(verb string) func(http.ResponseWriter, *http.Request, 
 // holding what was typed.
 func (s *Server) showHierForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, verb string, h hierTarget, t hierEntry) {
 	id := h.tree.ID.String()
-	f := ui.HierForm{Verb: verb, CSRF: p.CSRF, ETag: h.etag, Key: uuid.NewString(), Header: hierHeader(h.tree), Back: ui.HierarchyPath(id),
+	f := ui.HierForm{Verb: verb, CSRF: p.CSRF, ETag: h.etag, Key: keptOrNew(t.key), Header: hierHeader(h.tree), Back: ui.HierarchyPath(id),
 		Values: t.v, Errors: t.errs, Refusal: t.refusal, Action: ui.HierarchyPlacePath(id)}
 	switch verb {
 	case ui.HierPlace:
@@ -174,6 +174,7 @@ func (s *Server) hierRequest(verb string) func(http.ResponseWriter, *http.Reques
 		t := readHierEntry(r, append([]string{ui.FieldHierReason}, hierVerbFields[verb]...)...)
 		t.checkRequest(verb, h)
 		if len(t.errs) > 0 {
+			t.key = key
 			s.showHierForm(w, r, p, m, http.StatusUnprocessableEntity, verb, h, t)
 			return
 		}

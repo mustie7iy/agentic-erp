@@ -85,7 +85,9 @@ func (s *Server) intOrderCreate(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createInternalOrder", res, err); show {
-		f.Refusal = explainIn(i18n.IntOrderProblems, i18n.IntOrderCreateRefused, prob, m)
+		// The API keeps its refusal under the key: what is sent again,
+		// corrected, is another request.
+		f.Refusal, f.Key = explainIn(i18n.IntOrderProblems, i18n.IntOrderCreateRefused, prob, m), uuid.NewString()
 		s.render(w, r, int(prob.Status), ui.NewIntOrder(shell, f))
 	}
 }

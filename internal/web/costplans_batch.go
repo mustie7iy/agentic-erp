@@ -72,10 +72,13 @@ func (l *costPlanLine) fail(field string, said ui.FormSaid) {
 
 // costPlanBatchTyped is the form as the person sent it: the company it
 // was drawn for, the version, the year and the batch's key, its lines,
-// what is wrong with them, the API's refusal, and the company's chart
-// once read for the lines' accounts.
+// what is wrong with them, the API's refusal, the company's chart once
+// read for the lines' accounts, and the form's idempotency key while
+// nothing was sent under it (keptOrNew; the batch's key is the once-only
+// one the API replays by).
 type costPlanBatchTyped struct {
 	company, version, year, key string
+	sentKey                     string
 	errs                        map[string]ui.FormSaid
 	lines                       []costPlanLine
 	linesErr                    i18n.Key
@@ -110,13 +113,13 @@ func (s *Server) costPlanBatchNew(w http.ResponseWriter, r *http.Request, p *per
 
 // showCostPlanBatch renders the form with status: the choice of a company
 // when none of the person's is chosen, else the form of the company in
-// its currency, holding what was typed, with a fresh idempotency key and
-// the batch's key, the company's accounts and cost centers suggested, and
+// its currency, holding what was typed, with its idempotency key
+// (keptOrNew) and the batch's key, the company's accounts and cost centers suggested, and
 // the API's refusal.
 func (s *Server) showCostPlanBatch(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t costPlanBatchTyped,
 	entities map[uuid.UUID]gen.LegalEntity) {
 	ctx := r.Context()
-	f := ui.CostPlanBatchForm{CSRF: p.CSRF, Key: uuid.NewString(), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
+	f := ui.CostPlanBatchForm{CSRF: p.CSRF, Key: keptOrNew(t.sentKey), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
 		Errors: t.errs, LinesError: t.linesErr, Refusal: t.refusal, CanAdd: len(t.lines) < costPlanMaxLines}
 	id, err := uuid.Parse(t.company)
 	e, known := entities[id]
@@ -352,6 +355,7 @@ func (s *Server) costPlanBatchSend(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	ctx := r.Context()
 	t := costPlanBatchRead(r.PostForm)
+	t.sentKey = key
 	entities := s.entities(ctx, m)
 	company, err := uuid.Parse(t.company)
 	e, known := entities[company]
@@ -379,6 +383,7 @@ func (s *Server) costPlanBatchSend(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	if prob, show := s.refusal(w, r, p, "applyPlanBatch", res, err); show {
 		t.refuse(prob, m)
+		t.sentKey = ""
 		s.showCostPlanBatch(w, r, p, m, int(prob.Status), t, entities)
 	}
 }

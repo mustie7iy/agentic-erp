@@ -52,9 +52,9 @@ func profitCtrRequestBarred(verb string) func(ui.Shell) templ.Component {
 }
 
 // showProfitCtrRequest reads the center and renders the verb's form with
-// status: fresh (the center's current ETag, a new idempotency key),
-// holding what was typed (d, nil for a form not sent yet: what the center
-// holds) and the API's refusal.
+// status at the center's current ETag, holding what was typed (d, nil
+// for a form not sent yet: what the center holds), its key (keptOrNew)
+// and the API's refusal.
 func (s *Server) showProfitCtrRequest(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, verb string, status int, d *profitCtrDraft) {
 	c, tag, ok := s.readProfitCtr(w, r, p, m, id)
 	if !ok {
@@ -63,7 +63,7 @@ func (s *Server) showProfitCtrRequest(w http.ResponseWriter, r *http.Request, p 
 	if d == nil {
 		d = &profitCtrDraft{values: profitCtrHolds(c)}
 	}
-	f := ui.ProfitCtrRequest{Verb: verb, Action: ui.ProfitCenterFormPath(id.String(), verb), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString(),
+	f := ui.ProfitCtrRequest{Verb: verb, Action: ui.ProfitCenterFormPath(id.String(), verb), CSRF: p.CSRF, ETag: tag, Key: keptOrNew(d.key),
 		Code: c.Code, Name: c.Name, Back: ui.ProfitCenterPath(id.String()), Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	ctx := r.Context()
 	switch verb {
@@ -116,6 +116,7 @@ func (s *Server) profitCtrSend(verb string) func(http.ResponseWriter, *http.Requ
 		d := readProfitCtrDraft(r.PostForm)
 		res, err := s.sendProfitCtr(r.Context(), c, verb, ifMatch, key, &d)
 		if !d.valid() {
+			d.key = key
 			s.showProfitCtrRequest(w, r, p, m, id, verb, http.StatusUnprocessableEntity, &d)
 			return
 		}

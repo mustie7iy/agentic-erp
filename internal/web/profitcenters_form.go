@@ -36,12 +36,16 @@ const (
 
 // profitCtrDraft is what the person sent in one of the lane's forms: its
 // fields by name, trimmed (a code in capitals), the companies chosen,
-// what is wrong with each field, and the API's refusal.
+// what is wrong with each field, the API's refusal, and the key the form
+// was sent with when the screen's own checks refused it (nothing was sent
+// under it, so the form keeps it; "" otherwise: the API keeps a refusal
+// under its key, so what is sent again is another request).
 type profitCtrDraft struct {
 	values    map[string]string
 	companies []string
 	errs      map[string]ui.FormSaid
 	refusal   *ui.Refusal
+	key       string
 }
 
 // readProfitCtrDraft reads a posted form.
@@ -208,10 +212,10 @@ func profitCtrBarred(sh ui.Shell) templ.Component {
 	return ui.ProfitCtrFormPage(sh, ui.ProfitCtrForm{Barred: true})
 }
 
-// showProfitCtrForm renders the form with status, fresh (a new
-// idempotency key), holding what was typed.
+// showProfitCtrForm renders the form with status, holding what was typed
+// and its key (keptOrNew).
 func (s *Server) showProfitCtrForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, d profitCtrDraft, companies map[uuid.UUID]string) {
-	f := ui.ProfitCtrForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: d.values, Errors: d.errs, Refusal: d.refusal,
+	f := ui.ProfitCtrForm{CSRF: p.CSRF, Key: keptOrNew(d.key), Values: d.values, Errors: d.errs, Refusal: d.refusal,
 		Segments:  profitCtrSegmentOptions(s.profitCtrSegmentsOf(r.Context(), m), d.values[ui.FieldProfitCtrSegment]),
 		Companies: profitCtrChoices(companies, d.companies, nil)}
 	s.render(w, r, status, ui.ProfitCtrFormPage(s.page(i18n.ProfitCtrNewTitle, ui.ProfitCentersPath, p, m), f))
@@ -249,6 +253,7 @@ func (s *Server) profitCtrCreate(w http.ResponseWriter, r *http.Request, p *pers
 	d := readProfitCtrDraft(r.PostForm)
 	body := d.create()
 	if !d.valid() {
+		d.key = key
 		s.showProfitCtrForm(w, r, p, m, http.StatusUnprocessableEntity, d, s.companies(ctx, m))
 		return
 	}

@@ -296,13 +296,20 @@ func TestCostPlanNewStubbed(t *testing.T) {
 	if body, key := cs.sent("createPlanCategory"); !strings.Contains(body, `"code":"PLAN"`) || key == "" {
 		t.Errorf("created: got %s with key %q, want the code in capitals and a key", body, key)
 	}
-	r = costPlanPost(b, path, path, url.Values{"code": {"x!"}, "name": {""}})
+	key := uuid.NewString()
+	r = costPlanPost(b, path, path, url.Values{"code": {"x!"}, "name": {""}, "idempotency_key": {key}})
 	status(t, "wrong", r, http.StatusUnprocessableEntity)
 	holds(t, "wrong", r.page(t).mainText(), "Type a code of one to ten", "Type a name of at most 100 characters.")
+	if got := field(formTo(r.page(t), path), "idempotency_key"); got != key {
+		t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
 	cs.answerWith("createPlanCategory", answer(409, problemJSON(409, "controlling.plan_category_exists")))
-	r = costPlanPost(b, path, path, url.Values{"code": {"PLAN"}, "name": {"Budget"}})
+	r = costPlanPost(b, path, path, url.Values{"code": {"PLAN"}, "name": {"Budget"}, "idempotency_key": {key}})
 	status(t, "exists", r, http.StatusConflict)
 	holds(t, "exists", r.page(t).mainText(), "A plan version with this code exists already")
+	if got := field(formTo(r.page(t), path), "idempotency_key"); got == key || got == "" {
+		t.Errorf("exists: got key %q, want a fresh one (the API keeps its refusal under %q)", got, key)
+	}
 	cs.answerWith("createPlanCategory", answer(503, problemJSON(503, "platform.unavailable")))
 	status(t, "down", costPlanPost(b, path, path, url.Values{"code": {"PLAN"}, "name": {"Budget"}}), http.StatusServiceUnavailable)
 	status(t, "no key", costPlanPost(b, path, path, url.Values{"idempotency_key": {""}}), http.StatusBadRequest)
@@ -374,9 +381,14 @@ func TestCostPlanCopyStubbed(t *testing.T) {
 	if body, _ := cs.sent("copyPlanCategory"); !strings.Contains(body, `"percentage":"105.5"`) || !strings.Contains(body, `"replace":false`) {
 		t.Errorf("copied: got %s, want the percentage and no replace", body)
 	}
-	r = costPlanPost(b, path, path, url.Values{"target_plan_category_id": {""}, "percentage": {"x"}, "fiscal_year": {"x"}, "legal_entity_id": {""}})
+	key := uuid.NewString()
+	r = costPlanPost(b, path, path, url.Values{"target_plan_category_id": {""}, "percentage": {"x"}, "fiscal_year": {"x"}, "legal_entity_id": {""},
+		"idempotency_key": {key}})
 	status(t, "wrong", r, http.StatusUnprocessableEntity)
 	holds(t, "wrong", r.page(t).mainText(), "Choose the version to copy into.", "Type a percentage", "Choose a company.")
+	if got := field(formTo(r.page(t), path), "idempotency_key"); got != key {
+		t.Errorf("wrong: got key %q, want the one sent, %q (nothing was sent under it)", got, key)
+	}
 	cs.answerWith("copyPlanCategory", answer(409, problemJSON(409, "controlling.plan_copy_target_planned")))
 	r = costPlanPost(b, path, path, fields)
 	status(t, "planned", r, http.StatusConflict)

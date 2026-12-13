@@ -415,6 +415,9 @@ func TestIntOrderNewStubbed(t *testing.T) {
 			if got := field(formTo(p, ui.NewInternalOrderPath), "order_type"); got != "FAIR" {
 				t.Errorf("%s: the type got %q, want FAIR kept", name, got)
 			}
+			if got := field(formTo(p, ui.NewInternalOrderPath), "idempotency_key"); got != key {
+				t.Errorf("%s: got key %q, want the one sent, %q (nothing was sent under it)", name, got, key)
+			}
 			if sent != "" {
 				t.Errorf("%s: got %q sent, want nothing", name, sent)
 			}
@@ -424,6 +427,9 @@ func TestIntOrderNewStubbed(t *testing.T) {
 	refused := b.do(http.MethodPost, ui.NewInternalOrderPath, form(nil))
 	status(t, "a code taken", refused, http.StatusConflict)
 	holds(t, "a code taken", refused.page(t).mainText(), "The internal order was not created", "already has an internal order with this code")
+	if got := field(formTo(refused.page(t), ui.NewInternalOrderPath), "idempotency_key"); got == key || got == "" {
+		t.Errorf("a code taken: got key %q, want a fresh one (the API keeps its refusal under %q)", got, key)
+	}
 	st.routes["POST /v1/internal-orders"] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "unavailable", b.do(http.MethodPost, ui.NewInternalOrderPath, form(nil)), http.StatusServiceUnavailable)
 	status(t, "not the page's form", b.do(http.MethodPost, ui.NewInternalOrderPath, form(url.Values{"idempotency_key": {"x"}})), http.StatusBadRequest)
