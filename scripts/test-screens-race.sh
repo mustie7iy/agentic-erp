@@ -97,6 +97,7 @@ expect "nor a browser part past the last" 2 "usage" packages e2e-4
 expect "nor part 0" 2 "usage" tests e2e-0
 expect "tests of a part not of the browser suite are refused" 2 "usage" tests web
 expect "run with no part is refused" 2 "usage" run
+expect "run of an unknown part is refused" 2 "usage" run e2e
 
 # A new package under internal/web lands in rest, named nowhere.
 echo "$m/internal/web/charts" >>"$work/packages"

@@ -22,8 +22,9 @@
 # ci-shards.sh tests … all, the same dealing as the race shards' parts),
 # each part one go test with -run. Three parts, not two: at some 1800 s a
 # run on 13 December, half would be 900 s, 1300 on a runner 1.45 times
-# slower, and the suite grew by a sixth in the three days before; a third
-# leaves room for the screens still to come.
+# slower, and alone it took 1040 to 1517 s before PR #200 (10 December)
+# against 1739 to past 1804 s on the 13th; a third part leaves room for
+# the screens still to come.
 #
 # The parts are computed, never listed: rest is the whole less the other
 # two packages, so a new package under internal/web lands in it without
@@ -187,7 +188,10 @@ check() {
 
 # verify_e2e fails unless every test the compiled browser suite lists (built
 # with -race, as the run that follows reuses it) is in a part: the parts are
-# dealt from the test files, and this asks the binary.
+# dealt from the test files, and this asks the binary. One way only: a name
+# the files show but the binary lacks (a file another platform's build
+# would compile) runs nothing and loses no test; the suite has no build
+# constraints today.
 verify_e2e() {
   local listed all missing
   listed="$(cd "$root" && "$go" test -race -list '.*' "./$e2e_dir")" || return 1
@@ -201,6 +205,7 @@ verify_e2e() {
 
 run() {
   local list names
+  group "$1" >/dev/null || exit 2
   list="$(packages "$1")" || exit 1
   [ -n "$list" ] || {
     echo "screens-race: part $1 has no package" >&2
