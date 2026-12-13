@@ -156,8 +156,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ReportRunsPath, Label: i18n.SavedRepNavRuns, Icon: "document-multiple", Any: []string{"analytics.report.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricWatchersPath, Label: i18n.MetricNav, Icon: "eye", Any: []string{"analytics.watcher.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricAlertsPath, Label: i18n.MetricNavAlerts, Icon: "alert", Any: []string{"analytics.alert.read"}},
-	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ExplorePath, Label: i18n.ExploreNav, Icon: "search-info", Any: []string{"analytics.query.run"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ProcessMapsPath, Label: i18n.ExploreNavProcess, Icon: "board", Any: []string{"processmining.log.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ExplorePath, Label: i18n.ExploreNav, Icon: "search-info", Any: []string{"analytics.query.run"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ProcessMapsPath, Label: i18n.ExploreNavProcess, Icon: "board", Any: []string{"processmining.log.read"}},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
