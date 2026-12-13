@@ -120,7 +120,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: CenterChangesPath, Label: i18n.HierNavChanges, Icon: "history", Any: []string{"ledger.cost_center.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanCategoriesPath, Label: i18n.CostPlanNav, Icon: "stack", Any: []string{"controlling.plan.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanLinesPath, Label: i18n.CostPlanNavLines, Icon: "table", Any: []string{"controlling.plan.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: InternalOrdersPath, Label: i18n.IntOrderNav, Icon: "briefcase", Any: []string{"controlling.order.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: InternalOrdersPath, Label: i18n.IntOrderNav, Icon: "briefcase", Any: []string{"controlling.order.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: SettlementRunsPath, Label: i18n.SettleNav, Icon: "arrow-circle-right", Any: []string{"controlling.order.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationCyclesPath, Label: i18n.AllocNav, Icon: "share", Any: []string{"controlling.allocation.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationRunsPath, Label: i18n.AllocNavRuns, Icon: "flash", Any: []string{"controlling.allocation.read"}, Planned: true},
