@@ -71,13 +71,7 @@ func allocCompanyChoice(action, id string, companies []Option) ds.Form {
 // lines. Create is its first button, the one Enter presses.
 func allocCycleFormOf(f AllocCycleForm) ds.Form {
 	fields := allocCycleFields(f)
-	var wrong []ds.Link
-	for i := range fields {
-		fields[i] = saidField(f.Values, f.Errors, fields[i])
-		if _, bad := f.Errors[fields[i].Name]; bad {
-			wrong = append(wrong, ds.Link{Label: fields[i].Label, Href: "#" + fields[i].ID})
-		}
-	}
+	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	buttons := []templ.Component{ds.Button{Label: ds.M(i18n.AllocCycleCreate), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "alloc-cycle-create"}}}
 	if f.CanAdd() {

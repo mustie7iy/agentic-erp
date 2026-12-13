@@ -173,7 +173,7 @@ func TestCoReportViews(t *testing.T) {
 // TestCoReportPaths: a report's address keeps its query, empty values left
 // out, and does not change the query it was given.
 func TestCoReportPaths(t *testing.T) {
-	if got := chosenText([]Option{{Value: "a", Text: "A"}}); got != "" {
+	if got := ChosenText([]Option{{Value: "a", Text: "A"}}); got != "" {
 		t.Errorf("no option chosen: got %q, want none", got)
 	}
 	q := url.Values{FieldCompany: {"c"}, FieldPlanVersion: {""}}

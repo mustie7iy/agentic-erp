@@ -194,18 +194,12 @@ func (s *Server) coReportVersions(ctx context.Context, m me, q url.Values, n int
 	if n == 0 {
 		return true
 	}
-	cats, read := listed[*gen.PlanCategoryPage](ctx, s, m, permReadPlans, "listPlanCategories", func() (any, error) {
-		return s.API.ListPlanCategories(ctx, gen.ListPlanCategoriesParams{PageSize: gen.NewOptInt32(coReportLookupSize), OrderBy: gen.NewOptString("code")})
-	})
-	var items []gen.PlanCategory
-	if read {
-		items = cats.Items
-	}
+	items := s.costPlanVersions(ctx, m)
 	first := q.Get(ui.FieldPlanVersion)
 	if first == "" && len(items) > 0 {
 		first = items[0].ID.String()
 	}
-	f.Versions = coReportChosen(coReportVersionOptions(items, read), first)
+	f.Versions = coReportChosen(costPlanOptions(items, "", ""), first)
 	valid := coReportID(first, &cq.version)
 	if n < 2 {
 		return valid
@@ -216,21 +210,8 @@ func (s *Server) coReportVersions(ctx context.Context, m me, q url.Values, n int
 			second = c.ID.String()
 		}
 	}
-	f.Compares = coReportChosen(coReportVersionOptions(items, read), second)
+	f.Compares = coReportChosen(costPlanOptions(items, "", ""), second)
 	return coReportID(second, &cq.compare) && valid
-}
-
-// coReportVersionOptions are the versions as a filter's choices by code and
-// name, nil when they could not be read.
-func coReportVersionOptions(items []gen.PlanCategory, read bool) []ui.Option {
-	if !read {
-		return nil
-	}
-	out := make([]ui.Option, 0, len(items))
-	for _, c := range items {
-		out = append(out, ui.Option{Value: c.ID.String(), Text: c.Code + " " + c.Name})
-	}
-	return out
 }
 
 // coReportChosen marks the choice chosen among the options, and adds it by
@@ -277,21 +258,11 @@ func (s *Server) coReportCenters(ctx context.Context, m me, q url.Values, sp coS
 	f.Node = q.Get(ui.FieldHierarchyNode)
 	cq.node, nodeValid = idParam(f.Node)
 	f.Nodes = s.coReportNodeOptions(ctx, m, sp.kind, f.Node)
-	f.OtherNode = cq.node.Set && chosenText(f.Nodes) == ""
+	f.OtherNode = cq.node.Set && ui.ChosenText(f.Nodes) == ""
 	if f.OtherNode && f.Nodes == nil {
 		f.Nodes = []ui.Option{}
 	}
 	return valid && nodeValid
-}
-
-// chosenText is the text of the option chosen, "" for none.
-func chosenText(in []ui.Option) string {
-	for _, o := range in {
-		if o.Selected {
-			return o.Text
-		}
-	}
-	return ""
 }
 
 // coReportCenterOptions are the company's cost or profit centers as a

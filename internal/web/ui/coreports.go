@@ -219,13 +219,13 @@ func coReportSelect(id, name string, label, every i18n.Key, choices []Option) ds
 // fiscal year chosen, the periods (every one until chosen) and the
 // versions, each as the filters name them.
 func coReportFacts(f CoReportFilters) ds.Facts {
-	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.FilterCompany), Value: ds.Data(chosenText(f.Companies))},
+	facts := ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.FilterCompany), Value: ds.Data(ChosenText(f.Companies))},
 		{Label: ds.M(i18n.CoReportYear), Value: ds.Raw(f.Year)}, {Label: ds.M(i18n.CoReportPeriods), Value: coReportPeriods(f.From, f.To)}}}
 	if f.Versions != nil {
-		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.CoReportVersion), Value: ds.Data(chosenText(f.Versions))})
+		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.CoReportVersion), Value: ds.Data(ChosenText(f.Versions))})
 	}
 	if f.Compares != nil {
-		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.CoReportCompare), Value: ds.Data(chosenText(f.Compares))})
+		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.CoReportCompare), Value: ds.Data(ChosenText(f.Compares))})
 	}
 	return facts
 }
@@ -244,8 +244,8 @@ func coReportPeriods(from, to string) ds.Msg {
 	return ds.M(i18n.CoReportPeriodRange, from, to)
 }
 
-// chosenText is the text of the option chosen, "" for none.
-func chosenText(in []Option) string {
+// ChosenText is the text of the option chosen, "" for none.
+func ChosenText(in []Option) string {
 	for _, o := range in {
 		if o.Selected {
 			return o.Text

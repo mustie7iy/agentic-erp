@@ -41,7 +41,7 @@ func hierNewPage(f HierNewForm) templ.Component {
 			Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "24"}},
 		{ID: "hier-name", Name: FieldHierName, Label: ds.M(i18n.HierName), Required: true, Attrs: templ.Attributes{"maxlength": "100"}},
 	}
-	fields, wrong := hierSaid(f.Values, f.Errors, fields)
+	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	fields = append(fields, ds.Field{Kind: ds.CheckboxField, ID: "hier-standard", Name: FieldHierIsStandard, Value: "true",
 		Label: ds.M(i18n.HierIsStandard), Help: ds.M(i18n.HierIsStandardHint), Checked: f.Values[FieldHierIsStandard] == "true"})
 	form := ds.Form{ID: "hier-new", Action: NewHierarchyPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
@@ -56,19 +56,6 @@ func hierNewPage(f HierNewForm) templ.Component {
 func hierKindOptions(chosen string) []ds.Option {
 	return []ds.Option{{Value: "cost_center", Label: ds.M(i18n.HierKindCost), Selected: chosen == "cost_center"},
 		{Value: "profit_center", Label: ds.M(i18n.HierKindProfit), Selected: chosen == "profit_center"}}
-}
-
-// hierSaid are the fields with what was typed and what is wrong with
-// each, and the way to each wrong one for the summary.
-func hierSaid(values map[string]string, errs map[string]FormSaid, fields []ds.Field) ([]ds.Field, []ds.Link) {
-	var wrong []ds.Link
-	for i := range fields {
-		fields[i] = saidField(values, errs, fields[i])
-		if _, bad := errs[fields[i].Name]; bad {
-			wrong = append(wrong, ds.Link{Label: fields[i].Label, Href: "#" + fields[i].ID})
-		}
-	}
-	return fields, wrong
 }
 
 // hierErrors is the summary of what is wrong, first in the form; none
@@ -138,7 +125,7 @@ func hierFormPage(f HierForm) templ.Component {
 	if f.NodeCode != "" {
 		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.HierNodeOne), Value: hierCodeName(f.NodeCode, f.NodeName)}}}
 	}
-	fields, wrong := hierSaid(f.Values, f.Errors, append(hierVerbFields(f), ds.Field{Kind: ds.TextAreaField, ID: "hier-reason",
+	fields, wrong := saidWrong(f.Values, f.Errors, append(hierVerbFields(f), ds.Field{Kind: ds.TextAreaField, ID: "hier-reason",
 		Name: FieldHierReason, Label: ds.M(i18n.HierReason), Help: ds.M(i18n.HierReasonHint), Required: true, Wide: true,
 		Attrs: templ.Attributes{"maxlength": "2000"}}))
 	form := ds.Form{ID: "hier-" + f.Verb, Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),

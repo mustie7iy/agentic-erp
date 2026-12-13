@@ -123,13 +123,7 @@ func allocKeyFormPage(f AllocKeyForm) ds.DocumentPage {
 		{ID: "alloc-key-unit", Name: FieldAllocUnit, Label: ds.M(i18n.AllocUnit), Help: ds.M(i18n.AllocUnitHint), Code: true, Required: true,
 			Attrs: templ.Attributes{"autocomplete": "off"}},
 	}
-	var wrong []ds.Link
-	for i := range fields {
-		fields[i] = saidField(f.Values, f.Errors, fields[i])
-		if _, bad := f.Errors[fields[i].Name]; bad {
-			wrong = append(wrong, ds.Link{Label: fields[i].Label, Href: "#" + fields[i].ID})
-		}
-	}
+	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	form := ds.Form{ID: "alloc-key-form", Action: NewKeyFigurePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.AllocKeySection), Help: ds.M(i18n.AllocKeyHelp), Fields: fields}},
 		Actions:  formActions(i18n.AllocKeyCreate, "alloc-key-create", i18n.AllocCancel, KeyFiguresPath)}
@@ -167,13 +161,7 @@ func allocPostFormPage(f AllocPostForm) templ.Component {
 		{ID: "alloc-post-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Help: ds.M(i18n.AllocPeriodHint), Required: true,
 			Attrs: templ.Attributes{"inputmode": "numeric"}},
 	}
-	var wrong []ds.Link
-	for i := range fields {
-		fields[i] = saidField(f.Values, f.Errors, fields[i])
-		if _, bad := f.Errors[fields[i].Name]; bad {
-			wrong = append(wrong, ds.Link{Label: fields[i].Label, Href: "#" + fields[i].ID})
-		}
-	}
+	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	buttons := []templ.Component{ds.Button{Label: ds.M(i18n.AllocPostButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "alloc-post-send"}}}
 	if f.CanAdd() {
