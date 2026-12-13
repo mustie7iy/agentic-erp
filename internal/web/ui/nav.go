@@ -125,11 +125,11 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationCyclesPath, Label: i18n.AllocNav, Icon: "share", Any: []string{"controlling.allocation.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationRunsPath, Label: i18n.AllocNavRuns, Icon: "flash", Any: []string{"controlling.allocation.read"}, Planned: true},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: KeyFiguresPath, Label: i18n.AllocNavKeyFigures, Icon: "number-symbol", Any: []string{"controlling.key_figure.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanActualPath, Label: i18n.CoReportNav, Icon: "data-trending", Any: []string{"controlling.plan.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanComparisonPath, Label: i18n.CoReportNavComparison, Icon: "column-triple", Any: []string{"controlling.plan.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}, Planned: true},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanActualPath, Label: i18n.CoReportNav, Icon: "data-trending", Any: []string{"controlling.plan.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanComparisonPath, Label: i18n.CoReportNavComparison, Icon: "column-triple", Any: []string{"controlling.plan.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
