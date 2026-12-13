@@ -93,7 +93,7 @@ func intOrderParts(parts map[string]http.HandlerFunc) http.HandlerFunc {
 }
 
 // intOrderAll are every permission the lane's pages look at.
-var intOrderAll = []string{permReadIntOrders, permReadCompanies, permReadCenters, permIntOrderWrite, permIntOrderRelease, permIntOrderSettle,
+var intOrderAll = []string{permReadIntOrders, permReadCompanies, permReadCenters, permIntOrderWrite, permIntOrderRelease, permSettlePost,
 	permIntOrderBudget}
 
 // TestIntOrdersStubbed: the internal orders' list from a stub: the

@@ -103,7 +103,7 @@ func intOrderPageOf(o gen.InternalOrder, m me, p *person, tag string) ui.IntOrde
 	if o.Status == "created" && m.may(permIntOrderRelease) {
 		op.Release = action(ui.IntOrderRelease)
 	}
-	if o.Status == "released" && m.may(permIntOrderSettle) {
+	if o.Status == "released" && m.may(permSettlePost) {
 		op.Close, op.Settle = action(ui.IntOrderClose), ui.IntOrderSettlePath(o.ID.String())
 	}
 	if o.Status == "closed" {

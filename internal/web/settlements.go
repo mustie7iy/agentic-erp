@@ -44,7 +44,8 @@ func (s *Server) settlementRoutes(route func(string, http.HandlerFunc)) {
 
 // permSettlePost is the x-permission of every write of the lane: a
 // settlement, a run and their reversals (each also needs
-// ledger.entry.read, which the API checks).
+// ledger.entry.read, which the API checks); closing an internal order
+// needs it too (intorders.go): one constant for the one permission.
 const permSettlePost = "controlling.order.settle"
 
 // The lane's reads, a page's at most six (ADR-0052 §10): an order's

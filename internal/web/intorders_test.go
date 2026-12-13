@@ -24,7 +24,7 @@ func TestIntOrders(t *testing.T) {
 	var company, other string
 	// CostCenters gives the tenant's person ledger.cost_center.read itself and
 	// the stack tenancy.org.read.
-	permissions := []string{permReadIntOrders, permReadEntries, permIntOrderWrite, permIntOrderRelease, permIntOrderSettle,
+	permissions := []string{permReadIntOrders, permReadEntries, permIntOrderWrite, permIntOrderRelease, permSettlePost,
 		permIntOrderBudget}
 	s := newStack(t, stackOptions{permissions: permissions, seed: func(f fixture.Env) {
 		c := f.CostCenters(t, nil)

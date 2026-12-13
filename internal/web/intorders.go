@@ -43,13 +43,13 @@ func (s *Server) intOrderRoutes(route func(string, http.HandlerFunc)) {
 
 // The x-permissions of the internal orders' writes: creating an order and
 // setting its settlement rule; releasing it; settling and closing it;
-// setting, supplementing, returning and transferring its budget. The
-// forms are refused and the actions hidden without them (advisory,
-// ADR-0052 §7; the API decides).
+// setting, supplementing, returning and transferring its budget (closing
+// needs controlling.order.settle, permSettlePost in settlements.go: one
+// constant per permission). The forms are refused and the actions hidden
+// without them (advisory, ADR-0052 §7; the API decides).
 const (
 	permIntOrderWrite   = "controlling.order.write"
 	permIntOrderRelease = "controlling.order.release"
-	permIntOrderSettle  = "controlling.order.settle"
 	permIntOrderBudget  = "controlling.order.budget"
 )
 
@@ -76,7 +76,7 @@ var intOrderScreens = func() map[string][]Operation {
 		"POST " + ui.NewInternalOrderPath:         {write("createInternalOrder", permIntOrderWrite), opMe, opCompanies, centers},
 		"GET " + ui.InternalOrdersPath + "/{id}":  page,
 		"POST " + order + ui.IntOrderRelease:      append([]Operation{write("releaseInternalOrder", permIntOrderRelease)}, page...),
-		"POST " + order + ui.IntOrderClose:        append([]Operation{write("closeInternalOrder", permIntOrderSettle)}, page...),
+		"POST " + order + ui.IntOrderClose:        append([]Operation{write("closeInternalOrder", permSettlePost)}, page...),
 		"GET " + order + ui.IntOrderBudget:        {opMe, budget},
 		"POST " + order + ui.IntOrderBudget:       {write("updateInternalOrderBudget", permIntOrderBudget), opMe, budget},
 		"GET " + order + ui.IntOrderBudgetChange:  {opMe, budget},
