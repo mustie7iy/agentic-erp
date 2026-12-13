@@ -345,10 +345,13 @@ func (sc *lifecycleScenario) runningWorkerExportsATenantOffboardedMeanwhile(t *t
 	third := fixture.New(t, "payables.invoice.read")
 	pgtest.Exec(t, `UPDATE tenancy.tenant SET status = 'offboarded', version = version + 1 WHERE id = $1`, third.Tenant.ID)
 	sc.w.Interval = time.Millisecond
+	rounds := &roundLog{}
+	kept := sc.w.Log
+	sc.w.Log = slog.New(rounds)
 	runCtx, cancel := context.WithCancel(sc.ctx)
 	done := make(chan struct{})
 	go func() { sc.w.Run(runCtx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done }) // stops the worker should the wait fail
+	t.Cleanup(func() { cancel(); <-done; sc.w.Log = kept }) // stops the worker should the wait fail
 	exported := func() bool {
 		return count(t, `SELECT count(*) FROM tenancy.tenant WHERE id = $1 AND exported_at IS NOT NULL`, third.Tenant.ID) > 0
 	}
@@ -374,9 +377,26 @@ func (sc *lifecycleScenario) runningWorkerExportsATenantOffboardedMeanwhile(t *t
 			return false
 		}, "the running worker stopped exporting the tenant: %d objects written, the tenant not exported", seen)
 	}
+	// The export is committed before its round ends; stopped now, the round
+	// may end on the cancelled context and log nothing (main's scheduled run
+	// of 13 December missed that statement). Its log line is the round's end.
+	pgtest.Eventually(t, stall, func() bool { return rounds.n.Load() > 0 }, "the round that exported the tenant was not logged")
 	cancel()
 	<-done
 }
+
+// roundLog counts the worker's "offboarding round" records.
+type roundLog struct{ n atomic.Int32 }
+
+func (*roundLog) Enabled(context.Context, slog.Level) bool { return true }
+func (h *roundLog) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == "offboarding round" {
+		h.n.Add(1)
+	}
+	return nil
+}
+func (h *roundLog) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *roundLog) WithGroup(string) slog.Handler      { return h }
 
 // beginFailing fails the k-th transaction a worker starts.
 func beginFailing(pool *database.Pool, k int) func(context.Context, database.Scope) (pgx.Tx, error) {
