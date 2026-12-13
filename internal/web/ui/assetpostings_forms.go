@@ -18,8 +18,7 @@ const assetPostAccounts = "assetpost-accounts"
 // assetPostSubmit is a posting form's actions: its danger submit and the
 // way back.
 func assetPostSubmit(label i18n.Key, id, back string) ds.Region {
-	return ds.Region{Row: true, Body: ds.Group(ds.Button{Label: ds.M(label), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": id}},
-		ds.Button{Label: ds.M(i18n.AssetPostBack), Kind: ds.Subtle, Href: back})}
+	return dangerActions(label, id, i18n.AssetPostBack, back)
 }
 
 // assetPostNotice is a form's refusal by the API; nil for none.

@@ -135,6 +135,10 @@ func fixedAssetPageOf(a gen.Asset, m me, p *person, tag string, q url.Values) ui
 		fp.Views = append(fp.Views, tab)
 	}
 	fixedAssetLedgersOf(a, q, &fp)
+	byAsset := url.Values{ui.FieldAsset: {id}}
+	fp.Documents = ui.FixedAssetDocuments{Acquisitions: ui.AcquisitionsFor(byAsset), Impairments: ui.ImpairmentsFor(byAsset),
+		Retirements: ui.RetirementsFor(byAsset), Transfers: ui.TransfersFor(byAsset),
+		Runs: ui.DepreciationRunsFor(url.Values{ui.FieldCompany: {a.LegalEntityID.String()}})}
 	if m.may(permFixedAssetChange) && a.Status != "cancelled" {
 		fp.Edit = ui.FixedAssetPart(id, ui.FixedAssetEdit)
 	}
@@ -261,7 +265,10 @@ func (s *Server) fixedAssetMovesOf(w http.ResponseWriter, r *http.Request, p *pe
 	for _, mv := range page.Items {
 		row := ui.FixedAssetMovement{Seq: mv.Seq, Ledger: mv.LedgerCode, Kind: labelOf(fixedAssetKinds, mv.Kind), Value: mv.ValueDate,
 			Posted: mv.PostingDate, Cost: moneyOf(mv.Cost), Accumulated: moneyOf(mv.Accumulated), Number: mv.DocumentNumber.Or(""),
-			Entry: entryLink(mv.JournalEntryID), Reverses: mv.ReversesID.Set, Reversed: mv.ReversedByID.Set}
+			Reverses: mv.ReversesID.Set, Reversed: mv.ReversedByID.Set}
+		if m.may(permReadEntries) {
+			row.Entry = entryLink(mv.JournalEntryID)
+		}
 		if doc, known := fixedAssetDocuments[mv.DocumentKind]; known {
 			row.Document = doc(mv.DocumentID.String())
 		}

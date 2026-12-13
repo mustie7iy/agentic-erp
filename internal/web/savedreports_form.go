@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -168,19 +167,12 @@ func (s *Server) showSavedRepNew(w http.ResponseWriter, r *http.Request, p *pers
 	s.render(w, r, status, ui.NewSavedReport(s.page(i18n.SavedRepNewTitle, ui.SavedReportsPath, p, m), f))
 }
 
-// savedRepNamed is a metric or a dimension of the model by its name and
-// label.
-type savedRepNamed struct {
-	Name  string `json:"name"`
-	Label string `json:"label"`
-}
-
 // savedRepModel are the model section's metrics or dimensions; none when
 // the section is not a list of them (logged): the form is not refused
 // for it.
-func (s *Server) savedRepModel(ctx context.Context, raw []byte) []savedRepNamed {
-	var out []savedRepNamed
-	if err := json.Unmarshal(raw, &out); err != nil {
+func (s *Server) savedRepModel(ctx context.Context, raw []byte) []modelNamed {
+	out, err := modelSection(raw)
+	if err != nil {
 		s.Log.WarnContext(ctx, "web: the analytics model could not be read", "operation", "getAnalyticsModel", "error", err)
 		return nil
 	}
@@ -190,7 +182,7 @@ func (s *Server) savedRepModel(ctx context.Context, raw []byte) []savedRepNamed 
 // savedRepOffered are the model's names to choose from, those chosen
 // ticked; a name chosen that the model has not (the address's) is kept
 // at the end by itself, for the API to refuse.
-func savedRepOffered(model []savedRepNamed, chosen []string) []ui.SavedRepMetric {
+func savedRepOffered(model []modelNamed, chosen []string) []ui.SavedRepMetric {
 	out := make([]ui.SavedRepMetric, 0, len(model))
 	for _, n := range model {
 		label := n.Label
@@ -200,7 +192,7 @@ func savedRepOffered(model []savedRepNamed, chosen []string) []ui.SavedRepMetric
 		out = append(out, ui.SavedRepMetric{Name: n.Name, Label: label, Chosen: slices.Contains(chosen, n.Name)})
 	}
 	for _, c := range chosen {
-		if !slices.ContainsFunc(model, func(n savedRepNamed) bool { return n.Name == c }) {
+		if !slices.ContainsFunc(model, func(n modelNamed) bool { return n.Name == c }) {
 			out = append(out, ui.SavedRepMetric{Name: c, Label: c, Chosen: true})
 		}
 	}

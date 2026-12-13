@@ -44,7 +44,15 @@ func TestFixedAssets(t *testing.T) {
 	list := read("the list", ui.FixedAssetsFor(url.Values{"legal_entity_id": {company}}), "/fixed-assets")
 	holds(t, "the list", list.mainText(), "1 Press Acme GmbH Machinery and equipment", "2026-01-10", "1,200.00 EUR", "Active")
 	pressPath := ui.FixedAssetPath(press)
-	holds(t, "the press", read("the press", pressPath, "/fixed-assets/{id}").mainText(), "Active", "1,200.00 EUR", "Straight line", "120")
+	pressPage := read("the press", pressPath, "/fixed-assets/{id}")
+	holds(t, "the press", pressPage.mainText(), "Active", "1,200.00 EUR", "Straight line", "120")
+	byPress := url.Values{ui.FieldAsset: {press}}
+	for _, list := range []string{ui.AcquisitionsFor(byPress), ui.ImpairmentsFor(byPress), ui.RetirementsFor(byPress), ui.TransfersFor(byPress),
+		ui.DepreciationRunsFor(url.Values{ui.FieldCompany: {company}})} {
+		if !links(pressPage)[list] {
+			t.Errorf("the press: got no link to %s, want its documents' lists", list)
+		}
+	}
 	holds(t, "its schedule", read("its schedule", pressPath+"?view=schedule&fiscal_year=2026", "/fixed-assets/{id}").mainText(), "10.00 EUR",
 		"120.00 EUR")
 	moves := read("its movements", pressPath+"?view=movements", "/fixed-assets/{id}")

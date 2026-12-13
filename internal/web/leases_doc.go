@@ -82,7 +82,8 @@ func leasePageOf(c gen.LeaseContract, m me) ui.LeasePage {
 		Start: c.CommencementDate, End: c.EndDate, Term: c.TermMonths, Count: c.PaymentCount, Payment: moneyOf(c.PaymentAmount),
 		Total: moneyOf(c.TotalPayments), Frequency: labelOf(leaseFrequencies, c.PaymentFrequency), Timing: labelOf(leaseTimings, c.PaymentTiming),
 		Rate: c.AnnualDiscountRatePercent, Status: labelOf(leaseStatuses, c.Status), State: c.Status,
-		Liability: optionalMoneyOf(c.LeaseLiability), RightOfUse: optionalMoneyOf(c.RightOfUseAsset), Runs: ui.LeaseRunsPath}
+		Liability: optionalMoneyOf(c.LeaseLiability), RightOfUse: optionalMoneyOf(c.RightOfUseAsset),
+		Runs: ui.LeaseRunsFor(url.Values{ui.FieldCompany: {c.LegalEntityID.String()}})}
 	if e, ok := c.JournalEntryID.Get(); ok {
 		entry := leaseEntryOf(m, e, c.JournalEntryYear.Or(0), c.JournalEntryNumber.Or(""))
 		lp.Entry = &entry

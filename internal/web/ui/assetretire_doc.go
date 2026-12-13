@@ -25,7 +25,7 @@ func assetRetDocPage(d AssetRetDoc) ds.DocumentPage {
 	return ds.DocumentPage{
 		Header: ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(listText), Href: list}, {Label: ds.M(title)}}, Title: ds.M(title),
 			Code: d.Asset.Number, Sub: ds.Raw(d.Asset.Description), Status: assetRetTag(d.Status), Facts: ds.Facts{Items: assetRetFacts(d)}},
-		Notice: assetRetNotices(d),
+		Notice: journalNotice("assetret-done", d.Done, d.Refusal),
 		Body:   ds.Group(assetRetBody(d)...),
 	}
 }
@@ -88,19 +88,6 @@ func assetRetCentersText(c AssetRetCenters) templ.Component {
 	}
 	return ds.Group(ds.M(i18n.AssetRetCostCenterShort), ds.Value(" "), cost, ds.Value(" · "), ds.M(i18n.AssetRetProfitCenterShort), ds.Value(" "),
 		codeLink(c.ProfitCenter, c.ProfitCenterPath), ds.Value(" "), ds.Data(c.ProfitCenterName))
-}
-
-// assetRetNotices are what was just done and the API's refusal of the
-// reversal.
-func assetRetNotices(d AssetRetDoc) templ.Component {
-	var notices []templ.Component
-	if d.Done != "" {
-		notices = append(notices, ds.Message{Tone: ds.Success, ID: "assetret-done", Title: ds.M(i18n.InvoiceDoneTitle), Body: ds.M(d.Done)})
-	}
-	if d.Refusal != nil {
-		notices = append(notices, RefusalMessage(*d.Refusal))
-	}
-	return ds.Group(notices...)
 }
 
 // assetRetBody is the reversal's form, the ledgers in local and group

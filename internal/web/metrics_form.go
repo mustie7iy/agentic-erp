@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -239,12 +240,30 @@ func (s *Server) metricChoices(ctx context.Context, m me, f *ui.MetricWatcherFor
 	}
 }
 
+// modelNamed is a metric or a dimension of the governed model by its
+// name and label.
+type modelNamed struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+}
+
+// modelSection is a model section's metrics or dimensions, in the
+// model's order; the error says why the section is not a list of them
+// (missing, or of another shape).
+func modelSection(section []byte) ([]modelNamed, error) {
+	var out []modelNamed
+	if err := json.Unmarshal(section, &out); err != nil {
+		return nil, fmt.Errorf("web: the analytics model's section: %w", err)
+	}
+	return out, nil
+}
+
 // metricEntries are a model section's metrics or dimensions as choices,
 // each by its label and name, in the model's order; nil when the section
 // is not a list of them.
 func metricEntries(section jx.Raw) []ui.Option {
-	var entries []struct{ Name, Label string }
-	if err := json.Unmarshal(section, &entries); err != nil {
+	entries, err := modelSection(section)
+	if err != nil {
 		// A model whose section is missing or of another shape offers no
 		// choice: the form asks for the name typed, and the API checks it.
 		return nil

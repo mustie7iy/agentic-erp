@@ -29,7 +29,7 @@ func (s *Server) assetPostImpList(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	l := ui.AssetPostImpList{Tabs: assetPostTabs(ui.ImpairmentsFor, q, []string{"", "loss", "reversal"}, assetPostKinds)}
+	l := ui.AssetPostImpList{Tabs: statusTabsOf(ui.ImpairmentsFor, q, []string{"", "loss", "reversal"}, assetPostKinds, i18n.AssetPostAll)}
 	var aq assetPostQuery
 	l.Filters, aq = s.assetPostFiltersOf(ctx, m, q)
 	status := http.StatusOK

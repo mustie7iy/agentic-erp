@@ -63,7 +63,7 @@ func (s *Server) deprRunSheetQueryOf(ctx context.Context, m me, f *ui.DeprRunShe
 	if f.Year == "" && f.CompanyError == "" {
 		f.Year = s.year(ctx, m, f.Company)
 	}
-	year, yearErr := deprRunNumber(f.Year, 1900, 2999, i18n.DeprRunYearNeeded, i18n.DeprRunYearInvalid)
+	year, yearErr := neededNumber(f.Year, 1900, 2999, i18n.DeprRunYearNeeded, i18n.DeprRunYearInvalid)
 	f.YearError = yearErr
 	sq := deprRunSheetQuery{company: company, ledger: ledger, year: year, group: f.GroupBy, class: f.Class,
 		values: url.Values{ui.FieldCompany: {f.Company}, ui.FieldLedger: {f.Ledger}, ui.FieldYear: {f.Year}, ui.FieldDeprRunGroup: {f.GroupBy},

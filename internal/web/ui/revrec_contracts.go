@@ -76,19 +76,7 @@ func revRecContractDocument(d RevRecContractDoc) ds.DocumentPage {
 			{Label: ds.M(i18n.RevRecTabObligations), Href: RevenueContractPath(d.ID), Current: !d.ScheduleShown},
 			{Label: ds.M(i18n.RevRecTabSchedule), Href: RevenueContractSchedulePath(d.ID), Current: d.ScheduleShown}}}
 	}
-	return ds.DocumentPage{Header: header, Notice: revRecNotices(d), Body: ds.Group(revRecContractBody(d)...)}
-}
-
-// revRecNotices are what was just done and the API's refusal.
-func revRecNotices(d RevRecContractDoc) templ.Component {
-	var notices []templ.Component
-	if d.Done != "" {
-		notices = append(notices, ds.Message{Tone: ds.Success, ID: "revrec-done", Title: ds.M(i18n.InvoiceDoneTitle), Body: ds.M(d.Done)})
-	}
-	if d.Refusal != nil {
-		notices = append(notices, RefusalMessage(*d.Refusal))
-	}
-	return ds.Group(notices...)
+	return ds.DocumentPage{Header: header, Notice: journalNotice("revrec-done", d.Done, d.Refusal), Body: ds.Group(revRecContractBody(d)...)}
 }
 
 // revRecContractBody is the activation of a draft, then the obligations

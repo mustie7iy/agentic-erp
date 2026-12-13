@@ -137,20 +137,11 @@ func settleOrderOf(o gen.InternalOrder) ui.SettleOrder {
 		Status: labelOf(settleOrderStatuses, o.Status)}
 }
 
-// settleNumber is a fiscal year or a period typed, and what is wrong
-// with it: needed when it is empty.
-func settleNumber(v string, lowest, highest int64, needed, invalid i18n.Key) (int32, i18n.Key) {
-	if v == "" {
-		return 0, needed
-	}
-	return numberIn(v, lowest, highest, invalid)
-}
-
 // settlePeriodOf is the fiscal year and period a form typed, with what is
 // wrong with each. A period above twelve is a special one, which the API
 // refuses in its words (controlling.period_not_regular).
 func settlePeriodOf(year, period string) (y, p int32, yearErr, periodErr i18n.Key) {
-	y, yearErr = settleNumber(year, 1900, 2999, i18n.SettleYearNeeded, i18n.SettleYearInvalid)
-	p, periodErr = settleNumber(period, 1, 16, i18n.SettlePeriodNeeded, i18n.SettlePeriodInvalid)
+	y, yearErr = neededNumber(year, 1900, 2999, i18n.SettleYearNeeded, i18n.SettleYearInvalid)
+	p, periodErr = neededNumber(period, 1, 16, i18n.SettlePeriodNeeded, i18n.SettlePeriodInvalid)
 	return y, p, yearErr, periodErr
 }

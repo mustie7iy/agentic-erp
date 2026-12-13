@@ -150,18 +150,9 @@ func leaseRunBody(f *ui.LeaseRunForm) (gen.LeaseRunCreate, bool) {
 		f.CompanyError = i18n.LeaseCompanyNeeded
 	}
 	body.LegalEntityID = company
-	body.FiscalYear, f.YearError = leaseNumber(f.Year, 1900, 9999, i18n.LeaseYearNeeded, i18n.LeaseYearInvalid)
-	body.FiscalPeriod, f.PeriodError = leaseNumber(f.Period, 1, 999, i18n.LeasePeriodNeeded, i18n.LeasePeriodInvalid)
+	body.FiscalYear, f.YearError = neededNumber(f.Year, 1900, 9999, i18n.LeaseYearNeeded, i18n.LeaseYearInvalid)
+	body.FiscalPeriod, f.PeriodError = neededNumber(f.Period, 1, 999, i18n.LeasePeriodNeeded, i18n.LeasePeriodInvalid)
 	return body, f.CompanyError == "" && f.YearError == "" && f.PeriodError == ""
-}
-
-// leaseNumber is a year or a period typed, and what is wrong with it:
-// needed when it is empty.
-func leaseNumber(v string, lowest, highest int64, needed, invalid i18n.Key) (int32, i18n.Key) {
-	if v == "" {
-		return 0, needed
-	}
-	return numberIn(v, lowest, highest, invalid)
 }
 
 // leaseRunDoc is a run's page: what it posted, and a page of its

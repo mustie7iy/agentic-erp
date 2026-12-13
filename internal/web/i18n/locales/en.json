@@ -7055,6 +7055,7 @@
   "fixedasset.decisions": "The asset's actions",
   "fixedasset.facts.title": "Asset",
   "fixedasset.postings": "Postings",
+  "fixedasset.documents": "Its documents",
   "fixedasset.acquire": "Post an acquisition",
   "fixedasset.impair": "Post an impairment",
   "fixedasset.retire": "Retire the asset",

@@ -147,9 +147,13 @@ func assetRetReversed(t *testing.T, b *browser, doc response, what string) {
 	rv := formByID(t, doc.page(t), "assetret-reverse")
 	v := formValues(rv)
 	v.Set(ui.FieldAssetRetReason, "Posted in error")
-	r := b.do(http.MethodPost, attrOf(rv, "action"), v)
-	if r.status != http.StatusSeeOther || !strings.HasSuffix(r.location(), "?done=reversed") {
-		t.Fatalf("the %s reversed: got %d to %q, want 303 to its page", what, r.status, r.location())
+	var r response
+	for _, try := range []string{"reversed", "reversed again"} {
+		// Sent again under its key, the reversal is the API's first answer,
+		// not a second reversal (which it would refuse at the old ETag).
+		if r = b.do(http.MethodPost, attrOf(rv, "action"), v); r.status != http.StatusSeeOther || !strings.HasSuffix(r.location(), "?done=reversed") {
+			t.Fatalf("the %s %s: got %d to %q, want 303 to its page", what, try, r.status, r.location())
+		}
 	}
 	holds(t, "the "+what+" reversed", b.get(r.location()).page(t).mainText(), "It is reversed", "Posted in error")
 }
@@ -164,11 +168,18 @@ func assetRetMoved(t *testing.T, b *browser, rec *recorded, d *assetRetData) {
 	v := formValues(formByID(t, form.page(t), "assetret-form"))
 	v.Set(ui.FieldAssetRetCostCenter, "2000")
 	v.Set(ui.FieldAssetRetPostingDate, "2026-08-10")
-	r := b.do(http.MethodPost, ui.NewTransferPath, v)
-	if r.status != http.StatusSeeOther || !strings.HasSuffix(r.location(), "?done=posted") {
-		t.Fatalf("the transfer: got %d to %q, want 303 to its page", r.status, r.location())
+	var r response
+	for _, try := range []string{"the transfer", "the transfer sent again"} {
+		first := r.location()
+		r = b.do(http.MethodPost, ui.NewTransferPath, v)
+		if r.status != http.StatusSeeOther || !strings.HasSuffix(r.location(), "?done=posted") || (first != "" && r.location() != first) {
+			t.Fatalf("%s: got %d to %q, want 303 to the one transfer", try, r.status, r.location())
+		}
 	}
 	inventoried(t, "POST /asset-transfers/new", rec.take())
+	if got := assetRetCount(t, d.f, "transfer", d.mill); got != "1 posted, 0 reversed" {
+		t.Errorf("the transfer sent twice: got %s, want one transfer", got)
+	}
 	moved := b.get(r.location())
 	holds(t, "the transfer", moved.page(t).mainText(), "To other centers", "1000", "2000", "Period 8 of 2026")
 	inventoried(t, "GET /asset-transfers/{id}", rec.take())

@@ -27,17 +27,7 @@ import (
 // deprRunStatusTabs are the list's statuses, each keeping the filters and
 // starting at the first page.
 func deprRunStatusTabs(q url.Values) []ui.StatusTab {
-	tabs := make([]ui.StatusTab, 0, len(deprRunTabs))
-	for _, st := range deprRunTabs {
-		k := deprRunStatuses[st]
-		if st == "" {
-			k = i18n.DeprRunAll
-		}
-		v := with(q, ui.FieldStatus, st)
-		v.Del(ui.FieldPage)
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: ui.DepreciationRunsFor(v), Current: q.Get(ui.FieldStatus) == st})
-	}
-	return tabs
+	return statusTabsOf(ui.DepreciationRunsFor, q, deprRunTabs, deprRunStatuses, i18n.DeprRunAll)
 }
 
 // deprRunListParams are the list's query to the API from the address;

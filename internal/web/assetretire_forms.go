@@ -150,7 +150,7 @@ func (s *Server) assetRetChoose(w http.ResponseWriter, r *http.Request, p *perso
 		case number == "":
 			c.NumberError = i18n.AssetRetNumberNeeded
 		default:
-			id, bad := s.assetRetFindAsset(ctx, le, number)
+			id, bad := s.assetByNumber(ctx, le, number, i18n.AssetRetAssetUnknown)
 			if bad == "" {
 				http.Redirect(w, r, k.newFor(id.String()), http.StatusSeeOther)
 				return

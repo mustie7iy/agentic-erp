@@ -34,10 +34,31 @@ func (s *Server) revRecNewBarred(w http.ResponseWriter, r *http.Request, p *pers
 // get here.
 func (s *Server) revRecNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
-	if !ok || s.revRecNewBarred(w, r, p, m) {
-		return
+	switch {
+	case !ok:
+	case !m.may(permWriteRevenue):
+		s.revRecNewRead(w, r, p, m)
+	default:
+		s.showRevRecNew(w, r, p, m, r.URL.Query().Get(ui.RevRecOrder), http.StatusOK, ui.RevRecNewForm{})
 	}
-	s.showRevRecNew(w, r, p, m, r.URL.Query().Get(ui.RevRecOrder), http.StatusOK, ui.RevRecNewForm{})
+}
+
+// revRecNewRead leads a person who may read contracts but not create
+// them to the order's contract, which the API created by itself; with
+// none yet, or for a person who may not read contracts, the page says
+// they may not create it.
+func (s *Server) revRecNewRead(w http.ResponseWriter, r *http.Request, p *person, m me) {
+	if id, err := uuid.Parse(r.URL.Query().Get(ui.RevRecOrder)); err == nil && m.may(permRevRecRead) {
+		contract, _, ok := s.revRecOfOrder(w, r, p, m, id, &ui.RevRecNewForm{})
+		switch {
+		case !ok:
+			return
+		case contract != uuid.Nil:
+			http.Redirect(w, r, ui.RevenueContractPath(contract.String()), http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
+			return
+		}
+	}
+	s.revRecNewBarred(w, r, p, m)
 }
 
 // showRevRecNew renders the order's page with status, or leads to the

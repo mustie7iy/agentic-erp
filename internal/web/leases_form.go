@@ -198,24 +198,11 @@ func (s *Server) renderLeaseForm(w http.ResponseWriter, r *http.Request, p *pers
 	s.render(w, r, status, ui.LeaseFormPage(s.page(title, ui.LeasesPath, p, m), f))
 }
 
-// leaseCompanies are the companies' names by id, as companyOptions takes
-// them.
-func leaseCompanies(entities map[uuid.UUID]gen.LegalEntity) map[uuid.UUID]string {
-	if entities == nil {
-		return nil
-	}
-	out := make(map[uuid.UUID]string, len(entities))
-	for id, e := range entities {
-		out[id] = e.Name
-	}
-	return out
-}
-
 // leaseNewForm is a new contract's form with what was typed: the
 // companies, the chosen one's currency.
 func leaseNewForm(entities map[uuid.UUID]gen.LegalEntity, key string, values map[string]string) ui.LeaseForm {
 	f := ui.LeaseForm{Action: ui.NewLeasePath, Back: ui.LeasesPath, Key: key, Values: values,
-		Companies: companyOptions(leaseCompanies(entities), values[ui.FieldCompany])}
+		Companies: companyOptions(companyNames(entities), values[ui.FieldCompany])}
 	if id, err := uuid.Parse(values[ui.FieldCompany]); err == nil {
 		f.Currency = entities[id].LocalCurrency
 	}
@@ -232,7 +219,7 @@ func (s *Server) leaseNew(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	ctx := r.Context()
 	entities := s.entities(ctx, m)
-	company := datedCompany(r.URL.Query().Get(ui.FieldCompany), companyOptions(leaseCompanies(entities), ""))
+	company := datedCompany(r.URL.Query().Get(ui.FieldCompany), companyOptions(companyNames(entities), ""))
 	values := map[string]string{ui.FieldCompany: company, ui.FieldLeaseFrequency: "monthly", ui.FieldLeaseTiming: "advance"}
 	if company != "" {
 		values[ui.FieldLeaseStart] = s.today(ctx, m, company)

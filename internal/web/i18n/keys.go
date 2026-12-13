@@ -7259,6 +7259,7 @@ const (
 	FixedAssetDecisions                Key = "fixedasset.decisions"
 	FixedAssetFactsTitle               Key = "fixedasset.facts.title"
 	FixedAssetPostings                 Key = "fixedasset.postings"
+	FixedAssetDocuments                Key = "fixedasset.documents"
 	FixedAssetAcquire                  Key = "fixedasset.acquire"
 	FixedAssetImpair                   Key = "fixedasset.impair"
 	FixedAssetRetire                   Key = "fixedasset.retire"

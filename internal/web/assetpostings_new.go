@@ -220,17 +220,11 @@ func (s *Server) assetPostAssetTyped(ctx context.Context, company, number string
 		fail(ui.FieldAssetPostNumber, i18n.AssetPostAssetNeeded)
 		return uuid.Nil, le
 	}
-	res, err := s.API.ListAssets(ctx, gen.ListAssetsParams{LegalEntityID: gen.NewOptUUID(le), AssetNumber: gen.NewOptString(number)})
-	page, ok := res.(*gen.AssetPage)
-	switch {
-	case !ok:
-		fail(ui.FieldAssetPostNumber, s.lookupError(ctx, "asset", res, err))
-	case len(page.Items) == 0:
-		fail(ui.FieldAssetPostNumber, i18n.AssetPostAssetUnknown)
-	default:
-		return page.Items[0].ID, le
+	id, wrong := s.assetByNumber(ctx, le, number, i18n.AssetPostAssetUnknown)
+	if wrong != "" {
+		fail(ui.FieldAssetPostNumber, wrong)
 	}
-	return uuid.Nil, le
+	return id, le
 }
 
 // assetPostOffsetTyped is the offset account typed by its number in the

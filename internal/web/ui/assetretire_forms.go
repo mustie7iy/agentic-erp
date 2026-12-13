@@ -68,9 +68,7 @@ func assetRetFormPage(f AssetRetForm) templ.Component {
 		Hidden: []ds.Hidden{{Name: FieldAsset, Value: f.Asset.ID}, {Name: FieldIdempotency, Value: f.Key}}, Sections: sections,
 		Body: ds.Group(ds.Suggestions{ID: "assetret-centers", Options: options(f.CostCenters)},
 			ds.Suggestions{ID: "assetret-profits", Options: options(f.ProfitCenters)}),
-		Actions: ds.Region{Row: true, Body: ds.Group(
-			ds.Button{Label: ds.M(x.submitKey), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": x.submitID}},
-			ds.Button{Label: ds.M(i18n.AssetRetBackAsset), Kind: ds.Subtle, Href: f.Asset.Asset.Path})}}
+		Actions: dangerActions(x.submitKey, x.submitID, i18n.AssetRetBackAsset, f.Asset.Asset.Path)}
 	form.Errors = assetRetErrors("assetret-errors", wrong)
 	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
 }
@@ -206,13 +204,7 @@ func assetRetChooserPage(c AssetRetChooser) templ.Component {
 		msgError(ds.Field{ID: "assetret-choose-number", Name: FieldAssetRetNumber, Label: ds.M(i18n.AssetRetAssetNumber), Value: c.Number,
 			Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "40"}}, c.NumberError),
 	}
-	var wrong []ds.Link
-	for _, f := range fields {
-		if !f.Error.Empty() {
-			wrong = append(wrong, ds.Link{Label: f.Label, Href: "#" + f.ID})
-		}
-	}
-	form := ds.Form{ID: "assetret-choose", Action: assetRetFormAction(c.Transfer), Get: true, Errors: assetRetErrors("assetret-choose-errors", wrong),
+	form := ds.Form{ID: "assetret-choose", Action: assetRetFormAction(c.Transfer), Get: true, Errors: settleErrors("assetret-choose-errors", fields),
 		Sections: []ds.Section{{Help: ds.M(i18n.AssetRetChooseHelp), Fields: fields}},
 		Actions:  formActions(i18n.AssetRetChooseSubmit, "assetret-choose-submit", i18n.AssetRetBackList, x.list)}
 	return ds.FormPage{Header: header, Form: form}

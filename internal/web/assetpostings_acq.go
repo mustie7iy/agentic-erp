@@ -43,20 +43,6 @@ func (s *Server) assetPostFiltersOf(ctx context.Context, m me, q url.Values) (ui
 	return f, aq
 }
 
-// assetPostTabs are a list's statuses (or kinds), every one first, each
-// keeping the other filters and starting at the first page.
-func assetPostTabs(list func(url.Values) string, q url.Values, values []string, known map[string]i18n.Key) []ui.StatusTab {
-	tabs := make([]ui.StatusTab, 0, len(values))
-	for _, v := range values {
-		k := known[v]
-		if v == "" {
-			k = i18n.AssetPostAll
-		}
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, v)), Current: q.Get(ui.FieldStatus) == v})
-	}
-	return tabs
-}
-
 // assetPostAcqList is the acquisitions' list: every acquisition of the
 // companies the person may act in, or a company's or an asset's, the
 // latest posted first, by status.
@@ -66,7 +52,7 @@ func (s *Server) assetPostAcqList(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	l := ui.AssetPostAcqList{Tabs: assetPostTabs(ui.AcquisitionsFor, q, []string{"", "posted", "reversed"}, assetPostStatuses)}
+	l := ui.AssetPostAcqList{Tabs: statusTabsOf(ui.AcquisitionsFor, q, []string{"", "posted", "reversed"}, assetPostStatuses, i18n.AssetPostAll)}
 	var aq assetPostQuery
 	l.Filters, aq = s.assetPostFiltersOf(ctx, m, q)
 	if m.may(permPostAssets) {

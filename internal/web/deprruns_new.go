@@ -111,18 +111,9 @@ func deprRunRequest(f *ui.DeprRunForm) (gen.DepreciationRunPreviewRequest, bool)
 		f.LedgerError = i18n.DeprRunLedgerInvalid
 	}
 	req.LedgerID = ledger
-	req.FiscalYear, f.YearError = deprRunNumber(f.Year, 1900, 2999, i18n.DeprRunYearNeeded, i18n.DeprRunYearInvalid)
-	req.Period, f.PeriodError = deprRunNumber(f.Period, 1, 16, i18n.DeprRunPeriodNeeded, i18n.DeprRunPeriodInvalid)
+	req.FiscalYear, f.YearError = neededNumber(f.Year, 1900, 2999, i18n.DeprRunYearNeeded, i18n.DeprRunYearInvalid)
+	req.Period, f.PeriodError = neededNumber(f.Period, 1, 16, i18n.DeprRunPeriodNeeded, i18n.DeprRunPeriodInvalid)
 	return req, f.CompanyError == "" && f.LedgerError == "" && f.YearError == "" && f.PeriodError == ""
-}
-
-// deprRunNumber is a fiscal year or a period typed, and what is wrong
-// with it: needed when it is empty.
-func deprRunNumber(v string, lowest, highest int64, needed, invalid i18n.Key) (int32, i18n.Key) {
-	if v == "" {
-		return 0, needed
-	}
-	return numberIn(v, lowest, highest, invalid)
 }
 
 // deprRunPreview reads what the run would post into f (a page of its

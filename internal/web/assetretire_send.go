@@ -191,7 +191,7 @@ func (s *Server) assetRetReceiver(ctx context.Context, a gen.Asset, t *assetRetT
 		t.fail(ui.FieldAssetRetReceiver, i18n.AssetRetReceiverNeeded)
 		return gen.OptUUID{}
 	}
-	id, bad := s.assetRetFindAsset(ctx, a.LegalEntityID, number)
+	id, bad := s.assetByNumber(ctx, a.LegalEntityID, number, i18n.AssetRetAssetUnknown)
 	if bad != "" {
 		t.fail(ui.FieldAssetRetReceiver, bad)
 		return gen.OptUUID{}

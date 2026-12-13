@@ -145,7 +145,7 @@ func (s *Server) showAllocCycleForm(w http.ResponseWriter, r *http.Request, p *p
 		Refusal: refused}
 	if b == nil {
 		entities := s.entities(r.Context(), m)
-		options := companyOptions(s.companiesOf(entities), t.company)
+		options := companyOptions(companyNames(entities), t.company)
 		b = s.allocCycleBookOf(r.Context(), m, entities, datedCompany(t.company, options))
 		f.Companies, f.NoCompany = options, len(options) == 0
 	}
@@ -154,18 +154,6 @@ func (s *Server) showAllocCycleForm(w http.ResponseWriter, r *http.Request, p *p
 		f.Centers, f.Accounts, f.KeyFigures = allocCodeOptions(b.centers), b.chart.options(), b.keyFigure
 	}
 	s.render(w, r, status, ui.AllocCycleFormPage(s.page(i18n.AllocCycleNew, ui.AllocationCyclesPath, p, m), f))
-}
-
-// companiesOf are the companies' names by id.
-func (s *Server) companiesOf(entities map[uuid.UUID]gen.LegalEntity) map[uuid.UUID]string {
-	if entities == nil {
-		return nil
-	}
-	out := make(map[uuid.UUID]string, len(entities))
-	for id, e := range entities {
-		out[id] = e.Name
-	}
-	return out
 }
 
 // readAllocCycleTyped reads the posted form, sent under key.

@@ -226,6 +226,7 @@ type FixedAssetPage struct {
 	Edit                                string
 	Cancel                              *FixedAssetAction
 	Acquire, Impair, Retire, Transfer   string
+	Documents                           FixedAssetDocuments
 	Values                              []FixedAssetValues
 	Terms                               []FixedAssetTerms
 	Estimates                           []FixedAssetEstimate
@@ -240,6 +241,13 @@ type FixedAssetPage struct {
 	MovementsError                      *Refusal
 	Done                                i18n.Key
 	Refusal                             *Refusal
+}
+
+// FixedAssetDocuments are the lists of the asset's documents: its
+// acquisitions, impairments, retirements and transfers (each list by the
+// asset) and its company's depreciation runs; "" for none.
+type FixedAssetDocuments struct {
+	Acquisitions, Impairments, Retirements, Transfers, Runs string
 }
 
 // FixedAssetChoice is a choice of a select named in its words (a

@@ -115,9 +115,12 @@ func TestAssetPostPages(t *testing.T) {
 	rv := formByID(t, posted.page(t), "assetpost-reverse")
 	rvv := formValues(rv)
 	rvv.Set(ui.FieldAssetPostReason, "Wrong asset")
-	reversed := b.do(http.MethodPost, attrOf(rv, "action"), rvv)
-	if reversed.status != http.StatusSeeOther {
-		t.Fatalf("reversed: got %d, want 303: %s", reversed.status, reversed.body)
+	for _, try := range []string{"reversed", "reversed again"} {
+		// Sent again under its key, the reversal is the API's first answer,
+		// not a second reversal (which it would refuse at the old ETag).
+		if reversed := b.do(http.MethodPost, attrOf(rv, "action"), rvv); reversed.status != http.StatusSeeOther {
+			t.Fatalf("%s: got %d, want 303: %s", try, reversed.status, reversed.body)
+		}
 	}
 	inventoried(t, "POST /asset-acquisitions/{id}/reverse", rec.take())
 	if got := assetPostCount(t, d.f, d.asset); got != "0 posted, 1 reversed" {
@@ -136,9 +139,16 @@ func TestAssetPostPages(t *testing.T) {
 	inventoried(t, "GET /asset-impairments/new", rec.take())
 	iv := formValues(impForm.page(t).form(ui.NewImpairmentFor(d.asset)))
 	iv.Set(ui.FieldAssetPostAmount, "100.00")
-	impaired := b.do(http.MethodPost, ui.NewImpairmentFor(d.asset), iv)
-	if impaired.status != http.StatusSeeOther {
-		t.Fatalf("impaired: got %d, want 303: %s", impaired.status, impaired.body)
+	var impaired response
+	for _, try := range []string{"impaired", "impaired again"} {
+		r := b.do(http.MethodPost, ui.NewImpairmentFor(d.asset), iv)
+		if r.status != http.StatusSeeOther {
+			t.Fatalf("%s: got %d, want 303: %s", try, r.status, r.body)
+		}
+		if impaired.location() != "" && r.location() != impaired.location() {
+			t.Errorf("%s: got %q, want the same impairment %q", try, r.location(), impaired.location())
+		}
+		impaired = r
 	}
 	inventoried(t, "POST /asset-impairments/new", rec.take())
 	imp := b.get(impaired.location())

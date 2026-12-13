@@ -200,16 +200,7 @@ func revRecRunRequest(f *ui.RevRecRunForm) (gen.RevenueRecognitionRunCreate, boo
 		f.CompanyError = i18n.RevRecCompanyNeeded
 	}
 	req.LegalEntityID = company
-	req.FiscalYear, f.YearError = revRecNumber(f.Year, 1900, 9999, i18n.RevRecYearNeeded, i18n.RevRecYearInvalid)
-	req.FiscalPeriod, f.PeriodError = revRecNumber(f.Period, 1, 999, i18n.RevRecPeriodNeeded, i18n.RevRecPeriodInvalid)
+	req.FiscalYear, f.YearError = neededNumber(f.Year, 1900, 9999, i18n.RevRecYearNeeded, i18n.RevRecYearInvalid)
+	req.FiscalPeriod, f.PeriodError = neededNumber(f.Period, 1, 999, i18n.RevRecPeriodNeeded, i18n.RevRecPeriodInvalid)
 	return req, f.CompanyError == "" && f.YearError == "" && f.PeriodError == ""
-}
-
-// revRecNumber is a fiscal year or a period typed, and what is wrong with
-// it: needed when it is empty.
-func revRecNumber(v string, lowest, highest int64, needed, invalid i18n.Key) (int32, i18n.Key) {
-	if v == "" {
-		return 0, needed
-	}
-	return numberIn(v, lowest, highest, invalid)
 }

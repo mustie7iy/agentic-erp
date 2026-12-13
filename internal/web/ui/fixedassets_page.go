@@ -30,6 +30,11 @@ func fixedAssetDocument(fp FixedAssetPage) ds.DocumentPage {
 		journalLink{fp.Retire, i18n.FixedAssetRetire}, journalLink{fp.Transfer, i18n.FixedAssetTransfer}); len(links) > 0 {
 		body = append(body, ds.Card{Title: ds.M(i18n.FixedAssetPostings), Body: ds.Group(links...)})
 	}
+	if links := journalLinks(journalLink{fp.Documents.Acquisitions, i18n.AssetPostNav}, journalLink{fp.Documents.Impairments, i18n.AssetPostImpNav},
+		journalLink{fp.Documents.Retirements, i18n.AssetRetNav}, journalLink{fp.Documents.Transfers, i18n.AssetRetNavTransfers},
+		journalLink{fp.Documents.Runs, i18n.DeprRunNav}); len(links) > 0 {
+		body = append(body, ds.Card{Title: ds.M(i18n.FixedAssetDocuments), Body: ds.Group(links...)})
+	}
 	switch fp.View {
 	case FixedAssetViewSchedule:
 		body = append(body, ds.Card{Title: ds.M(i18n.FixedAssetScheduleTitle), Body: fixedAssetSchedule(fp)})

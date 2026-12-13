@@ -221,6 +221,16 @@ func TestRevRecNewStubbed(t *testing.T) {
 	if has.location() != ui.RevenueContractPath(x.draft.String()) {
 		t.Errorf("an order with its contract: got to %q, want its contract", has.location())
 	}
+	listed := st.routes["GET /v1/revenue-contracts"]
+	st.routes["GET /v1/me"] = answer(200, meJSON(permRevRecRead))
+	if read := b.get(ui.NewRevenueContractFor(x.order.String())); read.location() != ui.RevenueContractPath(x.draft.String()) {
+		t.Errorf("a reader at an order with its contract: got to %q, want its contract", read.location())
+	}
+	st.routes["GET /v1/revenue-contracts"] = answer(503, problemJSON(503, "platform.unavailable"))
+	status(t, "a reader, the lookup down", b.get(ui.NewRevenueContractFor(x.order.String())), http.StatusServiceUnavailable)
+	st.routes["GET /v1/me"] = answer(200, meJSON())
+	status(t, "neither read nor write", b.get(ui.NewRevenueContractFor(x.order.String())), http.StatusForbidden)
+	st.routes["GET /v1/me"], st.routes["GET /v1/revenue-contracts"] = answer(200, meJSON(revRecPermissions...)), listed
 	bare := b.get(ui.NewRevenueContractFor(x.bare.String()))
 	status(t, "an order without", bare, http.StatusOK)
 	holds(t, "an order without", bare.page(t).mainText(), "SO9", "Northwind", "2,700.00")

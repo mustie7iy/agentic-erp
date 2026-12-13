@@ -170,15 +170,7 @@ func assetRetEntries(m me, entries []gen.AssetDocumentEntry) []ui.AssetRetEntry 
 // assetRetStatusTabs are a list's statuses, each keeping its filters and
 // starting at its first page.
 func assetRetStatusTabs(q url.Values, list func(url.Values) string) []ui.StatusTab {
-	tabs := make([]ui.StatusTab, 0, len(assetRetTabs))
-	for _, st := range assetRetTabs {
-		k := assetRetStatuses[st]
-		if st == "" {
-			k = i18n.AssetRetAll
-		}
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
-	}
-	return tabs
+	return statusTabsOf(list, q, assetRetTabs, assetRetStatuses, i18n.AssetRetAll)
 }
 
 // assetRetAssetRead reads the asset a form is for; ok is false when the
@@ -210,9 +202,10 @@ func assetRetFormAssetOf(m me, a gen.Asset) ui.AssetRetFormAsset {
 	return f
 }
 
-// assetRetFindAsset looks an asset of the company up by its number: its
-// id, or what to say when there is none or the lookup failed.
-func (s *Server) assetRetFindAsset(ctx context.Context, company uuid.UUID, number string) (uuid.UUID, i18n.Key) {
+// assetByNumber looks an asset of the company up by its number
+// (listAssets): its id, or what to say when the lookup failed or there is
+// none (unknown).
+func (s *Server) assetByNumber(ctx context.Context, company uuid.UUID, number string, unknown i18n.Key) (uuid.UUID, i18n.Key) {
 	res, err := s.API.ListAssets(ctx, gen.ListAssetsParams{LegalEntityID: gen.NewOptUUID(company), AssetNumber: gen.NewOptString(number),
 		PageSize: gen.NewOptInt32(1)})
 	page, ok := res.(*gen.AssetPage)
@@ -220,7 +213,7 @@ func (s *Server) assetRetFindAsset(ctx context.Context, company uuid.UUID, numbe
 	case !ok:
 		return uuid.Nil, s.lookupError(ctx, "asset", res, err)
 	case len(page.Items) == 0:
-		return uuid.Nil, i18n.AssetRetAssetUnknown
+		return uuid.Nil, unknown
 	}
 	return page.Items[0].ID, ""
 }
