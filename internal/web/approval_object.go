@@ -266,36 +266,24 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 		return creditLimitSummary(v.Response), true
 	case *gen.GetPhysicalInventoryDocumentOKHeaders:
 		return countSummary(v.Response), true
+	case *gen.GetSopPlanOKHeaders:
+		return sopSummary(v.Response), true
 	case *gen.GetPartnerChangeOKHeaders:
 		return partnerChangeSummary(v.Response), true
 	case *gen.GetChangeRequestOKHeaders:
-		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryTitle, Value: ds.Data(c.Title)},
-			{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ds.Count(c.Tier)}}}, true
+		return changeRequestSummary(v.Response), true
 	case *gen.GetSupplierInvoiceOKHeaders:
 		return invoiceSummary(v.Response), true
 	case *gen.FiscalPeriodHeaders:
-		fp := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryPeriod, Value: ui.T(i18n.SummaryPeriodOf, fp.Period, strconv.Itoa(int(fp.FiscalYear)))},
-			{Key: i18n.SummaryFrom, Value: ds.Date(fp.StartDate)}, {Key: i18n.SummaryTo, Value: ds.Date(fp.EndDate)},
-			{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(periodStatuses, fp.Status))}},
-			Link: ui.PeriodsBase + "/" + fp.ID.String(), LinkText: i18n.ObjectOpenPeriod}, true
+		return periodSummary(v.Response), true
 	case *gen.GetParkedJournalEntryOKHeaders:
 		return entrySummary(v.Response), true
 	case *gen.GetPurchaseOrderOKHeaders:
-		po := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(po.DocumentNumber)},
-			{Key: i18n.SummaryDate, Value: ds.Date(po.OrderDate)}, {Key: i18n.SummaryTotal, Value: amountOf(po.TotalAmount)},
-			{Key: i18n.SummaryItems, Value: ds.Count(len(po.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(po.Status)}}}, true
+		return purchaseOrderSummary(v.Response), true
 	case *gen.CenterChangeHeaders:
-		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
-			{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}, true
+		return centerChangeSummary(v.Response), true
 	case *gen.GrIrClearingHeaders:
-		c := v.Response
-		return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryOrder, Value: ds.Code(c.PurchaseOrderNumber)},
-			{Key: i18n.SummaryPosting, Value: ds.Date(c.PostingDate)}, {Key: i18n.SummaryTotal, Value: amountOf(c.Total)},
-			{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}, true
+		return grIrSummary(v.Response), true
 	case *gen.PaymentRunHeaders:
 		return runSummary(v.Response), true
 	case *gen.GetTaxReturnOKHeaders:
@@ -308,22 +296,76 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 	return nil, false
 }
 
-// materialChangeSummary is a material change's summary.
-func materialChangeSummary(c gen.MaterialChange) *ui.ObjectSummary {
-	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
-		{Key: i18n.SummaryTitle, Value: ds.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+// changeRequestSummary is a change request's summary.
+func changeRequestSummary(c gen.ChangeRequest) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryTitle, Value: ds.Data(c.Title)},
+		{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ds.Count(c.Tier)}}}
+}
+
+// periodSummary is a fiscal period's summary, linked to its page.
+func periodSummary(fp gen.FiscalPeriod) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryPeriod, Value: ui.T(i18n.SummaryPeriodOf, fp.Period, strconv.Itoa(int(fp.FiscalYear)))},
+		{Key: i18n.SummaryFrom, Value: ds.Date(fp.StartDate)}, {Key: i18n.SummaryTo, Value: ds.Date(fp.EndDate)},
+		{Key: i18n.SummaryStatus, Value: ui.StatusTag(labelOf(periodStatuses, fp.Status))}},
+		Link: ui.PeriodsBase + "/" + fp.ID.String(), LinkText: i18n.ObjectOpenPeriod}
+}
+
+// purchaseOrderSummary is a purchase order's summary.
+func purchaseOrderSummary(po gen.PurchaseOrder) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(po.DocumentNumber)},
+		{Key: i18n.SummaryDate, Value: ds.Date(po.OrderDate)}, {Key: i18n.SummaryTotal, Value: amountOf(po.TotalAmount)},
+		{Key: i18n.SummaryItems, Value: ds.Count(len(po.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(po.Status)}}}
+}
+
+// centerChangeSummary is a cost or profit center change's summary.
+func centerChangeSummary(c gen.CenterChange) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
 		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
 }
 
+// grIrSummary is a GR/IR clearing's summary.
+func grIrSummary(c gen.GrIrClearing) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryOrder, Value: ds.Code(c.PurchaseOrderNumber)},
+		{Key: i18n.SummaryPosting, Value: ds.Date(c.PostingDate)}, {Key: i18n.SummaryTotal, Value: amountOf(c.Total)},
+		{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
+}
+
+// materialChangeSummary is a material change's summary, linked to the
+// change's own page (batch 120): the values asked for beside the
+// material's and the possible duplicates, which the approver judges, read
+// by getMaterialChange as the summary is, so whoever sees it may open it.
+// The material's page is one link further, and a material a change
+// creates is not active until it is approved.
+func materialChangeSummary(c gen.MaterialChange) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryKind, Value: ds.Code(c.Kind)},
+		{Key: i18n.SummaryTitle, Value: ds.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}},
+		Link: ui.MaterialChangePath(c.ID.String()), LinkText: i18n.ObjectOpenMaterialChange}
+}
+
 // countSummary is a physical inventory count document's summary, with the
-// value of its differences once they wait for approval.
+// value of its differences once they wait for approval, linked to the
+// count document's page (batch 120), which reads it with
+// getPhysicalInventoryDocument as the summary does.
 func countSummary(d gen.PhysicalInventoryDocument) *ui.ObjectSummary {
 	rows := []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(d.Number)},
 		{Key: i18n.SummaryTitle, Value: ds.Data(d.CompanyCode + " " + d.PlantCode + "/" + d.StorageLocationCode)}, {Key: i18n.SummaryStatus, Value: ds.Code(d.Status)}}
 	if value, ok := d.DifferenceValue.Get(); ok {
 		rows = append(rows, ui.Row{Key: i18n.SummaryTotal, Value: amountOf(value)})
 	}
-	return &ui.ObjectSummary{Rows: rows}
+	return &ui.ObjectSummary{Rows: rows, Link: invCountPath(d.ID), LinkText: i18n.ObjectOpenCount}
+}
+
+// sopSummary is an S&OP plan version's summary: its number in its company,
+// the months it plans and how many lines, linked to the version's page
+// (batch 120), which reads it with getSopPlan as the summary does. The
+// lines' quantities are the page's: a summary sums none.
+func sopSummary(v gen.SopPlan) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(strconv.Itoa(int(v.Number)))},
+		{Key: i18n.SummaryTitle, Value: ds.Data(v.CompanyCode)}, {Key: i18n.SummaryFrom, Value: ds.Date(v.FirstDay)},
+		{Key: i18n.SummaryTo, Value: ds.Date(v.LastDay)}, {Key: i18n.SummaryLines, Value: ds.Count(len(v.Lines))},
+		{Key: i18n.SummaryStatus, Value: ds.Code(v.Status)}},
+		Link: sopPlanPath(v.ID), LinkText: i18n.ObjectOpenSop}
 }
 
 // requisitionSummary is a requisition's summary.

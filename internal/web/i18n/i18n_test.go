@@ -123,12 +123,12 @@ func TestLoad(t *testing.T) {
 	for name, tc := range map[string]struct{ got, want string }{
 		"English":           {en.T(NavHome), "Home"},
 		"French":            {fr.T(NavHome), "Accueil"},
-		"plural one":        {en.T(HomeJobsCount, 1), "1 job is planned for the pilot."},
-		"plural other":      {en.T(HomeJobsCount, 7), "7 jobs are planned for the pilot."},
-		"French plural one": {fr.T(HomeJobsCount, 1), "1 tâche est prévue pour le projet pilote."},
+		"plural one":        {en.T(ReconStatements, 1), "1 statement closes in the period."},
+		"plural other":      {en.T(ReconStatements, 7), "7 statements close in the period."},
+		"French plural one": {fr.T(ReconStatements, 1), "1 relevé se clôt dans la période."},
 		"format":            {en.T(PageTitle, "A", "B"), "A – B"},
 		"long text":         {c.Match("en-XA").T(NavHome), "⟦Ĥöɱé ··⟧"},
-		"long text plural":  {c.Match("en-XA").T(HomeJobsCount, 2), "⟦2 ĵöƀš áŕé þļáññéð ƒöŕ ţĥé þîļöţ. ············⟧"},
+		"long text plural":  {c.Match("en-XA").T(ReconStatements, 2), "⟦2 šţáţéɱéñţš çļöšé îñ ţĥé þéŕîöð. ············⟧"},
 		"right to left":     {c.Match("ar-XB").T(NavHome), RTLOpen + "Home" + RTLClose},
 	} {
 		t.Run(name, func(t *testing.T) {

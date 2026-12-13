@@ -13,10 +13,6 @@ const (
 	FooterHelp        Key = "layout.help"
 	LanguageName      Key = "language.name" // the locale's own name for itself
 	HomeTitle         Key = "home.title"
-	HomeNotice        Key = "home.notice.title"
-	HomeNoticeMsg     Key = "home.notice.body"
-	HomeJobs          Key = "home.jobs.title"
-	HomeJobsCount     Key = "home.jobs.count" // plural on the number of jobs
 	JobApprovals      Key = "job.approvals"
 	JobPayments       Key = "job.payments"
 	JobJournal        Key = "job.journal"
@@ -1104,7 +1100,6 @@ const (
 
 // The reports (T73j).
 const (
-	JobMasterData            Key = "job.masterdata"
 	ReportsTitle             Key = "reports.title"
 	ReportsLead              Key = "reports.lead"
 	ReportsTrialBalanceLead  Key = "reports.tb.lead"
@@ -1253,6 +1248,9 @@ const (
 	ObjectOpenSupplier       Key = "object.open.supplier"
 	ObjectOpenReturn         Key = "object.open.return"
 	ObjectOpenCreditLimit    Key = "object.open.credit_limit"
+	ObjectOpenMaterialChange Key = "object.open.material_change"
+	ObjectOpenCount          Key = "object.open.count"
+	ObjectOpenSop            Key = "object.open.sop"
 	SummaryNumber            Key = "summary.number"
 	SummaryStatus            Key = "summary.status"
 	SummaryDate              Key = "summary.date"
@@ -1418,7 +1416,6 @@ const (
 	ModuleStock          Key = "module.stock"
 	ModuleControlling    Key = "module.controlling"
 	ModuleAdministration Key = "module.administration"
-	HomeScreens          Key = "home.screens.title"
 	DSGallery            Key = "ds.gallery" // the developer page of the components (development only)
 
 	// The Finance lanes of batch 117: one block for each lane, between its
