@@ -1404,6 +1404,11 @@ const (
 	NavGroupShipping     Key = "nav.group.shipping"
 	NavGroupCounting     Key = "nav.group.counting"
 	NavGroupPlanning     Key = "nav.group.planning"
+	NavGroupCOMaster     Key = "nav.group.co_master"
+	NavGroupCOPlanning   Key = "nav.group.co_planning"
+	NavGroupCOOrders     Key = "nav.group.co_orders"
+	NavGroupCOPeriod     Key = "nav.group.co_period"
+	NavGroupCOReporting  Key = "nav.group.co_reporting"
 	DSRemoveFilter       Key = "ds.filters.remove" // the filter's label
 	DSViewAsTable        Key = "ds.chart.table"
 	DSNavToggle          Key = "ds.nav.toggle" // the header's switch of the side navigation
@@ -5949,4 +5954,49 @@ const (
 	SopProblemApproval    Key = "sop.problem.approval"
 	SopProblemRole        Key = "sop.problem.role"
 	SopProblemPending     Key = "sop.problem.pending"
+
+	// The Controlling lanes of batch 121: one block for each lane, as the
+	// Stock and supply lanes' above, with the same rule: a lane adds its
+	// keys at the end of its own block, each named with the block's prefix
+	// (the constant and, in lower case, the key), and its texts in the
+	// locale files after the last line of the same prefix. "center." is
+	// the cost centers' (the journal's center fields are "entry."'s);
+	// "profitctr." is the profit centers' and segments'; "intorder." is
+	// not "order." (Purchasing's) nor "salesorder."; "settle." is not
+	// "settlement" of a payment; "coreport." is not "report." nor
+	// "reports." (Finance's).
+
+	// Center: the lane centers (centers.go).
+	CenterNav Key = "center.nav"
+
+	// ProfitCtr: the lane profitcenters (profitcenters.go).
+	ProfitCtrNav         Key = "profitctr.nav"
+	ProfitCtrNavSegments Key = "profitctr.nav.segments"
+
+	// Hier: the lane hierarchies (hierarchies.go), the center changes'
+	// pages included.
+	HierNav        Key = "hier.nav"
+	HierNavChanges Key = "hier.nav.changes"
+
+	// CostPlan: the lane costplans (costplans.go).
+	CostPlanNav      Key = "costplan.nav"
+	CostPlanNavLines Key = "costplan.nav.lines"
+
+	// CoReport: the lane coreports (coreports.go).
+	CoReportNav              Key = "coreport.nav"
+	CoReportNavComparison    Key = "coreport.nav.comparison"
+	CoReportNavBalances      Key = "coreport.nav.balances"
+	CoReportNavMargin        Key = "coreport.nav.margin"
+	CoReportNavProfitability Key = "coreport.nav.profitability"
+
+	// IntOrder: the lane intorders (intorders.go).
+	IntOrderNav Key = "intorder.nav"
+
+	// Settle: the lane settlements (settlements.go).
+	SettleNav Key = "settle.nav"
+
+	// Alloc: the lane allocations (allocations.go).
+	AllocNav           Key = "alloc.nav"
+	AllocNavRuns       Key = "alloc.nav.runs"
+	AllocNavKeyFigures Key = "alloc.nav.keyfigures"
 )

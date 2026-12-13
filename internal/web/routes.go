@@ -65,6 +65,15 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.valuationRoutes,
 		s.mrpRoutes,
 		s.sopRoutes,
+		// The Controlling lanes of batch 121, each in its own file.
+		s.centerRoutes,
+		s.profitCenterRoutes,
+		s.hierarchyRoutes,
+		s.costPlanRoutes,
+		s.coReportRoutes,
+		s.intOrderRoutes,
+		s.settlementRoutes,
+		s.allocationRoutes,
 	} {
 		routes(route)
 	}

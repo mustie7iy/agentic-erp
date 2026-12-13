@@ -51,6 +51,16 @@ import (
 // their lanes build them. The valuation is in the material master's group
 // (SAP keeps it a view of the material master), so no group holds one row
 // of its own name.
+//
+// Controlling's rows are in their final order (batch 121), in the groups
+// the controller and the order controller work by: master data (cost and
+// profit centers, segments, hierarchies, the center changes waiting in
+// Approvals), cost planning (plan versions, plan lines), internal orders
+// (the orders, their settlement runs), period-end (allocation cycles and
+// runs, statistical key figures) and management reporting (plan/actual,
+// plan comparison, center balances, margin, profitability). They are
+// Planned until their lanes build them, each shown by the x-permission of
+// its list's operation.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -103,7 +113,23 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: MaterialPlansPath, Label: i18n.MrpNavPlans, Icon: "data-line", Any: []string{"mrp.plan.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: PlanningRunsPath, Label: i18n.MrpNavRuns, Icon: "arrow-sync", Any: []string{"mrp.plan.read"}},
 	{Module: i18n.ModuleStock, Group: navPlanning, Path: SopPlansPath, Label: i18n.SopNav, Icon: "chart-multiple", Any: []string{"mrp.sop.read"}},
-	{Module: i18n.ModuleControlling, Label: i18n.ModuleControlling, Icon: "target"},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: CostCentersPath, Label: i18n.CenterNav, Icon: "organization", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: ProfitCentersPath, Label: i18n.ProfitCtrNav, Icon: "target", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: SegmentsPath, Label: i18n.ProfitCtrNavSegments, Icon: "layer", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: HierarchiesPath, Label: i18n.HierNav, Icon: "branch", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOMaster, Path: CenterChangesPath, Label: i18n.HierNavChanges, Icon: "history", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanCategoriesPath, Label: i18n.CostPlanNav, Icon: "stack", Any: []string{"controlling.plan.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanLinesPath, Label: i18n.CostPlanNavLines, Icon: "table", Any: []string{"controlling.plan.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: InternalOrdersPath, Label: i18n.IntOrderNav, Icon: "briefcase", Any: []string{"controlling.order.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: SettlementRunsPath, Label: i18n.SettleNav, Icon: "arrow-circle-right", Any: []string{"controlling.order.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationCyclesPath, Label: i18n.AllocNav, Icon: "share", Any: []string{"controlling.allocation.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationRunsPath, Label: i18n.AllocNavRuns, Icon: "flash", Any: []string{"controlling.allocation.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: KeyFiguresPath, Label: i18n.AllocNavKeyFigures, Icon: "number-symbol", Any: []string{"controlling.key_figure.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanActualPath, Label: i18n.CoReportNav, Icon: "data-trending", Any: []string{"controlling.plan.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanComparisonPath, Label: i18n.CoReportNavComparison, Icon: "column-triple", Any: []string{"controlling.plan.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}, Planned: true},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
@@ -146,6 +172,16 @@ const (
 	navShipping    = i18n.NavGroupShipping
 	navCounting    = i18n.NavGroupCounting
 	navPlanning    = i18n.NavGroupPlanning
+)
+
+// Controlling's groups: master data, cost planning, internal orders,
+// period-end and management reporting.
+const (
+	navCOMaster    = i18n.NavGroupCOMaster
+	navCOPlanning  = i18n.NavGroupCOPlanning
+	navCOOrders    = i18n.NavGroupCOOrders
+	navCOPeriod    = i18n.NavGroupCOPeriod
+	navCOReporting = i18n.NavGroupCOReporting
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

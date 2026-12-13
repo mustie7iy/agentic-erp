@@ -1080,3 +1080,58 @@ on 11 December, 2.2 on 12 December); the workspace follows it.
   paths, a tracker item for a step under the full gate (po:2026-12-12).
   Decided by default, for the product owner to overrule: the deployment
   shows Indigo until then.
+
+## As built (batch 121 scaffold, 2026-12-13)
+
+- Controlling's screens are built by eight lanes as Stock and supply's
+  were (batch 120 scaffold above), each with its own files, which the
+  central ones already call: `internal/web/<stem>.go` with an empty
+  routes function in `screenRoutes`' table and an empty inventory in
+  `Screens`, `ui/<stem>.go` with its paths, `ui/<stem>_test.go` with an
+  empty components function in `components()`, and a block of keys under
+  its prefix. The stems are `centers`, `profitcenters`, `hierarchies`,
+  `costplans`, `coreports`, `intorders`, `settlements` and `allocations`,
+  their prefixes `Center`, `ProfitCtr`, `Hier`, `CostPlan`, `CoReport`,
+  `IntOrder`, `Settle` and `Alloc` (`ProfitCenter…` are the journal's and
+  the invoices' fields, `Order…` Purchasing's and Sales').
+- The module's placeholder row is replaced by seventeen rows, all
+  `Planned` until their lanes build them, in five groups: master data
+  (cost centers, profit centers, segments, hierarchies, center changes),
+  cost planning (plan versions, plan lines), internal orders (the orders,
+  settlement runs), period-end (allocation cycles, allocation runs,
+  statistical key figures) and management reporting (plan/actual, plan
+  comparison, center balances, margin, profitability). Each row is shown
+  by the x-permission of its list's operation (`ledger.cost_center.read`,
+  `controlling.plan.read`, `controlling.order.read`,
+  `controlling.allocation.read`, `controlling.key_figure.read`,
+  `controlling.margin.read`, `controlling.profitability.read`).
+- Every page is at the top level (`/cost-centers`, `/profit-centers`,
+  `/segments`, `/hierarchies`, `/center-changes`, `/plan-categories`,
+  `/plan-lines`, `/plan-actual`, `/plan-comparison`, `/center-balances`,
+  `/margin-report`, `/profitability`, `/internal-orders`,
+  `/settlement-runs`, `/allocation-cycles`, `/allocation-runs`,
+  `/key-figures`); a second list of a resource is never under the first
+  (`/internal-orders/runs/{id}` beside `/internal-orders/{id}/settle`
+  would both match `/internal-orders/runs/settle`, the mux's panic of
+  batch 120). The paths the lanes link to each other by are there from
+  the start (`TestControllingPaths`): the center change's page
+  (`CenterChangePath`, built by the hierarchies' lane, linked from the
+  centers'), an internal order's settlement and its settlements
+  (`IntOrderSettlePath`, `IntOrderSettlementsPath`, built by the
+  settlements' lane, linked from the order's page). The reports' query
+  fields besides the existing ones are declared once in `ui/coreports.go`:
+  `period_from`, `period_to`, `plan_category_id`, `hierarchy_node_id`.
+- The permissions the lanes share are declared once in `operations.go`:
+  `permChangeCenters` (`ledger.cost_center.change`), `permReadIntOrders`
+  (`controlling.order.read`) and `permReadPlans`
+  (`controlling.plan.read`); `TestControllingPermissions` holds them to
+  the contract's operations until the lanes use them.
+- The Purchasing pages' weight test renders its pages as served, icons by
+  reference to the sprite, as the Sales pages' does: with every icon
+  drawn inline, Controlling's seventeen rows took five of its pages over
+  its 80 KB (a purchase order from 78 to 90 KB in the test, not as
+  served). The budget is unchanged.
+- No screen outside Controlling links to it yet: the journal entry's
+  lines carry a center's code only, not its id, and the approvals'
+  center change summary's link waits for a step under the full gates
+  (its test, `approval_draft_test.go`, is guarded).
