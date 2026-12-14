@@ -13,7 +13,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PREFIX="erp-failover-$$"
-PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:a27b752fa71bbbd60ca32207e239463f18ed7b7abc8d8e75db62b6b1096c0a81"
+# The tag's multi-platform index, so Docker takes the image of the host's
+# platform: deploy/images/upstream.txt pins the linux/arm64 image the cells'
+# Graviton nodes run, which the amd64 runners of the weekly nfr job cannot
+# start (its PgBouncer refused every connection, runs of 6 and 13 December).
+PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b"
 PRIMARY_PORT="${ERP_FAILOVER_PRIMARY_PORT:-55460}"
 REPLICA_PORT="${ERP_FAILOVER_REPLICA_PORT:-55461}"
 BOUNCER_PORT="${ERP_FAILOVER_PGBOUNCER_PORT:-55462}"
