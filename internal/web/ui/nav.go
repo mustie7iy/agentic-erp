@@ -166,7 +166,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricAlertsPath, Label: i18n.MetricNavAlerts, Icon: "alert", Any: []string{"analytics.alert.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ExplorePath, Label: i18n.ExploreNav, Icon: "search-info", Any: []string{"analytics.query.run"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ProcessMapsPath, Label: i18n.ExploreNavProcess, Icon: "board", Any: []string{"processmining.log.read"}},
-	{Module: i18n.ModuleAdministration, Group: navAccess, Path: UsersPath, Label: i18n.UserNav, Icon: "people", Any: []string{"identity.access.read"}, Planned: true},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: UsersPath, Label: i18n.UserNav, Icon: "people", Any: []string{"identity.access.read"}},
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: RolesPath, Label: i18n.AccessRoleNav, Icon: "person-key", Any: []string{"identity.access.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: SodRulesPath, Label: i18n.AccessRoleNavSod, Icon: "scales", Any: []string{"identity.access.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}, Planned: true},
