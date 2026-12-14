@@ -376,7 +376,7 @@ func TestResilienceShutdownUnderLoad(t *testing.T) {
 	}
 	// The API is gone, so the consistency checks that need it run on the database alone.
 	ten := s.Env.Tenant.ID
-	for _, problem := range s.missing() { // a 201 cut off by the shutdown is checked by its key
+	for _, problem := range s.missing(s.Posted()) { // a 201 cut off by the shutdown is checked by its key
 		t.Error(problem)
 	}
 	if n := s.Count(`SELECT count(*) FROM (SELECT reference FROM ledger.journal_entry WHERE tenant_id = $1 GROUP BY reference HAVING count(*) > 1) d`, ten); n > 0 {

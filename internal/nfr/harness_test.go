@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,59 @@ func TestConsistentChecksALostAnswerByItsKey(t *testing.T) {
 	// A complete answer that is not JSON is reported, not looked up by its key.
 	s.record(Posted{Key: key, Status: http.StatusCreated, Err: fmt.Errorf("POST: 201 with a %w", errNotJSON)})
 	pgtest.CheckErr(t, s.Consistent(ctx), "an entry answered 201 without a readable id")
+}
+
+// TestSettleChecksAndForgetsAWindowsPosts: Settle reports a post answered
+// 201 that is not in the journal, as Consistent does, and forgets every post
+// it checked either way, counting them in Settled, so a soak's record of
+// its posts spans one window.
+func TestSettleChecksAndForgetsAWindowsPosts(t *testing.T) {
+	s := Start(t, Options{Users: 1})
+	key := uuid.NewString()
+	res := s.Must(context.Background(), Req{Method: "POST", Path: "/v1/journal-entries", Body: s.Entry(2, key), As: s.Users[0].Actor, Key: key})
+	id, _ := res.JSON()["id"].(string)
+	s.record(Posted{Key: key, ID: id, Status: http.StatusCreated})
+	if err := s.Settle(); err != nil {
+		t.Errorf("Settle of an entry in the journal: got %v, want nil", err)
+	}
+	s.record(Posted{Key: uuid.NewString(), Status: http.StatusCreated, Err: errors.New("unexpected EOF")})
+	pgtest.CheckErr(t, s.Settle(), "1 entries answered 201 are not in the journal")
+	if n := len(s.Posted()); n != 0 {
+		t.Errorf("got %d posts kept after Settle, want 0", n)
+	}
+	if n := s.Settled(); n != 2 {
+		t.Errorf("got %d posts settled, want 2", n)
+	}
+}
+
+// TestUserKeepsABoundedSampleOfItsEntries: a user keeps at most readSample
+// entries to read however many it posts, and the sample is drawn from the
+// whole history: entries from before and after it filled are both in it.
+func TestUserKeepsABoundedSampleOfItsEntries(t *testing.T) {
+	u := &User{}
+	for i := range 3 * readSample {
+		u.keep(strconv.Itoa(i))
+	}
+	if len(u.ids) != readSample {
+		t.Errorf("got %d entries kept, want %d", len(u.ids), readSample)
+	}
+	if u.posts != 3*readSample {
+		t.Errorf("got %d entries counted, want %d", u.posts, 3*readSample)
+	}
+	early, late := 0, 0
+	for _, id := range u.ids {
+		if n, _ := strconv.Atoi(id); n < readSample { // every id kept is a number this test wrote
+			early++
+		} else {
+			late++
+		}
+	}
+	if early == 0 {
+		t.Errorf("got %d entries kept from before the sample filled, want some", early)
+	}
+	if late == 0 {
+		t.Errorf("got %d entries kept from after the sample filled, want some", late)
+	}
 }
 
 // TestDrainWaitsForRequestsInFlight: a request the server has begun to
