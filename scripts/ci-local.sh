@@ -240,9 +240,12 @@ if [ "$form" = screens ]; then
   # internal/web/... and its one importer, with the race detector, once,
   # shuffled; not short, so the browser suite runs (ERP_E2E_REQUIRE_BROWSER
   # above: it fails without a browser).
-  # The browser suite by name as well: were it to leave the module's
-  # packages, the pattern would pass without it.
-  step web go test -race -shuffle=on -count=1 -timeout 30m ./internal/web/... ./internal/web/e2e ./cmd/erp-web/...
+  # In the parts GitHub's screens-race jobs run (scripts/screens-race.sh,
+  # cisplit3), one after another, each go test with its own -timeout 30m:
+  # one go test of the whole was stopped at 30 minutes in the browser suite
+  # (1806 s, batch 122's gate, 13 December). Every part runs; the step
+  # fails when one did. `check` first: the parts partition the whole.
+  step web bash -c './scripts/screens-race.sh check && rc=0 && for p in $(./scripts/screens-race.sh parts); do ./scripts/screens-race.sh run "$p" || rc=1; done && exit $rc'
   step web-cover ./scripts/coverage.sh of ./internal/web/...
   # The pages' budgets (ADR-0052 §10: 100 KB of HTML, 30 ms besides the
   # API's time), which the race run above skips: a screen's change is what
@@ -280,7 +283,10 @@ else
     # hang; the limit only names a hung run.
     step suite go test -short -count=1 -timeout 60m ./...
     step walkthrough go test -count=1 -timeout 60m -run '^TestWalkthrough' ./cmd/erp
-    step browser go test -count=1 -timeout 30m ./internal/web/e2e
+    # The browser suite in its parts (scripts/screens-race.sh, cisplit3),
+    # without the race detector as before: one go test of it was stopped
+    # at 30 minutes (1830 s, cisplit2's own gate on 13 December).
+    step browser env SCREENS_RACE_DETECTOR=0 bash -c './scripts/screens-race.sh check && rc=0 && for p in $(./scripts/screens-race.sh parts | grep "^e2e-"); do ./scripts/screens-race.sh run "$p" || rc=1; done && exit $rc'
   fi
   step budgets ./scripts/budgets.sh
   if [ "$form" = full ]; then

@@ -37,6 +37,8 @@
 # -list) and fails when one is in no part, as a test the source's reading
 # missed would otherwise go unrun.
 #
+#   screens-race.sh parts           the parts, one a line, in the order
+#                                   scripts/ci-local.sh runs them
 #   screens-race.sh packages PART   the import paths of PART, one a line
 #   screens-race.sh tests PART      the test functions of a browser part
 #   screens-race.sh check           the parts partition the whole, and
@@ -45,7 +47,16 @@
 #   screens-race.sh run PART        PART's tests with the race detector,
 #                                   once, shuffled, as the one screens
 #                                   step ran them (-timeout 30m a package
-#                                   or a browser part)
+#                                   or a browser part); without the race
+#                                   detector when SCREENS_RACE_DETECTOR=0,
+#                                   as ci-local.sh's light form runs the
+#                                   browser suite
+#
+# scripts/ci-local.sh runs the same parts one after another (cisplit3): its
+# one go test of the whole web workspace, and its light form's one go test
+# of the browser suite, were stopped by -timeout 30m in the browser suite
+# (1806 s, batch 122's gate on 13 December, the suite grown by its 27
+# browser tests), as GitHub's single job had been before cisplit2.
 #
 # The whole is `go list ./internal/web/... ./internal/web/e2e
 # ./cmd/erp-web/...`: the browser suite by name as well, so that were it to
@@ -64,7 +75,7 @@ for ((i = 1; i <= E2E_PARTS; i++)); do parts+=("e2e-$i"); done
 parts+=(web rest)
 
 usage() {
-  echo "usage: screens-race.sh packages|run $(
+  echo "usage: screens-race.sh parts, screens-race.sh packages|run $(
     IFS='|'
     echo "${parts[*]}"
   ), screens-race.sh tests e2e-N, or screens-race.sh check" >&2
@@ -204,7 +215,8 @@ verify_e2e() {
 }
 
 run() {
-  local list names
+  local list names race=-race
+  if [ "${SCREENS_RACE_DETECTOR:-1}" = 0 ]; then race=""; fi
   group "$1" >/dev/null || exit 2
   list="$(packages "$1")" || exit 1
   [ -n "$list" ] || {
@@ -214,7 +226,7 @@ run() {
   if ! e2e_part "$1" >/dev/null; then
     echo "screens-race: part $1: $(tr '\n' ' ' <<<"$list")"
     # shellcheck disable=SC2086 # one argument per import path
-    (cd "$root" && "$go" test -race -shuffle=on -count=1 -timeout 30m $list)
+    (cd "$root" && "$go" test $race -shuffle=on -count=1 -timeout 30m $list)
     return
   fi
   verify_e2e || exit 1
@@ -224,10 +236,12 @@ run() {
     exit 1
   }
   echo "screens-race: part $1: $list, $(wc -l <<<"$names" | tr -d ' ') of its tests: $(tr '\n' ' ' <<<"$names")"
-  (cd "$root" && "$go" test -race -shuffle=on -count=1 -timeout 30m -run "^($(paste -sd'|' - <<<"$names"))\$" "./$e2e_dir")
+  # shellcheck disable=SC2086 # $race is one flag or none
+  (cd "$root" && "$go" test $race -shuffle=on -count=1 -timeout 30m -run "^($(paste -sd'|' - <<<"$names"))\$" "./$e2e_dir")
 }
 
 case "${1:-}" in
+parts) [ "$#" -eq 1 ] || usage; printf '%s\n' "${parts[@]}" ;;
 packages) [ "$#" -eq 2 ] || usage; packages "$2" ;;
 tests) [ "$#" -eq 2 ] || usage; tests "$2" ;;
 run) [ "$#" -eq 2 ] || usage; run "$2" ;;
