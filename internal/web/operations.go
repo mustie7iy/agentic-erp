@@ -84,6 +84,20 @@ const (
 	permPostAssets   = "assets.asset.post"
 	permWriteRevenue = "revenue.contract.write"
 	permWriteReports = "analytics.report.write"
+	// Administration's, declared once for its lanes (batch 123) and the
+	// screens that link to them: access administration (the users' and
+	// roles' writes; the read is permReadAccess), the organisation's
+	// writes (org units, and the companies' on Finance's pages), the
+	// configuration's change requests' read (the change requests' lane,
+	// the country packs' list and the approvals' config_change summary,
+	// approval_object.go) and the webhooks' read. The companies', the
+	// connectors', the recommendations' and the operations' reads are
+	// permReadCompanies, permReadConnectors (arinvoices.go),
+	// permReadRecommendations and permReadOperations.
+	permManageAccess = "identity.access.manage"
+	permManageOrg    = "tenancy.org.manage"
+	permReadConfig   = "config.change.read"
+	permReadWebhooks = "integration.webhook.read"
 )
 
 // objectApprovers are the decisions' x-object-permissions: the permission
@@ -424,6 +438,13 @@ var Screens = func() map[string][]Operation {
 	// metrics.go, explore.go).
 	for _, lane := range []map[string][]Operation{fixedAssetScreens, assetPostScreens, deprRunScreens, leaseScreens, savedRepScreens,
 		revRecScreens, assetRetScreens, metricScreens, exploreScreens} {
+		maps.Copy(screens, lane)
+	}
+	// And the Administration lanes of batch 123 (users.go, roles.go,
+	// orgunits.go, agents.go, connectors.go, webhooks.go, changereqs.go,
+	// numbering.go).
+	for _, lane := range []map[string][]Operation{userScreens, accessRoleScreens, orgUnitScreens, agentAdminScreens, connScreens,
+		hookScreens, changeReqScreens, numberingScreens} {
 		maps.Copy(screens, lane)
 	}
 	return screens

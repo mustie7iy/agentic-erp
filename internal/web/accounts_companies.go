@@ -46,7 +46,7 @@ func (s *Server) companyList(w http.ResponseWriter, r *http.Request, p *person) 
 		l.Refusal, status = explainIn(i18n.MasterProblems, i18n.MasterCompaniesRefused, prob, m), int(prob.Status)
 	} else {
 		for _, e := range page.Items {
-			l.Rows = append(l.Rows, ui.CompanyRow{Path: companyPath(e.ID), Code: e.Code, Name: e.Name, Country: e.CountryCode, Currency: e.LocalCurrency,
+			l.Rows = append(l.Rows, ui.CompanyRow{Path: ui.CompanyPath(e.ID.String()), Code: e.Code, Name: e.Name, Country: e.CountryCode, Currency: e.LocalCurrency,
 				Status: labelOf(lifecycleStatuses, e.Status)})
 		}
 		if next := page.NextPageToken.Or(""); next != "" {

@@ -10208,6 +10208,13 @@
       "r": "internal/web/{leases_form,fixedassets_page,metrics_form,explore_forecast,savedreports_forms,savedreports_page,explore,assetpostings_acq,deprruns_sheet}.go · ADR-0085 As built (batch 122)",
       "src": "review:batch122",
       "c": []
+     },
+     {
+      "s": "T",
+      "t": "Administration's screens on the design system (batch 123), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: users (people, agents and services, a principal's page with its roles and companies, new, edit, block, role assignments and company access given and ended); roles with their permission grants and segregation-of-duties rules; org units and the companies' writes on Finance's pages; agent sessions, recommendations and the AI policy with its usage; connectors and their WMS, TMS and GTS messages; webhook subscriptions and their deliveries, the signing key shown once; configuration change requests (simulate, submit, withdraw, activate) and regression suites; number ranges, configuration versions and country packs, read only. Every write the contract marks x-agent:false is human-only. Scaffold: eight lanes' files, routes and inventories, fifteen Planned rows in six groups (access, organisation, configuration, integration, AI and agents, monitoring, where the status row moved), the shared paths (TestAdminPaths, ui.CompanyPath) and permissions (TestAdminPermissions)",
+      "r": "ADR-0085 As built (batch 123 scaffold) · internal/web/{users,roles,orgunits,agents,connectors,webhooks,changereqs,numbering}*.go · internal/web/accounts_companies.go · internal/web/ui · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    }

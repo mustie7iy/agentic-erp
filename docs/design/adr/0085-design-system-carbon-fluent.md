@@ -1479,3 +1479,78 @@ where retirements keep the one sent (`assetpostings_acq.go:142`); no
 (`assetretire_docs.go:186`, `assetpostings_acq.go:142`,
 `assetpostings_imp.go:123`, `revrec_contracts.go:88`); the history
 sheet's CSV refusal names the reports' way back (`deprruns_sheet.go:183`).
+
+## As built (batch 123 scaffold, 2026-12-14)
+
+- Administration is built by eight lanes as Controlling's and Finance's
+  were (batch 121 and 122 scaffolds above), each with its own files,
+  which the central ones already call. The stems are `users`, `roles`,
+  `orgunits`, `agents`, `connectors`, `webhooks`, `changereqs` and
+  `numbering`, their prefixes `User`, `AccessRole`, `OrgUnit`,
+  `AgentAdmin`, `Conn`, `Hook`, `ChangeReq` and `Numbering`. No stem
+  begins like a guarded file of `internal/web` (`config…`, `session…`,
+  `auth…`, `security…`, …): the change requests are `changereqs`, the
+  batch stays screens-only. `Role…` are the consolidation's fields and
+  `agent.` keys exist, hence `AccessRole` and `AgentAdmin`; `Hook…` and no
+  name holding "secret" or "token", which gosec's G101 reads as a
+  credential. The second wave's lanes (oversight, controls, risks,
+  records) are not in this scaffold.
+- Administration's one built row, the service's status (`/health`,
+  public), moves into a group of its own, monitoring. Fifteen `Planned`
+  rows join it in five groups before it, each shown by the x-permission
+  of its list's operation: access (users `listPrincipals`, roles
+  `listRoles`, SoD rules `listSodRules`: `identity.access.read`), the
+  organisation (org units `listOrgUnits`: `tenancy.org.read`; number
+  ranges `listNumberRanges`: `config.version.read`), configuration
+  (change requests `listChangeRequests` and regression suites
+  `listRegressionSuites`: `config.change.read`; configuration versions
+  `listConfigVersions`: `config.version.read`; country packs
+  `listCountryPacks`: `config.change.read`), integration (connectors and
+  integration messages `listConnectors`, `listWMSMessages`:
+  `integration.connector.read`; webhooks `listWebhookSubscriptions`:
+  `integration.webhook.read`) and AI and agents (agent sessions
+  `listAgentSessions` and recommendations `listRecommendations`:
+  `agents.session.read`; AI policy `getAiPolicy`:
+  `agents.ai_policy.read`). The companies stay under Finance (a path is
+  in the table once). The group keys (`NavGroupAccess`,
+  `NavGroupOrganisation`, `NavGroupConfiguration`, `NavGroupIntegration`,
+  `NavGroupAI`, `NavGroupMonitoring`) are declared in the batch's block at
+  the end of `i18n/keys.go`, not beside the other groups, so the long
+  aligned block of the design system's words is not rewritten.
+- Every page is at the top level. The paths the lanes link to each other
+  and to Finance's companies by are there from the start
+  (`TestAdminPaths`). A company's page has a builder at last,
+  `ui.CompanyPath(id)` (the companies' list links by it; the org units'
+  lane adds `NewCompanyPath` and `CompanyEditPath` under it). By the mux
+  rule a role assignment's and a company access's end are top level
+  (`/role-assignments/{id}/end`, `/company-access/{id}/end`), and the
+  connectors' messages are `/integration-messages`, never
+  `/connectors/messages` beside `/connectors/{id}/edit`.
+- The permissions the lanes share are declared once in `operations.go`:
+  `permManageAccess` (`identity.access.manage`), `permManageOrg`
+  (`tenancy.org.manage`), `permReadConfig` (`config.change.read`, which
+  the approvals' config_change summary now hides its read by,
+  `approval_object.go`) and `permReadWebhooks`
+  (`integration.webhook.read`); `permReadAccess`, `permReadCompanies`,
+  `permReadConnectors`, `permReadRecommendations`, `permReadOperations`
+  and `permCancelOperations` existed. `TestAdminPermissions` holds them to
+  the contract.
+- The plan's operations checked against the contract: all exist. What
+  differs from the plan's words: the end operations are `endCompanyAccess`
+  and `endSodRule`; a regression suite's page reads `getRegressionSuite`;
+  `listConfigVersions` filters by `is_active`, not `active`;
+  `listTMSMessages` and `listGTSMessages` have no `purchase_order_id`
+  filter (WMS's alone); `getSchema` asks for no permission;
+  `listPrincipalNames` asks for `identity.self.read`. x-agent:false (so
+  human-only routes): every write of principals, role assignments,
+  company access, roles, grants and SoD rules, every webhook write, the AI
+  policy's read, usage and change, `activateChangeRequest` and
+  `decideRecommendation`; the tenancy, connector, other change-request
+  and regression-suite writes are not.
+- Decided by default, listed for January: the icons (people, person-key,
+  scales, organization, number-symbol, wrench, beaker, code, globe,
+  puzzle-piece, mail-inbox, plug-connected, bot, sparkle, shield, server);
+  number ranges in the organisation's group though their read is the
+  configuration versions'; the monitoring group holding the status row
+  alone until the second wave's background jobs and audit evidence join
+  it.

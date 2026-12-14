@@ -166,6 +166,13 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The Administration lanes of batch 123, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{userComponents, accessRoleComponents, orgUnitComponents,
+		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
 	return out
 }
 
@@ -953,7 +960,6 @@ func TestNavFor(t *testing.T) {
 		"audit":         {"audit.event.read", "/ /reports /health"},
 		"accounts":      {"ledger.account.read", "/ /accounts /health"},
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
-		"companies":     {"tenancy.org.read", "/ /companies /health"},
 		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
 		"closing":       {"closing.close.read", "/ /closing /accruals /year-end /health"},
@@ -994,6 +1000,14 @@ func TestNavFor(t *testing.T) {
 		"metric watchers": {"analytics.watcher.read", "/ /metric-watchers /health"},
 		"metric alerts":   {"analytics.alert.read", "/ /metric-alerts /health"},
 		"process maps":    {"processmining.log.read", "/ /process-maps /health"},
+		"access":          {"identity.access.read", "/ /users /roles /sod-rules /health"},
+		"organisation":    {"tenancy.org.read", "/ /companies /org-units /health"},
+		"config versions": {"config.version.read", "/ /number-ranges /config-versions /health"},
+		"change requests": {"config.change.read", "/ /change-requests /regression-suites /country-packs /health"},
+		"connectors":      {"integration.connector.read", "/ /connectors /integration-messages /health"},
+		"webhooks":        {"integration.webhook.read", "/ /webhooks /health"},
+		"agent sessions":  {"agents.session.read", "/ /agent-sessions /recommendations /health"},
+		"AI policy":       {"agents.ai_policy.read", "/ /ai-policy /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -1012,7 +1026,9 @@ func TestNavFor(t *testing.T) {
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
-		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps /health"
+		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
+		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /ai-policy /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

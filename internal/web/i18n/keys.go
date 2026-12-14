@@ -8647,4 +8647,52 @@ const (
 	ExploreProblemPlan            Key = "explore.problem.plan"
 	ExploreProblemForecastInvalid Key = "explore.problem.forecast_invalid"
 	ExploreProblemPeriod          Key = "explore.problem.period"
+
+	// The Administration lanes of batch 123: one block for each lane,
+	// with the rule of the lanes' above. "accessrole." is not "role"
+	// (the consolidation's roles), "agentadmin." not "agent." (taken),
+	// "conn." the connectors' (ui.Connector is the e-invoice form's),
+	// "hook." the webhooks' (gosec G101: no "secret" or "token" in a
+	// name), "changereq." never "config…" (config*.go in internal/web is
+	// guarded).
+
+	// Administration's groups (ui/nav.go): access, the organisation,
+	// configuration, integration, AI and agents, monitoring.
+	NavGroupAccess        Key = "nav.group.access"
+	NavGroupOrganisation  Key = "nav.group.organisation"
+	NavGroupConfiguration Key = "nav.group.configuration"
+	NavGroupIntegration   Key = "nav.group.integration"
+	NavGroupAI            Key = "nav.group.ai"
+	NavGroupMonitoring    Key = "nav.group.monitoring"
+
+	// User: the lane users (users.go).
+	UserNav Key = "user.nav"
+
+	// AccessRole: the lane roles (roles.go).
+	AccessRoleNav    Key = "accessrole.nav"
+	AccessRoleNavSod Key = "accessrole.nav.sod"
+
+	// OrgUnit: the lane orgunits (orgunits.go).
+	OrgUnitNav Key = "orgunit.nav"
+
+	// AgentAdmin: the lane agents (agents.go).
+	AgentAdminNav                Key = "agentadmin.nav"
+	AgentAdminNavRecommendations Key = "agentadmin.nav.recommendations"
+	AgentAdminNavPolicy          Key = "agentadmin.nav.policy"
+
+	// Conn: the lane connectors (connectors.go).
+	ConnNav         Key = "conn.nav"
+	ConnNavMessages Key = "conn.nav.messages"
+
+	// Hook: the lane webhooks (webhooks.go).
+	HookNav Key = "hook.nav"
+
+	// ChangeReq: the lane changereqs (changereqs.go).
+	ChangeReqNav       Key = "changereq.nav"
+	ChangeReqNavSuites Key = "changereq.nav.suites"
+
+	// Numbering: the lane numbering (numbering.go).
+	NumberingNav         Key = "numbering.nav"
+	NumberingNavVersions Key = "numbering.nav.versions"
+	NumberingNavPacks    Key = "numbering.nav.packs"
 )
