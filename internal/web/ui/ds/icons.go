@@ -43,15 +43,25 @@ func IconNames() []string {
 // HasIcon reports whether the set holds the icon.
 func HasIcon(name string) bool { _, ok := regular[name]; return ok }
 
+// drawing is the icon's paths, its Filled variant's where it has one and
+// filled asks for it, and whether that variant was taken.
+func drawing(name string, wantFilled bool) (string, bool, error) {
+	body, ok := regular[name]
+	if !ok {
+		return "", false, fmt.Errorf("ds: unknown icon %q: the design system's set has no such name (ds.IconNames)", name)
+	}
+	solid, isFilled := filled[name]
+	if isFilled = isFilled && wantFilled; isFilled {
+		body = solid
+	}
+	return body, isFilled, nil
+}
+
 // Render draws the icon.
 func (g Glyph) Render(ctx context.Context, w io.Writer) error {
-	body, ok := regular[g.Name]
-	if !ok {
-		return fmt.Errorf("ds: unknown icon %q: the design system's set has no such name (ds.IconNames)", g.Name)
-	}
-	solid, isFilled := filled[g.Name]
-	if isFilled = isFilled && g.Filled; isFilled {
-		body = solid
+	body, isFilled, err := drawing(g.Name, g.Filled)
+	if err != nil {
+		return err
 	}
 	size := ""
 	switch {
@@ -128,4 +138,27 @@ func WithIconSprite(ctx context.Context, path string) context.Context {
 func spriteOf(ctx context.Context) string {
 	path, _ := ctx.Value(spriteKey{}).(string) // "" without a sprite: the icon is drawn inline
 	return path
+}
+
+// navGlyph is a navigation row's icon, decoration beside the row's name:
+// the svg alone with the icon's class, without Glyph's wrapping span. The
+// navigation is on every page, a hundred rows and more, so each byte a row
+// spends is spent a hundred times on every page (batch 123: Administration's
+// fifteen rows took the reports' fullest pages over ADR-0052 §10's 100 KB).
+type navGlyph struct {
+	name   string
+	filled bool
+}
+
+// Render draws the icon.
+func (g navGlyph) Render(ctx context.Context, w io.Writer) error {
+	body, isFilled, err := drawing(g.name, g.filled)
+	if err != nil {
+		return err
+	}
+	const open = `<svg class="erp-icon" aria-hidden="true"`
+	if sprite := spriteOf(ctx); sprite != "" {
+		return write(w, open+`><use href="`+templ.EscapeString(sprite)+`#`+symbol(g.name, isFilled)+`"/></svg>`)
+	}
+	return write(w, open+` xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" focusable="false">`+body+`</svg>`)
 }

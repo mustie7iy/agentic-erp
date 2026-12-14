@@ -1,6 +1,8 @@
 package ds
 
 import (
+	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -130,5 +132,32 @@ func TestDateInstant(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestNavGlyph: a navigation row's icon is the svg alone with the icon's
+// class, decoration, inline or by reference to the sprite, in the weight
+// asked; a name the set does not hold is refused with nothing written.
+func TestNavGlyph(t *testing.T) {
+	inline, sprite := locale(t), WithIconSprite(locale(t), "/static/img/icons.0123456789ab.svg")
+	for name, tc := range map[string]struct {
+		ctx          context.Context
+		g            navGlyph
+		prefix, want string
+	}{
+		"inline":          {inline, navGlyph{name: "people"}, `<svg class="erp-icon" aria-hidden="true" xmlns=`, `</svg>`},
+		"by reference":    {sprite, navGlyph{name: "home"}, `<svg class="erp-icon" aria-hidden="true"><use `, `icons.0123456789ab.svg#home"/></svg>`},
+		"filled":          {sprite, navGlyph{name: "home", filled: true}, `<svg class="erp-icon" aria-hidden="true"><use `, `#home-filled"/></svg>`},
+		"no filled shape": {sprite, navGlyph{name: "server", filled: true}, `<svg class="erp-icon"`, `#server"/></svg>`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := html(t, tc.ctx, tc.g); !strings.HasPrefix(got, tc.prefix) || !strings.HasSuffix(got, tc.want) {
+				t.Errorf("got %.140q…, want %q … %q", got, tc.prefix, tc.want)
+			}
+		})
+	}
+	var out bytes.Buffer
+	if err := (navGlyph{name: "no-such-icon"}).Render(inline, &out); err == nil || out.Len() != 0 {
+		t.Errorf("an unknown icon: got %v and %q, want it refused and nothing written", err, out.String())
 	}
 }
