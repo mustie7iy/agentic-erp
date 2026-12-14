@@ -90,7 +90,7 @@ func (as *agentAdminStub) routes(t *testing.T) map[string]http.HandlerFunc {
 	t.Helper()
 	notFound := answer(404, problemJSON(404, "request.not_found"))
 	calls := gen.AgentToolCallPage{Items: []gen.AgentToolCall{
-		{SessionID: as.done.ID, Seq: 1, Tool: "getSupplierInvoice", Input: gen.AgentToolCallInput{"id": jx.Raw(`"i1"`)},
+		{SessionID: as.done.ID, Seq: 1, Tool: "getSupplierInvoice", Input: gen.AgentToolCallInput{"id": jx.Raw(`"i1"`), "a": jx.Raw(`1`)},
 			ResultSummary: gen.NewOptString("200 OK"), CalledAt: as.done.StartedAt},
 		{SessionID: as.done.ID, Seq: 2, Tool: "createRecommendation", Input: gen.AgentToolCallInput{"note": jx.Raw(`"` + strings.Repeat("x", 400) + `"`)},
 			IsError: true, CalledAt: as.done.StartedAt}},
@@ -220,7 +220,7 @@ func TestAgentAdminSessionStubbed(t *testing.T) {
 	done := "/agent-sessions/" + as.done.ID.String()
 	checkCostPlanPages(t, b, map[string]costPlanCheck{
 		"done": {done + "?calls=c1", http.StatusOK, []string{"Review AP exceptions", "AP agent", "0.42", "getSupplierInvoice", "200 OK", "Failed",
-			strings.Repeat("x", 100) + "…", `href="` + done + `?calls=c2"`, "Release the hold", `href="/agent-sessions?agent_id=` + as.agent.String() + `"`,
+			`{&#34;a&#34;:1,&#34;id&#34;:&#34;i1&#34;}`, strings.Repeat("x", 100) + "…", `href="` + done + `?calls=c2"`, "Release the hold", `href="/agent-sessions?agent_id=` + as.agent.String() + `"`,
 			`href="/recommendations?outcome=all&amp;session_id=` + as.done.ID.String() + `"`}},
 		"running":   {"/agent-sessions/" + as.running.ID.String(), http.StatusOK, []string{"Propose accruals", "Running"}},
 		"not found": {"/agent-sessions/" + uuid.NewString(), http.StatusNotFound, nil},

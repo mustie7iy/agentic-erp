@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -170,13 +171,7 @@ func (s *Server) agentAdminSessionRecs(w http.ResponseWriter, r *http.Request, p
 // agentAdminInput is a tool call's input as the API recorded it, its
 // fields in order of name, cut short past agentAdminInputMax characters.
 func agentAdminInput(in gen.AgentToolCallInput) string {
-	keys := slices.Sorted(func(yield func(string) bool) {
-		for k := range in {
-			if !yield(k) {
-				return
-			}
-		}
-	})
+	keys := slices.Sorted(maps.Keys(in))
 	var b strings.Builder
 	b.WriteByte('{')
 	for i, k := range keys {
@@ -201,14 +196,12 @@ func agentAdminInput(in gen.AgentToolCallInput) string {
 // list (the API down is already answered).
 func (s *Server) agentAdminUnread(w http.ResponseWriter, r *http.Request, p *person, m me, op string, res any, err error, title i18n.Key,
 	back string) {
-	prob, show := s.refusal(w, r, p, op, res, err)
-	if !show {
-		return
-	}
-	if prob.Status == http.StatusNotFound {
+	switch prob, show := s.refusal(w, r, p, op, res, err); {
+	case !show:
+	case prob.Status == http.StatusNotFound:
 		s.notFound(w, r)
-		return
+	default:
+		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(title, back, p, m), title, back, i18n.AgentAdminBack,
+			*explainIn(i18n.AgentAdminProblems, title, prob, m)))
 	}
-	why := explainIn(i18n.AgentAdminProblems, title, prob, m)
-	s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(title, back, p, m), title, back, i18n.AgentAdminBack, *why))
 }
