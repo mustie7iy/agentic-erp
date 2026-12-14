@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -84,9 +85,10 @@ type Stack struct {
 	connMu sync.Mutex
 	conns  map[net.Conn]http.ConnState
 
-	mu     sync.Mutex
-	posted []Posted
-	admin  *pgx.Conn // one superuser connection for the checks
+	mu      sync.Mutex
+	posted  []Posted
+	settled int       // posts Settle checked and forgot
+	admin   *pgx.Conn // one superuser connection for the checks
 }
 
 // Posted is a journal entry a user posted: its idempotency key, which is
@@ -295,7 +297,7 @@ func (s *Stack) Entry(lines int, key string) string {
 		s.Env.DE, key, strings.Join(parts, ", "))
 }
 
-// Posted is every journal entry the users posted so far.
+// Posted is every journal entry the users posted since the last Settle.
 func (s *Stack) Posted() []Posted {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -306,6 +308,33 @@ func (s *Stack) record(p Posted) {
 	s.mu.Lock()
 	s.posted = append(s.posted, p)
 	s.mu.Unlock()
+}
+
+// Settle checks that every post answered 201 since the last Settle is in
+// the journal, as Consistent does, and then forgets those posts, so that a
+// soak's record of its own posts spans one window rather than the whole run
+// (the soak's heap check measures the server, and the record lives in the
+// same process). Call it between runs: an entry answered 201 has committed,
+// so no drain is needed. It returns the problems found, nil when none.
+func (s *Stack) Settle() error {
+	// Taken and cleared in one step, so a post recorded meanwhile is kept for
+	// the next Settle rather than forgotten unchecked.
+	s.mu.Lock()
+	window := s.posted
+	s.posted = nil
+	s.settled += len(window)
+	s.mu.Unlock()
+	if problems := s.missing(window); len(problems) > 0 {
+		return fmt.Errorf("%s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+// Settled is how many posts Settle has checked and forgotten.
+func (s *Stack) Settled() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settled
 }
 
 // Count runs a count query as superuser. A test that kills the database's
@@ -410,8 +439,8 @@ func (s *Stack) Drain(timeout time.Duration) error {
 // read, the keys of those whose body was cut off (the run ended while it was
 // read, so the id is unknown but the key is the entry's reference), and a
 // problem for each complete answer that carries no id.
-func (s *Stack) created() (ids []uuid.UUID, keys, problems []string) {
-	for _, p := range s.Posted() {
+func created(posts []Posted) (ids []uuid.UUID, keys, problems []string) {
+	for _, p := range posts {
 		if p.Status != http.StatusCreated {
 			continue
 		}
@@ -429,12 +458,12 @@ func (s *Stack) created() (ids []uuid.UUID, keys, problems []string) {
 	return ids, keys, problems
 }
 
-// missing checks the database alone that every post answered 201 is in the
+// missing checks the database alone that every post of posts answered 201 is in the
 // journal: by id when the answer was read, by its key (the reference) when
 // the body was cut off. It returns the problems found.
-func (s *Stack) missing() []string {
+func (s *Stack) missing(posts []Posted) []string {
 	ten := s.Env.Tenant.ID
-	ids, keys, problems := s.created()
+	ids, keys, problems := created(posts)
 	if n := s.Count(`SELECT count(*) FROM unnest($2::uuid[]) AS c(id) WHERE NOT EXISTS (SELECT 1 FROM ledger.journal_entry e WHERE e.tenant_id = $1 AND e.id = c.id)`,
 		ten, ids) + s.Count(`SELECT count(*) FROM unnest($2::text[]) AS c(reference)
 			WHERE NOT EXISTS (SELECT 1 FROM ledger.journal_entry e WHERE e.tenant_id = $1 AND e.reference = c.reference)`, ten, keys); n > 0 {
@@ -453,7 +482,7 @@ func (s *Stack) Consistent(ctx context.Context) error {
 		GROUP BY reference HAVING count(*) > 1) d`, ten); n > 0 {
 		errs = append(errs, fmt.Sprintf("%d references posted more than once", n))
 	}
-	errs = append(errs, s.missing()...)
+	errs = append(errs, s.missing(s.Posted())...)
 	if s.Projector != nil {
 		if n := s.Count(`SELECT count(*) FROM (
 			SELECT legal_entity_id, account_id, fiscal_period, sum(greatest(amount_lc, 0)) AS debit, sum(greatest(-amount_lc, 0)) AS credit
@@ -480,7 +509,29 @@ type User struct {
 	Actor pgtest.Actor
 	n     int
 	mu    sync.Mutex
-	ids   []string // journal entries this user posted
+	ids   []string // a uniform sample of the journal entries this user posted (keep)
+	posts int      // the entries this user posted
+}
+
+// readSample bounds the entries a user keeps to read: a soak posts hundreds of
+// thousands, and the harness's own memory must not count against the
+// server's heap.
+const readSample = 1024
+
+// keep adds an entry to the user's sample by reservoir sampling: once the
+// sample is full, the n-th entry replaces a random one with probability
+// readSample/n, so reads still reach the whole history, not only its end.
+func (u *User) keep(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.posts++
+	if len(u.ids) < readSample {
+		u.ids = append(u.ids, id)
+		return
+	}
+	if j := rand.IntN(u.posts); j < readSample { // #nosec G404 -- picks which entry a load test reads, not a secret
+		u.ids[j] = id
+	}
 }
 
 // Operations of the mix, with the p95 and p99 budgets of 01-requirements
@@ -551,9 +602,7 @@ func (u *User) post(ctx context.Context, st *Stats) {
 	p := Posted{Key: key, Status: res.Status, Err: res.Err}
 	if res.OK() {
 		p.ID, _ = res.JSON()["id"].(string)
-		u.mu.Lock()
-		u.ids = append(u.ids, p.ID)
-		u.mu.Unlock()
+		u.keep(p.ID)
 	}
 	u.s.record(p)
 }

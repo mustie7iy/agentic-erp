@@ -9,7 +9,10 @@ import (
 
 // TestSoak runs the mix for a long time in windows and checks what a soak
 // is for (05-scalability §5.8): latency that stays where it started, no
-// goroutine or heap growth, and workers that keep up.
+// goroutine or heap growth, and workers that keep up. The harness runs in
+// the server's process, so its own record stays bounded: each window's posts
+// are checked against the journal and forgotten (Settle), and a user keeps a
+// bounded sample of its entries to read.
 //
 // ERP_SOAK_DURATION (default 30s) and ERP_SOAK_WINDOW (default 5s) size
 // the run; the weekly suite runs it for hours.
@@ -35,6 +38,9 @@ func TestSoak(t *testing.T) {
 			first = st
 		}
 		last = st
+		if err := s.Settle(); err != nil {
+			t.Errorf("window %v: %v", elapsed, err)
+		}
 		p, o := s.Backlogs()
 		if p > 2000 {
 			t.Errorf("window %v: projector falls behind: got %d entries unprojected, want at most 2000", elapsed, p)
@@ -64,7 +70,7 @@ func TestSoak(t *testing.T) {
 	if h := heapInUse(); h > 2*heap+64<<20 {
 		t.Errorf("heap grew from %d MB to %d MB", heap>>20, h>>20)
 	}
-	t.Logf("soak of %v: goroutines %d → %d, heap %d MB → %d MB, %d entries posted", duration, goroutines, runtime.NumGoroutine(), heap>>20, heapInUse()>>20, len(s.Posted()))
+	t.Logf("soak of %v: goroutines %d → %d, heap %d MB → %d MB, %d entries posted", duration, goroutines, runtime.NumGoroutine(), heap>>20, heapInUse()>>20, s.Settled()+len(s.Posted()))
 }
 
 func heapInUse() uint64 {
