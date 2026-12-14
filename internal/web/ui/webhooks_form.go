@@ -84,8 +84,9 @@ func hookEventChoices(f HookForm) ds.Region {
 	var folds ds.Accordion
 	for _, g := range f.Groups {
 		open := g.All
-		boxes := []templ.Component{ds.Check{ID: "hook-ev-" + g.Context, Name: FieldHookEvent, Value: g.Context + ".*",
-			Label: ds.M(i18n.HookEventsEvery, g.Context), Checked: g.All}}
+		boxes := []templ.Component{ds.Note{Body: ds.M(i18n.HookEventsFoldHelp), Muted: true},
+			ds.Check{ID: "hook-ev-" + g.Context, Name: FieldHookEvent, Value: g.Context + ".*",
+				Label: ds.M(i18n.HookEventsEvery, g.Context), Checked: g.All}}
 		for i, c := range g.Types {
 			open = open || c.Chosen
 			boxes = append(boxes, ds.Check{ID: "hook-ev-" + g.Context + "-" + strconv.Itoa(i), Name: FieldHookEvent, Value: c.Type,
@@ -94,7 +95,7 @@ func hookEventChoices(f HookForm) ds.Region {
 		folds = append(folds, ds.Fold{Summary: ds.M(i18n.HookEventsFold, g.Context, len(g.Types)), Body: hookStack(boxes), Open: open})
 	}
 	if len(f.Others) > 0 {
-		boxes := make([]templ.Component, 0, len(f.Others))
+		boxes := []templ.Component{ds.Note{Body: ds.M(i18n.HookEventsOtherHelp), Muted: true}}
 		for i, o := range f.Others {
 			boxes = append(boxes, ds.Check{ID: "hook-ev-other-" + strconv.Itoa(i), Name: FieldHookEvent, Value: o, Label: ds.Code(o), Checked: true})
 		}

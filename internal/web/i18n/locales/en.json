@@ -8561,6 +8561,8 @@
   "hook.problem.disabled": "The webhook is disabled: resume it first.",
   "hook.problem.replay_since": "Deliveries are kept for 30 days: choose a day within them.",
   "hook.problem.version": "It changed since the page was read. It has been read again: check it and try again.",
+  "hook.events_fold_help": "Its every event, those added later too, or some of them:",
+  "hook.events_other_help": "Event types the subscription names that this form does not offer; untick one to drop it.",
   "changereq.nav": "Change requests",
   "changereq.nav.suites": "Regression suites",
   "numbering.nav": "Number ranges",

@@ -8561,6 +8561,8 @@
   "hook.problem.disabled": "Le webhook est désactivé : reprenez-le d'abord.",
   "hook.problem.replay_since": "Les envois sont conservés 30 jours : choisissez un jour dans ce délai.",
   "hook.problem.version": "Il a changé depuis la lecture de la page. Il a été relu : vérifiez-le et réessayez.",
+  "hook.events_fold_help": "Tous ses événements, y compris ceux ajoutés plus tard, ou certains d'entre eux :",
+  "hook.events_other_help": "Types d'événements que l'abonnement nomme mais que ce formulaire ne présente pas; décochez-en un pour le retirer.",
   "changereq.nav": "Demandes de modification",
   "changereq.nav.suites": "Suites de régression",
   "numbering.nav": "Tranches de numéros",

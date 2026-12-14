@@ -8808,6 +8808,8 @@ const (
 	HookProblemDisabled      Key = "hook.problem.disabled"
 	HookProblemReplaySince   Key = "hook.problem.replay_since"
 	HookProblemVersion       Key = "hook.problem.version"
+	HookEventsFoldHelp       Key = "hook.events_fold_help"
+	HookEventsOtherHelp      Key = "hook.events_other_help"
 
 	// ChangeReq: the lane changereqs (changereqs.go).
 	ChangeReqNav       Key = "changereq.nav"

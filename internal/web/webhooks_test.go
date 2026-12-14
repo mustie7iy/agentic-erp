@@ -54,7 +54,11 @@ func TestWebhooks(t *testing.T) {
 		return r.location()
 	}
 	get("GET /webhooks", ui.WebhooksPath, "No webhook here", "New webhook")
-	form := get("GET /webhooks/new", ui.NewWebhookPath, "Every ledger event", "Create the webhook").form(ui.NewWebhookPath)
+	newPage := get("GET /webhooks/new", ui.NewWebhookPath, "Every ledger event", "Create the webhook")
+	if n := len(newPage.raw); n > 100_000 {
+		t.Errorf("the new webhook's form weighs %d bytes, want under 100 KB", n)
+	}
+	form := newPage.form(ui.NewWebhookPath)
 	r := b.do(http.MethodPost, ui.NewWebhookPath, url.Values{"csrf_token": {field(form, "csrf_token")}, ui.FieldIdempotency: {field(form, ui.FieldIdempotency)},
 		ui.FieldHookURL: {hookRealURL}, ui.FieldHookDescription: {"Supplier portal"},
 		ui.FieldHookEvent: {"ledger.*", "com.example.erp.tenancy.org_unit_created.v1"}})
