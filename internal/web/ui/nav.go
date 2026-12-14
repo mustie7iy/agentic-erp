@@ -178,9 +178,9 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: ConnectorsPath, Label: i18n.ConnNav, Icon: "puzzle-piece", Any: []string{"integration.connector.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: IntegrationMessagesPath, Label: i18n.ConnNavMessages, Icon: "mail-inbox", Any: []string{"integration.connector.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: WebhooksPath, Label: i18n.HookNav, Icon: "plug-connected", Any: []string{"integration.webhook.read"}, Planned: true},
-	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentSessionsPath, Label: i18n.AgentAdminNav, Icon: "bot", Any: []string{"agents.session.read"}, Planned: true},
-	{Module: i18n.ModuleAdministration, Group: navAI, Path: RecommendationsPath, Label: i18n.AgentAdminNavRecommendations, Icon: "sparkle", Any: []string{"agents.session.read"}, Planned: true},
-	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}, Planned: true},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentSessionsPath, Label: i18n.AgentAdminNav, Icon: "bot", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: RecommendationsPath, Label: i18n.AgentAdminNavRecommendations, Icon: "sparkle", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
