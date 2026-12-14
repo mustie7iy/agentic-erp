@@ -1656,6 +1656,13 @@ Decided at integration:
   units', companies', connectors' and other change-request writes are
   not x-agent:false in the contract: the web still offers them to people
   only (no agent signs in to it), hidden by their permission.
+- **The navigation's weight**: Administration's rows took every page
+  3.6 KB heavier, and the reports' fullest pages (open items, ledger
+  reconciliation) over ADR-0052 §10's 100 KB. The limit stays; a row is
+  lighter: its icon is the bare svg with the icon's class (`navGlyph`)
+  and its name a plain span, which the rail hides by
+  `.erp-sidenav-item > span:not(.erp-tag)`. Every page is now some 320
+  bytes lighter than before the batch.
 - **The agents' tests' model price** (`ref.model_price`, the default
   model's) is inserted `ON CONFLICT DO NOTHING` in the package's own
   database, the same row every time and immutable; no test of the
