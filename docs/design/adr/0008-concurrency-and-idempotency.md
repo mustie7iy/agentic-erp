@@ -63,3 +63,41 @@ refuses an actor blocked meanwhile (403 `identity.principal_blocked`), so
 two administrators blocking each other leave one active; an actor blocking
 itself takes its row `FOR UPDATE` at once (refused 409), since two such
 requests sharing the row and then upgrading would deadlock.
+
+## As built: a JSON body is compared in its canonical form (review:batch123)
+
+"The same body" was the same bytes: the hash kept with a key was of the
+method, the URL and the body as sent. A client that encodes a free-form
+object from a map writes its members in no fixed order (the generated
+Go client does, for a connector's settings, a change request's proposed
+configuration and the AI policy's routes), so the same request sent
+again under its key was refused `request.idempotency_key_reused`
+instead of being replayed. The unit of work now compares a body sent as
+JSON (`application/json` or a `+json` type) in a canonical form
+(`uow.canonicalJSON`): its insignificant whitespace removed and each
+object's members in the byte order of their keys as sent. Nothing else
+is normalised, so what counts as the same request widens by member
+order and whitespace alone: a string or a number keeps its bytes (no
+unescaping, no float64 round trip: `1` and `1.0`, or two integers past
+2^53 a float64 cannot tell apart, stay different), arrays keep their
+order, and a body that is not JSON, is not sent as JSON, or has an
+object naming a key twice (which decoders read differently) is compared
+by its bytes, as before.
+
+The fix is the API's, not the web client's (sorting the generated
+client's maps): it holds for every client, an agent's or an
+integration's included, and api/gen stays generated.
+
+The canonical hash is taken under a tag no method can spell (a NUL),
+so it never equals a hash of bytes. A key is the same request when the
+stored hash is either the canonical one or the bytes' one; the bytes'
+hash matches only a request byte for byte the same, which was always
+the rule. That keeps the keys recorded before the change, whose stored
+hash is of the bytes, working: a retry of the same bytes is replayed, a
+reordered one refused as before; no migration, and a key recorded after
+the change holds the canonical hash. `TestJSONBodyComparedCanonically`,
+`TestKeyRecordedBeforeCanonicalHashing`, `TestCanonicalJSON` and
+`FuzzCanonicalJSON` (in `make fuzz`) cover it; the web's resend tests
+(`TestConnectors`, `TestChangeRequests`, `TestAgentAdminPolicyResent`)
+send each form eight times and each failed before. The control plane's
+provisioning key (`control|`, 04 §4.15) still hashes the bytes.

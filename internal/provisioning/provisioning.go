@@ -70,7 +70,7 @@ type Request struct {
 // same key create one.
 type Idempotency struct {
 	Key         string    // the client's key, without the prefix
-	RequestHash []byte    // sha256 of method, URL and body, as the unit of work hashes them
+	RequestHash []byte    // sha256 of method, URL and body as sent (controlplane.readBody)
 	ActorID     uuid.UUID // the operator
 }
 

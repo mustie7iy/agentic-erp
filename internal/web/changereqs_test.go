@@ -59,11 +59,13 @@ func TestChangeRequests(t *testing.T) {
 	}
 	inventoried(t, "POST /change-requests/new", rec.take())
 	// The document's sections reach the API in the generated client's map
-	// order, so the same form sent again may be the same key with another
-	// body: the API then refuses the key as reused. Either way one draft.
-	if again := b.do(http.MethodPost, ui.NewChangeRequestPath, sent); again.location() != r.location() &&
-		!strings.Contains(again.body, "request.idempotency_key_reused") {
-		t.Errorf("sent again: got %d to %q, want the same draft %q or the key refused as reused", again.status, again.location(), r.location())
+	// order, which the API's comparison of a JSON body does not mind:
+	// each time the same form is sent again, its first answer is
+	// replayed, and there is one draft.
+	for i := range resends {
+		if again := b.do(http.MethodPost, ui.NewChangeRequestPath, sent); again.status != http.StatusSeeOther || again.location() != r.location() {
+			t.Errorf("sent again (%d): got %d to %q, want the same draft %q", i+1, again.status, again.location(), r.location())
+		}
 	}
 	rec.take()
 	if got := changeReqCount(t, s.f); got != 1 {

@@ -1671,9 +1671,10 @@ Decided at integration:
 - **A form sent again** (a new connector, a new or changed change
   request) may be refused `request.idempotency_key_reused` rather than
   replayed: the generated client writes a free-form object in map order
-  and the API hashes the raw body. Nothing is created twice and the
-  screen says the form was already sent; the canonical encoding is a
-  full-gate step (tracker, review:batch123).
+  and the API hashed the raw body. Nothing was created twice and the
+  screen said the form was already sent. Fixed in the API by the step
+  canon (ADR-0008 As built, review:batch123): a JSON body is compared
+  in its canonical form, so the form, the AI policy's too, is replayed.
 
 The lanes' defaults, for the product owner to overrule in January:
 users open on people, active first; roles by code, a role's grants valid
