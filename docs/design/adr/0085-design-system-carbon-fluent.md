@@ -784,6 +784,17 @@ The full-gate follow-up of batch 123 (guarded files):
   reads with `config.change.read`, the permission
   `getChangeRequest` hides the summary by, so whoever sees the summary
   may open it (no `linkNeeds`).
+- **Batch 122's problem maps held to the contract** too
+  (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
+  `LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
+  `AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
+  `ExploreDrillProblems`, `ExploreForecastProblems`,
+  `ExploreProcessProblems`). The stricter test found one code no
+  operation answers: `analytics.watcher_metric_removed`, which is a
+  failed watcher's `failure_code` (ADR-0077), never a refusal. It moved
+  from `MetricProblems` to its own `i18n.MetricFailures`, which the
+  watcher's page explains its failure by; the text is unchanged and
+  every refusal code stays.
 
 ## As built (screens polish 1, 2026-12-10)
 
@@ -1475,11 +1486,11 @@ The lanes' defaults, for the product owner to overrule in January:
 - explore: largest first, 50 rows, the chart of the first 12; documents
   25 a page; process maps purchase to pay.
 
-Left for a change with the full gate (guarded4): the batch's problem
-maps (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
-`LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
-`AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
-`ExploreDrillProblems`, `ExploreForecastProblems`,
+Done with the full gate in guarded4 (As built (guarded4)): the batch's
+problem maps (`i18n.FixedAssetProblems`, `AssetPostProblems`,
+`DeprRunProblems`, `LeaseProblems`, `SavedRepProblems`,
+`RevRecProblems`, `AssetRetProblems`, `MetricProblems`,
+`ExploreProblems`, `ExploreDrillProblems`, `ExploreForecastProblems`,
 `ExploreProcessProblems`) in `operations_test.go`'s list.
 
 For January, not built: lease payment amounts typed with their decimals

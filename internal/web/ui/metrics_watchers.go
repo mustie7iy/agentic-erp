@@ -176,7 +176,7 @@ func metricWatcherCards(w MetricWatcherPage) []templ.Component {
 	cards := []templ.Component{metricWatcherActions(w)}
 	if w.FailureCode != "" {
 		why := templ.Component(ds.Data(w.Failure))
-		if k, ok := i18n.MetricProblems[w.FailureCode]; ok {
+		if k, ok := i18n.MetricFailures[w.FailureCode]; ok {
 			why = ds.M(k)
 		}
 		cards = append(cards, ds.Message{Tone: ds.Danger, ID: "metric-failed", Title: ds.M(i18n.MetricFailedTitle),
