@@ -53,7 +53,11 @@ func (s *Server) companyList(w http.ResponseWriter, r *http.Request, p *person) 
 			l.More = ui.CompaniesFor(with(q, "page", next))
 		}
 	}
-	s.render(w, r, status, ui.Companies(s.page(i18n.MasterCompaniesTitle, ui.CompaniesPath, p, m), l))
+	var ma ui.CompanyFormManage
+	if m.may(permManageOrg) {
+		ma.New = ui.NewCompanyPath
+	}
+	s.render(w, r, status, ui.CompaniesManaged(s.page(i18n.MasterCompaniesTitle, ui.CompaniesPath, p, m), l, ma))
 }
 
 // companyPage is one company.
@@ -67,6 +71,15 @@ func (s *Server) companyPage(w http.ResponseWriter, r *http.Request, p *person) 
 	if !ok {
 		return
 	}
+	s.showCompany(w, r, p, m, id, http.StatusOK, orgUnitTyped{}, nil)
+}
+
+// showCompany reads the company and renders its page with status: for a
+// person who may manage companies, its change form and the decision its
+// status allows (batch 123, lane orgunits: orgunits_companies.go), fresh
+// at the company's current ETag and holding what was typed in it, and
+// the API's refusal of a decision.
+func (s *Server) showCompany(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t orgUnitTyped, refused *ui.Refusal) {
 	ctx := r.Context()
 	res, err := s.API.GetLegalEntity(ctx, gen.GetLegalEntityParams{ID: id})
 	got, ok := res.(*gen.GetLegalEntityOKHeaders)
@@ -80,7 +93,9 @@ func (s *Server) companyPage(w http.ResponseWriter, r *http.Request, p *person) 
 	if m.may(permReadAccounts) {
 		cp.Accounts = ui.AccountsFor(url.Values{ui.FieldCompany: {id.String()}})
 	}
-	s.render(w, r, http.StatusOK, ui.Company(s.page(i18n.MasterCompanyTitle, ui.CompaniesPath, p, m), cp))
+	ma := companyFormManage(e, m, p, companyFormTag(got), r.URL.Query(), t)
+	ma.Refusal = refused
+	s.render(w, r, status, ui.CompanyManaged(s.page(i18n.MasterCompanyTitle, ui.CompaniesPath, p, m), cp, ma))
 }
 
 // companyToday is the company's date today and its time zone, as the API

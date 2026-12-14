@@ -169,7 +169,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: UsersPath, Label: i18n.UserNav, Icon: "people", Any: []string{"identity.access.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: RolesPath, Label: i18n.AccessRoleNav, Icon: "person-key", Any: []string{"identity.access.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: SodRulesPath, Label: i18n.AccessRoleNavSod, Icon: "scales", Any: []string{"identity.access.read"}, Planned: true},
-	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}, Planned: true},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}},
 	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: NumberRangesPath, Label: i18n.NumberingNav, Icon: "number-symbol", Any: []string{"config.version.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ChangeRequestsPath, Label: i18n.ChangeReqNav, Icon: "wrench", Any: []string{"config.change.read"}, Planned: true},
 	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: RegressionSuitesPath, Label: i18n.ChangeReqNavSuites, Icon: "beaker", Any: []string{"config.change.read"}, Planned: true},
