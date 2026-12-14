@@ -10187,6 +10187,13 @@
       "r": "api/openapi.yaml (reverseInternalOrderSettlement, reverseInternalOrderSettlementRun, reverseAllocationRun, createAllocationCycle) · internal/web/allocations_cycleform.go · internal/web/costplans_versions.go · ADR-0085 As built (batch 121)",
       "src": "review:batch121",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The try-out's people by job (the product owner's try-out of 13 Dec 2026: every person had the same access): scripts/walkthrough.sh gives each person of the story the role of their job, created through the API (buyer, purchasing_manager, ap_accountant, ar_accountant, treasurer, treasury_manager, financial_controller, finance_director, configuration_architect, sales_representative, pricing_analyst, revenue_accountant, lease_accountant, financial_analyst, process_analyst, compliance_officer, records_officer, privacy_analyst, master_data_specialist, inventory_accountant, warehouse_clerk, supply_planner), each with its work and the reads it needs, in place of finance_staff for everyone; approvals stay with the approver roles the configuration names, and the duties later steps give roles of their own stay out of every job role, so their refusals hold; steps 48, 155 and 160 act as the person whose job it is; docs/try-it.md says who is who",
+      "r": "scripts/walkthrough.sh job_roles, people · docs/try-it.md (Who is who) · ADR-0052 As built (the try-out's people by job) · TestWalkthrough",
+      "src": "po:2026-12-13",
+      "c": []
      }
     ]
    }
