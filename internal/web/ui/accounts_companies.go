@@ -14,6 +14,17 @@ func Companies(s Shell, l CompanyList) templ.Component {
 	return Screen(s, companiesPage(l))
 }
 
+// CompaniesManaged is the companies' list with the new company's form
+// as its primary action for a person who may create one (batch 123, lane
+// orgunits): "" in New offers none.
+func CompaniesManaged(s Shell, l CompanyList, ma CompanyFormManage) templ.Component {
+	p := companiesPage(l)
+	if ma.New != "" {
+		p.Header.Actions = ds.Button{Label: ds.M(i18n.OrgUnitCompanyNew), Kind: ds.Primary, Icon: "add", Href: ma.New}
+	}
+	return Screen(s, p)
+}
+
 // companiesPage fills the list.
 func companiesPage(l CompanyList) ds.ListPage {
 	p := ds.ListPage{Header: ds.PageHeader{Title: ds.M(i18n.MasterCompaniesTitle), Sub: ds.M(i18n.MasterCompaniesLead)},
@@ -43,6 +54,40 @@ func companiesPage(l CompanyList) ds.ListPage {
 // and nothing else.
 func Company(s Shell, cp CompanyPage) templ.Component {
 	return Screen(s, companyDocument(cp))
+}
+
+// CompanyManaged is one company with what a person who may manage
+// companies may do there (batch 123, lane orgunits): its change form and
+// its org units in the header, its decisions in its status (activate an
+// inactive one, block an active one with a reason, unblock a blocked
+// one) first in its body, and what was just done or the API's refusal
+// of a decision as its notice.
+func CompanyManaged(s Shell, cp CompanyPage, ma CompanyFormManage) templ.Component {
+	d := companyDocument(cp)
+	actions := []templ.Component{}
+	if ma.Edit != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.OrgUnitCompanyEdit), Icon: "edit", Href: ma.Edit})
+	}
+	if ma.Units != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.OrgUnitTitle), Icon: "organization", Href: ma.Units})
+	}
+	if d.Header.Actions != nil {
+		actions = append(actions, d.Header.Actions)
+	}
+	if len(actions) > 0 {
+		d.Header.Actions = ds.Group(actions...)
+	}
+	forms := make([]ds.ActionForm, 0, len(ma.Actions))
+	for _, a := range ma.Actions {
+		forms = append(forms, orgUnitDecision(a))
+	}
+	body := []templ.Component{ds.Decisions{Label: ds.M(i18n.OrgUnitCompanyDecisions), Forms: forms}}
+	if d.Body != nil {
+		body = append(body, d.Body)
+	}
+	d.Body = ds.Group(body...)
+	d.Notice = journalNotice("company-done", ma.Done, ma.Refusal)
+	return Screen(s, d)
 }
 
 // companyDocument fills the document.

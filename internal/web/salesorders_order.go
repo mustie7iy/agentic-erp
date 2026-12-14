@@ -118,6 +118,9 @@ func (s *Server) showSalesOrder(w http.ResponseWriter, r *http.Request, p *perso
 	if o.Status == "confirmed" && o.CreditBlock != "blocked" && m.may(permWriteBilling) {
 		sp.Bill = ui.NewBillingFor(o.ID.String())
 	}
+	if o.Status == "confirmed" && (m.may(permWriteRevenue) || m.may(permRevRecRead)) {
+		sp.Revenue = ui.NewRevenueContractFor(o.ID.String())
+	}
 	if salesOrderFromStock(o) && m.may(permWriteShipping) {
 		sp.Ship = ui.NewOutboundDeliveryFor(o.ID.String())
 	}

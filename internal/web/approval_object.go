@@ -129,7 +129,7 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetPartnerChange(ctx, gen.GetPartnerChangeParams{ID: id})
 		})},
-	"config_change": {op: Operation{ID: "getChangeRequest", HiddenBy: "config.change.read", PerObject: true},
+	"config_change": {op: Operation{ID: "getChangeRequest", HiddenBy: permReadConfig, PerObject: true},
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetChangeRequest(ctx, gen.GetChangeRequestParams{ID: id})
 		})},

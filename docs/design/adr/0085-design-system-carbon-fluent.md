@@ -1294,3 +1294,414 @@ to the change's page (`ui.CenterChangePath`) or its center or hierarchy
 (the form creates one segment; the page shows several), the plan
 versions' page defaulting to the first company, the reversals' missing
 reason (above).
+
+## As built (batch 122 scaffold, 2026-12-13)
+
+- Finance's fixed assets, leases and revenue recognition and
+  Controlling's analytics are built by nine lanes as Controlling's were
+  (batch 121 scaffold above), each with its own files, which the central
+  ones already call. The stems are `fixedassets`, `assetpostings`,
+  `deprruns`, `leases`, `savedreports`, `revrec`, `assetretire`,
+  `metrics` and `explore`, their prefixes `FixedAsset`, `AssetPost`,
+  `DeprRun`, `Lease`, `SavedRep`, `RevRec`, `AssetRet`, `Metric` and
+  `Explore`. No stem is `assets` (`internal/web/assets.go` is the static
+  files', a guarded file) and none begins with `report` (`Report…` are
+  Finance's reports): the saved reports are `SavedRep…`.
+- Finance gains two groups after the closes, each a heading: assets and
+  leases (fixed assets, asset acquisitions, the asset clearing account's
+  items, retirements, transfers, depreciation runs, the asset history
+  sheet, leases, lease runs) and revenue recognition (revenue contracts,
+  recognition runs). Controlling gains analytics (saved reports, report
+  runs, metric watchers, alerts, explore, process maps): analytics is no
+  module of its own, the modules being fixed (Home to Administration).
+  The seventeen rows are `Planned` until their lanes build them, each
+  shown by the x-permission of its list's operation
+  (`assets.asset.read`, `leases.contract.read`, `revenue.contract.read`,
+  `analytics.report.read`, `analytics.watcher.read`,
+  `analytics.alert.read`), the asset history sheet's by
+  `getAssetHistorySheet`'s (`assets.asset.read`), the explorer's by
+  `getAnalyticsModel`'s (`analytics.query.run`, so the explorer shows
+  beside Purchasing's spend analysis) and the process maps' by
+  `getProcessMap`'s (`processmining.log.read`). The assets' group key is
+  `NavGroupFixedAssets`, not `NavGroupAssets`: gosec's G101 reads
+  "GrouPASSets" as a password, as it read "GrouPWarehouse" (batch 121).
+- Every page is at the top level (`/fixed-assets`, `/asset-acquisitions`,
+  `/asset-clearing-items`, `/asset-impairments`, `/asset-retirements`,
+  `/asset-transfers`, `/depreciation-runs`, `/asset-history-sheet`,
+  `/leases`, `/lease-runs`, `/revenue-contracts`, `/revenue-runs`,
+  `/saved-reports`, `/report-runs`, `/metric-watchers`, `/metric-alerts`,
+  `/analytics`, `/process-maps`). The paths the lanes link to each other
+  by are there from the start (`TestAssetPaths`, `TestAnalyticsPaths`):
+  an asset's page to the forms that acquire, impair, retire and transfer
+  it (`NewAcquisitionForAsset`, `NewImpairmentFor`, `NewRetirementFor`,
+  `NewTransferFor`, each taking the asset in `ui.FieldAsset`, `asset`),
+  a clearing item to its acquisition (`NewAcquisitionFor`, the line in
+  `ui.FieldSource`), the explorer to a new saved report holding its
+  query (`NewSavedReportFor` takes the explorer's form values as they
+  are, "" values left out: the saved reports' form reads the same fields).
+- The permissions the lanes share are declared once in `operations.go`:
+  `permReadAssets` (`assets.asset.read`), `permPostAssets`
+  (`assets.asset.post`), `permWriteRevenue` (`revenue.contract.write`)
+  and `permWriteReports` (`analytics.report.write`); the analytics
+  query's is `spend.go`'s `permSpendAnalytics`.
+  `TestAssetAndAnalyticsPermissions` holds them to the contract.
+- A confirmed sales order's page links "Revenue contract" to
+  `ui.NewRevenueContractFor(order)` for a person who may create one
+  (`revenue.contract.write`). The API creates an order's contract by
+  itself once it is confirmed and refuses a second
+  (`revenue.contract_exists`), so the revenue lane's form is to find the
+  order's contract first (`listRevenueContracts?sales_order_id=`) and
+  lead to it rather than offer a form the API refuses (decided by
+  default for the lane, listed for January).
+
+## As built (batch 122, 2026-12-13)
+
+Finance's fixed assets, leases and revenue recognition and Controlling's
+analytics, nine lanes on the page templates, each calling only
+operations that exist; every amount is the API's with its currency,
+never summed across currencies or computed in the workspace (the
+explorer's chart is one per currency), and every posting is the
+person's (human only) under a once-only Idempotency-Key.
+
+- **Fixed assets** (fixedassets). `/fixed-assets` (active first; tabs
+  planned, retired, cancelled, all; company, class, cost center,
+  number), `/fixed-assets/{id}` (overview, `?view=schedule`,
+  `?view=movements`), `/fixed-assets/new`, `/fixed-assets/{id}/edit`
+  (only what differs is sent) and `POST …/cancel` (danger).
+- **Asset postings** (assetpostings). `/asset-clearing-items` (what is
+  left first), `/asset-acquisitions` with `/new` and `/{id}` with
+  `POST …/reverse` (danger), `/asset-impairments` with `/new` (an
+  asset's, at its version) and `/{id}`.
+- **Depreciation runs** (deprruns). `/depreciation-runs`,
+  `/depreciation-runs/new` (a GET form answered by the preview, then the
+  start's danger form), `/depreciation-runs/{id}` (polling every 2 s),
+  `/asset-history-sheet` with its CSV and `/asset-order-expenses`.
+- **Leases** (leases). `/leases` (active first), `/leases/new`,
+  `/leases/{id}` (payments or schedule by tab) with `/edit` and
+  `POST …/activate` (danger), `/lease-runs` with `/new` (danger) and
+  `/{id}`, `/lease-liability-split`.
+- **Revenue recognition** (revrec). `/revenue-contracts` (drafts first),
+  `/revenue-contracts/new?order=` (leads to the order's contract),
+  `/revenue-contracts/{id}` with `/edit` (a draft's obligations) and
+  `POST …/activate`, `/revenue-runs` with `/new` and `/{id}`.
+- **Retirements and transfers** (assetretire). `/asset-retirements` and
+  `/asset-transfers` (each also by `?asset=`), `/new` (an asset's form, or
+  the company and the asset's number first), `/{id}` with
+  `POST …/reverse` (danger, a reason).
+- **Saved reports** (savedreports). `/saved-reports` (mine; shared with
+  me; removed), `/saved-reports/new` (prefilled from the explorer),
+  `/saved-reports/{id}` (run on current data, schedule, shares to its
+  owner alone, removal) with `/schedule`, `/shares/new` and
+  `POST …/shares/{share}/end`; `/report-runs` and `/report-runs/{id}`
+  with the API's CSV.
+- **Metric watchers** (metrics). `/metric-watchers` (active first),
+  `/metric-watchers/new`, `/metric-watchers/{id}` with evaluate, pause,
+  snooze, resume and remove; `/metric-alerts` (open first) and
+  `/metric-alerts/{id}` with `POST …/acknowledge`.
+- **Explore** (explore). `/analytics` (one metric by up to three
+  dimensions, a company and a year, at most 50 rows),
+  `/analytics/documents`, `/analytics/forecast`, `/process-maps` and its
+  event log as one CSV.
+
+Decided at integration:
+
+- **Keys**: every form keeps its key after the screen's own refusal and
+  takes a fresh one after the API's (`keptOrNew`). Every money-posting
+  write has a resubmit test against the real API; the integration added
+  the acquisition's reversal, the impairment, the transfer and both
+  reversals of retirements and transfers (sent twice, posted once).
+- **No permission value has two constants**; the lanes' own
+  (`permFixedAssetChange`, `permDeprRunStart`, `permLease…`,
+  `permRevRec…`, `permSavedRep…`, `permMetric…`, `permExploreProcess`)
+  name values the scaffold's do not.
+- **One helper where lanes wrote the same**: `companyNames`,
+  `modelSection` (the analytics model's metrics or dimensions, for the
+  watchers, the explorer and the saved reports), `statusTabsOf`,
+  `neededNumber`, `assetByNumber`, `ui.journalNotice`,
+  `ui.dangerActions` beside `formActions`, `ui.settleErrors`.
+- **Links, no further read**: an asset's page lists its acquisitions,
+  impairments, retirements and transfers (by `?asset=`) and its
+  company's depreciation runs (the runs have no asset filter); a lease
+  its company's lease runs (no contract filter); a revenue contract its
+  sales order (`ui.SalesOrderPath`, for a reader of orders); a saved
+  report its runs; the explorer "Save as report"; entries their journal
+  pages for a reader of entries (an asset's movements were not gated).
+- **A sales order's revenue contract**: the API creates it once the order
+  is confirmed, so the order's link leads to it; the link is offered to
+  a reader of contracts too, who is led to the contract, or told they
+  may not create one when there is none yet.
+- **gosec G710** at the contract's two redirects: a fixed path and the
+  contract's typed UUID (`#nosec`, as the other screens say).
+- **The components' render test** refuses a write only when it is made
+  from a line no earlier refusal has passed through (`writeSitesOf`,
+  `ui_test.go`) rather than every write of every page in turn, which
+  grew with the square of a page's size.
+
+The lanes' defaults, for the product owner to overrule in January:
+
+- fixedassets: active first; the schedule in the leading ledger and the
+  workspace's year; each list row's net book value in its first ledger.
+- assetpostings: the clearing items of the company's year, what is left
+  first; acquisitions and impairments latest posting first; an
+  impairment a loss until chosen.
+- deprruns: the preview before the start; a run's page asks again every
+  2 s; the history sheet by class.
+- leases: active first; 25 payments or schedule lines a page; a run in
+  the company's year today.
+- revrec: drafts first; a run in the company's year today.
+- assetretire: latest posting first, 25 a page; a share as a percentage.
+- savedreports: my active reports by title; a run on current data drawn
+  at once, nothing kept.
+- metrics: active watchers and open alerts first; a new watcher monthly,
+  "above".
+- explore: largest first, 50 rows, the chart of the first 12; documents
+  25 a page; process maps purchase to pay.
+
+Left for a change with the full gate (guarded4): the batch's problem
+maps (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
+`LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
+`AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
+`ExploreDrillProblems`, `ExploreForecastProblems`,
+`ExploreProcessProblems`) in `operations_test.go`'s list.
+
+For January, not built: lease payment amounts typed with their decimals
+(no source of a currency's digits); an asset's `held_for_sale_from`;
+metric watchers with more than one filter; the forecast's scenarios;
+saved reports in Excel, as charts and edited; cancelling a depreciation
+run. And the review's backlog (batch 122, none blocking): the schedule
+and share forms are drawn for a non-owner or a removed report, the API
+refusing the write (`savedreports_forms.go:55`); a removed report's
+shares still offer "End" (`savedreports_page.go:168`); "Save as report"
+drops the explorer's year and company (`explore.go:144`); after the
+screen's own refusal an acquisition's reversal takes the ETag read again
+where retirements keep the one sent (`assetpostings_acq.go:142`); no
+`etag.Format(version)` fallback when an answer has no ETag
+(`assetretire_docs.go:186`, `assetpostings_acq.go:142`,
+`assetpostings_imp.go:123`, `revrec_contracts.go:88`); the history
+sheet's CSV refusal names the reports' way back (`deprruns_sheet.go:183`).
+
+## As built (batch 123 scaffold, 2026-12-14)
+
+- Administration is built by eight lanes as Controlling's and Finance's
+  were (batch 121 and 122 scaffolds above), each with its own files,
+  which the central ones already call. The stems are `users`, `roles`,
+  `orgunits`, `agents`, `connectors`, `webhooks`, `changereqs` and
+  `numbering`, their prefixes `User`, `AccessRole`, `OrgUnit`,
+  `AgentAdmin`, `Conn`, `Hook`, `ChangeReq` and `Numbering`. No stem
+  begins like a guarded file of `internal/web` (`config…`, `session…`,
+  `auth…`, `security…`, …): the change requests are `changereqs`, the
+  batch stays screens-only. `Role…` are the consolidation's fields and
+  `agent.` keys exist, hence `AccessRole` and `AgentAdmin`; `Hook…` and no
+  name holding "secret" or "token", which gosec's G101 reads as a
+  credential. The second wave's lanes (oversight, controls, risks,
+  records) are not in this scaffold.
+- Administration's one built row, the service's status (`/health`,
+  public), moves into a group of its own, monitoring. Fifteen `Planned`
+  rows join it in five groups before it, each shown by the x-permission
+  of its list's operation: access (users `listPrincipals`, roles
+  `listRoles`, SoD rules `listSodRules`: `identity.access.read`), the
+  organisation (org units `listOrgUnits`: `tenancy.org.read`; number
+  ranges `listNumberRanges`: `config.version.read`), configuration
+  (change requests `listChangeRequests` and regression suites
+  `listRegressionSuites`: `config.change.read`; configuration versions
+  `listConfigVersions`: `config.version.read`; country packs
+  `listCountryPacks`: `config.change.read`), integration (connectors and
+  integration messages `listConnectors`, `listWMSMessages`:
+  `integration.connector.read`; webhooks `listWebhookSubscriptions`:
+  `integration.webhook.read`) and AI and agents (agent sessions
+  `listAgentSessions` and recommendations `listRecommendations`:
+  `agents.session.read`; AI policy `getAiPolicy`:
+  `agents.ai_policy.read`). The companies stay under Finance (a path is
+  in the table once). The group keys (`NavGroupAccess`,
+  `NavGroupOrganisation`, `NavGroupConfiguration`, `NavGroupIntegration`,
+  `NavGroupAI`, `NavGroupMonitoring`) are declared in the batch's block at
+  the end of `i18n/keys.go`, not beside the other groups, so the long
+  aligned block of the design system's words is not rewritten.
+- Every page is at the top level. The paths the lanes link to each other
+  and to Finance's companies by are there from the start
+  (`TestAdminPaths`). A company's page has a builder at last,
+  `ui.CompanyPath(id)` (the companies' list links by it; the org units'
+  lane adds `NewCompanyPath` and `CompanyEditPath` under it). By the mux
+  rule a role assignment's and a company access's end are top level
+  (`/role-assignments/{id}/end`, `/company-access/{id}/end`), and the
+  connectors' messages are `/integration-messages`, never
+  `/connectors/messages` beside `/connectors/{id}/edit`.
+- The permissions the lanes share are declared once in `operations.go`:
+  `permManageAccess` (`identity.access.manage`), `permManageOrg`
+  (`tenancy.org.manage`), `permReadConfig` (`config.change.read`, which
+  the approvals' config_change summary now hides its read by,
+  `approval_object.go`) and `permReadWebhooks`
+  (`integration.webhook.read`); `permReadAccess`, `permReadCompanies`,
+  `permReadConnectors`, `permReadRecommendations`, `permReadOperations`
+  and `permCancelOperations` existed. `TestAdminPermissions` holds them to
+  the contract.
+- The plan's operations checked against the contract: all exist. What
+  differs from the plan's words: the end operations are `endCompanyAccess`
+  and `endSodRule`; a regression suite's page reads `getRegressionSuite`;
+  `listConfigVersions` filters by `is_active`, not `active`;
+  `listTMSMessages` and `listGTSMessages` have no `purchase_order_id`
+  filter (WMS's alone); `getSchema` asks for no permission;
+  `listPrincipalNames` asks for `identity.self.read`. x-agent:false (so
+  human-only routes): every write of principals, role assignments,
+  company access, roles, grants and SoD rules, every webhook write, the AI
+  policy's read, usage and change, `activateChangeRequest` and
+  `decideRecommendation`; the tenancy, connector, other change-request
+  and regression-suite writes are not.
+- Decided by default, listed for January: the icons (people, person-key,
+  scales, organization, number-symbol, wrench, beaker, code, globe,
+  puzzle-piece, mail-inbox, plug-connected, bot, sparkle, shield, server);
+  number ranges in the organisation's group though their read is the
+  configuration versions'; the monitoring group holding the status row
+  alone until the second wave's background jobs and audit evidence join
+  it.
+
+## As built (batch 123, 2026-12-14)
+
+Administration, eight lanes on the page templates, each calling only
+operations that exist. Who may do what, what leaves the system and how
+the books are configured change here, so every write is the person's:
+human-only where the contract says x-agent:false, hidden without its
+operation's x-permission and answered 403 with no form, sent at the
+document's ETag under the form's once-only Idempotency-Key, and refused
+only by the API, whose code is shown, never pre-empted.
+
+- **Users** (users). `/users` (people first, a tab each for agents and
+  services; active first; 25 by name), `/users/new`, `/users/{id}` (who
+  it is, how a person made here comes to sign in, an agent's profile,
+  its roles and companies with their periods), `/users/{id}/edit`,
+  `POST /users/{id}/block` (danger, a reason), `/users/{id}/roles/new`,
+  `/users/{id}/companies/new`, `POST /role-assignments/{id}/end` and
+  `POST /company-access/{id}/end` (danger).
+- **Roles** (roles). `/roles` (by code; active, inactive, all),
+  `/roles/new`, `/roles/{id}` (its grants valid today or all, its holders
+  today linked to their user's page), `/roles/{id}/edit`,
+  `/roles/{id}/permissions/new` (a typed code with suggestions that say
+  they are not the API's catalog), `POST …/permissions/{grant}/end`
+  (danger); `/sod-rules` (in force today, or all), `/sod-rules/new`,
+  `/sod-rules/{id}` with `POST …/end` (danger).
+- **Org units and companies** (orgunits). `/org-units` (company, kind,
+  status), `/org-units/new`, `/org-units/{id}` (its parent and the units
+  under it) with `/edit` (a merge patch) and `POST …/activate`,
+  `…/block` (danger, a reason), `…/unblock`. On Finance's pages, for
+  `tenancy.org.manage` alone: `/companies/new`, `/companies/{id}/edit` and
+  the same three decisions; a company's page links its units.
+- **Agents** (agents). `/agent-sessions` (every status first),
+  `/agent-sessions/{id}` (its tool calls, inputs in their fields' order,
+  and its recommendations), `/recommendations` (open first, newest first)
+  and `/recommendations/{id}` (its object linked by kind: a supplier
+  invoice, where it is decided, a change request, a purchase order, each
+  for a reader of it), `/ai-policy` with the month's usage (the most
+  costly principals first) and `/ai-policy/edit` (only what differs sent;
+  a change that widens routes, models or documents to models is the
+  dangerous kind, confirmed before it is sent).
+- **Connectors** (connectors). `/connectors` (by kind),
+  `/connectors/new?kind=` (the kind's fields; a vault reference, never a
+  secret), `/connectors/{id}` with `/edit` (settings replaced as a whole;
+  a kind without fields typed as JSON), `POST …/enable` and `…/disable`
+  (danger, a reason); `/integration-messages` with a tab each for WMS,
+  TMS and GTS, linked to their connector, delivery and material document.
+- **Webhooks** (webhooks). `/webhooks` (not deleted first; an endpoint
+  shown without its query), `/webhooks/new` and `/webhooks/{id}/edit`
+  (HTTPS endpoint, event types by context as the AsyncAPI contract names
+  them, `TestHookEventTypes`), `/webhooks/{id}` with ping, pause, resume,
+  replay from a day, rotate and delete (the last three danger), its
+  deliveries by status and day, `/webhooks/{id}/deliveries/{delivery}`
+  with `POST …/redeliver`. The signing key is drawn once, on the create's
+  or rotation's own POST answer: no redirect, address, cookie or log
+  carries it, and a replayed request says it was shown already.
+- **Change requests** (changereqs). `/change-requests` (drafts first),
+  `/change-requests/new` (from the active configuration version; the
+  document sent value by value as typed, never decoded into floats) and
+  `/{id}/edit` (a merge patch), both multipart; `/change-requests/{id}`
+  with simulate (followed on its progress page every 2 s), submit,
+  withdraw (danger, a reason) and activate (`config.change.activate`,
+  human-only, danger: every company's configuration changes);
+  `/regression-suites` by version, `/regression-suites/new` and
+  `/regression-suites/{id}`.
+- **Numbering** (numbering), read only. `/number-ranges` (company,
+  document type, fiscal year) and `/number-ranges/{id}`;
+  `/config-versions` (newest first) and `/config-versions/{id}` (the
+  document by section, a change request linked for its reader);
+  `/custom-fields/{entity}`; `/country-packs` and
+  `/country-packs/{country}/{version}` (the packs are read only, PO).
+
+Decided at integration:
+
+- **One helper where lanes wrote the same**: `ui.dangerFieldForm` (a
+  danger with its one field: the user's block, the webhook's replay) and
+  `unreadIn` (`doc_read.go`: a read the API did not give, not found or
+  its refusal on a page of its own, explained by the screen's codes),
+  which the users', SoD rules', agents' and webhooks' lanes each wrote
+  and `docRefused` now calls; `docRead.to` is a way back other than the
+  list (a delivery's leads to its subscription).
+- **No permission value has two constants**: `permReadConfigVersions`
+  (`config.version.read`) in `operations.go` replaces the change
+  requests' and the numbering's copies; the lanes' own
+  (`permAgentAdminPolicyRead/Manage`, `permConnManage`, `permHookManage`,
+  `permChangeReqPropose/Activate/Suites`) name values no other constant
+  does, and `TestAdminPermissions` holds each to the contract.
+- **A grant's period** (`identity.backdated_grant`,
+  `invalid_validity`, `invalid_end`) is refused by the same rules on a
+  person's role or company and on a role's permission: the users' pages
+  say it in the roles' words. The agent-approval, overlap and version
+  refusals keep each screen's words, which say what to do there.
+- **Links checked at both ends**: a role's holders to `ui.UserPath`;
+  the number ranges and versions to the change requests (for a reader
+  of them); a recommendation to its change request or purchase order
+  (for a reader of it); the org units and the companies both ways.
+- **Every write** names its `HiddenBy` and, where the contract says
+  x-agent:false, `HumanOnly` (`TestScreensAgainstTheContract`); every
+  write's form carries its key (`formKey`, `formFields`), kept after the
+  screen's own refusal and fresh after the API's (`keptOrNew`). The org
+  units', companies', connectors' and other change-request writes are
+  not x-agent:false in the contract: the web still offers them to people
+  only (no agent signs in to it), hidden by their permission.
+- **The navigation's weight**: Administration's rows took every page
+  3.6 KB heavier, and the reports' fullest pages (open items, ledger
+  reconciliation) over ADR-0052 §10's 100 KB. The limit stays; a row is
+  lighter: its icon is the bare svg with the icon's class (`navGlyph`)
+  and its name a plain span, which the rail hides by
+  `.erp-sidenav-item > span:not(.erp-tag)`. Every page is now some 320
+  bytes lighter than before the batch.
+- **The agents' tests' model price** (`ref.model_price`, the default
+  model's) is inserted `ON CONFLICT DO NOTHING` in the package's own
+  database, the same row every time and immutable; no test of the
+  package needs it absent, so `-shuffle` cannot reorder it into a
+  failure.
+- **A form sent again** (a new connector, a new or changed change
+  request) may be refused `request.idempotency_key_reused` rather than
+  replayed: the generated client writes a free-form object in map order
+  and the API hashes the raw body. Nothing is created twice and the
+  screen says the form was already sent; the canonical encoding is a
+  full-gate step (tracker, review:batch123).
+
+The lanes' defaults, for the product owner to overrule in January:
+users open on people, active first; roles by code, a role's grants valid
+today; SoD rules in force today; org units by code; agent sessions of
+every status, recommendations open first, usage of the current month;
+connectors by kind, messages on WMS; webhooks not deleted first, the
+key shown once in a read-only field under a warning (no copy button:
+the plan's, left for January); change requests drafts first, a new
+one from the active version, a simulation polled every 2 s; number
+ranges by document type, versions newest first.
+
+For the product owner (not decided by a lane): company and org unit
+writes are not x-agent:false in the contract (hidden by
+`tenancy.org.manage` alone); no operation lists the fiscal calendars
+(the new company's form offers those the companies keep), the permission
+codes (the grant form takes a typed code) or the webhook event types
+(typed from the AsyncAPI contract); a change request's activation is
+tested against a stub only. Two security questions wait for him: a person made on
+the users' page cannot sign in until the operator binds them to the
+tenant's identity provider (the control plane's operation, not the
+tenant API's); and access administration asks for no fresh sign-in
+(step-up) before a grant, a block or an AI policy change.
+
+Left for a change with the full gate (guarded4, tracker): the batch's
+problem maps (`i18n.UserProblems`, `AccessRoleProblems`,
+`OrgUnitProblems`, `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
+`ChangeReqProblems`) in `operations_test.go`'s list, and the approvals'
+config_change summary's link to the change request's page. Not built,
+as planned: personal data, migration runs, applying a country pack, a
+richer status page, and the second wave (background jobs, audit
+evidence, controls, risks, records).

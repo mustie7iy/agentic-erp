@@ -752,12 +752,11 @@ latest_pack() {
 
 # ---------------------------------------------------------------- the people
 
-# The permissions of everyone's day-to-day work: all but administering
-# access and the organisation, activating configuration, the AI policy,
-# releasing payments and deciding approvals, which the approver roles hold,
-# and the few duties later steps give to roles of their own (signing a
-# control off is a control owner's, step 76).
-STAFF_DENIED=' partner.privacy.block partner.privacy.read_blocked records.privacy.delete records.legal_hold.manage identity.access.manage tenancy.org.manage config.change.activate agents.ai_policy.manage agents.model.invoke payments.run.release payments.file.transmit workflow.request.decide sales.order.credit_release sales.customer_sales_data.write shipping.trade_compliance.release grc.control.sign_off '
+# What every person of the team reads whatever their job: the companies,
+# the business partners' names, the chart of accounts, the approval
+# requests (their own among them, which they may withdraw) and the
+# operations they started.
+JOB_BASE='tenancy.org.read partner.supplier.read ledger.account.read workflow.request.read workflow.request.cancel platform.operation.read'
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -771,46 +770,171 @@ grant() {
 # role CODE is the id of a role.
 role() { jq -r --arg c "$1" '.items[] | select(.code == $c) | .id' "$WORK/roles.json"; }
 
+# job CODE NAME PERMISSION... creates the role of a job with JOB_BASE and
+# the permissions, each one the tenant's catalog has (tenant_admin's, in
+# $WORK/permissions), so a misspelt code stops the story here.
+job() {
+  local code=$1 name=$2 perm
+  shift 2
+  for perm in "$@"; do
+    grep -qxF "$perm" "$WORK/permissions" || fail "job role $code: $perm is not a permission of the catalog"
+  done
+  QUIET=1 api 201 '' createRole -body "{\"code\": \"$code\", \"name\": \"$name\"}"
+  # shellcheck disable=SC2086 # permission codes are single words
+  grant "$(field .id)" $JOB_BASE "$@"
+  say "  $code, $name: $# permissions besides the shared reads"
+}
+
+# job_roles creates the roles of the team's jobs (product owner
+# 2026-12-13, ADR-0052 As built): each person holds the role of their
+# job, its work and the reads that work needs, so people signing in see
+# different screens and are refused different things. Deciding approvals
+# and releasing payment runs stay with the approver roles the
+# configuration names (people() below); a duty a later step gives a role
+# of its own stays out of every job role, so that step's refusal holds:
+# releasing a credit block (sales.order.credit_release, step 68),
+# signing a control off (grc.control.sign_off, step 76), a customer's
+# sales data (sales.customer_sales_data.write, step 129), releasing a
+# trade compliance block (shipping.trade_compliance.release, step 162),
+# legal holds, deletion and blocking of personal data (records_administrator,
+# privacy_officer). Administering access and the organisation,
+# activating configuration and the AI policy are Ada's alone.
+job_roles() {
+  job buyer "Buyer" procurement.requisition.read procurement.requisition.create procurement.order.read procurement.order.create \
+    procurement.order.release procurement.receipt.read procurement.receipt.post procurement.rfq.read procurement.rfq.manage \
+    procurement.rfq.award procurement.contract.read procurement.contract.manage procurement.catalog.read procurement.stock_transport.read \
+    partner.supplier.create partner.supplier.change materials.material.read inventory.stock.read inventory.valuation.read mrp.plan.read \
+    mrp.run.start payables.invoice.read ledger.entry.read ledger.cost_center.read ledger.rate.read integration.connector.read \
+    analytics.query.run analytics.report.read analytics.watcher.read analytics.watcher.write agents.session.read agents.recommendation.decide
+  job purchasing_manager "Purchasing manager" procurement.requisition.read procurement.order.read procurement.receipt.read \
+    procurement.rfq.read procurement.contract.read procurement.catalog.read procurement.catalog.manage procurement.stock_transport.read \
+    materials.material.read inventory.stock.read mrp.plan.read mrp.sop.read payables.invoice.read analytics.query.run config.change.read \
+    config.version.read agents.session.read agents.recommendation.decide
+  job ap_accountant "Accounts payable accountant" payables.invoice.read payables.invoice.capture payables.invoice.review \
+    payables.invoice.post payables.invoice.hold payables.down_payment.request payables.expense.read payables.expense.write \
+    einvoicing.einvoice.read einvoicing.einvoice.manage procurement.order.read procurement.receipt.read procurement.gr_ir.clear \
+    partner.supplier.create partner.supplier.change payments.run.read ledger.entry.read ledger.entry.park ledger.entry.post \
+    ledger.cost_center.read inventory.valuation.read receivables.invoice.read sales.billing.read collections.worklist.read \
+    collections.worklist.write config.change.read config.version.read audit.event.read agents.session.read agents.recommendation.decide
+  job ar_accountant "Accounts receivable accountant" receivables.invoice.read receivables.invoice.write receivables.invoice.post \
+    receivables.payment.apply receivables.down_payment.request collections.worklist.read collections.worklist.write \
+    collections.dunning.read collections.dunning.run collections.dunning.block collections.dispute.read collections.dispute.write \
+    collections.dispute.resolve credit.limit.read credit.limit.write sales.order.read sales.customer_sales_data.read \
+    sales.billing.read sales.billing.write \
+    sales.billing.post sales.credit_memo_request.read einvoicing.outgoing.read einvoicing.outgoing.render einvoicing.outgoing.send \
+    integration.connector.read partner.supplier.create partner.supplier.change payments.statement.read ledger.entry.read \
+    ledger.entry.post ledger.clearing.post audit.event.read agents.session.read agents.recommendation.decide
+  job treasurer "Treasurer" payments.run.read payments.run.propose payments.statement.read payments.statement.import \
+    payments.statement.match payments.statement.post payments.statement.gap.accept cash.position.read cash.forecast.read \
+    cash.memo.read cash.memo.write cash.snapshot.take cash.variance.comment cash.export.read cash.export.send ledger.entry.read \
+    ledger.entry.park ledger.entry.post ledger.clearing.post ledger.period.read ledger.period.manage ledger.period.lock \
+    ledger.rate.read ledger.rate.maintain payables.invoice.read procurement.order.read sales.order.read config.version.read \
+    integration.webhook.read analytics.query.run agents.session.read agents.recommendation.decide
+  job treasury_manager "Treasury manager" payments.run.read payments.statement.read cash.position.read cash.forecast.read \
+    ledger.entry.read grc.control.read grc.risk.read grc.risk.write audit.event.read agents.session.read agents.recommendation.decide
+  job financial_controller "Financial controller" ledger.entry.read ledger.entry.park ledger.entry.post ledger.period.read \
+    ledger.period.manage ledger.period.lock ledger.carry_forward.run ledger.rate.read ledger.cost_center.read closing.close.read \
+    closing.close.manage closing.close.sign_off closing.accrual.propose closing.accrual.decide closing.variance.comment \
+    controlling.allocation.read controlling.allocation.run controlling.allocation.write controlling.key_figure.read \
+    controlling.key_figure.write controlling.margin.read controlling.order.read controlling.order.write controlling.order.release \
+    controlling.order.budget controlling.order.settle controlling.plan.read controlling.plan.write controlling.profitability.read \
+    assets.asset.read assets.asset.change assets.asset.post assets.depreciation.run consolidation.read consolidation.run.manage \
+    consolidation.run.finalize consolidation.difference.accept tax.registration.read tax.return.read tax.return.prepare \
+    tax.return.file tax.audit_file.read tax.audit_file.generate payables.invoice.read payables.expense.read payables.expense.post \
+    payments.run.read payments.statement.read receivables.invoice.read procurement.order.read procurement.contract.read \
+    sales.order.read sales.billing.read sales.credit_memo_request.read shipping.delivery.read inventory.valuation.read \
+    cash.position.read collections.worklist.read collections.collector.assign analytics.query.run analytics.report.read \
+    analytics.report.write analytics.alert.read analytics.alert.acknowledge audit.event.read identity.access.read config.change.read \
+    config.version.read agents.session.read agents.recommendation.decide
+  job finance_director "Finance director" closing.close.read closing.close.sign_off ledger.period.read ledger.period.lock \
+    ledger.entry.read ledger.rate.read ledger.cost_center.read config.change.read config.change.propose config.version.read \
+    config.regression.manage tax.registration.read tax.return.read payments.run.read payments.statement.read cash.position.read \
+    cash.forecast.read payables.invoice.read receivables.invoice.read procurement.order.read sales.order.read sales.billing.read \
+    inventory.stock.read inventory.valuation.read controlling.plan.read controlling.margin.read controlling.profitability.read \
+    consolidation.read assets.asset.read leases.contract.read revenue.contract.read grc.control.read grc.risk.read audit.event.read \
+    analytics.query.run analytics.report.read agents.session.read agents.recommendation.decide
+  job configuration_architect "Solution architect" config.change.read config.change.propose config.version.read \
+    config.regression.manage integration.connector.read integration.connector.manage integration.webhook.read \
+    integration.webhook.manage integration.migration.read ledger.cost_center.read ledger.cost_center.change agents.session.read \
+    agents.recommendation.decide
+  job sales_representative "Sales representative" sales.quotation.read sales.quotation.write sales.order.read sales.order.write \
+    sales.order.capture sales.order.confirm sales.delivery.confirm sales.billing.read sales.billing.write sales.return.read \
+    sales.return.write sales.return.receive sales.return.confirm sales.credit_memo_request.read sales.credit_memo_request.write \
+    sales.price.read sales.customer_sales_data.read shipping.delivery.read shipping.delivery.write credit.limit.read \
+    inventory.stock.read inventory.valuation.read materials.material.read ledger.entry.read receivables.invoice.read audit.event.read
+  job pricing_analyst "Pricing analyst" sales.price.read sales.price.write sales.customer_sales_data.read sales.order.read \
+    sales.quotation.read materials.material.read analytics.query.run
+  job revenue_accountant "Revenue accountant" revenue.contract.read revenue.contract.write revenue.contract.activate \
+    revenue.recognition.run ledger.entry.read sales.order.read sales.billing.read
+  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.run.post \
+    assets.asset.read ledger.entry.read ledger.cost_center.read audit.event.read
+  job financial_analyst "Financial analyst" analytics.query.run analytics.report.read analytics.report.write analytics.alert.read \
+    analytics.watcher.read ledger.entry.read ledger.cost_center.read sales.order.read sales.billing.read controlling.plan.read \
+    controlling.margin.read controlling.profitability.read
+  job process_analyst "Process analyst" processmining.log.read procurement.order.read payables.invoice.read sales.order.read \
+    analytics.query.run
+  job compliance_officer "Compliance officer" grc.control.read grc.control.write grc.control.test grc.risk.read grc.risk.write \
+    identity.access.read audit.event.read config.change.read config.version.read analytics.watcher.read analytics.alert.read \
+    agents.session.read agents.recommendation.decide
+  job records_officer "Records officer" records.retention.read records.archive.run config.change.read config.version.read \
+    ledger.entry.read audit.event.read
+  job privacy_analyst "Privacy analyst" records.privacy.read records.retention.read audit.event.read payables.invoice.read \
+    receivables.invoice.read
+  job master_data_specialist "Master data specialist" materials.material.read materials.material.write mrp.plan.read mrp.plan.write \
+    mrp.sop.read mrp.sop.write inventory.stock.read inventory.valuation.read procurement.requisition.read procurement.order.read \
+    agents.session.read agents.recommendation.decide
+  job inventory_accountant "Inventory accountant" inventory.stock.read inventory.valuation.read inventory.valuation.write \
+    inventory.count.write inventory.count.post inventory.count_plan.write inventory.movement.post materials.material.read \
+    procurement.stock_transport.read ledger.entry.read analytics.query.run agents.session.read agents.recommendation.decide
+  job warehouse_clerk "Warehouse clerk" inventory.stock.read inventory.valuation.read inventory.movement.post inventory.batch.write \
+    inventory.count.write procurement.order.read procurement.receipt.read procurement.stock_transport.read \
+    procurement.stock_transport.write procurement.stock_transport.post shipping.delivery.read shipping.delivery.write \
+    shipping.goods_issue.post sales.order.read materials.material.read ledger.entry.read ledger.cost_center.read
+  job supply_planner "Supply planner" procurement.stock_transport.read procurement.stock_transport.write mrp.plan.read \
+    mrp.sop.read inventory.stock.read materials.material.read procurement.requisition.read procurement.order.read
+}
+
 people() {
-  say "Ada, the administrator, sets up the team. Day-to-day work is one role, finance_staff; deciding"
+  say "Ada, the administrator, sets up the team: each person holds the role of their job, with what it reads. Deciding"
   say "approvals and releasing payments belong to the roles the configuration names, given to approvers."
-  local staff perm code approve n=0
+  local code approve
   QUIET=1 api 200 '' listRoles -p page_size=100
   cp "$WORK/last.json" "$WORK/roles.json"
-  # One page holds them all: past 200 permissions (S1d's inventory ones),
-  # a page of 200 left finance_staff without the ones on the next.
+  # One page holds them all: past 200 permissions (S1d's inventory ones).
   QUIET=1 api 200 '' listRolePermissions -p "id=$(role tenant_admin)" -p page_size=500
   [ "$(field '.next_page_token // ""')" = "" ] || fail "tenant_admin's permissions: more than one page of 500"
   field '.items[].permission_code' >"$WORK/permissions"
-  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "finance_staff", "name": "Finance staff"}'
-  staff=$(field .id)
-  while read -r perm; do
-    case "$STAFF_DENIED" in *" $perm "*) continue ;; esac
-    case "$perm" in *.approve) continue ;; esac
-    grant "$staff" "$perm"
-    n=$((n + 1))
-  done <"$WORK/permissions"
-  show erp call grantRolePermission -p "id=$staff" -body '{"permission_code": "..."}' "# $n permissions"
-  approve=$(grep '\.approve$' "$WORK/permissions" || true)
+  show erp call createRole -body '{"code": "buyer", "name": "Buyer"}' "# and grantRolePermission for each of its permissions"
+  job_roles
+  # The approval permissions an approval request's decision checks with
+  # its step's role (approvals.Decider); two are checked alone, without a
+  # routed role: releasing or declining a credit memo request (the
+  # controller's) and confirming a material change is no duplicate (the
+  # process owner's, who approves material changes), so they go to those
+  # roles only.
+  approve=$(grep '\.approve$' "$WORK/permissions" | grep -vxF -e sales.credit_memo_request.approve -e materials.change.approve || true)
   if [ -z "$approve" ]; then fail "tenant_admin's permissions: got no *.approve permission, want the ones the approvers are given"; fi
   for code in Z_PURCH_MGR process_owner controller solution_architect Z_TREASURY_MGR vendor_master_approver tax_manager; do
     # shellcheck disable=SC2086 # permission codes are single words
     grant "$(role "$code")" workflow.request.decide $approve
   done
+  grant "$(role controller)" sales.credit_memo_request.approve
+  grant "$(role process_owner)" materials.change.approve
   grant "$(role Z_TREASURY_MGR)" payments.run.release payments.file.transmit
   say "  the approver roles Z_PURCH_MGR, process_owner, controller, solution_architect, vendor_master_approver and"
   say "  tax_manager (who approves tax returns, ADR-0049 §11)"
-  say "  decide approval requests; Z_TREASURY_MGR also releases payment runs and transmits bank files."
+  say "  decide approval requests; the controller alone releases credit memo requests, the process owner alone confirms"
+  say "  a material change is no duplicate; Z_TREASURY_MGR also releases payment runs and transmits bank files."
   QUIET=1 api 200 '' listRoles -p page_size=100
   cp "$WORK/last.json" "$WORK/roles.json"
-  person ben "Ben Buyer" finance_staff
-  person alex "Alex Payables" finance_staff
-  person priya "Priya Purchasing Manager" finance_staff Z_PURCH_MGR process_owner
-  person carla "Carla Controller" finance_staff controller vendor_master_approver
-  person sam "Sam Solution Architect" finance_staff solution_architect
-  person tom "Tom Treasurer" finance_staff Z_TREASURY_MGR
-  person tara "Tara Treasury Manager" finance_staff Z_TREASURY_MGR
-  person fiona "Fiona Finance Director" finance_staff Z_TREASURY_MGR tax_manager
+  person ben "Ben Buyer" buyer
+  person alex "Alex Payables" ap_accountant
+  person priya "Priya Purchasing Manager" purchasing_manager Z_PURCH_MGR process_owner
+  person carla "Carla Controller" financial_controller controller vendor_master_approver
+  person sam "Sam Solution Architect" configuration_architect solution_architect
+  person tom "Tom Treasurer" treasurer Z_TREASURY_MGR
+  person tara "Tara Treasury Manager" treasury_manager Z_TREASURY_MGR
+  person fiona "Fiona Finance Director" finance_director Z_TREASURY_MGR tax_manager
 }
 
 # person SUBJECT NAME ROLE... creates a person who may act in every
@@ -7100,7 +7224,7 @@ step_customer() {
   api 200 '"account \(.number) \(.name): reconciliation kind \(.reconciliation_kind)"' getAccount -p "id=$ar"
   expect "the receivables account's reconciliation kind" "$(field .reconciliation_kind)" customer
   say "Ada adds Ruth, the AR accountant, to the team:"
-  person ruth "Ruth Receivables" finance_staff
+  person ruth "Ruth Receivables" ar_accountant
   as ruth
   QUIET=1 api 200 '' getBusinessPartner -p "id=$SUPPLIER"
   ap=$(field ".supplier_companies[] | select(.legal_entity_id == \"$LE\") | .reconciliation_account_id")
@@ -7172,12 +7296,12 @@ customer_duplicate() {
 step_customer_invoice() {
   heading "Step 48 — Customer invoices: an invoice to a customer entered without a sales order, its GST calculated per item at the invoice date, read back; posted once as the customer's open item with its terms and due date"
   local customer=$CUSTOMER sales invoice number item1 item2 item3 entry due tag
-  as alex
+  as ruth
   say "Maple invoices Northwind Traders for October's consulting. The ERP issues no legal tax invoice and sends no"
   say "e-invoice (ADR-0049 §7): the customer invoice entered here is the accounting record of the invoice Maple"
   say "issued (ADR-0063 §2). The customer is the one Ruth created in step 47."
   sales=$(account 4000)
-  say "Alex enters the invoice: two items on 4000 Sales with GO5, the GST output code of step 2 (5%), and a"
+  say "Ruth enters the invoice: two items on 4000 Sales with GO5, the GST output code of step 2 (5%), and a"
   say "recharge without tax. The tax date is the invoice date (ADR-0049 §4). 5% of 1,000.10 + 499.95 is 75.0025:"
   say "75.00 once for the code, and each item keeps its share, so the items' tax adds up to the invoice's."
   item1="{\"description\": \"Consulting, October\", \"account_id\": \"$sales\", \"net_amount\": {\"amount\": \"1000.10\", \"currency\": \"CAD\"}, \"tax_code\": \"GO5\"}"
@@ -9090,7 +9214,7 @@ step_quotation() {
   local customer=$CUSTOMER sales until before item1 item2 quotation number open second later
   as ada
   say "Ada adds Sally, the sales representative, to the team:"
-  person sally "Sally Sales" finance_staff
+  person sally "Sally Sales" sales_representative
   as sally
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   open=$(field '[.items[] | "\(.journal_entry_id) \(.amount.amount)"] | join(", ")')
@@ -9405,7 +9529,7 @@ step_price_list() {
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ada
   say "Ada adds Paula, the pricing analyst, to the team:"
-  person paula "Paula Pricing" finance_staff
+  person paula "Paula Pricing" pricing_analyst
   as paula
   sales=$(account 4000)
   ar=$(account 1200)
@@ -9547,7 +9671,7 @@ step_revenue_contract() {
   [ -n "$SALES_ORDER" ] || fail "step 63's sales order is not there"
   as ada
   say "Ada adds Nora, the revenue accountant, to the team:"
-  person nora "Nora Revenue" finance_staff
+  person nora "Nora Revenue" revenue_accountant
   as sally
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$customer"
   open=$(field '[.items[] | "\(.journal_entry_id) \(.amount.amount)"] | join(", ")')
@@ -9664,8 +9788,8 @@ step_revenue_contract() {
 # Northwind's limit of step_credit_limit, Sally confirms an order within
 # what is available, without a credit block, and a larger one, which is
 # confirmed blocked: its delivery is refused. Releasing the block is the
-# credit manager's (sales.order.credit_release, which finance_staff does
-# not hold): Sally is refused, Ruth releases it, once, and the delivery
+# credit manager's (sales.order.credit_release, which no job role
+# holds): Sally is refused, Ruth releases it, once, and the delivery
 # is confirmed. Throughout, the exposure shows Northwind's confirmed
 # orders not yet billed, gross, beside its open items; a blocked order
 # counts only once it is released. A third order is blocked too: the
@@ -9684,7 +9808,7 @@ step_credit_block() {
   [ -n "$customer" ] || fail "step 47's customer is not there"
   [ -n "$SALES_ORDER" ] && [ -n "$REVENUE_ORDER" ] || fail "the sales orders of steps 63 and 67 are not there"
   as ada
-  say "Releasing a credit block is a credit manager's decision, not day-to-day work: finance_staff does not hold"
+  say "Releasing a credit block is a credit manager's decision, not day-to-day work: no job role holds"
   say "sales.order.credit_release. Ada creates the role and gives it to Ruth, who looks after Maple's credit:"
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "credit_manager", "name": "Credit manager"}'
   role=$(field .id)
@@ -9946,8 +10070,8 @@ step_scheduling_agreement() {
 # passed with a note of the evidence and reads the library with the
 # control's last test; a test dated after today is refused, and a test is
 # never changed. Signing off takes grc.control.sign_off (T98e, product
-# owner 2026-12-01), which finance_staff does not hold: Tara, PAY-01's
-# owner, is refused with the library's write alone; Ada creates the
+# owner 2026-12-01), which no job role holds: Tara, PAY-01's
+# owner, who reads the library as treasury manager, is refused; Ada creates the
 # control owner's role and gives it to Tara and Tom. Tom, who is not the
 # owner, is refused; Tara signs the control off for its current month
 # (T98d, ADR-0078 §14); a second sign-off of the month is refused; Tara
@@ -9959,7 +10083,7 @@ step_controls() {
   local owner tag test later note period first stag second role tom
   as ada
   say "Ada adds Olive, the compliance officer, to the team:"
-  person olive "Olive Compliance Officer" finance_staff
+  person olive "Olive Compliance Officer" compliance_officer
   owner=$(awk -F'\t' '$2 == "Tara Treasury Manager" { print $1 }' "$WORK/names")
   [ -n "$owner" ] || fail "step 1's Tara is not there"
   as olive
@@ -10006,8 +10130,8 @@ step_controls() {
   api 200 '"control \(.code), performed \(.frequency): current period \(.current_period), signed off \(.current_period_signed_off)"' getControl -p "id=$CONTROL"
   period=$(field .current_period)
   expect "the control's current period, unsigned" "$(field '"\(.current_period_signed_off) \(has("last_sign_off"))"')" "false false"
-  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which finance_staff"
-  say "does not hold: the library's write does not sign. Tara, the owner, holds the write through finance_staff and is refused:"
+  say "Signing off takes its own permission, grc.control.sign_off (product owner, 2026-12-01), which no job role"
+  say "holds: the library's write does not sign. Tara, the owner, reads the control as treasury manager and is refused:"
   as tara
   refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
@@ -10518,7 +10642,7 @@ step_retention() {
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
-  person rhea "Rhea Records Administrator" finance_staff
+  person rhea "Rhea Records Administrator" records_officer
   as rhea
   say "Maple has no retention rule yet (ADR-0079 §2): without a rule, nothing is past retention."
   api 200 '"retention of \(.document_kind) in \(.company_code) \(.company_name): rule \(.has_rule), \(.past_retention_count) of \(.year_count) year(s) past retention"' \
@@ -10570,7 +10694,7 @@ step_privacy() {
   local want got
   as ada
   say "Ada adds Petra, the privacy officer, to the team:"
-  person petra "Petra Privacy Officer" finance_staff
+  person petra "Petra Privacy Officer" privacy_analyst
   as petra
   say "The inventory is declared with the product and checked against the database by its tests (ADR-0079 §9):"
   api 200 '"\(.count) entries", (.items[] | select(.schema == "partner" or .schema == "audit") | "  \(.schema).\(.table).\(.column): \(.category), counted for \(.subject_kinds | join(", "))")' \
@@ -10846,7 +10970,7 @@ step_saved_report() {
   as ada
   QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "vera", "display_name": "Vera Viewer", "all_companies": false}'
   vera=$(field .id)
-  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$vera\", \"role_id\": \"$(role finance_staff)\"}"
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$vera\", \"role_id\": \"$(role financial_analyst)\"}"
   QUIET=1 api 201 '' createCompanyAccess -body "{\"principal_id\": \"$vera\", \"legal_entity_id\": \"$LE\"}"
   token vera "Vera Viewer"
   printf '%s\tVera Viewer\n' "$vera" >>"$WORK/names"
@@ -10904,7 +11028,7 @@ step_sales_analytics() {
   local day q got want cents
   as ada
   say "Ada adds Anna, the sales analyst, to the team:"
-  person anna "Anna Analyst" finance_staff
+  person anna "Anna Analyst" financial_analyst
   as anna
   day=$(company_day)
   say "Anna asks the semantic layer what Maple's customers ordered and were billed in ${day:0:7}: the governed metrics"
@@ -12233,8 +12357,8 @@ step_revenue_schedule() {
 # (its suite's replay, evals/access), analyses a role against the
 # tenant's segregation-of-duties rules with a permission to be added.
 # The rule the plan names, who proposes a payment run does not release
-# it, cannot be made: Tom, Tara and Fiona
-# propose (finance_staff) and release (Z_TREASURY_MGR), and Ada's
+# it, cannot be made: Tom proposes (treasurer) and releases
+# (Z_TREASURY_MGR) runs, and Ada's
 # tenant_admin holds every permission, so identity refuses it (409). Ada
 # keeps the treasury roles as they are and makes the rule that fits the
 # team: who administers access does not release payments. First she ends
@@ -12253,7 +12377,7 @@ step_access_sod() {
   ada=$(awk -F'\t' '$2 == "Ada Admin" { print $1 }' "$WORK/names")
   tomorrow=$(date_add "$(utc_day)" 1)
   say "The rule that whoever proposes a payment run does not release it cannot be made while somebody would break it:"
-  say "the treasurers propose and release, and so may Ada:"
+  say "Tom, the treasurer, proposes and releases, and so may Ada:"
   refused 409 identity.sod_conflict createSodRule -body "{\"permission_a\": \"payments.run.propose\", \"permission_b\": \"payments.run.release\", \"description\": \"Who proposes a payment run does not release it\", \"valid_from\": \"$tomorrow\"}"
   say "The rule that fits the team is that whoever administers access does not release payment runs. An administrator"
   say "releases no payment run, so Ada's own role releases none from tomorrow, and the rule is in force from then"
@@ -13374,7 +13498,7 @@ step_lease() {
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
   say "Ada adds Lena, the lease accountant, to the team:"
-  person lena "Lena Leases" finance_staff
+  person lena "Lena Leases" lease_accountant
   as lena
   QUIET=1 api 200 '' listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$supplier"
   open=$(field '[.items[] | "\(.journal_entry_id) \(.amount.amount)"] | join(", ")')
@@ -13847,7 +13971,7 @@ step_process_mining() {
   heading "Step 101 — The purchase-to-pay event log: the order of step 4 as a case, its activities from the requisition's creation to the payment, by time, each with the kind of actor; as JSON and as CSV; the month's process map, and a service order paid without a goods receipt as a variant of its own"
   local from to token found csv rows
   as ada
-  person pia "Pia Process Analyst" finance_staff
+  person pia "Pia Process Analyst" process_analyst
   as pia
   from="${TODAY:0:7}-01" to=$(month_end)
   say "Pia reads the purchase-to-pay event log of $CC for $from to $to, a page of cases at a time, and finds the order of step 4:"
@@ -15853,7 +15977,7 @@ step_material() {
   local arabic="دعامة مشغولة M10" zinc="دعامة مشغولة M10، مطلية بالزنك"
   as ada
   say "Ada adds Mira, the master data specialist, to the team:"
-  person mira "Mira Materials" finance_staff
+  person mira "Mira Materials" master_data_specialist
   say "Ada, who manages the organisation, sets up the Toronto plant with its main store and spare parts store, and"
   say "the Montreal plant:"
   api 201 '"\(.kind) \(.code) \(.name): \(.status)"' createOrgUnit -body "{\"legal_entity_id\": \"$LE\", \"kind\": \"plant\", \"code\": \"P100\", \"name\": \"Toronto plant\"}"
@@ -16187,7 +16311,7 @@ step_valuation() {
   approve priya "$(material_request "$bolt")" "Standard fastener."
   as ada
   say "Ada adds Ines, the inventory accountant, to the team:"
-  person ines "Ines Inventory" finance_staff
+  person ines "Ines Inventory" inventory_accountant
   as ines
   say "A material moves only once it is valued in its plant (ADR-0082 §8):"
   refused 422 inventory.no_valuation createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$bolt\", \"plant_id\": \"$PLANT\",
@@ -16230,7 +16354,7 @@ step_goods_movements() {
   accounts
   as ada
   say "Ada adds Wade, the warehouse clerk, to the team:"
-  person wade "Wade Warehouse" finance_staff
+  person wade "Wade Warehouse" warehouse_clerk
   as wade
   say "Wade counts the brackets on the main store's shelves and enters them as opening stock (movement type 561):"
   say "5 boxes, which the material converts to its base unit exactly (ADR-0082 §5), worth 100 at the moving price:"
@@ -17264,7 +17388,7 @@ step_price_scales() {
 # step_price_groups is T80f (ADR-0067 §13): Ada adds the customer price
 # groups 01 Wholesale and 02 Retail through a governed change. Customers'
 # sales data have their own permission (product owner, 2026-11-18):
-# finance_staff does not hold sales.customer_sales_data.write, so Paula,
+# no job role holds sales.customer_sales_data.write, so Paula,
 # the pricing analyst, is refused setting one up and reads them; Ada gives
 # Sally the role sales_master_data, and Sally puts Contoso and Northwind
 # in 01 in their sales data for Maple; Paula records 01's price of
@@ -17300,8 +17424,8 @@ step_price_groups() {
   contoso=$(field '.items[0].id')
   as ada
   say "A customer's price group decides its prices, so who assigns it is kept apart from who maintains prices"
-  say "(product owner, 2026-11-18): the sales data take sales.customer_sales_data.write, which finance_staff does not"
-  say "hold. Ada creates the role of the sales master data team and gives it to Sally:"
+  say "(product owner, 2026-11-18): the sales data take sales.customer_sales_data.write, which no job role"
+  say "holds. Ada creates the role of the sales master data team and gives it to Sally:"
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "sales_master_data", "name": "Sales master data"}'
   role=$(field .id)
   grant "$role" sales.customer_sales_data.write
@@ -19886,7 +20010,7 @@ step_stock_transport() {
       \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"500\", \"unit\": \"EA\"}}]}"
   as ada
   say "Ada adds Pablo, the planner, to the team:"
-  person pablo "Pablo Planner" finance_staff
+  person pablo "Pablo Planner" supply_planner
   as pablo
   say "Pablo orders 200 washers from Toronto's main store to the Montreal store (SAP's stock transport order, UB):"
   api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.quantity.value) \(.quantity.unit) from \(.supplying_storage_location_code) to \(.receiving_storage_location_code), in transit \(.in_transit_quantity.value)")' \
@@ -21526,8 +21650,8 @@ intercompany_billing() {
   expect "the customer invoice" "$(field '"\(.status) \(.legal_entity_id) \(.customer_id) \(.source_document_id)"')" "posted $ae $sibling $bill"
   say "The goods issue is billed once:"
   refused 409 sales.intercompany_billed createIntercompanyBilling -body "${body//@CUSTOMER@/$sibling}"
-  say "Maple reads the billing it is to enter as its supplier invoice:"
-  as ben
+  say "Maple's payables read the billing it is to enter as its supplier invoice:"
+  as alex
   api 200 '.items[] | "  intercompany billing \(.document_number) of \(.company_code): \(.gross_amount.amount) \(.currency), purchase order \(.purchase_order_number)"' \
     listIntercompanyBillings -p "receiving_legal_entity_id=$LE" -p "purchase_order_id=$po"
   expect "Maple's billings of the order" "$(field '[.items[].id] | join(" ")')" "$bill"
@@ -22440,6 +22564,7 @@ step_wms() {
   api 200 '.items[] | "  \(.message_id): \(.status), \(.problem_code)"' listWMSMessages -p "connector_id=$connector" -p status=refused
   expect "the refused confirmation" "$(field '[.items[] | "\(.message_id) \(.problem_code)"] | join(", ")')" "WMS-GI-2 integration.wms_unknown_delivery"
   wms_receipt "$connector"
+  as ada
   say "Ada disables the connector, so the later deliveries and receipts at P100 stay people's:"
   QUIET=1 api 200 '' getConnector -p "id=$connector"
   api 200 '"connector \(.name): \(.status)"' disableConnector -p "id=$connector" -if-match "$ETAG" -body '{"reason": "The walkthrough goes on without the warehouse system"}'
@@ -22625,7 +22750,7 @@ step_tms() {
 # delivery once by its message id. Wade posts the first's goods issue; the
 # second's is refused, blocked. Releasing a block by hand is a trade
 # compliance officer's (shipping.trade_compliance.release, which
-# finance_staff does not hold): Wade is refused; Ada gives Carla the
+# no job role holds): Wade is refused; Ada gives Carla the
 # officer's role, Carla releases it and Wade posts its goods issue. Ada
 # disables the connector.
 step_gts() {

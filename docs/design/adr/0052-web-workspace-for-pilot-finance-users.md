@@ -3597,6 +3597,75 @@ loaded with the response's nonce as htmx is. The Content Security Policy,
 the sessions, sign-in and CSRF checks are unchanged; the sign-out form
 moved into the shell's account menu and posts as before.
 
+## The try-out's people by job (2026-12-13, product owner 2026-12-13)
+
+The product owner signed in as each of the try-out's people and found
+they all had the same access: the walkthrough (scripts/walkthrough.sh),
+which the try-out tells, gave every person one role, `finance_staff`,
+holding every permission of `tenant_admin` but a short denied list and
+the approvals. Decided by default, as ERP job profiles do it: each
+person holds the role of their job, created through the API in
+`people()` (`job_roles`), with what the job does and the reads it needs
+to see its work, so signing in as different people shows different
+screens and refusals. `finance_staff` is gone.
+
+- **The roles.** `buyer` (Ben), `purchasing_manager` (Priya),
+  `ap_accountant` (Alex), `ar_accountant` (Ruth), `treasurer` (Tom),
+  `treasury_manager` (Tara), `financial_controller` (Carla),
+  `finance_director` (Fiona: reads across finance, signs closes off),
+  `configuration_architect` (Sam), `sales_representative` (Sally),
+  `pricing_analyst` (Paula), `revenue_accountant` (Nora),
+  `lease_accountant` (Lena), `financial_analyst` (Anna, Vera),
+  `process_analyst` (Pia), `compliance_officer` (Olive),
+  `records_officer` (Rhea), `privacy_analyst` (Petra),
+  `master_data_specialist` (Mira), `inventory_accountant` (Ines),
+  `warehouse_clerk` (Wade), `supply_planner` (Pablo). Every one adds the
+  same reads (`JOB_BASE`): the companies, business partners, chart of
+  accounts, approval requests (withdrawing one's own) and operations.
+  docs/try-it.md has the table of who is who. Ada keeps `tenant_admin`;
+  Aldo, Rita and Cory keep the narrow roles the story gives them.
+- **How they were sized.** A run of the walkthrough on `finance_staff`
+  recorded every permission check per person (a local trace, not
+  committed); each job role holds what its person used, the reads of
+  the screens docs/try-it.md tours, and nothing a step shows refused.
+  A permission the story's later steps give a role of its own stays out
+  of every job role, so those refusals still hold: releasing a credit
+  block (step 68), signing a control off (step 76), a customer's sales
+  data (step 129), releasing a trade compliance block (step 162), legal
+  holds and the blocking and deletion of personal data. `job` refuses a
+  code the tenant's catalog does not have.
+- **Approvals.** Deciding and the object types' approval permissions
+  stay on the approver roles the configuration names (Z_PURCH_MGR,
+  process_owner, controller, solution_architect, vendor_master_approver,
+  tax_manager; Z_TREASURY_MGR also releases and transmits). A decision on
+  an approval request needs the object's permission and the current
+  step's role (approvals.Decider), so holding those permissions lets an
+  approver decide only what is routed to their role. Two approval
+  permissions are checked alone, with no routed role, and now go to one
+  role each instead of every approver role: releasing or declining a
+  credit memo request (`sales.credit_memo_request.approve`, ADR-0067;
+  `controller`, Carla) and confirming a material change is no duplicate
+  (`materials.change.approve`; `process_owner`, Priya, who approves
+  material changes) (review:tryroles).
+- **Small teams' overlaps, kept and named.** The story's people do what a
+  pilot company's small team does: Alex posts journal entries and helps
+  with collections (a collector holds `collections.worklist.write`); Ruth
+  bills, posts reversals and keeps customers; Tom posts the bank's and
+  the revaluation's entries and asks for a period to be unlocked; Sam
+  keeps the cost and profit centers. Ben orders, releases orders, posts
+  their receipts and requests suppliers, purchase to pay's textbook
+  overlap: supplier requests are approved by vendor_master_approver and
+  requisitions and orders above their limits by Z_PURCH_MGR, so it is
+  kept for a small team. Tom proposes payment runs and
+  releases them (Z_TREASURY_MGR); payments refuses a release by the
+  run's proposer, and step 83's rule that a proposer never releases is
+  refused because Tom holds both, as before.
+- **Steps whose actor changed,** each to the person whose job it is:
+  step 48's customer invoice is entered by Ruth, not Alex; step 155's
+  intercompany billing is read by Alex, who enters it as a supplier
+  invoice, not Ben; step 160's connector is disabled by Ada, as the
+  story says (it ran as Ben, the caller `wms_receipt` left).
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

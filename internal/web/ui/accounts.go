@@ -20,6 +20,11 @@ const ExchangeRatesPath = "/exchange-rates"
 // CompaniesPath is the companies' list.
 const CompaniesPath = "/companies"
 
+// CompanyPath is a company's page (Finance's; batch 123 scaffold: the
+// org units' and the users' pages link to it, and the companies' writes
+// are under it).
+func CompanyPath(id string) string { return CompaniesPath + "/" + id }
+
 // RateNewPath is the form that records an exchange rate, and where it is
 // posted.
 const RateNewPath = ExchangeRatesPath + "/new"

@@ -74,6 +74,14 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.intOrderRoutes,
 		s.settlementRoutes,
 		s.allocationRoutes,
+		// The lanes of batch 122 (Finance's assets, leases and revenue,
+		// Controlling's analytics), each in its own file, several to a
+		// line to keep the function within its length.
+		s.fixedAssetRoutes, s.assetPostingRoutes, s.deprRunRoutes, s.leaseRoutes, s.revRecRoutes, s.assetRetireRoutes,
+		s.savedReportRoutes, s.metricRoutes, s.exploreRoutes,
+		// The Administration lanes of batch 123, each in its own file.
+		s.userRoutes, s.roleRoutes, s.orgUnitRoutes, s.agentRoutes, s.connectorRoutes, s.webhookRoutes, s.changeReqRoutes,
+		s.numberingRoutes,
 	} {
 		routes(route)
 	}

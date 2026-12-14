@@ -185,15 +185,7 @@ func partnerParams(role string, tooLong i18n.Key, q url.Values, f *ui.SupplierFi
 // partnerStatusTabs are the partners' statuses, each keeping the other
 // filters, on the list's address.
 func partnerStatusTabs(q url.Values, list func(url.Values) string) []ui.StatusTab {
-	tabs := make([]ui.StatusTab, 0, len(supplierTabs))
-	for _, st := range supplierTabs {
-		k := supplierStatuses[st]
-		if st == "" {
-			k = i18n.InvoicesStatusAll
-		}
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
-	}
-	return tabs
+	return statusTabsOf(list, q, supplierTabs, supplierStatuses, i18n.InvoicesStatusAll)
 }
 
 // partnerRows are a page of partners, each as the API answers it, linked

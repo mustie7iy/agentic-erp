@@ -164,8 +164,8 @@ func TestInboxPage(t *testing.T) {
 		byLink[attrOf(p.cardLink(c), "href")] = text(c)
 	}
 	for id, want := range map[uuid.UUID][]string{
-		sd.requisition: {"Purchase requisition", "12,000.00 EUR human", "Step 1 of 2"},
-		sd.partner:     {"Business partner change", "human", "Step 1 of 1"},
+		sd.requisition: {"Purchase requisition", "12,000.00 EUR human", "Step 1 of 2 · an approver"},
+		sd.partner:     {"Business partner change", "human", "Step 1 of 1 · an approver"},
 		sd.agent:       {"Purchase requisition", "5,000.00 EUR agent", "Pay now <script>"},
 	} {
 		got, ok := byLink[requestPath(id)]
@@ -291,7 +291,8 @@ func TestRequestPage(t *testing.T) {
 		t.Fatalf("request: got %d %s", r.status, r.body)
 	}
 	p := r.page(t)
-	for _, want := range []string{"Purchase requisition", "Waiting", "Amount 12,000.00 EUR", "Requested by human", "Step 1 Approvals: 0 of 1 Current step", "Step 2 Approvals: 0 of 1", "No decision yet."} {
+	for _, want := range []string{"Purchase requisition", "Waiting", "Amount 12,000.00 EUR", "Requested by human", "Step 1 of 2 · decided by an approver", "Step 1 · Decided by an approver · Approvals: 0 of 1 Current step",
+		"Step 2 · Decided by an approver · Approvals: 0 of 1", "No decision yet."} {
 		if !strings.Contains(p.mainText(), want) {
 			t.Errorf("page: no %q in %q", want, p.mainText())
 		}
@@ -347,7 +348,7 @@ func TestDecide(t *testing.T) {
 		t.Errorf("inbox after approving: got %q, want the requisition gone", got)
 	}
 	after := b.get(requestPath(sd.requisition)).page(t).mainText()
-	for _, want := range []string{"approver1 Approved", "Checked against the budget", "You have already approved this request.", "Step 2 Approvals: 0 of 1 Current step"} {
+	for _, want := range []string{"approver1 Approved", "Checked against the budget", "You have already approved this request.", "Step 2 · Decided by an approver · Approvals: 0 of 1 Current step"} {
 		if !strings.Contains(after, want) {
 			t.Errorf("after approving: no %q in %q", want, after)
 		}

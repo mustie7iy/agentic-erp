@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -152,6 +154,21 @@ func components() map[string]templ.Component {
 	// The Controlling lanes of batch 121, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{centerComponents, profitCtrComponents, hierComponents,
 		costPlanComponents, coReportComponents, intOrderComponents, settleComponents, allocComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
+	// The lanes of batch 122 (Finance's assets, leases and revenue,
+	// Controlling's analytics), each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{fixedAssetComponents, assetPostComponents, deprRunComponents,
+		leaseComponents, savedRepComponents, revRecComponents, assetRetComponents, metricComponents, exploreComponents} {
+		for name, c := range lane() {
+			out[name] = c
+		}
+	}
+	// The Administration lanes of batch 123, each in its own test file.
+	for _, lane := range []func() map[string]templ.Component{userComponents, accessRoleComponents, orgUnitComponents,
+		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -544,16 +561,22 @@ func locale(t *testing.T) context.Context {
 }
 
 // TestComponentsRender renders every component as a page would (into a
-// plain writer, also with nil children) and then into a writer that refuses its first, second, …
-// write until one succeeds, so every write's error path in the generated
-// code runs and returns the error; and with a cancelled context, which
-// every component refuses before writing.
+// plain writer, also with nil children) and then into a writer that
+// refuses its first, second, … write, so every write's error path in the
+// generated code runs and returns the error; and with a cancelled
+// context, which every component refuses before writing. A write is
+// refused only when the code it is written from passes through a line no
+// refusal has passed through yet (writeSitesOf): refusing each of a
+// page's writes in turn renders the page once per write, which grows
+// with the square of its size, and took a race run of this package past
+// twenty minutes with the Finance screens of batch 122.
 func TestComponentsRender(t *testing.T) {
 	ctx := locale(t)
 	size := templruntime.DefaultBufferSize
 	// One byte: every write reaches the failing writer at once.
 	templruntime.DefaultBufferSize = 1
 	t.Cleanup(func() { templruntime.DefaultBufferSize = size })
+	covered := lines{}
 	for name, c := range components() {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -572,25 +595,97 @@ func TestComponentsRender(t *testing.T) {
 			if err := c.Render(cancelled, &out); !errors.Is(err, context.Canceled) {
 				t.Errorf("cancelled: got %v, want context.Canceled", err)
 			}
-			for n := 0; ; n++ {
-				if n > 40000 {
-					t.Fatal("no render succeeded within 40000 writes")
+			sites := writeSitesOf(ctx, c)
+			for n, site := range sites {
+				if covered.all(site) {
+					continue
 				}
-				var b templruntime.Buffer
-				b.Reset(&failAfter{n: n})
-				err := c.Render(ctx, &b)
-				if err == nil {
-					err = b.Flush()
-				}
-				if err == nil {
-					break
-				}
-				if !errors.Is(err, errWrite) {
+				if err := renderThrough(ctx, c, n); !errors.Is(err, errWrite) {
 					t.Fatalf("write %d: got %v, want the write's error", n, err)
 				}
+				covered.add(site)
+			}
+			if err := renderThrough(ctx, c, len(sites)); err != nil {
+				t.Fatalf("all %d writes accepted: got %v, want the page", len(sites), err)
 			}
 		})
 	}
+}
+
+// renderThrough renders c into templ's buffer over a writer that accepts
+// n writes and refuses the next.
+func renderThrough(ctx context.Context, c templ.Component, n int) error {
+	var b templruntime.Buffer
+	b.Reset(&failAfter{n: n})
+	err := c.Render(ctx, &b)
+	if err == nil {
+		err = b.Flush()
+	}
+	return err
+}
+
+// lines are source lines, "file:line", as a set.
+type lines map[string]bool
+
+// all reports whether every line of site is in the set.
+func (l lines) all(site []string) bool {
+	for _, line := range site {
+		if !l[line] {
+			return false
+		}
+	}
+	return true
+}
+
+// add puts the site's lines in the set.
+func (l lines) add(site []string) {
+	for _, line := range site {
+		l[line] = true
+	}
+}
+
+// siteRecorder accepts every write as failAfter does (so it is handed the
+// same writes, in the same order) and notes, for each, the lines of the
+// package's own code on its stack: the error checks a refusal of that
+// write returns through.
+type siteRecorder struct{ sites [][]string }
+
+func (r *siteRecorder) note() {
+	pcs := make([]uintptr, 128)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	var site []string
+	for {
+		f, more := frames.Next()
+		if strings.Contains(f.File, "/internal/web/ui/") && !strings.HasSuffix(f.File, "_test.go") {
+			site = append(site, f.File+":"+strconv.Itoa(f.Line))
+		}
+		if !more {
+			break
+		}
+	}
+	r.sites = append(r.sites, site)
+}
+
+func (r *siteRecorder) Write(p []byte) (int, error) {
+	r.note()
+	return len(p), nil
+}
+
+func (r *siteRecorder) WriteString(s string) (int, error) {
+	r.note()
+	return len(s) - 1, nil
+}
+
+// writeSitesOf are the sites of the writes c's rendering makes, in order.
+func writeSitesOf(ctx context.Context, c templ.Component) [][]string {
+	rec := &siteRecorder{}
+	var b templruntime.Buffer
+	b.Reset(rec)
+	if c.Render(ctx, &b) == nil {
+		// A rendering that fails here fails the test's first one too.
+		_ = b.Flush()
+	}
+	return rec.sites
 }
 
 // attr is the value of an element's attribute.
@@ -865,7 +960,6 @@ func TestNavFor(t *testing.T) {
 		"audit":         {"audit.event.read", "/ /reports /health"},
 		"accounts":      {"ledger.account.read", "/ /accounts /health"},
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
-		"companies":     {"tenancy.org.read", "/ /companies /health"},
 		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
 		"closing":       {"closing.close.read", "/ /closing /accruals /year-end /health"},
@@ -876,7 +970,7 @@ func TestNavFor(t *testing.T) {
 		"rfqs":          {"procurement.rfq.read", "/ /purchasing/rfqs /health"},
 		"contracts":     {"procurement.contract.read", "/ /purchasing/contracts /health"},
 		"receipts":      {"procurement.receipt.read", "/ /purchasing/receipts /health"},
-		"spend":         {"analytics.query.run", "/ /purchasing/spend /health"},
+		"spend":         {"analytics.query.run", "/ /purchasing/spend /analytics /health"},
 		"quotations":    {"sales.quotation.read", "/ /quotations /health"},
 		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
 		"prices":        {"sales.price.read", "/ /sales-prices /health"},
@@ -898,6 +992,22 @@ func TestNavFor(t *testing.T) {
 		"key figures":   {"controlling.key_figure.read", "/ /key-figures /health"},
 		"margin":        {"controlling.margin.read", "/ /margin-report /health"},
 		"profitability": {"controlling.profitability.read", "/ /profitability /health"},
+		"assets": {"assets.asset.read", "/ /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers" +
+			" /depreciation-runs /asset-history-sheet /health"},
+		"leases":          {"leases.contract.read", "/ /leases /lease-runs /health"},
+		"revenue":         {"revenue.contract.read", "/ /revenue-contracts /revenue-runs /health"},
+		"saved reports":   {"analytics.report.read", "/ /saved-reports /report-runs /health"},
+		"metric watchers": {"analytics.watcher.read", "/ /metric-watchers /health"},
+		"metric alerts":   {"analytics.alert.read", "/ /metric-alerts /health"},
+		"process maps":    {"processmining.log.read", "/ /process-maps /health"},
+		"access":          {"identity.access.read", "/ /users /roles /sod-rules /health"},
+		"organisation":    {"tenancy.org.read", "/ /companies /org-units /health"},
+		"config versions": {"config.version.read", "/ /number-ranges /config-versions /health"},
+		"change requests": {"config.change.read", "/ /change-requests /regression-suites /country-packs /health"},
+		"connectors":      {"integration.connector.read", "/ /connectors /integration-messages /health"},
+		"webhooks":        {"integration.webhook.read", "/ /webhooks /health"},
+		"agent sessions":  {"agents.session.read", "/ /agent-sessions /recommendations /health"},
+		"AI policy":       {"agents.ai_policy.read", "/ /ai-policy /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -906,14 +1016,19 @@ func TestNavFor(t *testing.T) {
 		})
 	}
 	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /payments /bank /cash" +
-		" /close /closing /accruals /year-end /tax /consolidation /reports" +
+		" /close /closing /accruals /year-end" +
+		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
+		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
 		" /purchasing/delivery-performance" +
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /customer-invoices" +
 		" /receipts /receivables/aging /receivables/statement /collections /dunning /disputes" +
 		" /materials /valuations /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
-		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability /health"
+		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
+		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
+		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /ai-policy /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

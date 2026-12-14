@@ -61,6 +61,25 @@ import (
 // plan comparison, center balances, margin, profitability). They are
 // Planned until their lanes build them, each shown by the x-permission of
 // its list's operation.
+//
+// Batch 122 adds two of Finance's groups after the closes, assets and
+// leases (fixed assets, acquisitions, the asset clearing account's items,
+// retirements, transfers, depreciation runs, the asset history sheet,
+// leases, lease runs) and revenue recognition (revenue contracts,
+// recognition runs), and Controlling's analytics (saved reports, report
+// runs, metric watchers, alerts, the explorer, process maps): analytics
+// is no module of its own, the modules being fixed (ADR-0085). They are
+// Planned until their lanes build them, each shown by the x-permission of
+// its list's operation (the asset history sheet's and the explorer's by
+// the read their page makes).
+//
+// Administration's rows (batch 123) are in six groups the tenant
+// administrator works by: access, the organisation, configuration,
+// integration, AI and agents, and monitoring, where the service's status
+// (/health, public) moved. They are Planned until their lanes build them,
+// each shown by the x-permission of its list's operation. The companies
+// stay under Finance (a path is in the table once); the org units' page
+// links to them.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -79,6 +98,17 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: FixedAssetsPath, Label: i18n.FixedAssetNav, Icon: "building-factory", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: AcquisitionsPath, Label: i18n.AssetPostNav, Icon: "add-circle", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: ClearingItemsPath, Label: i18n.AssetPostNavClearing, Icon: "clipboard-paste", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: RetirementsPath, Label: i18n.AssetRetNav, Icon: "document-dismiss", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: TransfersPath, Label: i18n.AssetRetNavTransfers, Icon: "arrow-redo", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: DepreciationRunsPath, Label: i18n.DeprRunNav, Icon: "arrow-trending-down", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: AssetHistorySheetPath, Label: i18n.DeprRunNavSheet, Icon: "document-bullet-list", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: LeasesPath, Label: i18n.LeaseNav, Icon: "key", Any: []string{"leases.contract.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: LeaseRunsPath, Label: i18n.LeaseNavRuns, Icon: "calendar-month", Any: []string{"leases.contract.read"}},
+	{Module: i18n.ModuleFinance, Group: navRevenue, Path: RevenueContractsPath, Label: i18n.RevRecNav, Icon: "document-checkmark", Any: []string{"revenue.contract.read"}},
+	{Module: i18n.ModuleFinance, Group: navRevenue, Path: RevenueRunsPath, Label: i18n.RevRecNavRuns, Icon: "timeline", Any: []string{"revenue.contract.read"}},
 	{Module: i18n.ModuleFinance, Group: navReporting, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
 	{Module: i18n.ModuleFinance, Group: navReporting, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
 	{Module: i18n.ModuleFinance, Group: navReporting, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
@@ -130,7 +160,28 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}},
-	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: SavedReportsPath, Label: i18n.SavedRepNav, Icon: "bookmark", Any: []string{"analytics.report.read"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ReportRunsPath, Label: i18n.SavedRepNavRuns, Icon: "document-multiple", Any: []string{"analytics.report.read"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricWatchersPath, Label: i18n.MetricNav, Icon: "eye", Any: []string{"analytics.watcher.read"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricAlertsPath, Label: i18n.MetricNavAlerts, Icon: "alert", Any: []string{"analytics.alert.read"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ExplorePath, Label: i18n.ExploreNav, Icon: "search-info", Any: []string{"analytics.query.run"}},
+	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ProcessMapsPath, Label: i18n.ExploreNavProcess, Icon: "board", Any: []string{"processmining.log.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: UsersPath, Label: i18n.UserNav, Icon: "people", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: RolesPath, Label: i18n.AccessRoleNav, Icon: "person-key", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: SodRulesPath, Label: i18n.AccessRoleNavSod, Icon: "scales", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: NumberRangesPath, Label: i18n.NumberingNav, Icon: "number-symbol", Any: []string{"config.version.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ChangeRequestsPath, Label: i18n.ChangeReqNav, Icon: "wrench", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: RegressionSuitesPath, Label: i18n.ChangeReqNavSuites, Icon: "beaker", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ConfigVersionsPath, Label: i18n.NumberingNavVersions, Icon: "code", Any: []string{"config.version.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: CountryPacksPath, Label: i18n.NumberingNavPacks, Icon: "globe", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: ConnectorsPath, Label: i18n.ConnNav, Icon: "puzzle-piece", Any: []string{"integration.connector.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: IntegrationMessagesPath, Label: i18n.ConnNavMessages, Icon: "mail-inbox", Any: []string{"integration.connector.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: WebhooksPath, Label: i18n.HookNav, Icon: "plug-connected", Any: []string{"integration.webhook.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentSessionsPath, Label: i18n.AgentAdminNav, Icon: "bot", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: RecommendationsPath, Label: i18n.AgentAdminNavRecommendations, Icon: "sparkle", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
+	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
 // Finance's groups (ds.NavRow.Group), each a heading under the module's
@@ -142,6 +193,14 @@ const (
 	navCash      = i18n.NavGroupTreasury
 	navClose     = i18n.NavGroupClose
 	navReporting = i18n.NavGroupReporting
+)
+
+// Finance's groups of batch 122, after the closes: the fixed assets and
+// leases (an asset's postings, depreciation, retirements and transfers,
+// the lease contracts and their runs) and revenue recognition.
+const (
+	navAssets  = i18n.NavGroupFixedAssets
+	navRevenue = i18n.NavGroupRevenue
 )
 
 // Purchasing's groups.
@@ -175,13 +234,30 @@ const (
 )
 
 // Controlling's groups: master data, cost planning, internal orders,
-// period-end and management reporting.
+// period-end, management reporting and analytics (batch 122).
 const (
 	navCOMaster    = i18n.NavGroupCOMaster
 	navCOPlanning  = i18n.NavGroupCOPlanning
 	navCOOrders    = i18n.NavGroupCOOrders
 	navCOPeriod    = i18n.NavGroupCOPeriod
 	navCOReporting = i18n.NavGroupCOReporting
+	navAnalytics   = i18n.NavGroupAnalytics
+)
+
+// Administration's groups (batch 123), each a heading that names no
+// single row of the same name: access (users, roles, segregation of
+// duties), the organisation (org units, number ranges), configuration
+// (change requests, regression suites, versions, country packs),
+// integration (connectors, their messages, webhooks), AI and agents, and
+// monitoring (the service's status). No key holds "pass", "pw", "token",
+// "secret" or "cred" (gosec G101 reads such a name as a credential).
+const (
+	navAccess        = i18n.NavGroupAccess
+	navOrganisation  = i18n.NavGroupOrganisation
+	navConfiguration = i18n.NavGroupConfiguration
+	navIntegration   = i18n.NavGroupIntegration
+	navAI            = i18n.NavGroupAI
+	navMonitoring    = i18n.NavGroupMonitoring
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of

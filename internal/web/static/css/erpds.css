@@ -41,6 +41,7 @@ body {
 /* ---------- Icon ---------- */
 .erp-icon { display: inline-flex; inline-size: var(--icon-md); block-size: var(--icon-md); flex: none; color: inherit; }
 .erp-icon svg { inline-size: 100%; block-size: 100%; fill: currentColor; display: block; }
+svg.erp-icon { display: block; fill: currentColor; } /* a navigation row's icon is the svg itself (navGlyph) */
 .erp-icon--sm { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
 .erp-icon--lg { inline-size: 32px; block-size: 32px; }
 [dir="rtl"] .erp-icon--flip svg { transform: scaleX(-1); }
@@ -254,7 +255,7 @@ body {
 .erp-shell-context small { color: var(--shell-text-secondary); font-size: 12px; }
 .erp-sidenav { inline-size: var(--shell-nav); background: var(--shell-layer); color: var(--shell-text); padding-block: var(--space-8); overflow-y: auto; border-inline-end: 1px solid var(--shell-border); }
 .erp-sidenav--rail { inline-size: var(--shell-rail); }
-.erp-sidenav--rail .erp-sidenav-label, .erp-sidenav--rail .erp-sidenav-head, .erp-sidenav--rail .erp-sidenav-sub { display: none; }
+.erp-sidenav--rail .erp-sidenav-item > span:not(.erp-tag), .erp-sidenav--rail .erp-sidenav-head, .erp-sidenav--rail .erp-sidenav-sub { display: none; }
 .erp-sidenav-head { padding: var(--space-16) var(--space-16) var(--space-4); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
 .erp-sidenav-item { display: flex; align-items: center; gap: var(--space-12); min-block-size: var(--control-md); padding-inline: 14px var(--space-12); color: var(--shell-text); text-decoration: none; border-inline-start: 3px solid transparent; }
 .erp-sidenav-item:hover { background: var(--shell-hover); }
@@ -794,7 +795,7 @@ body { overflow-wrap: anywhere; }
    assistive technology. */
 @media (min-width: 900px) {
   [data-nav="rail"] .erp-sidenav { inline-size: var(--shell-rail); }
-  [data-nav="rail"] :is(.erp-sidenav-label, .erp-sidenav-head, .erp-sidenav-group, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-nav="rail"] :is(.erp-sidenav-item > span:not(.erp-tag), .erp-sidenav-head, .erp-sidenav-group, .erp-sidenav-soon) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Below 900px the navigation is over the page when the header's switch,

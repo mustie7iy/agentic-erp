@@ -9,7 +9,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
+
+// companyPath is a company's page, as the companies' list links to it.
+func companyPath(id uuid.UUID) string { return ui.CompanyPath(id.String()) }
 
 // masterAuditJSON are a resource's audit fields.
 func masterAuditJSON(id uuid.UUID) string {
