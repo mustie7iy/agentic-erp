@@ -19,9 +19,16 @@ PREFIX="erp-failover-$$"
 # run natively (the configuration's permissions below were the other cause
 # of its refused connections).
 PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b"
-PRIMARY_PORT="${ERP_FAILOVER_PRIMARY_PORT:-55460}"
-REPLICA_PORT="${ERP_FAILOVER_REPLICA_PORT:-55461}"
-BOUNCER_PORT="${ERP_FAILOVER_PGBOUNCER_PORT:-55462}"
+# The host ports lie below 32768, outside the ephemeral ranges the kernel
+# picks a connection's local port from (Linux 32768-60999, macOS
+# 49152-65535). In the 55460s an outgoing connection could hold one: the
+# weekly nfr run of 14 December (49210109669) could not publish PgBouncer
+# on 55462, "address already in use", moments after Docker pulled its
+# image, though nothing in the job listens there. 25460-25462 were chosen
+# as unused by the job and the repository (December 2026).
+PRIMARY_PORT="${ERP_FAILOVER_PRIMARY_PORT:-25460}"
+REPLICA_PORT="${ERP_FAILOVER_REPLICA_PORT:-25461}"
+BOUNCER_PORT="${ERP_FAILOVER_PGBOUNCER_PORT:-25462}"
 dir="$(mktemp -d)"
 
 cleanup() {
@@ -79,7 +86,7 @@ echo '"postgres" "dev"' >"$dir/userlist.txt"
 # readable by others. mktemp -d makes the directory 0700: on Linux PgBouncer
 # stopped at once with 'could not load file "/etc/pgbouncer/pgbouncer.ini":
 # Permission denied', and every weekly nfr run's failover step was refused
-# at 127.0.0.1:55462 (Docker Desktop's file sharing on macOS ignores the
+# on PgBouncer's port (Docker Desktop's file sharing on macOS ignores the
 # mode, so the rehearsal passed on a laptop).
 chmod 755 "$dir"
 chmod 644 "$dir"/*
