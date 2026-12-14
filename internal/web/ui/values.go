@@ -131,8 +131,20 @@ func saidWrong(values map[string]string, errs map[string]FormSaid, fields []ds.F
 // formActions are a form's actions in a row: its primary submit, with
 // the id a test or a link finds it by, and the subtle way back.
 func formActions(submit i18n.Key, submitID string, back i18n.Key, backHref string) ds.Region {
+	return submitActions(ds.Primary, submit, submitID, back, backHref)
+}
+
+// dangerActions are formActions whose submit is a danger: it posts
+// something that cannot be undone.
+func dangerActions(submit i18n.Key, submitID string, back i18n.Key, backHref string) ds.Region {
+	return submitActions(ds.DangerKind, submit, submitID, back, backHref)
+}
+
+// submitActions are a form's submit of kind and the subtle way back, in a
+// row.
+func submitActions(kind string, submit i18n.Key, submitID string, back i18n.Key, backHref string) ds.Region {
 	return ds.Region{Row: true, Body: ds.Group(
-		ds.Button{Label: ds.M(submit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": submitID}},
+		ds.Button{Label: ds.M(submit), Kind: kind, Submit: true, Attrs: templ.Attributes{"id": submitID}},
 		ds.Button{Label: ds.M(back), Kind: ds.Subtle, Href: backHref})}
 }
 

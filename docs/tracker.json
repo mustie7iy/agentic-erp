@@ -10175,9 +10175,9 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 121's screens (guarded files, guarded3): name the lanes' problem maps (i18n.CenterProblems, HierProblems, IntOrderProblems, CoReportProblems, ProfitCtrProblems, CostPlanProblems, SettleProblems, AllocProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused; lead from an approval request's center change to the change's page (ui.CenterChangePath) and its center or hierarchy, with approval_draft_test.go",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 121)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 121's screens (guarded files, done in guarded3): Controlling's eight problem maps (i18n.CenterProblems, HierProblems, IntOrderProblems, CoReportProblems, ProfitCtrProblems, CostPlanProblems, SettleProblems, AllocProblems) are in internal/web/operations_test.go's list, so a code no called operation answers is refused (none was, no code dropped); an approval request's center change links to the change's own page (/center-changes/{id}, ui.CenterChangePath), as a material change's does, where the values asked for and the center or hierarchy it changes are; the centers' and hierarchies' pages list only waiting changes, so a decided change is reached from its request by this link; read with ledger.cost_center.read, the permission that read the summary",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go (TestSummaries) · TestScreensAgainstTheContract · ADR-0085 As built (batch 121), As built (guarded3)",
       "src": "review:batch121",
       "c": []
      },
@@ -10193,6 +10193,27 @@
       "t": "The try-out's people by job (the product owner's try-out of 13 Dec 2026: every person had the same access): scripts/walkthrough.sh gives each person of the story the role of their job, created through the API (buyer, purchasing_manager, ap_accountant, ar_accountant, treasurer, treasury_manager, financial_controller, finance_director, configuration_architect, sales_representative, pricing_analyst, revenue_accountant, lease_accountant, financial_analyst, process_analyst, compliance_officer, records_officer, privacy_analyst, master_data_specialist, inventory_accountant, warehouse_clerk, supply_planner), each with its work and the reads it needs, in place of finance_staff for everyone; approvals stay with the approver roles the configuration names, and the duties later steps give roles of their own stay out of every job role, so their refusals hold; steps 48, 155 and 160 act as the person whose job it is; docs/try-it.md says who is who",
       "r": "scripts/walkthrough.sh job_roles, people · docs/try-it.md (Who is who) · ADR-0052 As built (the try-out's people by job) · TestWalkthrough",
       "src": "po:2026-12-13",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Finance's assets, leases and revenue recognition and Controlling's analytics on the design system (batch 122), each calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built: fixed assets (list, page with schedule and movements, new, a planned asset's changes and cancellation); acquisitions from the asset clearing account's items or against an offset account, their reversal, and impairments; depreciation runs (preview, start), the asset history sheet and the assets' order expenses; lease contracts (new, correction, activation, schedule), lease runs and the liability's split; revenue contracts from a confirmed sales order (obligations of a draft, activation, schedule) and recognition runs; asset retirements and transfers with their reversal; saved reports (run, schedule, share, remove) and report runs; metric watchers and their alerts; the explorer (query, documents behind a row, forecast) and process maps. Scaffold: nine lanes' files, routes and inventories, seventeen Planned rows in three new groups (Finance's assets and leases, revenue recognition; Controlling's analytics), the shared paths (TestAssetPaths, TestAnalyticsPaths) and permissions (TestAssetAndAnalyticsPermissions), the sales order's link to its revenue contract's form",
+      "r": "ADR-0085 As built (batch 122 scaffold), As built (batch 122) · internal/web/{fixedassets,assetpostings,deprruns,leases,savedreports,revrec,assetretire,metrics,explore}*.go · internal/web/salesorders_order.go · internal/web/ui · internal/web/e2e",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Full-gate follow-up of batch 122's screens (guarded files, guarded4): name the lanes' problem maps (i18n.FixedAssetProblems, AssetPostProblems, DeprRunProblems, LeaseProblems, SavedRepProblems, RevRecProblems, AssetRetProblems, MetricProblems, ExploreProblems, ExploreDrillProblems, ExploreForecastProblems, ExploreProcessProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused",
+      "r": "internal/web/operations_test.go · ADR-0085 As built (batch 122)",
+      "src": "review:batch122",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Finance's assets, leases and revenue recognition and Controlling's analytics, for January (batch 122): lease payment amounts typed with their currency's decimals (no source of a currency's digits today); an asset's held_for_sale_from; metric watchers with more than one filter; the explorer's forecast scenarios; saved reports in Excel, as charts and edited; cancelling a depreciation run; and the review's backlog in ADR-0085 As built (batch 122): the schedule and share forms for an owner's active report alone, no End on a removed report's shares, Save as report keeping the year and company, one ETag rule after the screen's refusal, an ETag fallback from the version, the history sheet CSV's way back",
+      "r": "internal/web/{leases_form,fixedassets_page,metrics_form,explore_forecast,savedreports_forms,savedreports_page,explore,assetpostings_acq,deprruns_sheet}.go · ADR-0085 As built (batch 122)",
+      "src": "review:batch122",
       "c": []
      }
     ]

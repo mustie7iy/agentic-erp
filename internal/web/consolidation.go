@@ -149,6 +149,16 @@ func numberIn(v string, lowest, highest int64, invalid i18n.Key) (int32, i18n.Ke
 	return int32(n), ""
 }
 
+// neededNumber is a fiscal year or a period typed, and what is wrong
+// with it: needed when it is empty, invalid when it is not a whole number
+// from lowest to highest.
+func neededNumber(v string, lowest, highest int64, needed, invalid i18n.Key) (int32, i18n.Key) {
+	if v == "" {
+		return 0, needed
+	}
+	return numberIn(v, lowest, highest, invalid)
+}
+
 // groupOptions are the groups as a select's choices, by code: nil when
 // they could not be listed.
 func (s *Server) groupOptions(r *http.Request, chosen string) []ui.Option {

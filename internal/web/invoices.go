@@ -170,6 +170,21 @@ func with(q url.Values, key, v string) url.Values {
 	return out
 }
 
+// statusTabsOf are a list's statuses (or kinds) on its address list, in
+// order of values with all naming "", each keeping the other filters and
+// starting at the first page.
+func statusTabsOf(list func(url.Values) string, q url.Values, values []string, known map[string]i18n.Key, all i18n.Key) []ui.StatusTab {
+	tabs := make([]ui.StatusTab, 0, len(values))
+	for _, v := range values {
+		k := known[v]
+		if v == "" {
+			k = all
+		}
+		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, v)), Current: q.Get(ui.FieldStatus) == v})
+	}
+	return tabs
+}
+
 // statusTabs are the queue's statuses, each keeping the other filters.
 func statusTabs(q url.Values) []ui.StatusTab {
 	tabs := make([]ui.StatusTab, 0, len(queueStatuses))
@@ -188,7 +203,12 @@ func statusTabs(q url.Values) []ui.StatusTab {
 // that fails leaves them unnamed, logged: names are no reason to refuse a
 // page.
 func (s *Server) companies(ctx context.Context, m me) map[uuid.UUID]string {
-	entities := s.entities(ctx, m)
+	return companyNames(s.entities(ctx, m))
+}
+
+// companyNames are the companies' names by id, as companyOptions takes
+// them; nil when the companies could not be read.
+func companyNames(entities map[uuid.UUID]gen.LegalEntity) map[uuid.UUID]string {
 	if entities == nil {
 		return nil
 	}

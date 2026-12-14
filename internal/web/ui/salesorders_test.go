@@ -86,7 +86,7 @@ func salesOrderPage(full bool) SalesOrderPage {
 	}
 	actions[1].Reason, actions[1].ReasonError = "", i18n.ActionReasonNeeded
 	return SalesOrderPage{Header: salesOrderHead(true), Done: i18n.SalesOrderDoneConfirmed, Refusal: &r, Edit: "/sales-orders/1/edit",
-		Bill: "/billing/new?order=1", Ship: "/outbound-deliveries/new?order=1", Audit: "/audit/1",
+		Bill: "/billing/new?order=1", Ship: "/outbound-deliveries/new?order=1", Revenue: "/revenue-contracts/new?order=1", Audit: "/audit/1",
 		Items: []SalesOrderItem{{No: 1, Key: "SVC", Description: "Consulting", Unit: "H", Quantity: "10", Confirmed: "10", Delivered: "4", Billed: "2",
 			Price: Money{"120.00", "EUR"}, PriceUnit: 10, Net: Money{"120.00", "EUR"}, TaxCode: "A1", Removed: true, Rejected: true}},
 		Deliveries: []SalesOrderDelivery{{No: 1, Date: day, Outbound: "80000001", OutboundPath: "/outbound-deliveries/d1", Document: "4900000001",

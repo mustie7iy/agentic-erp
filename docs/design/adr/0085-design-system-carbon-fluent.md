@@ -744,6 +744,29 @@ The full-gate follow-up of batch 120 (guarded files):
   lines and status, linked to the version's page (`ui.SopPlanPath`);
   no quantity is summed.
 
+## As built (guarded3, 2026-12-13)
+
+The full-gate follow-up of batch 121 (guarded files):
+
+- **Problem maps held to the contract.** Controlling's
+  (`i18n.CenterProblems`, `HierProblems`, `IntOrderProblems`,
+  `CoReportProblems`, `ProfitCtrProblems`, `CostPlanProblems`,
+  `SettleProblems`, `AllocProblems`) are in `operations_test.go`'s list;
+  every code they explain is one an operation the screens call answers
+  (no gap, no code dropped).
+- **The approvals lead from a center change to the change's own page**
+  (`ui.CenterChangePath`, link text `center.change.open`, "Open the
+  change"), as a material change's summary does: there are the values
+  asked for, which the approver judges, and the cost center, profit
+  center or hierarchy it changes, one link further. The centers' and
+  hierarchies' pages list only the changes waiting, so a decided
+  change is reached from its request by this link alone (review round
+  1's nit, applied at the coordinator's request; the first cut linked
+  the hierarchy's or center's page by the change's kind). The page
+  reads with `ledger.cost_center.read`, the permission `getCenterChange`
+  hides the summary by, and the principals' names, which ask for none,
+  so whoever sees the summary may open it (no `linkNeeds`).
+
 ## As built (screens polish 1, 2026-12-10)
 
 From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
@@ -1134,7 +1157,7 @@ on 11 December, 2.2 on 12 December); the workspace follows it.
 - No screen outside Controlling links to it yet: the journal entry's
   lines carry a center's code only, not its id, and the approvals'
   center change summary's link waits for a step under the full gates
-  (its test, `approval_draft_test.go`, is guarded).
+  (its test, `approval_draft_test.go`, is guarded; built in guarded3).
 
 ## As built (batch 121, 2026-12-13)
 
@@ -1260,7 +1283,8 @@ balances of one company and year; no list of order types, allocation
 kinds or settlement receivers' kinds (typed, explained by code); no
 product costing.
 
-Left for a change with the full gate (guarded files, guarded3): the
+Left for a change with the full gate (guarded files, guarded3; done
+there, see As built (guarded3)): the
 lanes' problem maps (`i18n.CenterProblems`, `HierProblems`,
 `IntOrderProblems`, `CoReportProblems`, `ProfitCtrProblems`,
 `CostPlanProblems`, `SettleProblems`, `AllocProblems`) in
@@ -1270,3 +1294,188 @@ to the change's page (`ui.CenterChangePath`) or its center or hierarchy
 (the form creates one segment; the page shows several), the plan
 versions' page defaulting to the first company, the reversals' missing
 reason (above).
+
+## As built (batch 122 scaffold, 2026-12-13)
+
+- Finance's fixed assets, leases and revenue recognition and
+  Controlling's analytics are built by nine lanes as Controlling's were
+  (batch 121 scaffold above), each with its own files, which the central
+  ones already call. The stems are `fixedassets`, `assetpostings`,
+  `deprruns`, `leases`, `savedreports`, `revrec`, `assetretire`,
+  `metrics` and `explore`, their prefixes `FixedAsset`, `AssetPost`,
+  `DeprRun`, `Lease`, `SavedRep`, `RevRec`, `AssetRet`, `Metric` and
+  `Explore`. No stem is `assets` (`internal/web/assets.go` is the static
+  files', a guarded file) and none begins with `report` (`Report…` are
+  Finance's reports): the saved reports are `SavedRep…`.
+- Finance gains two groups after the closes, each a heading: assets and
+  leases (fixed assets, asset acquisitions, the asset clearing account's
+  items, retirements, transfers, depreciation runs, the asset history
+  sheet, leases, lease runs) and revenue recognition (revenue contracts,
+  recognition runs). Controlling gains analytics (saved reports, report
+  runs, metric watchers, alerts, explore, process maps): analytics is no
+  module of its own, the modules being fixed (Home to Administration).
+  The seventeen rows are `Planned` until their lanes build them, each
+  shown by the x-permission of its list's operation
+  (`assets.asset.read`, `leases.contract.read`, `revenue.contract.read`,
+  `analytics.report.read`, `analytics.watcher.read`,
+  `analytics.alert.read`), the asset history sheet's by
+  `getAssetHistorySheet`'s (`assets.asset.read`), the explorer's by
+  `getAnalyticsModel`'s (`analytics.query.run`, so the explorer shows
+  beside Purchasing's spend analysis) and the process maps' by
+  `getProcessMap`'s (`processmining.log.read`). The assets' group key is
+  `NavGroupFixedAssets`, not `NavGroupAssets`: gosec's G101 reads
+  "GrouPASSets" as a password, as it read "GrouPWarehouse" (batch 121).
+- Every page is at the top level (`/fixed-assets`, `/asset-acquisitions`,
+  `/asset-clearing-items`, `/asset-impairments`, `/asset-retirements`,
+  `/asset-transfers`, `/depreciation-runs`, `/asset-history-sheet`,
+  `/leases`, `/lease-runs`, `/revenue-contracts`, `/revenue-runs`,
+  `/saved-reports`, `/report-runs`, `/metric-watchers`, `/metric-alerts`,
+  `/analytics`, `/process-maps`). The paths the lanes link to each other
+  by are there from the start (`TestAssetPaths`, `TestAnalyticsPaths`):
+  an asset's page to the forms that acquire, impair, retire and transfer
+  it (`NewAcquisitionForAsset`, `NewImpairmentFor`, `NewRetirementFor`,
+  `NewTransferFor`, each taking the asset in `ui.FieldAsset`, `asset`),
+  a clearing item to its acquisition (`NewAcquisitionFor`, the line in
+  `ui.FieldSource`), the explorer to a new saved report holding its
+  query (`NewSavedReportFor` takes the explorer's form values as they
+  are, "" values left out: the saved reports' form reads the same fields).
+- The permissions the lanes share are declared once in `operations.go`:
+  `permReadAssets` (`assets.asset.read`), `permPostAssets`
+  (`assets.asset.post`), `permWriteRevenue` (`revenue.contract.write`)
+  and `permWriteReports` (`analytics.report.write`); the analytics
+  query's is `spend.go`'s `permSpendAnalytics`.
+  `TestAssetAndAnalyticsPermissions` holds them to the contract.
+- A confirmed sales order's page links "Revenue contract" to
+  `ui.NewRevenueContractFor(order)` for a person who may create one
+  (`revenue.contract.write`). The API creates an order's contract by
+  itself once it is confirmed and refuses a second
+  (`revenue.contract_exists`), so the revenue lane's form is to find the
+  order's contract first (`listRevenueContracts?sales_order_id=`) and
+  lead to it rather than offer a form the API refuses (decided by
+  default for the lane, listed for January).
+
+## As built (batch 122, 2026-12-13)
+
+Finance's fixed assets, leases and revenue recognition and Controlling's
+analytics, nine lanes on the page templates, each calling only
+operations that exist; every amount is the API's with its currency,
+never summed across currencies or computed in the workspace (the
+explorer's chart is one per currency), and every posting is the
+person's (human only) under a once-only Idempotency-Key.
+
+- **Fixed assets** (fixedassets). `/fixed-assets` (active first; tabs
+  planned, retired, cancelled, all; company, class, cost center,
+  number), `/fixed-assets/{id}` (overview, `?view=schedule`,
+  `?view=movements`), `/fixed-assets/new`, `/fixed-assets/{id}/edit`
+  (only what differs is sent) and `POST …/cancel` (danger).
+- **Asset postings** (assetpostings). `/asset-clearing-items` (what is
+  left first), `/asset-acquisitions` with `/new` and `/{id}` with
+  `POST …/reverse` (danger), `/asset-impairments` with `/new` (an
+  asset's, at its version) and `/{id}`.
+- **Depreciation runs** (deprruns). `/depreciation-runs`,
+  `/depreciation-runs/new` (a GET form answered by the preview, then the
+  start's danger form), `/depreciation-runs/{id}` (polling every 2 s),
+  `/asset-history-sheet` with its CSV and `/asset-order-expenses`.
+- **Leases** (leases). `/leases` (active first), `/leases/new`,
+  `/leases/{id}` (payments or schedule by tab) with `/edit` and
+  `POST …/activate` (danger), `/lease-runs` with `/new` (danger) and
+  `/{id}`, `/lease-liability-split`.
+- **Revenue recognition** (revrec). `/revenue-contracts` (drafts first),
+  `/revenue-contracts/new?order=` (leads to the order's contract),
+  `/revenue-contracts/{id}` with `/edit` (a draft's obligations) and
+  `POST …/activate`, `/revenue-runs` with `/new` and `/{id}`.
+- **Retirements and transfers** (assetretire). `/asset-retirements` and
+  `/asset-transfers` (each also by `?asset=`), `/new` (an asset's form, or
+  the company and the asset's number first), `/{id}` with
+  `POST …/reverse` (danger, a reason).
+- **Saved reports** (savedreports). `/saved-reports` (mine; shared with
+  me; removed), `/saved-reports/new` (prefilled from the explorer),
+  `/saved-reports/{id}` (run on current data, schedule, shares to its
+  owner alone, removal) with `/schedule`, `/shares/new` and
+  `POST …/shares/{share}/end`; `/report-runs` and `/report-runs/{id}`
+  with the API's CSV.
+- **Metric watchers** (metrics). `/metric-watchers` (active first),
+  `/metric-watchers/new`, `/metric-watchers/{id}` with evaluate, pause,
+  snooze, resume and remove; `/metric-alerts` (open first) and
+  `/metric-alerts/{id}` with `POST …/acknowledge`.
+- **Explore** (explore). `/analytics` (one metric by up to three
+  dimensions, a company and a year, at most 50 rows),
+  `/analytics/documents`, `/analytics/forecast`, `/process-maps` and its
+  event log as one CSV.
+
+Decided at integration:
+
+- **Keys**: every form keeps its key after the screen's own refusal and
+  takes a fresh one after the API's (`keptOrNew`). Every money-posting
+  write has a resubmit test against the real API; the integration added
+  the acquisition's reversal, the impairment, the transfer and both
+  reversals of retirements and transfers (sent twice, posted once).
+- **No permission value has two constants**; the lanes' own
+  (`permFixedAssetChange`, `permDeprRunStart`, `permLease…`,
+  `permRevRec…`, `permSavedRep…`, `permMetric…`, `permExploreProcess`)
+  name values the scaffold's do not.
+- **One helper where lanes wrote the same**: `companyNames`,
+  `modelSection` (the analytics model's metrics or dimensions, for the
+  watchers, the explorer and the saved reports), `statusTabsOf`,
+  `neededNumber`, `assetByNumber`, `ui.journalNotice`,
+  `ui.dangerActions` beside `formActions`, `ui.settleErrors`.
+- **Links, no further read**: an asset's page lists its acquisitions,
+  impairments, retirements and transfers (by `?asset=`) and its
+  company's depreciation runs (the runs have no asset filter); a lease
+  its company's lease runs (no contract filter); a revenue contract its
+  sales order (`ui.SalesOrderPath`, for a reader of orders); a saved
+  report its runs; the explorer "Save as report"; entries their journal
+  pages for a reader of entries (an asset's movements were not gated).
+- **A sales order's revenue contract**: the API creates it once the order
+  is confirmed, so the order's link leads to it; the link is offered to
+  a reader of contracts too, who is led to the contract, or told they
+  may not create one when there is none yet.
+- **gosec G710** at the contract's two redirects: a fixed path and the
+  contract's typed UUID (`#nosec`, as the other screens say).
+- **The components' render test** refuses a write only when it is made
+  from a line no earlier refusal has passed through (`writeSitesOf`,
+  `ui_test.go`) rather than every write of every page in turn, which
+  grew with the square of a page's size.
+
+The lanes' defaults, for the product owner to overrule in January:
+
+- fixedassets: active first; the schedule in the leading ledger and the
+  workspace's year; each list row's net book value in its first ledger.
+- assetpostings: the clearing items of the company's year, what is left
+  first; acquisitions and impairments latest posting first; an
+  impairment a loss until chosen.
+- deprruns: the preview before the start; a run's page asks again every
+  2 s; the history sheet by class.
+- leases: active first; 25 payments or schedule lines a page; a run in
+  the company's year today.
+- revrec: drafts first; a run in the company's year today.
+- assetretire: latest posting first, 25 a page; a share as a percentage.
+- savedreports: my active reports by title; a run on current data drawn
+  at once, nothing kept.
+- metrics: active watchers and open alerts first; a new watcher monthly,
+  "above".
+- explore: largest first, 50 rows, the chart of the first 12; documents
+  25 a page; process maps purchase to pay.
+
+Left for a change with the full gate (guarded4): the batch's problem
+maps (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
+`LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
+`AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
+`ExploreDrillProblems`, `ExploreForecastProblems`,
+`ExploreProcessProblems`) in `operations_test.go`'s list.
+
+For January, not built: lease payment amounts typed with their decimals
+(no source of a currency's digits); an asset's `held_for_sale_from`;
+metric watchers with more than one filter; the forecast's scenarios;
+saved reports in Excel, as charts and edited; cancelling a depreciation
+run. And the review's backlog (batch 122, none blocking): the schedule
+and share forms are drawn for a non-owner or a removed report, the API
+refusing the write (`savedreports_forms.go:55`); a removed report's
+shares still offer "End" (`savedreports_page.go:168`); "Save as report"
+drops the explorer's year and company (`explore.go:144`); after the
+screen's own refusal an acquisition's reversal takes the ETag read again
+where retirements keep the one sent (`assetpostings_acq.go:142`); no
+`etag.Format(version)` fallback when an answer has no ETag
+(`assetretire_docs.go:186`, `assetpostings_acq.go:142`,
+`assetpostings_imp.go:123`, `revrec_contracts.go:88`); the history
+sheet's CSV refusal names the reports' way back (`deprruns_sheet.go:183`).

@@ -121,10 +121,29 @@ func inboxTable(in InboxPage) ds.Table {
 	for _, a := range in.Approvals {
 		t.Rows = append(t.Rows, ds.Row{Href: a.Path, Cells: []templ.Component{
 			ds.Data(a.Title), Labelled(a.Kind), StatusTag(a.Status), optionalMoney(a.Amount), principal(a.Requester), ds.Date(a.Requested.UTC()),
-			ds.M(i18n.ApprovalStepOf, a.Step, a.StepCount),
+			stepCell(a),
 		}})
 	}
 	return t
+}
+
+// stepCell is where a request stands: its step and, while it is pending,
+// the role that decides that step.
+func stepCell(a Approval) templ.Component {
+	step := ds.M(i18n.ApprovalStepOf, a.Step, a.StepCount)
+	if a.Status.Raw != "pending" {
+		return step
+	}
+	return ds.Group(step, ds.M(i18n.RequestSep), roleOf(a.Role))
+}
+
+// roleOf is a step's role by its name, which the tenant chose (data), or
+// "an approver" when the person may not read the roles: never its id.
+func roleOf(name string) templ.Component {
+	if name == "" {
+		return ds.M(i18n.RequestApproverAny)
+	}
+	return ds.Data(name)
 }
 
 // StatusTag is a request's or a decision's status in words, as a tag.

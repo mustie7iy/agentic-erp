@@ -181,7 +181,7 @@ func newSalesStub(t *testing.T, perms ...string) (*salesStub, *browser, string) 
 // salesEveryone are every permission the lane's pages hide by.
 var salesEveryone = []string{permReadSalesOrders, permWriteSalesOrders, permConfirmSalesOrders, permReleaseSalesCredit, permConfirmDeliveries,
 	permReadBilling, permWriteBilling, permReadCredit, permWriteCredit, permReadQuotations, permReadSuppliers, permReadCompanies,
-	permReadShipping, permWriteShipping, permReadStock}
+	permReadShipping, permWriteShipping, permReadStock, permWriteRevenue}
 
 // TestSalesOrdersStubbed: the lane's pages with the rarer answers: lists
 // with a next page asked for by the API's token, the customer a link
@@ -235,11 +235,12 @@ func TestSalesOrderStates(t *testing.T) {
 		wants, lacks  []string
 	}{
 		"a draft": {"draft", "none", []string{`action="` + path + `/confirm"`, `action="` + path + `/cancel"`},
-			[]string{`/deliveries"`, "/billing/new", "/outbound-deliveries/new", "credit exposure"}},
+			[]string{`/deliveries"`, "/billing/new", "/outbound-deliveries/new", "/revenue-contracts/new", "credit exposure"}},
 		"released": {"confirmed", "released", []string{"The credit block is released", "Dana", `action="` + path + `/deliveries"`, "/billing/new?order=",
-			`href="/outbound-deliveries/new?order=` + ss.id.String() + `"`,
+			`href="/outbound-deliveries/new?order=` + ss.id.String() + `"`, `href="/revenue-contracts/new?order=` + ss.id.String() + `"`,
 			`name="item_no" type="hidden" value="1"`, `name="item_no" type="hidden" value="2"`}, []string{`action="` + path + `/confirm"`, `name="item_no" type="hidden" value="3"`}},
-		"cancelled": {"cancelled", "none", []string{"The order is cancelled", "Customer withdrew", "Carla"}, []string{`action="` + path, path + "/edit"}},
+		"cancelled": {"cancelled", "none", []string{"The order is cancelled", "Customer withdrew", "Carla"}, []string{`action="` + path, path + "/edit",
+			"/revenue-contracts/new"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ss.setOrder(tc.status, tc.block)
@@ -263,6 +264,9 @@ func TestSalesOrderStates(t *testing.T) {
 	}
 	if p := reader.get(salesOrderPath(rs.id)).page(t); strings.Contains(p.raw, "/outbound-deliveries/") || strings.Contains(p.raw, "/stock-movements/") {
 		t.Errorf("a person who may only read orders: got a link to a delivery or a material document in %s", p.mainText())
+	}
+	if p := reader.get(salesOrderPath(rs.id)).page(t); strings.Contains(p.raw, "/revenue-contracts/") {
+		t.Errorf("a person who may only read orders: got the revenue contract's form in %s", p.mainText())
 	}
 }
 
