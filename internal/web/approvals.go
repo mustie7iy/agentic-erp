@@ -158,9 +158,9 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, p *person) {
 	for _, a := range reqs {
 		ids = append(ids, a.RequesterID)
 	}
-	names := s.names(r.Context(), p, ids)
+	names, roles := s.names(r.Context(), p, ids), s.roles(r.Context(), m, pending(reqs))
 	for _, a := range reqs {
-		in.Approvals = append(in.Approvals, approvalOf(a, names))
+		in.Approvals = append(in.Approvals, approvalOf(a, names, roles))
 	}
 	s.render(w, r, status, ui.Inbox(s.page(ui.ViewTitle(l.view), ui.ApprovalsPath, p, m), in))
 }
@@ -195,11 +195,15 @@ func (s *Server) readList(w http.ResponseWriter, r *http.Request, p *person, m m
 	return reqs, token, http.StatusOK, true
 }
 
-// approvalOf is a request as the pages show it.
-func approvalOf(a gen.ApprovalRequest, names map[uuid.UUID]ui.Name) ui.Approval {
+// approvalOf is a request as the pages show it, its current step by its
+// role's name when the roles were read.
+func approvalOf(a gen.ApprovalRequest, names map[uuid.UUID]ui.Name, roles map[uuid.UUID]gen.Role) ui.Approval {
 	out := ui.Approval{Path: ui.ApprovalsPath + "/" + a.ID.String(), Title: a.Title, Kind: labelOf(objectKinds, a.ObjectType),
 		Status: labelOf(statuses, a.Status), Requester: names[a.RequesterID], Requested: a.CreatedAt, Step: a.CurrentStep,
 		StepCount: int32(len(a.Steps)), ObjectID: a.ObjectID.String()}
+	if st, ok := currentStep(a); ok {
+		out.Role = roleName(roles, st.RoleID)
+	}
 	if m, ok := a.Amount.Get(); ok {
 		out.Amount = &ui.Money{Amount: m.Amount, Currency: m.Currency}
 	}
@@ -252,17 +256,15 @@ func (s *Server) showRequest(w http.ResponseWriter, r *http.Request, p *person, 
 		return
 	}
 	a := got.Response
-	ids := []uuid.UUID{a.RequesterID}
+	who := s.decidersOf(r.Context(), m, a)
+	ids := append([]uuid.UUID{a.RequesterID}, who.holders...)
 	for _, d := range a.Decisions {
 		ids = append(ids, d.ActorID)
 	}
 	names := s.names(r.Context(), p, ids)
-	rp := ui.RequestPage{Approval: approvalOf(a, names), Refusal: refused}
+	rp := ui.RequestPage{Approval: approvalOf(a, names, who.roles), Refusal: refused, Steps: who.steps(a, names)}
 	if !s.object(w, r, p, m, a, &rp) {
 		return
-	}
-	for _, st := range a.Steps {
-		rp.Steps = append(rp.Steps, ui.Step{No: st.StepNo, Required: st.Required, Approvals: st.Approvals, Current: a.Status == "pending" && st.StepNo == a.CurrentStep})
 	}
 	for _, d := range a.Decisions {
 		rp.Decisions = append(rp.Decisions, ui.Decision{Label: labelOf(decisionKinds, d.Decision), By: names[d.ActorID], At: d.DecidedAt, Comment: d.Comment.Or("")})

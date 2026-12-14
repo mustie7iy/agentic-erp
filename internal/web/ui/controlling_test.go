@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"net/url"
+	"testing"
+)
 
 // TestControllingPaths: the addresses Controlling's lanes link to each
 // other by (a cost center and its forms, a profit center, a segment, a
@@ -48,6 +51,35 @@ func TestControllingPaths(t *testing.T) {
 		"allocation run":          {AllocationRunPath("r1"), "/allocation-runs/r1"},
 		"statistical key figures": {KeyFiguresPath, "/key-figures"},
 		"statistical key figure":  {KeyFigurePath("k1"), "/key-figures/k1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.got != tc.want {
+				t.Errorf("got %q, want %q", tc.got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAnalyticsPaths: the addresses the analytics lanes (batch 122) link
+// to each other by (a saved report, the form of a new one holding the
+// explorer's query, a report run, a metric watcher and alert, the
+// explorer, the process maps) are the ones their routes are registered
+// at (batch 122 scaffold).
+func TestAnalyticsPaths(t *testing.T) {
+	for name, tc := range map[string]struct{ got, want string }{
+		"saved reports":        {SavedReportsPath, "/saved-reports"},
+		"saved report":         {SavedReportPath("r1"), "/saved-reports/r1"},
+		"new saved report":     {NewSavedReportPath, "/saved-reports/new"},
+		"report from a query":  {NewSavedReportFor(url.Values{"metric": {"spend"}, "dimension": {"supplier", "month"}, "from": {""}}), "/saved-reports/new?dimension=supplier&dimension=month&metric=spend"},
+		"report from no query": {NewSavedReportFor(url.Values{}), "/saved-reports/new"},
+		"report runs":          {ReportRunsPath, "/report-runs"},
+		"report run":           {ReportRunPath("x1"), "/report-runs/x1"},
+		"metric watchers":      {MetricWatchersPath, "/metric-watchers"},
+		"metric watcher":       {MetricWatcherPath("w1"), "/metric-watchers/w1"},
+		"metric alerts":        {MetricAlertsPath, "/metric-alerts"},
+		"metric alert":         {MetricAlertPath("a1"), "/metric-alerts/a1"},
+		"explore":              {ExplorePath, "/analytics"},
+		"process maps":         {ProcessMapsPath, "/process-maps"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if tc.got != tc.want {

@@ -103,15 +103,7 @@ var collectionScreens = map[string][]Operation{
 
 // collectionTabs are a list's statuses, each keeping the other filters.
 func collectionTabs(q url.Values, statuses []string, known map[string]i18n.Key, list func(url.Values) string) []ui.StatusTab {
-	tabs := make([]ui.StatusTab, 0, len(statuses))
-	for _, st := range statuses {
-		k := known[st]
-		if st == "" {
-			k = i18n.InvoicesStatusAll
-		}
-		tabs = append(tabs, ui.StatusTab{Label: k, Path: list(with(q, ui.FieldStatus, st)), Current: q.Get(ui.FieldStatus) == st})
-	}
-	return tabs
+	return statusTabsOf(list, q, statuses, known, i18n.InvoicesStatusAll)
 }
 
 // chosenCompany is the company a page is for: the one its address names,
