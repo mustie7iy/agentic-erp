@@ -79,9 +79,8 @@ func enumKeys(values []ui.EnumValue) map[string]i18n.Key {
 	return out
 }
 
-// accountPath is an account's page, companyPath a company's.
+// accountPath is an account's page.
 func accountPath(id uuid.UUID) string { return ui.AccountsPath + "/" + id.String() }
-func companyPath(id uuid.UUID) string { return ui.CompaniesPath + "/" + id.String() }
 
 // accountList is the chart of accounts: a page of accounts by number, of
 // the company, number and status the query names.

@@ -95,7 +95,9 @@ Worked examples: `home.go` (dashboard) and `close_list.go` (list).
 - **Weight**: a page is at most 100 KB of HTML at its largest (ADR-0052
   §10; `TestReportBudgets`, which the screens' gate runs). A table of a
   hundred rows spends it on its cells: write a value once, with the
-  helper for its kind, and nothing around it.
+  helper for its kind, and nothing around it. The navigation is on every
+  page, a hundred rows and more: a row is its link, its icon as the bare
+  svg (`navGlyph`) and its name in a plain span, and nothing more.
 - **No inline style, script or handler** (the Content Security Policy
   refuses them) and no physical direction in CSS (`TestLogicalProperties`).
 

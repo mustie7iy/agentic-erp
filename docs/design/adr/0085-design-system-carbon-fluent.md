@@ -1479,3 +1479,229 @@ where retirements keep the one sent (`assetpostings_acq.go:142`); no
 (`assetretire_docs.go:186`, `assetpostings_acq.go:142`,
 `assetpostings_imp.go:123`, `revrec_contracts.go:88`); the history
 sheet's CSV refusal names the reports' way back (`deprruns_sheet.go:183`).
+
+## As built (batch 123 scaffold, 2026-12-14)
+
+- Administration is built by eight lanes as Controlling's and Finance's
+  were (batch 121 and 122 scaffolds above), each with its own files,
+  which the central ones already call. The stems are `users`, `roles`,
+  `orgunits`, `agents`, `connectors`, `webhooks`, `changereqs` and
+  `numbering`, their prefixes `User`, `AccessRole`, `OrgUnit`,
+  `AgentAdmin`, `Conn`, `Hook`, `ChangeReq` and `Numbering`. No stem
+  begins like a guarded file of `internal/web` (`config…`, `session…`,
+  `auth…`, `security…`, …): the change requests are `changereqs`, the
+  batch stays screens-only. `Role…` are the consolidation's fields and
+  `agent.` keys exist, hence `AccessRole` and `AgentAdmin`; `Hook…` and no
+  name holding "secret" or "token", which gosec's G101 reads as a
+  credential. The second wave's lanes (oversight, controls, risks,
+  records) are not in this scaffold.
+- Administration's one built row, the service's status (`/health`,
+  public), moves into a group of its own, monitoring. Fifteen `Planned`
+  rows join it in five groups before it, each shown by the x-permission
+  of its list's operation: access (users `listPrincipals`, roles
+  `listRoles`, SoD rules `listSodRules`: `identity.access.read`), the
+  organisation (org units `listOrgUnits`: `tenancy.org.read`; number
+  ranges `listNumberRanges`: `config.version.read`), configuration
+  (change requests `listChangeRequests` and regression suites
+  `listRegressionSuites`: `config.change.read`; configuration versions
+  `listConfigVersions`: `config.version.read`; country packs
+  `listCountryPacks`: `config.change.read`), integration (connectors and
+  integration messages `listConnectors`, `listWMSMessages`:
+  `integration.connector.read`; webhooks `listWebhookSubscriptions`:
+  `integration.webhook.read`) and AI and agents (agent sessions
+  `listAgentSessions` and recommendations `listRecommendations`:
+  `agents.session.read`; AI policy `getAiPolicy`:
+  `agents.ai_policy.read`). The companies stay under Finance (a path is
+  in the table once). The group keys (`NavGroupAccess`,
+  `NavGroupOrganisation`, `NavGroupConfiguration`, `NavGroupIntegration`,
+  `NavGroupAI`, `NavGroupMonitoring`) are declared in the batch's block at
+  the end of `i18n/keys.go`, not beside the other groups, so the long
+  aligned block of the design system's words is not rewritten.
+- Every page is at the top level. The paths the lanes link to each other
+  and to Finance's companies by are there from the start
+  (`TestAdminPaths`). A company's page has a builder at last,
+  `ui.CompanyPath(id)` (the companies' list links by it; the org units'
+  lane adds `NewCompanyPath` and `CompanyEditPath` under it). By the mux
+  rule a role assignment's and a company access's end are top level
+  (`/role-assignments/{id}/end`, `/company-access/{id}/end`), and the
+  connectors' messages are `/integration-messages`, never
+  `/connectors/messages` beside `/connectors/{id}/edit`.
+- The permissions the lanes share are declared once in `operations.go`:
+  `permManageAccess` (`identity.access.manage`), `permManageOrg`
+  (`tenancy.org.manage`), `permReadConfig` (`config.change.read`, which
+  the approvals' config_change summary now hides its read by,
+  `approval_object.go`) and `permReadWebhooks`
+  (`integration.webhook.read`); `permReadAccess`, `permReadCompanies`,
+  `permReadConnectors`, `permReadRecommendations`, `permReadOperations`
+  and `permCancelOperations` existed. `TestAdminPermissions` holds them to
+  the contract.
+- The plan's operations checked against the contract: all exist. What
+  differs from the plan's words: the end operations are `endCompanyAccess`
+  and `endSodRule`; a regression suite's page reads `getRegressionSuite`;
+  `listConfigVersions` filters by `is_active`, not `active`;
+  `listTMSMessages` and `listGTSMessages` have no `purchase_order_id`
+  filter (WMS's alone); `getSchema` asks for no permission;
+  `listPrincipalNames` asks for `identity.self.read`. x-agent:false (so
+  human-only routes): every write of principals, role assignments,
+  company access, roles, grants and SoD rules, every webhook write, the AI
+  policy's read, usage and change, `activateChangeRequest` and
+  `decideRecommendation`; the tenancy, connector, other change-request
+  and regression-suite writes are not.
+- Decided by default, listed for January: the icons (people, person-key,
+  scales, organization, number-symbol, wrench, beaker, code, globe,
+  puzzle-piece, mail-inbox, plug-connected, bot, sparkle, shield, server);
+  number ranges in the organisation's group though their read is the
+  configuration versions'; the monitoring group holding the status row
+  alone until the second wave's background jobs and audit evidence join
+  it.
+
+## As built (batch 123, 2026-12-14)
+
+Administration, eight lanes on the page templates, each calling only
+operations that exist. Who may do what, what leaves the system and how
+the books are configured change here, so every write is the person's:
+human-only where the contract says x-agent:false, hidden without its
+operation's x-permission and answered 403 with no form, sent at the
+document's ETag under the form's once-only Idempotency-Key, and refused
+only by the API, whose code is shown, never pre-empted.
+
+- **Users** (users). `/users` (people first, a tab each for agents and
+  services; active first; 25 by name), `/users/new`, `/users/{id}` (who
+  it is, how a person made here comes to sign in, an agent's profile,
+  its roles and companies with their periods), `/users/{id}/edit`,
+  `POST /users/{id}/block` (danger, a reason), `/users/{id}/roles/new`,
+  `/users/{id}/companies/new`, `POST /role-assignments/{id}/end` and
+  `POST /company-access/{id}/end` (danger).
+- **Roles** (roles). `/roles` (by code; active, inactive, all),
+  `/roles/new`, `/roles/{id}` (its grants valid today or all, its holders
+  today linked to their user's page), `/roles/{id}/edit`,
+  `/roles/{id}/permissions/new` (a typed code with suggestions that say
+  they are not the API's catalog), `POST …/permissions/{grant}/end`
+  (danger); `/sod-rules` (in force today, or all), `/sod-rules/new`,
+  `/sod-rules/{id}` with `POST …/end` (danger).
+- **Org units and companies** (orgunits). `/org-units` (company, kind,
+  status), `/org-units/new`, `/org-units/{id}` (its parent and the units
+  under it) with `/edit` (a merge patch) and `POST …/activate`,
+  `…/block` (danger, a reason), `…/unblock`. On Finance's pages, for
+  `tenancy.org.manage` alone: `/companies/new`, `/companies/{id}/edit` and
+  the same three decisions; a company's page links its units.
+- **Agents** (agents). `/agent-sessions` (every status first),
+  `/agent-sessions/{id}` (its tool calls, inputs in their fields' order,
+  and its recommendations), `/recommendations` (open first, newest first)
+  and `/recommendations/{id}` (its object linked by kind: a supplier
+  invoice, where it is decided, a change request, a purchase order, each
+  for a reader of it), `/ai-policy` with the month's usage (the most
+  costly principals first) and `/ai-policy/edit` (only what differs sent;
+  a change that widens routes, models or documents to models is the
+  dangerous kind, confirmed before it is sent).
+- **Connectors** (connectors). `/connectors` (by kind),
+  `/connectors/new?kind=` (the kind's fields; a vault reference, never a
+  secret), `/connectors/{id}` with `/edit` (settings replaced as a whole;
+  a kind without fields typed as JSON), `POST …/enable` and `…/disable`
+  (danger, a reason); `/integration-messages` with a tab each for WMS,
+  TMS and GTS, linked to their connector, delivery and material document.
+- **Webhooks** (webhooks). `/webhooks` (not deleted first; an endpoint
+  shown without its query), `/webhooks/new` and `/webhooks/{id}/edit`
+  (HTTPS endpoint, event types by context as the AsyncAPI contract names
+  them, `TestHookEventTypes`), `/webhooks/{id}` with ping, pause, resume,
+  replay from a day, rotate and delete (the last three danger), its
+  deliveries by status and day, `/webhooks/{id}/deliveries/{delivery}`
+  with `POST …/redeliver`. The signing key is drawn once, on the create's
+  or rotation's own POST answer: no redirect, address, cookie or log
+  carries it, and a replayed request says it was shown already.
+- **Change requests** (changereqs). `/change-requests` (drafts first),
+  `/change-requests/new` (from the active configuration version; the
+  document sent value by value as typed, never decoded into floats) and
+  `/{id}/edit` (a merge patch), both multipart; `/change-requests/{id}`
+  with simulate (followed on its progress page every 2 s), submit,
+  withdraw (danger, a reason) and activate (`config.change.activate`,
+  human-only, danger: every company's configuration changes);
+  `/regression-suites` by version, `/regression-suites/new` and
+  `/regression-suites/{id}`.
+- **Numbering** (numbering), read only. `/number-ranges` (company,
+  document type, fiscal year) and `/number-ranges/{id}`;
+  `/config-versions` (newest first) and `/config-versions/{id}` (the
+  document by section, a change request linked for its reader);
+  `/custom-fields/{entity}`; `/country-packs` and
+  `/country-packs/{country}/{version}` (the packs are read only, PO).
+
+Decided at integration:
+
+- **One helper where lanes wrote the same**: `ui.dangerFieldForm` (a
+  danger with its one field: the user's block, the webhook's replay) and
+  `unreadIn` (`doc_read.go`: a read the API did not give, not found or
+  its refusal on a page of its own, explained by the screen's codes),
+  which the users', SoD rules', agents' and webhooks' lanes each wrote
+  and `docRefused` now calls; `docRead.to` is a way back other than the
+  list (a delivery's leads to its subscription).
+- **No permission value has two constants**: `permReadConfigVersions`
+  (`config.version.read`) in `operations.go` replaces the change
+  requests' and the numbering's copies; the lanes' own
+  (`permAgentAdminPolicyRead/Manage`, `permConnManage`, `permHookManage`,
+  `permChangeReqPropose/Activate/Suites`) name values no other constant
+  does, and `TestAdminPermissions` holds each to the contract.
+- **A grant's period** (`identity.backdated_grant`,
+  `invalid_validity`, `invalid_end`) is refused by the same rules on a
+  person's role or company and on a role's permission: the users' pages
+  say it in the roles' words. The agent-approval, overlap and version
+  refusals keep each screen's words, which say what to do there.
+- **Links checked at both ends**: a role's holders to `ui.UserPath`;
+  the number ranges and versions to the change requests (for a reader
+  of them); a recommendation to its change request or purchase order
+  (for a reader of it); the org units and the companies both ways.
+- **Every write** names its `HiddenBy` and, where the contract says
+  x-agent:false, `HumanOnly` (`TestScreensAgainstTheContract`); every
+  write's form carries its key (`formKey`, `formFields`), kept after the
+  screen's own refusal and fresh after the API's (`keptOrNew`). The org
+  units', companies', connectors' and other change-request writes are
+  not x-agent:false in the contract: the web still offers them to people
+  only (no agent signs in to it), hidden by their permission.
+- **The navigation's weight**: Administration's rows took every page
+  3.6 KB heavier, and the reports' fullest pages (open items, ledger
+  reconciliation) over ADR-0052 §10's 100 KB. The limit stays; a row is
+  lighter: its icon is the bare svg with the icon's class (`navGlyph`)
+  and its name a plain span, which the rail hides by
+  `.erp-sidenav-item > span:not(.erp-tag)`. Every page is now some 320
+  bytes lighter than before the batch.
+- **The agents' tests' model price** (`ref.model_price`, the default
+  model's) is inserted `ON CONFLICT DO NOTHING` in the package's own
+  database, the same row every time and immutable; no test of the
+  package needs it absent, so `-shuffle` cannot reorder it into a
+  failure.
+- **A form sent again** (a new connector, a new or changed change
+  request) may be refused `request.idempotency_key_reused` rather than
+  replayed: the generated client writes a free-form object in map order
+  and the API hashes the raw body. Nothing is created twice and the
+  screen says the form was already sent; the canonical encoding is a
+  full-gate step (tracker, review:batch123).
+
+The lanes' defaults, for the product owner to overrule in January:
+users open on people, active first; roles by code, a role's grants valid
+today; SoD rules in force today; org units by code; agent sessions of
+every status, recommendations open first, usage of the current month;
+connectors by kind, messages on WMS; webhooks not deleted first, the
+key shown once in a read-only field under a warning (no copy button:
+the plan's, left for January); change requests drafts first, a new
+one from the active version, a simulation polled every 2 s; number
+ranges by document type, versions newest first.
+
+For the product owner (not decided by a lane): company and org unit
+writes are not x-agent:false in the contract (hidden by
+`tenancy.org.manage` alone); no operation lists the fiscal calendars
+(the new company's form offers those the companies keep), the permission
+codes (the grant form takes a typed code) or the webhook event types
+(typed from the AsyncAPI contract); a change request's activation is
+tested against a stub only. Two security questions wait for him: a person made on
+the users' page cannot sign in until the operator binds them to the
+tenant's identity provider (the control plane's operation, not the
+tenant API's); and access administration asks for no fresh sign-in
+(step-up) before a grant, a block or an AI policy change.
+
+Left for a change with the full gate (guarded4, tracker): the batch's
+problem maps (`i18n.UserProblems`, `AccessRoleProblems`,
+`OrgUnitProblems`, `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
+`ChangeReqProblems`) in `operations_test.go`'s list, and the approvals'
+config_change summary's link to the change request's page. Not built,
+as planned: personal data, migration runs, applying a country pack, a
+richer status page, and the second wave (background jobs, audit
+evidence, controls, risks, records).

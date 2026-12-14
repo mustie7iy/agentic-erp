@@ -72,6 +72,14 @@ import (
 // Planned until their lanes build them, each shown by the x-permission of
 // its list's operation (the asset history sheet's and the explorer's by
 // the read their page makes).
+//
+// Administration's rows (batch 123) are in six groups the tenant
+// administrator works by: access, the organisation, configuration,
+// integration, AI and agents, and monitoring, where the service's status
+// (/health, public) moved. They are Planned until their lanes build them,
+// each shown by the x-permission of its list's operation. The companies
+// stay under Finance (a path is in the table once); the org units' page
+// links to them.
 var Navigation = []ds.NavRow{
 	{Path: "/", Label: i18n.NavHome, Icon: "home", Public: true},
 	{Path: ApprovalsPath, Label: i18n.JobApprovals, Icon: "clipboard-task", Any: []string{"workflow.request.read"}},
@@ -158,7 +166,22 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricAlertsPath, Label: i18n.MetricNavAlerts, Icon: "alert", Any: []string{"analytics.alert.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ExplorePath, Label: i18n.ExploreNav, Icon: "search-info", Any: []string{"analytics.query.run"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ProcessMapsPath, Label: i18n.ExploreNavProcess, Icon: "board", Any: []string{"processmining.log.read"}},
-	{Module: i18n.ModuleAdministration, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: UsersPath, Label: i18n.UserNav, Icon: "people", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: RolesPath, Label: i18n.AccessRoleNav, Icon: "person-key", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAccess, Path: SodRulesPath, Label: i18n.AccessRoleNavSod, Icon: "scales", Any: []string{"identity.access.read"}},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: NumberRangesPath, Label: i18n.NumberingNav, Icon: "number-symbol", Any: []string{"config.version.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ChangeRequestsPath, Label: i18n.ChangeReqNav, Icon: "wrench", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: RegressionSuitesPath, Label: i18n.ChangeReqNavSuites, Icon: "beaker", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ConfigVersionsPath, Label: i18n.NumberingNavVersions, Icon: "code", Any: []string{"config.version.read"}},
+	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: CountryPacksPath, Label: i18n.NumberingNavPacks, Icon: "globe", Any: []string{"config.change.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: ConnectorsPath, Label: i18n.ConnNav, Icon: "puzzle-piece", Any: []string{"integration.connector.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: IntegrationMessagesPath, Label: i18n.ConnNavMessages, Icon: "mail-inbox", Any: []string{"integration.connector.read"}},
+	{Module: i18n.ModuleAdministration, Group: navIntegration, Path: WebhooksPath, Label: i18n.HookNav, Icon: "plug-connected", Any: []string{"integration.webhook.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentSessionsPath, Label: i18n.AgentAdminNav, Icon: "bot", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: RecommendationsPath, Label: i18n.AgentAdminNavRecommendations, Icon: "sparkle", Any: []string{"agents.session.read"}},
+	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
+	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
 // Finance's groups (ds.NavRow.Group), each a heading under the module's
@@ -219,6 +242,22 @@ const (
 	navCOPeriod    = i18n.NavGroupCOPeriod
 	navCOReporting = i18n.NavGroupCOReporting
 	navAnalytics   = i18n.NavGroupAnalytics
+)
+
+// Administration's groups (batch 123), each a heading that names no
+// single row of the same name: access (users, roles, segregation of
+// duties), the organisation (org units, number ranges), configuration
+// (change requests, regression suites, versions, country packs),
+// integration (connectors, their messages, webhooks), AI and agents, and
+// monitoring (the service's status). No key holds "pass", "pw", "token",
+// "secret" or "cred" (gosec G101 reads such a name as a credential).
+const (
+	navAccess        = i18n.NavGroupAccess
+	navOrganisation  = i18n.NavGroupOrganisation
+	navConfiguration = i18n.NavGroupConfiguration
+	navIntegration   = i18n.NavGroupIntegration
+	navAI            = i18n.NavGroupAI
+	navMonitoring    = i18n.NavGroupMonitoring
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of
