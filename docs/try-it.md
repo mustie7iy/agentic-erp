@@ -41,6 +41,49 @@ it, or type `scripts/try-it.sh stop` in another Terminal window.
 afresh with a new copy of the company; `scripts/try-it.sh reset` deletes
 the try-out's data.
 
+## Who is who
+
+Each person of the story holds the role of their job, so each sees the
+screens of their own work and is refused the rest. Everyone also reads
+the companies, the business partners, the chart of accounts and the
+approval requests.
+
+| Sign in as | Job role | What they can do |
+|---|---|---|
+| Ada Admin | tenant_admin | everything: people, roles, the organisation, configuration |
+| Ben Buyer | buyer | requisitions, purchase orders, receipts, RFQs, contracts, suppliers, planning runs, spend |
+| Priya Purchasing Manager | purchasing_manager | reads purchasing, keeps catalogs; approves requisitions, orders, invoice exceptions, material and configuration changes |
+| Alex Payables | ap_accountant | supplier invoices, scans, e-invoices received, down payments, expense reports, GR/IR clearing, journal entries |
+| Ruth Receivables | ar_accountant | customer invoices, billing, incoming payments, dunning, collections, disputes, credit limits, e-invoices sent |
+| Tom Treasurer | treasurer | proposes payment runs, bank statements and matching, cash position and forecast, exchange rates; releases runs |
+| Tara Treasury Manager | treasury_manager | reads payments, bank and cash, treasury risks; releases payment runs |
+| Carla Controller | financial_controller | journal, period close, controlling, fixed assets, consolidation, tax returns, reports; approves what the controller approves, credit memo requests among them |
+| Fiona Finance Director | finance_director | reads across finance, signs closes off, locks periods; approves tax returns and releases payment runs |
+| Sam Solution Architect | configuration_architect | configuration changes, connectors, webhooks, cost and profit centers; approves configuration changes |
+| Sally Sales | sales_representative | quotations, sales orders, deliveries, returns, credit memo requests, billing |
+| Paula Pricing | pricing_analyst | sales prices |
+| Nora Revenue | revenue_accountant | revenue contracts and recognition |
+| Lena Leases | lease_accountant | leases and their postings |
+| Anna Analyst, Vera Viewer | financial_analyst | questions and reports on the figures |
+| Pia Process Analyst | process_analyst | process mining |
+| Olive Compliance Officer | compliance_officer | controls, risks and their tests |
+| Rhea Records Administrator | records_officer | retention and archiving; legal holds (records_administrator) |
+| Petra Privacy Officer | privacy_analyst | the personal data inventory; blocking and deleting personal data (privacy_officer) |
+| Mira Materials | master_data_specialist | the material master, material plans, sales and operations plans |
+| Ines Inventory | inventory_accountant | stock, valuations, physical inventory counts |
+| Wade Warehouse | warehouse_clerk | stock movements, batches, transfers, deliveries and goods issues |
+| Pablo Planner | supply_planner | stock transport orders between plants |
+| Aldo Auditor | external_auditor | reads the journal and the audit trail, exports evidence |
+| Rita Reporting, Cory Reporting | cash_reporting | the cash forecast and its analytics |
+
+Deciding approvals and releasing payments go with the approver roles
+the configuration names (Z_PURCH_MGR, process_owner, controller,
+solution_architect, vendor_master_approver, tax_manager,
+Z_TREASURY_MGR), and the story gives a few duties roles of their own
+when it reaches them (credit_manager, control_owner, sales_master_data,
+records_administrator, privacy_officer and the trade compliance
+officer's).
+
 ## Part 1: the screens (about thirteen stops)
 
 ### 1. Sign in as Carla Controller
