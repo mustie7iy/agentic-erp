@@ -37,6 +37,13 @@
 # -list) and fails when one is in no part, as a test the source's reading
 # missed would otherwise go unrun.
 #
+#   screens-race.sh parts           the parts, one a line, in the order
+#                                   scripts/ci-local.sh runs them
+#   screens-race.sh run-all [browser]
+#                                   check, then every part (or the
+#                                   browser suite's alone) with run, one
+#                                   after another; fails when one failed
+#                                   or none ran (scripts/ci-local.sh)
 #   screens-race.sh packages PART   the import paths of PART, one a line
 #   screens-race.sh tests PART      the test functions of a browser part
 #   screens-race.sh check           the parts partition the whole, and
@@ -45,7 +52,16 @@
 #   screens-race.sh run PART        PART's tests with the race detector,
 #                                   once, shuffled, as the one screens
 #                                   step ran them (-timeout 30m a package
-#                                   or a browser part)
+#                                   or a browser part); without the race
+#                                   detector when SCREENS_RACE_DETECTOR=0,
+#                                   as ci-local.sh's light form runs the
+#                                   browser suite
+#
+# scripts/ci-local.sh runs the same parts one after another (cisplit3): its
+# one go test of the whole web workspace, and its light form's one go test
+# of the browser suite, were stopped by -timeout 30m in the browser suite
+# (1806 s, batch 122's gate on 13 December, the suite grown by its 27
+# browser tests), as GitHub's single job had been before cisplit2.
 #
 # The whole is `go list ./internal/web/... ./internal/web/e2e
 # ./cmd/erp-web/...`: the browser suite by name as well, so that were it to
@@ -64,7 +80,7 @@ for ((i = 1; i <= E2E_PARTS; i++)); do parts+=("e2e-$i"); done
 parts+=(web rest)
 
 usage() {
-  echo "usage: screens-race.sh packages|run $(
+  echo "usage: screens-race.sh parts, screens-race.sh run-all [browser], screens-race.sh packages|run $(
     IFS='|'
     echo "${parts[*]}"
   ), screens-race.sh tests e2e-N, or screens-race.sh check" >&2
@@ -187,14 +203,15 @@ check() {
 }
 
 # verify_e2e fails unless every test the compiled browser suite lists (built
-# with -race, as the run that follows reuses it) is in a part: the parts are
+# as the run that follows builds it, so it reuses the build) is in a part: the parts are
 # dealt from the test files, and this asks the binary. One way only: a name
 # the files show but the binary lacks (a file another platform's build
 # would compile) runs nothing and loses no test; the suite has no build
 # constraints today.
 verify_e2e() {
   local listed all missing
-  listed="$(cd "$root" && "$go" test -race -list '.*' "./$e2e_dir")" || return 1
+  # shellcheck disable=SC2086 # $race is one flag or none
+  listed="$(cd "$root" && "$go" test $race -list '.*' "./$e2e_dir")" || return 1
   all="$(tests_of 1 1)" || return 1
   missing="$(comm -23 <(grep -E '^(Test|Fuzz|Example)' <<<"$listed" | sort -u || true) <(echo "$all"))"
   if [ -n "$missing" ]; then
@@ -214,7 +231,7 @@ run() {
   if ! e2e_part "$1" >/dev/null; then
     echo "screens-race: part $1: $(tr '\n' ' ' <<<"$list")"
     # shellcheck disable=SC2086 # one argument per import path
-    (cd "$root" && "$go" test -race -shuffle=on -count=1 -timeout 30m $list)
+    (cd "$root" && "$go" test $race -shuffle=on -count=1 -timeout 30m $list)
     return
   fi
   verify_e2e || exit 1
@@ -224,10 +241,39 @@ run() {
     exit 1
   }
   echo "screens-race: part $1: $list, $(wc -l <<<"$names" | tr -d ' ') of its tests: $(tr '\n' ' ' <<<"$names")"
-  (cd "$root" && "$go" test -race -shuffle=on -count=1 -timeout 30m -run "^($(paste -sd'|' - <<<"$names"))\$" "./$e2e_dir")
+  # shellcheck disable=SC2086 # $race is one flag or none
+  (cd "$root" && "$go" test $race -shuffle=on -count=1 -timeout 30m -run "^($(paste -sd'|' - <<<"$names"))\$" "./$e2e_dir")
 }
 
+# run_all runs every part (with browser, the browser suite's parts alone),
+# one after another, each in a subshell of its own so that one failing does
+# not stop the others; it fails when one failed, and when none ran (a part
+# list read wrong must not pass as a gate that ran nothing).
+run_all() {
+  local p ran=0 failed=0 todo=("${parts[@]}")
+  if [ "${1:-}" = browser ]; then
+    todo=()
+    for ((p = 1; p <= E2E_PARTS; p++)); do todo+=("e2e-$p"); done
+  fi
+  for p in "${todo[@]}"; do
+    ran=$((ran + 1))
+    # Left of ||, set -e is off in the subshell: run checks each of its
+    # steps itself and returns go test's status, so keep it that way.
+    (run "$p") || failed=1
+  done
+  if [ "$ran" -eq 0 ]; then
+    echo "screens-race: run-all ran no part" >&2
+    return 1
+  fi
+  return "$failed"
+}
+
+race=-race
+if [ "${SCREENS_RACE_DETECTOR:-1}" = 0 ]; then race=""; fi
+
 case "${1:-}" in
+run-all) [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = browser ]; } || usage; check && run_all "${2:-}" ;;
+parts) [ "$#" -eq 1 ] || usage; printf '%s\n' "${parts[@]}" ;;
 packages) [ "$#" -eq 2 ] || usage; packages "$2" ;;
 tests) [ "$#" -eq 2 ] || usage; tests "$2" ;;
 run) [ "$#" -eq 2 ] || usage; run "$2" ;;

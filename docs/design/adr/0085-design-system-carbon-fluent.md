@@ -744,6 +744,29 @@ The full-gate follow-up of batch 120 (guarded files):
   lines and status, linked to the version's page (`ui.SopPlanPath`);
   no quantity is summed.
 
+## As built (guarded3, 2026-12-13)
+
+The full-gate follow-up of batch 121 (guarded files):
+
+- **Problem maps held to the contract.** Controlling's
+  (`i18n.CenterProblems`, `HierProblems`, `IntOrderProblems`,
+  `CoReportProblems`, `ProfitCtrProblems`, `CostPlanProblems`,
+  `SettleProblems`, `AllocProblems`) are in `operations_test.go`'s list;
+  every code they explain is one an operation the screens call answers
+  (no gap, no code dropped).
+- **The approvals lead from a center change to the change's own page**
+  (`ui.CenterChangePath`, link text `center.change.open`, "Open the
+  change"), as a material change's summary does: there are the values
+  asked for, which the approver judges, and the cost center, profit
+  center or hierarchy it changes, one link further. The centers' and
+  hierarchies' pages list only the changes waiting, so a decided
+  change is reached from its request by this link alone (review round
+  1's nit, applied at the coordinator's request; the first cut linked
+  the hierarchy's or center's page by the change's kind). The page
+  reads with `ledger.cost_center.read`, the permission `getCenterChange`
+  hides the summary by, and the principals' names, which ask for none,
+  so whoever sees the summary may open it (no `linkNeeds`).
+
 ## As built (screens polish 1, 2026-12-10)
 
 From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
@@ -1134,7 +1157,7 @@ on 11 December, 2.2 on 12 December); the workspace follows it.
 - No screen outside Controlling links to it yet: the journal entry's
   lines carry a center's code only, not its id, and the approvals'
   center change summary's link waits for a step under the full gates
-  (its test, `approval_draft_test.go`, is guarded).
+  (its test, `approval_draft_test.go`, is guarded; built in guarded3).
 
 ## As built (batch 121, 2026-12-13)
 
@@ -1260,7 +1283,8 @@ balances of one company and year; no list of order types, allocation
 kinds or settlement receivers' kinds (typed, explained by code); no
 product costing.
 
-Left for a change with the full gate (guarded files, guarded3): the
+Left for a change with the full gate (guarded files, guarded3; done
+there, see As built (guarded3)): the
 lanes' problem maps (`i18n.CenterProblems`, `HierProblems`,
 `IntOrderProblems`, `CoReportProblems`, `ProfitCtrProblems`,
 `CostPlanProblems`, `SettleProblems`, `AllocProblems`) in

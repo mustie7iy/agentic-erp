@@ -317,10 +317,19 @@ func purchaseOrderSummary(po gen.PurchaseOrder) *ui.ObjectSummary {
 		{Key: i18n.SummaryItems, Value: ds.Count(len(po.Items))}, {Key: i18n.SummaryStatus, Value: ds.Code(po.Status)}}}
 }
 
-// centerChangeSummary is a cost or profit center change's summary.
+// centerChangeSummary is a cost or profit center change's, or a
+// hierarchy's, summary, linked to the change's own page (batch 121), as a
+// material change's is: the values asked for, which the approver judges,
+// and the center or hierarchy it changes, one link further. The centers'
+// and hierarchies' pages list only the changes waiting, so a decided
+// change is reached from its request by this link alone. The page reads
+// with ledger.cost_center.read, as getCenterChange does here (and the
+// principals' names, which ask for none), so whoever sees the summary
+// may open it.
 func centerChangeSummary(c gen.CenterChange) *ui.ObjectSummary {
 	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryKind, Value: ds.Code(c.Kind)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
-		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
+		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}},
+		Link: ui.CenterChangePath(c.ID.String()), LinkText: i18n.CenterChangeOpen}
 }
 
 // grIrSummary is a GR/IR clearing's summary.

@@ -129,10 +129,17 @@ func TestMaterialFormNewStubbed(t *testing.T) {
 			t.Errorf("the new form, %s: got %q, want %q", name, got, want)
 		}
 	}
-	for _, not := range []string{"S9", "P900", `value="OLD"`} {
-		if strings.Contains(b.get(ui.NewMaterialPath).body, not) {
+	// The codes in the page's text, where "P100 Unit" and "S1 Unit" are
+	// found above: the raw page also holds random tokens (the form's key, a
+	// CSRF token), in which "S9" turned up once (the suite of 13 December,
+	// cisplit3's gate), as "M2" had in the valuation's test.
+	for _, not := range []string{"S9", "P900"} {
+		if strings.Contains(p.mainText(), not) {
 			t.Errorf("the new form: offers %s", not)
 		}
+	}
+	if strings.Contains(b.get(ui.NewMaterialPath).body, `value="OLD"`) {
+		t.Errorf(`the new form: offers value="OLD"`)
 	}
 	path := ui.NewMaterialPath + "?" + ui.FieldCompany + "=" + o.company.String()
 	good := url.Values{"csrf_token": {token}, ui.FieldMaterialFormDescription: {"Bracket"}, ui.FieldMaterialFormBaseUnit: {"ea"}, ui.FieldMaterialFormGroup: {"brackets"},
