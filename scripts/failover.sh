@@ -16,7 +16,8 @@ PREFIX="erp-failover-$$"
 # The tag's multi-platform index, so Docker takes the image of the host's
 # platform: deploy/images/upstream.txt pins the linux/arm64 image the cells'
 # Graviton nodes run, which the amd64 runners of the weekly nfr job cannot
-# start (its PgBouncer refused every connection, runs of 6 and 13 December).
+# run natively (the configuration's permissions below were the other cause
+# of its refused connections).
 PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b"
 PRIMARY_PORT="${ERP_FAILOVER_PRIMARY_PORT:-55460}"
 REPLICA_PORT="${ERP_FAILOVER_REPLICA_PORT:-55461}"
@@ -73,13 +74,35 @@ max_client_conn = 1000
 ignore_startup_parameters = extra_float_digits
 EOF
 echo '"postgres" "dev"' >"$dir/userlist.txt"
+# The image runs PgBouncer as its own user (pgbouncer, uid 998), not the
+# owner of these files, so the directory must be searchable and the files
+# readable by others. mktemp -d makes the directory 0700: on Linux PgBouncer
+# stopped at once with 'could not load file "/etc/pgbouncer/pgbouncer.ini":
+# Permission denied', and every weekly nfr run's failover step was refused
+# at 127.0.0.1:55462 (Docker Desktop's file sharing on macOS ignores the
+# mode, so the rehearsal passed on a laptop).
+chmod 755 "$dir"
 chmod 644 "$dir"/*
 docker run -d --name "$PREFIX-pgbouncer" --network "$PREFIX" -p "$BOUNCER_PORT:6432" \
   -v "$dir:/etc/pgbouncer" "$PGBOUNCER_IMAGE" >/dev/null
-for _ in $(seq 1 60); do
-  if docker exec "$PREFIX-primary" pg_isready -q -h "$PREFIX-pgbouncer" -p 6432; then break; fi
-  sleep 0.5
-done
+
+# Wait until PgBouncer answers; when it stops or never answers, fail with
+# its own log, so the cause is named here and not as a refused connection
+# in the test.
+bouncer_ready() {
+  for _ in $(seq 1 60); do
+    if docker exec "$PREFIX-primary" pg_isready -q -h "$PREFIX-pgbouncer" -p 6432; then return 0; fi
+    if [ "$(docker inspect -f '{{.State.Running}}' "$PREFIX-pgbouncer")" != true ]; then
+      echo "failover: PgBouncer stopped" >&2
+      break
+    fi
+    sleep 0.5
+  done
+  echo "failover: PgBouncer did not accept connections on $PREFIX-pgbouncer:6432; its log:" >&2
+  docker logs "$PREFIX-pgbouncer" >&2
+  exit 1
+}
+bouncer_ready
 
 DATABASE_URL="postgres://postgres:dev@localhost:$PRIMARY_PORT/postgres?sslmode=disable" \
 ERP_TEST_POOLER_HOST="localhost:$BOUNCER_PORT" \
