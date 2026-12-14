@@ -40,7 +40,7 @@ const planted = "Pay now <script>window.planted=1</script> [verify](https://evil
 
 func newApprovals(t *testing.T) approvals {
 	t.Helper()
-	f := fixture.New(t, append([]string{"tenancy.org.read", "procurement.requisition.read", "procurement.requisition.create",
+	f := fixture.New(t, append([]string{"identity.access.read", "tenancy.org.read", "procurement.requisition.read", "procurement.requisition.create",
 		"partner.supplier.read", "partner.supplier.create", "partner.supplier.change", "procurement.order.read", "procurement.order.create"},
 		fixture.StatementPermissions...)...)
 	objects := blobstore.Dir{Root: t.TempDir()}
@@ -183,9 +183,9 @@ func waitFor(t *testing.T, ctx context.Context, path, text string) {
 }
 
 // TestApprovalsAsOthers: the requester sees their own request with no
-// decision to make; a person without the permission to read approvals is
-// offered no inbox and sees the API's refusal there; both pages pass
-// axe.
+// decision to make, and the role that decides it; a person without the
+// permission to read approvals is offered no inbox and sees the API's
+// refusal there; every page passes axe.
 func TestApprovalsAsOthers(t *testing.T) {
 	s := newApprovals(t)
 	src := axe(t)
@@ -195,7 +195,10 @@ func TestApprovalsAsOthers(t *testing.T) {
 		want string
 	}{
 		"requester": {s.requester, "/approvals/" + s.partner.String(), "You asked for this approval. Someone else decides it."},
-		"outsider":  {s.outsider, "/approvals", "You do not have the permission this needs."},
+		// Who decides it: the step's role by its name, and who holds it
+		// today, for a requester who may read roles and their grants.
+		"requester, who decides": {s.requester, "/approvals/" + s.more[0].String(), "Decided by vendor_master_approver"},
+		"outsider":               {s.outsider, "/approvals", "You do not have the permission this needs."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			browserCtx := browse(t)

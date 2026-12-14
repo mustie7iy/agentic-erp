@@ -41,6 +41,7 @@ type Approval struct {
 	Step      int32 // the current step
 	StepCount int32
 	ObjectID  string
+	Role      string // the current step's role's name; "" when it was not read ("an approver")
 }
 
 // Refusal is the API's refusal of what the person asked (ADR-0052 §8):
@@ -155,10 +156,21 @@ type ObjectSummary struct {
 	LinkText i18n.Key
 }
 
-// Step is one step of a request.
+// Step is one step of a request, by the role whose holders may approve
+// it.
 type Step struct {
 	No, Required, Approvals int32
 	Current                 bool
+	Role                    string   // the role's name; "" when it was not read ("an approver"), never its id
+	Inactive                bool     // the role is inactive: no one may approve the step
+	Holders                 *Holders // the current step's role's holders today; nil when not read
+}
+
+// Holders are the people who hold a step's role today, but the requester
+// and who approved the request already, who may not approve it.
+type Holders struct {
+	Names []Name
+	More  bool // more hold it than are named
 }
 
 // Decision is one decision recorded on a request.

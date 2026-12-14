@@ -94,7 +94,10 @@ func objectCard(rp RequestPage) ds.Card {
 // to approve and to reject it, or why the person has none; and for the
 // requester the withdrawal of their own pending request.
 func decisionPanel(rp RequestPage) ds.Approval {
-	panel := ds.Approval{Title: ds.M(i18n.DecideTitle), Requester: ds.M(i18n.ApprovalStepOf, rp.Step, rp.StepCount)}
+	panel := ds.Approval{Title: ds.M(i18n.DecideTitle), Requester: ds.M(i18n.RequestStepOfAny, rp.Step, rp.StepCount)}
+	if rp.Role != "" {
+		panel.Requester = ds.M(i18n.RequestStepOfRole, rp.Step, rp.StepCount, rp.Role)
+	}
 	for _, st := range rp.Steps {
 		if st.Current {
 			panel.Subject = ds.M(i18n.RequestStepCount, st.Approvals, st.Required)
@@ -187,9 +190,18 @@ func decisionEvent(d Decision) ds.Event {
 	return e
 }
 
-// stepEvent is one step: done, the current one, or still to come.
+// stepEvent is one step, by the role that decides it: done, the current
+// one with its role's holders when they were read, or still to come.
 func stepEvent(st Step) ds.Event {
-	e := ds.Event{Tone: "pending", What: ds.Group(ds.M(i18n.RequestStepNo, st.No), ds.Value(" "), ds.M(i18n.RequestStepCount, st.Approvals, st.Required))}
+	what := []templ.Component{ds.M(i18n.RequestStepNo, st.No), ds.M(i18n.RequestSep), ds.M(i18n.RequestStepBy), ds.Value(" "), roleOf(st.Role),
+		ds.M(i18n.RequestSep), ds.M(i18n.RequestStepCount, st.Approvals, st.Required)}
+	if st.Inactive {
+		what = append(what, ds.M(i18n.RequestSep), ds.M(i18n.RequestRoleInactive))
+	}
+	if st.Holders != nil {
+		what = append(what, ds.M(i18n.RequestSep), holders(*st.Holders))
+	}
+	e := ds.Event{Tone: "pending", What: ds.Group(what...)}
 	switch {
 	case st.Current:
 		e.Tone, e.Note = ds.Info, ds.M(i18n.RequestCurrent)
@@ -197,4 +209,23 @@ func stepEvent(st Step) ds.Event {
 		e.Tone, e.Icon = ds.Success, "checkmark"
 	}
 	return e
+}
+
+// holders are the people who hold the current step's role today, by
+// name, or that no one else does.
+func holders(h Holders) templ.Component {
+	if len(h.Names) == 0 && !h.More {
+		return ds.M(i18n.RequestHeldByNone)
+	}
+	parts := []templ.Component{ds.M(i18n.RequestHeldBy), ds.Value(" ")}
+	for i, n := range h.Names {
+		if i > 0 {
+			parts = append(parts, ds.M(i18n.RequestComma))
+		}
+		parts = append(parts, principal(n))
+	}
+	if h.More {
+		parts = append(parts, ds.Value(" "), ds.M(i18n.RequestHeldMore))
+	}
+	return ds.Group(parts...)
 }
