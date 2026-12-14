@@ -15,7 +15,7 @@ import (
 // approver: the requests' read and proposal, the versions' read, the
 // suites' capture and the operations' read. Activation is left to the
 // stubbed tests: an approved request needs another person's approval.
-var changeReqPermissions = []string{permReadConfig, permChangeReqPropose, permChangeReqVersions, permChangeReqSuites, permReadOperations}
+var changeReqPermissions = []string{permReadConfig, permChangeReqPropose, permReadConfigVersions, permChangeReqSuites, permReadOperations}
 
 // changeReqCount is how many change requests the tenant holds.
 func changeReqCount(t *testing.T, f fixture.Env) int {

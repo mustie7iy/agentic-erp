@@ -76,10 +76,9 @@ func userCards(u UserPage) []templ.Component {
 func userActions(u UserPage) ds.Decisions {
 	d := ds.Decisions{Label: ds.M(i18n.UserActionsTitle)}
 	if b := u.Block; b != nil {
-		d.Forms = append(d.Forms, ds.ActionForm{ID: "user-block", Action: b.Action, CSRF: b.CSRF, Hidden: sentHidden(b.ETag, b.Key),
-			Help: ds.M(i18n.UserBlockHint), Fields: []ds.Field{msgError(ds.Field{Kind: ds.TextAreaField, ID: "user-reason", Name: FieldUserReason,
-				Label: ds.M(i18n.UserReason), Value: b.Reason, Required: true}, b.ReasonError)},
-			Submit: ds.Button{Label: ds.M(i18n.UserBlockButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "user-block-button"}}})
+		d.Forms = append(d.Forms, dangerFieldForm("user-block", b.Action, b.CSRF, sentHidden(b.ETag, b.Key), i18n.UserBlockHint,
+			i18n.UserBlockButton, msgError(ds.Field{Kind: ds.TextAreaField, ID: "user-reason", Name: FieldUserReason,
+				Label: ds.M(i18n.UserReason), Value: b.Reason, Required: true}, b.ReasonError)))
 	}
 	return d
 }

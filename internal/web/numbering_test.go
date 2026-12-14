@@ -14,7 +14,7 @@ import (
 // the configuration declares, fixture.CostObjectFields).
 func numberingStack(t *testing.T) *stack {
 	t.Helper()
-	return newStack(t, stackOptions{permissions: []string{permNumberingRead, permReadConfig, permReadOrders}, extend: fixture.CostObjectFields,
+	return newStack(t, stackOptions{permissions: []string{permReadConfigVersions, permReadConfig, permReadOrders}, extend: fixture.CostObjectFields,
 		seed: func(fixture.Env) {}})
 }
 

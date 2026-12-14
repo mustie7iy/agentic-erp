@@ -32,15 +32,14 @@ import (
 // so no number in it is ever read as a float. Every rule of what it may
 // hold is the API's, said back with the fields it names.
 
-// The lane's permissions besides permReadConfig (operations.go): to
-// propose (create, edit, simulate, submit, withdraw), to activate, to
-// capture regression suites, and to read the configuration's versions (a
-// new request's base).
+// The lane's permissions besides permReadConfig and permReadConfigVersions
+// (operations.go; the latter reads a new request's base): to propose
+// (create, edit, simulate, submit, withdraw), to activate and to capture
+// regression suites.
 const (
 	permChangeReqPropose  = "config.change.propose"
 	permChangeReqActivate = "config.change.activate"
 	permChangeReqSuites   = "config.regression.manage"
-	permChangeReqVersions = "config.version.read"
 )
 
 // changeReqPageSize is how many requests or suites a list shows.
@@ -51,7 +50,7 @@ const changeReqPageSize = 25
 var (
 	opChangeReqGet      = Operation{ID: "getChangeRequest", HiddenBy: permReadConfig}
 	opChangeReqPage     = []Operation{opMe, opChangeReqGet, opNames}
-	opChangeReqVersions = Operation{ID: "listConfigVersions", HiddenBy: permChangeReqVersions}
+	opChangeReqVersions = Operation{ID: "listConfigVersions", HiddenBy: permReadConfigVersions}
 	opChangeReqSuite    = Operation{ID: "getRegressionSuite", HiddenBy: permReadConfig}
 	// opChangeReqActs are the page's actions by segment, each answered by
 	// the page read again when the API refuses it.

@@ -196,12 +196,6 @@ func agentAdminInput(in gen.AgentToolCallInput) string {
 // list (the API down is already answered).
 func (s *Server) agentAdminUnread(w http.ResponseWriter, r *http.Request, p *person, m me, op string, res any, err error, title i18n.Key,
 	back string) {
-	switch prob, show := s.refusal(w, r, p, op, res, err); {
-	case !show:
-	case prob.Status == http.StatusNotFound:
-		s.notFound(w, r)
-	default:
-		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(title, back, p, m), title, back, i18n.AgentAdminBack,
-			*explainIn(i18n.AgentAdminProblems, title, prob, m)))
-	}
+	s.unreadIn(w, r, p, m, i18n.AgentAdminProblems, docRead{op: op, list: back, title: title, heading: title, back: i18n.AgentAdminBack},
+		res, err)
 }

@@ -118,16 +118,8 @@ func (s *Server) showHook(w http.ResponseWriter, r *http.Request, p *person, m m
 // down is already answered).
 func (s *Server) hookUnread(w http.ResponseWriter, r *http.Request, p *person, m me, op string, res any, err error, title i18n.Key,
 	back string) {
-	prob, show := s.refusal(w, r, p, op, res, err)
-	if !show {
-		return
-	}
-	if prob.Status == http.StatusNotFound {
-		s.notFound(w, r)
-		return
-	}
-	why := explainIn(i18n.HookProblems, title, prob, m)
-	s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(title, ui.WebhooksPath, p, m), title, back, i18n.HookBack, *why))
+	s.unreadIn(w, r, p, m, i18n.HookProblems, docRead{op: op, list: ui.WebhooksPath, to: back, title: title, heading: title, back: i18n.HookBack},
+		res, err)
 }
 
 // hookForms are the subscription's edit link and actions as its status

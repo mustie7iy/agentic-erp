@@ -108,15 +108,6 @@ func userDonePath(id, done string) string {
 // found, or its refusal on a page of its own leading back to the list
 // (the API down is already answered).
 func (s *Server) userUnread(w http.ResponseWriter, r *http.Request, p *person, m me, op string, res any, err error) {
-	prob, show := s.refusal(w, r, p, op, res, err)
-	if !show {
-		return
-	}
-	if prob.Status == http.StatusNotFound {
-		s.notFound(w, r)
-		return
-	}
-	why := explainIn(i18n.UserProblems, i18n.UserOneRefused, prob, m)
-	s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.UserOne, ui.UsersPath, p, m), i18n.UserOneRefused, ui.UsersPath,
-		i18n.UserBack, *why))
+	s.unreadIn(w, r, p, m, i18n.UserProblems, docRead{op: op, list: ui.UsersPath, title: i18n.UserOne, heading: i18n.UserOneRefused,
+		back: i18n.UserBack}, res, err)
 }

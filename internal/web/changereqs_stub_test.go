@@ -16,7 +16,7 @@ import (
 
 // changeReqPerms are every permission the change requests' pages hide
 // by, with the approvals', the operations' and the invoices' reads.
-var changeReqPerms = []string{permReadConfig, permChangeReqPropose, permChangeReqActivate, permChangeReqSuites, permChangeReqVersions,
+var changeReqPerms = []string{permReadConfig, permChangeReqPropose, permChangeReqActivate, permChangeReqSuites, permReadConfigVersions,
 	permReadApprovals, permReadOperations, permReadInvoices}
 
 // changeReqIDs are a stubbed tenant's ids: the person, the request, its

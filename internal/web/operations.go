@@ -90,14 +90,17 @@ const (
 	// writes (org units, and the companies' on Finance's pages), the
 	// configuration's change requests' read (the change requests' lane,
 	// the country packs' list and the approvals' config_change summary,
-	// approval_object.go) and the webhooks' read. The companies', the
+	// approval_object.go), the configuration versions' read (the number
+	// ranges' and versions' pages, and a new change request's base) and
+	// the webhooks' read. The companies', the
 	// connectors', the recommendations' and the operations' reads are
 	// permReadCompanies, permReadConnectors (arinvoices.go),
 	// permReadRecommendations and permReadOperations.
-	permManageAccess = "identity.access.manage"
-	permManageOrg    = "tenancy.org.manage"
-	permReadConfig   = "config.change.read"
-	permReadWebhooks = "integration.webhook.read"
+	permManageAccess       = "identity.access.manage"
+	permManageOrg          = "tenancy.org.manage"
+	permReadConfig         = "config.change.read"
+	permReadConfigVersions = "config.version.read"
+	permReadWebhooks       = "integration.webhook.read"
 )
 
 // objectApprovers are the decisions' x-object-permissions: the permission

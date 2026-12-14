@@ -105,6 +105,14 @@ func sentHidden(etag, key string) []ds.Hidden {
 	return []ds.Hidden{{Name: FieldIfMatch, Value: etag}, {Name: FieldIdempotency, Value: key}}
 }
 
+// dangerFieldForm is a decision that cannot be undone with the one field
+// it takes (a reason, a day), sent at the document's ETag with the form's
+// own key; its button's id is the form's with "-button".
+func dangerFieldForm(id, action, csrf string, hidden []ds.Hidden, help, submit i18n.Key, field ds.Field) ds.ActionForm {
+	return ds.ActionForm{ID: id, Action: action, CSRF: csrf, Hidden: hidden, Help: ds.M(help), Fields: []ds.Field{field},
+		Submit: ds.Button{Label: ds.M(submit), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": id + "-button"}}}
+}
+
 // columns are a table's columns by their labels in order, those named
 // numeric right-aligned.
 func columns(labels []i18n.Key, numeric ...i18n.Key) []ds.Column {

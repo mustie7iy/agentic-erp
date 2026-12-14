@@ -179,16 +179,8 @@ func (s *Server) showSodRule(w http.ResponseWriter, r *http.Request, p *person, 
 // sodRuleUnread answers a rule the API did not give: not found, or its
 // refusal on a page of its own.
 func (s *Server) sodRuleUnread(w http.ResponseWriter, r *http.Request, p *person, m me, res gen.GetSodRuleRes, err error) {
-	prob, show := s.refusal(w, r, p, "getSodRule", res, err)
-	if !show {
-		return
-	}
-	if prob.Status == http.StatusNotFound {
-		s.notFound(w, r)
-		return
-	}
-	s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(i18n.SodRuleOne, ui.SodRulesPath, p, m), i18n.SodRuleDocRefused, ui.SodRulesPath,
-		i18n.SodRuleBack, *explainIn(i18n.AccessRoleProblems, i18n.SodRuleDocRefused, prob, m)))
+	s.unreadIn(w, r, p, m, i18n.AccessRoleProblems, docRead{op: "getSodRule", list: ui.SodRulesPath, title: i18n.SodRuleOne,
+		heading: i18n.SodRuleDocRefused, back: i18n.SodRuleBack}, res, err)
 }
 
 // sodRuleEndSend ends the rule on the day typed, at the ETag the page was

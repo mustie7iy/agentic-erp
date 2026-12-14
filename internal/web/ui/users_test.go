@@ -108,7 +108,7 @@ func userGrantFormOf(role, full bool) UserGrantForm {
 	r := refusal()
 	f.Refusal, f.Options = &r, []Option{{Value: "r1", Text: "ACC Accountant", Selected: true}, {Value: "r2", Text: "AP Payables"}}
 	f.Values = map[string]string{FieldUserRole: "r1", FieldUserFrom: "2026-01-01"}
-	f.Errors = map[string]FormSaid{FieldUserFrom: {Key: i18n.UserProblemBackdated, Code: "identity.backdated_grant"}}
+	f.Errors = map[string]FormSaid{FieldUserFrom: {Key: i18n.AccessRoleProblemBackdated, Code: "identity.backdated_grant"}}
 	return f
 }
 
@@ -124,7 +124,7 @@ func userEndFormOf(role, full bool) UserEndForm {
 		return f
 	}
 	r := refusal()
-	f.Refusal, f.UntilError = &r, FormSaid{Key: i18n.UserProblemInvalidEnd, Code: "identity.invalid_end"}
+	f.Refusal, f.UntilError = &r, FormSaid{Key: i18n.AccessRoleProblemEnd, Code: "identity.invalid_end"}
 	return f
 }
 
@@ -211,7 +211,7 @@ func TestUserListShows(t *testing.T) {
 // asks for the id typed.
 func TestUserGrantFormShows(t *testing.T) {
 	got := markup(t, userGrantFormPage(userGrantFormOf(true, true)))
-	for _, want := range []string{`<option selected value="r1">`, "AP Payables", `id="user-grant-errors"`, "A grant cannot start in the past."} {
+	for _, want := range []string{`<option selected value="r1">`, "AP Payables", `id="user-grant-errors"`, "A grant cannot start in the past: the access history must stay as it was."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the form: got no %q in %s", want, got)
 		}

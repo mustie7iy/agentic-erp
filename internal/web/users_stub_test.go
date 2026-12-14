@@ -570,7 +570,7 @@ func TestUserGrantsStubbed(t *testing.T) {
 		"idempotency_key": {key}})
 	status(t, "refused", r, http.StatusUnprocessableEntity)
 	p := r.page(t)
-	holds(t, "refused", p.mainText(), "Nothing was granted", "A grant cannot start in the past.")
+	holds(t, "refused", p.mainText(), "Nothing was granted", "A grant cannot start in the past: the access history must stay as it was.")
 	if got := field(formTo(p, path+"/roles/new"), "idempotency_key"); got == key || got == "" {
 		t.Errorf("refused: the key %q, want a new one", got)
 	}
@@ -636,7 +636,7 @@ func TestUserEndsStubbed(t *testing.T) {
 	if us.writes.Load() != writes {
 		t.Error("not a date: got a write, want none")
 	}
-	for code, want := range map[string]string{"identity.invalid_end": "The end cannot be in the past",
+	for code, want := range map[string]string{"identity.invalid_end": "This end cannot be set: it must be today or later",
 		"request.version_mismatch": "Its current version was read again"} {
 		us.answerWith("endRole", answer(422, userRefusedJSON(422, code, "valid_to")))
 		r = end(role, url.Values{"valid_to": {"2020-01-01"}, "idempotency_key": {key}})

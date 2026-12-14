@@ -8802,11 +8802,8 @@ const (
 	UserProblemBlockSelf       Key = "user.problem.block_self"
 	UserProblemStatus          Key = "user.problem.status"
 	UserProblemAgentApproval   Key = "user.problem.agent_approval"
-	UserProblemBackdated       Key = "user.problem.backdated"
 	UserProblemOverlaps        Key = "user.problem.overlaps"
-	UserProblemValidity        Key = "user.problem.validity"
 	UserProblemRoleInactive    Key = "user.problem.role_inactive"
-	UserProblemInvalidEnd      Key = "user.problem.invalid_end"
 
 	// AccessRole: the lane roles (roles.go).
 	AccessRoleNav                  Key = "accessrole.nav"

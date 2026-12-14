@@ -28,7 +28,7 @@ func newNumberingStub() numberingStub {
 }
 
 // numberingPerms are every permission the lane's pages read with.
-var numberingPerms = []string{permNumberingRead, permReadConfig, permReadCompanies, permReadOrders}
+var numberingPerms = []string{permReadConfigVersions, permReadConfig, permReadCompanies, permReadOrders}
 
 // numberingRangeJSON is a range of company 2000 from first to last whose
 // next number is next.
@@ -178,7 +178,7 @@ func TestNumberingWithoutTheirReads(t *testing.T) {
 	t.Parallel()
 	x := newNumberingStub()
 	st := x.stub()
-	st.routes["GET /v1/me"] = answer(200, meJSON(permNumberingRead))
+	st.routes["GET /v1/me"] = answer(200, meJSON(permReadConfigVersions))
 	st.routes["GET /v1/legal-entities"] = answer(403, problemJSON(403, "identity.permission_missing"))
 	_, b, _ := stubStack(t, st)
 	for _, path := range []string{"/number-ranges/" + x.rng.String(), "/config-versions", "/config-versions/" + x.active.String()} {

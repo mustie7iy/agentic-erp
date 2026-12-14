@@ -3,7 +3,9 @@ package i18n
 // UserProblems are the codes the users' screens (batch 123, lane users)
 // explain in their own words, looked up before Problems: what
 // createPrincipal, updatePrincipal, blockPrincipal, createRoleAssignment,
-// endRoleAssignment, createCompanyAccess and endCompanyAccess refuse.
+// endRoleAssignment, createCompanyAccess and endCompanyAccess refuse. A
+// grant's period is refused by the same rules as a role's permission
+// grant, said in the roles' words (AccessRoleProblems).
 var UserProblems = map[string]Key{
 	"identity.agent_profile":             UserProblemAgentProfile,
 	"identity.autonomy_uncertified":      UserProblemAutonomy,
@@ -19,9 +21,9 @@ var UserProblems = map[string]Key{
 	"identity.cannot_block_self":         UserProblemBlockSelf,
 	"identity.invalid_status":            UserProblemStatus,
 	"identity.agent_approval_permission": UserProblemAgentApproval,
-	"identity.backdated_grant":           UserProblemBackdated,
+	"identity.backdated_grant":           AccessRoleProblemBackdated,
 	"identity.grant_overlaps":            UserProblemOverlaps,
-	"identity.invalid_validity":          UserProblemValidity,
+	"identity.invalid_validity":          AccessRoleProblemValidity,
 	"identity.role_inactive":             UserProblemRoleInactive,
-	"identity.invalid_end":               UserProblemInvalidEnd,
+	"identity.invalid_end":               AccessRoleProblemEnd,
 }

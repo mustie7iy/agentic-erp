@@ -183,7 +183,7 @@ func (s *Server) changeReqNew(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	f := ui.ChangeReqForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{}}
-	if !m.may(permChangeReqVersions) {
+	if !m.may(permReadConfigVersions) {
 		f.VersionError = &ui.Refusal{ID: "changereq-versions", Title: i18n.ChangeReqVersionsBarredTitle, Message: i18n.ChangeReqVersionsBarred}
 		s.render(w, r, http.StatusOK, ui.ChangeReqFormPage(s.page(i18n.ChangeReqNewTitle, ui.ChangeRequestsPath, p, m), f))
 		return

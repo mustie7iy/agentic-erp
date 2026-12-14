@@ -115,10 +115,9 @@ func hookActions(h HookPage) ds.Decisions {
 	plain(HookPause, h.Pause, i18n.HookPauseButton, i18n.HookPauseHint, "")
 	plain(HookResume, h.Resume, i18n.HookResumeButton, i18n.HookResumeHint, "")
 	if a := h.Replay; a != nil {
-		d.Forms = append(d.Forms, ds.ActionForm{ID: "hook-replay", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key),
-			Help: ds.M(i18n.HookReplayHint), Fields: []ds.Field{msgError(ds.Field{Kind: ds.DateField, ID: "hook-since", Name: FieldHookSince,
-				Label: ds.M(i18n.HookReplaySince), Value: a.Since, Required: true}, a.SinceError)},
-			Submit: ds.Button{Label: ds.M(i18n.HookReplayButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "hook-replay-button"}}})
+		d.Forms = append(d.Forms, dangerFieldForm("hook-replay", a.Action, a.CSRF, sentHidden(a.ETag, a.Key), i18n.HookReplayHint,
+			i18n.HookReplayButton, msgError(ds.Field{Kind: ds.DateField, ID: "hook-since", Name: FieldHookSince,
+				Label: ds.M(i18n.HookReplaySince), Value: a.Since, Required: true}, a.SinceError)))
 	}
 	plain(HookRotate, h.Rotate, i18n.HookRotateButton, i18n.HookRotateHint, ds.DangerKind)
 	plain(HookDelete, h.Delete, i18n.HookDeleteButton, i18n.HookDeleteHint, ds.DangerKind)

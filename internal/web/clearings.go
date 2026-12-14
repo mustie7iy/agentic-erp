@@ -171,15 +171,7 @@ func (s *Server) clearingRows(r *http.Request, p *person, items []gen.Clearing, 
 // navigation, with the way back to the list.
 func (s *Server) docRefused(w http.ResponseWriter, r *http.Request, p *person, m me, operation string, res any, err error, list string,
 	title, heading, backText i18n.Key) {
-	prob, show := s.refusal(w, r, p, operation, res, err)
-	switch {
-	case !show:
-	case prob.Status == http.StatusNotFound:
-		s.notFound(w, r)
-	default:
-		s.render(w, r, int(prob.Status), ui.RefusalScreen(s.page(title, list, p, m), heading, list, backText,
-			*explainIn(clearingProblems, heading, prob, m)))
-	}
+	s.unreadIn(w, r, p, m, clearingProblems, docRead{op: operation, list: list, title: title, heading: heading, back: backText}, res, err)
 }
 
 // clearingDoc is a clearing's page: its facts, the entry it posted and

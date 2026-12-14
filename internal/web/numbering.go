@@ -21,9 +21,9 @@ import (
 // the packs in numbering_packs.go. routes.go and operations.go already
 // call both and need no further change.
 
-// permNumberingRead reads the number ranges and the configuration
-// versions; the country packs are read by permReadConfig (operations.go).
-const permNumberingRead = "config.version.read"
+// The number ranges and the configuration versions are read by
+// permReadConfigVersions, the country packs by permReadConfig (both in
+// operations.go).
 
 // numberingPageSize is how many ranges, versions, packs or settings a
 // page shows.
@@ -50,10 +50,10 @@ var (
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var numberingScreens = map[string][]Operation{
-	"GET /number-ranges":                     {opMe, {ID: "listNumberRanges", HiddenBy: permNumberingRead}, opCompanies},
-	"GET /number-ranges/{id}":                {opMe, {ID: "getNumberRange", HiddenBy: permNumberingRead}, opCompanies, opNames},
-	"GET /config-versions":                   {opMe, {ID: "listConfigVersions", HiddenBy: permNumberingRead}, opNames},
-	"GET /config-versions/{id}":              {opMe, {ID: "getConfigVersion", HiddenBy: permNumberingRead}, opNames},
+	"GET /number-ranges":                     {opMe, {ID: "listNumberRanges", HiddenBy: permReadConfigVersions}, opCompanies},
+	"GET /number-ranges/{id}":                {opMe, {ID: "getNumberRange", HiddenBy: permReadConfigVersions}, opCompanies, opNames},
+	"GET /config-versions":                   {opMe, {ID: "listConfigVersions", HiddenBy: permReadConfigVersions}, opNames},
+	"GET /config-versions/{id}":              {opMe, {ID: "getConfigVersion", HiddenBy: permReadConfigVersions}, opNames},
 	"GET /custom-fields/{entity}":            {opMe, {ID: "getSchema"}},
 	"GET /country-packs":                     {opMe, opNumberingPacks},
 	"GET /country-packs/{country}/{version}": {opMe, opNumberingPacks},
