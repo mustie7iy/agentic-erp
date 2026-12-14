@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -11,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-faster/jx"
 	"github.com/google/uuid"
+
+	"golang.org/x/net/html"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 )
@@ -35,6 +37,7 @@ type agentAdminStub struct {
 	open, accepted      gen.Recommendation
 	policy              gen.AiPolicy
 	agent, human, other uuid.UUID
+	token               string
 }
 
 // agentAdminPerms are every permission the lane's screens hide by, with
@@ -77,7 +80,8 @@ func newAgentAdminStub(t *testing.T) (*agentAdminStub, *browser) {
 			h(w, r)
 		}
 	}
-	_, b, _ := stubStack(t, as.st)
+	_, b, token := stubStack(t, as.st)
+	as.token = token
 	return as, b
 }
 
@@ -86,9 +90,9 @@ func (as *agentAdminStub) routes(t *testing.T) map[string]http.HandlerFunc {
 	t.Helper()
 	notFound := answer(404, problemJSON(404, "request.not_found"))
 	calls := gen.AgentToolCallPage{Items: []gen.AgentToolCall{
-		{SessionID: as.done.ID, Seq: 1, Tool: "getSupplierInvoice", Input: gen.AgentToolCallInput{"id": json.RawMessage(`"i1"`)},
+		{SessionID: as.done.ID, Seq: 1, Tool: "getSupplierInvoice", Input: gen.AgentToolCallInput{"id": jx.Raw(`"i1"`)},
 			ResultSummary: gen.NewOptString("200 OK"), CalledAt: as.done.StartedAt},
-		{SessionID: as.done.ID, Seq: 2, Tool: "createRecommendation", Input: gen.AgentToolCallInput{"note": json.RawMessage(`"` + strings.Repeat("x", 400) + `"`)},
+		{SessionID: as.done.ID, Seq: 2, Tool: "createRecommendation", Input: gen.AgentToolCallInput{"note": jx.Raw(`"` + strings.Repeat("x", 400) + `"`)},
 			IsError: true, CalledAt: as.done.StartedAt}},
 		NextPageToken: gen.NewOptString("c2")}
 	return map[string]http.HandlerFunc{
@@ -368,7 +372,31 @@ func TestAgentAdminPolicyStubbed(t *testing.T) {
 // agentAdminPost sends the policy's form as the page drew it, with the
 // fields set (an empty value removes one).
 func agentAdminPost(b *browser, fields url.Values) response {
-	return costPlanPost(b, "/ai-policy/edit", "/ai-policy/edit", fields)
+	b.s.t.Helper()
+	v := agentAdminValues(formTo(b.get("/ai-policy/edit").page(b.s.t), "/ai-policy/edit"))
+	for k, x := range fields {
+		v.Del(k)
+		if len(x) > 0 && x[0] != "" {
+			v[k] = x
+		}
+	}
+	return b.do(http.MethodPost, "/ai-policy/edit", v)
+}
+
+// agentAdminValues are what the policy's form sends as drawn: formValues
+// with its text areas' text.
+func agentAdminValues(form *html.Node) url.Values {
+	v := formValues(form)
+	walk(form, func(n *html.Node) {
+		if n.Data == "textarea" {
+			text := ""
+			if n.FirstChild != nil {
+				text = n.FirstChild.Data
+			}
+			v.Set(attrOf(n, "name"), text)
+		}
+	})
+	return v
 }
 
 // TestAgentAdminPolicyEditStubbed: the form shows the policy as it is; a
@@ -384,7 +412,7 @@ func TestAgentAdminPolicyEditStubbed(t *testing.T) {
 	as, b := newAgentAdminStub(t)
 	form := b.get("/ai-policy/edit").page(t)
 	holds(t, "the form", form.mainText(), "erp-default, erp-fast", "Save the policy")
-	if v := formValues(formTo(form, "/ai-policy/edit")); v.Get("routes") != "erp-fast = claude-haiku" || v.Get("monthly_cap") != "500.00" ||
+	if v := agentAdminValues(formTo(form, "/ai-policy/edit")); v.Get("routes") != "erp-fast = claude-haiku" || v.Get("monthly_cap") != "500.00" ||
 		v.Get("if_match") != `"3"` {
 		t.Errorf("the form: got %v, want the policy as it is at its ETag", v)
 	}
@@ -436,7 +464,7 @@ func checkAgentAdminWiden(t *testing.T, as *agentAdminStub, b *browser) {
 	if got := field(formTo(p, "/ai-policy/edit"), "idempotency_key"); got != key || as.writes.Load() != writes || !strings.Contains(p.raw, "erp-btn--danger") {
 		t.Errorf("unconfirmed: got key %q and %d writes, want %q kept, none sent and the dangerous button", got, as.writes.Load()-writes, key)
 	}
-	confirmed := formValues(formTo(p, "/ai-policy/edit"))
+	confirmed := agentAdminValues(formTo(p, "/ai-policy/edit"))
 	confirmed.Set("confirm_widening", "true")
 	r = b.do(http.MethodPost, "/ai-policy/edit", confirmed)
 	status(t, "confirmed", r, http.StatusSeeOther)
@@ -501,7 +529,7 @@ func agentAdminManyLines(n int, suffix string) string {
 // the policy unread fails the form and its sending.
 func TestAgentAdminBarredStubbed(t *testing.T) {
 	as, b := newAgentAdminStub(t)
-	token := b.csrf()
+	token := as.token
 	as.perms.Store([]string{permAgentAdminPolicyRead})
 	r := b.get("/ai-policy/edit")
 	status(t, "barred", r, http.StatusForbidden)
@@ -522,7 +550,7 @@ func TestAgentAdminBarredStubbed(t *testing.T) {
 // read.
 func TestAgentAdminWhoDownStubbed(t *testing.T) {
 	as, b := newAgentAdminStub(t)
-	token := b.csrf()
+	token := as.token
 	as.down.Store("GET /v1/me")
 	for _, path := range []string{"/agent-sessions", "/agent-sessions/" + as.done.ID.String(), "/recommendations",
 		"/recommendations/" + as.open.ID.String(), "/ai-policy", "/ai-policy/edit"} {

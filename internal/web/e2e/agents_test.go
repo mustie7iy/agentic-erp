@@ -10,6 +10,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // agentAdmin is the stack of a configured tenant whose approver reads the
@@ -26,6 +27,11 @@ func newAgentAdmin(t *testing.T) agentAdmin {
 	f := fixture.NewWith(t, nil, nil, "tenancy.org.read", "agents.session.read", "agents.session.record", "agents.ai_policy.read",
 		"agents.ai_policy.manage")
 	agent := f.As(f.Tenant.Agent)
+	// The platform's default routes name claude-opus-5-5, which a policy
+	// may keep only while it has a price: platform reference data, as the
+	// agents' own tests record it.
+	pgtest.Exec(t, `INSERT INTO ref.model_price (model, effective_from, currency, input, output, cache_write, cache_read, recorded_by)
+		VALUES ('claude-opus-5-5', '2026-01-01', 'USD', 400000000, 2000000000, 500000000, 20000000, 'test') ON CONFLICT DO NOTHING`)
 	v, _ := agent.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "Review the AP exceptions", "model": "erp-default"}`, "")
 	session := apitest.String(t, v, "id")
 	agent.Must(201, "POST", "/v1/agent-sessions/"+session+"/tool-calls", `{"tool": "getSupplierInvoice", "input": {"id": "i1"},
