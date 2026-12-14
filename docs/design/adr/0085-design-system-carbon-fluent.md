@@ -767,6 +767,24 @@ The full-gate follow-up of batch 121 (guarded files):
   hides the summary by, and the principals' names, which ask for none,
   so whoever sees the summary may open it (no `linkNeeds`).
 
+## As built (guarded4, 2026-12-14)
+
+The full-gate follow-up of batch 123 (guarded files):
+
+- **Problem maps held to the contract.** Administration's
+  (`i18n.UserProblems`, `AccessRoleProblems`, `OrgUnitProblems`,
+  `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
+  `ChangeReqProblems`; the numbering's screens have none) are in
+  `operations_test.go`'s list; every code they explain is one an
+  operation the screens call answers (no gap, no code dropped).
+- **The approvals lead from a configuration change to the change
+  request's page** (`ui.ChangeRequestPath`, link text
+  `object.open.change_request`, "Open the change request"), where the
+  proposed configuration, its findings and its simulation are. The page
+  reads with `config.change.read`, the permission
+  `getChangeRequest` hides the summary by, so whoever sees the summary
+  may open it (no `linkNeeds`).
+
 ## As built (screens polish 1, 2026-12-10)
 
 From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
@@ -1697,7 +1715,7 @@ tenant's identity provider (the control plane's operation, not the
 tenant API's); and access administration asks for no fresh sign-in
 (step-up) before a grant, a block or an AI policy change.
 
-Left for a change with the full gate (guarded4, tracker): the batch's
+Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,
 `OrgUnitProblems`, `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
 `ChangeReqProblems`) in `operations_test.go`'s list, and the approvals'

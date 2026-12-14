@@ -1263,6 +1263,7 @@
   "object.open.material_change": "Ouvrir la modification d'article",
   "object.open.count": "Ouvrir le document d'inventaire",
   "object.open.sop": "Ouvrir la version de plan PIC",
+  "object.open.change_request": "Ouvrir la demande de modification",
   "summary.number": "Numéro",
   "summary.status": "Statut",
   "summary.date": "Date",

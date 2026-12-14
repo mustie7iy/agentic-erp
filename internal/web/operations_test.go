@@ -174,7 +174,9 @@ func TestScreensAgainstTheContract(t *testing.T) {
 		i18n.OutboundProblems, i18n.MaterialProblems, i18n.MaterialFormProblems, i18n.MovementProblems,
 		i18n.InvCountProblems, i18n.ValuationProblems, i18n.MrpProblems, i18n.SopProblems,
 		i18n.CenterProblems, i18n.HierProblems, i18n.IntOrderProblems, i18n.CoReportProblems,
-		i18n.ProfitCtrProblems, i18n.CostPlanProblems, i18n.SettleProblems, i18n.AllocProblems} {
+		i18n.ProfitCtrProblems, i18n.CostPlanProblems, i18n.SettleProblems, i18n.AllocProblems,
+		i18n.UserProblems, i18n.AccessRoleProblems, i18n.OrgUnitProblems, i18n.AgentAdminProblems,
+		i18n.ConnProblems, i18n.HookProblems, i18n.ChangeReqProblems} {
 		for _, code := range slices.Sorted(maps.Keys(explained)) {
 			if !answerable[code] {
 				t.Errorf("problem %s: explained by the catalog, but no operation the screens call answers it", code)
