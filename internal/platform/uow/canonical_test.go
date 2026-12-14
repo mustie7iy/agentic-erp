@@ -42,6 +42,8 @@ func TestJSONBodyComparedCanonically(t *testing.T) {
 		{"a key named twice, the same bytes", `{"a":1,"a":2}`, `{"a":1,"a":2}`, js, js, true},
 		{"a key named twice, reordered", `{"a":1,"a":2}`, `{"a":2,"a":1}`, js, js, false},
 		{"a key named twice, spaced", `{"a":1,"a":2}`, `{"a":1, "a":2}`, js, js, false},
+		{"a key named twice by case, reordered", `{"amount":1,"Amount":2}`, `{"Amount":2,"amount":1}`, js, js, false},
+		{"not UTF-8, reordered", "{\"\xff\":1,\"\uFFFD\":2}", "{\"\uFFFD\":2,\"\xff\":1}", js, js, false},
 		{"not JSON, the same bytes", `{"a":`, `{"a":`, js, js, true},
 		{"not sent as JSON, reordered", `{"a":1,"b":2}`, `{"b":2,"a":1}`, text, text, false},
 		{"not sent as JSON, the same bytes", `{"a":1,"b":2}`, `{"a":1,"b":2}`, text, text, true},
@@ -67,7 +69,7 @@ func TestJSONBodyComparedCanonically(t *testing.T) {
 			}
 		})
 	}
-	if got, want := operations(t, ten), 19; got != want {
+	if got, want := operations(t, ten), 21; got != want {
 		t.Errorf("operations: got %d, want %d (one a key)", got, want)
 	}
 }

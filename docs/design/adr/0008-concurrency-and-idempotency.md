@@ -80,9 +80,15 @@ is normalised, so what counts as the same request widens by member
 order and whitespace alone: a string or a number keeps its bytes (no
 unescaping, no float64 round trip: `1` and `1.0`, or two integers past
 2^53 a float64 cannot tell apart, stay different), arrays keep their
-order, and a body that is not JSON, is not sent as JSON, or has an
-object naming a key twice (which decoders read differently) is compared
-by its bytes, as before.
+order, and a body that is not JSON, is not sent as JSON, is not UTF-8
+(a decoder reads different invalid bytes as one U+FFFD), nests deeper
+than 32 objects or arrays, or has an object naming a key twice as a
+decoder may read keys (escapes decoded, case folded as `encoding/json`
+matches a struct's fields) is compared by its bytes, as before. The
+depth bound keeps the cost linear: each object level copies its
+members into its parent, so a 5 MB body nested 9,000 deep took seconds
+of CPU before the unit of work had admitted the caller (review round 1);
+no form nests so deep.
 
 The fix is the API's, not the web client's (sorting the generated
 client's maps): it holds for every client, an agent's or an

@@ -5,7 +5,16 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
+
+// maxDepth is the deepest nesting a body is put in canonical form at.
+// Each object level copies its members' canonical bytes into its parent,
+// so the work grows with size times depth: bounded, a 5 MB body costs a
+// few dozen copies of itself at most. A deeper body (no form sends one)
+// is compared by its bytes.
+const maxDepth = 32
 
 // canonicalJSON is body with its insignificant whitespace removed and each
 // object's members in the byte order of their keys as sent, so that two
@@ -14,11 +23,13 @@ import (
 // else is normalised: a string or a number keeps its bytes as sent (no
 // unescaping, no float64 round trip), so "1" and "1.0", or two large
 // integers a float64 cannot tell apart, stay different. It answers false
-// for a body that is not JSON and for one with an object that names a key
-// twice, which a decoder reads as its last member: such a body is compared
-// by its bytes, as before.
+// for a body that is not JSON, is not UTF-8 (a decoder reads different
+// invalid bytes as one U+FFFD), nests deeper than maxDepth, or has an
+// object naming a key twice as a decoder may read keys (escapes decoded,
+// case folded as encoding/json matches a struct's fields): such a body is
+// compared by its bytes, as before.
 func canonicalJSON(body []byte) ([]byte, bool) {
-	if !json.Valid(body) { // an empty body is not JSON either
+	if !json.Valid(body) || !utf8.Valid(body) || depth(body) > maxDepth { // an empty body is not JSON either
 		return nil, false
 	}
 	c := canonical{in: body}
@@ -132,13 +143,44 @@ func (c *canonical) object(out []byte) []byte {
 	return append(out, '}')
 }
 
-// keyName is the key a decoder reads from its bytes as sent: "a" and
-// "\u0061" name one key.
+// keyName is the key a decoder reads from its bytes as sent, case folded:
+// "a", "\u0061" and "A" name one key.
 func keyName(key []byte) string {
-	if bytes.IndexByte(key, '\\') < 0 {
-		return string(key[1 : len(key)-1])
+	name := string(key[1 : len(key)-1])
+	if bytes.IndexByte(key, '\\') >= 0 {
+		_ = json.Unmarshal(key, &name) // a string json.Valid accepted always decodes
 	}
-	var name string
-	_ = json.Unmarshal(key, &name) // a string json.Valid accepted always decodes
-	return name
+	return strings.Map(foldRune, name)
+}
+
+// foldRune is the least rune of r's simple case-folding orbit, so two
+// runes unicode.SimpleFold relates (as strings.EqualFold matches them)
+// fold to one.
+func foldRune(r rune) rune {
+	least := r
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		least = min(least, f)
+	}
+	return least
+}
+
+// depth is the deepest nesting of objects and arrays in a body json.Valid
+// accepted, brackets inside strings not counted.
+func depth(body []byte) int {
+	most, now, inString := 0, 0, false
+	for i := 0; i < len(body); i++ {
+		switch b := body[i]; {
+		case inString && b == '\\':
+			i++ // the escaped byte, which may be a quote
+		case b == '"':
+			inString = !inString
+		case inString:
+		case b == '{' || b == '[':
+			now++
+			most = max(most, now)
+		case b == '}' || b == ']':
+			now--
+		}
+	}
+	return most
 }

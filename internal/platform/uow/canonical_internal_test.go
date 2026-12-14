@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +27,12 @@ func TestCanonicalJSON(t *testing.T) {
 		"a scalar body":               {` "x" `, `"x"`, true},
 		"a key named twice":           {`{"a":1,"a":2}`, "", false},
 		"a key named twice, escaped":  {`{"a":1,"b":{"\u0061":2,"a":3}}`, "", false},
+		"a key named twice, by case":  {`{"amount":1,"b":{"Amount":2,"amount":3}}`, "", false},
+		"a key named twice, folded":   {"{\"k\":1,\"\u212a\":2}", "", false},
+		"not UTF-8":                   {"{\"\xff\":1,\"\uFFFD\":2}", "", false},
+		"brackets in a string":        {`{"a":"[{\"[","b":[[1]]}`, `{"a":"[{\"[","b":[[1]]}`, true},
+		"nested to the limit":         {strings.Repeat("[", maxDepth) + strings.Repeat("]", maxDepth), strings.Repeat("[", maxDepth) + strings.Repeat("]", maxDepth), true},
+		"nested past the limit":       {strings.Repeat(`{"a":`, maxDepth+1) + "1" + strings.Repeat("}", maxDepth+1), "", false},
 		"not JSON":                    {`{"a":`, "", false},
 		"empty":                       {``, "", false},
 	} {
@@ -35,6 +43,32 @@ func TestCanonicalJSON(t *testing.T) {
 			}
 			if ok && string(got) != c.want {
 				t.Errorf("canonical: got %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// TestCanonicalCost: the largest body the unit of work reads, nested as
+// deep as canonical form goes, costs a bounded number of copies of
+// itself; nested deeper, it is refused before any copy.
+func TestCanonicalCost(t *testing.T) {
+	inner := strings.Repeat("x", 5<<20)
+	for _, c := range []struct {
+		name   string
+		levels int
+		ok     bool
+	}{{"at the limit", maxDepth, true}, {"past the limit", 9000, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			body := []byte(strings.Repeat(`{"a":`, c.levels) + `"` + inner + `"` + strings.Repeat("}", c.levels))
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, ok := canonicalJSON(body)
+			runtime.ReadMemStats(&after)
+			if ok != c.ok {
+				t.Fatalf("canonical: got ok %v, want %v", ok, c.ok)
+			}
+			if got, most := after.TotalAlloc-before.TotalAlloc, uint64(2*maxDepth*len(body)); got > most {
+				t.Errorf("allocated: got %d bytes, want at most %d", got, most)
 			}
 		})
 	}
