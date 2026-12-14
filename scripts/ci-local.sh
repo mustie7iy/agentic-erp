@@ -244,8 +244,9 @@ if [ "$form" = screens ]; then
   # cisplit3), one after another, each go test with its own -timeout 30m:
   # one go test of the whole was stopped at 30 minutes in the browser suite
   # (1806 s, batch 122's gate, 13 December). Every part runs; the step
-  # fails when one did. `check` first: the parts partition the whole.
-  step web bash -c './scripts/screens-race.sh check && rc=0 && for p in $(./scripts/screens-race.sh parts); do ./scripts/screens-race.sh run "$p" || rc=1; done && exit $rc'
+  # fails when one did or none ran. `check` first: the parts partition the
+  # whole.
+  step web ./scripts/screens-race.sh run-all
   step web-cover ./scripts/coverage.sh of ./internal/web/...
   # The pages' budgets (ADR-0052 §10: 100 KB of HTML, 30 ms besides the
   # API's time), which the race run above skips: a screen's change is what
@@ -284,9 +285,10 @@ else
     step suite go test -short -count=1 -timeout 60m ./...
     step walkthrough go test -count=1 -timeout 60m -run '^TestWalkthrough' ./cmd/erp
     # The browser suite in its parts (scripts/screens-race.sh, cisplit3),
-    # without the race detector as before: one go test of it was stopped
-    # at 30 minutes (1830 s, cisplit2's own gate on 13 December).
-    step browser env SCREENS_RACE_DETECTOR=0 bash -c './scripts/screens-race.sh check && rc=0 && for p in $(./scripts/screens-race.sh parts | grep "^e2e-"); do ./scripts/screens-race.sh run "$p" || rc=1; done && exit $rc'
+    # without the race detector as before, now shuffled as the parts run:
+    # one go test of it was stopped at 30 minutes (1830 s, cisplit2's own
+    # gate on 13 December).
+    step browser env SCREENS_RACE_DETECTOR=0 ./scripts/screens-race.sh run-all browser
   fi
   step budgets ./scripts/budgets.sh
   if [ "$form" = full ]; then

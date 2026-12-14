@@ -23,7 +23,8 @@ m=example.com/erp
 # (or, when there is a file named fail, the file and then an error, as go
 # list does for a package it cannot load), `test … -list …` the browser
 # suite's tests as its binary lists them (the file listed, then ok), any
-# other `test ARGS` writes its arguments.
+# other `test ARGS` writes its arguments (and fails when there is a file
+# named testfail).
 cat >"$work/bin/go" <<EOF
 #!/usr/bin/env bash
 set -eu
@@ -34,7 +35,7 @@ case "\$1 \${2:-}" in
   shift
   case " \$* " in
   *" -list "*) cat "$work/listed"; echo "ok   $m/internal/web/e2e 0.1s" ;;
-  *) echo "\$*" >"$work/tested" ;;
+  *) echo "\$*" >"$work/tested"; [ ! -e "$work/testfail" ] || exit 1 ;;
   esac ;;
 *) exit 3 ;;
 esac
@@ -132,6 +133,23 @@ want="-shuffle=on -count=1 -timeout 30m $m/cmd/erp-web $m/internal/web/charts $m
   failed=1
 }
 expect "parts takes no part" 2 "usage" parts web
+# A browser part without the race detector, as the light form runs it.
+env SCREENS_RACE_DETECTOR=0 SCREENS_RACE_GO="$work/bin/go" SCREENS_RACE_ROOT="$tree" "$root/scripts/screens-race.sh" run e2e-1 >/dev/null
+case "$(cat "$work/tested")" in
+-race* | *" -race "*) echo "FAIL run e2e-1 without the race detector: got go test $(cat "$work/tested")" >&2; failed=1 ;;
+"-shuffle=on -count=1 -timeout 30m -run ^("*")\$ ./internal/web/e2e") echo "ok   a browser part without the race detector" ;;
+*) echo "FAIL run e2e-1 without the race detector: got go test $(cat "$work/tested"), want -shuffle=on -count=1 -timeout 30m -run ^(…)\$ ./internal/web/e2e" >&2; failed=1 ;;
+esac
+# run-all: check, then every part; browser, the browser suite's parts alone.
+expect "run-all runs every part" 0 "part rest: " run-all
+expect "run-all browser runs the browser parts" 0 "part e2e-3: " run-all browser
+out="$(sr run-all browser 2>&1)"
+if grep -q "part web" <<<"$out"; then echo "FAIL run-all browser ran the web part: $out" >&2; failed=1; fi
+expect "run-all takes browser or nothing" 2 "usage" run-all web
+# A failing part fails run-all, and the parts after it still run.
+touch "$work/testfail"
+expect "a failing part fails run-all, the others run" 1 "part rest: " run-all
+rm "$work/testfail"
 # A browser part: the binary asked first, then the part's tests alone
 # (TestAa now second: TestA TestC TestF, TestAa TestD TestG, TestB TestE).
 sr run e2e-3 >/dev/null
