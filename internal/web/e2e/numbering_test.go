@@ -82,7 +82,7 @@ func TestNumberingJobsInTheBrowser(t *testing.T) {
 	for _, width := range []int64{390, 1280} {
 		ctx, errs := tab(t, browserCtx, "", width)
 		steps := []struct {
-			do         chromedp.Action
+			do         chromedp.Action[chromedp.Void]
 			part, text string
 		}{
 			{chromedp.Navigate(s.url + "/number-ranges"), "/number-ranges", "Without gaps"},

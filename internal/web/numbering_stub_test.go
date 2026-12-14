@@ -215,7 +215,7 @@ func TestNumberingRefused(t *testing.T) {
 	}{
 		"bad company":       {"", nil, "/number-ranges?legal_entity_id=x", 400, "A filter in the address is not valid.", false},
 		"bad type":          {"", nil, "/number-ranges?document_type=Supplier", 400, "small letters and underscores", false},
-		"bad year":          {"", nil, "/number-ranges?fiscal_year=12", 400, "Enter a fiscal year from 1900 to 2999.", false},
+		"bad year":          {"", nil, "/number-ranges?fiscal_year=12", 400, "Enter a fiscal year of four digits", false},
 		"ranges refused":    {"GET /v1/number-ranges", forbidden, "/number-ranges", 403, "You do not have the permission this needs.", true},
 		"ranges down":       {"GET /v1/number-ranges", down, "/number-ranges", 503, "", true},
 		"range id":          {"", nil, "/number-ranges/x", 404, "", false},
