@@ -50,6 +50,10 @@ const (
 	permCancelRequests        = "workflow.request.cancel"
 	permReadAudit             = "audit.event.read"
 	permReadSuppliers         = "partner.supplier.read"
+	// permReadAccess reads the tenant's roles and who holds them: a
+	// request's page names its steps' roles and the current one's holders
+	// by it (approval_roles.go).
+	permReadAccess = "identity.access.read"
 	// Stock and supply's, declared once for its lanes (batch 120) and the
 	// screens that link to them: the stock and its documents, outbound
 	// deliveries and S&OP plans. The materials' read is orderform.go's
@@ -117,9 +121,14 @@ type Operation struct {
 }
 
 var (
-	opMe        = Operation{ID: "getCurrentPrincipal"}
-	opNames     = Operation{ID: "listPrincipalNames"}
-	opGet       = Operation{ID: "getApprovalRequest", HiddenBy: permReadApprovals}
+	opMe    = Operation{ID: "getCurrentPrincipal"}
+	opNames = Operation{ID: "listPrincipalNames"}
+	opGet   = Operation{ID: "getApprovalRequest", HiddenBy: permReadApprovals}
+	// opRoles and opHolders name who decides a request's steps: the
+	// tenant's roles, and the current step's role's holders today
+	// (approval_roles.go).
+	opRoles     = Operation{ID: "listRoles", HiddenBy: permReadAccess}
+	opHolders   = Operation{ID: "listRoleAssignments", HiddenBy: permReadAccess}
 	opCompanies = Operation{ID: "listLegalEntities", HiddenBy: permReadCompanies}
 	// opToday is a company's date today, the default of a form's dates and
 	// a report's year or key date (today.go).
@@ -219,9 +228,10 @@ func paged(op Operation) Operation {
 }
 
 // opRequest are the reads of a request's page (approvals.go): the request,
-// its people's names and its object, read by its type's operation
+// its people's names, its steps' roles and the current one's holders
+// (approval_roles.go), and its object, read by its type's operation
 // (approval_object.go).
-var opRequest = append([]Operation{opMe, opGet, opNames}, objectOps()...)
+var opRequest = append([]Operation{opMe, opGet, opNames, opRoles, opHolders}, objectOps()...)
 
 // decideOps are the operations of the decisions on an approval request, by
 // verb, each hidden by its x-permission: its approval and rejection, which
@@ -288,7 +298,7 @@ var Screens = func() map[string][]Operation {
 	screens := map[string][]Operation{
 		"GET /{$}":            {opMe, {ID: "listLegalEntities"}},
 		"POST /logout":        {{ID: "endCurrentSession", HumanOnly: true}},
-		"GET /approvals":      {opMe, {ID: "listApprovalRequests", HiddenBy: permReadApprovals}, opNames},
+		"GET /approvals":      {opMe, {ID: "listApprovalRequests", HiddenBy: permReadApprovals}, opNames, opRoles},
 		"GET /approvals/{id}": opRequest,
 		"GET /invoices":       {opMe, opCompanies, {ID: "listSupplierInvoices", HiddenBy: permReadInvoices}, opNames},
 		"GET /invoices/{id}":  opInvoice,
