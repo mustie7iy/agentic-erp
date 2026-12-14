@@ -257,6 +257,8 @@ run_all() {
   fi
   for p in "${todo[@]}"; do
     ran=$((ran + 1))
+    # Left of ||, set -e is off in the subshell: run checks each of its
+    # steps itself and returns go test's status, so keep it that way.
     (run "$p") || failed=1
   done
   if [ "$ran" -eq 0 ]; then
