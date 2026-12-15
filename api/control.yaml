@@ -754,7 +754,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: "Operator-chosen key, unique per logical request (a UUID is recommended), kept for 7 days with what it created. A repeat with the same body returns the tenant (or identity provider) with `Idempotent-Replayed: true`; a different body or another operator returns 422. Missing returns 428."
+      description: "Operator-chosen key, unique per logical request (a UUID is recommended), kept for 7 days with what it created. A repeat of the same request returns the tenant (or identity provider) with `Idempotent-Replayed: true`; a different request or another operator returns 422. The same request is the same method, path (with its query) and body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its objects' member order and insignificant whitespace; anything else that differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428."
       schema:
         type: string
         minLength: 8

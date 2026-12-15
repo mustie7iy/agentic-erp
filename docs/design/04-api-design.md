@@ -180,7 +180,7 @@ Errors use RFC 9457 Problem Details (`application/problem+json`):
 | 404 | Not found, **or** exists in another company the caller cannot see |
 | 409 | Business rule conflict: wrong state for the transition, duplicate, period closed; with `Retry-After` (`request.in_progress`), a lock another request holds: retry with the same `Idempotency-Key` |
 | 412 | `If-Match` does not match the current version |
-| 422 | Validation failed (`errors[]` lists fields), or `Idempotency-Key` reused with a different body |
+| 422 | Validation failed (`errors[]` lists fields), or `Idempotency-Key` reused for a different request (§4.7) |
 | 428 | `If-Match` or `Idempotency-Key` missing where required |
 | 429 | Rate limit; `Retry-After` set |
 | 503 | Dependency unavailable; safe to retry with the same `Idempotency-Key` |
@@ -839,14 +839,18 @@ Per ADR-0008:
 - `GET` returns `ETag: "<version>"`. `PATCH` and custom methods require
   `If-Match`; a mismatch is 412 and nothing changes.
 - Every `POST` and `PATCH` requires `Idempotency-Key` (8–255 characters,
-  a UUID is recommended). A repeat with the same body within 7 days returns
-  the original status and body with `Idempotent-Replayed: true`; a different
-  body is 422; a repeat while the first is still running is 409 with
-  `Retry-After`. A body sent as JSON is the same when it differs only in
-  its objects' member order and insignificant whitespace (compared in a
-  canonical form; strings, numbers and arrays as sent); any other body,
+  a UUID is recommended). A repeat of the same request within 7 days
+  returns the original status and body with `Idempotent-Replayed: true`; a
+  different request is 422 `request.idempotency_key_reused`; a repeat while
+  the first is still running is 409 with `Retry-After`. The same request
+  is the same method, path (with its query) and body, sent as JSON
+  (`application/json` or a `+json` type) both times or neither. A body
+  sent as JSON is the same when it differs only in its objects' member order and
+  insignificant whitespace (compared in a canonical form; strings,
+  numbers and arrays as sent, so `1` and `1.0` differ); any other body,
   and JSON that names a key twice (case folded), is not UTF-8 or nests
-  deeper than 32, byte for byte (ADR-0008, as built).
+  deeper than 32, byte for byte (ADR-0008, as built). The control plane's
+  keys (§4.15) are compared the same way, by the same function.
 - What is stored with the key: a success, and a business outcome (404,
   409, 410, 422), which a retry would meet again. An answer with
   `Retry-After` is never stored, whatever its status (409
@@ -1479,6 +1483,12 @@ idempotency, concurrency) with these differences:
   a `control|` prefix that is unique across tenants: a retry answers the
   tenant the first request created (`Idempotent-Replayed: true`), and two
   concurrent requests with one key create one tenant (409 for the loser).
+  The request under the key is compared as in §4.7 (a JSON body in its
+  canonical form), for provisioning and for registering an identity
+  provider alike. A retry under a new key is a new request: a tenant's
+  name is not unique, so a second tenant of the same name is created,
+  unless the request names the same identity provider, whose issuer and
+  audience are unique across tenants (409, ADR-0031; ADR-0008, as built).
 - **Offboarding is a final status with a lifecycle.** The worker exports
   the tenant's data to locked object storage and erases it after the grace
   period; `:erase` does it earlier. The tenant row and its audit trail

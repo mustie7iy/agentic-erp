@@ -113,23 +113,43 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 	})
 }
 
-// request is an unsafe request's Idempotency-Key and what identifies the
-// request under it (ADR-0008, as built): hash, which is stored with the
-// key, is of the method, the URL and the body, a JSON body in its
-// canonical form (canonicalJSON) under a tag no method can spell; sent
-// is of the bytes as sent, what a key recorded before canonical hashing
-// holds. For any other body the two are one.
+// request is an unsafe request's Idempotency-Key and its fingerprint.
 type request struct {
-	key        string
-	hash, sent []byte
+	key string
+	Fingerprint
 }
 
-// same reports whether stored, the hash kept with the key, is this
+// Fingerprint is what identifies a request under its Idempotency-Key
+// (ADR-0008, as built), here and in the control plane, whose provisioning
+// key the unit of work does not hold. Hash, which is stored with the key,
+// is of the method, the URL and the body, a JSON body in its canonical
+// form (canonicalJSON) under a tag no method can spell; Sent is of the
+// bytes as sent, what a key recorded before canonical hashing holds. For
+// any other body the two are one.
+type Fingerprint struct {
+	Hash, Sent []byte
+}
+
+// FingerprintOf is the fingerprint of a request: its method, its URL as
+// sent (RequestURI), its Content-Type and its body.
+func FingerprintOf(method, requestURI, contentType string, body []byte) Fingerprint {
+	target := method + "\n" + requestURI + "\n"
+	f := Fingerprint{Sent: digest(target, body)}
+	f.Hash = f.Sent
+	if canon, ok := canonicalOf(contentType, body); ok {
+		// A method has no NUL (an HTTP token), so no bytes' hash is a
+		// canonical one.
+		f.Hash = digest("\x00json\n"+target, canon)
+	}
+	return f
+}
+
+// Same reports whether stored, the hash kept with the key, is this
 // request's. The bytes' hash matches only a request byte for byte the
 // same, as it always did; the canonical one only a JSON body of the same
 // value whose members may be in another order.
-func (q *request) same(stored []byte) bool {
-	return bytes.Equal(stored, q.hash) || bytes.Equal(stored, q.sent)
+func (f Fingerprint) Same(stored []byte) bool {
+	return bytes.Equal(stored, f.Hash) || bytes.Equal(stored, f.Sent)
 }
 
 // readRequest validates the idempotency key and hashes the request.
@@ -151,15 +171,7 @@ func readRequest(r *http.Request, w http.ResponseWriter) (*request, error) {
 			"The request body exceeds 5 MB; large documents go to upload URLs.").WithCause(err)
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	target := r.Method + "\n" + r.URL.RequestURI() + "\n"
-	req := &request{key: key, sent: digest(target, body)}
-	req.hash = req.sent
-	if canon, ok := canonicalOf(r.Header.Get("Content-Type"), body); ok {
-		// A method has no NUL (an HTTP token), so no bytes' hash is a
-		// canonical one.
-		req.hash = digest("\x00json\n"+target, canon)
-	}
-	return req, nil
+	return &request{key: key, Fingerprint: FingerprintOf(r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"), body)}, nil
 }
 
 // digest is the SHA-256 of head followed by body.
@@ -465,7 +477,7 @@ func (m *Middleware) claimKey(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 			status = 'in_progress', response_code = NULL, response_body = NULL, response_bytes = NULL, response_headers = '{}',
 			created_at = now(), expires_at = EXCLUDED.expires_at
 		WHERE k.expires_at < now()
-		RETURNING true`, p.TenantID, req.key, p.ID, req.hash, m.Now().Add(Retention)).Scan(&fresh)
+		RETURNING true`, p.TenantID, req.key, p.ID, req.Hash, m.Now().Add(Retention)).Scan(&fresh)
 	if err == nil {
 		return false, nil
 	}
@@ -485,7 +497,7 @@ func (m *Middleware) claimKey(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 		FROM platform.idempotency_key WHERE tenant_id = $1 AND key = $2`, p.TenantID, req.key).Scan(&owner, &hash, &code, &body, &headers); err != nil {
 		return false, fmt.Errorf("uow: read idempotency key: %w", err)
 	}
-	if owner != p.ID || !req.same(hash) {
+	if owner != p.ID || !req.Same(hash) {
 		return false, problem.Unprocessable("request.idempotency_key_reused",
 			"This Idempotency-Key was already used for a different request.")
 	}

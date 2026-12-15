@@ -69,9 +69,9 @@ type Request struct {
 // instead of creating a second one, and two concurrent requests with the
 // same key create one.
 type Idempotency struct {
-	Key         string    // the client's key, without the prefix
-	RequestHash []byte    // sha256 of method, URL and body as sent (controlplane.readBody)
-	ActorID     uuid.UUID // the operator
+	Key     string          // the client's key, without the prefix
+	Request uow.Fingerprint // the request's method, URL and body, as the unit of work compares them (controlplane.readBody); Request.Hash is stored
+	ActorID uuid.UUID       // the operator
 }
 
 // KeyPrefix marks control-plane idempotency keys in platform.idempotency_key.
@@ -372,7 +372,7 @@ func (p *Provisioner) recordIdempotency(ctx context.Context, tx pgx.Tx, k *Idemp
 	if k != nil {
 		body, _ := json.Marshal(res) // ids, strings and a map of ids
 		if _, err := tx.Exec(ctx, `INSERT INTO platform.idempotency_key (tenant_id, key, principal_id, request_hash, status, response_code, response_body, expires_at)
-			VALUES ($1, $2, $3, $4, 'completed', 201, $5, $6)`, res.TenantID, KeyPrefix+k.Key, k.ActorID, k.RequestHash, body, p.now().Add(uow.Retention)); err != nil {
+			VALUES ($1, $2, $3, $4, 'completed', 201, $5, $6)`, res.TenantID, KeyPrefix+k.Key, k.ActorID, k.Request.Hash, body, p.now().Add(uow.Retention)); err != nil {
 			return problem.From(err)
 		}
 	}

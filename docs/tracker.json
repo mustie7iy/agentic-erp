@@ -10233,8 +10233,15 @@
      {
       "s": "D",
       "t": "A form sent again under its Idempotency-Key is replayed, not refused: the generated client encodes a free-form object (a connector's settings, a change request's proposed configuration, the AI policy's routes) in Go's random map order and the API hashed the raw body, so the same form sent twice could differ byte for byte and be refused request.idempotency_key_reused (nothing was created twice; the screen said the form was already sent). Done in canon, on the API's side for every client: a body sent as JSON is compared in a canonical form (whitespace dropped, each object's members by their keys' bytes; strings, numbers and arrays as sent, so no float64 round trip), a body not sent as JSON, not JSON, not UTF-8, nested deeper than 32 or naming a key twice (escapes decoded, case folded) byte for byte as before; the canonical hash under a tag no bytes' hash has, and a stored bytes' hash still matches the same bytes, so keys recorded before the change keep working without a migration; resend tests on the connector, change request and AI policy forms (eight sends each, all refused before)",
-      "r": "internal/platform/uow/canonical.go · uow.request.same · TestJSONBodyComparedCanonically · TestKeyRecordedBeforeCanonicalHashing · FuzzCanonicalJSON (make fuzz) · internal/web/connectors_form.go, changereqs_form.go, agents_policyform.go: TestConnectors, TestChangeRequests, TestAgentAdminPolicyResent · ADR-0008 As built (review:batch123) · ADR-0085 As built (batch 123) · 04-api-design §4.7",
+      "r": "internal/platform/uow/canonical.go · uow.Fingerprint.Same · TestJSONBodyComparedCanonically · TestKeyRecordedBeforeCanonicalHashing · FuzzCanonicalJSON (make fuzz) · internal/web/connectors_form.go, changereqs_form.go, agents_policyform.go: TestConnectors, TestChangeRequests, TestAgentAdminPolicyResent · ADR-0008 As built (review:batch123) · ADR-0085 As built (batch 123) · 04-api-design §4.7",
       "src": "review:batch123",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The control plane's own Idempotency-Key (control|, createTenant's free-form configuration, and the identity provider's registration) is compared as the unit of work compares it, by the same function (uow.FingerprintOf, uow.Fingerprint.Same; no copy): a JSON body in its canonical form, nothing looser than member order and whitespace, the same fallbacks to the bytes, and a key recorded before the change still replays a byte-identical request without a migration; the contract's Idempotency-Key descriptions (openapi.yaml, control.yaml) say what is compared (description only)",
+      "r": "internal/platform/uow/uow.go (Fingerprint) · internal/controlplane/http.go readBody · internal/controlplane/controlplane.go replay · internal/controlplane/providers.go claimKey · TestTenantCreationComparedCanonically · TestTenantKeyRecordedBeforeCanonicalHashing · TestIdentityProvidersThroughTheControlPlane · ADR-0008 As built (canon2) · 04-api-design §4.7, §4.15",
+      "src": "po:2026-12-14",
       "c": []
      }
     ]

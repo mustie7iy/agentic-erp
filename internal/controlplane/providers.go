@@ -1,7 +1,6 @@
 package controlplane
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -274,7 +273,7 @@ func (s *Service) claimKey(ctx context.Context, tx pgx.Tx, op Operator, tenant u
 		ON CONFLICT (tenant_id, key) DO UPDATE SET principal_id = EXCLUDED.principal_id, request_hash = EXCLUDED.request_hash,
 			status = 'in_progress', response_code = NULL, response_body = NULL, response_headers = '{}', created_at = now(), expires_at = EXCLUDED.expires_at
 		WHERE k.expires_at < now()
-		RETURNING true`, tenant, provisioning.KeyPrefix+key.Key, op.ID, key.RequestHash, s.now().Add(uow.Retention)).Scan(&fresh)
+		RETURNING true`, tenant, provisioning.KeyPrefix+key.Key, op.ID, key.Request.Hash, s.now().Add(uow.Retention)).Scan(&fresh)
 	if err == nil {
 		return IdentityProvider{}, false, nil
 	}
@@ -287,7 +286,7 @@ func (s *Service) claimKey(ctx context.Context, tx pgx.Tx, op Operator, tenant u
 		tenant, provisioning.KeyPrefix+key.Key).Scan(&owner, &hash, &body); err != nil {
 		return IdentityProvider{}, false, fmt.Errorf("controlplane: read idempotency key of tenant %s: %w", tenant, err)
 	}
-	if owner != op.ID || !bytes.Equal(hash, key.RequestHash) {
+	if owner != op.ID || !key.Request.Same(hash) {
 		return IdentityProvider{}, false, problem.Unprocessable("request.idempotency_key_reused", "This Idempotency-Key was already used for a different request.")
 	}
 	var p IdentityProvider

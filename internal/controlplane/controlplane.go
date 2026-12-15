@@ -13,7 +13,6 @@
 package controlplane
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -356,7 +355,7 @@ func (s *Service) replay(ctx context.Context, k *provisioning.Idempotency) (prov
 	if err != nil {
 		return provisioning.Result{}, false, fmt.Errorf("controlplane: read idempotency key of operator %s: %w", k.ActorID, err)
 	}
-	if owner != k.ActorID || !bytes.Equal(hash, k.RequestHash) {
+	if owner != k.ActorID || !k.Request.Same(hash) {
 		return provisioning.Result{}, false, problem.Unprocessable("request.idempotency_key_reused", "This Idempotency-Key was already used for a different request.")
 	}
 	var res provisioning.Result

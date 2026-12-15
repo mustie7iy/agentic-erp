@@ -47168,7 +47168,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: "Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a different body returns 422; a repeat while the first is still running returns 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry with the same key runs. Missing returns 428."
+      description: "Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a different request, or another caller, returns 422; a repeat while the first is still running returns 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry with the same key runs. The same request is the same method, path (with its query) and body, sent as JSON both times or neither. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its objects' member order and insignificant whitespace; anything else that differs, a value, a number's spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422 `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428."
       schema:
         type: string
         minLength: 8
@@ -87632,7 +87632,7 @@ components:
             instance: /v1/supplier-invoices
             trace_id: "4bf92f3577b34da6a3ce929d0e0e4736"
     Unprocessable:
-      description: "Validation failed (`errors` lists the fields), or the `Idempotency-Key` was reused with a different body."
+      description: "Validation failed (`errors` lists the fields), or the `Idempotency-Key` was reused for a different request (`request.idempotency_key_reused`)."
       content:
         application/problem+json:
           schema:
