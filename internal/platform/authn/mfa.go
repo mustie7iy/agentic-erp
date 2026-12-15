@@ -2,7 +2,6 @@ package authn
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -16,8 +15,7 @@ import (
 // challenge of RFC 9470, naming the acr values to ask the provider for.
 func CheckMFA(c reqctx.Claims) error {
 	rule := c.MFA
-	if !rule.Required || (c.ACR != "" && slices.Contains(rule.ACRValues, c.ACR)) ||
-		slices.ContainsFunc(c.AMR, func(m string) bool { return slices.Contains(rule.AMRValues, m) }) {
+	if !rule.Required || secondFactor(c) {
 		return nil
 	}
 	challenge := `Bearer error="insufficient_user_authentication", error_description="Multi-factor authentication is required."`

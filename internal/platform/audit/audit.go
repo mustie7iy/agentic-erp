@@ -41,8 +41,13 @@ type Entry struct {
 
 // Buffer collects a request's entries until the unit of work flushes them.
 // refusals are entries that outlive the request's work: a write refused
-// rolls back, and its refusal is still recorded (Refuse).
-type Buffer struct{ entries, refusals []Entry }
+// rolls back, and its refusal is still recorded (Refuse). authentication
+// is how the person authenticated for an operation that asked them to
+// sign in again (Authenticated).
+type Buffer struct {
+	entries, refusals []Entry
+	authentication    map[string]any
+}
 
 type bufferKey struct{}
 
@@ -55,13 +60,42 @@ func WithBuffer(ctx context.Context) (context.Context, *Buffer) {
 // ErrNoBuffer means Add was called outside a unit of work.
 var ErrNoBuffer = errors.New("audit: no buffer in context (outside a unit of work)")
 
-// Add records an entry for the current request.
+// Add records an entry for the current request, with the request's
+// authentication in its detail when Authenticated recorded one.
 func Add(ctx context.Context, e Entry) error {
 	b, ok := ctx.Value(bufferKey{}).(*Buffer)
 	if !ok {
 		return ErrNoBuffer
 	}
+	if b.authentication != nil {
+		detail := maps.Clone(e.Detail)
+		if detail == nil {
+			detail = map[string]any{}
+		}
+		detail[AuthenticationDetail] = b.authentication
+		e.Detail = detail
+	}
 	b.entries = append(b.entries, e)
+	return nil
+}
+
+// AuthenticationDetail is the detail key under which an entry records how
+// the person authenticated for an operation that asked for a recent
+// sign-in with a second factor (Authenticated).
+const AuthenticationDetail = "authentication"
+
+// Authenticated records how the request's person authenticated at the
+// identity provider, for an operation that asked them to have signed in
+// again just before (x-step-up; ADR-0011, ADR-0031 As built): every entry
+// the request adds from then on carries it in its detail under
+// AuthenticationDetail, as the evidence the change was made on. facts are
+// the token's auth_time, acr and amr, which name no one.
+func Authenticated(ctx context.Context, facts map[string]any) error {
+	b, ok := ctx.Value(bufferKey{}).(*Buffer)
+	if !ok {
+		return ErrNoBuffer
+	}
+	b.authentication = facts
 	return nil
 }
 

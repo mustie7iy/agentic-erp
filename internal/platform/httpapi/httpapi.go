@@ -69,6 +69,10 @@ type Pipeline struct {
 	// RequireBoundAgents accepts agents' tokens only bound to their client
 	// certificates (production, ADR-0033).
 	RequireBoundAgents bool
+	// StepUp is the rule for the operations marked x-step-up: how recent
+	// a person's sign-in with a second factor must be (authz.Authorizer's
+	// StepUp); the zero rule refuses those operations.
+	StepUp authn.StepUp
 	// Agents admits an agent's request in its transaction (uow.Middleware's
 	// Agents: the tenant's AI kill switch); nil admits every agent.
 	Agents func(ctx context.Context, tx pgx.Tx) error
@@ -84,9 +88,11 @@ type Pipeline struct {
 // New builds the public API around h, the generated Handler the contexts
 // implement (internal/app assembles it).
 func New(h gen.Handler, p Pipeline) (http.Handler, error) {
+	az := authz.New(api.MustOperations())
+	az.StepUp, az.Now = p.StepUp, p.Now
 	srv, err := gen.NewServer(h, security{},
 		gen.WithErrorHandler(errorHandler(p.Log)),
-		gen.WithMiddleware(authorize(authz.New(api.MustOperations())), auditRefusals(RefusalsAudited)),
+		gen.WithMiddleware(authorize(az, p.Log), auditRefusals(RefusalsAudited)),
 		gen.WithNotFound(func(w http.ResponseWriter, r *http.Request) {
 			problem.Write(w, r, problem.NotFound("No such endpoint."))
 		}),
@@ -166,13 +172,21 @@ func (security) HandleOidc(ctx context.Context, _ gen.OperationName, _ gen.Oidc)
 	return ctx, nil
 }
 
-// authorize checks the operation's permission and agent rule.
-func authorize(a *authz.Authorizer) middleware.Middleware {
+// authorize checks the operation's permission, agent rule and step-up. A
+// step-up refusal is logged as a security refusal, as a certificate
+// binding's is (uow): the request log alone would not tell it from an
+// expired token's 401.
+func authorize(a *authz.Authorizer, log *slog.Logger) middleware.Middleware {
 	return func(req middleware.Request, next middleware.Next) (middleware.Response, error) {
-		reqctx.InfoFrom(req.Context).Operation = req.OperationID
+		info := reqctx.InfoFrom(req.Context)
+		info.Operation = req.OperationID
 		v, _ := req.Params.Path("entity")
 		entity, _ := v.(string) // absent (""): the operation's permission does not depend on it
 		if err := a.AuthorizeEntity(req.Context, req.OperationID, entity); err != nil {
+			if code := problem.From(err).Code; code == "identity.step_up_required" || code == "identity.step_up_unprovable" {
+				log.WarnContext(req.Context, "step-up refused", "operation", req.OperationID, "code", code,
+					"tenant_id", info.TenantID, "principal_id", info.PrincipalID)
+			}
 			return middleware.Response{}, err
 		}
 		return next(req)

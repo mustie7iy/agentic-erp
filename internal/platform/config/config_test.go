@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/ratelimit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/secrets/vaulttest"
@@ -479,6 +480,51 @@ func TestAuditVerifyInterval(t *testing.T) {
 	}
 }
 
+// TestStepUp: the step-up window is 5 minutes in development unless set,
+// between 1m and 15m, and a second factor is required unless development
+// says optional (production's refusals are TestProductionFailsClosed's).
+func TestStepUp(t *testing.T) {
+	cases := []struct {
+		name, age, factor string
+		want              authn.StepUp
+		wantErr           string
+	}{
+		{"defaults", "", "", authn.StepUp{MaxAge: 5 * time.Minute}, ""},
+		{"set", "15m", "required", authn.StepUp{MaxAge: 15 * time.Minute}, ""},
+		{"the shortest", "1m", "", authn.StepUp{MaxAge: time.Minute}, ""},
+		{"freshness alone", "2m", "optional", authn.StepUp{MaxAge: 2 * time.Minute, FactorOptional: true}, ""},
+		{"too short", "59s", "", authn.StepUp{}, "ERP_STEP_UP_MAX_AGE must be a duration between 1m and 15m"},
+		{"too long", "15m1s", "", authn.StepUp{}, "ERP_STEP_UP_MAX_AGE must be a duration between 1m and 15m"},
+		{"not a duration", "soon", "", authn.StepUp{}, "ERP_STEP_UP_MAX_AGE must be a duration between 1m and 15m"},
+		{"unknown factor rule", "", "sometimes", authn.StepUp{MaxAge: 5 * time.Minute}, `ERP_STEP_UP_SECOND_FACTOR "sometimes" must be required or optional`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := valid()
+			m["ERP_STEP_UP_MAX_AGE"], m["ERP_STEP_UP_SECOND_FACTOR"] = c.age, c.factor
+			got, err := Load(env(m))
+			if c.wantErr != "" {
+				pgtest.CheckErr(t, err, c.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatalf("load: got %v, want no error", err)
+			}
+			if got.StepUp != c.want {
+				t.Errorf("step-up: got %+v, want %+v", got.StepUp, c.want)
+			}
+		})
+	}
+	t.Run("unknown environment", func(t *testing.T) {
+		m := valid()
+		m["ERP_ENV"] = "staging"
+		got, _ := Load(env(m)) // refused for its environment alone, which TestProductionFailsClosed checks
+		if got.StepUp != (authn.StepUp{}) {
+			t.Errorf("step-up: got %+v, want none read", got.StepUp)
+		}
+	})
+}
+
 func TestRotationPolicyAndPublicURL(t *testing.T) {
 	m := valid()
 	c := mustLoad(t, m)
@@ -626,7 +672,8 @@ func TestProductionFailsClosed(t *testing.T) {
 	}
 	prod := func(set map[string]string) map[string]string {
 		m := map[string]string{"ERP_ENV": "production", "ERP_OBJECT_S3_ENDPOINT": "https://s3.example.com", "ERP_OBJECT_S3_BUCKET": "erp",
-			"ERP_OIDC_ISSUERS": "", "ERP_OPERATOR_ISSUERS": operators, "DATABASE_URL": verified, "ERP_AT_REST": statement, "ERP_TRUST_DOMAIN": "erp.example"}
+			"ERP_OIDC_ISSUERS": "", "ERP_OPERATOR_ISSUERS": operators, "DATABASE_URL": verified, "ERP_AT_REST": statement, "ERP_TRUST_DOMAIN": "erp.example",
+			"ERP_STEP_UP_MAX_AGE": "5m"}
 		maps.Copy(m, identity) // listeners serve TLS as the cell's certificate
 		for k, v := range set {
 			m[k] = v
@@ -660,6 +707,11 @@ func TestProductionFailsClosed(t *testing.T) {
 		{"development plaintext endpoints", map[string]string{"ERP_ENV": "development", "ERP_OBJECT_S3_ENDPOINT": "http://localhost:9000", "ERP_OBJECT_S3_BUCKET": "erp",
 			"ERP_AWS_IMDS_ENDPOINT": "http://localhost:1338", "ERP_TEMPORAL_ADDRESS": "localhost:7233"}, nil},
 		{"production without an engine", prod(nil), nil},
+		{"production without a step-up window", prod(map[string]string{"ERP_STEP_UP_MAX_AGE": ""}), []string{"ERP_STEP_UP_MAX_AGE is required with ERP_ENV=production"}},
+		{"production step-up without a second factor", prod(map[string]string{"ERP_STEP_UP_SECOND_FACTOR": "optional"}),
+			[]string{"ERP_STEP_UP_SECOND_FACTOR=optional must not be set with ERP_ENV=production"}},
+		{"production step-up with a second factor", prod(map[string]string{"ERP_STEP_UP_SECOND_FACTOR": "required"}), nil},
+		{"development step-up without a second factor", map[string]string{"ERP_ENV": "development", "ERP_STEP_UP_SECOND_FACTOR": "optional"}, nil},
 		{"production with an object directory", prod(map[string]string{"ERP_OBJECT_S3_ENDPOINT": "", "ERP_OBJECT_S3_BUCKET": "", "ERP_OBJECT_DIR": t.TempDir()}), []string{objectDirRefused}},
 		{"production without an encryption statement", prod(map[string]string{"ERP_AT_REST": ""}), []string{atRestRequired}},
 		{"production without the database's", prod(map[string]string{"ERP_AT_REST": "objects=sse-kms"}), []string{"ERP_AT_REST must state postgres"}},

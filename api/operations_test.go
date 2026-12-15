@@ -315,3 +315,76 @@ func TestModelOperations(t *testing.T) {
 		t.Error("MustModelOperations: got other than the one operation")
 	}
 }
+
+// stepUpOperations are the operations that ask a person for a recent
+// sign-in with a second factor (product owner 2026-12-15: a role grant,
+// blocking a user and an AI policy change). Binding a person to the
+// identity provider joins them when it is built.
+var stepUpOperations = []string{"blockPrincipal", "createRoleAssignment", "updateAiPolicy"}
+
+// TestStepUpOperations: exactly the step-up operations are marked
+// x-step-up; each is a person's alone (x-agent: false) and declares the
+// 401 and 403 its refusals answer, whose codes the document lists (the
+// pipeline answers them, as identity.mfa_required, so they are the
+// document's rather than each operation's; TestProblemCodes).
+func TestStepUpOperations(t *testing.T) {
+	ops, err := Operations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var marked []string
+	for id, op := range ops {
+		if op.StepUp {
+			marked = append(marked, id)
+		}
+	}
+	slices.Sort(marked)
+	if !slices.Equal(marked, stepUpOperations) {
+		t.Errorf("x-step-up: got %v, want %v", marked, stepUpOperations)
+	}
+	spec := loadSpec(t)
+	byID := map[string]operation{}
+	for _, o := range operations(t, spec) {
+		id, _ := o.op["operationId"].(string)
+		byID[id] = o
+	}
+	for _, id := range stepUpOperations {
+		t.Run(id, func(t *testing.T) {
+			if ops[id].AgentAllowed {
+				t.Error("x-agent: got open to agents, want false")
+			}
+			responses, _ := byID[id].op["responses"].(node)
+			for _, status := range []string{"401", "403"} {
+				if _, ok := responses[status]; !ok {
+					t.Errorf("responses: got no %s, want it declared", status)
+				}
+			}
+		})
+	}
+	codes, _ := spec["x-problem-codes"].([]any)
+	for _, code := range []string{"identity.step_up_required", "identity.step_up_unprovable"} {
+		if !containsValue(codes, code) {
+			t.Errorf("the document's x-problem-codes: got no %s, want it listed", code)
+		}
+	}
+}
+
+// TestStepUpNeedsAPerson: the contract's parser refuses x-step-up on an
+// operation open to agents.
+func TestStepUpNeedsAPerson(t *testing.T) {
+	for name, agent := range map[string]string{"x-agent absent": "", "x-agent: true": "      x-agent: true\n"} {
+		t.Run(name, func(t *testing.T) {
+			src := "paths:\n  /v1/x:\n    post:\n      operationId: x\n      x-permission: a.b.c\n" + agent + "      x-step-up: true\n"
+			if _, err := parseOperations([]byte(src), true); err == nil || !strings.Contains(err.Error(), "x-step-up needs x-agent: false") {
+				t.Errorf("got %v, want the contract refused", err)
+			}
+		})
+	}
+	ops, err := parseOperations([]byte("paths:\n  /v1/x:\n    post:\n      operationId: x\n      x-permission: a.b.c\n      x-agent: false\n      x-step-up: true\n"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ops["x"].StepUp {
+		t.Error("x-step-up: got unmarked, want marked")
+	}
+}

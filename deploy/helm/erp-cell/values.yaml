@@ -71,6 +71,9 @@ server:
   # Connections each replica opens to PgBouncer.
   dbMaxConns: 20
   logLevel: info
+  # ERP_STEP_UP_MAX_AGE: how recent a person's sign-in with a second
+  # factor must be for the operations marked x-step-up, 1m to 15m.
+  stepUpMaxAge: 5m
   # OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: the cell's collector (the
   # opentelemetry-collector add-on's erp-tracing Service, T54g), which
   # samples the spans and sends them to X-Ray.
