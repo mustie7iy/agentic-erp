@@ -273,7 +273,7 @@ func TestUserBindingFormShows(t *testing.T) {
 // addresses, empty filters left out.
 func TestUserPathsBuilt(t *testing.T) {
 	for got, want := range map[string]string{
-		UserEditPath("1"):  "/users/1/edit",
+		UserEditPath("1"):    "/users/1/edit",
 		UserBlockPath("1"):   "/users/1/block",
 		UserBindingPath("1"): "/users/1/binding",
 		UserUnbindPath("1"):  "/users/1/unbind",

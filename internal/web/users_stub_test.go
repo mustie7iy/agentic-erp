@@ -100,8 +100,8 @@ func newUserStub(t *testing.T) (*userStub, *browser, string) {
 			}
 			answer(404, problemJSON(404, "request.not_found"))(w, r)
 		},
-		"POST /v1/principals":      us.write("createPrincipal"),
-		"PATCH /v1/principals/":    us.write("updatePrincipal"),
+		"POST /v1/principals":   us.write("createPrincipal"),
+		"PATCH /v1/principals/": us.write("updatePrincipal"),
 		"POST /v1/principals/": func(w http.ResponseWriter, r *http.Request) {
 			op := "block"
 			if _, verb, ok := strings.Cut(r.URL.Path, ":"); ok && verb != "block" {
