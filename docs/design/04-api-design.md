@@ -843,8 +843,9 @@ Per ADR-0008:
   returns the original status and body with `Idempotent-Replayed: true`; a
   different request is 422 `request.idempotency_key_reused`; a repeat while
   the first is still running is 409 with `Retry-After`. The same request
-  is the same method, path (with its query) and body. A body sent as JSON
-  is the same when it differs only in its objects' member order and
+  is the same method, path (with its query) and body, sent as JSON
+  (`application/json` or a `+json` type) both times or neither. A body
+  sent as JSON is the same when it differs only in its objects' member order and
   insignificant whitespace (compared in a canonical form; strings,
   numbers and arrays as sent, so `1` and `1.0` differ); any other body,
   and JSON that names a key twice (case folded), is not UTF-8 or nests

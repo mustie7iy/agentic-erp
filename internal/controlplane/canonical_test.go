@@ -19,12 +19,22 @@ import (
 // them) and other whitespace.
 func tenantBodies(t *testing.T, name string) (body, reordered string) {
 	t.Helper()
-	doc, _ := json.Marshal(fixture.Document(t))
-	var m map[string]any
-	if err := json.Unmarshal(doc, &m); err != nil {
+	doc, err := json.Marshal(fixture.Document(t))
+	if err != nil {
 		t.Fatal(err)
 	}
-	sorted, _ := json.Marshal(m) // a map's keys, sorted
+	// Decoded with its numbers as sent (no float64 round trip), so the
+	// reordered body differs from the first in its members' order alone.
+	var m map[string]any
+	dec := json.NewDecoder(bytes.NewReader(doc))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
+		t.Fatal(err)
+	}
+	sorted, err := json.Marshal(m) // encoding/json writes a map's members sorted
+	if err != nil {
+		t.Fatal(err)
+	}
 	if bytes.Equal(sorted, doc) {
 		t.Fatal("the configuration's members are already sorted: the reordered body would not reorder it")
 	}
@@ -94,8 +104,11 @@ func TestTenantCreationComparedCanonically(t *testing.T) {
 				key := "key-" + uuid.NewString()
 				first, _ := p.must(201, "ops|alice", "POST", tenants, c.body, "Idempotency-Key", key, "Content-Type", c.media)
 				again, h := p.must(201, "ops|alice", "POST", tenants, c.body, "Idempotency-Key", key, "Content-Type", c.media)
-				if again["id"] != first["id"] || h.Get("Idempotent-Replayed") != "true" {
-					t.Errorf("the same bytes: got %v (replayed %q), want %v replayed", again["id"], h.Get("Idempotent-Replayed"), first["id"])
+				if again["id"] != first["id"] {
+					t.Errorf("the same bytes' tenant: got %v, want %v", again["id"], first["id"])
+				}
+				if got := h.Get("Idempotent-Replayed"); got != "true" {
+					t.Errorf("the same bytes' Idempotent-Replayed: got %q, want true", got)
 				}
 				p.problem(422, "request.idempotency_key_reused", "ops|alice", "POST", tenants, " "+c.body, "Idempotency-Key", key, "Content-Type", c.media)
 			})
@@ -116,8 +129,11 @@ func TestTenantKeyRecordedBeforeCanonicalHashing(t *testing.T) {
 	pgtest.Exec(t, `UPDATE platform.idempotency_key SET request_hash = $2 WHERE key = $1`, "control|"+key, sent[:])
 
 	again, h := p.must(201, "ops|alice", "POST", tenants, body, "Idempotency-Key", key)
-	if again["id"] != created["id"] || h.Get("Idempotent-Replayed") != "true" {
-		t.Errorf("the same bytes: got %v (replayed %q), want %v replayed", again["id"], h.Get("Idempotent-Replayed"), created["id"])
+	if again["id"] != created["id"] {
+		t.Errorf("the same bytes' tenant: got %v, want %v", again["id"], created["id"])
+	}
+	if got := h.Get("Idempotent-Replayed"); got != "true" {
+		t.Errorf("the same bytes' Idempotent-Replayed: got %q, want true", got)
 	}
 	p.problem(422, "request.idempotency_key_reused", "ops|alice", "POST", tenants, reordered, "Idempotency-Key", key)
 }
