@@ -411,7 +411,13 @@ application that releases payments is that case.
      they were on as a relative return path (open-redirect safe: a path,
      never a URL).
    - When the answer is the RFC 9470 step-up challenge, `erp-web` runs the
-     code flow again with the challenge's `acr_values`.
+     code flow again with the challenge's `acr_values`, and its `max_age`
+     where it carries one: since 2026-12-15 (product owner) the API asks
+     for a sign-in with a second factor within its window before a role
+     grant, a block or an AI policy change (`x-step-up`,
+     `identity.step_up_required`; ADR-0031 As built), and refuses them
+     with 403 `identity.step_up_unprovable` where the provider can prove
+     no factor. The API decides; `erp-web` only reacts (§7).
 
    `erp-web` never decides a timeout more generous than the API's. Its own
    limits are the maxima any tenant may set (24 h absolute, 8 h idle), so

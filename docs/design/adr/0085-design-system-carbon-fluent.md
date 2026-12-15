@@ -1725,7 +1725,12 @@ tested against a stub only. Two security questions wait for him: a person made o
 the users' page cannot sign in until the operator binds them to the
 tenant's identity provider (the control plane's operation, not the
 tenant API's); and access administration asks for no fresh sign-in
-(step-up) before a grant, a block or an AI policy change.
+(step-up) before a grant, a block or an AI policy change. The product
+owner answered the second on 2026-12-15: the API now asks for a sign-in
+with a second factor within 5 minutes before a role grant, a block or an
+AI policy change (ADR-0031 As built: step-up), and the web reacts to its
+challenge; keeping the form across the sign-in, and the try-out's
+second-factor stand-in, follow as their own steps.
 
 Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,

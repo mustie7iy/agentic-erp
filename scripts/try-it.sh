@@ -14,9 +14,10 @@
 # (registerIdentityProvider), and the story's people are bound to it
 # (bindPrincipal); erp-server, with a global directory as in production,
 # projects the web client there, and erp-web finds it by its login code.
-# Nothing in erp-server or erp-web is relaxed: they run with
-# ERP_ENV=development, as the walkthrough's server does, and every
-# listener is on this machine's loopback alone.
+# Nothing in erp-server or erp-web is relaxed but the step-up's second
+# factor, which the stand-in cannot prove yet (ERP_STEP_UP_SECOND_FACTOR,
+# below): they run with ERP_ENV=development, as the walkthrough's server
+# does, and every listener is on this machine's loopback alone.
 #
 #   scripts/try-it.sh [start]   build, make the databases afresh, tell the story, then open the web workspace
 #   scripts/try-it.sh stop      stop what start started
@@ -220,6 +221,11 @@ EOF
   # erp-server with a global directory, as in production: it projects the
   # web client the workspace step registers there (ADR-0052 G8).
   export ERP_DIRECTORY_URL="$DIR_URL" ERP_CELL_API_URL="http://$API" ERP_CELL_CONTROL_URL="http://$ADMIN" ERP_CELL_REGION=ca-central
+  # Step-up (ADR-0031 As built): the sign-in stand-in is registered with no
+  # amr value proving a second factor yet, so a fresh sign-in alone passes
+  # a role grant, a block or an AI policy change here (development only);
+  # step 3 of the step-up work replaces this with a second-factor stand-in.
+  export ERP_STEP_UP_SECOND_FACTOR=optional
   export DATABASE_URL="$DB_URL" WALKTHROUGH_DIR="$DIR/work" WALKTHROUGH_BIN="$DIR/bin" WALKTHROUGH_KEEP=1 \
     WALKTHROUGH_THEN="$DIR/bin/workspace" WALKTHROUGH_PAUSE="$pause_all" WALKTHROUGH_PAUSE_AT="$pause_at" \
     WALKTHROUGH_API_ADDR="$API" WALKTHROUGH_ADMIN_ADDR="$ADMIN" \
