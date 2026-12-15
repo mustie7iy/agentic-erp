@@ -304,7 +304,8 @@ Sign in as **Ada Admin** and open **Administration**.
   AI on, the platform's models and a monthly cap of 100.00 USD on model
   spending that Ada set just before the close (the cap is always in US
   dollars, the currency of the models' prices). Under it, **Usage** shows
-  this month's model calls per agent or person, beside the cap; their
+  the month's model calls per agent or person, beside the cap (the
+  current month; pick the month the story ran if it was another); their
   cost is 0.00 USD, because the try-out's stand-in model is priced at
   nothing.
 
@@ -342,8 +343,8 @@ each of these steps.
 10. **Step 170, work in progress for the screens.** A requisition left
     waiting for approval, an order part received with a change drafted,
     invoices overdue today, a dispute left open, a receipt left to apply,
-    a lease drafted, a report scheduled, an alert left open and a webhook
-    paused.
+    a lease drafted, a report scheduled, an alert left open, a webhook
+    paused and a monthly cap on AI spending.
 11. **The final step, the close.** The checklist, the checks the system
     runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
     the try-out and the previous month closed and locked.
