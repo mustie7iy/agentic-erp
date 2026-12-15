@@ -198,7 +198,9 @@ type createBody struct {
 }
 
 // readBody enforces the Idempotency-Key and body rules of 04 §4.3 and §4.11
-// and hashes the request as the unit of work does.
+// and hashes the request: its method, URL and body as sent. The unit of
+// work compares a JSON body in a canonical form (ADR-0008 as built); the
+// control plane's key is compared by its bytes.
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *provisioning.Idempotency, error) {
 	key := r.Header.Get("Idempotency-Key")
 	if key == "" {

@@ -113,9 +113,23 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 	})
 }
 
+// request is an unsafe request's Idempotency-Key and what identifies the
+// request under it (ADR-0008, as built): hash, which is stored with the
+// key, is of the method, the URL and the body, a JSON body in its
+// canonical form (canonicalJSON) under a tag no method can spell; sent
+// is of the bytes as sent, what a key recorded before canonical hashing
+// holds. For any other body the two are one.
 type request struct {
-	key  string
-	hash []byte
+	key        string
+	hash, sent []byte
+}
+
+// same reports whether stored, the hash kept with the key, is this
+// request's. The bytes' hash matches only a request byte for byte the
+// same, as it always did; the canonical one only a JSON body of the same
+// value whose members may be in another order.
+func (q *request) same(stored []byte) bool {
+	return bytes.Equal(stored, q.hash) || bytes.Equal(stored, q.sent)
 }
 
 // readRequest validates the idempotency key and hashes the request.
@@ -137,10 +151,23 @@ func readRequest(r *http.Request, w http.ResponseWriter) (*request, error) {
 			"The request body exceeds 5 MB; large documents go to upload URLs.").WithCause(err)
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
+	target := r.Method + "\n" + r.URL.RequestURI() + "\n"
+	req := &request{key: key, sent: digest(target, body)}
+	req.hash = req.sent
+	if canon, ok := canonicalOf(r.Header.Get("Content-Type"), body); ok {
+		// A method has no NUL (an HTTP token), so no bytes' hash is a
+		// canonical one.
+		req.hash = digest("\x00json\n"+target, canon)
+	}
+	return req, nil
+}
+
+// digest is the SHA-256 of head followed by body.
+func digest(head string, body []byte) []byte {
 	h := sha256.New()
-	h.Write([]byte(r.Method + "\n" + r.URL.RequestURI() + "\n"))
+	h.Write([]byte(head))
 	h.Write(body)
-	return &request{key: key, hash: h.Sum(nil)}, nil
+	return h.Sum(nil)
 }
 
 func (m *Middleware) serve(w http.ResponseWriter, r *http.Request, next http.Handler) error {
@@ -458,7 +485,7 @@ func (m *Middleware) claimKey(ctx context.Context, tx pgx.Tx, p reqctx.Principal
 		FROM platform.idempotency_key WHERE tenant_id = $1 AND key = $2`, p.TenantID, req.key).Scan(&owner, &hash, &code, &body, &headers); err != nil {
 		return false, fmt.Errorf("uow: read idempotency key: %w", err)
 	}
-	if owner != p.ID || !bytes.Equal(hash, req.hash) {
+	if owner != p.ID || !req.same(hash) {
 		return false, problem.Unprocessable("request.idempotency_key_reused",
 			"This Idempotency-Key was already used for a different request.")
 	}

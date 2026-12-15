@@ -842,7 +842,11 @@ Per ADR-0008:
   a UUID is recommended). A repeat with the same body within 7 days returns
   the original status and body with `Idempotent-Replayed: true`; a different
   body is 422; a repeat while the first is still running is 409 with
-  `Retry-After`.
+  `Retry-After`. A body sent as JSON is the same when it differs only in
+  its objects' member order and insignificant whitespace (compared in a
+  canonical form; strings, numbers and arrays as sent); any other body,
+  and JSON that names a key twice (case folded), is not UTF-8 or nests
+  deeper than 32, byte for byte (ADR-0008, as built).
 - What is stored with the key: a success, and a business outcome (404,
   409, 410, 422), which a retry would meet again. An answer with
   `Retry-After` is never stored, whatever its status (409
