@@ -199,7 +199,7 @@ local preparation:
   gen-mock-sap   write a deterministic mock SAP extract
   config generate | validate   draft a configuration from SAP customizing, or check one
   token          mint a token from a server running with ERP_DEV_ISSUER (ERP_ADMIN_URL, default localhost:9090);
-                 without -tenant it is an operator token
+                 without -tenant it is an operator token; -auth-age and -amr say how the person signed in
   version        print this build's version and source revision
 
 run "erp <command> -h" for flags`)
@@ -381,18 +381,26 @@ func printAnswer(r apitools.Response, outFile string) error {
 }
 
 // token asks a development server for a bearer token: erp token -tenant ID
-// -subject SUBJECT prints it, for ERP_TOKEN or ERP_AGENT_TOKEN.
+// -subject SUBJECT prints it, for ERP_TOKEN or ERP_AGENT_TOKEN. The person
+// signed in just now with a second factor unless -auth-age says how long
+// ago or -amr names other methods, to show what a step-up refuses.
 func token(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("token", flag.ContinueOnError)
 	tenant := fs.String("tenant", "", "tenant id; without it the token is an operator's")
 	subject := fs.String("subject", "", "the principal's (or operator's) subject at the identity provider")
+	age := fs.Duration("auth-age", 0, "how long ago the person signed in (auth_time), at most 1h")
+	amr := fs.String("amr", "pwd,mfa", "the methods the person signed in by (amr), comma-separated; mfa is the development issuer's second factor, empty names none")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	if *subject == "" {
 		return errors.New("-subject is required")
 	}
-	tok, err := eval.DevIssuer(cmp.Or(getenv("ERP_ADMIN_URL"), "http://localhost:9090"), nil)(ctx, *tenant, *subject)
+	methods := []string{}
+	if *amr != "" {
+		methods = strings.Split(*amr, ",")
+	}
+	tok, err := eval.DevIssuerSignIn(cmp.Or(getenv("ERP_ADMIN_URL"), "http://localhost:9090"), nil, *age, methods)(ctx, *tenant, *subject)
 	if err != nil {
 		return fmt.Errorf("token: %w", err)
 	}

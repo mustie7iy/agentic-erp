@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 func TestDevelopmentIssuer(t *testing.T) {
@@ -71,6 +72,8 @@ func TestDevelopmentIssuer(t *testing.T) {
 		"tenant not uuid": `{"tenant_id": "x", "subject": "bob"}`,
 		"no subject":      `{"tenant_id": "` + ten.String() + `"}`,
 		"empty subject":   `{"subject": ""}`,
+		"sign-in ahead":   `{"subject": "bob", "auth_age_seconds": -1}`,
+		"sign-in expired": `{"subject": "bob", "auth_age_seconds": 3601}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if rec := post(body); rec.Code != http.StatusBadRequest {
@@ -95,4 +98,70 @@ func TestDevelopmentIssuer(t *testing.T) {
 	if _, err := v.VerifyOperator(context.Background(), dev.Token(ten, "alice")); err == nil {
 		t.Fatal("tenant token accepted as an operator's")
 	}
+}
+
+// TestDevelopmentSignIn: a development token shows a sign-in just now with
+// a second factor, which the issuer is registered as proving, so it
+// passes a step-up; its request may ask for an older sign-in or other
+// methods, to show what a step-up refuses.
+func TestDevelopmentSignIn(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	dev := authn.NewDevIssuer()
+	dev.Now = func() time.Time { return now }
+	v, err := authn.New(context.Background(), authn.Development, nil, dev.Static())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ten := uuid.New()
+	rule := authn.StepUp{MaxAge: 5 * time.Minute}
+	minted := func(t *testing.T, body string) reqctx.Claims {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		dev.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/dev/token", strings.NewReader(body)))
+		var answer struct{ Token string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("mint: got %d %s, want a token", rec.Code, rec.Body)
+		}
+		c, err := v.Verify(context.Background(), answer.Token)
+		if err != nil {
+			t.Fatalf("verify: %v", err)
+		}
+		return c
+	}
+	for _, c := range []struct {
+		name, body string
+		authTime   time.Time
+		amr        string
+		passes     bool
+	}{
+		{"by default", `{"subject": "ada"}`, now, "pwd mfa", true},
+		{"signed in ten minutes ago", `{"subject": "ada", "auth_age_seconds": 600}`, now.Add(-10 * time.Minute), "pwd mfa", false},
+		{"with a password alone", `{"subject": "ada", "amr": ["pwd"]}`, now, "pwd", false},
+		{"by no method named", `{"subject": "ada", "amr": []}`, now, "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := minted(t, `{"tenant_id": "`+ten.String()+`", `+strings.TrimPrefix(c.body, "{"))
+			if !got.AuthTime.Equal(c.authTime) {
+				t.Errorf("auth_time: got %v, want %v", got.AuthTime, c.authTime)
+			}
+			if amr := strings.Join(got.AMR, " "); amr != c.amr {
+				t.Errorf("amr: got %q, want %q", amr, c.amr)
+			}
+			if err := authn.CheckStepUp(got, rule, now); (err == nil) != c.passes {
+				t.Errorf("step-up: got %v, want passing %v", err, c.passes)
+			}
+		})
+	}
+	t.Run("Token", func(t *testing.T) {
+		c, err := v.Verify(context.Background(), dev.Token(ten, "ada"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := authn.CheckStepUp(c, rule, now); err != nil {
+			t.Errorf("step-up: got %v, want passing", err)
+		}
+		if c.MFA.Required {
+			t.Error("multi-factor: got required of every request, want the values alone")
+		}
+	})
 }
