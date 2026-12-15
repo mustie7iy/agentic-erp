@@ -106,4 +106,42 @@ the change holds the canonical hash. `TestJSONBodyComparedCanonically`,
 `FuzzCanonicalJSON` (in `make fuzz`) cover it; the web's resend tests
 (`TestConnectors`, `TestChangeRequests`, `TestAgentAdminPolicyResent`)
 send each form eight times and each failed before. The control plane's
-provisioning key (`control|`, 04 §4.15) still hashes the bytes.
+key (`control|`, 04 §4.15) is compared the same way since canon2 (next
+section).
+
+## As built: the control plane's key is compared as the unit of work compares it (canon2, po:2026-12-14)
+
+`createTenant`'s `configuration` is a free-form object too, so the
+control plane's own key (`control|`, kept with the tenant it created,
+04 §4.15) now uses the unit of work's comparison rather than a copy of
+it: `uow.FingerprintOf` (method, URL as sent, Content-Type, body) gives
+the hash stored with the key and the hash of the bytes, and
+`uow.Fingerprint.Same` accepts either, exactly as for a tenant's key.
+`controlplane.readBody` fingerprints the request, so the identity
+provider's registration, which shares it, compares the same way. The
+guarantees are batch 124's: nothing looser than member order and
+whitespace (`1` and `1.0` differ), the same fallbacks to the bytes, and
+a key recorded before the change, whose stored hash is of the bytes,
+still replays a byte-identical request: no migration.
+
+A key in flight across the change: provisioning writes its key only
+with the tenant, in one transaction, so there is no in-progress
+provisioning row; a key the old code completed holds the bytes' hash
+and keeps its old meaning. A registration's key is claimed
+`in_progress` first; a retry waits on that row, then compares by
+`Same`, so a claim the old code made matches the same bytes. During a
+rolling deployment a key the new code recorded from JSON holds the
+canonical hash, which the old code (bytes only) refuses as
+`request.idempotency_key_reused` even for the same bytes: refused, never
+created twice, and gone once the old code is.
+
+A retry under a new key is a new request. A tenant's name is not unique
+(`tenancy.tenant` has no key on it, and there is no slug), so a second
+tenant of the same name is created, unless the request names the same
+identity provider, whose issuer and audience are unique across tenants
+(`identity_provider_issuer_audience`, 409 `identity.provider_taken`).
+`TestTenantCreationComparedCanonically` and
+`TestTenantKeyRecordedBeforeCanonicalHashing` cover it, and
+`TestIdentityProvidersThroughTheControlPlane` replays a reordered
+registration. The contract's `Idempotency-Key` descriptions (the API's
+and the control plane's) say what is compared.

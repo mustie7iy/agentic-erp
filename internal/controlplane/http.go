@@ -3,7 +3,6 @@ package controlplane
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -198,9 +197,9 @@ type createBody struct {
 }
 
 // readBody enforces the Idempotency-Key and body rules of 04 §4.3 and §4.11
-// and hashes the request: its method, URL and body as sent. The unit of
-// work compares a JSON body in a canonical form (ADR-0008 as built); the
-// control plane's key is compared by its bytes.
+// and fingerprints the request as the unit of work does (uow.FingerprintOf,
+// ADR-0008 as built): a JSON body is compared in its canonical form, any
+// other by its bytes.
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *provisioning.Idempotency, error) {
 	key := r.Header.Get("Idempotency-Key")
 	if key == "" {
@@ -215,10 +214,7 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *provisioning.Ide
 		return nil, nil, problem.New(http.StatusRequestEntityTooLarge, "request.body_too_large", "Request body too large",
 			"The request body exceeds 5 MB.").WithCause(err)
 	}
-	sum := sha256.New()
-	sum.Write([]byte(r.Method + "\n" + r.URL.RequestURI() + "\n"))
-	sum.Write(body)
-	return body, &provisioning.Idempotency{Key: key, RequestHash: sum.Sum(nil)}, nil
+	return body, &provisioning.Idempotency{Key: key, Request: uow.FingerprintOf(r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"), body)}, nil
 }
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) error {

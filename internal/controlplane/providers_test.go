@@ -24,6 +24,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uow"
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
 )
 
@@ -74,6 +75,12 @@ func TestIdentityProvidersThroughTheControlPlane(t *testing.T) {
 		again, h := p.in(t).must(201, "ops|alice", "POST", providers, body, "Idempotency-Key", key)
 		if again["id"] != id || h.Get("Idempotent-Replayed") != "true" {
 			t.Errorf("replay: got %v (replayed %q), want %s replayed", again["id"], h.Get("Idempotent-Replayed"), id)
+		}
+		// Compared as the unit of work compares JSON (ADR-0008, as built).
+		reordered := `{"amr_values":["mfa"],"audience":"erp-api","issuer":"` + iss + `"}`
+		again, h = p.in(t).must(201, "ops|alice", "POST", providers, reordered, "Idempotency-Key", key)
+		if again["id"] != id || h.Get("Idempotent-Replayed") != "true" {
+			t.Errorf("reordered replay: got %v (replayed %q), want %s replayed", again["id"], h.Get("Idempotent-Replayed"), id)
 		}
 		p.in(t).problem(422, "request.idempotency_key_reused", "ops|alice", "POST", providers, `{"issuer": "https://other.example.com", "audience": "erp-api"}`, "Idempotency-Key", key)
 		p.in(t).problem(422, "request.idempotency_key_reused", "ops|bob", "POST", providers, body, "Idempotency-Key", key)
@@ -313,7 +320,7 @@ func TestIdentityDatabaseFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replayKey := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")}
+	replayKey := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}}
 	if _, _, err := s.RegisterProvider(ctx, op, ten.ID, in(), replayKey); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +334,7 @@ func TestIdentityDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"register": func(ctx context.Context) error {
-			_, _, err := s.RegisterProvider(ctx, op, ten.ID, in(), &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")})
+			_, _, err := s.RegisterProvider(ctx, op, ten.ID, in(), &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}})
 			return err
 		},
 		"update": func(ctx context.Context) error {
@@ -363,7 +370,7 @@ func TestIdentityDatabaseFailures(t *testing.T) {
 		}
 		return &pgtest.FailingTx{Tx: tx, FailCommit: true}, nil
 	}
-	lost := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")}
+	lost := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}}
 	if _, _, err := s.RegisterProvider(ctx, op, ten.ID, in(), lost); !errors.Is(err, pgtest.ErrInjected) {
 		t.Fatalf("commit: got %v, want the injected failure", err)
 	}
@@ -426,10 +433,10 @@ func TestRegistrationKeysExpire(t *testing.T) {
 	s := service(t)
 	ten := pgtest.NewTenant(t)
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
-	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")}
+	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}}
 	stale := uuid.New()
 	pgtest.Exec(t, `INSERT INTO platform.idempotency_key (tenant_id, key, principal_id, request_hash, status, response_code, response_body, expires_at)
-		VALUES ($1, $2, $3, $4, 'completed', 201, $5, now() - interval '1 minute')`, ten.ID, provisioning.KeyPrefix+key.Key, op.ID, key.RequestHash, `{"id": "`+stale.String()+`"}`)
+		VALUES ($1, $2, $3, $4, 'completed', 201, $5, now() - interval '1 minute')`, ten.ID, provisioning.KeyPrefix+key.Key, op.ID, key.Request.Hash, `{"id": "`+stale.String()+`"}`)
 	got, replayed, err := s.RegisterProvider(context.Background(), op, ten.ID, identity.NewIdentityProvider{Issuer: "https://expired-" + uuid.NewString() + ".example.com", Audience: "erp"}, key)
 	if err != nil {
 		t.Fatal(err)
@@ -464,7 +471,7 @@ func TestConcurrentRegistrationsWithOneKey(t *testing.T) {
 	s := service(t)
 	ten := pgtest.NewTenant(t)
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
-	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")}
+	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}}
 	in := identity.NewIdentityProvider{Issuer: "https://race-" + uuid.NewString() + ".example.com", Audience: "erp"}
 	reached, release := make(chan int32, 1), make(chan struct{})
 	var once atomic.Bool
@@ -754,7 +761,7 @@ func TestARetryReplaysWithoutProbing(t *testing.T) {
 	}
 	ten := pgtest.NewTenant(t)
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
-	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), RequestHash: []byte("h")}
+	key := &provisioning.Idempotency{Key: "key-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}}
 	in := identity.NewIdentityProvider{Issuer: "https://flaps-" + uuid.NewString() + ".example.com", Audience: "erp"}
 	first, _, err := s.RegisterProvider(context.Background(), op, ten.ID, in, key)
 	if err != nil {

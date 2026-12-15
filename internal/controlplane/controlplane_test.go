@@ -34,6 +34,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
+	"github.com/mustie7iy/agentic-erp/internal/platform/uow"
 	"github.com/mustie7iy/agentic-erp/internal/provisioning"
 	"github.com/mustie7iy/agentic-erp/internal/records"
 )
@@ -825,7 +826,7 @@ func TestDatabaseFailuresAreReported(t *testing.T) {
 	doc := fixture.Document(t)
 	request := func(key string) provisioning.Request {
 		return provisioning.Request{Name: "Acme", Region: "eu-west", GroupCurrency: "EUR", Document: doc,
-			Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}, Idempotency: &provisioning.Idempotency{Key: key, RequestHash: []byte("h")}}
+			Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}, Idempotency: &provisioning.Idempotency{Key: key, Request: uow.Fingerprint{Hash: []byte("h")}}}
 	}
 	first := "key-first-" + uuid.NewString() // a key of this run's: an earlier run's would replay its tenant
 	created, replayed, err := s.Create(ctx, op, request(first))
@@ -922,7 +923,7 @@ func TestProvisioningKeyUniqueness(t *testing.T) {
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
 	req := provisioning.Request{Name: "Acme", Region: "eu-west", GroupCurrency: "EUR", Document: fixture.Document(t),
 		Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}, Operator: "alice",
-		Idempotency: &provisioning.Idempotency{Key: "race-" + uuid.NewString(), RequestHash: []byte("h"), ActorID: op.ID}}
+		Idempotency: &provisioning.Idempotency{Key: "race-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}, ActorID: op.ID}}
 	if _, err := s.Provisioner.Provision(ctx, req); err != nil {
 		t.Fatal(err)
 	}

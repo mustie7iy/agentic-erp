@@ -25,10 +25,15 @@ type AcceptBankStatementGapParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -225,10 +230,15 @@ type AcceptBankStatementLineProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -493,10 +503,15 @@ type AcceptForecastVarianceCommentProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -693,10 +708,15 @@ type AcceptIntercompanyDifferenceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -943,10 +963,15 @@ type AcceptMemoRecordProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -1141,10 +1166,15 @@ type AcceptQuotationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -1339,10 +1369,15 @@ type AcceptVarianceCommentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -1537,10 +1572,15 @@ type AcknowledgeMetricAlertParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -1735,10 +1775,15 @@ type ActivateChangeRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -1933,10 +1978,15 @@ type ActivateLeaseContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -2131,10 +2181,15 @@ type ActivateLegalEntityParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -2329,10 +2384,15 @@ type ActivateOrgUnitParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -2527,10 +2587,15 @@ type ActivateRevenueContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -2725,10 +2790,15 @@ type AddCatalogItemPriceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -2925,10 +2995,15 @@ type AddHierarchyNodeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3170,10 +3245,15 @@ func decodeAddHierarchyNodeParams(args [2]string, argsEscaped bool, r *http.Requ
 // ApplyCountryPackParams is parameters of applyCountryPack operation.
 type ApplyCountryPackParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3252,10 +3332,15 @@ type ApplyIncomingPaymentOnAccountParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3384,10 +3469,15 @@ func decodeApplyIncomingPaymentOnAccountParams(args [1]string, argsEscaped bool,
 // ApplyPlanBatchParams is parameters of applyPlanBatch operation.
 type ApplyPlanBatchParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3469,10 +3559,15 @@ type ApproveApprovalRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3667,10 +3762,15 @@ type AssignProfitCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -3865,10 +3965,15 @@ type AwardRfqParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -4063,10 +4168,15 @@ type BlockBusinessPartnerParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -4261,10 +4371,15 @@ type BlockLegalEntityParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -4459,10 +4574,15 @@ type BlockOrgUnitParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -4657,10 +4777,15 @@ type BlockPersonalDataParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -4855,10 +4980,15 @@ type BlockPrincipalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -5055,10 +5185,15 @@ type CallOffScheduleLineParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -5323,10 +5458,15 @@ type CancelApprovalRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -5521,10 +5661,15 @@ type CancelAssetParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -5719,10 +5864,15 @@ type CancelBillingDocumentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -5917,10 +6067,15 @@ type CancelContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -6115,10 +6270,15 @@ type CancelCustomerDownPaymentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -6313,10 +6473,15 @@ type CancelDownPaymentRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -6511,10 +6676,15 @@ type CancelDunningRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -6709,10 +6879,15 @@ type CancelMemoRecordParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -6907,10 +7082,15 @@ type CancelOperationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -7105,10 +7285,15 @@ type CancelOutboundDeliveryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -7303,10 +7488,15 @@ type CancelParkedJournalEntryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -7501,10 +7691,15 @@ type CancelPurchaseOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -7701,10 +7896,15 @@ type CancelPurchaseOrderChangeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -7951,10 +8151,15 @@ type CancelRequisitionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -8149,10 +8354,15 @@ type CancelRevaluationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -8347,10 +8557,15 @@ type CancelRfqParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -8545,10 +8760,15 @@ type CancelSalesOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -8743,10 +8963,15 @@ type CancelStockTransportOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -8941,10 +9166,15 @@ type CancelSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9134,10 +9364,15 @@ func decodeCancelSupplierInvoiceParams(args [1]string, argsEscaped bool, r *http
 // CaptureSalesOrderParams is parameters of captureSalesOrder operation.
 type CaptureSalesOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9214,10 +9449,15 @@ func decodeCaptureSalesOrderParams(args [0]string, argsEscaped bool, r *http.Req
 // CaptureSupplierInvoiceParams is parameters of captureSupplierInvoice operation.
 type CaptureSupplierInvoiceParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9299,10 +9539,15 @@ type ChangeMaterialPriceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9497,10 +9742,15 @@ type ChangeQuotationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9695,10 +9945,15 @@ type ChangeSalesOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -9895,10 +10150,15 @@ type CheckCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -10167,10 +10427,15 @@ type CheckYearCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -10437,10 +10702,15 @@ type ClearCustomerDownPaymentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -10635,10 +10905,15 @@ type ClearSupplierInvoiceDownPaymentsParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -10833,10 +11108,15 @@ type CloseDisputeCaseParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -11031,10 +11311,15 @@ type CloseFiscalPeriodParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -11229,10 +11514,15 @@ type CloseInternalOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -11427,10 +11717,15 @@ type CloseOutboundDeliveryShortParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -11625,10 +11920,15 @@ type ClosePurchaseOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -11823,10 +12123,15 @@ type CloseRfqParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -12021,10 +12326,15 @@ type CloseRiskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -12221,10 +12531,15 @@ type CompleteCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -12493,10 +12808,15 @@ type CompleteYearCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -12763,10 +13083,15 @@ type ConfirmDunningRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -12961,10 +13286,15 @@ type ConfirmMaterialChangeNotDuplicateParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -13159,10 +13489,15 @@ type ConfirmOutboundDeliveryProofOfDeliveryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -13354,10 +13689,15 @@ type ConfirmReturnReceiptParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -13491,10 +13831,15 @@ type ConfirmReturnsOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -13686,10 +14031,15 @@ type ConfirmSalesDeliveryParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -13823,10 +14173,15 @@ type ConfirmSalesOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14021,10 +14376,15 @@ type CopyPlanCategoryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14214,10 +14574,15 @@ func decodeCopyPlanCategoryParams(args [1]string, argsEscaped bool, r *http.Requ
 // CreateAllocationCycleParams is parameters of createAllocationCycle operation.
 type CreateAllocationCycleParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14294,10 +14659,15 @@ func decodeCreateAllocationCycleParams(args [0]string, argsEscaped bool, r *http
 // CreateArchivingRunParams is parameters of createArchivingRun operation.
 type CreateArchivingRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14374,10 +14744,15 @@ func decodeCreateArchivingRunParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateAssetParams is parameters of createAsset operation.
 type CreateAssetParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14454,10 +14829,15 @@ func decodeCreateAssetParams(args [0]string, argsEscaped bool, r *http.Request) 
 // CreateAssetAcquisitionParams is parameters of createAssetAcquisition operation.
 type CreateAssetAcquisitionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14534,10 +14914,15 @@ func decodeCreateAssetAcquisitionParams(args [0]string, argsEscaped bool, r *htt
 // CreateAssetRetirementParams is parameters of createAssetRetirement operation.
 type CreateAssetRetirementParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14614,10 +14999,15 @@ func decodeCreateAssetRetirementParams(args [0]string, argsEscaped bool, r *http
 // CreateAssetTransferParams is parameters of createAssetTransfer operation.
 type CreateAssetTransferParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14694,10 +15084,15 @@ func decodeCreateAssetTransferParams(args [0]string, argsEscaped bool, r *http.R
 // CreateAuditEvidenceExportParams is parameters of createAuditEvidenceExport operation.
 type CreateAuditEvidenceExportParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14774,10 +15169,15 @@ func decodeCreateAuditEvidenceExportParams(args [0]string, argsEscaped bool, r *
 // CreateBadDebtReliefParams is parameters of createBadDebtRelief operation.
 type CreateBadDebtReliefParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14854,10 +15254,15 @@ func decodeCreateBadDebtReliefParams(args [0]string, argsEscaped bool, r *http.R
 // CreateBatchParams is parameters of createBatch operation.
 type CreateBatchParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -14934,10 +15339,15 @@ func decodeCreateBatchParams(args [0]string, argsEscaped bool, r *http.Request) 
 // CreateBillingDocumentParams is parameters of createBillingDocument operation.
 type CreateBillingDocumentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15014,10 +15424,15 @@ func decodeCreateBillingDocumentParams(args [0]string, argsEscaped bool, r *http
 // CreateBusinessPartnerParams is parameters of createBusinessPartner operation.
 type CreateBusinessPartnerParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15096,10 +15511,15 @@ type CreateCashExportParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15228,10 +15648,15 @@ func decodeCreateCashExportParams(args [1]string, argsEscaped bool, r *http.Requ
 // CreateCatalogItemParams is parameters of createCatalogItem operation.
 type CreateCatalogItemParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15308,10 +15733,15 @@ func decodeCreateCatalogItemParams(args [0]string, argsEscaped bool, r *http.Req
 // CreateChangeRequestParams is parameters of createChangeRequest operation.
 type CreateChangeRequestParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15388,10 +15818,15 @@ func decodeCreateChangeRequestParams(args [0]string, argsEscaped bool, r *http.R
 // CreateClearingParams is parameters of createClearing operation.
 type CreateClearingParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15468,10 +15903,15 @@ func decodeCreateClearingParams(args [0]string, argsEscaped bool, r *http.Reques
 // CreateCollectorAssignmentParams is parameters of createCollectorAssignment operation.
 type CreateCollectorAssignmentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15548,10 +15988,15 @@ func decodeCreateCollectorAssignmentParams(args [0]string, argsEscaped bool, r *
 // CreateCompanyAccessParams is parameters of createCompanyAccess operation.
 type CreateCompanyAccessParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15628,10 +16073,15 @@ func decodeCreateCompanyAccessParams(args [0]string, argsEscaped bool, r *http.R
 // CreateConnectorParams is parameters of createConnector operation.
 type CreateConnectorParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15708,10 +16158,15 @@ func decodeCreateConnectorParams(args [0]string, argsEscaped bool, r *http.Reque
 // CreateConsolidationRunParams is parameters of createConsolidationRun operation.
 type CreateConsolidationRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15788,10 +16243,15 @@ func decodeCreateConsolidationRunParams(args [0]string, argsEscaped bool, r *htt
 // CreateContractParams is parameters of createContract operation.
 type CreateContractParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15868,10 +16328,15 @@ func decodeCreateContractParams(args [0]string, argsEscaped bool, r *http.Reques
 // CreateControlParams is parameters of createControl operation.
 type CreateControlParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -15950,10 +16415,15 @@ type CreateControlLinkParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16084,10 +16554,15 @@ type CreateControlSignOffParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16218,10 +16693,15 @@ type CreateControlTestParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16350,10 +16830,15 @@ func decodeCreateControlTestParams(args [1]string, argsEscaped bool, r *http.Req
 // CreateCostCenterParams is parameters of createCostCenter operation.
 type CreateCostCenterParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16430,10 +16915,15 @@ func decodeCreateCostCenterParams(args [0]string, argsEscaped bool, r *http.Requ
 // CreateCreditLimitParams is parameters of createCreditLimit operation.
 type CreateCreditLimitParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16510,10 +17000,15 @@ func decodeCreateCreditLimitParams(args [0]string, argsEscaped bool, r *http.Req
 // CreateCreditMemoRequestParams is parameters of createCreditMemoRequest operation.
 type CreateCreditMemoRequestParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16590,10 +17085,15 @@ func decodeCreateCreditMemoRequestParams(args [0]string, argsEscaped bool, r *ht
 // CreateCustomerContactParams is parameters of createCustomerContact operation.
 type CreateCustomerContactParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16670,10 +17170,15 @@ func decodeCreateCustomerContactParams(args [0]string, argsEscaped bool, r *http
 // CreateCustomerDownPaymentParams is parameters of createCustomerDownPayment operation.
 type CreateCustomerDownPaymentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16750,10 +17255,15 @@ func decodeCreateCustomerDownPaymentParams(args [0]string, argsEscaped bool, r *
 // CreateCustomerInvoiceParams is parameters of createCustomerInvoice operation.
 type CreateCustomerInvoiceParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16830,10 +17340,15 @@ func decodeCreateCustomerInvoiceParams(args [0]string, argsEscaped bool, r *http
 // CreateCustomerSalesDataParams is parameters of createCustomerSalesData operation.
 type CreateCustomerSalesDataParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16910,10 +17425,15 @@ func decodeCreateCustomerSalesDataParams(args [0]string, argsEscaped bool, r *ht
 // CreateCycleCountAbcApplicationParams is parameters of createCycleCountAbcApplication operation.
 type CreateCycleCountAbcApplicationParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -16990,10 +17510,15 @@ func decodeCreateCycleCountAbcApplicationParams(args [0]string, argsEscaped bool
 // CreateCycleCountIndicatorParams is parameters of createCycleCountIndicator operation.
 type CreateCycleCountIndicatorParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17070,10 +17595,15 @@ func decodeCreateCycleCountIndicatorParams(args [0]string, argsEscaped bool, r *
 // CreateCycleCountMaterialParams is parameters of createCycleCountMaterial operation.
 type CreateCycleCountMaterialParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17150,10 +17680,15 @@ func decodeCreateCycleCountMaterialParams(args [0]string, argsEscaped bool, r *h
 // CreateDisputeCaseParams is parameters of createDisputeCase operation.
 type CreateDisputeCaseParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17230,10 +17765,15 @@ func decodeCreateDisputeCaseParams(args [0]string, argsEscaped bool, r *http.Req
 // CreateDownPaymentRequestParams is parameters of createDownPaymentRequest operation.
 type CreateDownPaymentRequestParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17310,10 +17850,15 @@ func decodeCreateDownPaymentRequestParams(args [0]string, argsEscaped bool, r *h
 // CreateDunningBlockParams is parameters of createDunningBlock operation.
 type CreateDunningBlockParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17390,10 +17935,15 @@ func decodeCreateDunningBlockParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateDunningRunParams is parameters of createDunningRun operation.
 type CreateDunningRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17470,10 +18020,15 @@ func decodeCreateDunningRunParams(args [0]string, argsEscaped bool, r *http.Requ
 // CreateEntryTemplateParams is parameters of createEntryTemplate operation.
 type CreateEntryTemplateParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17550,10 +18105,15 @@ func decodeCreateEntryTemplateParams(args [0]string, argsEscaped bool, r *http.R
 // CreateExchangeRateParams is parameters of createExchangeRate operation.
 type CreateExchangeRateParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17630,10 +18190,15 @@ func decodeCreateExchangeRateParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateExpenseReportParams is parameters of createExpenseReport operation.
 type CreateExpenseReportParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17710,10 +18275,15 @@ func decodeCreateExpenseReportParams(args [0]string, argsEscaped bool, r *http.R
 // CreateForecastVarianceCommentParams is parameters of createForecastVarianceComment operation.
 type CreateForecastVarianceCommentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17792,10 +18362,15 @@ type CreateGrIrClearingParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -17924,10 +18499,15 @@ func decodeCreateGrIrClearingParams(args [1]string, argsEscaped bool, r *http.Re
 // CreateHierarchyParams is parameters of createHierarchy operation.
 type CreateHierarchyParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18004,10 +18584,15 @@ func decodeCreateHierarchyParams(args [0]string, argsEscaped bool, r *http.Reque
 // CreateIncomingPaymentParams is parameters of createIncomingPayment operation.
 type CreateIncomingPaymentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18084,10 +18669,15 @@ func decodeCreateIncomingPaymentParams(args [0]string, argsEscaped bool, r *http
 // CreateIntercompanyBillingParams is parameters of createIntercompanyBilling operation.
 type CreateIntercompanyBillingParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18164,10 +18754,15 @@ func decodeCreateIntercompanyBillingParams(args [0]string, argsEscaped bool, r *
 // CreateInternalOrderParams is parameters of createInternalOrder operation.
 type CreateInternalOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18249,10 +18844,15 @@ type CreateInternalOrderBudgetChangeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18447,10 +19047,15 @@ type CreateInternalOrderBudgetTransferParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18640,10 +19245,15 @@ func decodeCreateInternalOrderBudgetTransferParams(args [1]string, argsEscaped b
 // CreateLeaseContractParams is parameters of createLeaseContract operation.
 type CreateLeaseContractParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18720,10 +19330,15 @@ func decodeCreateLeaseContractParams(args [0]string, argsEscaped bool, r *http.R
 // CreateLeaseRunParams is parameters of createLeaseRun operation.
 type CreateLeaseRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18800,10 +19415,15 @@ func decodeCreateLeaseRunParams(args [0]string, argsEscaped bool, r *http.Reques
 // CreateLegalEntityParams is parameters of createLegalEntity operation.
 type CreateLegalEntityParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18880,10 +19500,15 @@ func decodeCreateLegalEntityParams(args [0]string, argsEscaped bool, r *http.Req
 // CreateLegalHoldParams is parameters of createLegalHold operation.
 type CreateLegalHoldParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -18960,10 +19585,15 @@ func decodeCreateLegalHoldParams(args [0]string, argsEscaped bool, r *http.Reque
 // CreateMaterialParams is parameters of createMaterial operation.
 type CreateMaterialParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19040,10 +19670,15 @@ func decodeCreateMaterialParams(args [0]string, argsEscaped bool, r *http.Reques
 // CreateMaterialDocumentParams is parameters of createMaterialDocument operation.
 type CreateMaterialDocumentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19120,10 +19755,15 @@ func decodeCreateMaterialDocumentParams(args [0]string, argsEscaped bool, r *htt
 // CreateMaterialPlanParams is parameters of createMaterialPlan operation.
 type CreateMaterialPlanParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19200,10 +19840,15 @@ func decodeCreateMaterialPlanParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateMaterialValuationParams is parameters of createMaterialValuation operation.
 type CreateMaterialValuationParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19280,10 +19925,15 @@ func decodeCreateMaterialValuationParams(args [0]string, argsEscaped bool, r *ht
 // CreateMemoRecordParams is parameters of createMemoRecord operation.
 type CreateMemoRecordParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19360,10 +20010,15 @@ func decodeCreateMemoRecordParams(args [0]string, argsEscaped bool, r *http.Requ
 // CreateMetricWatcherParams is parameters of createMetricWatcher operation.
 type CreateMetricWatcherParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19440,10 +20095,15 @@ func decodeCreateMetricWatcherParams(args [0]string, argsEscaped bool, r *http.R
 // CreateMigrationRunParams is parameters of createMigrationRun operation.
 type CreateMigrationRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19520,10 +20180,15 @@ func decodeCreateMigrationRunParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateOrgUnitParams is parameters of createOrgUnit operation.
 type CreateOrgUnitParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19600,10 +20265,15 @@ func decodeCreateOrgUnitParams(args [0]string, argsEscaped bool, r *http.Request
 // CreateOutboundDeliveryParams is parameters of createOutboundDelivery operation.
 type CreateOutboundDeliveryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19680,10 +20350,15 @@ func decodeCreateOutboundDeliveryParams(args [0]string, argsEscaped bool, r *htt
 // CreateOutgoingEInvoiceParams is parameters of createOutgoingEInvoice operation.
 type CreateOutgoingEInvoiceParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19760,10 +20435,15 @@ func decodeCreateOutgoingEInvoiceParams(args [0]string, argsEscaped bool, r *htt
 // CreatePartnerChangeParams is parameters of createPartnerChange operation.
 type CreatePartnerChangeParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19840,10 +20520,15 @@ func decodeCreatePartnerChangeParams(args [0]string, argsEscaped bool, r *http.R
 // CreatePeriodCloseParams is parameters of createPeriodClose operation.
 type CreatePeriodCloseParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -19920,10 +20605,15 @@ func decodeCreatePeriodCloseParams(args [0]string, argsEscaped bool, r *http.Req
 // CreatePersonalDataDeletionRunParams is parameters of createPersonalDataDeletionRun operation.
 type CreatePersonalDataDeletionRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20000,10 +20690,15 @@ func decodeCreatePersonalDataDeletionRunParams(args [0]string, argsEscaped bool,
 // CreatePhysicalInventoryDocumentParams is parameters of createPhysicalInventoryDocument operation.
 type CreatePhysicalInventoryDocumentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20085,10 +20780,15 @@ type CreatePhysicalInventoryRecountDocumentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20278,10 +20978,15 @@ func decodeCreatePhysicalInventoryRecountDocumentParams(args [1]string, argsEsca
 // CreatePlanCategoryParams is parameters of createPlanCategory operation.
 type CreatePlanCategoryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20358,10 +21063,15 @@ func decodeCreatePlanCategoryParams(args [0]string, argsEscaped bool, r *http.Re
 // CreatePrincipalParams is parameters of createPrincipal operation.
 type CreatePrincipalParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20438,10 +21148,15 @@ func decodeCreatePrincipalParams(args [0]string, argsEscaped bool, r *http.Reque
 // CreateProfitCenterParams is parameters of createProfitCenter operation.
 type CreateProfitCenterParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20518,10 +21233,15 @@ func decodeCreateProfitCenterParams(args [0]string, argsEscaped bool, r *http.Re
 // CreatePromiseToPayParams is parameters of createPromiseToPay operation.
 type CreatePromiseToPayParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20598,10 +21318,15 @@ func decodeCreatePromiseToPayParams(args [0]string, argsEscaped bool, r *http.Re
 // CreatePurchaseOrderParams is parameters of createPurchaseOrder operation.
 type CreatePurchaseOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20680,10 +21405,15 @@ type CreatePurchaseOrderChangeParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20812,10 +21542,15 @@ func decodeCreatePurchaseOrderChangeParams(args [1]string, argsEscaped bool, r *
 // CreateQuotationParams is parameters of createQuotation operation.
 type CreateQuotationParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20892,10 +21627,15 @@ func decodeCreateQuotationParams(args [0]string, argsEscaped bool, r *http.Reque
 // CreateRecommendationParams is parameters of createRecommendation operation.
 type CreateRecommendationParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -20972,10 +21712,15 @@ func decodeCreateRecommendationParams(args [0]string, argsEscaped bool, r *http.
 // CreateRegressionSuiteParams is parameters of createRegressionSuite operation.
 type CreateRegressionSuiteParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21052,10 +21797,15 @@ func decodeCreateRegressionSuiteParams(args [0]string, argsEscaped bool, r *http
 // CreateReportParams is parameters of createReport operation.
 type CreateReportParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21134,10 +21884,15 @@ type CreateReportShareParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21266,10 +22021,15 @@ func decodeCreateReportShareParams(args [1]string, argsEscaped bool, r *http.Req
 // CreateRequisitionParams is parameters of createRequisition operation.
 type CreateRequisitionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21346,10 +22106,15 @@ func decodeCreateRequisitionParams(args [0]string, argsEscaped bool, r *http.Req
 // CreateReturnsOrderParams is parameters of createReturnsOrder operation.
 type CreateReturnsOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21426,10 +22191,15 @@ func decodeCreateReturnsOrderParams(args [0]string, argsEscaped bool, r *http.Re
 // CreateRevenueContractParams is parameters of createRevenueContract operation.
 type CreateRevenueContractParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21506,10 +22276,15 @@ func decodeCreateRevenueContractParams(args [0]string, argsEscaped bool, r *http
 // CreateRevenueRecognitionRunParams is parameters of createRevenueRecognitionRun operation.
 type CreateRevenueRecognitionRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21586,10 +22361,15 @@ func decodeCreateRevenueRecognitionRunParams(args [0]string, argsEscaped bool, r
 // CreateRfqParams is parameters of createRfq operation.
 type CreateRfqParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21666,10 +22446,15 @@ func decodeCreateRfqParams(args [0]string, argsEscaped bool, r *http.Request) (p
 // CreateRiskParams is parameters of createRisk operation.
 type CreateRiskParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21748,10 +22533,15 @@ type CreateRiskRatingParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21880,10 +22670,15 @@ func decodeCreateRiskRatingParams(args [1]string, argsEscaped bool, r *http.Requ
 // CreateRoleParams is parameters of createRole operation.
 type CreateRoleParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -21960,10 +22755,15 @@ func decodeCreateRoleParams(args [0]string, argsEscaped bool, r *http.Request) (
 // CreateRoleAssignmentParams is parameters of createRoleAssignment operation.
 type CreateRoleAssignmentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22040,10 +22840,15 @@ func decodeCreateRoleAssignmentParams(args [0]string, argsEscaped bool, r *http.
 // CreateSalesOrderParams is parameters of createSalesOrder operation.
 type CreateSalesOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22120,10 +22925,15 @@ func decodeCreateSalesOrderParams(args [0]string, argsEscaped bool, r *http.Requ
 // CreateSalesOrderUploadParams is parameters of createSalesOrderUpload operation.
 type CreateSalesOrderUploadParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22200,10 +23010,15 @@ func decodeCreateSalesOrderUploadParams(args [0]string, argsEscaped bool, r *htt
 // CreateSalesPriceParams is parameters of createSalesPrice operation.
 type CreateSalesPriceParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22282,10 +23097,15 @@ type CreateScheduleLineParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22414,10 +23234,15 @@ func decodeCreateScheduleLineParams(args [1]string, argsEscaped bool, r *http.Re
 // CreateSegmentParams is parameters of createSegment operation.
 type CreateSegmentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22494,10 +23319,15 @@ func decodeCreateSegmentParams(args [0]string, argsEscaped bool, r *http.Request
 // CreateSodRuleParams is parameters of createSodRule operation.
 type CreateSodRuleParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22574,10 +23404,15 @@ func decodeCreateSodRuleParams(args [0]string, argsEscaped bool, r *http.Request
 // CreateSopPlanParams is parameters of createSopPlan operation.
 type CreateSopPlanParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22654,10 +23489,15 @@ func decodeCreateSopPlanParams(args [0]string, argsEscaped bool, r *http.Request
 // CreateStatisticalKeyFigureParams is parameters of createStatisticalKeyFigure operation.
 type CreateStatisticalKeyFigureParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22736,10 +23576,15 @@ type CreateStatisticalKeyFigurePostingParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22868,10 +23713,15 @@ func decodeCreateStatisticalKeyFigurePostingParams(args [1]string, argsEscaped b
 // CreateStockTransportOrderParams is parameters of createStockTransportOrder operation.
 type CreateStockTransportOrderParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -22948,10 +23798,15 @@ func decodeCreateStockTransportOrderParams(args [0]string, argsEscaped bool, r *
 // CreateSupplierInvoiceParams is parameters of createSupplierInvoice operation.
 type CreateSupplierInvoiceParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23030,10 +23885,15 @@ type CreateSupplierQuotationParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23162,10 +24022,15 @@ func decodeCreateSupplierQuotationParams(args [1]string, argsEscaped bool, r *ht
 // CreateUnitOfMeasureParams is parameters of createUnitOfMeasure operation.
 type CreateUnitOfMeasureParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23242,10 +24107,15 @@ func decodeCreateUnitOfMeasureParams(args [0]string, argsEscaped bool, r *http.R
 // CreateUploadParams is parameters of createUpload operation.
 type CreateUploadParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23322,10 +24192,15 @@ func decodeCreateUploadParams(args [0]string, argsEscaped bool, r *http.Request)
 // CreateVarianceCommentParams is parameters of createVarianceComment operation.
 type CreateVarianceCommentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23402,10 +24277,15 @@ func decodeCreateVarianceCommentParams(args [0]string, argsEscaped bool, r *http
 // CreateWebhookSubscriptionParams is parameters of createWebhookSubscription operation.
 type CreateWebhookSubscriptionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23482,10 +24362,15 @@ func decodeCreateWebhookSubscriptionParams(args [0]string, argsEscaped bool, r *
 // CreateYearCloseParams is parameters of createYearClose operation.
 type CreateYearCloseParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23567,10 +24452,15 @@ type DecideRecommendationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23765,10 +24655,15 @@ type DeclineCreditMemoRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -23963,10 +24858,15 @@ type DeclineQuotationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -24161,10 +25061,15 @@ type DeleteWebhookSubscriptionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -24359,10 +25264,15 @@ type DisableConnectorParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -24557,10 +25467,15 @@ type DiscardConsolidationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -24755,10 +25670,15 @@ type DismissEInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -24948,10 +25868,15 @@ func decodeDismissEInvoiceParams(args [1]string, argsEscaped bool, r *http.Reque
 // DrillAnalyticsQueryParams is parameters of drillAnalyticsQuery operation.
 type DrillAnalyticsQueryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
@@ -25196,10 +26121,15 @@ type EnableConnectorParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -25394,10 +26324,15 @@ type EndAgentSessionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -25592,10 +26527,15 @@ type EndCompanyAccessParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -25785,10 +26725,15 @@ func decodeEndCompanyAccessParams(args [1]string, argsEscaped bool, r *http.Requ
 // EndCurrentSessionParams is parameters of endCurrentSession operation.
 type EndCurrentSessionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -25872,10 +26817,15 @@ type EndReportShareParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -26122,10 +27072,15 @@ type EndRoleAssignmentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -26322,10 +27277,15 @@ type EndRolePermissionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -26572,10 +27532,15 @@ type EndSodRuleParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -26767,10 +27732,15 @@ type EnterIntercompanySupplierInvoiceParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -26904,10 +27874,15 @@ type EnterPhysicalInventoryCountParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -27102,10 +28077,15 @@ type EvaluateMetricWatcherParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -27302,10 +28282,15 @@ type ExcludeBankStatementLineParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -27565,10 +28550,15 @@ func decodeExcludeBankStatementLineParams(args [2]string, argsEscaped bool, r *h
 // FetchEInvoicesParams is parameters of fetchEInvoices operation.
 type FetchEInvoicesParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -27650,10 +28640,15 @@ type FileTaxReturnParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -27848,10 +28843,15 @@ type FinalizeConsolidationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -28046,10 +29046,15 @@ type FixSopPlanParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -28239,10 +29244,15 @@ func decodeFixSopPlanParams(args [1]string, argsEscaped bool, r *http.Request) (
 // GenerateTaxAuditFileParams is parameters of generateTaxAuditFile operation.
 type GenerateTaxAuditFileParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -47969,10 +48979,15 @@ func decodeGetYearCloseParams(args [1]string, argsEscaped bool, r *http.Request)
 // GrantRolePermissionParams is parameters of grantRolePermission operation.
 type GrantRolePermissionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
@@ -48108,10 +49123,15 @@ type HoldSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -48306,10 +49326,15 @@ type ImpairAssetParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -48499,10 +49524,15 @@ func decodeImpairAssetParams(args [1]string, argsEscaped bool, r *http.Request) 
 // ImportBankStatementsParams is parameters of importBankStatements operation.
 type ImportBankStatementsParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -48584,10 +49614,15 @@ type LinkEInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -140572,10 +141607,15 @@ type LockCostCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -140770,10 +141810,15 @@ type LockFiscalPeriodParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -140968,10 +142013,15 @@ type LockPlanCategoryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -141166,10 +142216,15 @@ type LockProfitCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -141359,10 +142414,15 @@ func decodeLockProfitCenterParams(args [1]string, argsEscaped bool, r *http.Requ
 // MapCatalogItemMaterialsParams is parameters of mapCatalogItemMaterials operation.
 type MapCatalogItemMaterialsParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -141444,10 +142504,15 @@ type MatchBankStatementParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -141644,10 +142709,15 @@ type MatchBankStatementLineParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -141912,10 +142982,15 @@ type MatchSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -142110,10 +143185,15 @@ type MoveCostCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -142310,10 +143390,15 @@ type MoveHierarchyNodeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -142560,10 +143645,15 @@ type MoveProfitCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -142758,10 +143848,15 @@ type OpenFiscalPeriodParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -142956,10 +144051,15 @@ type ParkFromEntryTemplateParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -143149,10 +144249,15 @@ func decodeParkFromEntryTemplateParams(args [1]string, argsEscaped bool, r *http
 // ParkJournalEntryParams is parameters of parkJournalEntry operation.
 type ParkJournalEntryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -143234,10 +144339,15 @@ type PauseMetricWatcherParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -143432,10 +144542,15 @@ type PauseWebhookSubscriptionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -143630,10 +144745,15 @@ type PickOutboundDeliveryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -143828,10 +144948,15 @@ type PingWebhookSubscriptionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -144026,10 +145151,15 @@ type PlaceInHierarchyParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -144226,10 +145356,15 @@ type PostBankStatementLineParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -144494,10 +145629,15 @@ type PostBillingDocumentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -144692,10 +145832,15 @@ type PostCreditMemoRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -144890,10 +146035,15 @@ type PostCustomerInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145088,10 +146238,15 @@ type PostExpenseReportParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145281,10 +146436,15 @@ func decodePostExpenseReportParams(args [1]string, argsEscaped bool, r *http.Req
 // PostGoodsReceiptParams is parameters of postGoodsReceipt operation.
 type PostGoodsReceiptParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145366,10 +146526,15 @@ type PostIntercompanyGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145559,10 +146724,15 @@ func decodePostIntercompanyGoodsIssueParams(args [1]string, argsEscaped bool, r 
 // PostJournalEntryParams is parameters of postJournalEntry operation.
 type PostJournalEntryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145644,10 +146814,15 @@ type PostOutboundDeliveryGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -145842,10 +147017,15 @@ type PostOutboundDeliveryPartialGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146040,10 +147220,15 @@ type PostParkedJournalEntryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146238,10 +147423,15 @@ type PostPhysicalInventoryDifferencesParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146431,10 +147621,15 @@ func decodePostPhysicalInventoryDifferencesParams(args [1]string, argsEscaped bo
 // PostRevaluationRunParams is parameters of postRevaluationRun operation.
 type PostRevaluationRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146516,10 +147711,15 @@ type PostStockTransportGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146714,10 +147914,15 @@ type PostStockTransportGoodsReceiptParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -146912,10 +148117,15 @@ type PostSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -147107,10 +148317,15 @@ type PrepareTaxReturnParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -147239,10 +148454,15 @@ func decodePrepareTaxReturnParams(args [1]string, argsEscaped bool, r *http.Requ
 // PreviewDepreciationRunParams is parameters of previewDepreciationRun operation.
 type PreviewDepreciationRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
@@ -147482,10 +148702,15 @@ func decodePreviewDepreciationRunParams(args [0]string, argsEscaped bool, r *htt
 // PreviewInternalOrderSettlementRunParams is parameters of previewInternalOrderSettlementRun operation.
 type PreviewInternalOrderSettlementRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// Maximum number of items to return. Defaults to 50, maximum 500.
 	PageSize OptInt32 `json:",omitempty,omitzero"`
@@ -147725,10 +148950,15 @@ func decodePreviewInternalOrderSettlementRunParams(args [0]string, argsEscaped b
 // PreviewRevaluationParams is parameters of previewRevaluation operation.
 type PreviewRevaluationParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -147805,10 +149035,15 @@ func decodePreviewRevaluationParams(args [0]string, argsEscaped bool, r *http.Re
 // ProposeAccrualParams is parameters of proposeAccrual operation.
 type ProposeAccrualParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -147892,10 +149127,15 @@ type ProposeBankStatementLineParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148155,10 +149395,15 @@ func decodeProposeBankStatementLineParams(args [2]string, argsEscaped bool, r *h
 // ProposeForecastVarianceCommentParams is parameters of proposeForecastVarianceComment operation.
 type ProposeForecastVarianceCommentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148235,10 +149480,15 @@ func decodeProposeForecastVarianceCommentParams(args [0]string, argsEscaped bool
 // ProposeMemoRecordParams is parameters of proposeMemoRecord operation.
 type ProposeMemoRecordParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148315,10 +149565,15 @@ func decodeProposeMemoRecordParams(args [0]string, argsEscaped bool, r *http.Req
 // ProposePaymentRunParams is parameters of proposePaymentRun operation.
 type ProposePaymentRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148395,10 +149650,15 @@ func decodeProposePaymentRunParams(args [0]string, argsEscaped bool, r *http.Req
 // ProposeVarianceCommentParams is parameters of proposeVarianceComment operation.
 type ProposeVarianceCommentParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148480,10 +149740,15 @@ type PublishRfqParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148678,10 +149943,15 @@ type RealiseMemoRecordParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -148876,10 +150146,15 @@ type ReceiveCustomerDownPaymentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -149074,10 +150349,15 @@ type ReconcileMigrationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -149269,10 +150549,15 @@ type RecordAgentToolCallParams struct {
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -149406,10 +150691,15 @@ type RecountPhysicalInventoryItemsParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -149604,10 +150894,15 @@ type RedateCostCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -149802,10 +151097,15 @@ type RedateProfitCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -150002,10 +151302,15 @@ type RedeliverWebhookDeliveryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -150252,10 +151557,15 @@ type RejectAccrualProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -150450,10 +151760,15 @@ type RejectApprovalRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -150650,10 +151965,15 @@ type RejectBankStatementLineProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -150918,10 +152238,15 @@ type RejectForecastVarianceCommentProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -151116,10 +152441,15 @@ type RejectMemoRecordProposalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -151314,10 +152644,15 @@ type RejectPaymentRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -151512,10 +152847,15 @@ type RejectSalesOrderCreditBlockParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -151710,10 +153050,15 @@ type RejectVarianceCommentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -151908,10 +153253,15 @@ type ReleaseContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -152106,10 +153456,15 @@ type ReleaseCreditMemoRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -152304,10 +153659,15 @@ type ReleaseDunningBlockParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -152502,10 +153862,15 @@ type ReleaseInternalOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -152700,10 +154065,15 @@ type ReleaseLegalHoldParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -152898,10 +154268,15 @@ type ReleaseOutboundDeliveryTradeComplianceBlockParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -153096,10 +154471,15 @@ type ReleasePaymentRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -153294,10 +154674,15 @@ type ReleasePurchaseOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -153492,10 +154877,15 @@ type ReleaseSalesOrderCreditBlockParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -153690,10 +155080,15 @@ type ReleaseSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -153888,10 +155283,15 @@ type RemoveCollectorAssignmentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -154088,10 +155488,15 @@ type RemoveControlLinkParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -154338,10 +155743,15 @@ type RemoveCycleCountMaterialParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -154538,10 +155948,15 @@ type RemoveHierarchyNodeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -154788,10 +156203,15 @@ type RemoveMetricWatcherParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -154986,10 +156406,15 @@ type RemoveReportParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -155184,10 +156609,15 @@ type RemoveUnitOfMeasureParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -155384,10 +156814,15 @@ type RenameHierarchyNodeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -155634,10 +157069,15 @@ type RenewContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -155834,10 +157274,15 @@ type ReopenCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -156106,10 +157551,15 @@ type ReopenYearCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -156376,10 +157826,15 @@ type ReplayWebhookDeliveriesParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -156574,10 +158029,15 @@ type ReportBankFileStatusParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -156767,10 +158227,15 @@ func decodeReportBankFileStatusParams(args [1]string, argsEscaped bool, r *http.
 // RequestBankAccountChangeParams is parameters of requestBankAccountChange operation.
 type RequestBankAccountChangeParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// Resource identifier (UUIDv7).
 	ID uuid.UUID
@@ -156908,10 +158373,15 @@ type RequestBankAccountEndParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -157158,10 +158628,15 @@ type ResetIncomingPaymentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -157358,10 +158833,15 @@ type ResetIncomingPaymentApplicationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -157626,10 +159106,15 @@ type ResolveDisputeCaseParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -157824,10 +159309,15 @@ type ResumeMetricWatcherParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -158022,10 +159512,15 @@ type ResumeWebhookSubscriptionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -158220,10 +159715,15 @@ type RetireCatalogItemParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -158418,10 +159918,15 @@ type RetireControlParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -158616,10 +160121,15 @@ type RetireEntryTemplateParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -158814,10 +160324,15 @@ type RetryEInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -159012,10 +160527,15 @@ type RetryOutgoingEInvoiceTaxDataParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -159210,10 +160730,15 @@ type ReverseAllocationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -159408,10 +160933,15 @@ type ReverseAssetAcquisitionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -159606,10 +161136,15 @@ type ReverseAssetRetirementParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -159804,10 +161339,15 @@ type ReverseAssetTransferParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -160002,10 +161542,15 @@ type ReverseCustomerDownPaymentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -160200,10 +161745,15 @@ type ReverseCustomerDownPaymentClearingParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -160398,10 +161948,15 @@ type ReverseCustomerInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -160596,10 +162151,15 @@ type ReverseGoodsReceiptParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -160796,10 +162356,15 @@ type ReverseInternalOrderSettlementParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -161046,10 +162611,15 @@ type ReverseInternalOrderSettlementRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -161244,10 +162814,15 @@ type ReverseJournalEntryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -161442,10 +163017,15 @@ type ReverseMaterialDocumentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -161640,10 +163220,15 @@ type ReverseOutboundDeliveryGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -161838,10 +163423,15 @@ type ReverseOutboundDeliveryPartialGoodsIssueParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162036,10 +163626,15 @@ type ReverseSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162234,10 +163829,15 @@ type RotateWebhookSubscriptionSecretParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162432,10 +164032,15 @@ type RunAllocationCycleParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162625,10 +164230,15 @@ func decodeRunAllocationCycleParams(args [1]string, argsEscaped bool, r *http.Re
 // RunAnalyticsForecastParams is parameters of runAnalyticsForecast operation.
 type RunAnalyticsForecastParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162705,10 +164315,15 @@ func decodeRunAnalyticsForecastParams(args [0]string, argsEscaped bool, r *http.
 // RunAnalyticsQueryParams is parameters of runAnalyticsQuery operation.
 type RunAnalyticsQueryParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 	// `json` (default): the result as JSON; `xlsx`: the result as an Excel workbook.
 	Format OptString `json:",omitempty,omitzero"`
@@ -162838,10 +164453,15 @@ func decodeRunAnalyticsQueryParams(args [0]string, argsEscaped bool, r *http.Req
 // RunBalanceCarryForwardParams is parameters of runBalanceCarryForward operation.
 type RunBalanceCarryForwardParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -162923,10 +164543,15 @@ type RunReportParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -163121,10 +164746,15 @@ type ScheduleReportParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -163319,10 +164949,15 @@ type SendOutgoingEInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -163517,10 +165152,15 @@ type SettleInternalOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -163715,10 +165355,15 @@ type SignOffPeriodCloseParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -163913,10 +165558,15 @@ type SignOffYearCloseParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164111,10 +165761,15 @@ type SimulateChangeRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164309,10 +165964,15 @@ type SnoozeMetricWatcherParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164502,10 +166162,15 @@ func decodeSnoozeMetricWatcherParams(args [1]string, argsEscaped bool, r *http.R
 // StartAgentSessionParams is parameters of startAgentSession operation.
 type StartAgentSessionParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164582,10 +166247,15 @@ func decodeStartAgentSessionParams(args [0]string, argsEscaped bool, r *http.Req
 // StartDepreciationRunParams is parameters of startDepreciationRun operation.
 type StartDepreciationRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164662,10 +166332,15 @@ func decodeStartDepreciationRunParams(args [0]string, argsEscaped bool, r *http.
 // StartInternalOrderSettlementRunParams is parameters of startInternalOrderSettlementRun operation.
 type StartInternalOrderSettlementRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164747,10 +166422,15 @@ type StartMigrationRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -164940,10 +166620,15 @@ func decodeStartMigrationRunParams(args [1]string, argsEscaped bool, r *http.Req
 // StartMrpRunParams is parameters of startMrpRun operation.
 type StartMrpRunParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -165025,10 +166710,15 @@ type SubmitChangeRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -165223,10 +166913,15 @@ type SubmitPaymentRunParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -165423,10 +167118,15 @@ type SubmitPurchaseOrderChangeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -165673,10 +167373,15 @@ type SubmitRequisitionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -165871,10 +167576,15 @@ type SubmitSopPlanParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166064,10 +167774,15 @@ func decodeSubmitSopPlanParams(args [1]string, argsEscaped bool, r *http.Request
 // TakeCashSnapshotParams is parameters of takeCashSnapshot operation.
 type TakeCashSnapshotParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166149,10 +167864,15 @@ type TerminateContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166347,10 +168067,15 @@ type TransmitBankFileParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166545,10 +168270,15 @@ type UnblockBusinessPartnerParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166743,10 +168473,15 @@ type UnblockLegalEntityParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -166941,10 +168676,15 @@ type UnblockOrgUnitParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -167139,10 +168879,15 @@ type UnblockPersonalDataParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -167337,10 +169082,15 @@ type UnlockFiscalPeriodParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -167535,10 +169285,15 @@ type UnlockPlanCategoryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -167733,10 +169488,15 @@ type UnscheduleReportParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -167929,10 +169689,15 @@ type UpdateAiPolicyParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -168075,10 +169840,15 @@ type UpdateAssetParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -168273,10 +170043,15 @@ type UpdateChangeRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -168473,10 +170248,15 @@ type UpdateCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -168743,10 +170523,15 @@ type UpdateConnectorParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -168941,10 +170726,15 @@ type UpdateContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -169139,10 +170929,15 @@ type UpdateControlParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -169337,10 +171132,15 @@ type UpdateCostCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -169535,10 +171335,15 @@ type UpdateCreditLimitParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -169733,10 +171538,15 @@ type UpdateCustomerSalesDataParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -169931,10 +171741,15 @@ type UpdateCycleCountIndicatorParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -170129,10 +171944,15 @@ type UpdateCycleCountMaterialParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -170327,10 +172147,15 @@ type UpdateDisputeCaseParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -170525,10 +172350,15 @@ type UpdateEntryTemplateParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -170723,10 +172553,15 @@ type UpdateInternalOrderBudgetParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -170921,10 +172756,15 @@ type UpdateInternalOrderSettlementRuleParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -171119,10 +172959,15 @@ type UpdateLeaseContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -171317,10 +173162,15 @@ type UpdateLegalEntityParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -171515,10 +173365,15 @@ type UpdateMaterialParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -171713,10 +173568,15 @@ type UpdateMaterialPlanParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -171911,10 +173771,15 @@ type UpdateMaterialValuationParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -172109,10 +173974,15 @@ type UpdateMemoRecordParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -172307,10 +174177,15 @@ type UpdateOrgUnitParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -172505,10 +174380,15 @@ type UpdateParkedJournalEntryParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -172703,10 +174583,15 @@ type UpdatePrincipalParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -172901,10 +174786,15 @@ type UpdateProfitCenterParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -173099,10 +174989,15 @@ type UpdatePurchaseOrderParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -173299,10 +175194,15 @@ type UpdatePurchaseOrderChangeParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -173549,10 +175449,15 @@ type UpdateRequisitionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -173747,10 +175652,15 @@ type UpdateRevenueContractParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -173945,10 +175855,15 @@ type UpdateRiskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -174143,10 +176058,15 @@ type UpdateRoleParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -174341,10 +176261,15 @@ type UpdateSegmentParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -174539,10 +176464,15 @@ type UpdateSopPlanParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -174737,10 +176667,15 @@ type UpdateSupplierInvoiceParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -174935,10 +176870,15 @@ type UpdateUnitOfMeasureParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175133,10 +177073,15 @@ type UpdateWebhookSubscriptionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175333,10 +177278,15 @@ type UpdateYearCloseTaskParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175598,10 +177548,15 @@ func decodeUpdateYearCloseTaskParams(args [2]string, argsEscaped bool, r *http.R
 // UploadMemoRecordsParams is parameters of uploadMemoRecords operation.
 type UploadMemoRecordsParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175678,10 +177633,15 @@ func decodeUploadMemoRecordsParams(args [0]string, argsEscaped bool, r *http.Req
 // UploadPlanLinesParams is parameters of uploadPlanLines operation.
 type UploadPlanLinesParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175758,10 +177718,15 @@ func decodeUploadPlanLinesParams(args [0]string, argsEscaped bool, r *http.Reque
 // VerifyAuditChainParams is parameters of verifyAuditChain operation.
 type VerifyAuditChainParams struct {
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -175843,10 +177808,15 @@ type WithdrawChangeRequestParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -176043,10 +178013,15 @@ type WithdrawControlSignOffParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -176293,10 +178268,15 @@ type WithdrawOutgoingEInvoiceTaxDataParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -176491,10 +178471,15 @@ type WithdrawRfqAwardParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -176689,10 +178674,15 @@ type WithdrawSalesOrderItemRejectionParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
@@ -176887,10 +178877,15 @@ type WithdrawTaxReturnParams struct {
 	// header returns 428 (ADR-0008).
 	IfMatch string
 	// Client-chosen key, unique per logical request (a UUID is recommended), kept for 7 days per tenant. A
-	// repeat with the same body returns the original status and body with `Idempotent-Replayed: true`; a
-	// different body returns 422; a repeat while the first is still running returns 409 with
-	// `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored, so a retry
-	// with the same key runs. Missing returns 428.
+	// repeat of the same request returns the original status and body with `Idempotent-Replayed: true`; a
+	// different request, or another caller, returns 422; a repeat while the first is still running returns
+	// 409 with `Retry-After`. An answer with `Retry-After` (409, 429, 503) or another 5xx is not stored,
+	// so a retry with the same key runs. The same request is the same method, path (with its query) and
+	// body. A body sent as JSON (`application/json` or a `+json` type) is the same regardless of its
+	// objects' member order and insignificant whitespace; anything else that differs, a value, a number's
+	// spelling (`1` and `1.0`), an added or missing member or an array's order, is refused with 422
+	// `request.idempotency_key_reused`. A body not sent as JSON is compared byte for byte, as is JSON that
+	// names a member twice, is not UTF-8 or nests deeper than 32. Missing returns 428.
 	IdempotencyKey string
 }
 
