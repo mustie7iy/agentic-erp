@@ -1263,6 +1263,7 @@
   "object.open.material_change": "Open the material change",
   "object.open.count": "Open the count document",
   "object.open.sop": "Open the S&OP plan version",
+  "object.open.change_request": "Open the change request",
   "summary.number": "Number",
   "summary.status": "Status",
   "summary.date": "Date",

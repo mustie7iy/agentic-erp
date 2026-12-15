@@ -10203,9 +10203,9 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 122's screens (guarded files, guarded4): name the lanes' problem maps (i18n.FixedAssetProblems, AssetPostProblems, DeprRunProblems, LeaseProblems, SavedRepProblems, RevRecProblems, AssetRetProblems, MetricProblems, ExploreProblems, ExploreDrillProblems, ExploreForecastProblems, ExploreProcessProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused",
-      "r": "internal/web/operations_test.go · ADR-0085 As built (batch 122)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 122's screens (guarded files, done in guarded4): the lanes' twelve problem maps (i18n.FixedAssetProblems, AssetPostProblems, DeprRunProblems, LeaseProblems, SavedRepProblems, RevRecProblems, AssetRetProblems, MetricProblems, ExploreProblems, ExploreDrillProblems, ExploreForecastProblems, ExploreProcessProblems) are in internal/web/operations_test.go's list, so a code no called operation answers is refused; the one it found, analytics.watcher_metric_removed (a failed watcher's failure_code, not a refusal), moved to i18n.MetricFailures, which the watcher's page explains its failure by",
+      "r": "internal/web/operations_test.go · internal/web/i18n/problems_metrics.go · internal/web/ui/metrics_watchers.go · TestScreensAgainstTheContract · ADR-0085 As built (batch 122), As built (guarded4)",
       "src": "review:batch122",
       "c": []
      },
@@ -10224,16 +10224,16 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 123's screens (guarded files, guarded4): name the lanes' problem maps (i18n.UserProblems, AccessRoleProblems, OrgUnitProblems, AgentAdminProblems, ConnProblems, HookProblems, ChangeReqProblems; the numbering's screens have none) in internal/web/operations_test.go's list, so a code no called operation answers is refused; and lead the approvals' config_change summary to the change request's page (ui.ChangeRequestPath, approval_object.go, held by approval_draft_test.go's TestSummaries)",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 123)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 123's screens (guarded files, done in guarded4): Administration's seven problem maps (i18n.UserProblems, AccessRoleProblems, OrgUnitProblems, AgentAdminProblems, ConnProblems, HookProblems, ChangeReqProblems; the numbering's screens have none) are in internal/web/operations_test.go's list, so a code no called operation answers is refused (none was, no code dropped); an approval request's config_change summary links to the change request's page (ui.ChangeRequestPath, \"Open the change request\"), read with config.change.read, the permission that read the summary",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go (TestSummaries) · TestScreensAgainstTheContract · ADR-0085 As built (batch 123), As built (guarded4)",
       "src": "review:batch123",
       "c": []
      },
      {
-      "s": "T",
-      "t": "A form sent again under its Idempotency-Key is replayed, not refused: the generated client encodes a free-form object (a connector's settings, a change request's proposed configuration) in Go's random map order and the API hashes the raw body, so the same form sent twice can differ byte for byte and be refused request.idempotency_key_reused (nothing is created twice; the screen says the form was already sent). Encode such bodies canonically (keys sorted) on the client's side, or compare the canonical JSON on the API's, under the full gates (api/gen or internal/platform/uow), with a resend test on both screens",
-      "r": "internal/web/connectors_form.go · internal/web/changereqs_form.go · api/gen · internal/platform/uow · ADR-0085 As built (batch 123)",
+      "s": "D",
+      "t": "A form sent again under its Idempotency-Key is replayed, not refused: the generated client encodes a free-form object (a connector's settings, a change request's proposed configuration, the AI policy's routes) in Go's random map order and the API hashed the raw body, so the same form sent twice could differ byte for byte and be refused request.idempotency_key_reused (nothing was created twice; the screen said the form was already sent). Done in canon, on the API's side for every client: a body sent as JSON is compared in a canonical form (whitespace dropped, each object's members by their keys' bytes; strings, numbers and arrays as sent, so no float64 round trip), a body not sent as JSON, not JSON, not UTF-8, nested deeper than 32 or naming a key twice (escapes decoded, case folded) byte for byte as before; the canonical hash under a tag no bytes' hash has, and a stored bytes' hash still matches the same bytes, so keys recorded before the change keep working without a migration; resend tests on the connector, change request and AI policy forms (eight sends each, all refused before)",
+      "r": "internal/platform/uow/canonical.go · uow.request.same · TestJSONBodyComparedCanonically · TestKeyRecordedBeforeCanonicalHashing · FuzzCanonicalJSON (make fuzz) · internal/web/connectors_form.go, changereqs_form.go, agents_policyform.go: TestConnectors, TestChangeRequests, TestAgentAdminPolicyResent · ADR-0008 As built (review:batch123) · ADR-0085 As built (batch 123) · 04-api-design §4.7",
       "src": "review:batch123",
       "c": []
      }

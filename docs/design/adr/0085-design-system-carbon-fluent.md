@@ -767,6 +767,35 @@ The full-gate follow-up of batch 121 (guarded files):
   hides the summary by, and the principals' names, which ask for none,
   so whoever sees the summary may open it (no `linkNeeds`).
 
+## As built (guarded4, 2026-12-14)
+
+The full-gate follow-up of batch 123 (guarded files):
+
+- **Problem maps held to the contract.** Administration's
+  (`i18n.UserProblems`, `AccessRoleProblems`, `OrgUnitProblems`,
+  `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
+  `ChangeReqProblems`; the numbering's screens have none) are in
+  `operations_test.go`'s list; every code they explain is one an
+  operation the screens call answers (no gap, no code dropped).
+- **The approvals lead from a configuration change to the change
+  request's page** (`ui.ChangeRequestPath`, link text
+  `object.open.change_request`, "Open the change request"), where the
+  proposed configuration, its findings and its simulation are. The page
+  reads with `config.change.read`, the permission
+  `getChangeRequest` hides the summary by, so whoever sees the summary
+  may open it (no `linkNeeds`).
+- **Batch 122's problem maps held to the contract** too
+  (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
+  `LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
+  `AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
+  `ExploreDrillProblems`, `ExploreForecastProblems`,
+  `ExploreProcessProblems`). The stricter test found one code no
+  operation answers: `analytics.watcher_metric_removed`, which is a
+  failed watcher's `failure_code` (ADR-0077), never a refusal. It moved
+  from `MetricProblems` to its own `i18n.MetricFailures`, which the
+  watcher's page explains its failure by; the text is unchanged and
+  every refusal code stays.
+
 ## As built (screens polish 1, 2026-12-10)
 
 From the product owner's try-out (desktop Chrome, 1500–2500 px), fixed
@@ -1457,11 +1486,11 @@ The lanes' defaults, for the product owner to overrule in January:
 - explore: largest first, 50 rows, the chart of the first 12; documents
   25 a page; process maps purchase to pay.
 
-Left for a change with the full gate (guarded4): the batch's problem
-maps (`i18n.FixedAssetProblems`, `AssetPostProblems`, `DeprRunProblems`,
-`LeaseProblems`, `SavedRepProblems`, `RevRecProblems`,
-`AssetRetProblems`, `MetricProblems`, `ExploreProblems`,
-`ExploreDrillProblems`, `ExploreForecastProblems`,
+Done with the full gate in guarded4 (As built (guarded4)): the batch's
+problem maps (`i18n.FixedAssetProblems`, `AssetPostProblems`,
+`DeprRunProblems`, `LeaseProblems`, `SavedRepProblems`,
+`RevRecProblems`, `AssetRetProblems`, `MetricProblems`,
+`ExploreProblems`, `ExploreDrillProblems`, `ExploreForecastProblems`,
 `ExploreProcessProblems`) in `operations_test.go`'s list.
 
 For January, not built: lease payment amounts typed with their decimals
@@ -1671,9 +1700,10 @@ Decided at integration:
 - **A form sent again** (a new connector, a new or changed change
   request) may be refused `request.idempotency_key_reused` rather than
   replayed: the generated client writes a free-form object in map order
-  and the API hashes the raw body. Nothing is created twice and the
-  screen says the form was already sent; the canonical encoding is a
-  full-gate step (tracker, review:batch123).
+  and the API hashed the raw body. Nothing was created twice and the
+  screen said the form was already sent. Fixed in the API by the step
+  canon (ADR-0008 As built, review:batch123): a JSON body is compared
+  in its canonical form, so the form, the AI policy's too, is replayed.
 
 The lanes' defaults, for the product owner to overrule in January:
 users open on people, active first; roles by code, a role's grants valid
@@ -1697,7 +1727,7 @@ tenant's identity provider (the control plane's operation, not the
 tenant API's); and access administration asks for no fresh sign-in
 (step-up) before a grant, a block or an AI policy change.
 
-Left for a change with the full gate (guarded4, tracker): the batch's
+Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,
 `OrgUnitProblems`, `AgentAdminProblems`, `ConnProblems`, `HookProblems`,
 `ChangeReqProblems`) in `operations_test.go`'s list, and the approvals'

@@ -296,10 +296,14 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 	return nil, false
 }
 
-// changeRequestSummary is a change request's summary.
+// changeRequestSummary is a change request's summary, linked to its page
+// (batch 123), where the proposed configuration, its findings and its
+// simulation are. The page reads with permReadConfig, as getChangeRequest
+// does here, so whoever sees the summary may open it (no linkNeeds).
 func changeRequestSummary(c gen.ChangeRequest) *ui.ObjectSummary {
 	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)}, {Key: i18n.SummaryTitle, Value: ds.Data(c.Title)},
-		{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ds.Count(c.Tier)}}}
+		{Key: i18n.SummaryStatus, Value: ds.Code(c.Status)}, {Key: i18n.SummaryTier, Value: ds.Count(c.Tier)}},
+		Link: ui.ChangeRequestPath(c.ID.String()), LinkText: i18n.ObjectOpenChangeRequest}
 }
 
 // periodSummary is a fiscal period's summary, linked to its page.

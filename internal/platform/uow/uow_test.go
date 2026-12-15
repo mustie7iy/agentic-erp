@@ -219,6 +219,7 @@ type call struct {
 	method, path, key, body string
 	tenant                  uuid.UUID
 	subject                 string
+	media                   string // the body's Content-Type; "" none
 }
 
 // check reports an error from a step a handler relies on. It runs inside
@@ -249,6 +250,9 @@ func (a *app) do(c call) *httptest.ResponseRecorder {
 	r.Header.Set("Authorization", "Bearer "+a.issuer.Token(a.t, c.tenant, c.subject, nil))
 	if c.key != "" {
 		r.Header.Set("Idempotency-Key", c.key)
+	}
+	if c.media != "" {
+		r.Header.Set("Content-Type", c.media)
 	}
 	rec := httptest.NewRecorder()
 	a.handler.ServeHTTP(rec, r)

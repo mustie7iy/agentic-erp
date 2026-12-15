@@ -10,10 +10,18 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/secrets/vaulttest"
 )
 
+// resends is how often a resend test sends the same form again. Go walks
+// a map from a random place, so eight sends of a free-form object reach
+// the API in more than one member order all but surely: a comparison of
+// the raw bytes refused them (each resend test failed so before the API
+// compared a JSON body canonically, review:batch123).
+const resends = 8
+
 // TestConnectors: against the real API, an administrator who may manage
 // connectors creates an SAP OData connector naming its credentials by a
 // vault reference under the tenant's namespace, lands on its page, and
-// the same form sent again with its key creates no second one; a second
+// the same form sent again with its key, its settings in whatever order,
+// is answered as the first was and creates no second one; a second
 // of the same name is refused in the form's words; they rename it,
 // disable it for a reason and enable it again; the warehouse messages
 // list, empty, opens. Each route calls only what its inventory lists.
@@ -34,14 +42,14 @@ func TestConnectors(t *testing.T) {
 			"set_client": {"100"}, "set_page_size": {"500"}, "set_system": {"S4_PRD"}}
 		r := b.do(http.MethodPost, "/connectors/new", v)
 		inventoried(t, "POST /connectors/new", rec.take())
-		if r.status == http.StatusSeeOther {
+		// The settings' map reaches the API in no fixed order, which
+		// compares a JSON body's members in any order: each time the
+		// same form is sent again, its first answer is replayed.
+		for i := 0; r.status == http.StatusSeeOther && i < resends; i++ {
 			again := b.do(http.MethodPost, "/connectors/new", v)
 			rec.take()
-			// The settings' map is encoded in no fixed order, so the API
-			// may read the same form as other content: it then refuses
-			// the key rather than replaying it, and creates nothing.
-			if again.location() != r.location() && !strings.Contains(again.page(t).mainText(), "This form was already sent") {
-				t.Errorf("sent again: got %d %q, want the first connector's %q", again.status, again.location(), r.location())
+			if again.status != http.StatusSeeOther || again.location() != r.location() {
+				t.Errorf("sent again (%d): got %d %q, want the first connector's %q", i+1, again.status, again.location(), r.location())
 			}
 		}
 		return r

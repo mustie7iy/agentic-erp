@@ -1261,6 +1261,7 @@ const (
 	ObjectOpenMaterialChange Key = "object.open.material_change"
 	ObjectOpenCount          Key = "object.open.count"
 	ObjectOpenSop            Key = "object.open.sop"
+	ObjectOpenChangeRequest  Key = "object.open.change_request"
 	SummaryNumber            Key = "summary.number"
 	SummaryStatus            Key = "summary.status"
 	SummaryDate              Key = "summary.date"
