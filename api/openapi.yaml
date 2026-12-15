@@ -47327,7 +47327,7 @@ components:
         format: int32
         minimum: 0
     WwwAuthenticate:
-      description: "Bearer challenge (RFC 6750); `error=\"insufficient_user_authentication\"` with `acr_values` asks for a step-up (RFC 9470)."
+      description: "Bearer challenge (RFC 6750); `error=\"insufficient_user_authentication\"` asks for a step-up (RFC 9470), with `max_age` when the sign-in must be recent and `acr_values` when the identity provider names them."
       schema:
         type: string
   schemas:
@@ -84836,7 +84836,7 @@ components:
         detail:
           type: object
           additionalProperties: true
-          description: Action-specific detail.
+          description: "Action-specific detail. An operation marked `x-step-up` adds `authentication`: the sign-in's `auth_time`, `acr` and `amr`."
           readOnly: true
         trace_id:
           type: string
@@ -87558,7 +87558,7 @@ components:
                 code: precision
                 message: EUR amounts need exactly 2 decimals.
     Unauthorized:
-      description: "Missing, expired or invalid bearer token (`authn.invalid_token`), or a person's token without the multi-factor authentication the tenant requires (`identity.mfa_required`, with the RFC 9470 challenge in `WWW-Authenticate`), or of a session that has ended (`identity.session_expired`, `identity.session_idle`, `identity.session_revoked`) or cannot be told (`identity.session_unknown`)."
+      description: "Missing, expired or invalid bearer token (`authn.invalid_token`), or a person's token without the multi-factor authentication the tenant requires (`identity.mfa_required`, with the RFC 9470 challenge in `WWW-Authenticate`), or of a session that has ended (`identity.session_expired`, `identity.session_idle`, `identity.session_revoked`) or cannot be told (`identity.session_unknown`), or an operation marked `x-step-up` without a sign-in within the window and a second factor (`identity.step_up_required`, with the RFC 9470 challenge)."
       content:
         application/problem+json:
           schema:
@@ -87575,7 +87575,7 @@ components:
         WWW-Authenticate:
           $ref: "#/components/headers/WwwAuthenticate"
     Forbidden:
-      description: "No permission, no access to the legal entity, a segregation-of-duties conflict, or an agent attempting a human-only action. `code` says which (for example `identity.permission_missing`, `identity.sod_conflict`, `identity.agent_not_allowed`)."
+      description: "No permission, no access to the legal entity, a segregation-of-duties conflict, or an agent attempting a human-only action. `code` says which (for example `identity.permission_missing`, `identity.sod_conflict`, `identity.agent_not_allowed`, or `identity.step_up_unprovable` when the identity provider names no value proving a second factor)."
       content:
         application/problem+json:
           schema:

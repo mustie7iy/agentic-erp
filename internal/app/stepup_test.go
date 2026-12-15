@@ -125,15 +125,21 @@ func TestStepUpOperations(t *testing.T) {
 				{"no second factor", 0, []string{"pwd"}},
 				{"no method named", 0, nil},
 			} {
-				code, body, h := s.call(op.method, op.path, op.body, op.ifMatch, refused.age, refused.amr...)
-				if code != 401 || body["code"] != "identity.step_up_required" {
-					t.Fatalf("%s: got %d %v, want 401 identity.step_up_required", refused.name, code, body)
-				}
-				challenge := h.Get("WWW-Authenticate")
-				if !strings.Contains(challenge, `error="insufficient_user_authentication"`) || !strings.Contains(challenge, `max_age="300"`) ||
-					!strings.Contains(challenge, `acr_values="urn:loa:2"`) {
-					t.Errorf("%s: challenge got %q, want RFC 9470's with max_age and the acr values", refused.name, challenge)
-				}
+				t.Run(refused.name, func(t *testing.T) {
+					code, body, h := s.call(op.method, op.path, op.body, op.ifMatch, refused.age, refused.amr...)
+					if code != 401 {
+						t.Fatalf("status: got %d %v, want 401", code, body)
+					}
+					if body["code"] != "identity.step_up_required" {
+						t.Errorf("code: got %v, want identity.step_up_required", body["code"])
+					}
+					challenge := h.Get("WWW-Authenticate")
+					for _, want := range []string{`error="insufficient_user_authentication"`, `max_age="300"`, `acr_values="urn:loa:2"`} {
+						if !strings.Contains(challenge, want) {
+							t.Errorf("challenge: got %q, want it to carry %s", challenge, want)
+						}
+					}
+				})
 			}
 			if after := s.audited(); after != before {
 				t.Errorf("audit entries after the refusals: got %d, want %d: a refusal writes none", after, before)
@@ -145,8 +151,11 @@ func TestStepUpOperations(t *testing.T) {
 			var detail map[string]any
 			pgtest.Scan(t, `SELECT detail->'authentication' FROM audit.audit_event WHERE tenant_id = $1 AND action = $2 ORDER BY seq DESC LIMIT 1`,
 				[]any{s.ten.ID, op.action}, &detail)
-			if amr, _ := json.Marshal(detail["amr"]); string(amr) != `["pwd","mfa"]` || detail["auth_time"] == nil {
-				t.Errorf("the audit entry's authentication: got %v, want auth_time and amr [pwd mfa]", detail)
+			if amr, _ := json.Marshal(detail["amr"]); string(amr) != `["pwd","mfa"]` { // a map's value always marshals
+				t.Errorf("the audit entry's amr: got %s, want [\"pwd\",\"mfa\"]", amr)
+			}
+			if detail["auth_time"] == nil {
+				t.Errorf("the audit entry's auth_time: got none in %v, want the sign-in time", detail)
 			}
 		})
 	}
@@ -158,13 +167,27 @@ func TestStepUpOperations(t *testing.T) {
 // is refused as for any operation of a person's.
 func TestStepUpUnprovable(t *testing.T) {
 	s := newStepUpStack(t, nil, nil)
-	code, body, h := s.call("PATCH", "/v1/ai-policy", `{"enabled": false}`, s.etag(t, "/v1/ai-policy"), 0, "pwd", "mfa")
-	if code != 403 || body["code"] != "identity.step_up_unprovable" || h.Get("WWW-Authenticate") != "" {
-		t.Errorf("got %d %v (challenge %q), want 403 identity.step_up_unprovable without a challenge", code, body, h.Get("WWW-Authenticate"))
-	}
-	for _, a := range []pgtest.Actor{s.ten.Agent, s.ten.Service} {
-		if code, body, _ := s.callAs(a, "PATCH", "/v1/ai-policy", `{"enabled": false}`, `"1"`, 0, "pwd", "mfa"); code != 403 || body["code"] != "identity.agent_not_allowed" {
-			t.Errorf("%s: got %d %v, want 403 identity.agent_not_allowed", a.Kind, code, body)
+	t.Run("person", func(t *testing.T) {
+		code, body, h := s.call("PATCH", "/v1/ai-policy", `{"enabled": false}`, s.etag(t, "/v1/ai-policy"), 0, "pwd", "mfa")
+		if code != 403 {
+			t.Fatalf("status: got %d %v, want 403", code, body)
 		}
+		if body["code"] != "identity.step_up_unprovable" {
+			t.Errorf("code: got %v, want identity.step_up_unprovable", body["code"])
+		}
+		if challenge := h.Get("WWW-Authenticate"); challenge != "" {
+			t.Errorf("challenge: got %q, want none", challenge)
+		}
+	})
+	for _, a := range []pgtest.Actor{s.ten.Agent, s.ten.Service} {
+		t.Run(a.Kind, func(t *testing.T) {
+			code, body, _ := s.callAs(a, "PATCH", "/v1/ai-policy", `{"enabled": false}`, `"1"`, 0, "pwd", "mfa")
+			if code != 403 {
+				t.Fatalf("status: got %d %v, want 403", code, body)
+			}
+			if body["code"] != "identity.agent_not_allowed" {
+				t.Errorf("code: got %v, want identity.agent_not_allowed", body["code"])
+			}
+		})
 	}
 }

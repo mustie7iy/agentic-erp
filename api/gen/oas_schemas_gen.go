@@ -13946,7 +13946,8 @@ type AuditEvent struct {
 	ObjectID OptUUID `json:"object_id"`
 	// Outcome, for example `success` or `denied`.
 	Outcome string `json:"outcome"`
-	// Action-specific detail.
+	// Action-specific detail. An operation marked `x-step-up` adds `authentication`: the sign-in's
+	// `auth_time`, `acr` and `amr`.
 	Detail AuditEventDetail `json:"detail"`
 	// Trace id of the request.
 	TraceID OptString `json:"trace_id"`
@@ -14069,7 +14070,8 @@ func (s *AuditEvent) SetClientAddress(val OptNilString) {
 	s.ClientAddress = val
 }
 
-// Action-specific detail.
+// Action-specific detail. An operation marked `x-step-up` adds `authentication`: the sign-in's
+// `auth_time`, `acr` and `amr`.
 type AuditEventDetail map[string]jx.Raw
 
 func (s *AuditEventDetail) init() AuditEventDetail {
