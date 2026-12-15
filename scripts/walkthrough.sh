@@ -23585,12 +23585,18 @@ step_sales_backlog() {
 # run of today, confirmed; a receipt on RBC's statement waits on the
 # incoming account for her to apply it; Mira's installation service is a
 # material, its type added to Maple's material types through a governed
-# change. It runs before the close, which locks today's period.
+# change. For the screens of batches 121-123: Lena drafts a second lease;
+# Anna saves and schedules a report of her own; Ben watches the year's
+# spend, which raises an alert open for Carla; Sam subscribes group
+# reporting to the closes' sign-offs, paused until it has its secret. It runs before the close, which locks today's period.
 step_screens_data() {
-  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material"
+  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material; a lease drafted; a report scheduled; an alert open; a webhook paused"
   screens_purchasing
   screens_receivables
   screens_service
+  screens_lease
+  screens_analytics
+  screens_webhook
   passed
 }
 
@@ -23716,6 +23722,75 @@ screens_service() {
   as mira
   api 200 '"material \(.number): \(.status)"' getMaterial -p "id=$material"
   expect "the service" "$(field '"\(.material_type) \(.status)"')" "service active"
+}
+
+# screens_lease is step_screens_data's lease: Lena enters the sales
+# office's delivery van, leased from Tyrell for four years from the first
+# of next month, and leaves it a draft until the signed contract comes
+# back; a draft posts nothing, so step 96's figures stay as they were.
+screens_lease() {
+  local center start body
+  as lena
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1300
+  center=$(field '.items[0].id')
+  start=$(month_first "$TODAY" 1)
+  say "Lena enters the sales office's delivery van, leased from Tyrell for four years from $start at 1,150.00 CAD a"
+  say "month in advance, 7 percent a year; it stays a draft until the signed contract comes back:"
+  body="{\"legal_entity_id\": \"$LE\", \"lessor_id\": \"$SUPPLIER\", \"commencement_date\": \"$start\", \"term_months\": 48,
+    \"payment_amount\": {\"amount\": \"1150.00\", \"currency\": \"CAD\"}, \"payment_frequency\": \"monthly\", \"payment_timing\": \"advance\",
+    \"annual_discount_rate_percent\": \"7\", \"cost_center_id\": \"$center\"}"
+  api 201 '"lease contract \(.document_number) with \(.lessor_name): \(.status), from \(.commencement_date), \(.payment_count) payments, \(.total_payments.amount) \(.total_payments.currency) in all, cost center \(.cost_center_code)"' \
+    createLeaseContract -body "$body"
+  expect "the van's lease" "$(field '"\(.status) \(.payment_count) \(.total_payments.amount) \(.cost_center_code)"')" "draft 48 55200.00 CC-1300"
+  QUIET=1 api 200 '' listLeaseContracts -p "legal_entity_id=$LE"
+  expect "Maple's lease contracts" "$(field '[.items[].status] | sort | join(" ")')" "active draft"
+}
+
+# screens_analytics is step_screens_data's analytics: Anna saves Maple's
+# expenses by cost center this year as a report of her own and schedules
+# it daily (the worker keeps its runs); Ben watches the year's spend in
+# CAD above nine tenths of it, rounded down to the hundred, so evaluated
+# it raises an alert, which stays open in Carla's list.
+screens_analytics() {
+  local q spec figure value watcher alert
+  as anna
+  say "Anna saves Maple's expenses by cost center this year as a report of her own and has it run every day:"
+  q="{\"expenses\": {\"measures\": [\"expenses\"], \"by\": [\"cost_center\"], \"where\": [{\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"company\", \"op\": \"in\", \"values\": [\"$CC\"]}], \"order_by\": \"cost_center\"}}"
+  spec="{\"title\": \"Expenses by cost center\", \"question\": \"What did each cost center spend this year?\", \"tables\": [{\"title\": \"Expenses by cost center, $YEAR\", \"query_id\": \"expenses\"}]}"
+  api 201 '"report \(.title), \(.status), owned by \(.owner_name)"' createReport -body "{\"spec\": $spec, \"queries\": $q}"
+  api 200 '"report \(.title): \(.schedule.frequency), dated in company \(.schedule.company)"' \
+    scheduleReport -p "id=$(field .id)" -if-match "$ETAG" -body "{\"frequency\": \"daily\", \"company\": \"$CC\"}"
+  expect "Anna's report" "$(field '"\(.owner_name) \(.schedule.frequency)"')" "Anna Analyst daily"
+  as ben
+  QUIET=1 api 200 '' runAnalyticsQuery -body "{\"measures\": [\"spend\"], \"by\": [\"currency\", \"fiscal_year\"], \"companies\": [\"$CC\"]}"
+  figure=$(field "[.rows[] | select(.[0].value == \"CAD\" and (.[1].value | tostring) == \"$YEAR\") | .[2].value][0] // \"\"")
+  [ -n "$figure" ] && [ "$figure" != null ] || fail "no spend in CAD this year: the story's invoices are not there"
+  value=$(amount $(($(cents "$figure") * 9 / 10 / 10000 * 10000)))
+  say "Maple's spend this year is $figure CAD. Ben watches the year's spend in CAD above $value, and evaluates it:"
+  api 201 '"watcher \(.name): \(.metric) \(.condition.kind) \(.condition.value) \(.condition.currency) by \(.grain), \(.status)"' createMetricWatcher \
+    -body "{\"name\": \"Spend this year above $value\", \"metric\": \"spend\", \"company\": \"$CC\", \"grain\": \"year\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"CAD\"}}"
+  watcher=$(field .id)
+  api 200 '"period \(.fiscal_year), raised \(.raised)"' evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
+  expect "the year judged, an alert raised" "$(field '"\(.fiscal_year) \(.raised) \(.alert.status)"')" "$YEAR true open"
+  alert=$(field .alert.id)
+  as carla
+  say "Carla finds it among the open alerts and leaves it for the demonstration:"
+  QUIET=1 api 200 '' listMetricAlerts -p status=open
+  expect "the open alert" "$(field "[.items[] | select(.id == \"$alert\") | .watcher_id] | join(\" \")")" "$watcher"
+}
+
+# screens_webhook is step_screens_data's webhook: Sam subscribes group
+# reporting's endpoint to the period and year closes' sign-offs and
+# pauses it at once: the endpoint has not been given the subscription's
+# secret yet, so its deliveries (the close's sign-off, step 171) are
+# held, not sent and refused.
+screens_webhook() {
+  as sam
+  say "Sam subscribes group reporting to the closes' sign-offs, paused until its endpoint has the secret:"
+  api 201 '"subscription \(.description) to \(.event_types | join(", ")): \(.status)"' createWebhookSubscription \
+    -body "{\"url\": \"https://$HOOK_ADDR/group/events\", \"description\": \"Group reporting\", \"event_types\": [\"com.example.erp.closing.period_close_signed_off.v1\", \"com.example.erp.closing.year_close_signed_off.v1\"]}"
+  api 200 '"subscription \(.description): \(.status)"' pauseWebhookSubscription -p "id=$(field .id)" -if-match "$ETAG"
+  expect "group reporting's subscription" "$(field .status)" paused
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
