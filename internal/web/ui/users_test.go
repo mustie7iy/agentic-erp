@@ -56,13 +56,13 @@ func userListOf(full bool) UserList {
 // userPageOf is a principal's page: an agent with its profile, its
 // block, roles and companies in every state, or a bare person.
 func userPageOf(full bool) UserPage {
-	u := UserPage{ID: "1", Name: "Jane Doe", Kind: "human", Status: "active", Created: day, Updated: day, SignIn: true}
+	u := UserPage{ID: "1", Name: "Jane Doe", Kind: "human", Status: "active", Created: day, Updated: day, SignIn: &UserSignIn{}}
 	if !full {
 		return u
 	}
 	r := refusal()
 	budget := Money{Amount: "500.00", Currency: "EUR"}
-	u.Kind, u.Name, u.SignIn, u.AllCompanies = "agent", "Clerk bot", false, true
+	u.Kind, u.Name, u.SignIn, u.AllCompanies = "agent", "Clerk bot", nil, true
 	u.Email, u.Subject, u.Issuer = "bot@example.com", "sub-1", "https://idp"
 	u.Agent = &UserAgent{Autonomy: 1, Type: "ap_exceptions", Model: "erp-default", Description: "Matches invoices", Budget: &budget}
 	u.Done, u.Refusal, u.Audit = i18n.UserDoneCreated, &r, "/reports/audit?object=1"
@@ -222,12 +222,61 @@ func TestUserGrantFormShows(t *testing.T) {
 	}
 }
 
+// TestUserSignInShows: a bound person's page offers the binding anew and
+// its removal, a danger with its reason; an unbound one's, the binding.
+func TestUserSignInShows(t *testing.T) {
+	u := userPageOf(false)
+	u.SignIn = &UserSignIn{Bound: true, Bind: "/users/1/binding", Unbind: &UserBlockForm{Action: "/users/1/unbind", CSRF: "c", ETag: `"3"`,
+		Key: "k", ReasonError: i18n.ActionReasonNeeded}}
+	got := markup(t, userPage(u))
+	for _, want := range []string{`href="/users/1/binding"`, "Replace the binding", `action="/users/1/unbind"`, `id="user-unbind-button"`,
+		`name="reason"`, `value="&#34;3&#34;"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a bound person: got no %q in %s", want, got)
+		}
+	}
+	u.SignIn = &UserSignIn{Bind: "/users/1/binding"}
+	got = markup(t, userPage(u))
+	if !strings.Contains(got, "Bind to an identity provider") || strings.Contains(got, "/unbind") {
+		t.Errorf("an unbound person: got %s, want the binding and no removal", got)
+	}
+}
+
+// TestUserBindingFormShows: the binding's form offers the active
+// providers, the one chosen selected, and says what is wrong first; with
+// the providers unread it asks for the id typed; a tenant without one is
+// told so with no form; a person who may not bind people gets no form.
+func TestUserBindingFormShows(t *testing.T) {
+	f := UserBindingForm{Person: "Jane", Back: "/users/1", Issuer: "https://old", Subject: "jane", Action: "/users/1/binding", CSRF: "c",
+		ETag: `"3"`, Key: "k", Options: []Option{{Value: "p1", Text: "https://idp", Selected: true}},
+		Values: map[string]string{FieldUserBindSubject: ""}, Errors: map[string]FormSaid{FieldUserBindSubject: {Key: i18n.UserBindSubjectNeeded}}}
+	got := markup(t, userBindingFormPage(f))
+	for _, want := range []string{`<option selected value="p1">`, "https://idp", "https://old", `id="user-bind-errors"`, `name="if_match"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the form: got no %q in %s", want, got)
+		}
+	}
+	f.Options = nil
+	if typed := markup(t, userBindingFormPage(f)); strings.Contains(typed, "<select") {
+		t.Errorf("providers unread: got a choice, want the id typed in %s", typed)
+	}
+	f.Options = []Option{}
+	if none := markup(t, userBindingFormPage(f)); !strings.Contains(none, `id="user-no-provider"`) || strings.Contains(none, "<form") {
+		t.Errorf("no provider: got %s, want the notice and no form", none)
+	}
+	if barred := markup(t, userBindingFormPage(UserBindingForm{Barred: true})); strings.Contains(barred, "<form") || !strings.Contains(barred, `id="barred"`) {
+		t.Errorf("barred: got %s", barred)
+	}
+}
+
 // TestUserPathsBuilt: a principal's forms and the list filtered are their
 // addresses, empty filters left out.
 func TestUserPathsBuilt(t *testing.T) {
 	for got, want := range map[string]string{
 		UserEditPath("1"):  "/users/1/edit",
-		UserBlockPath("1"): "/users/1/block",
+		UserBlockPath("1"):   "/users/1/block",
+		UserBindingPath("1"): "/users/1/binding",
+		UserUnbindPath("1"):  "/users/1/unbind",
 		UsersFor(url.Values{FieldUserKind: {"agent"}, FieldStatus: {""}}): "/users?kind=agent",
 	} {
 		if got != want {

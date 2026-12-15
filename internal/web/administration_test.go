@@ -13,6 +13,8 @@ func TestAdminPermissions(t *testing.T) {
 		"read the roles":           {permReadAccess, "listRoles"},
 		"read the SoD rules":       {permReadAccess, "listSodRules"},
 		"create a principal":       {permManageAccess, "createPrincipal"},
+		"bind a person":            {permBindPeople, "bindPrincipal"},
+		"unbind a person":          {permBindPeople, "unbindPrincipal"},
 		"assign a role":            {permManageAccess, "createRoleAssignment"},
 		"grant a permission":       {permManageAccess, "grantRolePermission"},
 		"read the org units":       {permReadCompanies, "listOrgUnits"},

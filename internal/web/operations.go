@@ -92,11 +92,13 @@ const (
 	// the country packs' list and the approvals' config_change summary,
 	// approval_object.go), the configuration versions' read (the number
 	// ranges' and versions' pages, and a new change request's base) and
-	// the webhooks' read. The companies', the
+	// the webhooks' read; binding people to the tenant's identity providers
+	// (users_binding.go, ADR-0031 As built (idpbind)). The companies', the
 	// connectors', the recommendations' and the operations' reads are
 	// permReadCompanies, permReadConnectors (arinvoices.go),
 	// permReadRecommendations and permReadOperations.
 	permManageAccess       = "identity.access.manage"
+	permBindPeople         = "identity.principal.bind"
 	permManageOrg          = "tenancy.org.manage"
 	permReadConfig         = "config.change.read"
 	permReadConfigVersions = "config.version.read"

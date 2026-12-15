@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // userEnds finds the ways to a grant's end on a principal's page.
@@ -16,7 +17,7 @@ var userEnds = regexp.MustCompile(`href="(/role-assignments/[0-9a-f-]+/end)"`)
 
 // TestUsers: against the real API, the list shows the tenant's people; a
 // person created on the form lands on their page, which says how they
-// come to sign in; a role granted from the role's form is there once
+// sign in; a role granted from the role's form is there once
 // though the form is sent twice with its key, and a company granted
 // beside it; the role's end is set from its end's page to tomorrow (it
 // started today); the person is renamed
@@ -45,7 +46,7 @@ func TestUsers(t *testing.T) {
 	status(t, "created", created, http.StatusSeeOther)
 	path, _, _ := strings.Cut(created.location(), "?")
 	holds(t, "created", b.get(created.location()).page(t).mainText(), "The user was created.", "Ruth Tester", "ruth@example.com",
-		"cannot sign in until an operator binds them")
+		"signs in with the sign-in subject above")
 	inventoried(t, "GET /users/{id}", rec.take())
 
 	grant := b.get(path + "/roles/new").page(t)
@@ -101,4 +102,56 @@ func TestUsers(t *testing.T) {
 		"if_match": {field(f, "if_match")}, "reason": {"Testing"}})
 	status(t, "oneself", refused, http.StatusConflict)
 	holds(t, "oneself", refused.page(t).mainText(), "You cannot block yourself.", "identity.cannot_block_self")
+}
+
+// TestUserBinding: against the real API, a person created on the form is
+// bound from their page's way to the binding's form to the tenant's
+// provider with a subject typed, and the page says so; the binding is
+// removed with a reason and the page says they cannot sign in; binding
+// oneself is the API's to refuse, and the form shows its code. Each route
+// calls only what its inventory lists.
+func TestUserBinding(t *testing.T) {
+	t.Parallel()
+	s := newStack(t, stackOptions{permissions: []string{permReadAccess, permManageAccess, permBindPeople}, seed: func(fixture.Env) {}})
+	// The tenant's provider in its registry, as the control plane registers
+	// it: the one the workspace's people sign in through.
+	pgtest.Exec(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
+		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3)`, s.ten.ID, s.is.URL, s.person.ID)
+	b := s.browser()
+	b.signIn()
+	rec := recordCalls(t, s)
+	form := formTo(b.get("/users/new").page(t), "/users/new")
+	created := b.do(http.MethodPost, "/users/new", url.Values{"csrf_token": {field(form, "csrf_token")},
+		"idempotency_key": {field(form, "idempotency_key")}, "kind": {"human"}, "display_name": {"Bea Binder"},
+		"external_subject": {"bea-" + s.person.ID.String()}})
+	status(t, "created", created, http.StatusSeeOther)
+	path, _, _ := strings.Cut(created.location(), "?")
+	holds(t, "created", b.get(path).page(t).raw, `href="`+path+`/binding"`)
+	rec.take()
+
+	bindForm := b.get(path + "/binding").page(t)
+	inventoried(t, "GET /users/{id}/binding", rec.take())
+	provider := attrOf(bindForm.all("option", "")[1], "value")
+	f := formTo(bindForm, path+"/binding")
+	bound := b.do(http.MethodPost, path+"/binding", url.Values{"csrf_token": {field(f, "csrf_token")}, "idempotency_key": {field(f, "idempotency_key")},
+		"if_match": {field(f, "if_match")}, "identity_provider_id": {provider}, "subject": {"00u-bea"}})
+	inventoried(t, "POST /users/{id}/binding", rec.take())
+	status(t, "bound", bound, http.StatusSeeOther)
+	page := b.get(bound.location()).page(t)
+	holds(t, "bound", page.mainText(), "The person was bound to the identity provider.", "00u-bea")
+	rec.take()
+
+	f = formTo(page, path+"/unbind")
+	unbound := b.do(http.MethodPost, path+"/unbind", url.Values{"csrf_token": {field(f, "csrf_token")}, "idempotency_key": {field(f, "idempotency_key")},
+		"if_match": {field(f, "if_match")}, "reason": {"Joins next month"}})
+	inventoried(t, "POST /users/{id}/unbind", rec.take())
+	status(t, "unbound", unbound, http.StatusSeeOther)
+	holds(t, "unbound", b.get(unbound.location()).page(t).mainText(), "The binding was removed", "cannot sign in until they are bound")
+
+	self := "/users/" + s.person.ID.String()
+	f = formTo(b.get(self+"/binding").page(t), self+"/binding")
+	refused := b.do(http.MethodPost, self+"/binding", url.Values{"csrf_token": {field(f, "csrf_token")}, "idempotency_key": {field(f, "idempotency_key")},
+		"if_match": {field(f, "if_match")}, "identity_provider_id": {provider}, "subject": {"me-again"}})
+	status(t, "oneself", refused, http.StatusConflict)
+	holds(t, "oneself", refused.page(t).mainText(), "You cannot change how you sign in yourself", "identity.cannot_bind_self")
 }

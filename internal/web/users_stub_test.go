@@ -33,11 +33,11 @@ type userStub struct {
 	writes                  atomic.Int32
 	person, agent, company  uuid.UUID
 	role, old, grant, ended uuid.UUID
-	access                  uuid.UUID
+	access, provider        uuid.UUID
 }
 
 // userPerms are every permission the users' screens hide by.
-var userPerms = []string{permReadAccess, permManageAccess, permReadCompanies, permReadAudit}
+var userPerms = []string{permReadAccess, permManageAccess, permBindPeople, permReadCompanies, permReadAudit}
 
 // userAt is when the stub's principals were made.
 var userAt = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
@@ -61,7 +61,7 @@ func userTagged(t *testing.T, v json.Marshaler, tag string) http.HandlerFunc {
 func newUserStub(t *testing.T) (*userStub, *browser, string) {
 	t.Helper()
 	us := &userStub{person: uuid.New(), agent: uuid.New(), company: uuid.New(), role: uuid.New(), old: uuid.New(), grant: uuid.New(),
-		ended: uuid.New(), access: uuid.New(), bodies: map[string]string{}}
+		ended: uuid.New(), access: uuid.New(), provider: uuid.New(), bodies: map[string]string{}}
 	us.perms.Store(userPerms)
 	us.down.Store("")
 	principals := us.principals()
@@ -81,6 +81,8 @@ func newUserStub(t *testing.T) (*userStub, *browser, string) {
 		"createPrincipal":      answer(201, mustJSON(t, principals[us.person.String()])),
 		"updatePrincipal":      answerOf(t, principals[us.person.String()]),
 		"block":                answerOf(t, principals[us.person.String()]),
+		"bind":                 answerOf(t, principals[us.person.String()]),
+		"unbind":               answerOf(t, principals[us.person.String()]),
 		"createRoleAssignment": answer(201, mustJSON(t, &grant)),
 		"createCompanyAccess":  answer(201, mustJSON(t, &access)),
 		"endRole":              answerOf(t, &grant),
@@ -100,7 +102,15 @@ func newUserStub(t *testing.T) (*userStub, *browser, string) {
 		},
 		"POST /v1/principals":      us.write("createPrincipal"),
 		"PATCH /v1/principals/":    us.write("updatePrincipal"),
-		"POST /v1/principals/":     us.write("block"),
+		"POST /v1/principals/": func(w http.ResponseWriter, r *http.Request) {
+			op := "block"
+			if _, verb, ok := strings.Cut(r.URL.Path, ":"); ok && verb != "block" {
+				op = verb
+			}
+			us.write(op)(w, r)
+		},
+		"GET /v1/identity-providers": answerOf(t, &gen.IdentityProviderPage{Items: []gen.IdentityProvider{{ID: us.provider,
+			Issuer: "https://login.acme.example", CreatedAt: userAt}}}),
 		"GET /v1/roles":            answerOf(t, &gen.RolePage{Items: []gen.Role{acc, role(us.old, "OLD", "inactive")}}),
 		"GET /v1/roles/":           answerOf(t, &acc),
 		"GET /v1/role-assignments": answerOf(t, &gen.RoleAssignmentPage{Items: []gen.RoleAssignment{grant, ended}}),
@@ -267,7 +277,7 @@ func TestUserStubbed(t *testing.T) {
 	path := "/users/" + us.person.String()
 	checkUserPages(t, b, map[string]userCheck{
 		"the person": {path + "?done=created", http.StatusOK, []string{"The user was created.", "jane-sub", "https://idp.example",
-			"cannot sign in until an operator binds them", "ACC", "Role ACC", "Unknown", "Ended", "Holds", "Starts later", "Acme GmbH",
+			"signs in with the sign-in subject above", `href="` + path + `/binding"`, `action="` + path + `/unbind"`, "ACC", "Role ACC", "Unknown", "Ended", "Holds", "Starts later", "Acme GmbH",
 			`href="/role-assignments/` + us.grant.String() + `/end"`, `href="/company-access/` + us.access.String() + `/end"`,
 			`href="` + path + `/edit"`, `href="` + path + `/roles/new"`, `href="` + path + `/companies/new"`, `action="` + path + `/block"`,
 			`/reports/audit?`}},
