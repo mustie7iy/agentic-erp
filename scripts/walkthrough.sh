@@ -23644,6 +23644,7 @@ step_signin_binding() {
   kill "$SIGNIN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
   wait "$SIGNIN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
   SIGNIN_PID=''
+  passed
 }
 
 # signin_stub starts the identity provider's stand-in (signinstub, the

@@ -260,7 +260,7 @@ func firstBusinessDay(t *testing.T, doc *config.Config, day string, lags []int) 
 // when WALKTHROUGH_BIN lacks one. TestWalkthroughBinaries keeps the
 // stand-ins equal to those the script names.
 var walkthroughBinaries = []string{"./cmd/erp", "./cmd/erp-server", "./internal/einvoicing/einvoicetest/providerstub",
-	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/natsbus/natstest/natsstub",
+	"./internal/integration/wmstest/wmsstub", "./internal/llm/llmtest/modelstub", "./internal/platform/authn/authntest/signinstub", "./internal/platform/natsbus/natstest/natsstub",
 	"./internal/platform/secrets/vaulttest/vaultstub", "./internal/platform/sftpclient/sftptest/sftpstub",
 	"./internal/platform/webhook/webhooktest/webhookstub"}
 
