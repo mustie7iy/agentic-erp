@@ -10243,6 +10243,13 @@
       "r": "internal/platform/uow/uow.go (Fingerprint) · internal/controlplane/http.go readBody · internal/controlplane/controlplane.go replay · internal/controlplane/providers.go claimKey · TestTenantCreationComparedCanonically · TestTenantKeyRecordedBeforeCanonicalHashing · TestIdentityProvidersThroughTheControlPlane · ADR-0008 As built (canon2) · 04-api-design §4.7, §4.15",
       "src": "po:2026-12-14",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "A tenant administrator binds a person of their own tenant to one of its active identity providers from the Users page, sees the binding, replaces or removes it (with a reason), and the person then signs in through it: bindPrincipal, unbindPrincipal and listIdentityProviders on the tenant API (x-agent: false), under the new permission identity.principal.bind granted to no role (a new tenant's first administrator holds every permission); binding oneself, an agent or a service, a person with access the caller lacks, a retired or another tenant's provider and a subject taken refused; reuses identity.BindPrincipal; audited and published (PrincipalBound, PrincipalUnbound) in the same transaction",
+      "r": "api/openapi.yaml · api/asyncapi.yaml · db/migrations/000585_principal_binding · internal/identity/rebinding.go · internal/web/users_binding.go (bindingMay, where step-up is checked next) · TestBindPerson · TestBindPersonAccess · TestBindPersonTenantIsolation · TestConcurrentBinds · TestUserBinding · TestUserBindingInTheBrowser · walkthrough step 171 (step_signin_binding) · ADR-0031 As built (idpbind) · ADR-0085 As built (batch 123) · 03-data-model §3.4 · 04-api-design §4.15",
+      "src": "po:2026-12-15",
+      "c": []
      }
     ]
    }

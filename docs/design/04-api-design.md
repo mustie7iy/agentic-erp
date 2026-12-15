@@ -1457,6 +1457,20 @@ which is reachable only inside the platform (ADR-0015).
 | `bindPrincipal` | `POST /control/v1/tenants/{id}/principals/{principal_id}:bind` | Binds the principal to an active provider with its subject there; `If-Match` required; publishes `PrincipalBound`; `erp:admin` |
 | `getAuthPolicy`, `updateAuthPolicy` | `GET`, `PATCH /control/v1/tenants/{id}/auth-policy` | Multi-factor requirement, session lifetime and idle timeout; merge patch with `If-Match`; publishes `AuthPolicyChanged`; `erp:admin` |
 
+The tenant API has its own binding of people (ADR-0031 As built
+(idpbind)): `bindPrincipal` (`POST /v1/principals/{id}:bind`) and
+`unbindPrincipal` (`POST /v1/principals/{id}:unbind`, with a reason), both
+`x-agent: false`, under `identity.principal.bind`, with `If-Match` and an
+`Idempotency-Key`; `listIdentityProviders` (`GET /v1/identity-providers`,
+`identity.access.read`) lists the tenant's active providers' id, issuer
+and registration time. They refuse binding oneself (409
+`identity.cannot_bind_self`), an agent or a service (422
+`identity.not_a_person`), a person holding access the caller does not
+(403 `identity.bind_exceeds_access`), a retired provider (422
+`identity.provider_retired`) and a subject another person of the tenant
+holds (409 `identity.subject_taken`); removing a binding that is none is
+409 `identity.not_bound`.
+
 The control plane follows this document's rules (problems, pagination,
 idempotency, concurrency) with these differences:
 

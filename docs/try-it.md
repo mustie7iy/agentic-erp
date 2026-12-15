@@ -275,7 +275,11 @@ Sign in as **Ada Admin** and open **Administration**.
 
 - **Access**: **Users** lists the story's people, its AI agents and Maple's
   billing system; open a person to see their roles and the companies
-  they may act in. **Roles** lists the job roles and the approver roles,
+  they may act in. Open Bea Newhire, whom the story bound to the sign-in
+  service: **Replace the binding** binds her again with another subject,
+  and **Remove the binding** takes it away with a reason, after which she
+  cannot sign in (nobody changes their own).
+  **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
   whoever administers access does not release payment runs, and a second
   one, on managing the organisation, which the story gave an end date.
