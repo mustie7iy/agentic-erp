@@ -300,8 +300,13 @@ Sign in as **Ada Admin** and open **Administration**.
   has the tax analytics' and the supplier portal's.
 - **AI and agents**: **Agent sessions** lists what each agent did and
   the tools it called; **Recommendations** what the agents recommended
-  and what people decided. **AI policy** shows the defaults: AI on, the
-  platform's models, no monthly cap; the story does not change it.
+  and what people decided. **AI policy**, which only Ada may change, has
+  AI on, the platform's models and a monthly cap of 100.00 USD on model
+  spending that Ada set just before the close (the cap is always in US
+  dollars, the currency of the models' prices). Under it, **Usage** shows
+  this month's model calls per agent or person, beside the cap; their
+  cost is 0.00 USD, because the try-out's stand-in model is priced at
+  nothing.
 
 ## Part 2: the story in the terminal
 

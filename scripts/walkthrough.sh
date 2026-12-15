@@ -23588,15 +23588,18 @@ step_sales_backlog() {
 # change. For the screens of batches 121-123: Lena drafts a second lease;
 # Anna saves and schedules a report of her own; Ben watches the year's
 # spend, which raises an alert open for Carla; Sam subscribes group
-# reporting to the closes' sign-offs, paused until it has its secret. It runs before the close, which locks today's period.
+# reporting to the closes' sign-offs, paused until it has its secret; Ada
+# caps the tenant's model spending (product owner 2026-12-15). It runs
+# before the close, which locks today's period.
 step_screens_data() {
-  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material; a lease drafted; a report scheduled; an alert open; a webhook paused"
+  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material; a lease drafted; a report scheduled; an alert open; a webhook paused; a monthly cap on AI spending"
   screens_purchasing
   screens_receivables
   screens_service
   screens_lease
   screens_analytics
   screens_webhook
+  screens_ai_policy
   passed
 }
 
@@ -23791,6 +23794,31 @@ screens_webhook() {
     -body "{\"url\": \"https://$HOOK_ADDR/group/events\", \"description\": \"Group reporting\", \"event_types\": [\"com.example.erp.closing.period_close_signed_off.v1\", \"com.example.erp.closing.year_close_signed_off.v1\"]}"
   api 200 '"subscription \(.description): \(.status)"' pauseWebhookSubscription -p "id=$(field .id)" -if-match "$ETAG"
   expect "group reporting's subscription" "$(field .status)" paused
+}
+
+# screens_ai_policy is step_screens_data's AI policy (ADR-0036): Ada, whose
+# administrator role alone manages it, caps the tenant's model spending
+# at 100.00 USD a month (the cap is in USD, the model prices' currency)
+# and leaves every other setting at its default. It is harmless to the
+# close agent after it (step 171): the gateway holds a call at what it may
+# cost, and the story's one price, the stand-in's (model_price), is zero,
+# so no call comes near the cap; the month's usage is read first to show
+# it is below it.
+screens_ai_policy() {
+  local cap=100.00 cost
+  as ada
+  QUIET=1 api 200 '' getAiUsage
+  cost=$(field .cost.amount)
+  expect "the usage's currency" "$(field .cost.currency)" USD
+  [ "$(cents "$cost")" -lt "$(cents "$cap")" ] || fail "the month's model spending, $cost USD, is not below the cap of $cap USD"
+  say "This month the agents and the capture made $(field .calls) model calls through the gateway, which cost $cost USD at the"
+  say "stand-in's price. Ada caps the tenant's model spending at $cap USD a month and leaves the rest as it is:"
+  QUIET=1 api 200 '' getAiPolicy
+  api 200 '"AI policy version \(.version): active \(.active), monthly cap \(.monthly_cap.amount) \(.monthly_cap.currency), documents to models \(.documents_to_models)"' \
+    updateAiPolicy -if-match "$ETAG" -body "{\"monthly_cap\": {\"amount\": \"$cap\", \"currency\": \"USD\"}}"
+  expect "the AI policy" "$(field '"\(.active) \(.monthly_cap.amount) \(.monthly_cap.currency) \(.documents_to_models) \(.allowed_models | length)"')" "true $cap USD true 0"
+  api 200 '"usage of \(.month): \(.calls) calls, \(.cost.amount) \(.cost.currency) of a cap of \(.monthly_cap.amount) \(.monthly_cap.currency)"' getAiUsage
+  expect "the cap beside the usage" "$(field .monthly_cap.amount)" "$cap"
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
