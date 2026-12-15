@@ -84,7 +84,7 @@ when it reaches them (credit_manager, control_owner, sales_master_data,
 records_administrator, privacy_officer and the trade compliance
 officer's).
 
-## Part 1: the screens (about thirteen stops)
+## Part 1: the screens (about sixteen stops)
 
 ### 1. Sign in as Carla Controller
 
@@ -226,6 +226,83 @@ its periods are open (it reopens on its next change), the group MAPLE's
 final run for this month reads as stale, and in January the locked month
 is last year's December. Everything the story made can be looked at.
 
+### 14. Fixed assets and leases, as Carla Controller and Lena Leases
+
+Sign in as **Carla Controller**, open **Finance** and look under
+**Assets and leases**. **Fixed assets** lists Maple's machines: the
+milling machine, the lathe and the others active, one retired and the
+copy entered twice, cancelled. Open one to see its cost, its depreciation
+in each ledger and its history. **Asset acquisitions** shows how the
+supplier's invoice for two machines was split onto them; **Clearing
+items** is what is still waiting to be put on an asset. **Retirements**
+has the press, part sold and the rest scrapped; **Transfers** the milling
+machine moved to another cost center and part of it to a tool.
+**Depreciation runs** lists the monthly runs, and the **Asset history
+sheet** gives the year's movements per asset class (also as a download).
+
+Then sign in as **Lena Leases**. **Leases** has two contracts: the office
+floor rented from Tyrell for three years, active, and the sales office's
+delivery van, a draft waiting for the signed contract. Open the floor's
+contract for its 36 payments and its schedule of interest and
+depreciation. **Lease runs** has the run of the floor's first month. The
+list of leases links to the lease liability's split: what is due within
+a year and what later, reconciled to the ledger.
+
+### 15. Analytics, as Anna Analyst, Ben Buyer and Carla Controller
+
+Sign in as **Anna Analyst**, open **Controlling** and look under
+**Analytics**. **Saved reports** has her report of expenses by cost
+center this year, run every day; open it and run it to see the figures.
+**Report runs** lists its daily runs, kept with their results (the first
+appears a minute or so after it was scheduled). **Explore** asks the
+figures a question of your own: choose a metric such as revenue or
+expenses, a breakdown such as cost center or month, and the company.
+
+Then sign in as **Ben Buyer**: **Metric watchers** has his three
+watchers on spend, the newest on this year's spend above a limit, which
+raised an alert. A watcher belongs to the person who set it, so each
+person sees only their own.
+
+Sign in as **Carla Controller**: **Alerts** lists two alerts on Ben's
+watchers, one she acknowledged during the story and this year's, still
+open. **Saved reports** has her revenue reports, one shared with Vera
+Viewer. Process maps are **Pia Process Analyst**'s: the purchase-to-pay
+process drawn from the story's orders, receipts, invoices and payments.
+
+### 16. Administration, as Ada Admin
+
+Sign in as **Ada Admin** and open **Administration**.
+
+- **Access**: **Users** lists the story's people, its AI agents and Maple's
+  billing system; open a person to see their roles and the companies
+  they may act in. **Roles** lists the job roles and the approver roles,
+  each with its permissions and holders. **SoD rules** has the rule that
+  whoever administers access does not release payment runs, and a second
+  one ended.
+- **Organisation**: **Org units** lists the plants of Maple and its UAE
+  sister company and their stores; the companies themselves are under
+  Finance. **Number ranges** shows how each company numbers its
+  documents.
+- **Configuration**: **Change requests** lists every configuration change
+  of the story, nearly all approved and active, one waiting for approval
+  and a few withdrawn; open one to see its changes, its evidence and who
+  approved it. **Regression suites**, **Configuration versions** and
+  **Country packs** are the replays, versions and countries' rules behind
+  them.
+- **Integration**: **Connectors** has SAP's file, the treasury system,
+  the UAE company's two e-invoicing services (one of them Evatra) and the
+  Toronto warehouse, transport and trade compliance systems (the last
+  three switched off).
+  **Integration messages** lists what went to and came from them.
+  **Webhooks** has the treasury system's subscription, active, with its
+  deliveries, and group reporting's, paused until its endpoint has the
+  secret, holding the close's sign-off for it; the tab of deleted ones
+  has the tax analytics' and the supplier portal's.
+- **AI and agents**: **Agent sessions** lists what each agent did and
+  the tools it called; **Recommendations** what the agents recommended
+  and what people decided. **AI policy** shows the defaults: AI on, the
+  platform's models, no monthly cap; the story does not change it.
+
 ## Part 2: the story in the terminal
 
 Everything the screens show was made by the story. To read it, open the
@@ -259,7 +336,9 @@ each of these steps.
    more than ordered is refused.
 10. **Step 170, work in progress for the screens.** A requisition left
     waiting for approval, an order part received with a change drafted,
-    invoices overdue today, a dispute left open, a receipt left to apply.
+    invoices overdue today, a dispute left open, a receipt left to apply,
+    a lease drafted, a report scheduled, an alert left open and a webhook
+    paused.
 11. **The final step, the close.** The checklist, the checks the system
     runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
     the try-out and the previous month closed and locked.
@@ -285,6 +364,14 @@ The web workspace covers finance work. These have screens:
   reconciliation (each also as a download), a document's audit history
 - **Purchasing**: requisitions, purchase orders and their changes,
   requests for quotation, contracts, goods receipts, spend
+- **Fixed assets and leases**: assets, acquisitions, retirements,
+  transfers, depreciation runs, the asset history sheet, lease contracts,
+  lease runs and the lease liability's split
+- **Analytics**: saved reports and their runs, metric watchers and
+  alerts, questions on the figures, process maps
+- **Administration**: users, roles, segregation of duties, org units,
+  number ranges, configuration changes, connectors, webhooks, the AI
+  agents' sessions and recommendations, the AI policy
 
 These are built and work, as the story shows, but have **no screen yet**
 (they are used through the system's interface, by other systems and by
@@ -297,12 +384,11 @@ the story):
   disputes, credit limits
 - Stock and supply chain: materials, stock movements, counts, batches and
   serial numbers, material requirements planning, warehouse and transport
-- Fixed assets and leases; cash management and liquidity forecasts
+- Cash management and liquidity forecasts
 - E-invoicing
 - Cost centers, internal orders, profitability, planning
 - Controls, access reviews, risks, retention and privacy
-- The AI agents and natural-language questions
-- Setting the company up, its people and their roles
+- Asking the AI agents questions in plain words
 
 ## What is different from the real thing
 
