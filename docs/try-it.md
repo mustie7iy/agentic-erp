@@ -278,7 +278,7 @@ Sign in as **Ada Admin** and open **Administration**.
   they may act in. **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
   whoever administers access does not release payment runs, and a second
-  one ended.
+  one, on managing the organisation, which the story gave an end date.
 - **Organisation**: **Org units** lists the plants of Maple and its UAE
   sister company and their stores; the companies themselves are under
   Finance. **Number ranges** shows how each company numbers its
