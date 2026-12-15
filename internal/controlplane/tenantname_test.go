@@ -162,19 +162,24 @@ func TestTenantNameTakenFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n := 1; n <= 3; n++ { // the key's replay, the refusal's replay, the lookup
-		count := 0
-		s.Begin = func(ctx context.Context, scope database.Scope) (pgx.Tx, error) {
-			tx, err := s.Pool.Begin(ctx, scope)
-			if err != nil {
-				return nil, err
+	for n, what := range []string{1: "the key's replay", 2: "the refusal's replay", 3: "the lookup"} {
+		if n == 0 {
+			continue
+		}
+		t.Run(what, func(t *testing.T) {
+			count := 0
+			s.Begin = func(ctx context.Context, scope database.Scope) (pgx.Tx, error) {
+				tx, err := s.Pool.Begin(ctx, scope)
+				if err != nil {
+					return nil, err
+				}
+				return &pgtest.FailingTx{Tx: tx, FailAt: n, Count: &count}, nil
 			}
-			return &pgtest.FailingTx{Tx: tx, FailAt: n, Count: &count}, nil
-		}
-		_, _, err := s.Create(ctx, op, createRequest(t, name, "key-"+uuid.NewString()))
-		if !errors.Is(err, pgtest.ErrInjected) {
-			t.Errorf("statement %d failing: got %v, want the injected failure", n, err)
-		}
+			_, _, err := s.Create(ctx, op, createRequest(t, name, "key-"+uuid.NewString()))
+			if !errors.Is(err, pgtest.ErrInjected) {
+				t.Errorf("statement %d failing: got %v, want the injected failure", n, err)
+			}
+		})
 	}
 	s.Begin = func(context.Context, database.Scope) (pgx.Tx, error) { return nil, errors.New("database down") }
 	_, _, err = s.Create(ctx, op, createRequest(t, name, ""))
