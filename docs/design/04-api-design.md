@@ -1444,7 +1444,7 @@ which is reachable only inside the platform (ADR-0015).
 | Operation | Method | Notes |
 |---|---|---|
 | `listTenants` | `GET /control/v1/tenants` | `status` filter; `order_by` `created_at` (default, newest first) or `name`; cursor pages |
-| `createTenant` | `POST /control/v1/tenants` | `Idempotency-Key` required; the tenant, its administrator, roles, legal entities, configuration v1 and, with `identity_provider` (required in production), its identity provider in one transaction; 201 with the tenant and what was provisioned |
+| `createTenant` | `POST /control/v1/tenants` | `Idempotency-Key` required; the tenant, its administrator, roles, legal entities, configuration v1 and, with `identity_provider` (required in production), its identity provider in one transaction; 201 with the tenant and what was provisioned; 409 `tenancy.tenant_name_taken`, naming the tenant that has it, for a name a live (not offboarded) tenant of the cell has, case and white space aside (ADR-0015 As built) |
 | `getTenant` | `GET /control/v1/tenants/{id}` | `ETag` = version |
 | `suspendTenant`, `resumeTenant`, `offboardTenant` | `POST /control/v1/tenants/{id}:verb` | `If-Match` required; 409 `tenancy.invalid_transition` outside active → suspended → active, active or suspended → offboarded (final); offboarding refused 409 `tenancy.legal_hold` while a legal hold of the tenant stands, naming how many (ADR-0079 §13, A010) |
 | `rotateTenantKey` | `POST /control/v1/tenants/{id}:rotateKey` | `If-Match` required; a new field-encryption key, every sensitive field re-sealed (ADR-0018) |

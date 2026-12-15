@@ -316,7 +316,7 @@ func TestImportRefusals(t *testing.T) {
 		sum := sha256.Sum256([]byte(content))
 		return hex.EncodeToString(sum[:])
 	}
-	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported","region":"eu-west","group_currency":"EUR","status":"active"}`
+	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported ` + tenant.String() + `","region":"eu-west","group_currency":"EUR","status":"active"}`
 	roleLine := `{"tenant_id":"` + tenant.String() + `","id":"` + uuid.NewString() + `","code":"NOBODY","name":"Nobody","description":null,"status":"active","created_by":"` + uuid.NewString() + `","created_at":"2026-10-12T00:00:00Z","updated_at":"2026-10-12T00:00:00Z","updated_by":"` + uuid.NewString() + `","version":1}` + "\n"
 	manifest := func(tb testing.TB, dir string, tables string) string {
 		tb.Helper()
@@ -647,7 +647,7 @@ func TestImportRefusesUnexportedTables(t *testing.T) {
 	pgtest.Exec(t, `CREATE SEQUENCE `+sentinel+`; GRANT USAGE, SELECT, UPDATE ON SEQUENCE `+sentinel+` TO erp_app`)
 	t.Cleanup(func() { pgtest.Exec(t, `DROP SEQUENCE IF EXISTS `+sentinel) })
 	tenant := uuid.Must(uuid.NewV7())
-	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported","region":"eu-west","group_currency":"EUR","status":"active"}`
+	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported ` + tenant.String() + `","region":"eu-west","group_currency":"EUR","status":"active"}`
 	cases := map[string]string{
 		"unknown table": sentinel,
 		"injection":     `(SELECT nextval('` + sentinel + `') AS n, $1::uuid AS tenant_id) s`,
@@ -673,5 +673,28 @@ func TestImportRefusesUnexportedTables(t *testing.T) {
 				t.Errorf("got %d tenant rows, want the import rolled back", n)
 			}
 		})
+	}
+}
+
+// TestImportRefusesALiveName: a tenant is not imported under a name a live
+// tenant of the cell has, compared without case and with runs of white
+// space as one (000585; ADR-0015 As built, tenant names): the import is
+// refused and leaves nothing.
+func TestImportRefusesALiveName(t *testing.T) {
+	ctx := context.Background()
+	store := blobstore.Dir{Root: t.TempDir()}
+	im := &offboarding.Importer{Pool: pgtest.Pool(t), Store: store, AppRole: "erp_app"}
+	live := pgtest.NewTenant(t)
+	tenant := uuid.Must(uuid.NewV7())
+	key := "tenants/" + tenant.String() + "/exports/named/manifest.json"
+	body := `{"tenant_id":"` + tenant.String() + `","tenant":{"id":"` + tenant.String() + `","name":"  TENANT   ` + strings.ToUpper(live.ID.String()) +
+		`","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`
+	if err := store.Put(ctx, key, []byte(body), blobstore.PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := im.Import(ctx, key)
+	pgtest.CheckErr(t, err, "tenant_name_live")
+	if n := count(t, `SELECT count(*) FROM tenancy.tenant WHERE id = $1`, tenant); n != 0 {
+		t.Errorf("got %d tenant rows, want the import rolled back", n)
 	}
 }

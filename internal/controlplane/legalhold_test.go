@@ -35,7 +35,7 @@ type heldPlane struct {
 func newHeldPlane(t *testing.T) *heldPlane {
 	t.Helper()
 	p := newPlane(t)
-	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Held"), "Idempotency-Key", "key-"+uuid.NewString())
+	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Held")), "Idempotency-Key", "key-"+uuid.NewString())
 	return &heldPlane{p: p, tenant: uuid.MustParse(created["id"].(string))}
 }
 
@@ -142,7 +142,7 @@ func TestOffboardingHeldFailures(t *testing.T) {
 	s := service(t)
 	ctx := context.Background()
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
-	created, _, err := s.Create(ctx, op, provisioning.Request{Name: "Held", Region: "eu-west", GroupCurrency: "EUR", Document: fixture.Document(t),
+	created, _, err := s.Create(ctx, op, provisioning.Request{Name: fresh("Held"), Region: "eu-west", GroupCurrency: "EUR", Document: fixture.Document(t),
 		Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}})
 	if err != nil {
 		t.Fatal(err)

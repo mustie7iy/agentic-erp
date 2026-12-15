@@ -616,7 +616,7 @@ func TestRegistrationProbesTheProvider(t *testing.T) {
 // the tenant's identity provider and answers its id.
 func TestProvisioningWithAProviderThroughTheControlPlane(t *testing.T) {
 	p := newPlane(t)
-	body := strings.TrimSuffix(strings.TrimSpace(tenantBody(t, "With a provider")), "}") +
+	body := strings.TrimSuffix(strings.TrimSpace(tenantBody(t, fresh("With a provider"))), "}") +
 		`, "identity_provider": {"issuer": "https://idp-` + uuid.NewString() + `.example.com", "audience": "erp-api", "amr_values": ["mfa"]}}`
 	created, _ := p.must(201, "ops|alice", "POST", tenants, body, "Idempotency-Key", "key-"+uuid.NewString())
 	provisioned, _ := created["provisioned"].(map[string]any)

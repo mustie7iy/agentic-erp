@@ -26,7 +26,7 @@ import (
 func TestKeyRotationPolicy(t *testing.T) {
 	p := newPlane(t)
 	ctx := context.Background()
-	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Aging"), "Idempotency-Key", "key-"+uuid.NewString())
+	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Aging")), "Idempotency-Key", "key-"+uuid.NewString())
 	id := uuid.MustParse(created["id"].(string))
 	pool := p.s.Pool
 	var logs pgtest.SyncBuffer // Run logs on its goroutine while the test polls
@@ -183,7 +183,7 @@ func TestARotationFailureDoesNotStopTheRound(t *testing.T) {
 	ctx := context.Background()
 	var ids []uuid.UUID
 	for _, name := range []string{"Stuck", "Behind"} {
-		created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, name), "Idempotency-Key", "key-"+uuid.NewString())
+		created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh(name)), "Idempotency-Key", "key-"+uuid.NewString())
 		id := uuid.MustParse(created["id"].(string))
 		pgtest.Exec(t, `UPDATE tenancy.tenant_key SET created_at = now() - interval '25 hours', version = version + 1 WHERE tenant_id = $1 AND status = 'active'`, id)
 		ids = append(ids, id)
@@ -223,7 +223,7 @@ func TestARotationFailureDoesNotStopTheRound(t *testing.T) {
 func TestKeyRotationClock(t *testing.T) {
 	p := newPlane(t)
 	ctx := context.Background()
-	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Clocked"), "Idempotency-Key", "key-"+uuid.NewString())
+	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Clocked")), "Idempotency-Key", "key-"+uuid.NewString())
 	id := uuid.MustParse(created["id"].(string))
 	// 25 hours old by the database's clock, 23 by a clock two hours behind:
 	// inside the 24-hour policy for the rotator.

@@ -153,6 +153,13 @@ func (p *plane) problem(status int, code, subject, method, path, body string, ex
 	return m
 }
 
+// fresh is a tenant name of this run's: a live tenant's name is unique in
+// the cell (000585), and the package database keeps every earlier test's
+// tenants, under -count too.
+func fresh(name string) string {
+	return name + " " + uuid.NewString()[:8]
+}
+
 // tenantBody is a valid TenantCreate with the fixture configuration.
 func tenantBody(t *testing.T, name string) string {
 	t.Helper()
@@ -204,6 +211,7 @@ func TestTenantsLifecycleThroughTheControlPlane(t *testing.T) {
 type lifecycle struct {
 	p        *plane
 	recorded *memoryDirectory
+	name     string         // the tenant's name
 	body     string         // the provisioning request
 	id       string         // the tenant
 	prov     map[string]any // what provisioning made for it
@@ -229,7 +237,8 @@ func (s *lifecycle) operatorsOnly(t *testing.T) {
 func (s *lifecycle) provision(t *testing.T) {
 	p := s.p.in(t)
 	key := "key-" + uuid.NewString()
-	body := tenantBody(t, "Acme")
+	name := fresh("Acme")
+	body := tenantBody(t, name)
 	created, h := p.must(201, "ops|alice", "POST", tenants, body, "Idempotency-Key", key)
 	id := created["id"].(string)
 	prov := created["provisioned"].(map[string]any)
@@ -264,9 +273,9 @@ func (s *lifecycle) provision(t *testing.T) {
 	if got := again["provisioned"].(map[string]any)["administrator_id"]; got != prov["administrator_id"] {
 		t.Errorf("replay administrator: got %v, want %v", got, prov["administrator_id"])
 	}
-	p.problem(422, "request.idempotency_key_reused", "ops|alice", "POST", tenants, tenantBody(t, "Other"), "Idempotency-Key", key)
+	p.problem(422, "request.idempotency_key_reused", "ops|alice", "POST", tenants, tenantBody(t, fresh("Other")), "Idempotency-Key", key)
 	p.problem(422, "request.idempotency_key_reused", "ops|bob", "POST", tenants, body, "Idempotency-Key", key)
-	s.body, s.id, s.prov = body, id, prov
+	s.name, s.body, s.id, s.prov = name, body, id, prov
 }
 
 // requestRules: what a create request must carry.
@@ -318,7 +327,7 @@ func firstErrorField(t *testing.T, problem map[string]any) string {
 func (s *lifecycle) listing(t *testing.T) {
 	p := s.p.in(t)
 	id := s.id
-	second, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Beta"), "Idempotency-Key", "key-"+uuid.NewString())
+	second, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Beta")), "Idempotency-Key", "key-"+uuid.NewString())
 	page, _ := p.must(200, "ops|alice", "GET", tenants+"?status=active&page_size=1", "")
 	if n := len(page["items"].([]any)); n != 1 {
 		t.Errorf("first page: got %d tenants, want 1", n)
@@ -376,8 +385,8 @@ func (s *lifecycle) readOne(t *testing.T) {
 	p := s.p.in(t)
 	id := s.id
 	got, h := p.must(200, "ops|alice", "GET", tenants+"/"+id, "")
-	if got["name"] != "Acme" {
-		t.Errorf("get name: got %v, want Acme", got["name"])
+	if got["name"] != s.name {
+		t.Errorf("get name: got %v, want %s", got["name"], s.name)
 	}
 	if etag := h.Get("ETag"); etag != `"1"` {
 		t.Errorf("get ETag: got %s, want \"1\"", etag)
@@ -665,7 +674,7 @@ func (s *lifecycle) erasure(t *testing.T) {
 // without the claim may do everything.
 func TestOperatorRoles(t *testing.T) {
 	p := newPlane(t)
-	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Roled"), "Idempotency-Key", "key-"+uuid.NewString())
+	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Roled")), "Idempotency-Key", "key-"+uuid.NewString())
 	id := created["id"].(string)
 	with := func(roles any) string {
 		return "Bearer " + p.is.Token(p.t, uuid.Nil, "ops|roled", map[string]any{"tenant_id": nil, "roles": roles})
@@ -825,7 +834,7 @@ func TestDatabaseFailuresAreReported(t *testing.T) {
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
 	doc := fixture.Document(t)
 	request := func(key string) provisioning.Request {
-		return provisioning.Request{Name: "Acme", Region: "eu-west", GroupCurrency: "EUR", Document: doc,
+		return provisioning.Request{Name: fresh("Acme"), Region: "eu-west", GroupCurrency: "EUR", Document: doc,
 			Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}, Idempotency: &provisioning.Idempotency{Key: key, Request: uow.Fingerprint{Hash: []byte("h")}}}
 	}
 	first := "key-first-" + uuid.NewString() // a key of this run's: an earlier run's would replay its tenant
@@ -921,13 +930,15 @@ func TestProvisioningKeyUniqueness(t *testing.T) {
 	s := service(t)
 	ctx := context.Background()
 	op := controlplane.OperatorFrom(reqctx.Claims{Issuer: "https://ops", Subject: "alice"})
-	req := provisioning.Request{Name: "Acme", Region: "eu-west", GroupCurrency: "EUR", Document: fixture.Document(t),
+	req := provisioning.Request{Name: fresh("Acme"), Region: "eu-west", GroupCurrency: "EUR", Document: fixture.Document(t),
 		Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada"}, Operator: "alice",
 		Idempotency: &provisioning.Idempotency{Key: "race-" + uuid.NewString(), Request: uow.Fingerprint{Hash: []byte("h")}, ActorID: op.ID}}
 	if _, err := s.Provisioner.Provision(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.Provisioner.Provision(ctx, req) // the replay check was skipped: straight to the insert
+	again := req
+	again.Name = fresh("Acme")                    // a name of its own: the same one is refused first (TestTenantNameTaken)
+	_, err := s.Provisioner.Provision(ctx, again) // the replay check was skipped: straight to the insert
 	p := problem.From(err)
 	if p.Status != 409 {
 		t.Errorf("second: got status %d, want 409: %v", p.Status, err)
@@ -987,7 +998,7 @@ type rotationScenario struct {
 // house banks.
 func (s *rotationScenario) provisionedKey(t *testing.T) {
 	p, ctx := s.p.in(t), context.Background()
-	s.created, _ = p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Keyed"), "Idempotency-Key", "key-"+uuid.NewString())
+	s.created, _ = p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Keyed")), "Idempotency-Key", "key-"+uuid.NewString())
 	s.id = s.created["id"].(string)
 	rows, _ := pgtest.Admin(t).Query(ctx, `SELECT status FROM tenancy.tenant_key WHERE tenant_id = $1`, uuid.MustParse(s.id))
 	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
@@ -1214,7 +1225,7 @@ func (m *memoryDirectory) Upsert(_ context.Context, e directory.Entry) error {
 // is reported.
 func TestTenantFingerprint(t *testing.T) {
 	p := newPlane(t)
-	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, "Printed"), "Idempotency-Key", "key-"+uuid.NewString())
+	created, _ := p.must(201, "ops|alice", "POST", tenants, tenantBody(t, fresh("Printed")), "Idempotency-Key", "key-"+uuid.NewString())
 	id := created["id"].(string)
 	got, h := p.must(200, "ops|alice", "GET", tenants+"/"+id+"/fingerprint", "")
 	fp := got["fingerprint"].(map[string]any)

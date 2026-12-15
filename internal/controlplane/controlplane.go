@@ -304,29 +304,72 @@ func (s *Service) Fingerprint(ctx context.Context, id uuid.UUID) (Tenant, offboa
 
 // Create provisions a tenant for the operator. With req.Idempotency set, a
 // retry of an earlier request answers the tenant that request created
-// (replayed = true) instead of creating a second one.
+// (replayed = true) instead of creating a second one. A name a live
+// tenant has is refused (409 tenancy.tenant_name_taken), naming that
+// tenant (nameTaken).
 func (s *Service) Create(ctx context.Context, op Operator, req provisioning.Request) (Created, bool, error) {
 	req.Operator = op.ID.String()
 	if k := req.Idempotency; k != nil {
 		k.ActorID = op.ID
-		res, found, err := s.replay(ctx, k)
-		if err != nil {
-			return Created{}, false, err
-		}
-		if found {
-			t, err := s.Get(ctx, res.TenantID)
-			return Created{Tenant: t, Provisioned: res}, true, err
+		if c, found, err := s.replayed(ctx, k); found || err != nil {
+			return c, found, err
 		}
 	}
 	res, err := s.Provisioner.Provision(ctx, req)
 	if err != nil {
-		return Created{}, false, err
+		return s.nameTaken(ctx, req, err)
 	}
 	t, err := s.Get(ctx, res.TenantID)
 	if err == nil {
 		s.register(ctx, t)
 	}
 	return Created{Tenant: t, Provisioned: res}, false, err
+}
+
+// replayed answers the tenant an earlier request with the key created,
+// when there is one.
+func (s *Service) replayed(ctx context.Context, k *provisioning.Idempotency) (Created, bool, error) {
+	res, found, err := s.replay(ctx, k)
+	if err != nil || !found {
+		return Created{}, false, err
+	}
+	t, err := s.Get(ctx, res.TenantID)
+	return Created{Tenant: t, Provisioned: res}, true, err
+}
+
+// nameTaken answers a provisioning that failed with err. When the name is
+// taken (tenancy.TenantNameLive), the request may have lost to its own
+// first attempt under the same key, whose tenant holds the name: that one
+// is replayed, as the key promises. Otherwise the refusal names the
+// tenant holding the name, which the operator would look for next; one
+// offboarded meanwhile leaves the refusal as it is. Any other error
+// passes.
+func (s *Service) nameTaken(ctx context.Context, req provisioning.Request, err error) (Created, bool, error) {
+	var p *problem.Problem
+	if !errors.As(err, &p) || p.Code != tenancy.NameTaken().Code {
+		return Created{}, false, err
+	}
+	if k := req.Idempotency; k != nil {
+		if c, found, err := s.replayed(ctx, k); found || err != nil {
+			return c, found, err
+		}
+	}
+	tx, berr := s.begin(ctx, database.Scope{Role: s.ControlRole, ReadOnly: true})
+	if berr != nil {
+		return Created{}, false, berr
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	holder, found, lerr := tenancy.LiveTenantNamed(ctx, tx, strings.TrimSpace(req.Name))
+	if lerr != nil {
+		return Created{}, false, fmt.Errorf("controlplane: %w", lerr)
+	}
+	if !found {
+		return Created{}, false, err
+	}
+	named := tenancy.NameTaken()
+	named.Detail = fmt.Sprintf("Tenant %s (%s) already has the name %q, compared without case and with runs of white space as one; "+
+		"offboard it or choose another name.", holder.ID, holder.Status, holder.Name)
+	return Created{}, false, named.WithCause(err)
 }
 
 // register tells the directory about the tenant's current state (ADR-0022).

@@ -72,7 +72,7 @@ func (c cell) exec(t *testing.T, unguarded bool, sql string, args ...any) {
 func (c cell) tenant(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
-	c.exec(t, false, `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Drill', 'eu-west', 'EUR', 'active')`, id)
+	c.exec(t, false, `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Drill ' || $1::uuid, 'eu-west', 'EUR', 'active')`, id)
 	return id
 }
 

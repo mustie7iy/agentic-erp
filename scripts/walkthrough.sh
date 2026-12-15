@@ -49,7 +49,10 @@
 #
 # Needs jq, which reads the ids out of the answers, curl and PostgreSQL
 # (make db-up). Every run provisions a tenant of its own; tenants are
-# isolated, so runs never see each other's data. The mock SAP extract is
+# isolated, so runs never see each other's data. A live tenant's name is
+# unique in the database (ADR-0015 As built, tenant names): a run on a
+# database an earlier run left "Maple pilot" in names its tenants with
+# the run's time after them (RUN_TAG). The mock SAP extract is
 # the same on every run (fixed seed, January to September of this year);
 # the pilot's documents are dated today, the pilot company's date in its
 # time zone (scripts/walkthrough/dates.sh).
@@ -196,6 +199,7 @@ month_end() {
 # ---------------------------------------------------------------- output
 
 STEPS=() RESULTS=()
+RUN_TAG='' # after the names of the run's tenants when an earlier run's are live in the database (step_provision)
 CURRENT=''
 STEP_FN='' # the running step's function name (main), which WALKTHROUGH_PAUSE_AT names; heading sets CURRENT to its text
 # CALLS and CALL_US count the current step's erp calls and their
@@ -1058,8 +1062,14 @@ YAML
   grep -q 'ledgers: \["0L", "2L"\]' "$WORK/config.yaml" || fail "the company's ledgers were not added to the configuration"
   grep -q '^    time_zone: America/Toronto$' "$WORK/config.yaml" || fail "the company's time zone is not in the configuration"
   show erp-server provision -name "Maple pilot" -region ca-central -currency CAD -admin-subject ada -admin-name "Ada Admin" -config config.yaml
-  "$BIN/erp-server" provision -name "Maple pilot" -region ca-central -currency CAD -admin-subject ada -admin-name "Ada Admin" \
-    -config "$WORK/config.yaml" >"$WORK/last.json" 2>"$WORK/stderr" || fail "provision failed: $(cat "$WORK/stderr")"
+  if ! "$BIN/erp-server" provision -name "Maple pilot" -region ca-central -currency CAD -admin-subject ada -admin-name "Ada Admin" \
+    -config "$WORK/config.yaml" >"$WORK/last.json" 2>"$WORK/stderr"; then
+    grep -q tenancy.tenant_name_taken "$WORK/stderr" || fail "provision failed: $(cat "$WORK/stderr")"
+    RUN_TAG=" $(date +%s)"
+    say "  an earlier run's Maple pilot is live in this database, and a live tenant's name is unique: this run's is Maple pilot$RUN_TAG."
+    "$BIN/erp-server" provision -name "Maple pilot$RUN_TAG" -region ca-central -currency CAD -admin-subject ada -admin-name "Ada Admin" \
+      -config "$WORK/config.yaml" >"$WORK/last.json" 2>"$WORK/stderr" || fail "provision failed: $(cat "$WORK/stderr")"
+  fi
   excerpt "\"tenant \\(.tenant_id), company $CC is legal entity \\(.legal_entities[\"$CC\"]), configuration version \\(.configuration_version)\""
   TENANT=$(field .tenant_id)
   LE=$(field ".legal_entities[\"$CC\"]")
@@ -10580,7 +10590,9 @@ exported() {
 
 # retention_offboarding is A007 and A010 (ADR-0079 §13, ADR-0021 As
 # built A007, A010): a company leaves the platform. Olga, the operator,
-# sets it up as a tenant of its own; Owen, its administrator, places a
+# sets it up as a tenant of its own; her retry under a new key, the name
+# in another case and spacing, is refused, naming the tenant that has it
+# (po:2026-12-15, ADR-0015 As built). Owen, its administrator, places a
 # legal hold on its year. Olga's offboarding is refused while the hold
 # stands, naming one hold and nothing of it, since once offboarded Owen
 # could no longer release it; the tenant stays active. Owen releases the
@@ -10592,8 +10604,15 @@ retention_offboarding() {
   printf 'Olga Operator' >"$WORK/tokens/olga.name"
   say "A company leaves the platform. Olga, the operator, set it up as a tenant of its own (here from Maple's"
   say "configuration); a tenant is not offboarded while a legal hold of it stands (ADR-0079 §13):"
-  leaving_tenant "Leaving Co" owen "Owen Outgoing"
+  leaving_tenant "Leaving Co$RUN_TAG" owen "Owen Outgoing"
   leaving=$LEAVING le=$LEAVING_LE
+  say "Olga's request seemed to fail, and she sends it again under a new Idempotency-Key, the name typed in"
+  say "another case and spacing. A live tenant's name is unique in the cell, case and white space aside"
+  say "(ADR-0015 As built), so no second tenant is made; the refusal names the tenant that has the name:"
+  operator "409 tenancy.tenant_name_taken" create -name "  leaving   CO$RUN_TAG " -region ca-central -currency CAD -admin-subject owen \
+    -admin-name "Owen Outgoing" -config "$WORK/config.yaml"
+  printf '     refused: %s\n' "$(sed 's/^error: //' "$WORK/last.err")"
+  grep -q "$leaving" "$WORK/last.err" || fail "the refusal does not name the tenant that has the name: $(cat "$WORK/last.err")"
   as owen
   api 201 '"legal hold on \(.scope) \(.fiscal_year) of \(.company_code): \(.status)"' createLegalHold \
     -body "{\"scope\": \"fiscal_year\", \"legal_entity_id\": \"$le\", \"fiscal_year\": $YEAR, \"reason\": \"Litigation with a former employee\"}"
@@ -10638,7 +10657,7 @@ retention_offboarding() {
 # A007, A010: a tenant is not offboarded, nor erased, while a legal hold
 # of it stands (retention_offboarding).
 step_retention() {
-  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant's offboarding refused while a legal hold of it stands, then offboarded and erased once it is released"
+  heading "Step 90 — Retention rules and archiving: the Canada pack's period for journal entries with its legal source, applied through a governed change; a retention rule of the tenant's own; the retention status shows the migrated prior year within retention, and past it under a rule of zero years; a legal hold on the year refuses its archiving until released; the prior year archived to object storage with its manifest; a leaving tenant set up, a second tenant of its name refused, its offboarding refused while a legal hold of it stands, then offboarded and erased once it is released"
   local prev_end
   as ada
   say "Ada adds Rhea, the records administrator, to the team:"
