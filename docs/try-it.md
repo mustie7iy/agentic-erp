@@ -347,7 +347,8 @@ At the end the story lists every step, passed or skipped.
 
 ## What has a screen, and what you cannot see in the browser yet
 
-The web workspace covers finance work. These have screens:
+The web workspace covers finance, purchasing, sales, stock and supply,
+controlling and administration. These have screens:
 
 - **Approvals**: requests waiting for a decision, and their history
 - **Supplier invoices**: list, detail, edit, scanned-invoice capture,
@@ -372,21 +373,26 @@ The web workspace covers finance work. These have screens:
 - **Administration**: users, roles, segregation of duties, org units,
   number ranges, configuration changes, connectors, webhooks, the AI
   agents' sessions and recommendations, the AI policy
+- **Sales and customers**: customers and their credit limits, quotations,
+  sales orders, orders blocked for credit, prices, billing documents,
+  customer invoices and credit memos (with e-invoices), incoming
+  payments, aging and account statements, collections, dunning, disputes
+- **Stock and supply chain**: materials and their valuation, stock,
+  batches and serial numbers, stock movements, outbound deliveries,
+  counts, material plans, planning runs, sales and operations plans
+- **Cash**: the cash position, the liquidity forecast and its flows
+- **Controlling**: cost centers, profit centers, segments, hierarchies,
+  cost plans, internal orders and their settlement, allocations,
+  plan/actual and plan comparison, center balances, margin,
+  profitability
 
 These are built and work, as the story shows, but have **no screen yet**
 (they are used through the system's interface, by other systems and by
 the story):
 
 - Purchasing: supplier catalogs
-- Sales: quotations, sales orders, deliveries, billing, returns, credit
-  memos, price lists, scheduling agreements
-- Customers: customer invoices, incoming payments, dunning, collections,
-  disputes, credit limits
-- Stock and supply chain: materials, stock movements, counts, batches and
-  serial numbers, material requirements planning, warehouse and transport
-- Cash management and liquidity forecasts
-- E-invoicing
-- Cost centers, internal orders, profitability, planning
+- Sales: returns, sales scheduling agreements
+- Stock and supply chain: warehouse and transport
 - Controls, access reviews, risks, retention and privacy
 - Asking the AI agents questions in plain words
 
