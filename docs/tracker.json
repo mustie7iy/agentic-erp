@@ -10203,9 +10203,9 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 122's screens (guarded files, guarded4): name the lanes' problem maps (i18n.FixedAssetProblems, AssetPostProblems, DeprRunProblems, LeaseProblems, SavedRepProblems, RevRecProblems, AssetRetProblems, MetricProblems, ExploreProblems, ExploreDrillProblems, ExploreForecastProblems, ExploreProcessProblems) in internal/web/operations_test.go's list, so a code no called operation answers is refused",
-      "r": "internal/web/operations_test.go · ADR-0085 As built (batch 122)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 122's screens (guarded files, done in guarded4): the lanes' twelve problem maps (i18n.FixedAssetProblems, AssetPostProblems, DeprRunProblems, LeaseProblems, SavedRepProblems, RevRecProblems, AssetRetProblems, MetricProblems, ExploreProblems, ExploreDrillProblems, ExploreForecastProblems, ExploreProcessProblems) are in internal/web/operations_test.go's list, so a code no called operation answers is refused; the one it found, analytics.watcher_metric_removed (a failed watcher's failure_code, not a refusal), moved to i18n.MetricFailures, which the watcher's page explains its failure by",
+      "r": "internal/web/operations_test.go · internal/web/i18n/problems_metrics.go · internal/web/ui/metrics_watchers.go · TestScreensAgainstTheContract · ADR-0085 As built (batch 122), As built (guarded4)",
       "src": "review:batch122",
       "c": []
      },
@@ -10224,9 +10224,9 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Full-gate follow-up of batch 123's screens (guarded files, guarded4): name the lanes' problem maps (i18n.UserProblems, AccessRoleProblems, OrgUnitProblems, AgentAdminProblems, ConnProblems, HookProblems, ChangeReqProblems; the numbering's screens have none) in internal/web/operations_test.go's list, so a code no called operation answers is refused; and lead the approvals' config_change summary to the change request's page (ui.ChangeRequestPath, approval_object.go, held by approval_draft_test.go's TestSummaries)",
-      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go · ADR-0085 As built (batch 123)",
+      "s": "D",
+      "t": "Full-gate follow-up of batch 123's screens (guarded files, done in guarded4): Administration's seven problem maps (i18n.UserProblems, AccessRoleProblems, OrgUnitProblems, AgentAdminProblems, ConnProblems, HookProblems, ChangeReqProblems; the numbering's screens have none) are in internal/web/operations_test.go's list, so a code no called operation answers is refused (none was, no code dropped); an approval request's config_change summary links to the change request's page (ui.ChangeRequestPath, \"Open the change request\"), read with config.change.read, the permission that read the summary",
+      "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go (TestSummaries) · TestScreensAgainstTheContract · ADR-0085 As built (batch 123), As built (guarded4)",
       "src": "review:batch123",
       "c": []
      },
