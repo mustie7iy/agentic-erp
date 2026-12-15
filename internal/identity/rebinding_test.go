@@ -66,13 +66,16 @@ func TestBindPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, _ := c.Must(200, "GET", "/v1/identity-providers", "", "")
-	if got := ids(page); len(got) != 2 || got[0] != first.ID.String() || got[1] != second.ID.String() {
-		t.Errorf("active providers: got %v, want %s and %s, oldest first", got, first.ID, second.ID)
+	if got, want := ids(page), []string{first.ID.String(), second.ID.String()}; !slices.Equal(got, want) {
+		t.Errorf("active providers: got %v, want %v, oldest first", got, want)
 	}
 	one, _ := c.Must(200, "GET", "/v1/identity-providers?page_size=1", "", "")
 	next, _ := c.Must(200, "GET", "/v1/identity-providers?page_size=1&page_token="+url.QueryEscape(fmt.Sprint(one["next_page_token"])), "", "")
-	if got := append(ids(one), ids(next)...); len(got) != 2 || got[1] != second.ID.String() || next["next_page_token"] != nil {
-		t.Errorf("active providers one a page: got %v and %v, want %s then %s, the last page", ids(one), next, first.ID, second.ID)
+	if got, want := append(ids(one), ids(next)...), []string{first.ID.String(), second.ID.String()}; !slices.Equal(got, want) {
+		t.Errorf("active providers one a page: got %v, want %v", got, want)
+	}
+	if next["next_page_token"] != nil {
+		t.Errorf("the second page: got a next page token %v, want none (the last page)", next["next_page_token"])
 	}
 	pid, tag := b.person(t, "dana")
 	dana := apitest.Client{T: t, API: b.c.API, Tenant: b.ten, As: pgtest.Actor{ID: uuid.MustParse(pid), Kind: "human", Subject: "dana"}}
@@ -164,6 +167,9 @@ func TestBindPersonAccess(t *testing.T) {
 			return
 		}
 		cl.In(t).Problem(status, code, "POST", "/v1/principals/"+pid+":bind", bindBody(idp.ID, "gale"), tag)
+		// Removing the binding is refused alike: a weaker administrator
+		// cannot stop a stronger person's sign-ins either.
+		cl.In(t).Problem(status, code, "POST", "/v1/principals/"+pid+":unbind", `{"reason": "r"}`, tag)
 	}
 	t.Run("agent", func(t *testing.T) {
 		b.ten.Grant(t, "identity.principal.bind", b.ten.Agent)
@@ -190,6 +196,28 @@ func TestBindPersonAccess(t *testing.T) {
 			pgtest.Exec(t, `DELETE FROM identity.principal_role WHERE tenant_id = $1 AND role_id = $2`, b.ten.ID, r)
 		})
 	}
+	t.Run("a permission segregation of duties bars the administrator from", func(t *testing.T) {
+		// The administrator holds both sides of a rule in force (granted
+		// before the rule), so authorization refuses them both; the person
+		// holding one side alone may use it.
+		mine := grantRole(t, b.ten, b.ten.Human.ID.String(), "both_"+uuid.NewString()[:8], "ledger.entry.post", "current_date - 1", "active")
+		pgtest.Exec(t, `INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by)
+			VALUES ($1, gen_random_uuid(), $2, 'ledger.entry.approve', current_date - 1, $3)`, b.ten.ID, mine, b.ten.Human.ID)
+		theirs := grantRole(t, b.ten, pid, "post_"+uuid.NewString()[:8], "ledger.entry.post", "current_date - 1", "active")
+		bind(t, c, 200, "")
+		rule := uuid.New()
+		pgtest.Exec(t, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
+			VALUES ($1, $2, 'ledger.entry.approve', 'ledger.entry.post', 'Post or approve', current_date, $3)`, b.ten.ID, rule, b.ten.Human.ID)
+		bind(t, c, 403, "identity.bind_exceeds_access")
+		pgtest.Exec(t, `DELETE FROM identity.sod_rule WHERE tenant_id = $1 AND id = $2`, b.ten.ID, rule)
+		pgtest.Exec(t, `DELETE FROM identity.principal_role WHERE tenant_id = $1 AND role_id = ANY($2)`, b.ten.ID, []uuid.UUID{mine, theirs})
+	})
+	t.Run("a permission deciding approvals", func(t *testing.T) {
+		mine := grantRole(t, b.ten, b.ten.Human.ID.String(), "appr_"+uuid.NewString()[:8], "ledger.entry.approve", "current_date - 1", "active")
+		theirs := grantRole(t, b.ten, pid, "appr_"+uuid.NewString()[:8], "ledger.entry.approve", "current_date + 5", "active")
+		bind(t, c, 403, "identity.bind_approver")
+		pgtest.Exec(t, `DELETE FROM identity.principal_role WHERE tenant_id = $1 AND role_id = ANY($2)`, b.ten.ID, []uuid.UUID{mine, theirs})
+	})
 	t.Run("every company", func(t *testing.T) {
 		b.ten.AllCompanies(t, pgtest.Actor{ID: uuid.MustParse(pid)})
 		bind(t, c, 403, "identity.bind_exceeds_access")

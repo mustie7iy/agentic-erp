@@ -107,8 +107,9 @@ func TestUsers(t *testing.T) {
 // TestUserBinding: against the real API, a person created on the form is
 // bound from their page's way to the binding's form to the tenant's
 // provider with a subject typed, and the page says so; the binding is
-// removed with a reason and the page says they cannot sign in; binding
-// oneself is the API's to refuse, and the form shows its code. Each route
+// removed with a reason and the page says they cannot sign in; one's own
+// page offers no binding, and binding oneself through the form is the
+// API's to refuse, and the form shows its code. Each route
 // calls only what its inventory lists.
 func TestUserBinding(t *testing.T) {
 	t.Parallel()
@@ -149,6 +150,9 @@ func TestUserBinding(t *testing.T) {
 	holds(t, "unbound", b.get(unbound.location()).page(t).mainText(), "The binding was removed", "cannot sign in until they are bound")
 
 	self := "/users/" + s.person.ID.String()
+	if own := b.get(self).page(t).raw; strings.Contains(own, self+"/binding") {
+		t.Error("one's own page: got the way to the binding, want none (the API refuses it)")
+	}
 	f = formTo(b.get(self+"/binding").page(t), self+"/binding")
 	refused := b.do(http.MethodPost, self+"/binding", url.Values{"csrf_token": {field(f, "csrf_token")}, "idempotency_key": {field(f, "idempotency_key")},
 		"if_match": {field(f, "if_match")}, "identity_provider_id": {provider}, "subject": {"me-again"}})

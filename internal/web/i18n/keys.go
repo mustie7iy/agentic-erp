@@ -8828,6 +8828,7 @@ const (
 	UserDoneBound              Key = "user.done.bound"
 	UserDoneUnbound            Key = "user.done.unbound"
 	UserProblemBindExceeds     Key = "user.problem.bind_exceeds"
+	UserProblemBindApprover    Key = "user.problem.bind_approver"
 	UserProblemBindSelf        Key = "user.problem.bind_self"
 	UserProblemNotPerson       Key = "user.problem.not_person"
 	UserProblemNotBound        Key = "user.problem.not_bound"

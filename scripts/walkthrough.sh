@@ -36,6 +36,7 @@
 #   WALKTHROUGH_PROVIDER_ADDR   the e-invoicing provider's stand-in's listener (127.0.0.1:18444)
 #   WALKTHROUGH_WMS_ADDR  the warehouse system's stand-in's listener (127.0.0.1:18445)
 #   WALKTHROUGH_VAULT_ADDR   the vault stand-in's listener (127.0.0.1:18200)
+#   WALKTHROUGH_SIGNIN_ADDR  the identity provider's stand-in's listener (127.0.0.1:18446)
 #   WALKTHROUGH_DIR       work directory (default: a temporary one, removed after)
 #   WALKTHROUGH_BIN       directory with erp and erp-server already built (default: build them)
 #   WALKTHROUGH_KEEP=1    keep the server running at the end, to look around with erp call
@@ -76,6 +77,7 @@ HOOK_ADDR="${WALKTHROUGH_HOOK_ADDR:-127.0.0.1:18443}"
 PROVIDER_ADDR="${WALKTHROUGH_PROVIDER_ADDR:-127.0.0.1:18444}"
 WMS_ADDR="${WALKTHROUGH_WMS_ADDR:-127.0.0.1:18445}"
 VAULT_ADDR="${WALKTHROUGH_VAULT_ADDR:-127.0.0.1:18200}"
+SIGNIN_ADDR="${WALKTHROUGH_SIGNIN_ADDR:-127.0.0.1:18446}"
 PAUSE="${WALKTHROUGH_PAUSE:-0}"
 PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=walkthrough/dates.sh
@@ -120,6 +122,7 @@ HOOK_PID=''
 PROVIDER_PID=''
 WMS_PID=''
 VAULT_PID=''
+SIGNIN_PID=''
 THEN_PID=''
 
 cleanup() {
@@ -144,7 +147,7 @@ cleanup() {
     wait "$SERVER_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
   fi
   # The bus and the stand-ins stop after the server, which uses them.
-  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$NATS_PID"; do
+  for pid in "$HOOK_PID" "$PROVIDER_PID" "$WMS_PID" "$VAULT_PID" "$SIGNIN_PID" "$NATS_PID"; do
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true # as the model stand-in
       wait "$pid" 2>/dev/null || true # as the model stand-in
@@ -23574,6 +23577,104 @@ step_sales_backlog() {
   passed
 }
 
+# step_signin_binding is the binding of a person to one of the tenant's
+# identity providers (ADR-0031 As built (idpbind), product owner
+# 2026-12-15): Olga, the operator, registers the identity provider's
+# stand-in (signinstub, the try-out's sign-in service) as Maple's
+# provider; Ada creates a person, lists the tenant's active providers and
+# binds the person to it with their subject there, at the version read,
+# and reads the binding back. The person's development pass is theirs no
+# more: the API knows them only by the provider's subject. Ada cannot
+# change how she signs in herself; she removes the binding with a reason
+# and binds the person again; nor may she bind Carla, who decides
+# approvals. The stand-in stops with the step; its provider stays
+# registered, as a company's would.
+step_signin_binding() {
+  heading "Step 171 — A person bound to the tenant's identity provider: Ada binds a new person to the provider Olga registered, reads the binding back, removes it with a reason and binds again; binding herself and an approver refused"
+  local issuer provider bea me tag carla
+  [ -s "$WORK/tokens/olga" ] || "$ERP" token -subject olga >"$WORK/tokens/olga" 2>"$WORK/stderr" || fail "no operator token ($(cat "$WORK/stderr"))"
+  signin_stub
+  issuer="http://$SIGNIN_ADDR"
+  say "Olga, the operator, registers Maple's identity provider (here the try-out's sign-in stand-in at $issuer);"
+  say "the control plane reads its discovery document before it accepts it:"
+  control 201 POST "/tenants/$TENANT/identity-providers" "{\"issuer\": \"$issuer\", \"audience\": \"erp-api\"}" "Idempotency-Key: walk-signin-$TENANT"
+  excerpt '"  identity provider \(.issuer): \(.status)"'
+  as ada
+  say "Ada creates a person who joins today; created here, they are known by their development pass alone:"
+  api 201 '"principal \(.display_name): \(.kind), subject \(.external_subject), issuer \(.external_issuer)"' createPrincipal \
+    -body '{"kind": "human", "external_subject": "bea", "display_name": "Bea Newhire", "email": "bea@maple.example"}'
+  bea=$(field .id)
+  token bea "Bea Newhire"
+  say "Binding people needs its own permission, identity.principal.bind, which Ada's administrator role holds. She"
+  say "lists the tenant's active identity providers and binds Bea to Olga's with Bea's subject there, at the version read:"
+  api 200 '(.items[] | "  \(.issuer), registered \(.created_at[0:10])")' listIdentityProviders
+  provider=$(jq -r --arg is "$issuer" '.items[] | select(.issuer == $is) | .id' "$WORK/last.json")
+  [ -n "$provider" ] || fail "the provider $issuer is not among the tenant's active ones"
+  QUIET=1 api 200 '' getPrincipal -p "id=$bea"
+  api 200 '"principal \(.display_name): subject \(.external_subject) at \(.external_issuer), version \(.version)"' bindPrincipal -p "id=$bea" \
+    -if-match "$ETAG" -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-bea\"}"
+  QUIET=1 api 200 '' getPrincipal -p "id=$bea"
+  expect "the binding read back" "$(field '"\(.external_subject) \(.external_issuer)"')" "00u-bea $issuer"
+  say "Bea now signs in through the provider: her development pass no longer names anyone the API knows."
+  as bea
+  refused 403 identity.principal_unknown getCurrentPrincipal
+  as ada
+  QUIET=1 api 200 '' getCurrentPrincipal
+  me=$(field .id)
+  say "Nobody changes how they sign in themselves:"
+  QUIET=1 api 200 '' getPrincipal -p "id=$me"
+  refused 409 identity.cannot_bind_self bindPrincipal -p "id=$me" -if-match "$ETAG" \
+    -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-ada\"}"
+  say "Bea's start moves to next month: Ada removes the binding with a reason, and Bea cannot sign in until bound again:"
+  QUIET=1 api 200 '' getPrincipal -p "id=$bea"
+  api 200 '"principal \(.display_name): subject \(.external_subject // "none"), version \(.version)"' unbindPrincipal -p "id=$bea" \
+    -if-match "$ETAG" -body '{"reason": "Start moved to next month"}'
+  expect "the binding removed" "$(field '.external_subject // "none"')" none
+  tag=$ETAG
+  refused 409 identity.not_bound unbindPrincipal -p "id=$bea" -if-match "$tag" -body '{"reason": "Again"}'
+  api 200 '"principal \(.display_name): subject \(.external_subject) at \(.external_issuer), version \(.version)"' bindPrincipal -p "id=$bea" \
+    -if-match "$tag" -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-bea\"}"
+  say "Nor does anyone bind a person who decides approvals: Carla approves what the controller approves, so"
+  say "only an operator changes how she signs in, and no administrator can come to approve their own requests as her:"
+  QUIET=1 api 200 '' listPrincipals -p page_size=200
+  carla=$(jq -r '.items[] | select(.display_name == "Carla Controller") | .id' "$WORK/last.json")
+  QUIET=1 api 200 '' getPrincipal -p "id=$carla"
+  refused 403 identity.bind_approver bindPrincipal -p "id=$carla" -if-match "$ETAG" \
+    -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-carla\"}"
+  kill "$SIGNIN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
+  wait "$SIGNIN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
+  SIGNIN_PID=''
+}
+
+# signin_stub starts the identity provider's stand-in (signinstub, the
+# try-out's sign-in service, ADR-0052 §5) for step_signin_binding, with
+# Bea among its people; its web client's key, which no workspace uses
+# here, is written beside them.
+signin_stub() {
+  stub signinstub internal/platform/authn/authntest/signinstub
+  rm -rf "$WORK/signin"
+  mkdir -p "$WORK/signin"
+  printf '{"tenant_id": "%s", "people": [{"subject": "00u-bea", "name": "Bea Newhire"}]}\n' "$TENANT" >"$WORK/signin/people.json"
+  "$STUB" -addr "$SIGNIN_ADDR" -web http://127.0.0.1 -key "$WORK/signin/web.pem" -people "$WORK/signin/people.json" \
+    -ready "$WORK/signin/url" >"$WORK/signin.log" 2>&1 &
+  SIGNIN_PID=$!
+  wait_file "$WORK/signin/url" "$SIGNIN_PID" "the identity provider's stand-in" "$WORK/signin.log" "is $SIGNIN_ADDR free? set WALKTHROUGH_SIGNIN_ADDR"
+}
+
+# control WANT METHOD PATH BODY [HEADER...] calls the control plane as
+# Olga, the operator, keeping the answer in last.json; it stops unless
+# the status is WANT.
+control() {
+  local want=$1 method=$2 path=$3 body=$4 status h
+  shift 4
+  show curl -X "$method" "\$ERP_CONTROL_URL/control/v1$path"
+  local args=(-sS -o "$WORK/last.json" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $(cat "$WORK/tokens/olga")" -H 'Content-Type: application/json')
+  for h in "$@"; do args+=(-H "$h"); done
+  args+=(--data-binary "$body")
+  status=$(curl "${args[@]}" "$ERP_CONTROL_URL/control/v1$path") || fail "the control plane did not answer $method $path"
+  [ "$status" = "$want" ] || fail "the control plane answered $method $path with $status, not $want: $(cat "$WORK/last.json")"
+}
+
 # step_screens_data leaves work in progress for the screens of the
 # January demonstrations (scripts/try-it.sh, docs/try-it.md; product
 # owner 2026-12-09), through the API as the story's people, in Maple:
@@ -25969,7 +26070,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_screens_data step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_close'
 
 main() {
   stop_unseen

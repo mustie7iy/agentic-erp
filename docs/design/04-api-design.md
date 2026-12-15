@@ -1465,7 +1465,8 @@ The tenant API has its own binding of people (ADR-0031 As built
 `identity.access.read`) lists the tenant's active providers' id, issuer
 and registration time. They refuse binding oneself (409
 `identity.cannot_bind_self`), an agent or a service (422
-`identity.not_a_person`), a person holding access the caller does not
+`identity.not_a_person`), a person who decides approvals (403
+`identity.bind_approver`), a person holding access the caller may not use
 (403 `identity.bind_exceeds_access`), a retired provider (422
 `identity.provider_retired`) and a subject another person of the tenant
 holds (409 `identity.subject_taken`); removing a binding that is none is

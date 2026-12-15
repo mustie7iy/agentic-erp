@@ -171,11 +171,29 @@ overrule:
 - **Nobody binds or unbinds themselves** (409 `identity.cannot_bind_self`),
   stricter than the control plane, whose operators are not principals.
 - **No escalation.** The caller may not bind or unbind a person holding,
-  today or later, a permission the caller does not hold today, or company
-  access the caller lacks (403 `identity.bind_exceeds_access`): binding a
-  more powerful person's sign-in to a subject the caller controls would
-  give the caller that power. A grant made meanwhile to the person's
-  existing roles is not serialized with the binding.
+  today or later, a permission the caller may not use today (not held
+  through an active role, or barred by a segregation-of-duties rule in
+  force pairing it with another the caller holds, as authorization bars
+  both), or company access the caller lacks (403
+  `identity.bind_exceeds_access`): binding a more powerful person's
+  sign-in to a subject the caller controls would give the caller that
+  power. A grant made meanwhile to the person's existing roles is not
+  serialized with the binding.
+- **No second approver.** Nor may the caller bind or unbind a person
+  holding, today or later, a permission that decides approvals (403
+  `identity.bind_approver`): bound to a subject the caller controls, that
+  person would let the caller approve their own requests, beating every
+  four-eyes rule that compares principals. Approvers stay the operators'
+  to bind.
+- **What the check does not cover (for the product owner).** It runs when
+  the binding changes. Whoever also manages access can bind a person
+  holding nothing and grant them roles afterwards; that is no new power:
+  `createPrincipal` already lets such an administrator create a person
+  with any subject at their own issuer and grant roles. A segregation-of-
+  duties rule between `identity.principal.bind` and
+  `identity.access.manage`, an approval of the binding by a second
+  administrator, or a notice to the person bound would narrow it; none is
+  built, and the step-up below does not close it.
 - **Only the caller's tenant.** The provider and person are read under the
   tenant's row-level security; another tenant's provider is 422
   `request.reference_not_found`, another tenant's person 404. A subject
@@ -198,4 +216,5 @@ The Users page shows how a person signs in, with **Bind to an identity
 provider** (or **Replace the binding**) and **Remove the binding**, a
 danger with its reason; walkthrough step 171 (`step_signin_binding`)
 registers the try-out's sign-in stand-in as Maple's provider, binds a new
-person, reads the binding back and retires the provider.
+person, reads the binding back, removes and restores it, and is refused
+binding Ada herself and Carla, who decides approvals.

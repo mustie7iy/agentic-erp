@@ -205,14 +205,16 @@ func (s *Server) userUnbind(w http.ResponseWriter, r *http.Request, p *person) {
 }
 
 // userSignInOf is how the person v signs in, on their page: nil for an
-// agent or a service; for a person who may bind people, the way to the
-// binding's form and, while bound, its removal at the version read.
+// agent or a service; for a person who may bind people, on another
+// person's page, the way to the binding's form and, while bound, its
+// removal at the version read.
 func userSignInOf(v gen.Principal, tag string, m me, p *person, shown userShown) *ui.UserSignIn {
 	if v.Kind != "human" {
 		return nil
 	}
 	in := &ui.UserSignIn{Bound: v.ExternalSubject.Set}
-	if !m.may(permBindPeople) {
+	if !m.may(permBindPeople) || v.ID == m.ID {
+		// Nobody changes how they sign in themselves: the API refuses it.
 		return in
 	}
 	in.Bind = ui.UserBindingPath(v.ID.String())

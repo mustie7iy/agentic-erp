@@ -4590,14 +4590,18 @@ func (s *Server) handleAwardRfqRequest(args [1]string, argsEscaped bool, w http.
 // replaces their binding: from then on that provider's tokens with that subject sign in as them, and
 // no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an
 // operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`).
-// Nobody binds themselves (409 `identity.cannot_bind_self`), and nobody binds a person who holds
-// access the caller does not: a permission through a role today or later, every company, or a company
-// the caller may not act in today (403 `identity.bind_exceeds_access`), so the permission cannot be
-// used to sign in as someone with more access. 422 `request.reference_not_found` for a provider the
-// tenant does not have, `identity.provider_retired` for a retired one, `identity.invalid_subject` for
-// an empty or long subject; 409 `identity.subject_taken` when another principal of the tenant holds
-// the subject at that provider. Human-only. Recorded in the audit trail with the subject and published
-// as `PrincipalBound` (without it).
+// Nobody binds themselves (409 `identity.cannot_bind_self`); nobody binds a person who decides
+// approvals (a permission that decides approvals through a role today or later, 403
+// `identity.bind_approver`), so no administrator can come to approve their own requests as a second
+// person; and nobody binds a person who holds access the caller may not use: a permission through a
+// role today or later that the caller does not hold or that a segregation-of-duties rule bars the
+// caller from, every company, or a company the caller may not act in today (403
+// `identity.bind_exceeds_access`), so the permission cannot be used to sign in as someone with more
+// access. 422 `request.reference_not_found` for a provider the tenant does not have,
+// `identity.provider_retired` for a retired one, `identity.invalid_subject` for an empty or long
+// subject; 409 `identity.subject_taken` when another principal of the tenant holds the subject at that
+// provider. Human-only. Recorded in the audit trail with the subject and published as `PrincipalBound`
+// (without it).
 //
 // POST /v1/principals/{id}:bind
 func (s *Server) handleBindPrincipalRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -154367,7 +154371,8 @@ func (s *Server) handleTransmitBankFileRequest(args [1]string, argsEscaped bool,
 // Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in
 // as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status
 // stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself
-// (409 `identity.cannot_bind_self`), not a person with access the caller does not hold (403
+// (409 `identity.cannot_bind_self`), not a person who decides approvals (403
+// `identity.bind_approver`), not a person with access the caller may not use (403
 // `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding.
 // Human-only. Recorded in the audit trail with the reason and the subject removed, and published as
 // `PrincipalUnbound` (without either).

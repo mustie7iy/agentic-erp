@@ -28,6 +28,7 @@ var UserProblems = map[string]Key{
 	"identity.role_inactive":             UserProblemRoleInactive,
 	"identity.invalid_end":               AccessRoleProblemEnd,
 	"identity.bind_exceeds_access":       UserProblemBindExceeds,
+	"identity.bind_approver":             UserProblemBindApprover,
 	"identity.cannot_bind_self":          UserProblemBindSelf,
 	"identity.not_a_person":              UserProblemNotPerson,
 	"identity.not_bound":                 UserProblemNotBound,
