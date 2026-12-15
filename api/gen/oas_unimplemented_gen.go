@@ -456,6 +456,26 @@ func (UnimplementedHandler) AwardRfq(ctx context.Context, req *RfqAward, params 
 	return r, ht.ErrNotImplemented
 }
 
+// BindPrincipal implements bindPrincipal operation.
+//
+// Binds the person to one of the tenant's active identity providers with their subject there, or
+// replaces their binding: from then on that provider's tokens with that subject sign in as them, and
+// no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an
+// operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`).
+// Nobody binds themselves (409 `identity.cannot_bind_self`), and nobody binds a person who holds
+// access the caller does not: a permission through a role today or later, every company, or a company
+// the caller may not act in today (403 `identity.bind_exceeds_access`), so the permission cannot be
+// used to sign in as someone with more access. 422 `request.reference_not_found` for a provider the
+// tenant does not have, `identity.provider_retired` for a retired one, `identity.invalid_subject` for
+// an empty or long subject; 409 `identity.subject_taken` when another principal of the tenant holds
+// the subject at that provider. Human-only. Recorded in the audit trail with the subject and published
+// as `PrincipalBound` (without it).
+//
+// POST /v1/principals/{id}:bind
+func (UnimplementedHandler) BindPrincipal(ctx context.Context, req *PrincipalBinding, params BindPrincipalParams) (r BindPrincipalRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // BlockBusinessPartner implements blockBusinessPartner operation.
 //
 // Blocks the partner for postings and payments immediately (blocking reduces risk, so it needs no
@@ -9349,6 +9369,18 @@ func (UnimplementedHandler) ListHouseBanks(ctx context.Context, params ListHouse
 	return r, ht.ErrNotImplemented
 }
 
+// ListIdentityProviders implements listIdentityProviders operation.
+//
+// The identity providers the tenant's people sign in through, oldest first: the active ones alone, by
+// their id and issuer, which `bindPrincipal` binds a person to. Operators register and retire them on
+// the control plane (ADR-0031); nothing else of a registration (its audience, its web client, its
+// multi-factor values) is shown here.
+//
+// GET /v1/identity-providers
+func (UnimplementedHandler) ListIdentityProviders(ctx context.Context, params ListIdentityProvidersParams) (r ListIdentityProvidersRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ListIncomingPayments implements listIncomingPayments operation.
 //
 // The incoming payments applied to customers' open items in the companies the caller may act in
@@ -14078,6 +14110,21 @@ func (UnimplementedHandler) TerminateContract(ctx context.Context, req *ReasonIn
 //
 // POST /v1/bank-files/{id}:transmit
 func (UnimplementedHandler) TransmitBankFile(ctx context.Context, params TransmitBankFileParams) (r TransmitBankFileRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// UnbindPrincipal implements unbindPrincipal operation.
+//
+// Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in
+// as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status
+// stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself
+// (409 `identity.cannot_bind_self`), not a person with access the caller does not hold (403
+// `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding.
+// Human-only. Recorded in the audit trail with the reason and the subject removed, and published as
+// `PrincipalUnbound` (without either).
+//
+// POST /v1/principals/{id}:unbind
+func (UnimplementedHandler) UnbindPrincipal(ctx context.Context, req *ReasonInput, params UnbindPrincipalParams) (r UnbindPrincipalRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

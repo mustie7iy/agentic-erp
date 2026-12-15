@@ -85,6 +85,10 @@ type AwardRfqRes interface {
 	awardRfqRes()
 }
 
+type BindPrincipalRes interface {
+	bindPrincipalRes()
+}
+
 type BlockBusinessPartnerRes interface {
 	blockBusinessPartnerRes()
 }
@@ -1929,6 +1933,10 @@ type ListHouseBanksRes interface {
 	listHouseBanksRes()
 }
 
+type ListIdentityProvidersRes interface {
+	listIdentityProvidersRes()
+}
+
 type ListIncomingPaymentsRes interface {
 	listIncomingPaymentsRes()
 }
@@ -2899,6 +2907,10 @@ type TerminateContractRes interface {
 
 type TransmitBankFileRes interface {
 	transmitBankFileRes()
+}
+
+type UnbindPrincipalRes interface {
+	unbindPrincipalRes()
 }
 
 type UnblockBusinessPartnerRes interface {

@@ -1216,6 +1216,155 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/principals/{id}:bind":
+    post:
+      operationId: bindPrincipal
+      tags:
+        - identity
+      summary: Bind a person to an identity provider
+      description: "Binds the person to one of the tenant's active identity providers with their subject there, or replaces their binding: from then on that provider's tokens with that subject sign in as them, and no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`). Nobody binds themselves (409 `identity.cannot_bind_self`), and nobody binds a person who holds access the caller does not: a permission through a role today or later, every company, or a company the caller may not act in today (403 `identity.bind_exceeds_access`), so the permission cannot be used to sign in as someone with more access. 422 `request.reference_not_found` for a provider the tenant does not have, `identity.provider_retired` for a retired one, `identity.invalid_subject` for an empty or long subject; 409 `identity.subject_taken` when another principal of the tenant holds the subject at that provider. Human-only. Recorded in the audit trail with the subject and published as `PrincipalBound` (without it)."
+      x-permission: identity.principal.bind
+      x-agent: false
+      x-problem-codes:
+        - identity.bind_exceeds_access
+        - identity.cannot_bind_self
+        - identity.invalid_subject
+        - identity.not_a_person
+        - identity.provider_retired
+        - identity.subject_taken
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The provider and the person's subject there.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrincipalBinding"
+      responses:
+        "200":
+          description: The person, bound.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Principal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/principals/{id}:unbind":
+    post:
+      operationId: unbindPrincipal
+      tags:
+        - identity
+      summary: Remove a person's binding to an identity provider
+      description: "Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself (409 `identity.cannot_bind_self`), not a person with access the caller does not hold (403 `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding. Human-only. Recorded in the audit trail with the reason and the subject removed, and published as `PrincipalUnbound` (without either)."
+      x-permission: identity.principal.bind
+      x-agent: false
+      x-problem-codes:
+        - identity.bind_exceeds_access
+        - identity.cannot_bind_self
+        - identity.not_a_person
+        - identity.not_bound
+        - identity.subject_taken
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the binding is removed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The person, bound to no provider.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Principal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /v1/identity-providers:
+    get:
+      operationId: listIdentityProviders
+      tags:
+        - identity
+      summary: List the tenant's active identity providers
+      description: "The identity providers the tenant's people sign in through, oldest first: the active ones alone, by their id and issuer, which `bindPrincipal` binds a person to. Operators register and retire them on the control plane (ADR-0031); nothing else of a registration (its audience, its web client, its multi-factor values) is shown here."
+      x-permission: identity.access.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: One page of the tenant's active identity providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityProviderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /v1/roles:
     get:
       operationId: listRoles
@@ -49184,12 +49333,12 @@ components:
               readOnly: true
             external_subject:
               type: string
-              description: "Subject at the tenant's identity provider; required for humans and services. Immutable."
+              description: "Subject at the tenant's identity provider; required when a person or service is created. Changed only by binding the person to a provider (`bindPrincipal`, or the control plane's) and cleared by removing the binding (`unbindPrincipal`)."
               maxLength: 255
               readOnly: true
             external_issuer:
               type: string
-              description: "The identity provider (OIDC `iss`) the principal's subject belongs to: only that provider's tokens sign in as this principal. Set when a principal with a subject is created, to the issuer of the principal creating it (a tenant's first administrator: the cell's trusted tenant identity provider). Not changed through the API. Absent exactly when the principal has no subject. A principal a schema migration bound to the development issuer `erp-dev` (its creator unknown) cannot sign in where that issuer is not trusted, as in production, until an operator binds it to its real issuer."
+              description: "The identity provider (OIDC `iss`) the principal's subject belongs to: only that provider's tokens sign in as this principal. Set when a principal with a subject is created, to the issuer of the principal creating it (a tenant's first administrator: the cell's trusted tenant identity provider). Changed by binding the person to one of the tenant's active providers (`bindPrincipal`) and cleared with the subject (`unbindPrincipal`). Absent exactly when the principal has no subject. A principal a schema migration bound to the development issuer `erp-dev` (its creator unknown) cannot sign in where that issuer is not trusted, as in production, until it is bound to its real issuer."
               maxLength: 2048
               readOnly: true
             display_name:
@@ -49291,6 +49440,73 @@ components:
       additionalProperties: false
       examples:
         - display_name: Jane Doe
+    PrincipalBinding:
+      type: object
+      description: "The identity provider of the tenant a person is bound to, and their subject there (`bindPrincipal`)."
+      required:
+        - identity_provider_id
+        - subject
+      properties:
+        identity_provider_id:
+          type: string
+          format: uuid
+          description: "An active identity provider of the tenant (`listIdentityProviders`)."
+        subject:
+          type: string
+          description: "The person's subject (`sub`) at that provider."
+          minLength: 1
+          maxLength: 255
+      additionalProperties: false
+      examples:
+        - identity_provider_id: "0192a000-0000-7000-8000-000000000301"
+          subject: "00u1a2b3c4d5e6f7g8h9"
+    IdentityProvider:
+      type: object
+      description: "An active identity provider of the tenant, as its people sign in through it (ADR-0031); operators register it on the control plane."
+      required:
+        - id
+        - issuer
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The registration's id.
+          readOnly: true
+        issuer:
+          type: string
+          description: "Its issuer (OIDC `iss`), the `external_issuer` of the principals bound to it."
+          maxLength: 512
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          description: When it was registered.
+          readOnly: true
+      examples:
+        - id: "0192a000-0000-7000-8000-000000000301"
+          issuer: "https://login.acme.example/"
+          created_at: "2026-10-16T09:00:00Z"
+    IdentityProviderPage:
+      type: object
+      description: One page of the tenant's active identity providers.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IdentityProvider"
+          description: The identity providers on this page.
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+      examples:
+        - items:
+            - id: "0192a000-0000-7000-8000-000000000301"
+              issuer: "https://login.acme.example/"
+              created_at: "2026-10-16T09:00:00Z"
     PrincipalPage:
       type: object
       description: One page of principals.

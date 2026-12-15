@@ -22,6 +22,7 @@ type fixture struct {
 	ten                                       pgtest.Tenant
 	role, permission, assignment, access, sod uuid.UUID
 	legalEntity, agent                        uuid.UUID
+	person, provider                          uuid.UUID
 }
 
 // endpointCalls calls every identity handler once, with arguments that
@@ -55,6 +56,18 @@ func endpointCalls(f *fixture) map[string]func(ctx context.Context) error {
 		},
 		"block principal": func(ctx context.Context) error {
 			_, err := e.BlockPrincipal(ctx, &gen.ReasonInput{Reason: "r"}, gen.BlockPrincipalParams{ID: f.agent, IfMatch: "*"})
+			return err
+		},
+		"bind principal": func(ctx context.Context) error {
+			_, err := e.BindPrincipal(ctx, &gen.PrincipalBinding{IdentityProviderID: f.provider, Subject: "bound"}, gen.BindPrincipalParams{ID: f.person, IfMatch: "*"})
+			return err
+		},
+		"unbind principal": func(ctx context.Context) error {
+			_, err := e.UnbindPrincipal(ctx, &gen.ReasonInput{Reason: "r"}, gen.UnbindPrincipalParams{ID: f.person, IfMatch: "*"})
+			return err
+		},
+		"list identity providers": func(ctx context.Context) error {
+			_, err := e.ListIdentityProviders(ctx, gen.ListIdentityProvidersParams{})
 			return err
 		},
 		"get current principal": func(ctx context.Context) error {
@@ -166,6 +179,9 @@ func TestDatabaseFailures(t *testing.T) {
 	f.access = uuid.MustParse(id(g))
 	r, _ := c.Must(201, "POST", "/v1/sod-rules", `{"permission_a": "partner.bank.change", "permission_b": "payments.run.propose", "description": "d"}`, "")
 	f.sod = uuid.MustParse(id(r))
+	person, _ := c.Must(201, "POST", "/v1/principals", `{"kind": "human", "external_subject": "failing", "display_name": "P"}`, "")
+	f.person = uuid.MustParse(id(person))
+	f.provider = registry{t: t, pool: pgtest.Pool(t), tenant: ten.ID, actor: ten.Human.ID}.mustRegister(issuer("failures"), "erp-api").ID
 	for name, call := range endpointCalls(f) {
 		t.Run(name, func(t *testing.T) {
 			apitest.EveryFailure(t, ten, ten.Human, name, call)
@@ -198,6 +214,10 @@ func TestDatabaseFailures(t *testing.T) {
 		},
 		"sod rules": func(ctx context.Context) error {
 			_, err := e.ListSodRules(ctx, gen.ListSodRulesParams{PageSize: zero})
+			return err
+		},
+		"identity providers": func(ctx context.Context) error {
+			_, err := e.ListIdentityProviders(ctx, gen.ListIdentityProvidersParams{PageSize: zero})
 			return err
 		},
 	} {

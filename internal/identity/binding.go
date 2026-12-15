@@ -19,7 +19,10 @@ import (
 // principal with a subject is bound when its issuer is an active
 // registered provider of its tenant; one that is not (the development
 // issuer 000046 bound some to, a retired provider's) is refused until an
-// operator binds it to a provider with its subject there.
+// operator, or an administrator of the tenant (rebinding.go), binds it to
+// a provider with its subject there. An agent without a subject signs in
+// by none and counts as bound; a person or service whose binding was
+// removed (UnbindPerson) has no subject and does not.
 
 // TenantPrincipal is a principal with its binding.
 type TenantPrincipal struct {
@@ -38,7 +41,7 @@ type TenantPrincipal struct {
 var PrincipalSort = pagination.Sort{Default: "created_at", Fields: []pagination.Field{{Name: "created_at", Column: "created_at", Type: "timestamptz"}}}
 
 const tenantPrincipalSelect = `SELECT id, kind, display_name, external_issuer, external_subject, status, bound, version, created_at FROM (
-	SELECT p.*, (p.external_subject IS NULL OR EXISTS (SELECT FROM identity.identity_provider ip
+	SELECT p.*, ((p.kind = 'agent' AND p.external_subject IS NULL) OR EXISTS (SELECT FROM identity.identity_provider ip
 		WHERE ip.status = 'active' AND ip.issuer = p.external_issuer)) AS bound
 	FROM identity.principal p) s`
 
@@ -69,7 +72,9 @@ type Binding struct {
 
 // BindPrincipal binds the principal to the active provider with its
 // subject there, guarded by ifMatch, and returns the event and the audit
-// entry the caller records with who made the change.
+// entry the caller records with who made the change. ifMatch is called
+// with the principal's version once its row is held (FOR UPDATE), so it
+// may refuse on more than the version (BindPerson's rules).
 func BindPrincipal(ctx context.Context, tx pgx.Tx, actor, id uuid.UUID, ifMatch func(int32) error, providerID uuid.UUID, subject string) (Binding, outbox.Event, audit.Entry, error) {
 	if subject == "" || len(subject) > 255 {
 		return Binding{}, outbox.Event{}, audit.Entry{}, problem.Unprocessable("identity.invalid_subject", "The subject is invalid.",
