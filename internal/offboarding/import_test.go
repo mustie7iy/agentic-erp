@@ -550,7 +550,7 @@ func (sc *refusalsScenario) creatingATenantFailing(t *testing.T) {
 	for n := 1; n < 10 && !created; n++ {
 		fresh := uuid.Must(uuid.NewV7()).String()
 		key := "tenants/" + fresh + "/exports/fresh/manifest.json"
-		sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Fresh","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`)
+		sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Fresh `+fresh+`","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`)
 		sc.im.InTx = func(ctx context.Context, scope database.Scope, fn func(context.Context, pgx.Tx) error) error {
 			return sc.pool.InTx(ctx, scope, func(ctx context.Context, tx pgx.Tx) error { return fn(ctx, &pgtest.FailingTx{Tx: tx, FailAt: n}) })
 		}
@@ -573,7 +573,7 @@ func (sc *refusalsScenario) olderExportsDefaults(t *testing.T) {
 		uuid.NewString() + `","updated_by":"` + uuid.NewString() + `"}` + "\n" // no created_at, updated_at or version
 	sum := sc.put(t, d+"/identity.role.00001.jsonl", line)
 	key := d + "/manifest.json"
-	sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Older","region":"eu-west","group_currency":"EUR","status":"active"},
+	sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Older `+fresh+`","region":"eu-west","group_currency":"EUR","status":"active"},
 		"exported_at":"2026-10-12T00:00:00Z","tables":[{"name":"identity.role","part":1,"key":"`+d+`/identity.role.00001.jsonl","rows":1,"bytes":1,
 		"sha256":"`+sum+`"}]}`)
 	if _, err := sc.im.Import(sc.ctx, key); err != nil {
