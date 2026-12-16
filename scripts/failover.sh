@@ -18,7 +18,7 @@ PREFIX="erp-failover-$$"
 # Graviton nodes run, which the amd64 runners of the weekly nfr job cannot
 # run natively (the configuration's permissions below were the other cause
 # of its refused connections).
-PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.1-202611251233-trixie@sha256:9f648625e11f67f5171f1edd31648c7d02a1a4a5e1b8adf7d4a9db30dce8c22b"
+PGBOUNCER_IMAGE="ghcr.io/cloudnative-pg/pgbouncer:1.26.2-202612161030-trixie@sha256:8f0205cc5aa3d5ee98a28183f41459a4d47cf83c7fa1a9b93ee19734d5c3e18d"
 # The host ports lie below 32768, outside the ephemeral ranges the kernel
 # picks a connection's local port from (Linux 32768-60999, macOS
 # 49152-65535). In the 55460s an outgoing connection could hold one: the

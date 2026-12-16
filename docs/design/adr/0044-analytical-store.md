@@ -2260,7 +2260,9 @@ not load libssl; ADR-0032 As built). On 2026-12-09 it moved to index
 the tag's newest, which carries libssl3t64 3.5.10-1~deb13u1 and libc6
 2.41-12+deb13u6; the same grype reported "No vulnerabilities found" on
 it, so this base again needs none of `.grype.yaml`'s entries (the
-OpenSSL and glibc ones stay for PgBouncer; ADR-0032 As built).
+OpenSSL and glibc ones stay for PgBouncer; ADR-0032 As built). They
+ended on 2026-12-16 with PgBouncer's re-pin to a build carrying both
+fixes, and `.grype.yaml` accepts nothing (ADR-0032 As built).
 
 **The builder stays Debian 12** (`golang:1.26.12-bookworm`). The binary
 needs `libc.so.6`, `libm.so.6`, `libgcc_s.so.1` and `libstdc++.so.6`,
