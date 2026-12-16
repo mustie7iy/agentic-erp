@@ -10257,6 +10257,13 @@
       "r": "api/openapi.yaml · api/asyncapi.yaml · db/migrations/000586_principal_binding · internal/identity/rebinding.go · internal/web/users_binding.go · TestBindPerson · TestBindPersonAccess · TestBindPersonTenantIsolation · TestConcurrentBinds · TestUserBinding · TestUserBindingInTheBrowser · walkthrough step 171 (step_signin_binding) · ADR-0031 As built (idpbind) · ADR-0085 As built (batch 123) · 03-data-model §3.4 · 04-api-design §4.15",
       "src": "po:2026-12-15",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "The try-out on the real Claude API after its story (po:2026-12-16): scripts/try-it.sh goes live only when a key file exists (~/.config/erp-try-it/model-api-key or TRY_IT_MODEL_KEY_FILE; the user's, mode 600, no link, outside the repository and the try-out's directory, else refused before anything is made); the story still runs on the model stand-in, then Claude Opus 5.5's confirmed price is recorded from that day (UTC; scripts/try-it/model-prices.json: input 4.00, output 20.00, cache write 5.00 (the 5-minute rate, the one the requests use), cache read 0.20 USD per million tokens) and erp-server is started again on the same data with https://api.anthropic.com and the key as a file: reference, never read by the scripts, the stand-in stopped; the try-out says it is live and where the key was read from; the story's calls keep their zero cost; agents' budgets and Maple's cap unchanged; without the file the try-out runs as before",
+      "r": "scripts/try-it.sh (live_key, live_banner) · scripts/walkthrough/live.sh (model_live) · scripts/walkthrough.sh WALKTHROUGH_MODEL_LIVE · scripts/try-it/model-prices.json · scripts/test-try-it.sh · docs/try-it.md (Using the real Claude API) · ADR-0036 As built (the try-out on the real API)",
+      "src": "po:2026-12-16",
+      "c": []
      }
     ]
    }

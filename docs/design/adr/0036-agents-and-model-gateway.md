@@ -209,3 +209,40 @@ client certificates in production (ADR-0033). Today:
   refused with 400 `request.invalid_body` before anything leaves the cell,
   rather than forwarded unredacted for the provider to judge. A block's
   type stays the provider's to judge.
+
+## As built (the try-out on the real API, product owner 2026-12-16)
+
+- The try-out (`scripts/try-it.sh`, docs/try-it.md) keeps the model
+  stand-in for its story, so loading the demo data stays free and
+  repeatable, and goes live afterwards only when a key file exists
+  (`~/.config/erp-try-it/model-api-key`, or `TRY_IT_MODEL_KEY_FILE`): the
+  user's, mode 600, not a link, outside the repository and the try-out's
+  directory, else start is refused before anything is made. Once the story
+  has ended, `scripts/walkthrough/live.sh` records the model's price,
+  stops erp-server and the stand-in, and starts erp-server again on the
+  same database with `ERP_MODEL_ENDPOINT=https://api.anthropic.com` and
+  `ERP_MODEL_API_KEY=file:<the key file>`. The key passes as a `file:`
+  reference alone: no script reads it, so it is in no variable, command
+  line, environment, log or story output; erp-server reads it at start and
+  sends it to the endpoint alone. The walkthrough of the gates never sets
+  `WALKTHROUGH_MODEL_LIVE`, and try-it.sh unsets it without the key file.
+  `TRY_IT_MODEL_ENDPOINT` replaces the endpoint for the scripts' test and a
+  lane's end-to-end check alone, and only by a stand-in on 127.0.0.1.
+- The price is the product owner's confirmed Claude Opus 5.5 price
+  (`claude-opus-5-5`, per million tokens: input 4.00 USD, output 20.00,
+  cache write 5 minutes 5.00, 1 hour 8.00, cache read 0.20; quoted from
+  platform.claude.com/docs/en/about-claude/pricing on 2026-12-16), in
+  `scripts/try-it/model-prices.json`. `ref.model_price` holds one
+  cache-write rate: the 5-minute one is recorded, the one the product's
+  requests use (internal/llm marks its cached system prompt ephemeral
+  with no ttl); the 1-hour rate is never charged to them (a client of the
+  gateway's own that asks for the 1-hour cache is priced at the 5-minute
+  rate: review:realapi, pre-existing, listed for the backlog). Prices are dated by day:
+  it is recorded from the switch's day (UTC), and since a call is priced
+  when it is made, the story's stand-in calls keep their cost of
+  nothing, recorded at the walkthrough's zero price.
+- Agents' budgets are unchanged (the story's 2.00 USD, the forecast
+  agent's 5.00; Maple's cap 100.00 USD): an agent is refused once its
+  month's spending leaves less than one call's hold (16,000 output tokens,
+  0.32 USD, and its input), and a tenant administrator raises a budget on
+  the Users screen's agent form (updatePrincipal), with no product change.

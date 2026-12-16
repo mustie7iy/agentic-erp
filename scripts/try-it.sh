@@ -36,6 +36,23 @@
 #                   walkthrough's identity provider stand-in), then +10 the server's admin listener, +11 the sign-in stand-in, +12 the web workspace, +13 its admin
 #   TRY_IT_PAUSE    none (default: the story runs through), tour (wait for Enter at the story's tour
 #                   stops) or all (after every step); without a terminal it is none
+#   TRY_IT_MODEL_KEY_FILE   the Claude API key's file (default ~/.config/erp-try-it/model-api-key): live mode
+#   TRY_IT_MODEL_ENDPOINT   for scripts/test-try-it.sh and a lane's end-to-end check alone: a stand-in on this
+#                   machine (http://127.0.0.1:PORT) in place of https://api.anthropic.com in live mode
+#
+# Live mode (product owner 2026-12-16; ADR-0036 As built, the try-out on the
+# real API) is off unless the key file exists. The story still runs on the
+# model stand-in, at no cost and the same every time; once it has ended, the
+# model's real price is recorded (scripts/try-it/model-prices.json, from
+# that day, UTC) and erp-server is started again on the same data with
+# https://api.anthropic.com and the key, the stand-in stopped
+# (scripts/walkthrough/live.sh): what a person then does by hand that asks
+# a model is a real call at the real price. The file must be the user's,
+# readable by them alone (mode 600), and outside the repository and the
+# try-out's directory. The key goes to erp-server as a file: reference
+# alone: this script never reads it, so it is in no variable, command
+# line, environment, log or output. Back to the stand-in: remove the file,
+# then stop and start again.
 #
 # Needs bash 5, Go, jq, curl, openssl and Docker's PostgreSQL (make db-up).
 if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then
@@ -55,6 +72,8 @@ DIR="${DIR%/}"
 PORT="${TRY_IT_PORT:-39180}"
 PID_FILE="$DIR/try-it.pid"
 LOGIN_CODE=maple
+KEY_FILE="${TRY_IT_MODEL_KEY_FILE:-$HOME/.config/erp-try-it/model-api-key}"
+LIVE_KEY=''
 
 # The story's tour stops (TRY_IT_PAUSE=tour), in its order (docs/try-it.md).
 TOUR='step_tenant step_procure step_invoices step_payment step_statement step_reports step_capture step_dunning step_sales_order step_screens_data step_close'
@@ -139,6 +158,45 @@ drop_databases() {
   done
 }
 
+# live_key sets LIVE_KEY to the model key file's path when it exists, and
+# refuses one that a link names, that is not this user's, that others may
+# read (mode 600 alone), that is empty, that has other names (hard links),
+# or that lies in the repository, any git work tree or the try-out's
+# directory (copied, shared, committed or removed whole). It
+# looks at the file and never reads it.
+live_key() {
+  local f=$KEY_FILE dir mode root links tdir
+  if [ -n "${TRY_IT_MODEL_ENDPOINT:-}" ] && [[ ! "$TRY_IT_MODEL_ENDPOINT" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
+    die "TRY_IT_MODEL_ENDPOINT is for the scripts' tests alone, a stand-in on this machine (http://127.0.0.1:PORT), not $TRY_IT_MODEL_ENDPOINT"
+  fi
+  [ -e "$f" ] || [ -L "$f" ] || return 0
+  [[ "$f" = /* ]] || die "the model key file must be named by an absolute path, not $f"
+  [ ! -L "$f" ] || die "the model key file $f is a link: put the key in the file itself"
+  [ -f "$f" ] || die "the model key file $f is not a file"
+  [ -O "$f" ] || die "the model key file $f is not yours: it must belong to $(id -un)"
+  dir=$(cd "$(dirname "$f")" && pwd -P) || die "cannot reach the folder of the model key file $f"
+  f="$dir/$(basename "$f")"
+  root=$(cd "$ROOT" && pwd -P)
+  case "$f" in
+    "$root"/*) die "the model key file $f is in the repository ($root): put it outside, for example in ~/.config/erp-try-it/" ;;
+  esac
+  if [ -d "$DIR" ]; then
+    tdir=$(cd "$DIR" && pwd -P)
+    case "$f" in
+      "$tdir"/*) die "the model key file $f is in the try-out's directory ($DIR), which start and reset clear: put it outside" ;;
+    esac
+  fi
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    die "the model key file $f is in a git work tree: put it outside every repository, for example in ~/.config/erp-try-it/"
+  fi
+  links=$(stat -c %h "$f" 2>/dev/null || stat -f %l "$f")
+  [ "$links" = 1 ] || die "the model key file $f has $links names (hard links): keep the key in one file of its own"
+  mode=$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")
+  [ "$mode" = 600 ] || die "the model key file $f has mode $mode: it must be readable by you alone (chmod 600 $f)"
+  [ -s "$f" ] || die "the model key file $f is empty"
+  LIVE_KEY=$f
+}
+
 # fresh_databases makes the try-out's databases afresh: each start tells
 # the story as a new company, whose sign-in service and login code an
 # earlier one's would hold (identity.provider_taken).
@@ -205,6 +263,14 @@ start() {
     *) die "TRY_IT_PAUSE must be none, tour or all" ;;
   esac
   if [ ! -t 0 ]; then pause_all=0 pause_at=''; fi
+  live_key
+  if [ -n "$LIVE_KEY" ]; then
+    cat <<EOF
+try-it: LIVE MODE. The story runs on the model stand-in, at no cost; when it has ended, the try-out
+  switches to the real Claude API, and what you then do that asks a model costs real money.
+  The server will read the key from $LIVE_KEY (this script does not read it).
+EOF
+  fi
   check_ports
   mkdir -p "$DIR"
   fresh_databases
@@ -220,6 +286,13 @@ try-it: the story of Maple Industries Canada starts now, told step by step (half
   Stop: Ctrl-C here, or scripts/try-it.sh stop in another window.
 
 EOF
+  # Without the key file nothing of live mode is passed on, whatever the
+  # shell holds: the try-out runs as it always has.
+  unset WALKTHROUGH_MODEL_LIVE WALKTHROUGH_MODEL_LIVE_KEY WALKTHROUGH_MODEL_LIVE_PRICES TRY_IT_LIVE_KEY_FILE
+  if [ -n "$LIVE_KEY" ]; then
+    export WALKTHROUGH_MODEL_LIVE="${TRY_IT_MODEL_ENDPOINT:-https://api.anthropic.com}" WALKTHROUGH_MODEL_LIVE_KEY="file:$LIVE_KEY" \
+      WALKTHROUGH_MODEL_LIVE_PRICES="$ROOT/scripts/try-it/model-prices.json" TRY_IT_LIVE_KEY_FILE="$LIVE_KEY"
+  fi
   echo $$ >"$PID_FILE"
   # erp-server with a global directory, as in production: it projects the
   # web client the workspace step registers there (ADR-0052 G8).
@@ -326,8 +399,24 @@ workspace() {
    The tour of the screens is in docs/try-it.md. Stop with Ctrl-C here, or scripts/try-it.sh stop.
 
 EOF
+  live_banner
   wait "$WEB_PID"
   finished
+}
+
+# live_banner says, in live mode, that the try-out now calls the real API.
+live_banner() {
+  [ -n "${WALKTHROUGH_MODEL_LIVE:-}" ] || return 0
+  cat <<EOF
+━━ The try-out is now LIVE on the real Claude API ($WALKTHROUGH_MODEL_LIVE)
+   What you do by hand that asks a model (capturing an invoice from its document, an agent's run) is a real
+   call at Claude Opus 5.5's price from today (scripts/try-it/model-prices.json), and costs real money on the
+   key's account; the story's own calls were made on the stand-in and cost nothing. Administration, AI policy
+   shows the month's spending against Maple's cap.
+   The server read the key from   ${TRY_IT_LIVE_KEY_FILE:-}
+   Back to the stand-in: remove that file, then scripts/try-it.sh stop and make try-it again.
+
+EOF
 }
 
 stop() {
@@ -359,6 +448,9 @@ status() {
   fi
   echo "try-it: running (process $pid), databases $DB and $DIRDB, the story's text in $DIR/story.log"
   if curl -sf "http://$ADMIN/readyz" >/dev/null; then echo "  the server answers at http://$API"; else echo "  the server is starting"; fi
+  if [ -s "$DIR/work/model.live" ]; then
+    echo "  LIVE: its model calls go to $(cat "$DIR/work/model.live") and cost real money"
+  fi
   if curl -sf "http://$WEB_ADMIN/livez" >/dev/null; then
     echo "  the web workspace is open: $WEB_URL/login/$LOGIN_CODE"
   elif [ -s "$DIR/people.json" ]; then

@@ -43,6 +43,12 @@
 #   WALKTHROUGH_THEN      with WALKTHROUGH_KEEP=1, a command started once the story has
 #                         ended, given the tenant's id, and stopped with the server
 #                         (scripts/try-it.sh's web workspace)
+#   WALKTHROUGH_MODEL_LIVE  with WALKTHROUGH_KEEP=1, once the story has ended and before
+#                         WALKTHROUGH_THEN: erp-server started again on this model provider's
+#                         endpoint, its key WALKTHROUGH_MODEL_LIVE_KEY's file: reference, its price
+#                         WALKTHROUGH_MODEL_LIVE_PRICES's, the stand-in stopped (scripts/try-it.sh's
+#                         live mode, scripts/walkthrough/live.sh); the story itself runs on the
+#                         stand-in, and no gate sets it
 #   WALKTHROUGH_UNTIL     stop after this step (its function name, e.g. step_migrate);
 #                         the summary says how many of the story's steps ran
 #   WALKTHROUGH_TIMES     a file to append each step's time to: its name, milliseconds,
@@ -26217,6 +26223,14 @@ main() {
   summary "$stopped"
   finished
   if [ "${WALKTHROUGH_KEEP:-0}" = 1 ]; then
+    if [ -n "${WALKTHROUGH_MODEL_LIVE:-}" ]; then
+      # shellcheck source=walkthrough/live.sh
+      . "$ROOT/scripts/walkthrough/live.sh"
+      CURRENT='the switch to the live model'
+      model_live
+      say ""
+      say "erp-server runs again on the same data, its model calls now sent to $WALKTHROUGH_MODEL_LIVE."
+    fi
     say ""
     say "The server keeps running for a look around (Ctrl-C stops it):"
     say "  export ERP_API_URL=$ERP_API_URL ERP_ADMIN_URL=$ERP_ADMIN_URL"

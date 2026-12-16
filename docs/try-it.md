@@ -326,7 +326,8 @@ Sign in as **Ada Admin** and open **Administration**.
   the month's model calls per agent or person, beside the cap (the
   current month; pick the month the story ran if it was another); their
   cost is 0.00 USD, because the try-out's stand-in model is priced at
-  nothing.
+  nothing. With the real Claude API switched on (below), what you do
+  after the story shows here at its real cost.
 
 ## Part 2: the story in the terminal
 
@@ -436,4 +437,88 @@ the story):
   public authority; here one is made on your Mac, so the browser warns.
 - **Outside systems** (the bank, the e-invoicing service, the warehouse
   system, the reading assistant) are stand-ins on your Mac too: nothing
-  leaves it.
+  leaves it, unless you switch the reading assistant to the real Claude
+  API as the next section says.
+
+## Using the real Claude API
+
+The story always runs on the stand-in model, so loading Maple's data
+costs nothing and goes the same way every time. If you want what you do
+**afterwards** to use the real Claude model, at its real price, give the
+try-out an API key (product owner, 16 December 2026):
+
+1. Create a key in the Claude Console and, while you are there, set the
+   **spending limit** of the key's organization or workspace. That limit
+   is the hard one: Anthropic stops the calls there. Maple's monthly cap
+   of 100.00 USD (Administration, AI policy) and the agents' budgets are
+   the product's own limits **on top of** it, not instead of it.
+2. Copy the key, then in Terminal (the key goes from the clipboard to the
+   file, never onto the screen or into the shell's history):
+
+   ```
+   mkdir -p ~/.config/erp-try-it
+   (umask 077 && pbpaste > ~/.config/erp-try-it/model-api-key)
+   chmod 600 ~/.config/erp-try-it/model-api-key
+   ```
+
+   The file must be yours, readable by you alone (mode 600), a single
+   file (no link), and outside the project folder, any git repository and
+   the try-out's folder; otherwise the try-out
+   refuses to start and says why. Another place can be named with
+   `TRY_IT_MODEL_KEY_FILE`.
+3. `make try-it` as usual. It says **LIVE MODE** at the start, tells the
+   story on the stand-in, then records the model's price, starts the
+   server again on the same data with the real API, and says
+   **The try-out is now LIVE**, naming the file the key was read from.
+   The try-out never reads, prints or logs the key itself: the server
+   reads it from the file and sends it to Anthropic alone.
+
+**What goes live and what stays on the stand-in.** The story's own model
+calls stay on the stand-in and are recorded at 0.00 USD.
+After the switch, **Capture an invoice from its document** (stop 8) is a
+real call, and so is an agent's run from the terminal (the agents have no
+screen to ask them yet), for example, from the try-out's `work` folder:
+`ERP_AGENT_TOKEN=$(cat tokens/support-agent) ../bin/erp agent support-ask "How do I release a blocked invoice?"`
+with `ERP_API_URL` set to the server's address (`scripts/try-it.sh
+status` shows it). The passes in `tokens` are made at the switch and last
+an hour; a new one (the admin address is the API's port plus 10,
+39190 by default): `ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token
+-tenant $(cat tokens/support-agent.tenant) -subject support-agent >
+tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
+The other outside systems stay stand-ins.
+
+**What is sent.** Only what a call needs: Maple's fictional data that the
+document or the agent's tools bring in, and what you type or upload. The
+AI policy's redaction applies as it does in production.
+
+**The price** recorded is Claude Opus 5.5's (model `claude-opus-5-5`),
+per million tokens, as published at
+<https://platform.claude.com/docs/en/about-claude/pricing> on
+16 December 2026 and confirmed by the product owner that day:
+
+| Input | Output | Cache write (5 minutes) | Cache write (1 hour) | Cache read |
+|---|---|---|---|---|
+| 4.00 USD | 20.00 USD | 5.00 USD | 8.00 USD | 0.20 USD |
+
+The product's price table holds one cache-write rate; it records the
+5-minute one, the only one the product's requests use (the 1-hour rate is
+never charged). The price applies from the day of the switch (UTC); the
+story's calls keep the 0.00 USD they were recorded at. The prices are in
+`scripts/try-it/model-prices.json`.
+
+**The agents' budgets.** The story gives each agent a monthly budget of
+2.00 USD (the forecast agent 5.00). Before each call the product holds
+what the call could cost at most (all 16,000 output tokens it may ask
+for, about 0.32 USD, plus its input), and settles it at the real cost
+after; so an agent is refused once its month's real spending leaves less
+than that hold, at about 1.60 USD. The terminal then says **Model budget
+exhausted** and when the budget renews (the first of next month). Ada can
+raise an agent's budget: **Users**, the agent, **Edit**, **Monthly
+budget**. Capturing an invoice is a person's call: only Maple's cap
+applies to it.
+
+**Back to the stand-in.** Remove the file
+(`rm ~/.config/erp-try-it/model-api-key`), then `scripts/try-it.sh stop`
+and `make try-it` again. Each `make try-it` tells the story afresh on the
+stand-in before it switches, so a restart costs nothing until you use the
+model by hand.
