@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -122,10 +123,28 @@ func (t *liveTenant) Close(ctx context.Context) error {
 
 // DevIssuer mints tokens from a server running with ERP_DEV_ISSUER (its
 // admin listener's /dev/token): the local cell a live run uses, and erp
-// token.
+// token. The person signed in just now with a second factor.
 func DevIssuer(adminURL string, h *http.Client) Mint {
+	return devMint(adminURL, h, nil)
+}
+
+// DevIssuerSignIn is DevIssuer for a person who signed in age ago by the
+// methods amr names (an empty list names none), to show what a step-up
+// refuses (erp token -auth-age, -amr).
+func DevIssuerSignIn(adminURL string, h *http.Client, age time.Duration, amr []string) Mint {
+	if amr == nil {
+		amr = []string{}
+	}
+	return devMint(adminURL, h, map[string]any{"auth_age_seconds": int64(age / time.Second), "amr": amr})
+}
+
+// devMint asks the admin listener for a token, with the sign-in's facts
+// in extra (none: the issuer's default).
+func devMint(adminURL string, h *http.Client, extra map[string]any) Mint {
 	return func(ctx context.Context, tenant, subject string) (string, error) {
-		raw, _ := json.Marshal(map[string]string{"tenant_id": tenant, "subject": subject}) // strings always encode
+		body := map[string]any{"tenant_id": tenant, "subject": subject}
+		maps.Copy(body, extra)
+		raw, _ := json.Marshal(body) // strings, numbers and lists of strings always encode
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(adminURL, "/")+"/dev/token", bytes.NewReader(raw))
 		if err != nil {
 			return "", fmt.Errorf("admin listener %q: %w", adminURL, err)

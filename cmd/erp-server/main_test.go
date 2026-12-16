@@ -814,6 +814,7 @@ func production(t *testing.T, env map[string]string) (*blobstoretest.Server, *tl
 	env["ERP_OBJECT_S3_BUCKET"], env["ERP_OBJECT_S3_REGION"] = blobstoretest.Bucket, blobstoretest.Region
 	env["ERP_OBJECT_S3_ACCESS_KEY"], env["ERP_OBJECT_S3_SECRET_KEY"] = blobstoretest.AccessKey, blobstoretest.SecretKey
 	env["ERP_AT_REST"] = "postgres=storage-kms,objects=sse-kms"
+	env["ERP_STEP_UP_MAX_AGE"] = "5m"
 	return s3, ca
 }
 

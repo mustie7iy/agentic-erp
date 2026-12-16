@@ -693,7 +693,7 @@ func (s *server) newAPI() error {
 		UploadKey: uploadKey(cfg.PageTokenKey), PublicURL: cfg.PublicURL, Workflows: s.engineClient,
 		Limits: ratelimit.New(cfg.TenantQuota, cfg.PrincipalQuota), RequestTimeout: cfg.RequestTimeout,
 		Metrics: s.metrics, Tracer: s.tp, Meter: otel.GetMeterProvider(), Now: time.Now,
-		RequireBoundAgents: cfg.Environment == config.Production, EvalCell: cfg.EvalCell,
+		RequireBoundAgents: cfg.Environment == config.Production, EvalCell: cfg.EvalCell, StepUp: cfg.StepUp,
 		RefuseEBICS: cfg.Environment == config.Production, RefuseUnsignedPacks: cfg.Environment == config.Production,
 		PackLibrary:     s.packs,                  // loaded in prepare, shared with provisioning (controlPlane)
 		WebhookReceiver: cfg.Walkthrough.Receiver, // config.Load refuses it outside development

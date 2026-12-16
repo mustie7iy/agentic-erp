@@ -1729,9 +1729,11 @@ tenant API's); and access administration asks for no fresh sign-in
 **Answered 2026-12-15 (product owner): yes to both.** The Users page now
 binds a person to one of the tenant's active identity providers, replaces
 and removes the binding, under `identity.principal.bind` (idpbind,
-ADR-0031 As built (idpbind)); the fresh second-factor sign-in (step-up) is
-the next step, checked in the binding's one gate (`bindingMay`,
-`internal/web/users_binding.go`) and then in access administration's.
+ADR-0031 As built (idpbind)). The API now asks for a sign-in with a
+second factor within 5 minutes before a role grant, a block, an AI policy
+change, a binding or its removal (ADR-0031 As built: step-up), and the
+workspace keeps the form across that sign-in (ADR-0052 As built: step-up);
+the try-out's second-factor stand-in follows as its own step.
 
 Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,

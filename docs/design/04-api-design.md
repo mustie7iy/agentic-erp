@@ -175,8 +175,8 @@ Errors use RFC 9457 Problem Details (`application/problem+json`):
 | Status | When |
 |---|---|
 | 400 | Malformed request, unknown field, wrong money precision |
-| 401 | Missing or invalid token |
-| 403 | No permission, no company access, or a segregation-of-duties conflict (`code` says which) |
+| 401 | Missing or invalid token; or a sign-in to repeat, with the RFC 9470 challenge: multi-factor (`identity.mfa_required`) or a recent sign-in with a second factor (`identity.step_up_required`, §4.9) |
+| 403 | No permission, no company access, or a segregation-of-duties conflict (`code` says which); `identity.step_up_unprovable` when the provider can prove no second factor for a step-up operation (§4.9) |
 | 404 | Not found, **or** exists in another company the caller cannot see |
 | 409 | Business rule conflict: wrong state for the transition, duplicate, period closed; with `Retry-After` (`request.in_progress`), a lock another request holds: retry with the same `Idempotency-Key` |
 | 412 | `If-Match` does not match the current version |
@@ -976,6 +976,30 @@ resume.
   (`WWW-Authenticate: Bearer error="insufficient_user_authentication",
   acr_values="…"`). Services and agents are not asked: the unit of work
   applies the rule once it knows the principal is a person.
+- Operations marked `x-step-up: true` (granting a role, blocking a
+  principal, changing the AI policy; product owner 2026-12-15) need a
+  recent sign-in with a second factor, whether or not the tenant requires
+  multi-factor of every request (ADR-0031 As built). The token's
+  `auth_time` must be within the deployment's step-up window
+  (`ERP_STEP_UP_MAX_AGE`, 5 minutes unless set, 1 to 15 minutes), give or
+  take two minutes of clock skew, and its `acr` or `amr` must be one of the
+  provider's registered values. Otherwise the answer is 401
+  `identity.step_up_required` with the RFC 9470 challenge
+  (`WWW-Authenticate: Bearer error="insufficient_user_authentication",
+  max_age="300"`, and `acr_values="…"` when the provider has acr values);
+  a token without `auth_time`, or with one ahead of the clock beyond the
+  skew, is refused alike. A provider registered with neither acr nor amr
+  values cannot prove a second factor: 403 `identity.step_up_unprovable`,
+  with no challenge, as signing in again would not help (development may
+  let freshness alone pass, `ERP_STEP_UP_SECOND_FACTOR=optional`, which
+  production refuses). The check runs in the authorizer after the
+  permissions, so only a person who may perform the operation is asked to
+  sign in again, and before the handler, so a refusal changes and audits
+  nothing (the refusal is logged); a step-up operation is `x-agent: false`,
+  which the contract's parser enforces, and agents and services are
+  refused 403 `identity.agent_not_allowed`. The change's audit entry
+  records the sign-in it was made on: `detail.authentication` holds
+  `auth_time`, `acr` and `amr`.
 - Every operation in the spec declares its permission with
   `x-permission: payables.invoice.post`. The generated router refuses to start
   if a handler has no permission, and a test checks that every permission in

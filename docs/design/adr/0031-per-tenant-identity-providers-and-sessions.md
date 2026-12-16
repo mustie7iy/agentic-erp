@@ -218,3 +218,69 @@ danger with its reason; walkthrough step 171 (`step_signin_binding`)
 registers the try-out's sign-in stand-in as Maple's provider, binds a new
 person, reads the binding back, removes and restores it, and is refused
 binding Ada herself and Carla, who decides approvals.
+
+## As built: step-up before access changes (2026-12-15, product owner)
+
+The product owner decided (2026-12-15, security posture) that granting a
+role, blocking a user and changing the AI policy need a fresh sign-in with
+a second factor. The API enforces it (ADR-0052 §5 and §7: the web only
+reacts):
+
+- **Marked in the contract.** `x-step-up: true` on `createRoleAssignment`,
+  `blockPrincipal` and `updateAiPolicy`; `api/spec.go` reads it
+  (`Operation.StepUp`) and refuses it without `x-agent: false`. Marking
+  another operation is one line.
+- **One check, in the authorizer.** `authz.Authorizer.AuthorizeEntity`
+  calls `authn.CheckStepUp` for a marked operation, after the permission
+  and segregation-of-duties checks (only a person who may perform the
+  operation is sent to sign in again) and before the handler (a refusal
+  changes nothing). The unit of work, where `CheckMFA` runs, does not know
+  the operation; the authorizer is the one place that does.
+- **The rule.** The token's `auth_time` is within the window (it is
+  absent, or ahead of the clock beyond the skew: refused), give or take
+  two minutes of clock skew (`authn.StepUpSkew`, erp-web's), and its `acr`
+  or `amr` is one of the registration's values, whether or not the tenant
+  requires multi-factor of every request. Not met: 401
+  `identity.step_up_required`, `WWW-Authenticate: Bearer
+  error="insufficient_user_authentication", max_age="<seconds>"` and the
+  registration's `acr_values` when it has any, as `CheckMFA` answers. A
+  registration with neither acr nor amr values can prove no factor: 403
+  `identity.step_up_unprovable`, no challenge (fail closed, never a sign-in
+  loop); an operator adds the values to the registration.
+- **Principals.** A person is held to the rule. Agents and services are
+  refused 403 `identity.agent_not_allowed` (the operations are
+  `x-agent: false`, and the authorizer refuses them on a step-up operation
+  even so). Work in the process acting as a person has no token and is
+  refused. The rule applies to tenants' tokens on the public API only; the
+  control planes' operator operations are not marked.
+- **Configuration.** `ERP_STEP_UP_MAX_AGE`, 1m to 15m, required in
+  production (startup fails without it), 5m by default in development; the
+  cell chart sets 5m. `ERP_STEP_UP_SECOND_FACTOR=required` (default) or
+  `optional`, which production refuses and which in development lets a
+  fresh sign-in alone pass for a provider that can prove no factor (the
+  try-out until its stand-in proves one). A server wired without a window
+  answers the marked operations 500, never a pass.
+- **Audit and logs.** The change's audit entries record the sign-in in
+  `detail.authentication`: `auth_time` (RFC 3339), `acr`, `amr`
+  (`audit.Authenticated`; ADR-0011). A refusal writes no audit row; it is
+  logged as `step-up refused` with the operation, code, tenant and
+  principal, as a refused certificate binding is.
+- **Development.** The development issuer is registered with the amr value
+  `mfa` as its second factor, and its tokens show `auth_time` now and
+  `amr: ["pwd", "mfa"]` unless the mint request says otherwise
+  (`auth_age_seconds`, `amr`; `erp token -auth-age -amr`). The walkthrough
+  mints a fresh token right before each step-up operation, as a person
+  signs in again.
+
+Decided by default, for the product owner to overrule: "role grant" is
+assigning a role to a user (`createRoleAssignment`) only, not ending one
+or granting a permission to a role; a provider that can prove no second
+factor is refused (fail closed) rather than accepting freshness alone
+where the tenant does not require multi-factor; the window is 5 minutes,
+fixed per deployment rather than per tenant. The further operations the
+plan recommended (ending role assignments, company access, role
+permissions, roles, SoD rules, principals, webhooks, connectors,
+operators' actions) stay unmarked until he decides. Binding a person to
+the identity provider is marked when that operation is built. The web's
+keeping of the form across the sign-in and the try-out's second-factor
+stand-in are the steps that follow.

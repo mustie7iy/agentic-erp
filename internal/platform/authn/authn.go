@@ -68,6 +68,9 @@ type issuer struct {
 	verifier    *oidc.IDTokenVerifier
 	tenantClaim string
 	rolesClaim  string
+	// secondFactor are the acr and amr values that prove a second factor
+	// in its tokens, as a registered provider's are (Static).
+	secondFactor reqctx.MFA
 }
 
 // Environment is the deployment's environment as ERP_ENV names it
@@ -115,6 +118,12 @@ type Verifier struct {
 type Static struct {
 	Issuer Issuer
 	Keys   oidc.KeySet
+	// SecondFactor are the acr and amr values by which the issuer's tokens
+	// prove a second factor, as a tenant's provider is registered with
+	// them (ADR-0031), for the operations that ask for one (CheckStepUp);
+	// its Required is ignored: a static issuer's tokens are not asked for
+	// multi-factor on every request.
+	SecondFactor reqctx.MFA
 }
 
 // New discovers each issuer's configuration and keys endpoint, and trusts
@@ -140,7 +149,8 @@ func NewRegistered(ctx context.Context, env Environment, registry Registry, prov
 
 func build(ctx context.Context, v *Verifier, issuers []Issuer, static []Static) (*Verifier, error) {
 	for _, s := range static {
-		v.issuers[s.Issuer.URL] = issuer{verifier: oidc.NewVerifier(s.Issuer.URL, s.Keys, &oidc.Config{ClientID: s.Issuer.Audience}), tenantClaim: DefaultTenantClaim, rolesClaim: DefaultRolesClaim}
+		v.issuers[s.Issuer.URL] = issuer{verifier: oidc.NewVerifier(s.Issuer.URL, s.Keys, &oidc.Config{ClientID: s.Issuer.Audience}), tenantClaim: DefaultTenantClaim, rolesClaim: DefaultRolesClaim,
+			secondFactor: reqctx.MFA{ACRValues: s.SecondFactor.ACRValues, AMRValues: s.SecondFactor.AMRValues}}
 	}
 	for _, is := range issuers {
 		if is.Audience == "" {
@@ -229,7 +239,7 @@ func (v *Verifier) verify(ctx context.Context, raw string) (reqctx.Claims, strin
 		// widen access. Nil, every role, is development's alone.
 		rs = []string{}
 	}
-	c := reqctx.Claims{Issuer: iss, Subject: tok.Subject, Roles: rs}
+	c := reqctx.Claims{Issuer: iss, Subject: tok.Subject, Roles: rs, MFA: is.secondFactor}
 	facts(&c, tok, claims)
 	if err := confirmation(&c, claims); err != nil {
 		return reqctx.Claims{}, "", err

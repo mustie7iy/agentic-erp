@@ -212,6 +212,10 @@ type Config struct {
 	// RequireBoundAgents accepts agents' tokens only bound to their client
 	// certificates (production, ADR-0033).
 	RequireBoundAgents bool
+	// StepUp is how recent a person's sign-in with a second factor must
+	// be for the operations marked x-step-up (ERP_STEP_UP_*; ADR-0031 As
+	// built); the zero rule refuses them.
+	StepUp authn.StepUp
 	// RefuseEBICS refuses bank_ebics connectors until EBICS is certified
 	// with a bank (production, ADR-0038).
 	RefuseEBICS bool
@@ -333,6 +337,7 @@ func New(cfg Config) (http.Handler, error) {
 		Log:    cfg.Log, Metrics: cfg.Metrics, Tracer: cfg.Tracer, Meter: cfg.Meter, Now: cfg.Now,
 		Sessions:           sessions,
 		RequireBoundAgents: cfg.RequireBoundAgents,
+		StepUp:             cfg.StepUp,
 		Agents:             agents.Admit,
 		Model:              cfg.Model,
 		Loopback:           loopback,

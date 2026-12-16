@@ -10827,6 +10827,27 @@
        },
        {
         "s": "D",
+        "t": "Step-up before access changes (stepup, step 1: the API rule): a role grant (createRoleAssignment), blocking a principal (blockPrincipal) and an AI policy change (updateAiPolicy) are marked x-step-up and refused to a person whose token shows no sign-in within the deployment's window (ERP_STEP_UP_MAX_AGE, 5m, 1m-15m, required in production) or no second factor by the provider's registered acr/amr values: 401 identity.step_up_required with the RFC 9470 challenge (max_age, acr_values), or 403 identity.step_up_unprovable where the provider can prove none; agents and services refused; the change's audit entry records auth_time, acr and amr; development tokens carry auth_time and amr, and the walkthrough shows the refusals and a fresh sign-in succeeding",
+        "r": "api/openapi.yaml x-step-up · api/spec.go Operation.StepUp · authn.CheckStepUp · authz.Authorizer.AuthorizeEntity (steppedUp) · audit.Authenticated · config ERP_STEP_UP_MAX_AGE, ERP_STEP_UP_SECOND_FACTOR · TestCheckStepUp, TestStepUp, TestStepUpOperations, TestStepUpUnprovable · walkthrough step (step-up) · ADR-0031 As built (step-up) · ADR-0052 §5 · 04-api-design §4.9",
+        "src": "po:2026-12-15",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Step-up, step 2 (the web): a form whose action the API answers with the step-up challenge (a role grant, a block, an AI policy change) is kept across the sign-in, sealed to the person and read once, and drawn again filled in on its own page with a new CSRF token and idempotency key, never sent by itself; 403 identity.step_up_unprovable explained in place; EN and FR",
+        "r": "plan state/plans/stepup.md step 2 · internal/web approval_draft.go, home.go, users_grants.go, users_page.go, agents_policyform.go · after the provider-binding step",
+        "src": "po:2026-12-15",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Step-up, step 3 (the try-out and its evidence): the try-out's provider registered with the amr value it proves a second factor by, its sign-in stand-in asking for the second factor when max_age or acr_values are asked, scripts/try-it.sh's ERP_STEP_UP_SECOND_FACTOR=optional removed, and a browser test of a role grant, a block and an AI policy change across the step-up",
+        "r": "plan state/plans/stepup.md step 3 · internal/platform/authn/authntest/server.go, signinstub, scripts/try-it.sh, docs/try-it.md, internal/web/e2e",
+        "src": "po:2026-12-15",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "Session management and timeouts",
         "r": "T37f",
         "src": "baseline",

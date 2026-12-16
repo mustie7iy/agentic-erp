@@ -95,6 +95,10 @@ spec:
             # on volumes encrypted with the cluster key.
             - {name: ERP_NATS_URL, value: {{ printf "tls://erp-nats.%s.svc:4222" .Release.Namespace | quote }}}
             - {name: ERP_AT_REST, value: "postgres=storage-kms,objects=sse-kms,nats=volume"}
+            # How recent a person's sign-in with a second factor must be to
+            # grant a role, block a principal or change the AI policy
+            # (ADR-0031 As built, product owner 2026-12-15).
+            - {name: ERP_STEP_UP_MAX_AGE, value: {{ required "server.stepUpMaxAge is required" .Values.server.stepUpMaxAge | quote }}}
             # The workflow engine over TLS as the cell's identity
             # (temporal.yaml); payloads sealed with the codec key first.
             - {name: ERP_TEMPORAL_ADDRESS, value: {{ printf "erp-temporal.%s.svc:7233" .Release.Namespace | quote }}}

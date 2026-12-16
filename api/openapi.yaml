@@ -23,6 +23,7 @@ info:
     - **Long-running work** returns 202 with an `Operation` (ADR-0012).
     - **Approvals.** Approval decisions are made only on approval requests (`:approve`, `:reject`), which require `workflow.request.decide` plus the approval permission of the object type, listed per operation in `x-object-permissions` (object type to permission code). Payment runs are released directly (`payment-runs/{id}:release`) by a person other than the proposer; a run above its company's `release_dual_limit` first needs a second person's approval, asked for with `payment-runs/{id}:submit` (object type `payment_run_release`).
     - **Agents** call the same operations. Operations marked `x-agent: false` (approval decisions, identity administration) are never exposed as agent tools and refuse agent tokens. An agent acts within its autonomy level (`agent_profile.autonomy_level`, ADR-0036): level 0 only reads; level 1 also performs the operations marked `x-autonomy: propose`, which only propose (its sessions, tool-call records and recommendations, change requests, drafts, down payment requests, bank statement line proposals); level 2 performs any write its permissions allow. Operations marked `x-autonomy: read` change no business data though they are not GET (a long-running verification), and every level performs them. Above its level an agent is refused with 403 `identity.autonomy_insufficient`. While the tenant's AI is off (`getAiPolicy`: switched off by its administrators or suspended by the platform's operators), every agent request is refused with 403 `agents.ai_disabled`.
+    - **Step-up.** Operations marked `x-step-up: true` (granting a role, blocking a principal, changing the AI policy) are a person's alone and need a recent sign-in with a second factor: the token's `auth_time` within the deployment's step-up window (5 minutes unless it sets another) and an `acr` or `amr` value the tenant's identity provider is registered with as proving one. Otherwise they are refused with 401 `identity.step_up_required` and the challenge of RFC 9470 (`WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="…"`, with `acr_values` when the provider is registered with acr values): sign in again at the provider and retry. While the provider is registered with neither, no token can prove a second factor and they are refused with 403 `identity.step_up_unprovable`.
     - **Rate limits.** While request quotas are on (the default), every response to an authenticated request, success or problem, carries three headers, declared here once rather than on each response: `RateLimit-Limit` (the request quota of the current window for the caller, that of its principal's or its tenant's quota with fewer requests remaining, or of the one refusing a 429), `RateLimit-Remaining` (requests remaining in that window) and `RateLimit-Reset` (seconds until the window resets), each a non-negative integer. 429 adds `Retry-After`.
     - **Latency classes.** Each operation's latency objective (01-requirements §1.3) is that of its class: `read` (a GET of one resource), `list` (any other GET), `write` (any other method), unless `x-slo-class` names `approval` or `report` (ADR-0043).
   contact:
@@ -123,6 +124,8 @@ x-problem-codes:
   - identity.session_revoked
   - identity.session_unknown
   - identity.sod_conflict
+  - identity.step_up_required
+  - identity.step_up_unprovable
   - platform.identity_provider_unavailable
   - platform.internal
   - platform.not_implemented
@@ -1168,6 +1171,7 @@ paths:
       description: "Blocks the principal; its tokens are refused from now on. Requires status `active`."
       x-permission: identity.access.manage
       x-agent: false
+      x-step-up: true
       x-problem-codes:
         - identity.cannot_block_self
         - identity.invalid_status
@@ -1790,6 +1794,7 @@ paths:
       description: Grants a role to a principal for a period.
       x-permission: identity.access.manage
       x-agent: false
+      x-step-up: true
       x-problem-codes:
         - identity.agent_approval_permission
         - identity.backdated_grant
@@ -47128,6 +47133,7 @@ paths:
       description: "Changes the policy. JSON Merge Patch (RFC 7396): absent fields are unchanged, `null` removes the monthly cap, `routes` and `allowed_models` are replaced as a whole. `enabled: false` is the tenant's kill switch: the model gateway refuses every call (403 `agents.ai_disabled`) and agents' requests are refused, while people and services work on. The platform's operators can suspend a tenant's AI too, which wins over `enabled`; only they lift it. The cap is in USD, the prices' currency. Every alias must route, under the policy, to a model it allows and that has a recorded price, and `routes` may name only the platform's aliases (422 `agents.invalid_policy`). A route may not move an alias to a model on which one of the tenant's agents on it, above level 0, is not certified for its level (ADR-0039), unless its type has never been certified (422 `agents.uncertified_route`). Human-only. Recorded in the audit trail and published as `AiPolicyChanged`."
       x-permission: agents.ai_policy.manage
       x-agent: false
+      x-step-up: true
       x-problem-codes:
         - agents.invalid_policy
         - agents.uncertified_route
@@ -47472,7 +47478,7 @@ components:
         format: int32
         minimum: 0
     WwwAuthenticate:
-      description: "Bearer challenge (RFC 6750); `error=\"insufficient_user_authentication\"` with `acr_values` asks for a step-up (RFC 9470)."
+      description: "Bearer challenge (RFC 6750); `error=\"insufficient_user_authentication\"` asks for a step-up (RFC 9470), with `max_age` when the sign-in must be recent and `acr_values` when the identity provider names them."
       schema:
         type: string
   schemas:
@@ -85048,7 +85054,7 @@ components:
         detail:
           type: object
           additionalProperties: true
-          description: Action-specific detail.
+          description: "Action-specific detail. An operation marked `x-step-up` adds `authentication`: the sign-in's `auth_time`, `acr` and `amr`."
           readOnly: true
         trace_id:
           type: string
@@ -87770,7 +87776,7 @@ components:
                 code: precision
                 message: EUR amounts need exactly 2 decimals.
     Unauthorized:
-      description: "Missing, expired or invalid bearer token (`authn.invalid_token`), or a person's token without the multi-factor authentication the tenant requires (`identity.mfa_required`, with the RFC 9470 challenge in `WWW-Authenticate`), or of a session that has ended (`identity.session_expired`, `identity.session_idle`, `identity.session_revoked`) or cannot be told (`identity.session_unknown`)."
+      description: "Missing, expired or invalid bearer token (`authn.invalid_token`), or a person's token without the multi-factor authentication the tenant requires (`identity.mfa_required`, with the RFC 9470 challenge in `WWW-Authenticate`), or of a session that has ended (`identity.session_expired`, `identity.session_idle`, `identity.session_revoked`) or cannot be told (`identity.session_unknown`), or an operation marked `x-step-up` without a sign-in within the window and a second factor (`identity.step_up_required`, with the RFC 9470 challenge)."
       content:
         application/problem+json:
           schema:
@@ -87787,7 +87793,7 @@ components:
         WWW-Authenticate:
           $ref: "#/components/headers/WwwAuthenticate"
     Forbidden:
-      description: "No permission, no access to the legal entity, a segregation-of-duties conflict, or an agent attempting a human-only action. `code` says which (for example `identity.permission_missing`, `identity.sod_conflict`, `identity.agent_not_allowed`)."
+      description: "No permission, no access to the legal entity, a segregation-of-duties conflict, or an agent attempting a human-only action. `code` says which (for example `identity.permission_missing`, `identity.sod_conflict`, `identity.agent_not_allowed`, or `identity.step_up_unprovable` when the identity provider names no value proving a second factor)."
       content:
         application/problem+json:
           schema:
