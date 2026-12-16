@@ -13,7 +13,9 @@ import (
 // SU01: a user with its roles and organisational access): who it is, its
 // status, its agent profile, its block first, its roles and its
 // companies, each with its period and the way to end it, and its audit
-// history. A person's page says how one created here comes to sign in.
+// history. A person's page says how they sign in, with the ways to bind
+// them to an identity provider and to remove the binding
+// (users_binding.go).
 func UserDocument(s Shell, u UserPage) templ.Component {
 	return Screen(s, userPage(u))
 }
@@ -51,11 +53,12 @@ func userFacts(u UserPage) []ds.Fact {
 }
 
 // userCards are the page's sections: its block first (polish 2), how a
-// person signs in, the agent's profile, its roles and its companies.
+// person signs in and its binding, the agent's profile, its roles and its
+// companies.
 func userCards(u UserPage) []templ.Component {
 	cards := []templ.Component{userActions(u)}
-	if u.SignIn {
-		cards = append(cards, ds.Message{ID: "user-sign-in", Title: ds.M(i18n.UserSignInTitle), Body: ds.M(i18n.UserSignInBinding)})
+	if u.SignIn != nil {
+		cards = append(cards, userSignInCard(*u.SignIn))
 	}
 	if a := u.Agent; a != nil {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.UserAgentTitle), Body: ds.Facts{Items: []ds.Fact{

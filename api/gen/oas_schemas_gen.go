@@ -19722,6 +19722,30 @@ func (s *BillingDocumentPost) SetPostingDate(val OptDate) {
 	s.PostingDate = val
 }
 
+type BindPrincipalBadRequest Problem
+
+func (*BindPrincipalBadRequest) bindPrincipalRes() {}
+
+type BindPrincipalForbidden Problem
+
+func (*BindPrincipalForbidden) bindPrincipalRes() {}
+
+type BindPrincipalNotFound Problem
+
+func (*BindPrincipalNotFound) bindPrincipalRes() {}
+
+type BindPrincipalPreconditionFailed Problem
+
+func (*BindPrincipalPreconditionFailed) bindPrincipalRes() {}
+
+type BindPrincipalPreconditionRequired Problem
+
+func (*BindPrincipalPreconditionRequired) bindPrincipalRes() {}
+
+type BindPrincipalUnprocessableEntity Problem
+
+func (*BindPrincipalUnprocessableEntity) bindPrincipalRes() {}
+
 type BlockBusinessPartnerBadRequest Problem
 
 func (*BlockBusinessPartnerBadRequest) blockBusinessPartnerRes() {}
@@ -31024,6 +31048,7 @@ func (*ConflictHeaders) applyPlanBatchRes()                              {}
 func (*ConflictHeaders) approveApprovalRequestRes()                      {}
 func (*ConflictHeaders) assignProfitCenterRes()                          {}
 func (*ConflictHeaders) awardRfqRes()                                    {}
+func (*ConflictHeaders) bindPrincipalRes()                               {}
 func (*ConflictHeaders) blockBusinessPartnerRes()                        {}
 func (*ConflictHeaders) blockLegalEntityRes()                            {}
 func (*ConflictHeaders) blockOrgUnitRes()                                {}
@@ -31425,6 +31450,7 @@ func (*ConflictHeaders) submitSopPlanRes()                               {}
 func (*ConflictHeaders) takeCashSnapshotRes()                            {}
 func (*ConflictHeaders) terminateContractRes()                           {}
 func (*ConflictHeaders) transmitBankFileRes()                            {}
+func (*ConflictHeaders) unbindPrincipalRes()                             {}
 func (*ConflictHeaders) unblockBusinessPartnerRes()                      {}
 func (*ConflictHeaders) unblockLegalEntityRes()                          {}
 func (*ConflictHeaders) unblockOrgUnitRes()                              {}
@@ -67929,6 +67955,79 @@ func (s *HouseBankPage) SetNextPageToken(val OptString) {
 
 func (*HouseBankPage) listHouseBanksRes() {}
 
+// An active identity provider of the tenant, as its people sign in through it (ADR-0031); operators
+// register it on the control plane.
+// Ref: #/components/schemas/IdentityProvider
+type IdentityProvider struct {
+	// The registration's id.
+	ID uuid.UUID `json:"id"`
+	// Its issuer (OIDC `iss`), the `external_issuer` of the principals bound to it.
+	Issuer string `json:"issuer"`
+	// When it was registered.
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// GetID returns the value of ID.
+func (s *IdentityProvider) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetIssuer returns the value of Issuer.
+func (s *IdentityProvider) GetIssuer() string {
+	return s.Issuer
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *IdentityProvider) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// SetID sets the value of ID.
+func (s *IdentityProvider) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetIssuer sets the value of Issuer.
+func (s *IdentityProvider) SetIssuer(val string) {
+	s.Issuer = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *IdentityProvider) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// One page of the tenant's active identity providers.
+// Ref: #/components/schemas/IdentityProviderPage
+type IdentityProviderPage struct {
+	// The identity providers on this page.
+	Items []IdentityProvider `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *IdentityProviderPage) GetItems() []IdentityProvider {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *IdentityProviderPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *IdentityProviderPage) SetItems(val []IdentityProvider) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *IdentityProviderPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*IdentityProviderPage) listIdentityProvidersRes() {}
+
 type ImpairAssetBadRequest Problem
 
 func (*ImpairAssetBadRequest) impairAssetRes() {}
@@ -81871,6 +81970,14 @@ func (*ListHouseBanksBadRequest) listHouseBanksRes() {}
 type ListHouseBanksForbidden Problem
 
 func (*ListHouseBanksForbidden) listHouseBanksRes() {}
+
+type ListIdentityProvidersBadRequest Problem
+
+func (*ListIdentityProvidersBadRequest) listIdentityProvidersRes() {}
+
+type ListIdentityProvidersForbidden Problem
+
+func (*ListIdentityProvidersForbidden) listIdentityProvidersRes() {}
 
 type ListIncomingPaymentsBadRequest Problem
 
@@ -112842,14 +112949,17 @@ type Principal struct {
 	// Kind of principal. Immutable. Open enumeration: clients must accept and preserve values not listed
 	// here; values may be added within /v1.
 	Kind string `json:"kind"`
-	// Subject at the tenant's identity provider; required for humans and services. Immutable.
+	// Subject at the tenant's identity provider; required when a person or service is created. Changed
+	// only by binding the person to a provider (`bindPrincipal`, or the control plane's) and cleared by
+	// removing the binding (`unbindPrincipal`).
 	ExternalSubject OptString `json:"external_subject"`
 	// The identity provider (OIDC `iss`) the principal's subject belongs to: only that provider's tokens
 	// sign in as this principal. Set when a principal with a subject is created, to the issuer of the
 	// principal creating it (a tenant's first administrator: the cell's trusted tenant identity provider).
-	// Not changed through the API. Absent exactly when the principal has no subject. A principal a schema
-	// migration bound to the development issuer `erp-dev` (its creator unknown) cannot sign in where that
-	// issuer is not trusted, as in production, until an operator binds it to its real issuer.
+	// Changed by binding the person to one of the tenant's active providers (`bindPrincipal`) and cleared
+	// with the subject (`unbindPrincipal`). Absent exactly when the principal has no subject. A principal
+	// a schema migration bound to the development issuer `erp-dev` (its creator unknown) cannot sign in
+	// where that issuer is not trusted, as in production, until it is bound to its real issuer.
 	ExternalIssuer OptString `json:"external_issuer"`
 	// Display name.
 	DisplayName string `json:"display_name"`
@@ -113002,6 +113112,35 @@ func (s *Principal) SetStatus(val string) {
 // SetAgentProfile sets the value of AgentProfile.
 func (s *Principal) SetAgentProfile(val OptAgentProfile) {
 	s.AgentProfile = val
+}
+
+// The identity provider of the tenant a person is bound to, and their subject there (`bindPrincipal`).
+// Ref: #/components/schemas/PrincipalBinding
+type PrincipalBinding struct {
+	// An active identity provider of the tenant (`listIdentityProviders`).
+	IdentityProviderID uuid.UUID `json:"identity_provider_id"`
+	// The person's subject (`sub`) at that provider.
+	Subject string `json:"subject"`
+}
+
+// GetIdentityProviderID returns the value of IdentityProviderID.
+func (s *PrincipalBinding) GetIdentityProviderID() uuid.UUID {
+	return s.IdentityProviderID
+}
+
+// GetSubject returns the value of Subject.
+func (s *PrincipalBinding) GetSubject() string {
+	return s.Subject
+}
+
+// SetIdentityProviderID sets the value of IdentityProviderID.
+func (s *PrincipalBinding) SetIdentityProviderID(val uuid.UUID) {
+	s.IdentityProviderID = val
+}
+
+// SetSubject sets the value of Subject.
+func (s *PrincipalBinding) SetSubject(val string) {
+	s.Subject = val
 }
 
 // Create a principal (users are normally provisioned by SCIM or just in time).
@@ -137298,6 +137437,7 @@ func (*ServiceUnavailableHeaders) applyPlanBatchRes()                        {}
 func (*ServiceUnavailableHeaders) approveApprovalRequestRes()                {}
 func (*ServiceUnavailableHeaders) assignProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) awardRfqRes()                              {}
+func (*ServiceUnavailableHeaders) bindPrincipalRes()                         {}
 func (*ServiceUnavailableHeaders) blockBusinessPartnerRes()                  {}
 func (*ServiceUnavailableHeaders) blockLegalEntityRes()                      {}
 func (*ServiceUnavailableHeaders) blockOrgUnitRes()                          {}
@@ -137517,6 +137657,7 @@ func (*ServiceUnavailableHeaders) submitRequisitionRes()                     {}
 func (*ServiceUnavailableHeaders) takeCashSnapshotRes()                      {}
 func (*ServiceUnavailableHeaders) terminateContractRes()                     {}
 func (*ServiceUnavailableHeaders) transmitBankFileRes()                      {}
+func (*ServiceUnavailableHeaders) unbindPrincipalRes()                       {}
 func (*ServiceUnavailableHeaders) unblockBusinessPartnerRes()                {}
 func (*ServiceUnavailableHeaders) unblockLegalEntityRes()                    {}
 func (*ServiceUnavailableHeaders) unblockOrgUnitRes()                        {}
@@ -145877,6 +146018,7 @@ func (*TooManyRequestsHeaders) applyPlanBatchRes()                              
 func (*TooManyRequestsHeaders) approveApprovalRequestRes()                      {}
 func (*TooManyRequestsHeaders) assignProfitCenterRes()                          {}
 func (*TooManyRequestsHeaders) awardRfqRes()                                    {}
+func (*TooManyRequestsHeaders) bindPrincipalRes()                               {}
 func (*TooManyRequestsHeaders) blockBusinessPartnerRes()                        {}
 func (*TooManyRequestsHeaders) blockLegalEntityRes()                            {}
 func (*TooManyRequestsHeaders) blockOrgUnitRes()                                {}
@@ -146338,6 +146480,7 @@ func (*TooManyRequestsHeaders) listGrIrClearingsRes()                           
 func (*TooManyRequestsHeaders) listGroupAccountsRes()                           {}
 func (*TooManyRequestsHeaders) listHierarchiesRes()                             {}
 func (*TooManyRequestsHeaders) listHouseBanksRes()                              {}
+func (*TooManyRequestsHeaders) listIdentityProvidersRes()                       {}
 func (*TooManyRequestsHeaders) listIncomingPaymentsRes()                        {}
 func (*TooManyRequestsHeaders) listIntercompanyBillingsRes()                    {}
 func (*TooManyRequestsHeaders) listIntercompanyDifferencesRes()                 {}
@@ -146581,6 +146724,7 @@ func (*TooManyRequestsHeaders) submitSopPlanRes()                               
 func (*TooManyRequestsHeaders) takeCashSnapshotRes()                            {}
 func (*TooManyRequestsHeaders) terminateContractRes()                           {}
 func (*TooManyRequestsHeaders) transmitBankFileRes()                            {}
+func (*TooManyRequestsHeaders) unbindPrincipalRes()                             {}
 func (*TooManyRequestsHeaders) unblockBusinessPartnerRes()                      {}
 func (*TooManyRequestsHeaders) unblockLegalEntityRes()                          {}
 func (*TooManyRequestsHeaders) unblockOrgUnitRes()                              {}
@@ -146960,6 +147104,7 @@ func (*UnauthorizedHeaders) applyPlanBatchRes()                              {}
 func (*UnauthorizedHeaders) approveApprovalRequestRes()                      {}
 func (*UnauthorizedHeaders) assignProfitCenterRes()                          {}
 func (*UnauthorizedHeaders) awardRfqRes()                                    {}
+func (*UnauthorizedHeaders) bindPrincipalRes()                               {}
 func (*UnauthorizedHeaders) blockBusinessPartnerRes()                        {}
 func (*UnauthorizedHeaders) blockLegalEntityRes()                            {}
 func (*UnauthorizedHeaders) blockOrgUnitRes()                                {}
@@ -147421,6 +147566,7 @@ func (*UnauthorizedHeaders) listGrIrClearingsRes()                           {}
 func (*UnauthorizedHeaders) listGroupAccountsRes()                           {}
 func (*UnauthorizedHeaders) listHierarchiesRes()                             {}
 func (*UnauthorizedHeaders) listHouseBanksRes()                              {}
+func (*UnauthorizedHeaders) listIdentityProvidersRes()                       {}
 func (*UnauthorizedHeaders) listIncomingPaymentsRes()                        {}
 func (*UnauthorizedHeaders) listIntercompanyBillingsRes()                    {}
 func (*UnauthorizedHeaders) listIntercompanyDifferencesRes()                 {}
@@ -147664,6 +147810,7 @@ func (*UnauthorizedHeaders) submitSopPlanRes()                               {}
 func (*UnauthorizedHeaders) takeCashSnapshotRes()                            {}
 func (*UnauthorizedHeaders) terminateContractRes()                           {}
 func (*UnauthorizedHeaders) transmitBankFileRes()                            {}
+func (*UnauthorizedHeaders) unbindPrincipalRes()                             {}
 func (*UnauthorizedHeaders) unblockBusinessPartnerRes()                      {}
 func (*UnauthorizedHeaders) unblockLegalEntityRes()                          {}
 func (*UnauthorizedHeaders) unblockOrgUnitRes()                              {}
@@ -147718,6 +147865,30 @@ func (*UnauthorizedHeaders) withdrawOutgoingEInvoiceTaxDataRes()             {}
 func (*UnauthorizedHeaders) withdrawRfqAwardRes()                            {}
 func (*UnauthorizedHeaders) withdrawSalesOrderItemRejectionRes()             {}
 func (*UnauthorizedHeaders) withdrawTaxReturnRes()                           {}
+
+type UnbindPrincipalBadRequest Problem
+
+func (*UnbindPrincipalBadRequest) unbindPrincipalRes() {}
+
+type UnbindPrincipalForbidden Problem
+
+func (*UnbindPrincipalForbidden) unbindPrincipalRes() {}
+
+type UnbindPrincipalNotFound Problem
+
+func (*UnbindPrincipalNotFound) unbindPrincipalRes() {}
+
+type UnbindPrincipalPreconditionFailed Problem
+
+func (*UnbindPrincipalPreconditionFailed) unbindPrincipalRes() {}
+
+type UnbindPrincipalPreconditionRequired Problem
+
+func (*UnbindPrincipalPreconditionRequired) unbindPrincipalRes() {}
+
+type UnbindPrincipalUnprocessableEntity Problem
+
+func (*UnbindPrincipalUnprocessableEntity) unbindPrincipalRes() {}
 
 type UnblockBusinessPartnerBadRequest Problem
 
@@ -149588,7 +149759,9 @@ func (s *UpdatePrincipalOKHeaders) SetResponse(val Principal) {
 	s.Response = val
 }
 
+func (*UpdatePrincipalOKHeaders) bindPrincipalRes()   {}
 func (*UpdatePrincipalOKHeaders) blockPrincipalRes()  {}
+func (*UpdatePrincipalOKHeaders) unbindPrincipalRes() {}
 func (*UpdatePrincipalOKHeaders) updatePrincipalRes() {}
 
 type UpdatePrincipalPreconditionFailed Problem

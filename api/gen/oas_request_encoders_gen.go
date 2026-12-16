@@ -241,6 +241,20 @@ func encodeAwardRfqRequest(
 	return nil
 }
 
+func encodeBindPrincipalRequest(
+	req *PrincipalBinding,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeBlockBusinessPartnerRequest(
 	req *ReasonInput,
 	r *http.Request,
@@ -3952,6 +3966,20 @@ func encodeTakeCashSnapshotRequest(
 }
 
 func encodeTerminateContractRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeUnbindPrincipalRequest(
 	req *ReasonInput,
 	r *http.Request,
 ) error {

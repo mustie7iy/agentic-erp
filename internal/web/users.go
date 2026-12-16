@@ -22,9 +22,9 @@ import (
 // users_grants.go. routes.go and operations.go already call both and
 // need no further change.
 //
-// A person created here signs in only once an operator has bound them to
-// the tenant's identity provider (the control plane's binding, which the
-// tenant's API does not offer): the new person's page says so.
+// A person's page says how they sign in; their binding to one of the
+// tenant's identity providers is changed in users_binding.go, under its
+// own permission (ADR-0031 As built (idpbind)).
 
 // userPageSize is how many principals a page of the list shows,
 // userGrantsSize the most grants of each kind a principal's page reads.
@@ -63,6 +63,9 @@ func (s *Server) userRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.UserEditPath("{id}"), s.signedIn(s.userEdit))
 	route("POST "+ui.UserEditPath("{id}"), s.signedIn(s.csrf(s.userUpdate)))
 	route("POST "+ui.UserBlockPath("{id}"), s.signedIn(s.csrf(s.userBlock)))
+	route("GET "+ui.UserBindingPath("{id}"), s.signedIn(s.userBindingForm))
+	route("POST "+ui.UserBindingPath("{id}"), s.signedIn(s.csrf(s.userBind)))
+	route("POST "+ui.UserUnbindPath("{id}"), s.signedIn(s.csrf(s.userUnbind)))
 	for _, g := range []userGrantKind{userRoleGrant, userCompanyGrant} {
 		route("GET "+g.newPath("{id}"), s.signedIn(s.userGrantNew(g)))
 		route("POST "+g.newPath("{id}"), s.signedIn(s.csrf(s.userGrantCreate(g))))
@@ -82,6 +85,9 @@ var userScreens = map[string][]Operation{
 	"GET /users/{id}/edit":            {opMe, opUser},
 	"POST /users/{id}/edit":           {userWrite("updatePrincipal"), opMe, opUser},
 	"POST /users/{id}/block":          slices.Concat([]Operation{userWrite("blockPrincipal")}, opUserDocument),
+	"GET /users/{id}/binding":         opUserBindForm,
+	"POST /users/{id}/binding":        slices.Concat([]Operation{userBindWrite("bindPrincipal")}, opUserBindForm),
+	"POST /users/{id}/unbind":         slices.Concat([]Operation{userBindWrite("unbindPrincipal")}, opUserDocument),
 	"GET /users/{id}/roles/new":       opUserRoleForm,
 	"POST /users/{id}/roles/new":      slices.Concat([]Operation{userWrite("createRoleAssignment")}, opUserRoleForm),
 	"GET /users/{id}/companies/new":   opUserCoForm,
@@ -96,7 +102,7 @@ var userScreens = map[string][]Operation{
 // the address names.
 var userDone = map[string]i18n.Key{"created": i18n.UserDoneCreated, "updated": i18n.UserDoneUpdated, "blocked": i18n.UserDoneBlocked,
 	"role": i18n.UserDoneRole, "company": i18n.UserDoneCompany, "role_ended": i18n.UserDoneRoleEnded,
-	"company_ended": i18n.UserDoneCompanyEnded}
+	"company_ended": i18n.UserDoneCompanyEnded, "bound": i18n.UserDoneBound, "unbound": i18n.UserDoneUnbound}
 
 // userDonePath is a principal's page with the notice of what was just
 // done.

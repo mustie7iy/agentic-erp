@@ -22,12 +22,15 @@ import (
 // the API's to refuse, and the page shows its code.
 
 // userShown is what a principal's page shows besides the principal: the
-// API's refusal of what was asked, and the block's reason typed with what
-// is wrong with it and the key its form keeps (nothing was sent under it).
+// API's refusal of what was asked, and the block's and the binding's
+// removal's reason typed with what is wrong with it and the key its form
+// keeps (nothing was sent under it).
 type userShown struct {
-	refused     *ui.Refusal
-	reason, key string
-	reasonError i18n.Key
+	refused                 *ui.Refusal
+	reason, key             string
+	reasonError             i18n.Key
+	unbindReason, unbindKey string
+	unbindError             i18n.Key
 }
 
 // userDocument is a principal's page.
@@ -58,7 +61,7 @@ func (s *Server) showUser(w http.ResponseWriter, r *http.Request, p *person, m m
 	page := ui.UserPage{ID: v.ID.String(), Name: v.DisplayName, Kind: v.Kind, Email: v.Email.Or(""), Subject: v.ExternalSubject.Or(""),
 		Issuer: v.ExternalIssuer.Or(""), Status: v.Status, AllCompanies: v.AllCompanies, Agent: userAgentOf(v.AgentProfile),
 		Created: v.CreatedAt, Updated: v.UpdatedAt, Done: userDone[r.URL.Query().Get("done")], Refusal: shown.refused,
-		SignIn: v.Kind == "human", Audit: auditLink(m, v.ID)}
+		SignIn: userSignInOf(v, got.ETag.Or(etag.Format(v.Version)), m, p, shown), Audit: auditLink(m, v.ID)}
 	if m.may(permManageAccess) {
 		page.Edit, page.AddRole, page.AddCompany = ui.UserEditPath(page.ID), ui.UserRolesNewPath(page.ID), ui.UserCompaniesNewPath(page.ID)
 		if v.Status == "active" {

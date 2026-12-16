@@ -142,3 +142,79 @@ while an active tenant has no active identity provider, naming them.
 provider binds its tokens to the client's certificate
 (`certificate_bound_tokens`, migration 000058, false by default); in
 production agents are accepted only from a provider that does.
+
+## As built (idpbind, 2026-12-15)
+
+The product owner decided on 2026-12-15 that the workspace lets a tenant
+administrator bind a person to the tenant's identity provider (the open
+question of ADR-0085 As built (batch 123)). Decided by default, for him to
+overrule:
+
+- **Tenant API, contract first.** `bindPrincipal` (`POST
+  /v1/principals/{id}:bind`, provider and subject), `unbindPrincipal`
+  (`POST /v1/principals/{id}:unbind`, with a reason) and
+  `listIdentityProviders` (`GET /v1/identity-providers`: the active
+  providers' id, issuer and registration time, under
+  `identity.access.read`; audience, claims and web client stay the
+  operators'). The writes are `x-agent: false`, need `If-Match` and an
+  `Idempotency-Key`, and are audited and published in their transaction
+  (`PrincipalBound`, and the new `PrincipalUnbound` with the previous
+  issuer; neither carries a subject).
+- **Its own permission.** `identity.principal.bind` (migration 000585),
+  granted to no role by the migration: binding decides who signs in as
+  whom, more than managing access does. A tenant provisioned from now on
+  gets it in its first administrator's role, which holds every
+  permission, so the walkthrough's and the try-out's Ada has it; an
+  existing tenant grants it deliberately.
+- **People only.** Agents and services stay the operators' to bind (422
+  `identity.not_a_person`).
+- **Nobody binds or unbinds themselves** (409 `identity.cannot_bind_self`),
+  stricter than the control plane, whose operators are not principals.
+- **No escalation.** The caller may not bind or unbind a person holding,
+  today or later, a permission the caller may not use today (not held
+  through an active role, or barred by a segregation-of-duties rule in
+  force pairing it with another the caller holds, as authorization bars
+  both), or company access the caller lacks (403
+  `identity.bind_exceeds_access`): binding a more powerful person's
+  sign-in to a subject the caller controls would give the caller that
+  power. A grant made meanwhile to the person's existing roles is not
+  serialized with the binding.
+- **No second approver.** Nor may the caller bind or unbind a person
+  holding, today or later, a permission that decides approvals (403
+  `identity.bind_approver`): bound to a subject the caller controls, that
+  person would let the caller approve their own requests, beating every
+  four-eyes rule that compares principals. Approvers stay the operators'
+  to bind.
+- **What the check does not cover (for the product owner).** It runs when
+  the binding changes. Whoever also manages access can bind a person
+  holding nothing and grant them roles afterwards; that is no new power:
+  `createPrincipal` already lets such an administrator create a person
+  with any subject at their own issuer and grant roles. A segregation-of-
+  duties rule between `identity.principal.bind` and
+  `identity.access.manage`, an approval of the binding by a second
+  administrator, or a notice to the person bound would narrow it; none is
+  built, and the step-up below does not close it.
+- **Only the caller's tenant.** The provider and person are read under the
+  tenant's row-level security; another tenant's provider is 422
+  `request.reference_not_found`, another tenant's person 404. A subject
+  is unique per tenant and issuer (`principal_issuer_subject`), so 409
+  `identity.subject_taken` says nothing of other tenants.
+- **The domain code is the control plane's.** `identity.BindPrincipal`
+  gained an `ifMatch` hook, run on the locked row, through which the
+  tenant API adds its checks; the lock order (provider, then principal,
+  `FOR UPDATE`) is unchanged. Unbinding locks the principal alone.
+- **Unbinding clears subject and issuer.** 000585 drops 000002's check that
+  a person or service has a subject; its down migration refuses while an
+  unbound one exists. The control plane lists such a person as unbound;
+  binding them again restores sign-in.
+- **No approval.** The write takes effect at once; the fresh second-factor
+  sign-in (step-up) the product owner also approved is the next step,
+  checked in the workspace's one gate of the binding's routes
+  (`bindingMay`, `internal/web/users_binding.go`).
+
+The Users page shows how a person signs in, with **Bind to an identity
+provider** (or **Replace the binding**) and **Remove the binding**, a
+danger with its reason; walkthrough step 171 (`step_signin_binding`)
+registers the try-out's sign-in stand-in as Maple's provider, binds a new
+person, reads the binding back, removes and restores it, and is refused
+binding Ada herself and Carla, who decides approvals.

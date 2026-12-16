@@ -1726,6 +1726,12 @@ the users' page cannot sign in until the operator binds them to the
 tenant's identity provider (the control plane's operation, not the
 tenant API's); and access administration asks for no fresh sign-in
 (step-up) before a grant, a block or an AI policy change.
+**Answered 2026-12-15 (product owner): yes to both.** The Users page now
+binds a person to one of the tenant's active identity providers, replaces
+and removes the binding, under `identity.principal.bind` (idpbind,
+ADR-0031 As built (idpbind)); the fresh second-factor sign-in (step-up) is
+the next step, checked in the binding's one gate (`bindingMay`,
+`internal/web/users_binding.go`) and then in access administration's.
 
 Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,

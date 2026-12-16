@@ -224,6 +224,45 @@ func (e *Endpoints) BlockPrincipal(ctx context.Context, req *gen.ReasonInput, pa
 	return &gen.UpdatePrincipalOKHeaders{ETag: gen.NewOptString(etag.Format(p.Version)), Response: principalToAPI(p)}, nil
 }
 
+// BindPrincipal implements POST /v1/principals/{id}:bind.
+func (e *Endpoints) BindPrincipal(ctx context.Context, req *gen.PrincipalBinding, params gen.BindPrincipalParams) (gen.BindPrincipalRes, error) {
+	p, err := BindPerson(ctx, params.ID, etag.IfMatch(params.IfMatch), req.IdentityProviderID, req.Subject)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UpdatePrincipalOKHeaders{ETag: gen.NewOptString(etag.Format(p.Version)), Response: principalToAPI(p)}, nil
+}
+
+// UnbindPrincipal implements POST /v1/principals/{id}:unbind.
+func (e *Endpoints) UnbindPrincipal(ctx context.Context, req *gen.ReasonInput, params gen.UnbindPrincipalParams) (gen.UnbindPrincipalRes, error) {
+	p, err := UnbindPerson(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.UpdatePrincipalOKHeaders{ETag: gen.NewOptString(etag.Format(p.Version)), Response: principalToAPI(p)}, nil
+}
+
+// ListIdentityProviders implements GET /v1/identity-providers.
+func (e *Endpoints) ListIdentityProviders(ctx context.Context, params gen.ListIdentityProvidersParams) (gen.ListIdentityProvidersRes, error) {
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ks, err := e.Pages.Keyset(ActiveProviderSort, "listIdentityProviders", apitypes.Page(gen.OptString{}, params.PageSize, params.PageToken))
+	if err != nil {
+		return nil, err
+	}
+	ps, err := ListActiveProviders(ctx, tx, ks)
+	if err != nil {
+		return nil, err
+	}
+	items, next := apitypes.PageOf(ks, ps, func(p ActiveProvider) (string, uuid.UUID) { return pagination.Instant(p.CreatedAt), p.ID },
+		func(p ActiveProvider) gen.IdentityProvider {
+			return gen.IdentityProvider{ID: p.ID, Issuer: p.Issuer, CreatedAt: p.CreatedAt}
+		})
+	return &gen.IdentityProviderPage{Items: items, NextPageToken: next}, nil
+}
+
 // --- roles
 
 // CreateRole implements POST /v1/roles.

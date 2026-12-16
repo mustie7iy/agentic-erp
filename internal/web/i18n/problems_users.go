@@ -3,7 +3,8 @@ package i18n
 // UserProblems are the codes the users' screens (batch 123, lane users)
 // explain in their own words, looked up before Problems: what
 // createPrincipal, updatePrincipal, blockPrincipal, createRoleAssignment,
-// endRoleAssignment, createCompanyAccess and endCompanyAccess refuse. A
+// endRoleAssignment, createCompanyAccess, endCompanyAccess, bindPrincipal
+// and unbindPrincipal refuse. A
 // grant's period is refused by the same rules as a role's permission
 // grant, said in the roles' words (AccessRoleProblems).
 var UserProblems = map[string]Key{
@@ -26,4 +27,11 @@ var UserProblems = map[string]Key{
 	"identity.invalid_validity":          AccessRoleProblemValidity,
 	"identity.role_inactive":             UserProblemRoleInactive,
 	"identity.invalid_end":               AccessRoleProblemEnd,
+	"identity.bind_exceeds_access":       UserProblemBindExceeds,
+	"identity.bind_approver":             UserProblemBindApprover,
+	"identity.cannot_bind_self":          UserProblemBindSelf,
+	"identity.not_a_person":              UserProblemNotPerson,
+	"identity.not_bound":                 UserProblemNotBound,
+	"identity.invalid_subject":           UserProblemInvalidSubject,
+	"identity.provider_retired":          UserProblemProviderRetired,
 }
