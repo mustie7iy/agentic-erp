@@ -199,8 +199,10 @@ Kubernetes' restricted Pod Security profile):
   a URI, so no user is named by either. The nodes route to each other
   with certificates of the same CA, and the network policy lets only them
   reach the cluster port. `scripts/nats-checks.sh` runs the chart's
-  configuration on the NATS server go.mod pins (the cells' image is that
-  version) and checks each of those grants and refusals.
+  configuration on the NATS server go.mod pins, the cells' image's
+  version except while that release needs a newer Go than the
+  repository's (now v2.15.3 for the image's 2.15.4; ADR-0032 As built,
+  2026-12-16), and checks each of those grants and refusals.
 - Temporal (T40c4, product owner): `erp-temporal`, Temporal's server
   (v1.32.1) with the platform's authorization, in a Go module of its own
   under `temporal/`: the server brings about four hundred modules and

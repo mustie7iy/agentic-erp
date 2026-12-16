@@ -4,9 +4,15 @@
 # erp-<name> in that registry, writes its SBOM, and signs and attests it
 # like the platform's own (scripts/mirror-images.sh, then sign-images.sh).
 # Only the linux/arm64 image is copied: the cells' nodes are Graviton
-# (modules/cell). A new version is a change here, reviewed like code; NATS
-# is the version the bus's tests run (go.mod's nats-server).
+# (modules/cell). A new version is a change here, reviewed like code. NATS
+# is the version the bus's tests run (go.mod's nats-server), except while
+# the image's release needs a newer Go than the repository's: then go.mod
+# takes the newest release that builds with the repository's Go. Now: the
+# image is 2.15.4 (built with go1.27.5, the first clean of GO-2026-7037,
+# 7038, 7051 and 7052), go.mod is v2.15.3, because v2.15.4's go.mod requires
+# Go 1.27 and the repository is on Go 1.26 (ADR-0032 As built, 2026-12-16;
+# the tracker leaf moving to Go 1.27 brings them back together).
 #
 # name       source                            tag            linux/arm64 digest
 pgbouncer    ghcr.io/cloudnative-pg/pgbouncer  1.26.2-202612161030-trixie  sha256:533517e48de3e2a92907fe008e683e886258818f1b1c3cfff73062e9f4e01374
-nats         docker.io/library/nats            2.15.1-scratch  sha256:104c96a9d513e93352d64daf2943cd9df629c4d4122508d4993d8704638468dc
+nats         docker.io/library/nats            2.15.4-scratch  sha256:9c78ea5975570023624596399c5e9ba31ac4eba131118cd0b003fcd08239ed71
