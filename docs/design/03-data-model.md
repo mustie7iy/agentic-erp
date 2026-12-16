@@ -260,12 +260,12 @@ whose issuer it cannot tell: `CreatePrincipal` answers 422
 `identity.creator_without_issuer` when the creating actor (an agent, a job
 acting through `uow.Act`) is bound to no issuer, and writes nothing; agents,
 which have no subject, need none. Since
-idpbind (migration 000585, ADR-0031 As built (idpbind)) a tenant
+idpbind (migration 000586, ADR-0031 As built (idpbind)) a tenant
 administrator holding `identity.principal.bind` (granted to no role by the
 migration) binds a person of their own tenant to one of its active
 providers through the tenant API as well, and can remove the binding
 (`unbindPrincipal`, with a reason, published as `PrincipalUnbound`): an
-unbound person has neither subject nor issuer, so 000585 drops 000002's
+unbound person has neither subject nor issuer, so 000586 drops 000002's
 check that a person or service has a subject (`principal_check`; its down
 refuses while an unbound person or service exists), and the control plane
 lists such a person as unbound.

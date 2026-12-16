@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TestPrincipalBindPermission (migration 000585; ADR-0031 As built
+// TestPrincipalBindPermission (migration 000586; ADR-0031 As built
 // (idpbind); product owner, 2026-12-15): binding a person to an identity
 // provider has its own permission, no approval one, and on a fresh
 // database no role holds it.
@@ -27,7 +27,7 @@ func TestPrincipalBindPermission(t *testing.T) {
 	}
 }
 
-// TestUnboundPrincipal (migration 000585): a person whose binding was
+// TestUnboundPrincipal (migration 000586): a person whose binding was
 // removed has neither subject nor issuer, which the database takes; a
 // subject still needs its issuer (principal_issuer_with_subject).
 func TestUnboundPrincipal(t *testing.T) {
@@ -45,12 +45,12 @@ func TestUnboundPrincipal(t *testing.T) {
 	}), "principal_issuer_with_subject")
 }
 
-// TestUnboundPrincipalDownRefused (migration 000585): the down refuses,
+// TestUnboundPrincipalDownRefused (migration 000586): the down refuses,
 // rather than give a subject to, a person or a service whose binding was
 // removed, which the check it restores cannot hold (06 §6.4).
 func TestUnboundPrincipalDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000585_principal_binding").Down
+	down := migrationNamed(t, "000586_principal_binding").Down
 	for _, kind := range []string{"human", "service"} {
 		t.Run(kind, func(t *testing.T) {
 			tenant := id()

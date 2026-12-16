@@ -13,7 +13,7 @@ LOCK TABLE identity.principal IN SHARE MODE;
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM identity.principal WHERE kind <> 'agent' AND external_subject IS NULL) THEN
-    RAISE EXCEPTION 'people or services whose binding was removed exist; 000585 cannot be reverted until they are bound again (principals_unbound_kept)'
+    RAISE EXCEPTION 'people or services whose binding was removed exist; 000586 cannot be reverted until they are bound again (principals_unbound_kept)'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'principals_unbound_kept';
   END IF;
 END $$;

@@ -23906,7 +23906,7 @@ screens_analytics() {
 # screens_webhook is step_screens_data's webhook: Sam subscribes group
 # reporting's endpoint to the period and year closes' sign-offs and
 # pauses it at once: the endpoint has not been given the subscription's
-# secret yet, so its deliveries (the close's sign-off, step 171) are
+# secret yet, so its deliveries (the sign-off of the close, the final step) are
 # held, not sent and refused.
 screens_webhook() {
   as sam
@@ -23921,7 +23921,7 @@ screens_webhook() {
 # administrator role alone manages it, caps the tenant's model spending
 # at 100.00 USD a month (the cap is in USD, the model prices' currency)
 # and leaves every other setting at its default. It is harmless to the
-# close agent after it (step 171): the gateway holds a call at what it may
+# close agent after it (the final step): the gateway holds a call at what it may
 # cost, and the story's one price, the stand-in's (model_price), is zero,
 # so no call comes near the cap; the month's usage is read first to show
 # it is below it.

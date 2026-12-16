@@ -160,7 +160,7 @@ overrule:
   `Idempotency-Key`, and are audited and published in their transaction
   (`PrincipalBound`, and the new `PrincipalUnbound` with the previous
   issuer; neither carries a subject).
-- **Its own permission.** `identity.principal.bind` (migration 000585),
+- **Its own permission.** `identity.principal.bind` (migration 000586),
   granted to no role by the migration: binding decides who signs in as
   whom, more than managing access does. A tenant provisioned from now on
   gets it in its first administrator's role, which holds every
@@ -203,7 +203,7 @@ overrule:
   gained an `ifMatch` hook, run on the locked row, through which the
   tenant API adds its checks; the lock order (provider, then principal,
   `FOR UPDATE`) is unchanged. Unbinding locks the principal alone.
-- **Unbinding clears subject and issuer.** 000585 drops 000002's check that
+- **Unbinding clears subject and issuer.** 000586 drops 000002's check that
   a person or service has a subject; its down migration refuses while an
   unbound one exists. The control plane lists such a person as unbound;
   binding them again restores sign-in.

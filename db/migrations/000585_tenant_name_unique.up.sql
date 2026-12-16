@@ -26,7 +26,13 @@ CREATE FUNCTION tenancy.tenant_name_key(name text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
 RETURN pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.lower(name COLLATE pg_catalog.pg_c_utf8), '[[:space:]]+', ' ', 'g'), ' ');
 
+-- The tenants are locked from the guard to the index (SHARE, as 000042
+-- and its followers lock what they read): a live tenant written
+-- in between would otherwise reach the index as a bare unique violation
+-- instead of the guard's message naming the clash.
+SET LOCAL lock_timeout = '5s';
 SET LOCAL row_security = off; -- the guard reads every tenant's row: a role held to row-level security fails here, not on zero rows (06 §6.4)
+LOCK TABLE tenancy.tenant IN SHARE MODE;
 DO $$
 DECLARE
   clashes text;
