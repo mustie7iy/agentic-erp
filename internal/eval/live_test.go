@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
 	"github.com/mustie7iy/agentic-erp/internal/eval"
@@ -239,5 +240,39 @@ func TestGateway(t *testing.T) {
 		if msg.Model != "claude-test-1" {
 			t.Errorf("model: got %s", msg.Model)
 		}
+	}
+}
+
+// TestDevIssuerSignIn: the sign-in's age and methods reach the admin
+// listener; no methods named asks for a token naming none, not the
+// default pair.
+func TestDevIssuerSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		amr  []string
+		want string
+	}{
+		{"none named", nil, `{"amr":[],"auth_age_seconds":600,"subject":"ada","tenant_id":"t"}`},
+		{"password", []string{"pwd"}, `{"amr":["pwd"],"auth_age_seconds":600,"subject":"ada","tenant_id":"t"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body) // a short local body; a failed read shows in the comparison
+				got = strings.TrimSpace(string(body))
+				_, _ = w.Write([]byte(`{"token": "tok"}`)) // the client reads it; a failed write fails the call below
+			}))
+			defer srv.Close()
+			tok, err := eval.DevIssuerSignIn(srv.URL, srv.Client(), 10*time.Minute, tc.amr)(context.Background(), "t", "ada")
+			if err != nil {
+				t.Fatalf("mint: got %v, want a token", err)
+			}
+			if tok != "tok" {
+				t.Errorf("token: got %q, want tok", tok)
+			}
+			if got != tc.want {
+				t.Errorf("request body: got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
