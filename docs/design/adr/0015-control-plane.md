@@ -222,7 +222,10 @@ Decided by default, for the product owner to overrule:
   `tenant_name_live`). No operation changes a name.
 - **Existing data.** The migration refuses to run while live tenants
   already share a key, naming each group's ids, statuses and names, for an
-  operator to offboard all but one; nothing is renamed. Expand only: the
+  operator to offboard all but one; nothing is renamed. It holds
+  `tenancy.tenant` in SHARE mode (5 s `lock_timeout`) from the guard to
+  the index, as 000042 and its followers lock what they read, so a tenant
+  written in between cannot reach the index unnamed. Expand only: the
   previous version's second provisioning of a live name is refused, which
   is the rule.
 - **Per cell.** The index is the cell's; the global directory keeps no
