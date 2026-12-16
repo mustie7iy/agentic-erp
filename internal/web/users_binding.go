@@ -100,7 +100,7 @@ func (s *Server) showUserBinding(w http.ResponseWriter, r *http.Request, p *pers
 	f.Person, f.Back, f.Issuer, f.Subject = v.DisplayName, ui.UserPath(id.String()), v.ExternalIssuer.Or(""), v.ExternalSubject.Or("")
 	now := got.ETag.Or(etag.Format(v.Version))
 	if f.Kept && f.ETag != now {
-		f.Values, f.Kept, f.Refusal, f.ETag = map[string]string{}, false, movedMeanwhile(i18n.UserBindRefused, m), ""
+		f.Values, f.Kept, f.Refusal, f.ETag = map[string]string{}, false, movedMeanwhile(i18n.UserBindRefused), ""
 	}
 	if f.ETag == "" {
 		f.ETag = now

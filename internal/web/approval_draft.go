@@ -101,10 +101,10 @@ func (d formDraft) keptAt(version string) bool { return d.Version == version }
 
 // movedMeanwhile is the refusal a kept form's page shows, under title,
 // when the form's object changed while the person signed in again: what
-// they typed is not kept (keptAt).
-func movedMeanwhile(title i18n.Key, m me) *ui.Refusal {
-	prob := gen.Problem{Status: http.StatusPreconditionFailed, Code: "request.version_mismatch", Title: "Precondition Failed"}
-	return explainIn(map[string]i18n.Key{prob.Code: i18n.FormKeptMoved}, title, prob, m)
+// they typed is not kept (keptAt). The workspace saw it, not the API, so
+// it carries no code: the page shows none the API did not return.
+func movedMeanwhile(title i18n.Key) *ui.Refusal {
+	return &ui.Refusal{Title: title, Message: i18n.FormKeptMoved}
 }
 
 // keepDraft keeps the draft in the browser for the step-up sign-in the

@@ -71,7 +71,7 @@ func (s *Server) agentAdminPolicyEdit(w http.ResponseWriter, r *http.Request, p 
 		if d.keptAt(tag) {
 			f.Values, f.Kept, f.Widens = d.Fields, true, agentAdminChangeOf(pol, d.Fields, loc).widens
 		} else {
-			f.Refusal = movedMeanwhile(i18n.AgentAdminPolicyChangeRefused, m)
+			f.Refusal = movedMeanwhile(i18n.AgentAdminPolicyChangeRefused)
 		}
 	}
 	s.showAgentAdminForm(w, r, p, m, pol, http.StatusOK, f)

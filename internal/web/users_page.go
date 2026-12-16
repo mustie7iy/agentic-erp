@@ -108,7 +108,7 @@ func userKeptAt(shown *userShown, version string, m me) {
 	if shown.kept == draftUserUnbind {
 		title = i18n.UserUnbindRefused
 	}
-	*shown = userShown{refused: movedMeanwhile(title, m)}
+	*shown = userShown{refused: movedMeanwhile(title)}
 }
 
 // userAgentOf is an agent's profile as the page shows it, nil for none.

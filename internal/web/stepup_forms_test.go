@@ -122,6 +122,9 @@ func checkMovedMeanwhile(t *testing.T, b *browser, f stepUpForm, drawn url.Value
 	if strings.Contains(p.mainText(), "Sign-in confirmed") {
 		t.Error("moved meanwhile: got the form said to be kept, want it not")
 	}
+	if strings.Contains(p.mainText(), "request.version_mismatch") {
+		t.Error("moved meanwhile: got a problem code the API never returned, want none")
+	}
 	again := agentAdminValues(formTo(p, f.action))
 	for _, name := range []string{"reason", "subject", "monthly_cap"} {
 		if typed := f.typed.Get(name); typed != "" && again.Get(name) == typed {
