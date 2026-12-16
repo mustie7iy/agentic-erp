@@ -111,6 +111,9 @@ type stack struct {
 	url string
 	is  *authntest.Issuer
 	ten pgtest.Tenant
+	// client trusts the workspace's certificate: a plain HTTP client
+	// (the crawl's, crawl_test.go) copies it.
+	client *http.Client
 }
 
 // signInAs makes a the person the provider signs in next.
@@ -187,7 +190,7 @@ func stackRegistered(t *testing.T, ten pgtest.Tenant, person pgtest.Actor, value
 	t.Cleanup(srv.Close)
 	webSrv.Config.Handler = srv.Handler()
 	webSrv.StartTLS()
-	return stack{api: api, web: srv, url: public, is: is, ten: ten}
+	return stack{api: api, web: srv, url: public, is: is, ten: ten, client: webSrv.Client()}
 }
 
 // registry is the cell's registry of the tenant's one provider.

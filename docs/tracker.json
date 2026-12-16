@@ -9968,6 +9968,41 @@
         "r": "internal/platform/problem RequireText · internal/configuration · internal/tenancy · internal/payables · internal/partner · internal/procurement · internal/approvals · internal/controlling · apitest Client.Blank · api/openapi.yaml x-problem-codes · 04 §4.6 · ADR-0013 As built",
         "src": "review:T57b",
         "c": []
+       },
+       {
+        "s": "D",
+        "t": "The crawl, every screen as every role (po:2026-12-16: \"I want agent to run and conduct tests on each screen for each user. Screen must not end in dead end.\"): signed in over plain HTTP against the real API and PostgreSQL as one person per job role of the walkthrough's team (read from scripts/walkthrough.sh's job_roles: no role template exists, ADR-0078), the administrator and a person with no role, on a configured tenant with data in each module the fixture's helpers seed, it follows every link each is shown from the home page (side navigation and htmx parts included, at most three addresses a route pattern), GET alone, and fails on a 5xx, a 404, another 4xx, a link or navigation row refused to the person shown it or no link, a page with no navigation and no way on, a list with neither rows nor empty-state text, a form whose method and action are no route or a POST without the CSRF field, a signed-in person sent to sign in, a route without parameters no person reaches (orphan), and an API operation a page calls outside its route's Screens entry (calls recorded by the token's subject); every kind proved on a stand-in workspace; the findings in the screens as built on a known list that only shrinks; scripts/try-it.sh crawl runs it against a running try-out as each of the story's people, read-only, findings to crawl.txt; about 30 s for 24 people",
+        "r": "internal/web/e2e/crawl_test.go · crawl_world_test.go (TestCrawl) · crawl_kinds_test.go (TestCrawlerFindsEachKind) · crawl_known_test.go · crawl_tryout_test.go (TestCrawlTryOut) · internal/web/crawl_routes_test.go (TestScreenRoutesAreInventoried) · scripts/try-it.sh crawl · docs/try-it.md (the crawl) · ADR-0052 As built (the crawl)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Show each row by the permission its page's read needs, or let the page answer the person",
+        "r": "internal/web/ui/nav.go · internal/web/e2e/crawl_known_test.go (nav-nowhere)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Show a link only to a person whose permissions its page needs, or link by id",
+        "r": "internal/web/ui/salesorders_order.go · internal/web/stock.go, valuation.go · internal/web/e2e/crawl_known_test.go (refused-link, 4xx)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step",
+        "r": "internal/web/cash_forecast.go · internal/web/e2e/crawl_known_test.go (empty-list)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown",
+        "r": "internal/web/e2e/crawl_known_test.go (orphan) · crawl_world_test.go seedCrawl",
+        "src": "po:2026-12-16",
+        "c": []
        }
       ]
      },
