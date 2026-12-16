@@ -352,12 +352,15 @@ func TestFormDraft(t *testing.T) {
 	path := "/users/" + uuid.NewString() + "/roles/new"
 	typed := map[string]string{ui.FieldUserRole: uuid.NewString(), ui.FieldUserFrom: "2099-01-01", ui.FieldUserTo: "",
 		ui.CSRFField: "csrf", ui.FieldIdempotency: uuid.NewString(), ui.FieldIfMatch: `"3"`, ui.FieldAgentAdminConfirm: "true"}
-	cookies := keepFor(s, ada, formDraft{Path: path, Form: draftUserRole, Fields: typed})
+	cookies := keepFor(s, ada, formDraft{Path: path, Form: draftUserRole, Version: `"7"`, Fields: typed})
 	t.Run("its page, once", func(t *testing.T) {
 		d, ok, deleted := readOn(s, ada, path, cookies)
 		want := map[string]string{ui.FieldUserRole: typed[ui.FieldUserRole], ui.FieldUserFrom: "2099-01-01", ui.FieldUserTo: ""}
 		if !ok || d.Form != draftUserRole || d.Path != path || !maps.Equal(d.Fields, want) {
 			t.Errorf("got %v %+v, want the role's form with %v alone", ok, d, want)
+		}
+		if !d.keptAt(`"7"`) || d.keptAt(`"8"`) {
+			t.Errorf("the version: got %q, want the one it was typed at, sealed beside the fields", d.Version)
 		}
 		if !deleted {
 			t.Error("read: got the draft left, want it deleted (read once)")
@@ -446,9 +449,10 @@ func sealedPlain(s *Server, p *person, plain string) []*http.Cookie {
 }
 
 // TestDraftsHoldNoSecret: no form's draft keeps the CSRF token, the
-// idempotency key, the version, the AI policy's confirmation of a
-// widening or a field named as a secret; every form of access
-// administration the API asks a step-up for has its draft.
+// idempotency key, the version as a field, the AI policy's confirmation of
+// a widening or a field named as a secret; every form of access
+// administration the API asks a step-up for has its draft, the AI
+// policy's every field of its form but the confirmation.
 func TestDraftsHoldNoSecret(t *testing.T) {
 	never := []string{ui.CSRFField, ui.FieldIdempotency, ui.FieldIfMatch, ui.FieldAgentAdminConfirm}
 	for form, fields := range draftFields {
@@ -459,6 +463,9 @@ func TestDraftsHoldNoSecret(t *testing.T) {
 				t.Errorf("%s keeps %q, want no token, key, version, confirmation or secret", form, f)
 			}
 		}
+	}
+	if got, want := len(draftFields[draftAIPolicy]), len(agentAdminFormFields)-1; got != want {
+		t.Errorf("the AI policy's draft: got %d fields, want the form's %d but the confirmation", got, want)
 	}
 	for _, form := range []string{draftUserRole, draftUserBlock, draftUserBind, draftUserUnbind, draftAIPolicy} {
 		if len(draftFields[form]) == 0 {

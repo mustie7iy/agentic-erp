@@ -378,6 +378,9 @@ func (s *Server) decide(verb string) func(http.ResponseWriter, *http.Request, *p
 			http.Redirect(w, r, decidedPath(verb), http.StatusSeeOther)
 			return
 		}
+		// Not formRefusal: a decision comes back to its request's page by
+		// unauthorized's own return, and a challenge again right after a
+		// step-up is its grace page rather than a refusal in the form.
 		if u, ok := res.(*gen.UnauthorizedHeaders); ok && s.stepsUp(p, u) {
 			s.keepDraft(w, r, p, formDraft{Path: back, Form: verb, Fields: map[string]string{ui.FieldComment: text}})
 		}

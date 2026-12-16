@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
@@ -28,7 +30,11 @@ import (
 // its form filled in with a new idempotency key and the session's CSRF
 // token, never sent: the person sends it again, one change one click
 // (§7). It holds only the fields draftFields names for its form: never a
-// CSRF token, an idempotency key, a version or a secret.
+// CSRF token, an idempotency key or a secret. The version the form was
+// typed at is sealed beside them, not as a field: a form drawn again at the
+// version read now would undo, unseen, a change someone made while the
+// person signed in again (ADR-0008), so a form whose object moved on is
+// drawn as it is now, with that said, and what was typed is not kept.
 
 // draftCookie is the prefix of the draft's cookies, draftChunk the most a
 // cookie holds of it and draftChunks how many: the AI policy's longest
@@ -43,7 +49,9 @@ const (
 )
 
 // The forms of access administration a draft keeps (the decisions' are
-// their verbs, ui.Verb…).
+// their verbs, ui.Verb…). A company's grant asks no step-up today; its
+// form keeps a draft like the role's, ready for when the product owner
+// marks createCompanyAccess, and meanwhile for a multi-factor challenge.
 const (
 	draftUserRole    = "user-role"
 	draftUserCompany = "user-company"
@@ -65,8 +73,7 @@ var draftFields = map[string][]string{
 	draftUserBlock:   {ui.FieldUserReason},
 	draftUserUnbind:  {ui.FieldUserReason},
 	draftUserBind:    {ui.FieldUserProvider, ui.FieldUserBindSubject},
-	draftAIPolicy: {ui.FieldAgentAdminEnabled, ui.FieldAgentAdminDocuments, ui.FieldAgentAdminCap, ui.FieldAgentAdminRoutes,
-		ui.FieldAgentAdminModels},
+	draftAIPolicy:    slices.DeleteFunc(slices.Clone(agentAdminFormFields), func(f string) bool { return f == ui.FieldAgentAdminConfirm }),
 }
 
 // draftAAD binds a sealed draft to its cookies, its tenant and its person.
@@ -76,12 +83,28 @@ func draftAAD(p *person) []byte {
 
 // formDraft is a form not sent: the path of the page that draws it, where
 // the sign-in comes back to; which of the page's forms; until when it is
-// kept (Unix seconds); and its fields as typed.
+// kept (Unix seconds); the version of its object it was typed at (its
+// If-Match, "" for a form that makes something new); and its fields as
+// typed.
 type formDraft struct {
-	Path   string            `json:"path"`
-	Form   string            `json:"form"`
-	Until  int64             `json:"until"`
-	Fields map[string]string `json:"fields"`
+	Path    string            `json:"path"`
+	Form    string            `json:"form"`
+	Until   int64             `json:"until"`
+	Version string            `json:"version,omitempty"`
+	Fields  map[string]string `json:"fields"`
+}
+
+// keptAt reports whether the draft was typed at version, the one its page
+// read now; otherwise the page draws its form as the object is, with
+// movedMeanwhile.
+func (d formDraft) keptAt(version string) bool { return d.Version == version }
+
+// movedMeanwhile is the refusal a kept form's page shows, under title,
+// when the form's object changed while the person signed in again: what
+// they typed is not kept (keptAt).
+func movedMeanwhile(title i18n.Key, m me) *ui.Refusal {
+	prob := gen.Problem{Status: http.StatusPreconditionFailed, Code: "request.version_mismatch", Title: "Precondition Failed"}
+	return explainIn(map[string]i18n.Key{prob.Code: i18n.FormKeptMoved}, title, prob, m)
 }
 
 // keepDraft keeps the draft in the browser for the step-up sign-in the
@@ -89,7 +112,7 @@ type formDraft struct {
 // keeps (draftFields). One too long for the cookies is not kept (logged):
 // the page then comes back with its form empty.
 func (s *Server) keepDraft(w http.ResponseWriter, r *http.Request, p *person, d formDraft) {
-	kept := formDraft{Path: d.Path, Form: d.Form, Until: s.now().Add(signInTTL).Unix(), Fields: map[string]string{}}
+	kept := formDraft{Path: d.Path, Form: d.Form, Until: s.now().Add(signInTTL).Unix(), Version: d.Version, Fields: map[string]string{}}
 	for _, name := range draftFields[d.Form] {
 		if v, ok := d.Fields[name]; ok {
 			kept.Fields[name] = v

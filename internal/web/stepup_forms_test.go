@@ -13,13 +13,15 @@ import (
 // answer with the step-up challenge (ADR-0031 and ADR-0052 As built
 // (step-up)): the page that draws it, where it posts, what is typed in it
 // (sent with the CSRF token, a key and, where the form has one, the
-// version), how the test sets the write's answer, and how many writes
-// the API was sent.
+// version), how the test sets the write's answer, how many writes the
+// API was sent, and, for a form that changes what exists, how its object
+// moves to another version (nil for one that makes something).
 type stepUpForm struct {
 	page, action string
 	typed        url.Values
 	answerWith   func(http.HandlerFunc)
 	writes       func() int32
+	move         func()
 }
 
 // stepUpChallenge answers the API's step-up challenge: a sign-in within
@@ -97,6 +99,41 @@ func checkStepUpForm(t *testing.T, b *browser, token string, f stepUpForm) {
 	r = b.do(http.MethodPost, f.action, drawn)
 	status(t, "unprovable", r, http.StatusForbidden)
 	holds(t, "unprovable", r.page(t).mainText(), "cannot confirm a second factor", "Ask an administrator")
+	if f.move != nil {
+		checkMovedMeanwhile(t, b, f, drawn)
+	}
+}
+
+// checkMovedMeanwhile: a form whose object another person changed while
+// the person signed in again is drawn as the object is now, saying so,
+// without what was typed: sent at the version read now, it would undo
+// that change unseen. Nothing is sent.
+func checkMovedMeanwhile(t *testing.T, b *browser, f stepUpForm, drawn url.Values) {
+	t.Helper()
+	b.s.clock.Advance(stepUpGrace) // the last step-up a while ago: sent to sign in again
+	f.answerWith(stepUpChallenge(""))
+	r := b.do(http.MethodPost, f.action, drawn)
+	status(t, "challenged before the move", r, http.StatusSeeOther)
+	f.move()
+	writes := f.writes()
+	b.follow(r.location())
+	p := b.get(f.page).page(t)
+	holds(t, "moved meanwhile", p.mainText(), "this was changed in the meantime, so what you typed was not kept")
+	if strings.Contains(p.mainText(), "Sign-in confirmed") {
+		t.Error("moved meanwhile: got the form said to be kept, want it not")
+	}
+	again := agentAdminValues(formTo(p, f.action))
+	for _, name := range []string{"reason", "subject", "monthly_cap"} {
+		if typed := f.typed.Get(name); typed != "" && again.Get(name) == typed {
+			t.Errorf("moved meanwhile: %s got %q, want what was typed not kept", name, typed)
+		}
+	}
+	if got := again.Get("if_match"); got != `"4"` {
+		t.Errorf("moved meanwhile: the version got %q, want the one read now", got)
+	}
+	if f.writes() != writes {
+		t.Error("moved meanwhile: got a write, want none")
+	}
 }
 
 // sameTyped reports whether the form as drawn holds what was typed.
@@ -142,6 +179,9 @@ func TestStepUpUserForms(t *testing.T) {
 			op := map[string]string{"role grant": "createRoleAssignment", "block": "block", "binding": "bind", "binding's removal": "unbind"}[name]
 			f.answerWith = func(h http.HandlerFunc) { us.answerWith(op, h) }
 			f.writes = us.writes.Load
+			if name != "role grant" {
+				f.move = func() { us.set("GET /v1/principals/", userTagged(t, us.principals()[us.person.String()], `"4"`)) }
+			}
 			checkStepUpForm(t, b, token, f)
 		})
 	}
@@ -155,6 +195,14 @@ func TestStepUpAIPolicy(t *testing.T) {
 	as, b := newAgentAdminStub(t)
 	typed := url.Values{"monthly_cap": {"250.00"}, "allowed_models": {"claude-haiku"}, "routes": {"erp-fast = claude-haiku"}}
 	f := stepUpForm{page: "/ai-policy/edit", action: "/ai-policy/edit", typed: typed, answerWith: as.answerWith, writes: as.writes.Load}
+	f.move = func() {
+		as.st.mu.Lock()
+		defer as.st.mu.Unlock()
+		as.st.routes["GET /v1/ai-policy"] = func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", `"4"`)
+			answerOf(t, &as.policy)(w, r)
+		}
+	}
 	drawn := agentAdminValues(formTo(b.get(f.page).page(t), f.action))
 	f.typed.Set("if_match", drawn.Get("if_match"))
 	f.typed.Set("enabled", drawn.Get("enabled"))

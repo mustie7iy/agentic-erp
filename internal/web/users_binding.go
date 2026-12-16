@@ -78,14 +78,16 @@ func (s *Server) userBindingForm(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	f := ui.UserBindingForm{Action: ui.UserBindingPath(id.String()), CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{}}
 	if d, ok := s.keptDraft(w, r, p); ok && d.Form == draftUserBind {
-		f.Values, f.Kept = d.Fields, true
+		f.Values, f.Kept, f.ETag = d.Fields, true, d.Version
 	}
 	s.showUserBinding(w, r, p, m, id, http.StatusOK, f)
 }
 
 // showUserBinding reads the person (their binding and ETag, unless the
 // form keeps the one sent) and the tenant's active providers, and renders
-// the binding's form with status.
+// the binding's form with status. A form kept across a step-up sign-in
+// (Kept, at the version it was typed at) is drawn at the version read now,
+// as typed only when the person did not change meanwhile (keptAt).
 func (s *Server) showUserBinding(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, f ui.UserBindingForm) {
 	ctx := r.Context()
 	res, err := s.API.GetPrincipal(ctx, gen.GetPrincipalParams{ID: id})
@@ -96,8 +98,12 @@ func (s *Server) showUserBinding(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	v := got.Response
 	f.Person, f.Back, f.Issuer, f.Subject = v.DisplayName, ui.UserPath(id.String()), v.ExternalIssuer.Or(""), v.ExternalSubject.Or("")
+	now := got.ETag.Or(etag.Format(v.Version))
+	if f.Kept && f.ETag != now {
+		f.Values, f.Kept, f.Refusal, f.ETag = map[string]string{}, false, movedMeanwhile(i18n.UserBindRefused, m), ""
+	}
 	if f.ETag == "" {
-		f.ETag = got.ETag.Or(etag.Format(v.Version))
+		f.ETag = now
 	}
 	list, _ := s.API.ListIdentityProviders(ctx, gen.ListIdentityProvidersParams{PageSize: gen.NewOptInt32(userProvidersSize)}) // unread: the id is typed
 	if page, ok := list.(*gen.IdentityProviderPage); ok {
@@ -141,7 +147,7 @@ func (s *Server) userBind(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "bound"), http.StatusSeeOther)
 		return
 	}
-	kept := formDraft{Path: ui.UserBindingPath(id.String()), Form: draftUserBind, Fields: f.Values}
+	kept := formDraft{Path: ui.UserBindingPath(id.String()), Form: draftUserBind, Version: ifMatch, Fields: f.Values}
 	if prob, show := s.formRefusal(w, r, p, "bindPrincipal", res, err, kept); show {
 		f.Refusal, f.Key, f.ETag = explainIn(i18n.UserProblems, i18n.UserBindRefused, prob, m), uuid.NewString(), ""
 		why := ui.FormSaid{Key: i18n.UserProblems[prob.Code], Code: prob.Code}
@@ -206,7 +212,7 @@ func (s *Server) userUnbind(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "unbound"), http.StatusSeeOther)
 		return
 	}
-	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserUnbind, Fields: map[string]string{ui.FieldUserReason: reason}}
+	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserUnbind, Version: ifMatch, Fields: map[string]string{ui.FieldUserReason: reason}}
 	if prob, show := s.formRefusal(w, r, p, "unbindPrincipal", res, err, kept); show {
 		s.showUser(w, r, p, m, id, int(prob.Status), userShown{refused: explainIn(i18n.UserProblems, i18n.UserUnbindRefused, prob, m),
 			unbindReason: reason})

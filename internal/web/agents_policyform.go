@@ -68,7 +68,11 @@ func (s *Server) agentAdminPolicyEdit(w http.ResponseWriter, r *http.Request, p 
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	f := ui.AgentAdminPolicyForm{Key: uuid.NewString(), ETag: tag, Values: agentAdminTypedOf(pol, loc)}
 	if d, ok := s.keptDraft(w, r, p); ok && d.Form == draftAIPolicy {
-		f.Values, f.Kept, f.Widens = d.Fields, true, agentAdminChangeOf(pol, d.Fields, loc).widens
+		if d.keptAt(tag) {
+			f.Values, f.Kept, f.Widens = d.Fields, true, agentAdminChangeOf(pol, d.Fields, loc).widens
+		} else {
+			f.Refusal = movedMeanwhile(i18n.AgentAdminPolicyChangeRefused, m)
+		}
 	}
 	s.showAgentAdminForm(w, r, p, m, pol, http.StatusOK, f)
 }
@@ -124,7 +128,8 @@ func (s *Server) agentAdminSend(w http.ResponseWriter, r *http.Request, p *perso
 		http.Redirect(w, r, ui.AIPolicyFor(url.Values{"done": {"changed"}}), http.StatusSeeOther)
 		return
 	}
-	prob, show := s.formRefusal(w, r, p, "updateAiPolicy", res, err, formDraft{Path: ui.AIPolicyEditPath, Form: draftAIPolicy, Fields: f.Values})
+	prob, show := s.formRefusal(w, r, p, "updateAiPolicy", res, err, formDraft{Path: ui.AIPolicyEditPath, Form: draftAIPolicy,
+		Version: f.ETag, Fields: f.Values})
 	if !show {
 		return
 	}

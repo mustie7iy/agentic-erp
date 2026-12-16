@@ -154,6 +154,7 @@ const (
 	// (step-up)): the form kept across the sign-in, the provider that can
 	// prove no second factor, and a challenge again right after a sign-in.
 	FormKept                Key = "form.kept"
+	FormKeptMoved           Key = "form.kept.moved"
 	ProblemStepUpUnprovable Key = "problem.identity.step_up_unprovable"
 	ProblemStepUpRepeated   Key = "problem.identity.step_up_required"
 

@@ -3697,8 +3697,13 @@ default for the product owner to overrule:
   removal), no longer to the write's parent path, which for a role grant
   was no page (404). The page reads the draft once, deletes it, and draws
   the form filled in, with the new session's CSRF token and a new
-  idempotency key and the version read now, saying "Sign-in confirmed.
-  Check and submit again."; the person submits it. A draft for another
+  idempotency key, saying "Sign-in confirmed. Check and submit again.";
+  the person submits it. The draft seals the version the form was typed
+  at (not as a field): when the person, or the AI policy, changed while
+  the reader signed in again, the form is drawn as it is now, at the
+  version read now, saying that it changed meanwhile and that what was
+  typed was not kept. Sent at the new version, the kept form would undo
+  that change unseen (ADR-0008; review round 1). A draft for another
   person or tenant, past its time, tampered with or not a draft's is
   deleted unread and the form shown empty; one for another page is left
   for it, as the decision's always was.

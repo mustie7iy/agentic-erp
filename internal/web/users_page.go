@@ -26,7 +26,7 @@ import (
 // removal's reason typed with what is wrong with it and the key its form
 // keeps (nothing was sent under it).
 type userShown struct {
-	kept                    string // the form a draft filled in (keptDraft)
+	kept, keptAt            string // the form a draft filled in (keptDraft), at its version
 	refused                 *ui.Refusal
 	reason, key             string
 	reasonError             i18n.Key
@@ -57,9 +57,9 @@ func (s *Server) userDocument(w http.ResponseWriter, r *http.Request, p *person)
 func userKept(d formDraft) userShown {
 	switch d.Form {
 	case draftUserBlock:
-		return userShown{kept: d.Form, reason: d.Fields[ui.FieldUserReason]}
+		return userShown{kept: d.Form, keptAt: d.Version, reason: d.Fields[ui.FieldUserReason]}
 	case draftUserUnbind:
-		return userShown{kept: d.Form, unbindReason: d.Fields[ui.FieldUserReason]}
+		return userShown{kept: d.Form, keptAt: d.Version, unbindReason: d.Fields[ui.FieldUserReason]}
 	}
 	return userShown{}
 }
@@ -75,6 +75,7 @@ func (s *Server) showUser(w http.ResponseWriter, r *http.Request, p *person, m m
 		return
 	}
 	v := got.Response
+	userKeptAt(&shown, got.ETag.Or(etag.Format(v.Version)), m)
 	page := ui.UserPage{ID: v.ID.String(), Name: v.DisplayName, Kind: v.Kind, Email: v.Email.Or(""), Subject: v.ExternalSubject.Or(""),
 		Issuer: v.ExternalIssuer.Or(""), Status: v.Status, AllCompanies: v.AllCompanies, Agent: userAgentOf(v.AgentProfile),
 		Created: v.CreatedAt, Updated: v.UpdatedAt, Done: userDone[r.URL.Query().Get("done")], Refusal: shown.refused,
@@ -93,6 +94,21 @@ func (s *Server) showUser(w http.ResponseWriter, r *http.Request, p *person, m m
 		return
 	}
 	s.render(w, r, status, ui.UserDocument(s.page(i18n.UserOne, ui.UsersPath, p, m), page))
+}
+
+// userKeptAt drops what a draft filled in when the person changed while
+// the reader signed in again, and says so: sent at the version read now,
+// the block or the binding's removal would act on a person the reader has
+// not seen (ADR-0008).
+func userKeptAt(shown *userShown, version string, m me) {
+	if shown.kept == "" || shown.keptAt == version {
+		return
+	}
+	title := i18n.UserBlockRefused
+	if shown.kept == draftUserUnbind {
+		title = i18n.UserUnbindRefused
+	}
+	*shown = userShown{refused: movedMeanwhile(title, m)}
 }
 
 // userAgentOf is an agent's profile as the page shows it, nil for none.
@@ -245,7 +261,7 @@ func (s *Server) userBlock(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "blocked"), http.StatusSeeOther)
 		return
 	}
-	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserBlock, Fields: map[string]string{ui.FieldUserReason: reason}}
+	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserBlock, Version: ifMatch, Fields: map[string]string{ui.FieldUserReason: reason}}
 	if prob, show := s.formRefusal(w, r, p, "blockPrincipal", res, err, kept); show {
 		s.showUser(w, r, p, m, id, int(prob.Status), userShown{refused: explainIn(i18n.UserProblems, i18n.UserBlockRefused, prob, m),
 			reason: reason})
