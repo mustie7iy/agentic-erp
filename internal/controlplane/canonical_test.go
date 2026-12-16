@@ -102,6 +102,7 @@ func TestTenantCreationComparedCanonically(t *testing.T) {
 			t.Run(c.name, func(t *testing.T) {
 				p := p.in(t)
 				key := "key-" + uuid.NewString()
+				c.body = strings.ReplaceAll(c.body, name, fresh("Canon")) // a tenant of its own, under a name of its own (000585)
 				first, _ := p.must(201, "ops|alice", "POST", tenants, c.body, "Idempotency-Key", key, "Content-Type", c.media)
 				again, h := p.must(201, "ops|alice", "POST", tenants, c.body, "Idempotency-Key", key, "Content-Type", c.media)
 				if again["id"] != first["id"] {

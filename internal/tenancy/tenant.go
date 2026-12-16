@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
 // The tenant row (03-data-model §3.3): the tenant itself, its lifecycle
@@ -166,6 +168,32 @@ func TenantsToErase(ctx context.Context, tx pgx.Tx, now time.Time) ([]uuid.UUID,
 		return nil, fmt.Errorf("tenancy: list tenants to erase: %w", err)
 	}
 	return ids, nil
+}
+
+// TenantNameLive is the unique index on a live tenant's name (000585):
+// no two tenants that are not offboarded share a name, compared by
+// tenancy.tenant_name_key, case and runs of white space aside (ADR-0015
+// As built, tenant names).
+const TenantNameLive = "tenant_name_live"
+
+// NameTaken is the problem of a name a live tenant of the cell has.
+func NameTaken() *problem.Problem {
+	return problem.Conflict("tenancy.tenant_name_taken", "A live tenant of the cell already has this name, compared without case and with runs of white space as one; "+
+		"offboard it or choose another name.")
+}
+
+// LiveTenantNamed reads the live tenant whose name is name's, compared as
+// TenantNameLive compares them, if there is one.
+func LiveTenantNamed(ctx context.Context, tx pgx.Tx, name string) (Tenant, bool, error) {
+	t, err := scanTenant(tx.QueryRow(ctx, `SELECT `+tenantColumns+` FROM tenancy.tenant
+		WHERE tenancy.tenant_name_key(name) = tenancy.tenant_name_key($1) AND status <> 'offboarded'`, name))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Tenant{}, false, nil
+	}
+	if err != nil {
+		return Tenant{}, false, fmt.Errorf("tenancy: read the live tenant named %q: %w", name, err)
+	}
+	return t, true, nil
 }
 
 // CreateTenant creates the tenant row, active. A constraint violation is

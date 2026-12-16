@@ -59,6 +59,9 @@ func init() {
 	problem.RegisterConstraint("storage_location_code_once", func() *problem.Problem {
 		return problem.Conflict("tenancy.org_unit_code_taken", "The plant already has a storage location with this code.")
 	})
+	// A tenant's name is unique among the cell's live tenants (000585;
+	// ADR-0015 As built, tenant names).
+	problem.RegisterConstraint(TenantNameLive, NameTaken)
 }
 
 // LegalEntity is a row of tenancy.legal_entity.

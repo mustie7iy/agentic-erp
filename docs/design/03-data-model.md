@@ -104,7 +104,7 @@ erDiagram
   org_unit |o--o{ org_unit : parent
   tenant {
     uuid id PK
-    text name
+    text name "unique among live tenants, case and white space aside"
     text region
     text status
     char group_currency
@@ -142,7 +142,13 @@ is unique in its legal entity), as SAP keys LGORT within its WERKS
 `tenant` is the only table without `tenant_id` (it *is* the tenant); it carries
 the tenant's region and group currency, and once offboarded what became of
 its data: `exported_at`, `export_ref`, `erase_after`, `erased_at`
-(ADR-0021). The global tenant-to-cell directory
+(ADR-0021). A tenant's `name` is unique among the cell's live tenants,
+every status but `offboarded` (`tenant_name_live`, migration 000585, a
+partial unique index on `tenancy.tenant_name_key(name)`: lower case by
+Unicode's simple case mapping and every run of white space one space, none
+at either end, both by PostgreSQL's built-in `pg_c_utf8` collation, not the
+server's locale); an offboarded tenant's name is free again (ADR-0015 As
+built, tenant names). The global tenant-to-cell directory
 lives outside cell databases (05-scalability). `tenant_key` holds the
 tenant's field-encryption and fingerprint keys, wrapped by a master key of
 the deployment's ring; one is active, retired ones stay to open older values
