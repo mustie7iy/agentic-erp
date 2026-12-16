@@ -135,11 +135,14 @@ canonical hash, which the old code (bytes only) refuses as
 `request.idempotency_key_reused` even for the same bytes: refused, never
 created twice, and gone once the old code is.
 
-A retry under a new key is a new request. A tenant's name is not unique
-(`tenancy.tenant` has no key on it, and there is no slug), so a second
-tenant of the same name is created, unless the request names the same
+A retry under a new key is a new request. A tenant's name was not unique
+then (`tenancy.tenant` had no key on it, and there is no slug), so a second
+tenant of the same name was created, unless the request named the same
 identity provider, whose issuer and audience are unique across tenants
 (`identity_provider_issuer_audience`, 409 `identity.provider_taken`).
+Since po:2026-12-15 a live tenant's name is unique in the cell, so such a
+retry is refused with 409 `tenancy.tenant_name_taken` (ADR-0015 As built,
+tenant names).
 `TestTenantCreationComparedCanonically` and
 `TestTenantKeyRecordedBeforeCanonicalHashing` cover it, and
 `TestIdentityProvidersThroughTheControlPlane` replays a reordered

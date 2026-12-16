@@ -34,7 +34,9 @@ func provisioner(t *testing.T) *provisioning.Provisioner {
 func request(t *testing.T) provisioning.Request {
 	t.Helper()
 	email := "ada@example.com"
-	return provisioning.Request{Name: "Acme", Region: "eu-west", GroupCurrency: "eur",
+	// A name of this run's: a live tenant's name is unique in the cell
+	// (000585), and the package database keeps every earlier test's tenants.
+	return provisioning.Request{Name: "Acme " + uuid.NewString()[:8], Region: "eu-west", GroupCurrency: "eur",
 		Administrator: provisioning.Administrator{Subject: "idp|ada", DisplayName: "Ada", Email: &email}, Document: fixture.Document(t)}
 }
 
@@ -285,4 +287,28 @@ func everyStatementFails(t *testing.T, p *provisioning.Provisioner, pool *databa
 	}
 	t.Error("still failing after 2000 statements")
 	return false
+}
+
+// TestTenantNameTaken (000585; ADR-0015 As built, tenant names): a second
+// tenant of a live tenant's name, in another case and spacing, is refused
+// with 409 tenancy.tenant_name_taken and nothing of it is created.
+func TestTenantNameTaken(t *testing.T) {
+	ctx := context.Background()
+	first := request(t)
+	if _, err := provisioner(t).Provision(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	again := request(t)
+	again.Name = "\t" + strings.ToUpper(strings.Replace(first.Name, " ", "  ", 1)) + " "
+	_, err := provisioner(t).Provision(ctx, again)
+	if p := problem.From(err); p.Status != 409 || p.Code != "tenancy.tenant_name_taken" {
+		t.Fatalf("second: got %v, want 409 tenancy.tenant_name_taken", err)
+	}
+	var n int
+	if err := pgtest.Admin(t).QueryRow(ctx, `SELECT count(*) FROM tenancy.tenant WHERE tenancy.tenant_name_key(name) = tenancy.tenant_name_key($1)`, first.Name).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("tenants of the name: got %d, want 1", n)
+	}
 }

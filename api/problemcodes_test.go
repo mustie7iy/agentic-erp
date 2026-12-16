@@ -140,6 +140,7 @@ var untakenBranches = []untaken{
 // problems no public operation answers, with the writer.
 var outsideTheAPI = map[string]string{
 	"identity.identity_provider": "the control plane registers identity providers (api/control.yaml)",
+	"tenancy.tenant":             "the control plane provisions tenants (api/control.yaml), and erp-server import brings them back",
 }
 
 var codeForm = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`)

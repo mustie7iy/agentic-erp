@@ -32,7 +32,7 @@ func TestDRCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	ten := uuid.New()
-	if _, err := conn.Exec(ctx, `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Drill', 'eu-west', 'EUR', 'active')`, ten); err != nil {
+	if _, err := conn.Exec(ctx, `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Drill ' || $1::uuid, 'eu-west', 'EUR', 'active')`, ten); err != nil {
 		t.Fatal(err)
 	}
 	_ = conn.Close(ctx) // set up; the commands open their own connections

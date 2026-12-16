@@ -409,6 +409,27 @@ type Invoker interface {
 	//
 	// POST /v1/rfqs/{id}:award
 	AwardRfq(ctx context.Context, request *RfqAward, params AwardRfqParams) (AwardRfqRes, error)
+	// BindPrincipal invokes bindPrincipal operation.
+	//
+	// Binds the person to one of the tenant's active identity providers with their subject there, or
+	// replaces their binding: from then on that provider's tokens with that subject sign in as them, and
+	// no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an
+	// operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`).
+	// Nobody binds themselves (409 `identity.cannot_bind_self`); nobody binds a person who decides
+	// approvals (a permission that decides approvals through a role today or later, 403
+	// `identity.bind_approver`), so no administrator can come to approve their own requests as a second
+	// person; and nobody binds a person who holds access the caller may not use: a permission through a
+	// role today or later that the caller does not hold or that a segregation-of-duties rule bars the
+	// caller from, every company, or a company the caller may not act in today (403
+	// `identity.bind_exceeds_access`), so the permission cannot be used to sign in as someone with more
+	// access. 422 `request.reference_not_found` for a provider the tenant does not have,
+	// `identity.provider_retired` for a retired one, `identity.invalid_subject` for an empty or long
+	// subject; 409 `identity.subject_taken` when another principal of the tenant holds the subject at that
+	// provider. Human-only. Recorded in the audit trail with the subject and published as `PrincipalBound`
+	// (without it).
+	//
+	// POST /v1/principals/{id}:bind
+	BindPrincipal(ctx context.Context, request *PrincipalBinding, params BindPrincipalParams) (BindPrincipalRes, error)
 	// BlockBusinessPartner invokes blockBusinessPartner operation.
 	//
 	// Blocks the partner for postings and payments immediately (blocking reduces risk, so it needs no
@@ -7919,6 +7940,15 @@ type Invoker interface {
 	//
 	// GET /v1/house-banks
 	ListHouseBanks(ctx context.Context, params ListHouseBanksParams) (ListHouseBanksRes, error)
+	// ListIdentityProviders invokes listIdentityProviders operation.
+	//
+	// The identity providers the tenant's people sign in through, oldest first: the active ones alone, by
+	// their id and issuer, which `bindPrincipal` binds a person to. Operators register and retire them on
+	// the control plane (ADR-0031); nothing else of a registration (its audience, its web client, its
+	// multi-factor values) is shown here.
+	//
+	// GET /v1/identity-providers
+	ListIdentityProviders(ctx context.Context, params ListIdentityProvidersParams) (ListIdentityProvidersRes, error)
 	// ListIncomingPayments invokes listIncomingPayments operation.
 	//
 	// The incoming payments applied to customers' open items in the companies the caller may act in
@@ -11922,6 +11952,19 @@ type Invoker interface {
 	//
 	// POST /v1/bank-files/{id}:transmit
 	TransmitBankFile(ctx context.Context, params TransmitBankFileParams) (TransmitBankFileRes, error)
+	// UnbindPrincipal invokes unbindPrincipal operation.
+	//
+	// Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in
+	// as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status
+	// stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself
+	// (409 `identity.cannot_bind_self`), not a person who decides approvals (403
+	// `identity.bind_approver`), not a person with access the caller may not use (403
+	// `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding.
+	// Human-only. Recorded in the audit trail with the reason and the subject removed, and published as
+	// `PrincipalUnbound` (without either).
+	//
+	// POST /v1/principals/{id}:unbind
+	UnbindPrincipal(ctx context.Context, request *ReasonInput, params UnbindPrincipalParams) (UnbindPrincipalRes, error)
 	// UnblockBusinessPartner invokes unblockBusinessPartner operation.
 	//
 	// Opens a pending partner change of kind `unblock`; the partner stays blocked until the change's
@@ -16301,6 +16344,181 @@ func (c *Client) sendAwardRfq(ctx context.Context, request *RfqAward, params Awa
 
 	stage = "DecodeResponse"
 	result, err := decodeAwardRfqResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// BindPrincipal invokes bindPrincipal operation.
+//
+// Binds the person to one of the tenant's active identity providers with their subject there, or
+// replaces their binding: from then on that provider's tokens with that subject sign in as them, and
+// no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an
+// operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`).
+// Nobody binds themselves (409 `identity.cannot_bind_self`); nobody binds a person who decides
+// approvals (a permission that decides approvals through a role today or later, 403
+// `identity.bind_approver`), so no administrator can come to approve their own requests as a second
+// person; and nobody binds a person who holds access the caller may not use: a permission through a
+// role today or later that the caller does not hold or that a segregation-of-duties rule bars the
+// caller from, every company, or a company the caller may not act in today (403
+// `identity.bind_exceeds_access`), so the permission cannot be used to sign in as someone with more
+// access. 422 `request.reference_not_found` for a provider the tenant does not have,
+// `identity.provider_retired` for a retired one, `identity.invalid_subject` for an empty or long
+// subject; 409 `identity.subject_taken` when another principal of the tenant holds the subject at that
+// provider. Human-only. Recorded in the audit trail with the subject and published as `PrincipalBound`
+// (without it).
+//
+// POST /v1/principals/{id}:bind
+func (c *Client) BindPrincipal(ctx context.Context, request *PrincipalBinding, params BindPrincipalParams) (BindPrincipalRes, error) {
+	res, err := c.sendBindPrincipal(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendBindPrincipal(ctx context.Context, request *PrincipalBinding, params BindPrincipalParams) (res BindPrincipalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("bindPrincipal"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/principals/{id}:bind"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, BindPrincipalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/principals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":bind"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeBindPrincipalRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, BindPrincipalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeBindPrincipalResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -95394,6 +95612,160 @@ func (c *Client) sendListHouseBanks(ctx context.Context, params ListHouseBanksPa
 	return result, nil
 }
 
+// ListIdentityProviders invokes listIdentityProviders operation.
+//
+// The identity providers the tenant's people sign in through, oldest first: the active ones alone, by
+// their id and issuer, which `bindPrincipal` binds a person to. Operators register and retire them on
+// the control plane (ADR-0031); nothing else of a registration (its audience, its web client, its
+// multi-factor values) is shown here.
+//
+// GET /v1/identity-providers
+func (c *Client) ListIdentityProviders(ctx context.Context, params ListIdentityProvidersParams) (ListIdentityProvidersRes, error) {
+	res, err := c.sendListIdentityProviders(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListIdentityProviders(ctx context.Context, params ListIdentityProvidersParams) (res ListIdentityProvidersRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listIdentityProviders"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/identity-providers"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListIdentityProvidersOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/identity-providers"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListIdentityProvidersOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListIdentityProvidersResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListIncomingPayments invokes listIncomingPayments operation.
 //
 // The incoming payments applied to customers' open items in the companies the caller may act in
@@ -143776,6 +144148,173 @@ func (c *Client) sendTransmitBankFile(ctx context.Context, params TransmitBankFi
 
 	stage = "DecodeResponse"
 	result, err := decodeTransmitBankFileResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UnbindPrincipal invokes unbindPrincipal operation.
+//
+// Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in
+// as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status
+// stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself
+// (409 `identity.cannot_bind_self`), not a person who decides approvals (403
+// `identity.bind_approver`), not a person with access the caller may not use (403
+// `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding.
+// Human-only. Recorded in the audit trail with the reason and the subject removed, and published as
+// `PrincipalUnbound` (without either).
+//
+// POST /v1/principals/{id}:unbind
+func (c *Client) UnbindPrincipal(ctx context.Context, request *ReasonInput, params UnbindPrincipalParams) (UnbindPrincipalRes, error) {
+	res, err := c.sendUnbindPrincipal(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUnbindPrincipal(ctx context.Context, request *ReasonInput, params UnbindPrincipalParams) (res UnbindPrincipalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("unbindPrincipal"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/principals/{id}:unbind"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UnbindPrincipalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/principals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":unbind"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUnbindPrincipalRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UnbindPrincipalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUnbindPrincipalResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

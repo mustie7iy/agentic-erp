@@ -566,7 +566,7 @@ func TestProvisionAndDevelopmentLogin(t *testing.T) {
 	env["ERP_DEV_ISSUER"] = "true"
 	file := configFile(t)
 	s := &devLogin{env: env, getenv: func(k string) string { return env[k] }, file: file, logs: &pgtest.SyncBuffer{},
-		args: []string{"provision", "-name", "Acme", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|ada", "-admin-name", "Ada", "-admin-email", "ada@example.com", "-config", file}}
+		args: []string{"provision", "-name", "Acme " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|ada", "-admin-name", "Ada", "-admin-email", "ada@example.com", "-config", file}}
 	// Each step builds on the ones before it, so the first failure stops the rest.
 	if !t.Run("provision", s.provision) {
 		t.FailNow()
@@ -1015,7 +1015,7 @@ func TestKeyRotationPolicy(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	file := configFile(t)
 	var stdout, stderr bytes.Buffer
-	if code := cli(context.Background(), []string{"provision", "-name", "Old", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|old", "-admin-name", "Old", "-config", file}, getenv, &stdout, &stderr, nil); code != 0 {
+	if code := cli(context.Background(), []string{"provision", "-name", "Old " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|old", "-admin-name", "Old", "-config", file}, getenv, &stdout, &stderr, nil); code != 0 {
 		t.Fatalf("provision: %d %s", code, stderr.String())
 	}
 	var created struct {
@@ -1071,7 +1071,7 @@ func TestImportCommand(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	file := configFile(t)
 	var stdout, stderr bytes.Buffer
-	if code := cli(context.Background(), []string{"provision", "-name", "Back", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|back", "-admin-name", "Back", "-config", file}, getenv, &stdout, &stderr, nil); code != 0 {
+	if code := cli(context.Background(), []string{"provision", "-name", "Back " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|back", "-admin-name", "Back", "-config", file}, getenv, &stdout, &stderr, nil); code != 0 {
 		t.Fatalf("provision: %d %s", code, stderr.String())
 	}
 	var created struct {
@@ -1188,7 +1188,7 @@ func TestRewrapCommand(t *testing.T) {
 	file := configFile(t)
 	var stdout, stderr bytes.Buffer
 	// A tenant provisioned on the legacy master v1.
-	args := []string{"provision", "-name", "Acme", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|ada", "-admin-name", "Ada", "-config", file}
+	args := []string{"provision", "-name", "Acme " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "idp|ada", "-admin-name", "Ada", "-config", file}
 	if code := cli(context.Background(), args, getenv, &stdout, &stderr, nil); code != 0 {
 		t.Fatalf("provision: %d %s", code, stderr.String())
 	}
@@ -1637,7 +1637,7 @@ func TestProvisionWithAProvider(t *testing.T) {
 	env := environment(t, authntest.New(t), "")
 	delete(env, "ERP_OIDC_ISSUERS")
 	file := configFile(t)
-	args := []string{"provision", "-name", "Acme", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "ada", "-admin-name", "Ada",
+	args := []string{"provision", "-name", "Acme " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "ada", "-admin-name", "Ada",
 		"-config", file, "-idp-issuer", idp.URL, "-idp-audience", ownAudience()}
 	var stdout, stderr bytes.Buffer
 	if code := cli(context.Background(), args, func(k string) string { return env[k] }, &stdout, &stderr, nil); code != 0 {
@@ -1691,7 +1691,7 @@ func TestRegisteredProviderEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	audience := ownAudience()
-	body := `{"name": "Registered", "region": "eu-west", "group_currency": "EUR", "administrator": {"subject": "ada", "display_name": "Ada"},
+	body := `{"name": "Registered ` + uuid.NewString()[:8] + `", "region": "eu-west", "group_currency": "EUR", "administrator": {"subject": "ada", "display_name": "Ada"},
 		"identity_provider": {"issuer": "` + idp.URL + `", "audience": "` + audience + `"}, "configuration": ` + string(doc) + `}`
 	req := request(t, "POST", "http://"+a[1]+"/control/v1/tenants", body)
 	req.Header.Set("Authorization", "Bearer "+ops.Token(t, uuid.Nil, "ops|e2e", map[string]any{"tenant_id": nil}))
@@ -1741,7 +1741,7 @@ func TestProvisionClaimsInTheDirectory(t *testing.T) {
 	directoryURL := pgtest.EmptyDatabase(t)
 	env["ERP_DIRECTORY_URL"], env["ERP_CELL_API_URL"], env["ERP_CELL_CONTROL_URL"], env["ERP_CELL_REGION"] = cellLogin(t, directoryURL), "https://test.api.example.com", "http://test-admin.internal:9090", "eu-west"
 	audience := ownAudience()
-	args := []string{"provision", "-name", "Acme", "-region", "eu-west", "-currency", "EUR", "-admin-subject", "ada", "-admin-name", "Ada",
+	args := []string{"provision", "-name", "Acme " + uuid.NewString()[:8], "-region", "eu-west", "-currency", "EUR", "-admin-subject", "ada", "-admin-name", "Ada",
 		"-config", configFile(t), "-idp-issuer", idp.URL, "-idp-audience", audience}
 	var stdout, stderr bytes.Buffer
 	if code := cli(context.Background(), args, func(k string) string { return env[k] }, &stdout, &stderr, nil); code != 0 {
@@ -1791,7 +1791,7 @@ func TestProductionRequiresProviders(t *testing.T) {
 	}
 	defer func() { _ = conn.Close(context.Background()) }() // the test is over
 	tenant := uuid.New()
-	if _, err := conn.Exec(context.Background(), `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Bare', 'eu-west', 'EUR', 'active')`, tenant); err != nil {
+	if _, err := conn.Exec(context.Background(), `INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Bare ' || $1::uuid, 'eu-west', 'EUR', 'active')`, tenant); err != nil {
 		t.Fatal(err)
 	}
 	code, logs := start()
@@ -1868,7 +1868,7 @@ func TestProductionRefusesEBICS(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Bank', 'eu-west', 'EUR', 'active')`, []any{tenant}},
+		{`INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Bank ' || $1::uuid, 'eu-west', 'EUR', 'active')`, []any{tenant}},
 		{`INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by) VALUES ($1, gen_random_uuid(), 'https://bank.example.com', 'erp', $1, $1)`, []any{tenant}},
 		{`INSERT INTO integration.connector (tenant_id, id, kind, name, settings, status, created_by, updated_by) VALUES ($1, $2, 'bank_ebics', 'EBICS', '{}', 'active', $1, $1)`, []any{tenant, connector}},
 	} {

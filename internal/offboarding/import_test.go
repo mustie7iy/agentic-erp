@@ -316,7 +316,7 @@ func TestImportRefusals(t *testing.T) {
 		sum := sha256.Sum256([]byte(content))
 		return hex.EncodeToString(sum[:])
 	}
-	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported","region":"eu-west","group_currency":"EUR","status":"active"}`
+	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported ` + tenant.String() + `","region":"eu-west","group_currency":"EUR","status":"active"}`
 	roleLine := `{"tenant_id":"` + tenant.String() + `","id":"` + uuid.NewString() + `","code":"NOBODY","name":"Nobody","description":null,"status":"active","created_by":"` + uuid.NewString() + `","created_at":"2026-10-12T00:00:00Z","updated_at":"2026-10-12T00:00:00Z","updated_by":"` + uuid.NewString() + `","version":1}` + "\n"
 	manifest := func(tb testing.TB, dir string, tables string) string {
 		tb.Helper()
@@ -550,7 +550,7 @@ func (sc *refusalsScenario) creatingATenantFailing(t *testing.T) {
 	for n := 1; n < 10 && !created; n++ {
 		fresh := uuid.Must(uuid.NewV7()).String()
 		key := "tenants/" + fresh + "/exports/fresh/manifest.json"
-		sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Fresh","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`)
+		sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Fresh `+fresh+`","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`)
 		sc.im.InTx = func(ctx context.Context, scope database.Scope, fn func(context.Context, pgx.Tx) error) error {
 			return sc.pool.InTx(ctx, scope, func(ctx context.Context, tx pgx.Tx) error { return fn(ctx, &pgtest.FailingTx{Tx: tx, FailAt: n}) })
 		}
@@ -573,7 +573,7 @@ func (sc *refusalsScenario) olderExportsDefaults(t *testing.T) {
 		uuid.NewString() + `","updated_by":"` + uuid.NewString() + `"}` + "\n" // no created_at, updated_at or version
 	sum := sc.put(t, d+"/identity.role.00001.jsonl", line)
 	key := d + "/manifest.json"
-	sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Older","region":"eu-west","group_currency":"EUR","status":"active"},
+	sc.put(t, key, `{"tenant_id":"`+fresh+`","tenant":{"id":"`+fresh+`","name":"Older `+fresh+`","region":"eu-west","group_currency":"EUR","status":"active"},
 		"exported_at":"2026-10-12T00:00:00Z","tables":[{"name":"identity.role","part":1,"key":"`+d+`/identity.role.00001.jsonl","rows":1,"bytes":1,
 		"sha256":"`+sum+`"}]}`)
 	if _, err := sc.im.Import(sc.ctx, key); err != nil {
@@ -647,7 +647,7 @@ func TestImportRefusesUnexportedTables(t *testing.T) {
 	pgtest.Exec(t, `CREATE SEQUENCE `+sentinel+`; GRANT USAGE, SELECT, UPDATE ON SEQUENCE `+sentinel+` TO erp_app`)
 	t.Cleanup(func() { pgtest.Exec(t, `DROP SEQUENCE IF EXISTS `+sentinel) })
 	tenant := uuid.Must(uuid.NewV7())
-	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported","region":"eu-west","group_currency":"EUR","status":"active"}`
+	tenantRow := `{"id":"` + tenant.String() + `","name":"Imported ` + tenant.String() + `","region":"eu-west","group_currency":"EUR","status":"active"}`
 	cases := map[string]string{
 		"unknown table": sentinel,
 		"injection":     `(SELECT nextval('` + sentinel + `') AS n, $1::uuid AS tenant_id) s`,
@@ -673,5 +673,28 @@ func TestImportRefusesUnexportedTables(t *testing.T) {
 				t.Errorf("got %d tenant rows, want the import rolled back", n)
 			}
 		})
+	}
+}
+
+// TestImportRefusesALiveName: a tenant is not imported under a name a live
+// tenant of the cell has, compared without case and with runs of white
+// space as one (000585; ADR-0015 As built, tenant names): the import is
+// refused and leaves nothing.
+func TestImportRefusesALiveName(t *testing.T) {
+	ctx := context.Background()
+	store := blobstore.Dir{Root: t.TempDir()}
+	im := &offboarding.Importer{Pool: pgtest.Pool(t), Store: store, AppRole: "erp_app"}
+	live := pgtest.NewTenant(t)
+	tenant := uuid.Must(uuid.NewV7())
+	key := "tenants/" + tenant.String() + "/exports/named/manifest.json"
+	body := `{"tenant_id":"` + tenant.String() + `","tenant":{"id":"` + tenant.String() + `","name":"  TENANT   ` + strings.ToUpper(live.ID.String()) +
+		`","region":"eu-west","group_currency":"EUR","status":"active"},"exported_at":"2026-10-12T00:00:00Z","tables":[]}`
+	if err := store.Put(ctx, key, []byte(body), blobstore.PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := im.Import(ctx, key)
+	pgtest.CheckErr(t, err, "tenant_name_live")
+	if n := count(t, `SELECT count(*) FROM tenancy.tenant WHERE id = $1`, tenant); n != 0 {
+		t.Errorf("got %d tenant rows, want the import rolled back", n)
 	}
 }

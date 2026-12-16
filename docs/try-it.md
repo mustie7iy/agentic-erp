@@ -275,7 +275,13 @@ Sign in as **Ada Admin** and open **Administration**.
 
 - **Access**: **Users** lists the story's people, its AI agents and Maple's
   billing system; open a person to see their roles and the companies
-  they may act in. **Roles** lists the job roles and the approver roles,
+  they may act in. Open Bea Newhire, whom the story bound to the sign-in
+  service: **Replace the binding** binds her again with another subject,
+  and **Remove the binding** takes it away with a reason, after which she
+  cannot sign in (nobody changes their own). The form also lists the
+  walkthrough's stopped stand-in (port 39188); choose the sign-in service
+  (port 39191).
+  **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
   whoever administers access does not release payment runs, and a second
   one, on managing the organisation, which the story gave an end date.
@@ -300,8 +306,14 @@ Sign in as **Ada Admin** and open **Administration**.
   has the tax analytics' and the supplier portal's.
 - **AI and agents**: **Agent sessions** lists what each agent did and
   the tools it called; **Recommendations** what the agents recommended
-  and what people decided. **AI policy** shows the defaults: AI on, the
-  platform's models, no monthly cap; the story does not change it.
+  and what people decided. **AI policy**, which only Ada may change, has
+  AI on, the platform's models and a monthly cap of 100.00 USD on model
+  spending that Ada set just before the close (the cap is always in US
+  dollars, the currency of the models' prices). Under it, **Usage** shows
+  the month's model calls per agent or person, beside the cap (the
+  current month; pick the month the story ran if it was another); their
+  cost is 0.00 USD, because the try-out's stand-in model is priced at
+  nothing.
 
 ## Part 2: the story in the terminal
 
@@ -337,8 +349,8 @@ each of these steps.
 10. **Step 170, work in progress for the screens.** A requisition left
     waiting for approval, an order part received with a change drafted,
     invoices overdue today, a dispute left open, a receipt left to apply,
-    a lease drafted, a report scheduled, an alert left open and a webhook
-    paused.
+    a lease drafted, a report scheduled, an alert left open, a webhook
+    paused and a monthly cap on AI spending.
 11. **The final step, the close.** The checklist, the checks the system
     runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
     the try-out and the previous month closed and locked.

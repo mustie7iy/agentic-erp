@@ -177,3 +177,66 @@ one's, until the tenant is active again or the workflow is cancelled
 (where cancelling ends the wait, above) or terminated in the engine; a
 cash snapshot whose workflow waited is taken after the reactivation, as
 one delayed by an outage of the database is.
+
+## As built: a tenant's name is unique among the cell's live tenants (po:2026-12-15)
+
+A tenant's name had no key (`tenancy.tenant`, 000002), so an operator who
+retried `createTenant` under a new `Idempotency-Key` made a second tenant
+of the same name (ADR-0008 As built, canon2). The product owner decided
+(po:2026-12-15) that a tenant's name is unique among active tenants.
+Decided by default, for the product owner to overrule:
+
+- **Live, not only `active`.** Every status but `offboarded` holds its
+  name: `provisioning`, `active` and `suspended`. A suspended tenant is
+  still the customer's and comes back by `resume`, so it keeps its name
+  and `resume` can never meet a clash; `offboard` is final, so an
+  offboarded tenant's name, erased or not, is free again.
+- **Compared without case and white space.** `tenancy.tenant_name_key`
+  (migration 000585) lowers the name by Unicode's simple case mapping and
+  makes every run of white space (tab and no-break space included) one
+  space, none at either end, both through PostgreSQL's built-in
+  `pg_c_utf8` collation (PostgreSQL 17), so the key does not depend on the
+  server's operating-system locale. "Maple", " maple " and "MAPLE\tPilot"
+  against "Maple Pilot" clash; punctuation counts ("Maple-Pilot" and
+  "Maple Pilot" do not), and so does accent ("Ödeme" and "Odeme" do not).
+  The stored name is the one given (provisioning trims it, as before).
+- **Enforced by the database.** `tenant_name_live` is a partial unique
+  index on the key, `WHERE status <> 'offboarded'`, so two concurrent
+  provisionings of one name cannot both commit: the second waits on the
+  first's row and is refused when it commits, without a deadlock (each
+  writes one tenant row, first). It is registered as 409
+  `tenancy.tenant_name_taken` in `internal/tenancy`. `controlplane.Create`
+  answers it by naming the tenant that holds the name and its status
+  (`tenancy.LiveTenantNamed`), which the operator would look for next; a
+  holder offboarded in between leaves the refusal unnamed. A retry under
+  the **same** key that lost the race to its own first attempt meets that
+  attempt's name and is answered as a replay of it, as the key promises,
+  rather than refused; the contract's "two concurrent requests with the
+  same key" now reads so.
+- **Every path to two live tenants of one name.** The control plane's
+  `createTenant` (and `erp-server provision`, and the directory's
+  `createDirectoryTenant`, which forwards the cell's 409); `resume` cannot
+  clash (above); there is no rename; and the import of an export
+  (ADR-0029), which creates the tenant or brings an erased one back
+  active, is refused by the same index (the command's error names
+  `tenant_name_live`). No operation changes a name.
+- **Existing data.** The migration refuses to run while live tenants
+  already share a key, naming each group's ids, statuses and names, for an
+  operator to offboard all but one; nothing is renamed. It holds
+  `tenancy.tenant` in SHARE mode (5 s `lock_timeout`) from the guard to
+  the index, as 000042 and its followers lock what they read, so a tenant
+  written in between cannot reach the index unnamed. Expand only: the
+  previous version's second provisioning of a live name is refused, which
+  is the rule.
+- **Per cell.** The index is the cell's; the global directory keeps no
+  names, so two cells of a region may each have a "Maple".
+
+`TestTenantNameUnique`, `TestTenantNameKey` and `TestTenantNameMigration`
+(db), `TestTenantNameTaken` (provisioning),
+`TestTenantNameTakenThroughTheControlPlane`, `TestConcurrentCreatesOfOneName`,
+`TestRetryLosingToItsFirstAttempt` and `TestTenantNameTakenFailures`
+(controlplane) and `TestImportRefusesALiveName` (offboarding) cover it;
+the walkthrough's step 90 has Olga's retry of "Leaving Co" under a new
+key, in other case and spacing, refused. Test fixtures that made tenants
+of one fixed name (`pgtest.NewTenant`'s "Tenant", the schema tests'
+"Acme") now suffix the tenant's id.

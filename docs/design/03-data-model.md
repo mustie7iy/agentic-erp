@@ -104,7 +104,7 @@ erDiagram
   org_unit |o--o{ org_unit : parent
   tenant {
     uuid id PK
-    text name
+    text name "unique among live tenants, case and white space aside"
     text region
     text status
     char group_currency
@@ -142,7 +142,13 @@ is unique in its legal entity), as SAP keys LGORT within its WERKS
 `tenant` is the only table without `tenant_id` (it *is* the tenant); it carries
 the tenant's region and group currency, and once offboarded what became of
 its data: `exported_at`, `export_ref`, `erase_after`, `erased_at`
-(ADR-0021). The global tenant-to-cell directory
+(ADR-0021). A tenant's `name` is unique among the cell's live tenants,
+every status but `offboarded` (`tenant_name_live`, migration 000585, a
+partial unique index on `tenancy.tenant_name_key(name)`: lower case by
+Unicode's simple case mapping and every run of white space one space, none
+at either end, both by PostgreSQL's built-in `pg_c_utf8` collation, not the
+server's locale); an offboarded tenant's name is free again (ADR-0015 As
+built, tenant names). The global tenant-to-cell directory
 lives outside cell databases (05-scalability). `tenant_key` holds the
 tenant's field-encryption and fingerprint keys, wrapped by a master key of
 the deployment's ring; one is active, retired ones stay to open older values
@@ -249,11 +255,20 @@ of the tenant) and binds one to a provider with its subject there
 (`bindPrincipal`, `erp:admin`, audited, published as `PrincipalBound`). 000047 `VALIDATE`s the check, and 000048
 drops `principal_subject` (the subject alone unique per tenant)
 concurrently; `principal_issuer_subject` carries uniqueness. A person or
-service now always has an issuer, and the new release refuses to create one
+service with a subject always has an issuer, and the new release refuses to create one
 whose issuer it cannot tell: `CreatePrincipal` answers 422
 `identity.creator_without_issuer` when the creating actor (an agent, a job
 acting through `uow.Act`) is bound to no issuer, and writes nothing; agents,
-which have no subject, need none.
+which have no subject, need none. Since
+idpbind (migration 000586, ADR-0031 As built (idpbind)) a tenant
+administrator holding `identity.principal.bind` (granted to no role by the
+migration) binds a person of their own tenant to one of its active
+providers through the tenant API as well, and can remove the binding
+(`unbindPrincipal`, with a reason, published as `PrincipalUnbound`): an
+unbound person has neither subject nor issuer, so 000586 drops 000002's
+check that a person or service has a subject (`principal_check`; its down
+refuses while an unbound person or service exists), and the control plane
+lists such a person as unbound.
 
 A tenant's **identity providers** (ADR-0031, T37) are registered in
 `identity_provider`: the active registration holding a token's issuer and

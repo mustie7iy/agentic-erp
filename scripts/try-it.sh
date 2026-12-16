@@ -28,8 +28,8 @@
 #   TRY_IT_DB       the database (default tryit), and TRY_IT_DB_directory beside it, both made afresh
 #                   on each start through the server's Docker container
 #   TRY_IT_DIR      where the binaries, the story's files and the logs go (default ${TMPDIR:-/tmp}/erp-try-it)
-#   TRY_IT_PORT     the first of the ports used, the API's (default 39180): it and the next seven, then
-#                   +10 the server's admin listener, +11 the sign-in stand-in, +12 the web workspace, +13 its admin
+#   TRY_IT_PORT     the first of the ports used, the API's (default 39180): it and the next eight (+8 the
+#                   walkthrough's identity provider stand-in), then +10 the server's admin listener, +11 the sign-in stand-in, +12 the web workspace, +13 its admin
 #   TRY_IT_PAUSE    none (default: the story runs through), tour (wait for Enter at the story's tour
 #                   stops) or all (after every step); without a terminal it is none
 #
@@ -169,7 +169,7 @@ build() {
 
 check_ports() {
   local p
-  for p in $(seq "$PORT" $((PORT + 7))) $(seq $((PORT + 10)) $((PORT + 13))); do
+  for p in $(seq "$PORT" $((PORT + 8))) $(seq $((PORT + 10)) $((PORT + 13))); do
     if (: <"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
       die "port $p is in use: stop what uses it (scripts/try-it.sh stop), or set TRY_IT_PORT to another free range"
     fi
@@ -226,7 +226,7 @@ EOF
     WALKTHROUGH_MODEL_ADDR="127.0.0.1:$((PORT + 1))" WALKTHROUGH_SFTP_ADDR="127.0.0.1:$((PORT + 2))" \
     WALKTHROUGH_NATS_ADDR="127.0.0.1:$((PORT + 3))" WALKTHROUGH_HOOK_ADDR="127.0.0.1:$((PORT + 4))" \
     WALKTHROUGH_PROVIDER_ADDR="127.0.0.1:$((PORT + 5))" WALKTHROUGH_WMS_ADDR="127.0.0.1:$((PORT + 6))" \
-    WALKTHROUGH_VAULT_ADDR="127.0.0.1:$((PORT + 7))"
+    WALKTHROUGH_VAULT_ADDR="127.0.0.1:$((PORT + 7))" WALKTHROUGH_SIGNIN_ADDR="127.0.0.1:$((PORT + 8))"
   # The walkthrough takes this process's id (in the pid file), so stop
   # reaches it, and its own exit handling stops the server, the stand-ins
   # and the workspace.

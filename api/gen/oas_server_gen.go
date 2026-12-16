@@ -388,6 +388,27 @@ type Handler interface {
 	//
 	// POST /v1/rfqs/{id}:award
 	AwardRfq(ctx context.Context, req *RfqAward, params AwardRfqParams) (AwardRfqRes, error)
+	// BindPrincipal implements bindPrincipal operation.
+	//
+	// Binds the person to one of the tenant's active identity providers with their subject there, or
+	// replaces their binding: from then on that provider's tokens with that subject sign in as them, and
+	// no other's (ADR-0031 As built (idpbind)). The control plane's `bindPrincipal` does the same for an
+	// operator. A person only: agents and services are bound by an operator (422 `identity.not_a_person`).
+	// Nobody binds themselves (409 `identity.cannot_bind_self`); nobody binds a person who decides
+	// approvals (a permission that decides approvals through a role today or later, 403
+	// `identity.bind_approver`), so no administrator can come to approve their own requests as a second
+	// person; and nobody binds a person who holds access the caller may not use: a permission through a
+	// role today or later that the caller does not hold or that a segregation-of-duties rule bars the
+	// caller from, every company, or a company the caller may not act in today (403
+	// `identity.bind_exceeds_access`), so the permission cannot be used to sign in as someone with more
+	// access. 422 `request.reference_not_found` for a provider the tenant does not have,
+	// `identity.provider_retired` for a retired one, `identity.invalid_subject` for an empty or long
+	// subject; 409 `identity.subject_taken` when another principal of the tenant holds the subject at that
+	// provider. Human-only. Recorded in the audit trail with the subject and published as `PrincipalBound`
+	// (without it).
+	//
+	// POST /v1/principals/{id}:bind
+	BindPrincipal(ctx context.Context, req *PrincipalBinding, params BindPrincipalParams) (BindPrincipalRes, error)
 	// BlockBusinessPartner implements blockBusinessPartner operation.
 	//
 	// Blocks the partner for postings and payments immediately (blocking reduces risk, so it needs no
@@ -7898,6 +7919,15 @@ type Handler interface {
 	//
 	// GET /v1/house-banks
 	ListHouseBanks(ctx context.Context, params ListHouseBanksParams) (ListHouseBanksRes, error)
+	// ListIdentityProviders implements listIdentityProviders operation.
+	//
+	// The identity providers the tenant's people sign in through, oldest first: the active ones alone, by
+	// their id and issuer, which `bindPrincipal` binds a person to. Operators register and retire them on
+	// the control plane (ADR-0031); nothing else of a registration (its audience, its web client, its
+	// multi-factor values) is shown here.
+	//
+	// GET /v1/identity-providers
+	ListIdentityProviders(ctx context.Context, params ListIdentityProvidersParams) (ListIdentityProvidersRes, error)
 	// ListIncomingPayments implements listIncomingPayments operation.
 	//
 	// The incoming payments applied to customers' open items in the companies the caller may act in
@@ -11901,6 +11931,19 @@ type Handler interface {
 	//
 	// POST /v1/bank-files/{id}:transmit
 	TransmitBankFile(ctx context.Context, params TransmitBankFileParams) (TransmitBankFileRes, error)
+	// UnbindPrincipal implements unbindPrincipal operation.
+	//
+	// Removes the person's binding: their subject and issuer are cleared, so no provider's token signs in
+	// as them, at once, until they are bound again (`bindPrincipal`). Their roles, companies and status
+	// stay. The rules of `bindPrincipal` apply: a person only (422 `identity.not_a_person`), not oneself
+	// (409 `identity.cannot_bind_self`), not a person who decides approvals (403
+	// `identity.bind_approver`), not a person with access the caller may not use (403
+	// `identity.bind_exceeds_access`); 409 `identity.not_bound` when the person has no binding.
+	// Human-only. Recorded in the audit trail with the reason and the subject removed, and published as
+	// `PrincipalUnbound` (without either).
+	//
+	// POST /v1/principals/{id}:unbind
+	UnbindPrincipal(ctx context.Context, req *ReasonInput, params UnbindPrincipalParams) (UnbindPrincipalRes, error)
 	// UnblockBusinessPartner implements unblockBusinessPartner operation.
 	//
 	// Opens a pending partner change of kind `unblock`; the partner stays blocked until the change's

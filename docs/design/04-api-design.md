@@ -1444,7 +1444,7 @@ which is reachable only inside the platform (ADR-0015).
 | Operation | Method | Notes |
 |---|---|---|
 | `listTenants` | `GET /control/v1/tenants` | `status` filter; `order_by` `created_at` (default, newest first) or `name`; cursor pages |
-| `createTenant` | `POST /control/v1/tenants` | `Idempotency-Key` required; the tenant, its administrator, roles, legal entities, configuration v1 and, with `identity_provider` (required in production), its identity provider in one transaction; 201 with the tenant and what was provisioned |
+| `createTenant` | `POST /control/v1/tenants` | `Idempotency-Key` required; the tenant, its administrator, roles, legal entities, configuration v1 and, with `identity_provider` (required in production), its identity provider in one transaction; 201 with the tenant and what was provisioned; 409 `tenancy.tenant_name_taken`, naming the tenant that has it, for a name a live (not offboarded) tenant of the cell has, case and white space aside (ADR-0015 As built) |
 | `getTenant` | `GET /control/v1/tenants/{id}` | `ETag` = version |
 | `suspendTenant`, `resumeTenant`, `offboardTenant` | `POST /control/v1/tenants/{id}:verb` | `If-Match` required; 409 `tenancy.invalid_transition` outside active → suspended → active, active or suspended → offboarded (final); offboarding refused 409 `tenancy.legal_hold` while a legal hold of the tenant stands, naming how many (ADR-0079 §13, A010) |
 | `rotateTenantKey` | `POST /control/v1/tenants/{id}:rotateKey` | `If-Match` required; a new field-encryption key, every sensitive field re-sealed (ADR-0018) |
@@ -1456,6 +1456,21 @@ which is reachable only inside the platform (ADR-0015).
 | `listTenantPrincipals` | `GET /control/v1/tenants/{id}/principals` | `binding=unbound` (default: those whose issuer is no active provider of the tenant) or `all`; cursor pages; `erp:read` |
 | `bindPrincipal` | `POST /control/v1/tenants/{id}/principals/{principal_id}:bind` | Binds the principal to an active provider with its subject there; `If-Match` required; publishes `PrincipalBound`; `erp:admin` |
 | `getAuthPolicy`, `updateAuthPolicy` | `GET`, `PATCH /control/v1/tenants/{id}/auth-policy` | Multi-factor requirement, session lifetime and idle timeout; merge patch with `If-Match`; publishes `AuthPolicyChanged`; `erp:admin` |
+
+The tenant API has its own binding of people (ADR-0031 As built
+(idpbind)): `bindPrincipal` (`POST /v1/principals/{id}:bind`) and
+`unbindPrincipal` (`POST /v1/principals/{id}:unbind`, with a reason), both
+`x-agent: false`, under `identity.principal.bind`, with `If-Match` and an
+`Idempotency-Key`; `listIdentityProviders` (`GET /v1/identity-providers`,
+`identity.access.read`) lists the tenant's active providers' id, issuer
+and registration time. They refuse binding oneself (409
+`identity.cannot_bind_self`), an agent or a service (422
+`identity.not_a_person`), a person who decides approvals (403
+`identity.bind_approver`), a person holding access the caller may not use
+(403 `identity.bind_exceeds_access`), a retired provider (422
+`identity.provider_retired`) and a subject another person of the tenant
+holds (409 `identity.subject_taken`); removing a binding that is none is
+409 `identity.not_bound`.
 
 The control plane follows this document's rules (problems, pagination,
 idempotency, concurrency) with these differences:

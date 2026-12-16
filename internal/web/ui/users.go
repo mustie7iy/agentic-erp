@@ -138,9 +138,9 @@ type UserBlockForm struct {
 // profile (nil for a person or a service), when it was created and
 // changed, what was just done or refused, the ways to change it and to
 // grant it a role or a company ("" for a person who may not), the block's
-// form (nil where there is none), whether the page says how a person
-// created here comes to sign in, its roles and companies (each refused in
-// its place) and its audit history's address.
+// form (nil where there is none), how a person signs in (nil for an agent
+// or a service), its roles and companies (each refused in its place) and
+// its audit history's address.
 type UserPage struct {
 	ID, Name, Kind, Email, Subject, Issuer, Status string
 	AllCompanies                                   bool
@@ -150,7 +150,7 @@ type UserPage struct {
 	Refusal                                        *Refusal
 	Edit, AddRole, AddCompany                      string
 	Block                                          *UserBlockForm
-	SignIn                                         bool
+	SignIn                                         *UserSignIn
 	Roles, Companies                               []UserGrant
 	RolesRefusal, CompaniesRefusal                 *Refusal
 	Audit                                          string

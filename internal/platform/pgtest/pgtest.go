@@ -251,7 +251,7 @@ func NewTenant(tb testing.TB, permissions ...string) Tenant {
 			tb.Fatalf("pgtest: %v\n%s", err, sql)
 		}
 	}
-	must(`INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Tenant', 'eu-west', 'EUR', 'active')`, ten.ID)
+	must(`INSERT INTO tenancy.tenant (id, name, region, group_currency, status) VALUES ($1, 'Tenant ' || $1::uuid, 'eu-west', 'EUR', 'active')`, ten.ID)
 	// Bound to the test identity provider, whose tokens the tests mint
 	// (ADR-0010: a principal is its issuer's subject).
 	issuer := Issuer(tb)

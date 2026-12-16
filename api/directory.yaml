@@ -85,7 +85,7 @@ paths:
       tags:
         - directory
       summary: Provision a tenant in a cell of its region
-      description: "Places the tenant and forwards the request to the chosen cell's control plane (`POST /control/v1/tenants`) with the operator's token and `Idempotency-Key`. The cell's answer comes back with `cell` added and the cell named in `X-Erp-Cell`; a retry with the same key reaches the same cell. 422 `tenancy.no_cell` when no cell of the region takes new tenants, `tenancy.unknown_cell` when the cell named is not one of the region's; 502 when the cell does not answer (retry with the same key)."
+      description: "Places the tenant and forwards the request to the chosen cell's control plane (`POST /control/v1/tenants`) with the operator's token and `Idempotency-Key`. The cell's answer comes back with `cell` added and the cell named in `X-Erp-Cell`; a retry with the same key reaches the same cell. A name a live tenant of the chosen cell has is the cell's 409 `tenancy.tenant_name_taken`: names are unique within a cell, not across cells. 422 `tenancy.no_cell` when no cell of the region takes new tenants, `tenancy.unknown_cell` when the cell named is not one of the region's; 502 when the cell does not answer (retry with the same key)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -564,7 +564,7 @@ components:
       properties:
         name:
           type: string
-          description: Display name.
+          description: "Display name, unique among the chosen cell's live tenants without regard to case or white space (the cell's 409 `tenancy.tenant_name_taken`)."
           minLength: 1
           maxLength: 200
         region:
