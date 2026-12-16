@@ -278,7 +278,9 @@ Sign in as **Ada Admin** and open **Administration**.
   they may act in. Open Bea Newhire, whom the story bound to the sign-in
   service: **Replace the binding** binds her again with another subject,
   and **Remove the binding** takes it away with a reason, after which she
-  cannot sign in (nobody changes their own).
+  cannot sign in (nobody changes their own). The form also lists the
+  walkthrough's stopped stand-in (port 39188); choose the sign-in service
+  (port 39191).
   **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
   whoever administers access does not release payment runs, and a second
