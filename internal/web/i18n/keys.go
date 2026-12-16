@@ -150,6 +150,13 @@ const (
 	ProblemKeyReused       Key = "problem.request.idempotency_key_reused"
 	ProblemPeriodNotOpen   Key = "problem.ledger.period_not_open"
 
+	// A step-up before access changes (ADR-0031 and ADR-0052 As built
+	// (step-up)): the form kept across the sign-in, the provider that can
+	// prove no second factor, and a challenge again right after a sign-in.
+	FormKept                Key = "form.kept"
+	ProblemStepUpUnprovable Key = "problem.identity.step_up_unprovable"
+	ProblemStepUpRepeated   Key = "problem.identity.step_up_required"
+
 	// Supplier invoices and the AP exception queue (T73e).
 	NavInvoices               Key = "nav.invoices"
 	InvoicesTitle             Key = "invoices.title"

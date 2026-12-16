@@ -414,10 +414,12 @@ application that releases payments is that case.
      code flow again with the challenge's `acr_values`, and its `max_age`
      where it carries one: since 2026-12-15 (product owner) the API asks
      for a sign-in with a second factor within its window before a role
-     grant, a block or an AI policy change (`x-step-up`,
-     `identity.step_up_required`; ADR-0031 As built), and refuses them
-     with 403 `identity.step_up_unprovable` where the provider can prove
-     no factor. The API decides; `erp-web` only reacts (§7).
+     grant, a block, an AI policy change, a binding to an identity
+     provider or its removal (`x-step-up`, `identity.step_up_required`;
+     ADR-0031 As built), and refuses them with 403
+     `identity.step_up_unprovable` where the provider can prove no factor.
+     The API decides; `erp-web` only reacts (§7), keeping the form across
+     the sign-in and returning to its own page (As built: step-up).
 
    `erp-web` never decides a timeout more generous than the API's. Its own
    limits are the maxima any tenant may set (24 h absolute, 8 h idle), so
@@ -3671,6 +3673,54 @@ screens and refusals. `finance_staff` is gone.
   intercompany billing is read by Alex, who enters it as a supplier
   invoice, not Ben; step 160's connector is disabled by Ada, as the
   story says (it ran as Ben, the caller `wms_receipt` left).
+
+## As built: step-up, the form kept across the sign-in (2026-12-15, product owner)
+
+The API asks for a fresh sign-in with a second factor before a role grant,
+a block, an AI policy change, a binding to an identity provider and its
+removal (ADR-0031 As built: step-up). The workspace reacts (§7); it does
+not decide, since it cannot tell how recently the provider confirmed a
+second factor. Built in step 2 of the step-up (`stepup`), decided by
+default for the product owner to overrule:
+
+- **The form is kept, never sent.** When the API answers one of those
+  forms' writes with 401 `identity.step_up_required` and the RFC 9470
+  challenge, the decision's draft (T73d2, above) is generalised: the form's
+  fields are sealed (AES-256-GCM with the sessions' key, bound to the
+  tenant and the person's subject, the form's own page and the form, ten
+  minutes, `__Host-erp-draft-N`, now up to four cookies, since the AI
+  policy's longest form is about 8,500 bytes) and the person is sent to
+  sign in with the challenge's `max_age` (and `acr_values` when it names
+  any). The sign-in comes back to the form's own page (the role grant's
+  `/users/{id}/roles/new`, the binding's `/users/{id}/binding`, the AI
+  policy's `/ai-policy/edit`, the person's page for a block or a binding's
+  removal), no longer to the write's parent path, which for a role grant
+  was no page (404). The page reads the draft once, deletes it, and draws
+  the form filled in, with the new session's CSRF token and a new
+  idempotency key and the version read now, saying "Sign-in confirmed.
+  Check and submit again."; the person submits it. A draft for another
+  person or tenant, past its time, tampered with or not a draft's is
+  deleted unread and the form shown empty; one for another page is left
+  for it, as the decision's always was.
+- **Only what was typed.** Each form's draft keeps only the fields named
+  for it (`draftFields`): never the CSRF token, the key, the version, or
+  a secret (none of these forms has one; a test holds it). The AI policy's
+  confirmation of a widening is not kept: the redrawn form lists what the
+  change widens and asks for it again.
+- **No loop.** A challenge again within two minutes of a step-up sign-in
+  (the provider did not make it fresh or prove a factor) is shown on the
+  form as a refusal, what was typed kept, rather than starting another
+  sign-in; 403 `identity.step_up_unprovable` is explained in place (the
+  sign-in service cannot confirm a second factor: ask an administrator),
+  with no sign-in at all. Both messages are in the catalogue, English and
+  French.
+- **Decisions unchanged.** An approval decision keeps its draft the same
+  way, now as a form of the generalised draft, and keeps its own return
+  (the request's page, its write's parent) and its grace page.
+- **Not here.** The try-out's stand-in sign-in does not yet ask for or
+  prove a second factor, so the browser test of the round trip is step 3's
+  (`internal/web/e2e`); the handler tests sign in again through the
+  stand-in issuer for each of the five forms.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August

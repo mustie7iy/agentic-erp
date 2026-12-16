@@ -10833,9 +10833,9 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Step-up, step 2 (the web): a form whose action the API answers with the step-up challenge (a role grant, a block, an AI policy change) is kept across the sign-in, sealed to the person and read once, and drawn again filled in on its own page with a new CSRF token and idempotency key, never sent by itself; 403 identity.step_up_unprovable explained in place; EN and FR",
-        "r": "plan state/plans/stepup.md step 2 · internal/web approval_draft.go, home.go, users_grants.go, users_page.go, agents_policyform.go · after the provider-binding step",
+        "s": "D",
+        "t": "Step-up, step 2 (the web): a form whose action the API answers with the step-up challenge (a role grant, a block, an AI policy change, a binding and its removal) is kept across the sign-in, sealed to the person, tenant and page and read once, and drawn again filled in on its own page (no longer the write's parent path, a 404 for a role grant) with a new CSRF token and idempotency key, never sent by itself; a challenge again right after the sign-in and 403 identity.step_up_unprovable explained in place, no loop; EN and FR",
+        "r": "internal/web approval_draft.go (formDraft, keepDraft, keptDraft, formRefusal), home.go (signInAgain), users_grants.go, users_page.go, users_binding.go, agents_policyform.go, ui/kept.go, i18n · TestFormDraft, TestDraftsHoldNoSecret, TestStepUpUserForms, TestStepUpAIPolicy, TestStepUpAsksTheProvidersValues, TestDraftAcrossStepUp · ADR-0052 As built (step-up) · ADR-0031 As built (step-up) · 04-api-design §4.9",
         "src": "po:2026-12-15",
         "c": []
        },

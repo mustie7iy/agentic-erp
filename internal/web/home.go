@@ -42,10 +42,10 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, p *person) {
 // the RFC 9470 step-up challenge signs the person in again for the
 // authentication it asks, coming back to the page, unless they did just
 // that (then it says so rather than loop); any other 401 means the API's
-// session ended, and so does this one.
+// session ended, and so does this one. A form that keeps what was typed
+// across the sign-in comes back to its own page (formRefusal).
 func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request, p *person, res *gen.UnauthorizedHeaders) {
-	challenge := params(res.WWWAuthenticate.Or(""))
-	if challenge["error"] != "insufficient_user_authentication" {
+	if !stepUpAsked(res) {
 		if err := s.Store.Delete(r.Context(), p.ID); err != nil {
 			s.Log.ErrorContext(r.Context(), "web: a session the API ended could not be deleted; the sweep deletes it", "error", err)
 		}
@@ -55,16 +55,6 @@ func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request, p *person,
 	if !s.stepsUp(p, res) {
 		s.render(w, r, http.StatusUnauthorized, ui.Problem(s.page(i18n.SignInFailedTitle, "", p, me{}), i18n.SignInFailedTitle, i18n.SignInStepUpBody, "/", i18n.NotFoundHome))
 		return
-	}
-	extra := url.Values{}
-	if v := challenge["acr_values"]; v != "" {
-		extra.Set("acr", v)
-	}
-	if v := challenge["max_age"]; v != "" {
-		extra.Set("max_age", v)
-	}
-	if len(extra) == 0 {
-		extra.Set("max_age", "0") // no value named: a fresh authentication at least
 	}
 	// A read comes back to its page; a write to the page it was sent
 	// from, its path's parent (a decision's, its request's page).
@@ -76,6 +66,30 @@ func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request, p *person,
 	case r.Method == http.MethodGet:
 		ret = r.URL.RequestURI()
 	}
+	s.signInAgain(w, r, p, res, ret)
+}
+
+// stepUpAsked reports whether the API's 401 is the RFC 9470 step-up
+// challenge: a sign-in to repeat with more authentication.
+func stepUpAsked(res *gen.UnauthorizedHeaders) bool {
+	return params(res.WWWAuthenticate.Or(""))["error"] == "insufficient_user_authentication"
+}
+
+// signInAgain sends the person to sign in again for the authentication
+// the step-up challenge asks (its acr_values and max_age, a fresh sign-in
+// when it names neither), coming back to ret.
+func (s *Server) signInAgain(w http.ResponseWriter, r *http.Request, p *person, res *gen.UnauthorizedHeaders, ret string) {
+	challenge := params(res.WWWAuthenticate.Or(""))
+	extra := url.Values{}
+	if v := challenge["acr_values"]; v != "" {
+		extra.Set("acr", v)
+	}
+	if v := challenge["max_age"]; v != "" {
+		extra.Set("max_age", v)
+	}
+	if len(extra) == 0 {
+		extra.Set("max_age", "0") // no value named: a fresh authentication at least
+	}
 	redirect(w, r, signInPath(p.LoginCode, ret, extra))
 }
 
@@ -83,8 +97,7 @@ func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request, p *person,
 // for a step-up (RFC 9470): its challenge asks one, and they did not just
 // sign in for one.
 func (s *Server) stepsUp(p *person, res *gen.UnauthorizedHeaders) bool {
-	return params(res.WWWAuthenticate.Or(""))["error"] == "insufficient_user_authentication" &&
-		(p.SteppedUp.IsZero() || s.now().Sub(p.SteppedUp) >= stepUpGrace)
+	return stepUpAsked(res) && (p.SteppedUp.IsZero() || s.now().Sub(p.SteppedUp) >= stepUpGrace)
 }
 
 // params reads a Bearer challenge's auth-params (RFC 9110 §11.2), quoted

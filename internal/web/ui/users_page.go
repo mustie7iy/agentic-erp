@@ -27,7 +27,7 @@ func userPage(u UserPage) ds.DocumentPage {
 			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.UserTitle), Href: UsersPath}, {Label: ds.Raw(u.Name)}},
 			Title:      ds.M(i18n.UserOne), Sub: ds.Raw(u.Name), Status: userStatus(u.Status), Facts: ds.Facts{Items: userFacts(u)},
 		},
-		Notice: doneOrRefused("user-done", u.Done, u.Refusal),
+		Notice: keptNotice(u.Kept, "user-kept", doneOrRefused("user-done", u.Done, u.Refusal)),
 		Body:   ds.Group(userCards(u)...),
 	}
 	var actions []templ.Component

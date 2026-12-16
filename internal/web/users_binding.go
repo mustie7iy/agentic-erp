@@ -22,10 +22,10 @@ import (
 // (x-agent: false) and need identity.principal.bind, which hides them; the
 // API refuses binding oneself, an agent or a service, a person with access
 // the caller does not hold, a subject taken and a retired provider, and
-// the page shows its code. Every one of the three routes passes
-// bindingMay first, the one place the fresh second-factor sign-in
-// (step-up) the product owner approved on 2026-12-15 is checked once it is
-// built.
+// the page shows its code. Both writes need a fresh sign-in with a second
+// factor (x-step-up; product owner 2026-12-15), which the API checks: a
+// step-up it asks keeps the form across the sign-in (formRefusal), back on
+// the binding's form or the person's page.
 
 // The binding's reads: the person, and the tenant's active providers.
 var (
@@ -45,9 +45,9 @@ const userProvidersSize = 100
 
 // bindingMay reads the signed-in person; ok is false when the answer is
 // written: the API's own, or, for a person who may not bind people, the
-// page that says so with 403 and no form. Every route of the binding
-// passes here first, so the step-up check (a fresh second-factor sign-in,
-// product owner 2026-12-15) is added here alone.
+// page that says so with 403 and no form. The step-up is the API's to
+// ask, on the write (formRefusal): the workspace cannot tell how recently
+// the provider confirmed a second factor.
 func (s *Server) bindingMay(w http.ResponseWriter, r *http.Request, p *person, barred func(ui.Shell) templ.Component) (me, bool) {
 	m, ok := s.whoami(w, r, p)
 	if ok && !m.may(permBindPeople) {
@@ -63,7 +63,9 @@ func userBindBarred(sh ui.Shell) templ.Component {
 	return ui.UserBindingFormPage(sh, ui.UserBindingForm{Barred: true})
 }
 
-// userBindingForm is the form that binds the person.
+// userBindingForm is the form that binds the person, filled in as the
+// person typed it before a step-up sign-in came between, if it did
+// (keptDraft).
 func (s *Server) userBindingForm(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -75,6 +77,9 @@ func (s *Server) userBindingForm(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	f := ui.UserBindingForm{Action: ui.UserBindingPath(id.String()), CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{}}
+	if d, ok := s.keptDraft(w, r, p); ok && d.Form == draftUserBind {
+		f.Values, f.Kept = d.Fields, true
+	}
 	s.showUserBinding(w, r, p, m, id, http.StatusOK, f)
 }
 
@@ -107,7 +112,8 @@ func (s *Server) showUserBinding(w http.ResponseWriter, r *http.Request, p *pers
 // userBind binds the person to the provider chosen with the subject
 // typed, at the version read: done, their page says so; refused, the form
 // says why beside the field the API names, with a new key, at the version
-// read now (a version moved meanwhile is shown as the API's refusal).
+// read now (a version moved meanwhile is shown as the API's refusal); a
+// step-up asked keeps the form across the sign-in (formRefusal).
 func (s *Server) userBind(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -135,7 +141,8 @@ func (s *Server) userBind(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "bound"), http.StatusSeeOther)
 		return
 	}
-	if prob, show := s.refusal(w, r, p, "bindPrincipal", res, err); show {
+	kept := formDraft{Path: ui.UserBindingPath(id.String()), Form: draftUserBind, Fields: f.Values}
+	if prob, show := s.formRefusal(w, r, p, "bindPrincipal", res, err, kept); show {
 		f.Refusal, f.Key, f.ETag = explainIn(i18n.UserProblems, i18n.UserBindRefused, prob, m), uuid.NewString(), ""
 		why := ui.FormSaid{Key: i18n.UserProblems[prob.Code], Code: prob.Code}
 		for _, fe := range prob.Errors {
@@ -171,7 +178,8 @@ func userBindTyped(r *http.Request, f *ui.UserBindingForm) (uuid.UUID, string) {
 
 // userUnbind removes the person's binding with the reason typed: done,
 // their page says so; refused, the page is read again and drawn with the
-// refusal.
+// refusal; a step-up asked keeps the reason across the sign-in, back on
+// the person's page (formRefusal).
 func (s *Server) userUnbind(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -198,7 +206,8 @@ func (s *Server) userUnbind(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "unbound"), http.StatusSeeOther)
 		return
 	}
-	if prob, show := s.refusal(w, r, p, "unbindPrincipal", res, err); show {
+	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserUnbind, Fields: map[string]string{ui.FieldUserReason: reason}}
+	if prob, show := s.formRefusal(w, r, p, "unbindPrincipal", res, err, kept); show {
 		s.showUser(w, r, p, m, id, int(prob.Status), userShown{refused: explainIn(i18n.UserProblems, i18n.UserUnbindRefused, prob, m),
 			unbindReason: reason})
 	}

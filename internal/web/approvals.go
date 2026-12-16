@@ -222,8 +222,24 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	typed, kept := s.keptDraft(w, r, p, id)
+	typed, kept := decisionKept(s.keptDraft(w, r, p))
 	s.showRequest(w, r, p, m, id, http.StatusOK, typed, nil, kept)
+}
+
+// decisionKept is a decision's text kept across a step-up sign-in, in its
+// form's field, and its verb ("" none).
+func decisionKept(d formDraft, ok bool) (ui.DecideForms, string) {
+	if !ok {
+		return ui.DecideForms{}, ""
+	}
+	text := d.Fields[ui.FieldComment]
+	switch d.Form {
+	case ui.VerbReject:
+		return ui.DecideForms{Reason: text}, d.Form
+	case ui.VerbWithdraw:
+		return ui.DecideForms{Withdrawal: text}, d.Form
+	}
+	return ui.DecideForms{Comment: text}, ui.VerbApprove
 }
 
 // notFound is the page of an address that is no page, or not the
@@ -363,7 +379,7 @@ func (s *Server) decide(verb string) func(http.ResponseWriter, *http.Request, *p
 			return
 		}
 		if u, ok := res.(*gen.UnauthorizedHeaders); ok && s.stepsUp(p, u) {
-			s.keepDraft(w, r, p, draft{Request: id, Verb: verb, Text: text})
+			s.keepDraft(w, r, p, formDraft{Path: back, Form: verb, Fields: map[string]string{ui.FieldComment: text}})
 		}
 		prob, show := s.refusal(w, r, p, decideOps[verb].ID, res, err)
 		if show {

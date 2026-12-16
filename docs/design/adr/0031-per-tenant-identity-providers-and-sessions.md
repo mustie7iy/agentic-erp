@@ -284,6 +284,6 @@ operators' actions) stay unmarked until he decides. Binding a person to
 the identity provider and removing the binding were marked when idpbind
 had built them (batch 126): both decide who signs in as whom, as the plan
 listed; their 401 and 403 were declared already, so the contract gained
-no response. The web's
-keeping of the form across the sign-in and the try-out's second-factor
-stand-in are the steps that follow.
+no response. The web keeps the form across the sign-in and returns to
+its own page, filled in and not sent (step 2, ADR-0052 As built:
+step-up); the try-out's second-factor stand-in is the step that follows.

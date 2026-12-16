@@ -1000,7 +1000,10 @@ resume.
   which the contract's parser enforces, and agents and services are
   refused 403 `identity.agent_not_allowed`. The change's audit entry
   records the sign-in it was made on: `detail.authentication` holds
-  `auth_time`, `acr` and `amr`.
+  `auth_time`, `acr` and `amr`. The web workspace answers the challenge by
+  keeping the form, sending the person to sign in with its `max_age`, and
+  drawing the form again filled in, not sent, on its own page (ADR-0052
+  As built: step-up).
 - Every operation in the spec declares its permission with
   `x-permission: payables.invoice.post`. The generated router refuses to start
   if a handler has no permission, and a test checks that every permission in

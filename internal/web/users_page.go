@@ -26,6 +26,7 @@ import (
 // removal's reason typed with what is wrong with it and the key its form
 // keeps (nothing was sent under it).
 type userShown struct {
+	kept                    string // the form a draft filled in (keptDraft)
 	refused                 *ui.Refusal
 	reason, key             string
 	reasonError             i18n.Key
@@ -44,7 +45,23 @@ func (s *Server) userDocument(w http.ResponseWriter, r *http.Request, p *person)
 	if !ok {
 		return
 	}
-	s.showUser(w, r, p, m, id, http.StatusOK, userShown{})
+	var shown userShown
+	if d, ok := s.keptDraft(w, r, p); ok {
+		shown = userKept(d)
+	}
+	s.showUser(w, r, p, m, id, http.StatusOK, shown)
+}
+
+// userKept is the block's or the binding's removal as the person typed it
+// before a step-up sign-in came between, each with a new key.
+func userKept(d formDraft) userShown {
+	switch d.Form {
+	case draftUserBlock:
+		return userShown{kept: d.Form, reason: d.Fields[ui.FieldUserReason]}
+	case draftUserUnbind:
+		return userShown{kept: d.Form, unbindReason: d.Fields[ui.FieldUserReason]}
+	}
+	return userShown{}
 }
 
 // showUser reads the principal and renders its page with status: its
@@ -69,6 +86,9 @@ func (s *Server) showUser(w http.ResponseWriter, r *http.Request, p *person, m m
 				Key: keptOrNew(shown.key), Reason: shown.reason, ReasonError: shown.reasonError}
 		}
 	}
+	// Said only where the form it filled in is drawn.
+	page.Kept = shown.kept == draftUserBlock && page.Block != nil ||
+		shown.kept == draftUserUnbind && page.SignIn != nil && page.SignIn.Unbind != nil
 	if !s.userGrants(w, r, p, m, v.ID, &page) {
 		return
 	}
@@ -197,7 +217,8 @@ func userGrantOf(name, code string, from time.Time, to gen.OptDate, today time.T
 
 // userBlock blocks the principal with the reason typed: done, its page
 // says so; refused (the API's own refusal to block oneself among them),
-// the page is read again and drawn with the refusal.
+// the page is read again and drawn with the refusal; a step-up asked
+// keeps the reason across the sign-in, back on the page (formRefusal).
 func (s *Server) userBlock(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -224,7 +245,8 @@ func (s *Server) userBlock(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, userDonePath(id.String(), "blocked"), http.StatusSeeOther)
 		return
 	}
-	if prob, show := s.refusal(w, r, p, "blockPrincipal", res, err); show {
+	kept := formDraft{Path: ui.UserPath(id.String()), Form: draftUserBlock, Fields: map[string]string{ui.FieldUserReason: reason}}
+	if prob, show := s.formRefusal(w, r, p, "blockPrincipal", res, err, kept); show {
 		s.showUser(w, r, p, m, id, int(prob.Status), userShown{refused: explainIn(i18n.UserProblems, i18n.UserBlockRefused, prob, m),
 			reason: reason})
 	}

@@ -49,6 +49,15 @@ func (g userGrantKind) endPath(id string) string {
 	return ui.CompanyAccessEndPath(id)
 }
 
+// draft is the grant's form as a draft keeps it across a step-up sign-in
+// (keepDraft).
+func (g userGrantKind) draft() string {
+	if g.role {
+		return draftUserRole
+	}
+	return draftUserCompany
+}
+
 // titles are the grant's form's title and the end's.
 func (g userGrantKind) titles() (grant, end i18n.Key) {
 	if g.role {
@@ -76,7 +85,8 @@ func (g userGrantKind) barredEnd(sh ui.Shell) templ.Component {
 }
 
 // userGrantNew is the form that grants the principal a role or a
-// company.
+// company, filled in as the person typed it before a step-up sign-in came
+// between, if it did (keptDraft).
 func (s *Server) userGrantNew(g userGrantKind) func(http.ResponseWriter, *http.Request, *person) {
 	return func(w http.ResponseWriter, r *http.Request, p *person) {
 		id, err := uuid.Parse(r.PathValue("id"))
@@ -90,6 +100,9 @@ func (s *Server) userGrantNew(g userGrantKind) func(http.ResponseWriter, *http.R
 			return
 		}
 		f := ui.UserGrantForm{Role: g.role, Action: g.newPath(id.String()), CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{}}
+		if d, ok := s.keptDraft(w, r, p); ok && d.Form == g.draft() {
+			f.Values, f.Kept = d.Fields, true
+		}
 		s.showUserGrant(w, r, p, m, g, id, http.StatusOK, f)
 	}
 }
@@ -128,7 +141,8 @@ func (s *Server) showUserGrant(w http.ResponseWriter, r *http.Request, p *person
 
 // userGrantCreate grants the principal the role or company chosen for
 // the period typed: done, the principal's page says so; refused, the form
-// says why and keeps what was typed.
+// says why and keeps what was typed; a step-up asked keeps it across the
+// sign-in, back on the form (formRefusal).
 func (s *Server) userGrantCreate(g userGrantKind) func(http.ResponseWriter, *http.Request, *person) {
 	return func(w http.ResponseWriter, r *http.Request, p *person) {
 		id, err := uuid.Parse(r.PathValue("id"))
@@ -157,7 +171,8 @@ func (s *Server) userGrantCreate(g userGrantKind) func(http.ResponseWriter, *htt
 			http.Redirect(w, r, userDonePath(id.String(), grant), http.StatusSeeOther)
 			return
 		}
-		if prob, show := s.refusal(w, r, p, userGrantOp(g), res, err); show {
+		kept := formDraft{Path: g.newPath(id.String()), Form: g.draft(), Fields: f.Values}
+		if prob, show := s.formRefusal(w, r, p, userGrantOp(g), res, err, kept); show {
 			userGrantRefused(&f, prob, m)
 			s.showUserGrant(w, r, p, m, g, id, int(prob.Status), f)
 		}

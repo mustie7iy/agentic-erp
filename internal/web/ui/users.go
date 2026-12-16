@@ -136,14 +136,15 @@ type UserBlockForm struct {
 
 // UserPage is a principal's page: who it is, its status, its agent
 // profile (nil for a person or a service), when it was created and
-// changed, what was just done or refused, the ways to change it and to
-// grant it a role or a company ("" for a person who may not), the block's
-// form (nil where there is none), how a person signs in (nil for an agent
-// or a service), its roles and companies (each refused in its place) and
-// its audit history's address.
+// changed, what was just done or refused, whether its block's or its
+// binding's removal came back filled in after a step-up sign-in (Kept),
+// the ways to change it and to grant it a role or a company ("" for a
+// person who may not), the block's form (nil where there is none), how a
+// person signs in (nil for an agent or a service), its roles and
+// companies (each refused in its place) and its audit history's address.
 type UserPage struct {
 	ID, Name, Kind, Email, Subject, Issuer, Status string
-	AllCompanies                                   bool
+	AllCompanies, Kept                             bool
 	Agent                                          *UserAgent
 	Created, Updated                               time.Time
 	Done                                           i18n.Key
@@ -176,11 +177,11 @@ type UserForm struct {
 // company: a person who may not manage access is Barred; otherwise the
 // principal's name and page, where it posts, the CSRF token and the
 // form's key, the roles or companies to choose from (nil when they could
-// not be read), what was typed and what is wrong with it, and the API's
-// refusal.
+// not be read), what was typed and what is wrong with it, whether it came
+// back filled in after a step-up sign-in (Kept), and the API's refusal.
 type UserGrantForm struct {
 	Barred            bool
-	Role              bool
+	Role, Kept        bool
 	Person, Back      string
 	Action, CSRF, Key string
 	Options           []Option
