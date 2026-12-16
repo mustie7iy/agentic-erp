@@ -142,17 +142,17 @@ func TestInvoicesUnavailable(t *testing.T) {
 				`","currency":"EUR","order_date":"2026-03-01","payment_term_code":"NT30","status":"released","items":[{"description":"Paper","quantity":{"value":"1","unit":"EA"},"unit_price":{"amount":"1.00","currency":"EUR"},"account_id":"`+uuid.NewString()+`"}],"total_amount":{"amount":"0.00","currency":"EUR"},"extensions":{}}`),
 			"GET /v1/goods-receipts": answer(403, problemJSON(403, "identity.permission_missing"))}, http.MethodGet, path + "/order", http.StatusOK, ""},
 		"document: unavailable": {map[string]http.HandlerFunc{"GET /v1/supplier-invoices/": unavailable}, http.MethodGet, path + "/document", http.StatusServiceUnavailable, ""},
-		"action: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/post", http.StatusSeeOther, "return=%2Finvoices%2F" + id.String()},
+		"action: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/post", http.StatusOK, "return=%2Finvoices%2F" + id.String()},
 		"action: rate limited":  {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/supplier-invoices/": answer(429, problemJSON(429, "request.rate_limited"))}, http.MethodPost, path + "/hold", http.StatusServiceUnavailable, ""},
 		"change: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, path + "/edit", http.StatusSeeOther,
 			"return=%2Finvoices%2F" + id.String() + "%2Fedit"},
 		"change: unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/supplier-invoices/": unavailable}, http.MethodGet, path + "/edit",
 			http.StatusServiceUnavailable, ""},
-		"change sent: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/edit", http.StatusSeeOther,
+		"change sent: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/edit", http.StatusOK,
 			"return=%2Finvoices%2F" + id.String()},
 		"change sent: unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/supplier-invoices/": unavailable}, http.MethodPost, path + "/edit",
 			http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/recommendations/" + id.String() + "/decide", http.StatusSeeOther,
+		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/recommendations/" + id.String() + "/decide", http.StatusOK,
 			"return=%2Finvoices%2F" + id.String() + "%2Frecommendations%2F" + id.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -164,8 +164,8 @@ func TestInvoicesUnavailable(t *testing.T) {
 			} else {
 				r = b.do(tc.method, tc.path, form(token))
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

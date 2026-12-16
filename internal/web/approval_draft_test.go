@@ -87,8 +87,8 @@ func TestDraftAcrossStepUp(t *testing.T) {
 			}
 			form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {tc.text}}
 			r := b.do(http.MethodPost, requestPath(id)+tc.action, form)
-			if r.status != http.StatusSeeOther || !strings.Contains(r.location(), "acr=urn%3Aerp%3Amfa") {
-				t.Fatalf("step-up: got %d to %q", r.status, r.location())
+			if r.status != http.StatusOK || !strings.Contains(r.next(t), "acr=urn%3Aerp%3Amfa") {
+				t.Fatalf("step-up: got %d to %q", r.status, r.next(t))
 			}
 			b.signIn() // a new session, the same person
 			p := b.get(requestPath(id)).page(t)
@@ -105,7 +105,7 @@ func TestDraftAcrossStepUp(t *testing.T) {
 	// The request decided by someone else while the person signed in
 	// again: the text is shown as it was written, not lost, with no form.
 	form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {"Duplicate <i>order</i>"}}
-	if r := b.do(http.MethodPost, requestPath(closing)+"/reject", form); r.status != http.StatusSeeOther {
+	if r := b.do(http.MethodPost, requestPath(closing)+"/reject", form); r.status != http.StatusOK {
 		t.Fatalf("step-up: got %d", r.status)
 	}
 	closed.Store(true)
@@ -119,7 +119,7 @@ func TestDraftAcrossStepUp(t *testing.T) {
 	keep := func() {
 		t.Helper()
 		form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {"Mine"}}
-		if r := b.do(http.MethodPost, requestPath(id)+"/approve", form); r.status != http.StatusSeeOther {
+		if r := b.do(http.MethodPost, requestPath(id)+"/approve", form); r.status != http.StatusOK {
 			t.Fatalf("step-up: got %d", r.status)
 		}
 	}

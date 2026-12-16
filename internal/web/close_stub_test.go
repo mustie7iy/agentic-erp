@@ -198,7 +198,7 @@ func TestCloseUnavailable(t *testing.T) {
 		"list: rate limited":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/fiscal-periods": limited}, http.MethodGet, "/close", http.StatusServiceUnavailable, ""},
 		"period: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, path, http.StatusSeeOther, "return=%2Fclose%2Fperiods%2F" + id.String()},
 		"period: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/fiscal-periods/": unavailable}, http.MethodGet, path, http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401":    {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/close", http.StatusSeeOther, "return=%2Fclose%2Fperiods%2F" + id.String()},
+		"decision: who am I, 401":    {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/close", http.StatusOK, "return=%2Fclose%2Fperiods%2F" + id.String()},
 		"decision: rate limited":     {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/fiscal-periods/": limited}, http.MethodPost, path + "/lock", http.StatusServiceUnavailable, ""},
 		"checks: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, checks, http.StatusSeeOther, "return=%2Fclose%2Fchecks"},
 		"checks: GR/IR 503":          {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/gr-ir-balances": unavailable}, http.MethodGet, checks, http.StatusServiceUnavailable, ""},
@@ -206,13 +206,13 @@ func TestCloseUnavailable(t *testing.T) {
 		"checks: statements 503":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/gr-ir-balances": empty, "GET /v1/ledgers": empty, "GET /v1/bank-statements": unavailable}, http.MethodGet, checks, http.StatusServiceUnavailable, ""},
 		"revaluation: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, "/close/revaluation", http.StatusSeeOther, "return=%2Fclose%2Frevaluation"},
 		"revaluation: runs 503":      {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/revaluation-runs": unavailable}, http.MethodGet, "/close/revaluation", http.StatusServiceUnavailable, ""},
-		"preview: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/close/revaluation/preview", http.StatusSeeOther, "return=%2Fclose%2Frevaluation"},
+		"preview: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/close/revaluation/preview", http.StatusOK, "return=%2Fclose%2Frevaluation"},
 		"preview: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/revaluation-runs/preview": unavailable}, http.MethodPost, "/close/revaluation/preview", http.StatusServiceUnavailable, ""},
-		"post: who am I, 401":        {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/close/revaluation/post", http.StatusSeeOther, "return=%2Fclose%2Frevaluation"},
+		"post: who am I, 401":        {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/close/revaluation/post", http.StatusOK, "return=%2Fclose%2Frevaluation"},
 		"post: unavailable":          {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/revaluation-runs": unavailable}, http.MethodPost, "/close/revaluation/post", http.StatusServiceUnavailable, ""},
 		"run: who am I, 401":         {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, revaluationRunPath(id), http.StatusSeeOther, "return=%2Fclose%2Frevaluation%2F" + id.String()},
 		"run: unavailable":           {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/revaluation-runs/": unavailable}, http.MethodGet, revaluationRunPath(id), http.StatusServiceUnavailable, ""},
-		"cancel: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, revaluationRunPath(id) + "/cancel", http.StatusSeeOther, "return=%2Fclose%2Frevaluation%2F" + id.String()},
+		"cancel: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, revaluationRunPath(id) + "/cancel", http.StatusOK, "return=%2Fclose%2Frevaluation%2F" + id.String()},
 		"cancel: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/revaluation-runs/": unavailable}, http.MethodPost, revaluationRunPath(id) + "/cancel", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -225,8 +225,8 @@ func TestCloseUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
 					"legal_entity_id": {id.String()}, "key_date": {"2026-03-31"}, "comment": {"Rates corrected"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) && !strings.Contains(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) && !strings.Contains(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

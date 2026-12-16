@@ -77,7 +77,11 @@ func stepUpAsked(res *gen.UnauthorizedHeaders) bool {
 
 // signInAgain sends the person to sign in again for the authentication
 // the step-up challenge asks (its acr_values and max_age, a fresh sign-in
-// when it names neither), coming back to ret.
+// when it names neither), coming back to ret. A form sent without htmx
+// is answered with the continue page, not a redirect: the page's CSP
+// (form-action 'self') holds a form's redirects too, and the sign-in goes
+// on to the provider's origin, so the browser would refuse it, as
+// loginForm says (the browser suite's TestStepUpInTheBrowser).
 func (s *Server) signInAgain(w http.ResponseWriter, r *http.Request, p *person, res *gen.UnauthorizedHeaders, ret string) {
 	challenge := params(res.WWWAuthenticate.Or(""))
 	extra := url.Values{}
@@ -90,7 +94,12 @@ func (s *Server) signInAgain(w http.ResponseWriter, r *http.Request, p *person, 
 	if len(extra) == 0 {
 		extra.Set("max_age", "0") // no value named: a fresh authentication at least
 	}
-	redirect(w, r, signInPath(p.LoginCode, ret, extra))
+	target := signInPath(p.LoginCode, ret, extra)
+	if r.Method != http.MethodGet && !fromHTMX(r) {
+		s.leaveFor(w, r, target)
+		return
+	}
+	redirect(w, r, target)
 }
 
 // stepsUp reports whether the API's 401 sends the person to sign in again

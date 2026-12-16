@@ -56,9 +56,9 @@ func checkStepUpForm(t *testing.T, b *browser, token string, f stepUpForm) {
 	sent.Set("csrf_token", token)
 	sent.Set("idempotency_key", key)
 	r := b.do(http.MethodPost, f.action, sent)
-	to, err := url.Parse(r.location())
-	if err != nil || r.status != http.StatusSeeOther {
-		t.Fatalf("challenged: got %d to %q, want a sign-in", r.status, r.location())
+	to, err := url.Parse(r.next(t))
+	if err != nil || r.status != http.StatusOK {
+		t.Fatalf("challenged: got %d to %q, want the continue page to a sign-in", r.status, r.next(t))
 	}
 	for name, want := range map[string]string{"return": f.page, "max_age": "300"} {
 		if got := to.Query().Get(name); got != want {
@@ -66,7 +66,7 @@ func checkStepUpForm(t *testing.T, b *browser, token string, f stepUpForm) {
 		}
 	}
 	writes := f.writes()
-	if done := b.follow(r.location()); continueTarget(t, done.body) != f.page {
+	if done := b.follow(r.next(t)); continueTarget(t, done.body) != f.page {
 		t.Fatalf("after the sign-in: got %d %s, want the continue page to the form's page %q", done.status, done.body[:min(len(done.body), 600)], f.page)
 	}
 	p := b.get(f.page).page(t)
@@ -113,10 +113,10 @@ func checkMovedMeanwhile(t *testing.T, b *browser, f stepUpForm, drawn url.Value
 	b.s.clock.Advance(stepUpGrace) // the last step-up a while ago: sent to sign in again
 	f.answerWith(stepUpChallenge(""))
 	r := b.do(http.MethodPost, f.action, drawn)
-	status(t, "challenged before the move", r, http.StatusSeeOther)
+	status(t, "challenged before the move", r, http.StatusOK)
 	f.move()
 	writes := f.writes()
-	b.follow(r.location())
+	b.follow(r.next(t))
 	p := b.get(f.page).page(t)
 	holds(t, "moved meanwhile", p.mainText(), "this was changed in the meantime, so what you typed was not kept")
 	if strings.Contains(p.mainText(), "Sign-in confirmed") {
@@ -214,8 +214,8 @@ func TestStepUpAIPolicy(t *testing.T) {
 	widen.Set("confirm_widening", "true")
 	b.s.clock.Advance(stepUpGrace) // a step-up a while ago: sent to sign in again
 	r := b.do(http.MethodPost, f.action, widen)
-	status(t, "widening challenged", r, http.StatusSeeOther)
-	b.follow(r.location())
+	status(t, "widening challenged", r, http.StatusOK)
+	b.follow(r.next(t))
 	back := b.get(f.page).page(t)
 	holds(t, "widening kept", back.mainText(), "Sign-in confirmed", "Documents (PDFs and images) will go to models.")
 	if v := agentAdminValues(formTo(back, f.action)); v.Get("documents_to_models") != "true" || v.Get("confirm_widening") != "" {
@@ -232,9 +232,9 @@ func TestStepUpAsksTheProvidersValues(t *testing.T) {
 	page := "/users/" + us.person.String() + "/roles/new"
 	us.answerWith("createRoleAssignment", stepUpChallenge("urn:erp:mfa"))
 	r := userPost(b, token, page, url.Values{"role_id": {us.role.String()}})
-	to, err := url.Parse(r.location())
-	if err != nil || r.status != http.StatusSeeOther {
-		t.Fatalf("challenged: got %d to %q, want a sign-in", r.status, r.location())
+	to, err := url.Parse(r.next(t))
+	if err != nil || r.status != http.StatusOK {
+		t.Fatalf("challenged: got %d to %q, want the continue page to a sign-in", r.status, r.next(t))
 	}
 	for name, want := range map[string]string{"return": page, "max_age": "300", "acr": "urn:erp:mfa"} {
 		if got := to.Query().Get(name); got != want {

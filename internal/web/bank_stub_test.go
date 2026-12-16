@@ -233,11 +233,11 @@ func TestBankUnavailable(t *testing.T) {
 		"statement: the matches refused": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/bank-statements/" + id.String() + "/matches": answer(403, problemJSON(403, "identity.permission_missing")),
 			"GET /v1/bank-statements/": statement}, http.MethodGet, path, http.StatusForbidden, ""},
 		"statement: gone":           {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/bank-statements/" + id.String() + "/matches": answer(404, problemJSON(404, "request.not_found")), "GET /v1/bank-statements/": statement}, http.MethodGet, path, http.StatusNotFound, ""},
-		"decision: who am I, 401":   {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/exclude", http.StatusSeeOther, "return=%2Fbank%2Fstatements%2F" + id.String()},
+		"decision: who am I, 401":   {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/exclude", http.StatusOK, "return=%2Fbank%2Fstatements%2F" + id.String()},
 		"decision: rate limited":    {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/bank-statements/": answer(429, problemJSON(429, "request.rate_limited"))}, http.MethodPost, path + "/exclude", http.StatusServiceUnavailable, ""},
 		"report: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, reportPath(id), http.StatusSeeOther, "return=%2Fbank%2Fhouse-banks%2F" + id.String() + "%2Freconciliation"},
 		"report: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/house-banks": answer(200, `{"items":[]}`), "GET /v1/house-banks/": unavailable}, http.MethodGet, reportPath(id), http.StatusServiceUnavailable, ""},
-		"upload: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/bank/statements", http.StatusSeeOther, "return=%2Fbank"},
+		"upload: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/bank/statements", http.StatusOK, "return=%2Fbank"},
 		"upload: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/bank-statements": unavailable}, http.MethodPost, "/bank/statements", http.StatusServiceUnavailable, ""},
 		"upload too large: no call": {map[string]http.HandlerFunc{}, http.MethodPost, "/bank/statements?large", http.StatusRequestEntityTooLarge, ""},
 	} {
@@ -257,8 +257,8 @@ func TestBankUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
 					"comment": {"ok"}, "line": {"1"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

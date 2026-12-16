@@ -313,6 +313,17 @@ type response struct {
 
 func (r response) location() string { return r.header.Get("Location") }
 
+// next is where the answer sends the browser on: a redirect's target, or
+// the continue page's, which answers a form whose sign-in goes on to the
+// provider (signInAgain: the page's form-action holds a form's redirects).
+func (r response) next(t *testing.T) string {
+	t.Helper()
+	if r.status == http.StatusOK {
+		return continueTarget(t, r.body)
+	}
+	return r.location()
+}
+
 // do sends a request; header holds extra headers, as name, value pairs.
 func (b *browser) do(method, u string, body url.Values, header ...string) response {
 	b.s.t.Helper()

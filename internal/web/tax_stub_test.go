@@ -459,13 +459,13 @@ func TestTaxUnavailable(t *testing.T) {
 		"draft: unavailable":   {who(map[string]http.HandlerFunc{regs + "/draft-return": unavailable}), http.MethodGet, draft, http.StatusServiceUnavailable, ""},
 		"draft: items rate limited": {who(map[string]http.HandlerFunc{regs + "/draft-return": answer(200, draftJSON(reg)), regs + "/draft-return/items": limited}),
 			http.MethodGet, draft + "&box=B1", http.StatusServiceUnavailable, ""},
-		"prepare: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, regPath + "/prepare", http.StatusSeeOther,
+		"prepare: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, regPath + "/prepare", http.StatusOK,
 			"return=%2Ftax%2Fregistrations%2F" + reg.String()},
 		"prepare: unavailable": {who(map[string]http.HandlerFunc{"POST /v1/tax-registrations/": unavailable}), http.MethodPost, regPath + "/prepare",
 			http.StatusServiceUnavailable, ""},
 		"return: who am I, 401":   {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, retPath, http.StatusSeeOther, "return=%2Ftax%2Freturns%2F" + ret.String()},
 		"return: unavailable":     {who(map[string]http.HandlerFunc{"GET /v1/tax-returns/": unavailable}), http.MethodGet, retPath, http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, retPath + "/file", http.StatusSeeOther, "return=%2Ftax%2Freturns%2F" + ret.String()},
+		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, retPath + "/file", http.StatusOK, "return=%2Ftax%2Freturns%2F" + ret.String()},
 		"file: rate limited":      {who(map[string]http.HandlerFunc{"POST /v1/tax-returns/": limited}), http.MethodPost, retPath + "/file", http.StatusServiceUnavailable, ""},
 		"withdraw: unavailable":   {who(map[string]http.HandlerFunc{"POST /v1/tax-returns/": unavailable}), http.MethodPost, retPath + "/withdraw", http.StatusServiceUnavailable, ""},
 	} {
@@ -479,8 +479,8 @@ func TestTaxUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
 					"period_start": {"2026-07-01"}, "confirmation_number": {"CRA-1"}, "filed_on": {"2026-10-15"}, "comment": {"Prepared too early"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

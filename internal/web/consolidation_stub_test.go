@@ -517,7 +517,7 @@ func TestConsolidationUnavailable(t *testing.T) {
 		"list: unavailable":          {routes{"GET /v1/me": me, "GET /v1/consolidation-groups": groups, "GET /v1/consolidation-runs": unavailable}, http.MethodGet, "/consolidation", http.StatusServiceUnavailable, "", ""},
 		"list: refused":              {routes{"GET /v1/me": me, "GET /v1/consolidation-groups": forbidden, "GET /v1/consolidation-runs": forbidden}, http.MethodGet, "/consolidation", http.StatusForbidden, "", "The consolidation runs could not be shown"},
 		"list: no groups":            {routes{"GET /v1/me": me, "GET /v1/consolidation-groups": unavailable, "GET /v1/consolidation-runs": answer(200, `{"items":[]}`)}, http.MethodGet, "/consolidation", http.StatusOK, "", "No consolidation run matches."},
-		"start: who am I, 401":       {routes{"GET /v1/me": challenge}, http.MethodPost, "/consolidation/new", http.StatusSeeOther, "return=%2Fconsolidation", ""},
+		"start: who am I, 401":       {routes{"GET /v1/me": challenge}, http.MethodPost, "/consolidation/new", http.StatusOK, "return=%2Fconsolidation", ""},
 		"start: unavailable":         {routes{"GET /v1/me": me, "POST /v1/consolidation-runs": unavailable}, http.MethodPost, "/consolidation/new", http.StatusServiceUnavailable, "", ""},
 		"run: who am I, 401":         {routes{"GET /v1/me": challenge}, http.MethodGet, path, http.StatusSeeOther, back, ""},
 		"run: unavailable":           {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": unavailable}, http.MethodGet, path, http.StatusServiceUnavailable, "", ""},
@@ -528,14 +528,14 @@ func TestConsolidationUnavailable(t *testing.T) {
 		"balances: refused":          {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/balances": forbidden}, http.MethodGet, path + "?tab=balances", http.StatusOK, "", "You do not have the permission this needs."},
 		"entries: 503":               {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/entries": unavailable}, http.MethodGet, path + "?tab=entries", http.StatusServiceUnavailable, "", ""},
 		"entries: refused":           {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/entries": forbidden}, http.MethodGet, path + "?tab=entries", http.StatusOK, "", "You do not have the permission this needs."},
-		"decision: who am I, 401":    {routes{"GET /v1/me": challenge}, http.MethodPost, path + "/finalize", http.StatusSeeOther, back, ""},
+		"decision: who am I, 401":    {routes{"GET /v1/me": challenge}, http.MethodPost, path + "/finalize", http.StatusOK, back, ""},
 		"decision: unavailable":      {routes{"GET /v1/me": me, "POST /v1/consolidation-runs/": unavailable}, http.MethodPost, path + "/discard", http.StatusServiceUnavailable, "", ""},
 		"differences: who am I, 401": {routes{"GET /v1/me": challenge}, http.MethodGet, path + "/differences", http.StatusSeeOther, back + "%2Fdifferences", ""},
 		"differences: no id":         {routes{}, http.MethodGet, "/consolidation/x/differences", http.StatusNotFound, "", ""},
 		"differences: no run":        {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": unavailable}, http.MethodGet, path + "/differences", http.StatusServiceUnavailable, "", ""},
 		"differences: 503":           {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/differences": unavailable}, http.MethodGet, path + "/differences", http.StatusServiceUnavailable, "", ""},
 		"differences: refused":       {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": run, "GET " + api + "/differences": forbidden}, http.MethodGet, path + "/differences", http.StatusOK, "", "You do not have the permission this needs."},
-		"accept: who am I, 401":      {routes{"GET /v1/me": challenge}, http.MethodPost, accept, http.StatusSeeOther, back + "%2Fdifferences", ""},
+		"accept: who am I, 401":      {routes{"GET /v1/me": challenge}, http.MethodPost, accept, http.StatusOK, back + "%2Fdifferences", ""},
 		"accept: unavailable":        {routes{"GET /v1/me": me, "POST /v1/consolidation-runs/": unavailable}, http.MethodPost, accept, http.StatusServiceUnavailable, "", ""},
 		"statement: who am I, 401":   {routes{"GET /v1/me": challenge}, http.MethodGet, path + "/statements/balance_sheet", http.StatusSeeOther, back + "%2Fstatements%2Fbalance_sheet", ""},
 		"statement: no run":          {routes{"GET /v1/me": me, "GET /v1/consolidation-runs/": unavailable}, http.MethodGet, path + "/statements/balance_sheet", http.StatusServiceUnavailable, "", ""},
@@ -551,8 +551,8 @@ func TestConsolidationUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
 					"group_code": {"ACME"}, "fiscal_year": {"2026"}, "period": {"11"}, "comment": {"Timing"}, "difference": {difference.String()}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 			if tc.says != "" {
 				holds(t, name, r.page(t).mainText(), tc.says)

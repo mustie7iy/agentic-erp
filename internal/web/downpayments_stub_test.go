@@ -124,7 +124,7 @@ func TestClearDownPaymentsUnavailable(t *testing.T) {
 		"screen: requests unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/supplier-invoices/": posted, "GET /v1/open-items": items,
 			"GET /v1/down-payment-requests": unavailable}, http.MethodGet, nil, http.StatusServiceUnavailable, ""},
 		"sent: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, url.Values{"down_payment": {"2026:" + entry.String() + ":1"}},
-			http.StatusSeeOther, "return=%2Finvoices%2F" + id.String()},
+			http.StatusOK, "return=%2Finvoices%2F" + id.String()},
 		"sent: unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/supplier-invoices/": unavailable}, http.MethodPost,
 			url.Values{"down_payment": {"2026:" + entry.String() + ":1"}}, http.StatusServiceUnavailable, ""},
 		"sent and refused: invoice unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/supplier-invoices/": unavailable,
@@ -146,8 +146,8 @@ func TestClearDownPaymentsUnavailable(t *testing.T) {
 				}
 				r = b.do(tc.method, path, v)
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

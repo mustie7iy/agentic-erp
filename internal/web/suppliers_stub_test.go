@@ -527,10 +527,10 @@ func TestSuppliersUnavailable(t *testing.T) {
 		"supplier: changes 503":   {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/business-partners/": partner, accounts: none, "GET /v1/partner-changes": unavailable}, http.MethodGet, path, http.StatusServiceUnavailable, ""},
 		"supplier: no id":         {map[string]http.HandlerFunc{}, http.MethodGet, "/suppliers/x", http.StatusNotFound, ""},
 		"decision: no id":         {map[string]http.HandlerFunc{}, http.MethodPost, "/suppliers/x/block", http.StatusNotFound, ""},
-		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/block", http.StatusSeeOther, back},
+		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/block", http.StatusOK, back},
 		"decision: rate limited":  {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/business-partners/": limited}, http.MethodPost, path + "/unblock", http.StatusServiceUnavailable, ""},
 		"form: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, "/suppliers/new", http.StatusSeeOther, "return=%2Fsuppliers%2Fnew"},
-		"new: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/suppliers/new", http.StatusSeeOther, "return=%2Fsuppliers"},
+		"new: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/suppliers/new", http.StatusOK, "return=%2Fsuppliers"},
 		"new: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/business-partners": unavailable}, http.MethodPost, "/suppliers/new", http.StatusServiceUnavailable, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -543,8 +543,8 @@ func TestSuppliersUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()}, "comment": {"Why"},
 					ui.FieldSupplierKind: {"organization"}, ui.FieldSupplierFullName: {"Tyrell"}, ui.FieldSupplierCountry: {"AE"}, ui.FieldSupplierReason: {"New"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

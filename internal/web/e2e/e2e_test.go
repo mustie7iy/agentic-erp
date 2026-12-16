@@ -141,10 +141,18 @@ func stackFor(t *testing.T, ten pgtest.Tenant, person pgtest.Actor) stack {
 // (nil: as it is).
 func stackWith(t *testing.T, ten pgtest.Tenant, person pgtest.Actor, configure func(*app.Config)) stack {
 	t.Helper()
+	return stackRegistered(t, ten, person, authn.Registration{}, configure)
+}
+
+// stackRegistered is stackWith whose provider is registered with the acr
+// and amr values of values (their second factor).
+func stackRegistered(t *testing.T, ten pgtest.Tenant, person pgtest.Actor, values authn.Registration, configure func(*app.Config)) stack {
+	t.Helper()
 	ctx := context.Background()
 	is := authntest.NewSeparate(t)
 	pgtest.Exec(t, `UPDATE identity.principal SET external_issuer = $2, version = version + 1 WHERE tenant_id = $1`, ten.ID, is.URL)
-	reg := registry{authn.Registration{TenantID: ten.ID, Issuer: is.URL, Audience: authntest.Audience, SessionMaxAge: 12 * time.Hour, IdleTimeout: time.Hour}}
+	reg := registry{authn.Registration{TenantID: ten.ID, Issuer: is.URL, Audience: authntest.Audience, SessionMaxAge: 12 * time.Hour, IdleTimeout: time.Hour,
+		ACRValues: values.ACRValues, AMRValues: values.AMRValues}}
 	api := apitest.NewWith(t, func(cfg *app.Config) {
 		v, err := authn.NewRegistered(ctx, authn.Development, reg, &authn.Providers{}, nil)
 		if err != nil {
