@@ -3722,10 +3722,20 @@ default for the product owner to overrule:
 - **Decisions unchanged.** An approval decision keeps its draft the same
   way, now as a form of the generalised draft, and keeps its own return
   (the request's page, its write's parent) and its grace page.
-- **Not here.** The try-out's stand-in sign-in does not yet ask for or
-  prove a second factor, so the browser test of the round trip is step 3's
-  (`internal/web/e2e`); the handler tests sign in again through the
-  stand-in issuer for each of the five forms.
+- **A form's sign-in starts from the continue page.** The page's
+  Content Security Policy (`form-action 'self'`) holds the redirects that
+  answer a form too, and the step-up's sign-in goes on to the provider's
+  origin: a browser refused the 303 a plain form's write was answered
+  with, and stayed on the form. A write sent without htmx is therefore
+  answered with the continue page (as the sign-in's code form is), whose
+  refresh leads to the sign-in; a read and an htmx request are still
+  redirected (`signInAgain`). The CSP is unchanged. Found by step 3's
+  browser test (`TestStepUpInTheBrowser`, `internal/web/e2e`), which runs
+  the whole round trip for a role grant and an AI policy change through
+  the try-out's stand-in, which now asks for the second factor; the
+  handler tests sign in again through the stand-in issuer for each of the
+  five forms. A workspace-made notice (a form moved meanwhile) carries no
+  problem code, since the API returned none (step 2's review).
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August

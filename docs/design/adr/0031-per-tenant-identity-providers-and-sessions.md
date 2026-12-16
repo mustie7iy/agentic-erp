@@ -257,8 +257,9 @@ reacts):
   production (startup fails without it), 5m by default in development; the
   cell chart sets 5m. `ERP_STEP_UP_SECOND_FACTOR=required` (default) or
   `optional`, which production refuses and which in development lets a
-  fresh sign-in alone pass for a provider that can prove no factor (the
-  try-out until its stand-in proves one). A server wired without a window
+  fresh sign-in alone pass for a provider that can prove no factor (no
+  script sets it: the try-out runs with `required` since its stand-in
+  proves a factor, below). A server wired without a window
   answers the marked operations 500, never a pass.
 - **Audit and logs.** The change's audit entries record the sign-in in
   `detail.authentication`: `auth_time` (RFC 3339), `acr`, `amr`
@@ -286,4 +287,28 @@ had built them (batch 126): both decide who signs in as whom, as the plan
 listed; their 401 and 403 were declared already, so the contract gained
 no response. The web keeps the form across the sign-in and returns to
 its own page, filled in and not sent (step 2, ADR-0052 As built:
-step-up); the try-out's second-factor stand-in is the step that follows.
+step-up).
+
+Step 3 (batch 126), the try-out and its evidence:
+
+- **The stand-in proves a second factor.** The try-out's sign-in service
+  (`signinstub`, on the tests' identity provider `authntest`) asks, when
+  an authorization request carries `max_age` or `acr_values`, for the
+  second factor on a page of its own after the person is chosen
+  (**Confirm second factor**; nothing is checked, as nothing is on the
+  picker); confirmed, its tokens show the sign-in at that moment
+  (`auth_time`) and `amr: ["pwd", "mfa"]`. A sign-in that asks neither is
+  as before, with no `amr`. It issues no `acr`: the try-out's provider is
+  registered with amr values only, so the API's challenge never names acr
+  values. `scripts/try-it.sh` registers it with `amr_values: ["mfa"]` and
+  no longer sets `ERP_STEP_UP_SECOND_FACTOR=optional`: the try-out runs
+  the production rule. Nothing in erp-server's or erp-web's configuration
+  checks changed; the stand-in stays test support, built by no image.
+- **Evidence.** `TestStepUpInTheBrowser` (`internal/web/e2e`) grants a
+  role and changes the AI policy in a browser on a stale sign-in under
+  the production rule: sent to sign in, the second factor confirmed, back
+  on the form's page filled in and not sent, then submitted and done.
+- **Long evaluation runs.** A live run of `erp eval` mints the tenant
+  administrator's token again once it is 30 seconds old (`liveTenant.Admin`,
+  by the run's clock), so a step-up call in a case's setup after the
+  window shows a recent sign-in.

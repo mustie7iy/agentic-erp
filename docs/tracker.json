@@ -10840,9 +10840,9 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Step-up, step 3 (the try-out and its evidence): the try-out's provider registered with the amr value it proves a second factor by, its sign-in stand-in asking for the second factor when max_age or acr_values are asked, scripts/try-it.sh's ERP_STEP_UP_SECOND_FACTOR=optional removed, and a browser test of a role grant, a block and an AI policy change across the step-up",
-        "r": "plan state/plans/stepup.md step 3 · internal/platform/authn/authntest/server.go, signinstub, scripts/try-it.sh, docs/try-it.md, internal/web/e2e",
+        "s": "D",
+        "t": "Step-up, step 3 (the try-out and its evidence): the try-out's provider registered with the amr value mfa, its sign-in stand-in asking the person to confirm the second factor on a page of its own when max_age or acr_values are asked and then issuing a fresh auth_time and amr pwd, mfa; scripts/try-it.sh's ERP_STEP_UP_SECOND_FACTOR=optional removed, so the try-out runs the production rule; a browser test of a role grant and an AI policy change across the step-up, which found that a plain form's redirect to the provider broke the page's form-action, now answered with the continue page; erp eval's live run mints the administrator's token again once it is 30 seconds old; the try-out's tour shows the step-up",
+        "r": "internal/platform/authn/authntest/server.go (AskSecondFactor) · signinstub (TestPicker, checkStepUp) · scripts/try-it.sh register · internal/web/home.go signInAgain · internal/eval live.go (liveTenant.Admin), run.go (setUp) · TestStepUpInTheBrowser · TestAdminSignsInAgain · docs/try-it.md stop 16 · ADR-0031 As built (step-up, step 3) · ADR-0052 As built (step-up)",
         "src": "po:2026-12-15",
         "c": []
        },

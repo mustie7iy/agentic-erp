@@ -1733,7 +1733,8 @@ ADR-0031 As built (idpbind)). The API now asks for a sign-in with a
 second factor within 5 minutes before a role grant, a block, an AI policy
 change, a binding or its removal (ADR-0031 As built: step-up), and the
 workspace keeps the form across that sign-in (ADR-0052 As built: step-up);
-the try-out's second-factor stand-in follows as its own step.
+the try-out's sign-in stand-in asks for the second factor on a page of its
+own (ADR-0031 As built: step-up, step 3).
 
 Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,
