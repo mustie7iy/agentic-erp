@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/url"
 	"slices"
@@ -26,7 +27,8 @@ import (
 // what a real provider refuses: an unknown client or redirect URI, a
 // missing or wrong code verifier, a code or refresh token used twice, a
 // client assertion that is unsigned, expired, for another audience or
-// replayed. It signs in whoever SignIn names, with no page of its own.
+// replayed. It signs in whoever SignIn names, with no page of its own,
+// unless AskSecondFactor has it ask for the second factor of a step-up.
 
 // The authorization server's paths.
 const (
@@ -50,8 +52,9 @@ type User struct {
 	Tenant  uuid.UUID
 	Subject string
 	Claims  map[string]any // in both tokens (acr, amr, …)
-	// StepUp are claims added when the client asks for acr_values: the
-	// second factor the user then proves. Nil: the user proves none.
+	// StepUp are claims added when the client asks for a step-up
+	// (acr_values or max_age, RFC 9470): the second factor the user then
+	// proves. Nil: the user proves none.
 	StepUp map[string]any
 }
 
@@ -71,6 +74,7 @@ type authorization struct {
 	hooks      Hooks
 	tokenCalls map[string]int // grant type → calls
 	logouts    []url.Values
+	askFactor  bool // a step-up shows the second factor's page first (AskSecondFactor)
 }
 
 // grant is what a code or refresh token stands for.
@@ -117,6 +121,22 @@ func (is *Issuer) SetHooks(h Hooks) {
 	defer is.mu.Unlock()
 	is.as.hooks = h
 }
+
+// AskSecondFactor makes the authorization endpoint ask, from now on, for
+// the second factor of a step-up on a page of its own: a request with
+// acr_values or max_age for a user with StepUp claims shows a page that
+// confirms the factor, and only its confirmation (SecondFactorParam)
+// adds the claims and answers the request. It is a development stand-in:
+// nothing is checked but the click.
+func (is *Issuer) AskSecondFactor() {
+	is.mu.Lock()
+	defer is.mu.Unlock()
+	is.as.askFactor = true
+}
+
+// SecondFactorParam is the authorization request's parameter the second
+// factor's page adds, with the value "confirmed", once it is confirmed.
+const SecondFactorParam = "second_factor"
 
 // TokenRequests counts the token endpoint's requests of the grant type
 // (authorization_code, refresh_token) so far, refused ones too.
@@ -170,7 +190,11 @@ func (is *Issuer) authorize(w http.ResponseWriter, r *http.Request) {
 	for k, v := range is.as.user.Claims {
 		g.claims[k] = v
 	}
-	if q.Get("acr_values") != "" {
+	if q.Get("acr_values") != "" || q.Has("max_age") {
+		if is.as.askFactor && is.as.user.StepUp != nil && q.Get(SecondFactorParam) != "confirmed" {
+			confirmFactor(w, q, c.RedirectURI)
+			return
+		}
 		for k, v := range is.as.user.StepUp {
 			g.claims[k] = v
 		}
@@ -179,6 +203,39 @@ func (is *Issuer) authorize(w http.ResponseWriter, r *http.Request) {
 	is.as.codes[code] = g
 	back(url.Values{"code": {code}})
 }
+
+// confirmFactor is the second factor's page: the authorization request
+// carried on, with the confirmation added, to the endpoint that showed it.
+// Its policy lets the form's answer redirect to the client (redirect).
+func confirmFactor(w http.ResponseWriter, q url.Values, redirect string) {
+	q.Del(SecondFactorParam)
+	origin := "'none'"
+	if u, err := url.Parse(redirect); err == nil {
+		origin = u.Scheme + "://" + u.Host
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+origin+"; frame-ancestors 'none'")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = factorPage.Execute(w, map[string]any{"Query": q, "Param": SecondFactorParam}) // a failed write means the browser is gone: no one is left to tell
+}
+
+var factorPage = template.Must(template.New("factor").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Confirm second factor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; color: #1b1b1b; }
+p { color: #444; }
+button { display: block; width: 100%; margin: .4rem 0; padding: .7rem 1rem; font-size: 1rem; border: 1px solid #6a8fd8; border-radius: 6px; background: #eef4ff; cursor: pointer; }
+</style></head><body>
+<h1>Confirm second factor</h1>
+<p>The workspace asked for a recent sign-in with a second factor before this change. Your company's sign-in service would ask for it now: a code from an authenticator app, a security key or a passkey.</p>
+<p>This page stands in for that step on this machine. Nothing is checked: confirming signs you in again with a second factor.</p>
+<form method="get" action="">
+{{range $k, $vs := .Query}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">
+{{end}}{{end}}<button type="submit" id="second-factor-confirm" name="{{.Param}}" value="confirmed">Confirm second factor</button>
+</form>
+</body></html>
+`))
 
 // token is the token endpoint (RFC 6749 §3.2).
 func (is *Issuer) token(w http.ResponseWriter, r *http.Request) {

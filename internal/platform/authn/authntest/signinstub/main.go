@@ -21,6 +21,16 @@
 // as its owner, as development and the tests do (directory.Open), and
 // exits: the directory erp-server projects the web client into and
 // erp-web keeps its sessions in.
+//
+// A step-up (the authorization request asks max_age or acr_values, as
+// erp-web does when the API asks for a recent sign-in with a second
+// factor; ADR-0031 As built: step-up) shows a second page after the
+// person is chosen, where they confirm the second factor: nothing is
+// checked, as nothing is on the first page. Its tokens then show the
+// sign-in at that moment (auth_time) and a second factor (amr "pwd" and
+// "mfa"), which try-it.sh registers the stand-in to prove it by. A sign-in
+// that asks neither is as before: no amr, so the API asks such a person to
+// sign in again before a step-up operation.
 package main
 
 import (
@@ -149,6 +159,7 @@ func standIn(issuer, web, keyFile, people string) (*authntest.Issuer, http.Handl
 		return nil, nil, fmt.Errorf("issuer: %w", err)
 	}
 	is.RegisterClient(authntest.Client{ID: ClientID, RedirectURI: web + "/callback", PostLogoutRedirectURI: web + "/signed-out", Key: &key.PublicKey, Refresh: true})
+	is.AskSecondFactor()
 	p := &picker{is: is, next: h, people: people, web: web}
 	mux := http.NewServeMux()
 	mux.Handle(authntest.AuthorizePath, p)
@@ -206,9 +217,14 @@ func (p *picker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.is.SignIn(authntest.User{Tenant: ro.TenantID, Subject: subject})
+	p.is.SignIn(authntest.User{Tenant: ro.TenantID, Subject: subject, StepUp: secondFactor})
 	p.next.ServeHTTP(w, r)
 }
+
+// secondFactor is what a step-up's tokens show once the person confirmed
+// the second factor: a password and a second factor (RFC 8176's "pwd" and
+// "mfa"); try-it.sh registers the stand-in with the amr value "mfa".
+var secondFactor = map[string]any{"amr": []string{"pwd", "mfa"}}
 
 type pageData struct {
 	People []person

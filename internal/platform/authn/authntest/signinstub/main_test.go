@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn/authntest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
@@ -162,6 +168,122 @@ func TestPicker(t *testing.T) {
 	if status, _, _ := fetch(authntest.DiscoveryPath, nil); status != http.StatusOK {
 		t.Errorf("discovery: got %d, want 200", status)
 	}
+	if claims := exchange(t, issuer, filepath.Join(dir, "k.pem"), target); claims["amr"] != nil {
+		t.Errorf("a sign-in without a step-up: amr %v, want none", claims["amr"])
+	}
+	checkStepUp(t, issuer, filepath.Join(dir, "k.pem"), fetch, &csp)
+}
+
+// checkStepUp: a sign-in that asks a step-up (max_age, or acr_values)
+// shows the second factor's page once the person is chosen, carrying the
+// request and the person on; confirmed, the person is sent back with a
+// code whose tokens show the sign-in now and a second factor (amr).
+func checkStepUp(t *testing.T, issuer, key string, fetch func(string, url.Values) (int, string, string), csp *string) {
+	t.Helper()
+	for name, ask := range map[string]url.Values{"max_age": {"max_age": {"300"}}, "acr_values": {"acr_values": {"urn:erp:mfa"}}} {
+		t.Run(name, func(t *testing.T) {
+			ask.Set("person", "carla")
+			status, _, body := fetch("/auth", ask)
+			if status != http.StatusOK {
+				t.Fatalf("the second factor's page: got %d, want 200", status)
+			}
+			for _, want := range []string{"Confirm second factor", `name="person" value="carla"`, `name="` + name + `"`, `name="second_factor" value="confirmed"`} {
+				if !strings.Contains(body, want) {
+					t.Errorf("the second factor's page: got %s, want %s", body, want)
+				}
+			}
+			if want := "form-action 'self' https://127.0.0.1:39192;"; !strings.Contains(*csp, want) {
+				t.Errorf("the second factor's policy: got %q, want %q", *csp, want)
+			}
+			ask.Set("second_factor", "confirmed")
+			status, target, _ := fetch("/auth", ask)
+			if status != http.StatusFound {
+				t.Fatalf("confirmed: got %d, want 302", status)
+			}
+			claims := exchange(t, issuer, key, target)
+			if got, ok := claims["amr"].([]any); !ok || len(got) != 2 || got[0] != "pwd" || got[1] != "mfa" {
+				t.Errorf("confirmed: amr %v, want [pwd mfa]", claims["amr"])
+			}
+			if at, ok := claims["auth_time"].(float64); !ok || time.Since(time.Unix(int64(at), 0)) > time.Minute {
+				t.Errorf("confirmed: auth_time %v, want now", claims["auth_time"])
+			}
+		})
+	}
+}
+
+// exchange trades the code of the redirect target for tokens at the
+// stand-in's token endpoint, as erp-web does (private_key_jwt, PKCE), and
+// returns the access token's claims.
+func exchange(t *testing.T, issuer, keyFile, target string) map[string]any {
+	t.Helper()
+	loc, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(b)
+	if block == nil {
+		t.Fatal("the client key: no PEM block")
+	}
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{"iss": ClientID, "sub": ClientID, "aud": issuer + authntest.TokenPath, "jti": rand.Text(),
+		"exp": time.Now().Add(time.Minute).Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jws, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertion, err := jws.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {"https://127.0.0.1:39192/callback"},
+		"code_verifier": {"verifier"}, "client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}, "client_assertion": {assertion}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, issuer+authntest.TokenPath, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close() // read in full above
+	var tokens struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err == nil {
+		err = json.Unmarshal(body, &tokens)
+	}
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("the token endpoint: got %d, %v, want tokens", resp.StatusCode, err)
+	}
+	parts := strings.Split(tokens.AccessToken, ".")
+	if len(parts) != 3 {
+		t.Fatalf("the access token: got %q, want a JWS", tokens.AccessToken)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		t.Fatal(err)
+	}
+	return claims
 }
 
 // TestStandInNeedsAWritableKey: a key that cannot be written stops it.
