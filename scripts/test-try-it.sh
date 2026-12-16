@@ -80,6 +80,16 @@ refused "a key file in the repository" "is in the repository" TRY_IT_MODEL_KEY_F
 refused "a key file in the repository through a link" "is in the repository" TRY_IT_MODEL_KEY_FILE="$work/repo-link/scripts/try-it/model-prices.json" start
 refused "a key file with another name" "hard links" TRY_IT_MODEL_KEY_FILE="$work/config/second-name" start
 refused "a key file in another git work tree" "in a git work tree" TRY_IT_MODEL_KEY_FILE="$work/other-repo/model-api-key" start
+mkdir -p "$work/existing-dir"
+status=0
+env TRY_IT_DIR="$work/existing-dir" DATABASE_URL='postgres://postgres@localhost:1/none' TRY_IT_MODEL_KEY_FILE="$work/other-repo/model-api-key" \
+  "$root/scripts/try-it.sh" start >/dev/null 2>"$work/err" || status=$?
+if [ "$status" != 1 ] || ! grep -q "in a git work tree" "$work/err" || [ -n "$(ls "$work/existing-dir")" ]; then
+  echo "FAIL a key file in another git work tree, the try-out's directory there: got status $status, $(cat "$work/err")" >&2
+  failed=1
+else
+  echo "ok   a key file in another git work tree, the try-out's directory there"
+fi
 refused "an endpoint other than a stand-in on this machine" "for the scripts' tests alone" TRY_IT_MODEL_KEY_FILE="$key" TRY_IT_MODEL_ENDPOINT=https://api.example.com start
 mkdir -p "$work/tryit-dir"
 cp -p "$key" "$work/tryit-dir/model-api-key"

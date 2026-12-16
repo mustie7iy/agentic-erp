@@ -481,7 +481,8 @@ screen to ask them yet), for example, from the try-out's `work` folder:
 `ERP_AGENT_TOKEN=$(cat tokens/support-agent) ../bin/erp agent support-ask "How do I release a blocked invoice?"`
 with `ERP_API_URL` set to the server's address (`scripts/try-it.sh
 status` shows it). The passes in `tokens` are made at the switch and last
-an hour; a new one: `ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token
+an hour; a new one (the admin address is the API's port plus 10,
+39190 by default): `ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token
 -tenant $(cat tokens/support-agent.tenant) -subject support-agent >
 tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
 The other outside systems stay stand-ins.

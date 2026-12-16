@@ -165,7 +165,7 @@ drop_databases() {
 # directory (copied, shared, committed or removed whole). It
 # looks at the file and never reads it.
 live_key() {
-  local f=$KEY_FILE dir mode root links
+  local f=$KEY_FILE dir mode root links tdir
   if [ -n "${TRY_IT_MODEL_ENDPOINT:-}" ] && [[ ! "$TRY_IT_MODEL_ENDPOINT" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
     die "TRY_IT_MODEL_ENDPOINT is for the scripts' tests alone, a stand-in on this machine (http://127.0.0.1:PORT), not $TRY_IT_MODEL_ENDPOINT"
   fi
@@ -181,9 +181,9 @@ live_key() {
     "$root"/*) die "the model key file $f is in the repository ($root): put it outside, for example in ~/.config/erp-try-it/" ;;
   esac
   if [ -d "$DIR" ]; then
-    dir=$(cd "$DIR" && pwd -P)
+    tdir=$(cd "$DIR" && pwd -P)
     case "$f" in
-      "$dir"/*) die "the model key file $f is in the try-out's directory ($DIR), which start and reset clear: put it outside" ;;
+      "$tdir"/*) die "the model key file $f is in the try-out's directory ($DIR), which start and reset clear: put it outside" ;;
     esac
   fi
   if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
