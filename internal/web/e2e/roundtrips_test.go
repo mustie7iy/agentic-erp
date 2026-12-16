@@ -178,7 +178,7 @@ func TestRoundTripsBehindStepUp(t *testing.T) {
 }
 
 // TestRoundTripsOfAStatement: a bank statement uploaded, a file sent
-// with the form (refused when the file is not of the format chosen).
+// with the form (refused at the file's field when none is chosen).
 func TestRoundTripsOfAStatement(t *testing.T) {
 	endToEnd(t)
 	b := newBank(t, false)
@@ -215,8 +215,8 @@ func TestRoundTripsOfAParkedEntry(t *testing.T) {
 		list: "/journal", detail: entry, shown: []string{"Paper and toner"}})
 }
 
-// TestRoundTripsOfAPurchase: a requisition (a create with a line) and a
-// material (a create of master data), each refused first at a field.
+// TestRoundTripsOfAPurchase: a requisition (a create with a line),
+// refused first for a quantity that is no number.
 func TestRoundTripsOfAPurchase(t *testing.T) {
 	endToEnd(t)
 	r := newRequisitions(t)

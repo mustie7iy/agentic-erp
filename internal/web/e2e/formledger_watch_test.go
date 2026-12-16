@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -127,15 +128,29 @@ func checkNotes(t *testing.T) {
 		return // nothing shown, or the failure already said why
 	}
 	test := t.Name()
+	notes := map[string]noted{}
 	for _, route := range rowsOf(test) {
-		ev, got := formLedger[route], notesOf(test, route)
+		notes[route] = notesOf(test, route)
+	}
+	for _, p := range notesProblems(test, formLedger, notes) {
+		t.Error(p)
+	}
+}
+
+// notesProblems are the rows of ledger naming test that its notes, by
+// route, do not hold.
+func notesProblems(test string, ledger map[string]evidence, notes map[string]noted) []string {
+	var out []string
+	for _, route := range slices.Sorted(maps.Keys(ledger)) {
+		ev, got := ledger[route], notes[route]
 		if ev.accepted == test && (!got.accepted || (ev.trip && !got.trippedAccepted)) {
-			t.Errorf("form ledger: %s names %s as sending it and seeing it accepted%s; the watch saw no such answer (%+v)", route, test, how(ev), got)
+			out = append(out, fmt.Sprintf("form ledger: %s names %s as sending it and seeing it accepted%s; the watch saw no such answer (%+v)", route, test, how(ev), got))
 		}
 		if ev.refused == test && (!got.refused || (ev.trip && !got.trippedRefused)) {
-			t.Errorf("form ledger: %s names %s as sending it wrong and seeing the message at a field%s; the watch saw no such answer (%+v)", route, test, how(ev), got)
+			out = append(out, fmt.Sprintf("form ledger: %s names %s as sending it wrong and seeing the message at a field%s; the watch saw no such answer (%+v)", route, test, how(ev), got))
 		}
 	}
+	return out
 }
 
 // how says how a ledger row's evidence is shown.

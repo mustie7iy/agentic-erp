@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ type tables struct {
 // route a route no longer registered; every test named one that exists;
 // a waiver with its reason and never beside evidence of its side; and the
 // list's length its recorded most, which only goes down.
-func ledgerProblems(routes []string, tests map[string]bool, tb tables) []string {
+func ledgerProblems(routes []string, tests map[string]facts, tb tables) []string {
 	var out []string
 	posts := map[string]bool{}
 	for _, r := range routes {
@@ -81,7 +82,7 @@ func complete(ev evidence, w waiver) bool {
 	return (accepted || refused) && (accepted || w.accepted != "") && (refused || w.refused != "")
 }
 
-func rowProblems(r string, registered bool, tests map[string]bool, ev evidence, w waiver) []string {
+func rowProblems(r string, registered bool, tests map[string]facts, ev evidence, w waiver) []string {
 	var out []string
 	if !registered {
 		out = append(out, fmt.Sprintf("%s: in the ledger, but no screen registers it", r))
@@ -89,9 +90,18 @@ func rowProblems(r string, registered bool, tests map[string]bool, ev evidence, 
 	if ev.accepted == "" && ev.refused == "" {
 		out = append(out, fmt.Sprintf("%s: a ledger row naming no test", r))
 	}
-	for _, name := range []string{ev.accepted, ev.refused} {
-		if name != "" && !tests[name] {
+	for i, name := range []string{ev.accepted, ev.refused} {
+		if name == "" || (i == 1 && name == ev.accepted) {
+			continue
+		}
+		fc, ok := tests[name]
+		switch {
+		case !ok:
 			out = append(out, fmt.Sprintf("%s: names %s, which is no test of the suite", r, name))
+		case ev.trip && !fc.trips[r]:
+			out = append(out, fmt.Sprintf("%s: names %s for a round trip, which runs no roundTrip of it", r, name))
+		case !fc.stack:
+			out = append(out, fmt.Sprintf("%s: names %s, which builds no stack, so nothing it sends is watched", r, name))
 		}
 	}
 	if (ev.accepted != "" && w.accepted != "") || (ev.refused != "" && w.refused != "") {
@@ -114,16 +124,26 @@ func waiverProblems(r string, registered bool, w waiver) []string {
 	return out
 }
 
-// suiteTests are the names of the package's test functions, read from its
-// source, so the check does not depend on which tests this run holds (the
-// suite runs in parts, scripts/screens-race.sh).
-func suiteTests(t *testing.T) map[string]bool {
+// facts are what a test function's source shows: the routes of the
+// round trips it runs (roundTrip with a trip literal naming the route)
+// and whether it builds a stack (calls a new… or stack… function, which
+// every stack of the suite comes from), without which the watch never
+// checks the rows naming it.
+type facts struct {
+	trips map[string]bool
+	stack bool
+}
+
+// suiteTests are the package's test functions with their facts, read from
+// its source, so the check does not depend on which tests this run holds
+// (the suite runs in parts, scripts/screens-race.sh).
+func suiteTests(t *testing.T) map[string]facts {
 	t.Helper()
 	files, err := filepath.Glob("*_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tests := map[string]bool{}
+	tests := map[string]facts{}
 	fset := token.NewFileSet()
 	for _, file := range files {
 		f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
@@ -132,11 +152,60 @@ func suiteTests(t *testing.T) map[string]bool {
 		}
 		for _, d := range f.Decls {
 			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
-				tests[fn.Name.Name] = true
+				tests[fn.Name.Name] = factsOf(fn)
 			}
 		}
 	}
 	return tests
+}
+
+// factsOf reads a test function's facts from its body.
+func factsOf(fn *ast.FuncDecl) facts {
+	fc := facts{trips: map[string]bool{}}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok {
+			fc.stack = fc.stack || strings.HasPrefix(id.Name, "new") || strings.HasPrefix(id.Name, "stack")
+			if id.Name == "roundTrip" {
+				for _, arg := range call.Args {
+					if route := tripRoute(arg); route != "" {
+						fc.trips[route] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	return fc
+}
+
+// tripRoute is the route a trip literal names, "" for any other argument.
+func tripRoute(arg ast.Expr) string {
+	lit, ok := arg.(*ast.CompositeLit)
+	if !ok {
+		return ""
+	}
+	if id, ok := lit.Type.(*ast.Ident); !ok || id.Name != "trip" {
+		return ""
+	}
+	for _, el := range lit.Elts {
+		kv, ok := el.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		if key, ok := kv.Key.(*ast.Ident); ok && key.Name == "route" {
+			if v, ok := kv.Value.(*ast.BasicLit); ok && v.Kind == token.STRING {
+				route, err := strconv.Unquote(v.Value)
+				if err == nil {
+					return route
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // TestFormLedger: every form the screens send (a POST route of
@@ -250,7 +319,7 @@ func summary(routes []string) string {
 // registered form or no test of the suite.
 func TestFormLedgerCheck(t *testing.T) {
 	routes := []string{"GET /a", "POST /a", "POST /b"}
-	tests := map[string]bool{"TestA": true}
+	tests := map[string]facts{"TestA": {trips: map[string]bool{"POST /a": true, "POST /gone": true}, stack: true}, "TestQuiet": {}, "TestBrowser": {stack: true}}
 	trip := evidence{accepted: "TestA", refused: "TestA", trip: true}
 	for _, c := range []struct {
 		name string
@@ -275,6 +344,10 @@ func TestFormLedgerCheck(t *testing.T) {
 			[]string{"POST /x: listed as not yet, but no screen", "POST /gone: in the ledger, but no screen", "POST /old: waived, but no screen"}},
 		{"a test that does not exist", tables{ledger: map[string]evidence{"POST /a": {accepted: "TestGone", refused: "TestA", trip: true}}, notYet: []string{"POST /b"}, most: 1},
 			[]string{"POST /a: names TestGone, which is no test"}},
+		{"a round trip named of a test that runs none of it", tables{ledger: map[string]evidence{"POST /a": trip, "POST /b": {accepted: "TestBrowser", refused: "TestBrowser", trip: true}}},
+			[]string{"POST /b: names TestBrowser for a round trip, which runs no roundTrip"}},
+		{"a test that sends nothing", tables{ledger: map[string]evidence{"POST /a": trip, "POST /b": {accepted: "TestQuiet"}}, notYet: []string{"POST /b"}, most: 1},
+			[]string{"POST /b: names TestQuiet, which builds no stack"}},
 		{"bad rows and waivers", tables{ledger: map[string]evidence{"POST /a": {refused: "TestA", trip: true}, "POST /b": {}},
 			waived: map[string]waiver{"POST /a": {refused: "r", accepted: "s"}, "POST /b": {}}, notYet: []string{"POST /b"}, most: 1},
 			[]string{"POST /a: a side both shown and waived", "POST /a: both sides waived", "POST /b: a ledger row naming no test", "POST /b: a waiver with no reason"}},

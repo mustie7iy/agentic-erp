@@ -3763,7 +3763,9 @@ overrule:
 - **Plain HTTP, not Chromium.** A round trip sends what a browser sends
   for the form without its scripts (`formclient_test.go`): the form is
   read from the page, so a field the page does not draw cannot be typed,
-  and its action must be the route the ledger names. It runs without a
+  nor a hidden or read-only one, a select takes only an option it draws,
+  a box is checked or unchecked by itself and a radio unchecks its
+  others; its action must be the route the ledger names. It runs without a
   browser, on every runner, in seconds; the pages' own browser checks
   (axe, widths, languages, htmx) stay in the `…InTheBrowser` tests.
 - **A ledger declared, checked per test.** `formLedger`
@@ -3776,10 +3778,13 @@ overrule:
   row naming it. A table checked per test rather than a tally of the run:
   the browser suite runs in parts on separate runners
   (`scripts/screens-race.sh`, `scripts/ci-shards.sh`), and each test
-  checks its own rows wherever it runs; `TestFormLedger` reads the
-  package's test functions from source, so its check needs no other
-  part's run. A stack built in a subtest of a test the ledger names is
-  refused, so no row is checked before its test has finished.
+  checks its own rows wherever it runs. The watch checks only a test that
+  builds a stack, so `TestFormLedger` also reads each named test from
+  source: a round trip's row needs a `roundTrip` whose `trip` names the
+  route, any other row a call that builds a stack (a `new…` or `stack…`
+  function); this needs no other part's run either (review round 1). A
+  stack built in a subtest of a test the ledger names is refused, so no
+  row is checked before its test has finished.
 - **Complete, and the list only shrinks.** `TestFormLedger` fails on a
   form neither round-tripped nor on `notYet`, on one round-tripped and
   still listed, on rows, waivers or listed routes no screen registers, on

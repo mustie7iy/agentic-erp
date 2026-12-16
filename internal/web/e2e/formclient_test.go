@@ -73,6 +73,14 @@ func visit(t *testing.T, s stack) *visitor {
 	return v
 }
 
+// in is the same person (their cookies) failing t, a subtest's own, when
+// a request fails.
+func (v *visitor) in(t *testing.T) *visitor {
+	c := *v
+	c.t = t
+	return &c
+}
+
 // send sends a request to the workspace (a path) or elsewhere (a URL), as
 // a browser of the workspace's own page does.
 func (v *visitor) send(method, target, contentType string, body io.Reader) reply {
@@ -206,6 +214,38 @@ type field struct {
 	node        *html.Node
 }
 
+// kind is the field's control as a person meets it: checkbox, radio,
+// select, file, fixed (hidden or read-only: nothing to type) or text.
+func (fl field) kind() string {
+	t := attrValue(fl.node, "type")
+	switch {
+	case fl.file:
+		return "file"
+	case t == "checkbox" || t == "radio":
+		return t
+	case fl.node.Data == "select":
+		return "select"
+	case t == "hidden" || hasAttr(fl.node, "readonly"):
+		return "fixed"
+	}
+	return "text"
+}
+
+// options are a select's option values, as selected reads them.
+func options(s *html.Node) []string {
+	var out []string
+	walkNodes(s, func(o *html.Node) {
+		if o.Data == "option" && !hasAttr(o, "disabled") {
+			v := attrValue(o, "value")
+			if !hasAttr(o, "value") {
+				v = text(o)
+			}
+			out = append(out, v)
+		}
+	})
+	return out
+}
+
 // formOf reads a form of r's page, or fails: the form of the id, or, for
 // a key beginning "/", the one whose action is that path (a form the page
 // draws without an id).
@@ -322,32 +362,60 @@ func selected(s *html.Node) string {
 	return first
 }
 
-// set types value into the field of the name, which the form must have:
-// the first of the name, or the n-th for a name written "name#n" (a
-// line's field, repeated on every line); for boxes and radios it checks
-// the one whose value it is and unchecks its others.
+// set does what a person does to the field of the name, which the form
+// must draw: types value into a text field or a text area (the first of
+// the name, or the n-th for "name#n", a line's field repeated on every
+// line), chooses an option the select draws, checks the box of the value
+// (others of the name as they are) or the radio of the value (its others
+// unchecked); "!name" unchecks the box of the value. A hidden or
+// read-only field cannot be typed into, nor a value a select does not
+// offer chosen.
 func (f *form) set(t *testing.T, name, value string) {
 	t.Helper()
-	name, nth := occurrence(t, name)
-	found, seen := false, 0
+	uncheck := strings.HasPrefix(name, "!")
+	name, nth := occurrence(t, strings.TrimPrefix(name, "!"))
+	seen := 0
 	for i := range f.fields {
 		fl := &f.fields[i]
 		if fl.name != name || fl.file {
 			continue
 		}
-		switch attrValue(fl.node, "type") {
-		case "checkbox", "radio":
-			fl.sent = fl.value == value
-			found = found || fl.sent
-		default:
-			if seen++; seen == nth {
-				fl.value, found = value, true
+		if fl.kind() == "checkbox" || fl.kind() == "radio" {
+			if fl.value == value {
+				f.choose(i, !uncheck)
+				return
+			}
+			continue
+		}
+		if seen++; seen != nth {
+			continue
+		}
+		switch fl.kind() {
+		case "fixed":
+			t.Fatalf("form %s: field %q is hidden or read-only; a person cannot type %q into it", f.id, name, value)
+		case "select":
+			if !slices.Contains(options(fl.node), value) {
+				t.Fatalf("form %s: select %q offers %q, not %q", f.id, name, options(fl.node), value)
+			}
+		}
+		fl.value = value
+		return
+	}
+	t.Fatalf("form %s: no field %q (number %d) for %q", f.id, name, nth, value)
+}
+
+// choose checks or unchecks the box or radio at i; a radio checked
+// unchecks the others of its name.
+func (f *form) choose(i int, on bool) {
+	fl := &f.fields[i]
+	if on && fl.kind() == "radio" {
+		for j := range f.fields {
+			if f.fields[j].name == fl.name && f.fields[j].kind() == "radio" {
+				f.fields[j].sent = false
 			}
 		}
 	}
-	if !found {
-		t.Fatalf("form %s: no field %q (number %d) to type %q into", f.id, name, nth, value)
-	}
+	fl.sent = on
 }
 
 // occurrence splits "name#n" into the name and n, 1 for a plain name.
@@ -364,28 +432,30 @@ func occurrence(t *testing.T, name string) (string, int) {
 	return base, i
 }
 
-// valueOf is what the form holds in the field of the name (or "name#n"),
-// as a browser would send it ("" when not sent).
-func (f *form) valueOf(t *testing.T, name string) string {
+// holds says whether the form holds value in the field of the name
+// ("name#n" for the n-th, "!name" for a box of the value left unchecked),
+// as a browser would send it: a box or radio of the value checked, else
+// the field's value.
+func (f *form) holds(t *testing.T, name, value string) bool {
 	t.Helper()
-	name, nth := occurrence(t, name)
+	unchecked := strings.HasPrefix(name, "!")
+	name, nth := occurrence(t, strings.TrimPrefix(name, "!"))
 	seen := 0
 	for _, fl := range f.fields {
 		if fl.name != name || fl.file {
 			continue
 		}
-		switch attrValue(fl.node, "type") {
-		case "checkbox", "radio":
-			if fl.sent {
-				return fl.value
+		if fl.kind() == "checkbox" || fl.kind() == "radio" {
+			if fl.value == value {
+				return fl.sent != unchecked
 			}
-		default:
-			if seen++; seen == nth {
-				return fl.value
-			}
+			continue
+		}
+		if seen++; seen == nth {
+			return fl.value == value
 		}
 	}
-	return ""
+	return false
 }
 
 // upload is a file chosen for a form's file field.

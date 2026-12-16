@@ -57,6 +57,7 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	if ev := formLedger[tr.route]; !ev.trip || (ev.accepted != test && ev.refused != test) {
 		t.Fatalf("form ledger: no round trip of %s names %s; add it to the ledger (formledger_test.go)", tr.route, test)
 	}
+	v = v.in(t)
 	at := &attempts{tr: tr, before: tr.read(t)}
 	f := formOf(t, v.get(tr.page), tr.form)
 	if route := routeOfAction(t, f); route != tr.route {
@@ -148,8 +149,8 @@ func (at *attempts) refusedAtField(t *testing.T, v *visitor, f *form) *form {
 func (at *attempts) kept(t *testing.T, when string, f *form, typed map[string]string) {
 	t.Helper()
 	for name, value := range typed {
-		if got := f.valueOf(t, name); got != value {
-			t.Errorf("%s %s: field %s shows %q, want %q as typed", at.tr.route, when, name, got, value)
+		if !f.holds(t, name, value) {
+			t.Errorf("%s %s: field %s does not show %q as typed", at.tr.route, when, name, value)
 		}
 	}
 	if got := at.tr.read(t); got != at.before {
