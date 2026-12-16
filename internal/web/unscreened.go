@@ -80,7 +80,7 @@ const (
 	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments."
 	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit."
 	uRecords       = "No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079)."
-	uCreditMemo    = "No screen yet, and no tracker leaf plans one: credit memo requests."
+	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
@@ -309,12 +309,12 @@ var unscreened = map[string]noScreen{
 	"getPersonalDataSubject":           {catUndecided, uRecords, ""},
 	"getRetentionStatus":               {catUndecided, uRecords, ""},
 	// sales
-	"listCreditMemoRequests":          {catUndecided, uCreditMemo, ""},
-	"createCreditMemoRequest":         {catUndecided, uCreditMemo, ""},
-	"getCreditMemoRequest":            {catUndecided, uCreditMemo, ""},
-	"declineCreditMemoRequest":        {catUndecided, uCreditMemo, ""},
-	"postCreditMemoRequest":           {catUndecided, uCreditMemo, ""},
-	"releaseCreditMemoRequest":        {catUndecided, uCreditMemo, ""},
+	"listCreditMemoRequests":          {catUndecided, uMemoRequests, ""},
+	"createCreditMemoRequest":         {catUndecided, uMemoRequests, ""},
+	"getCreditMemoRequest":            {catUndecided, uMemoRequests, ""},
+	"declineCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
+	"postCreditMemoRequest":           {catUndecided, uMemoRequests, ""},
+	"releaseCreditMemoRequest":        {catUndecided, uMemoRequests, ""},
 	"createCustomerSalesData":         {catUndecided, uSalesData, ""},
 	"getCustomerSalesData":            {catMachine, rOneByID, ""},
 	"updateCustomerSalesData":         {catUndecided, uSalesData, ""},
