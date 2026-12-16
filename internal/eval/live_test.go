@@ -95,8 +95,8 @@ func TestControlPlane(t *testing.T) {
 	if _, ok := tenantBody["name"]; ok {
 		t.Error("the suite's body was changed")
 	}
-	if ten.Admin().Token != "tok-eval|admin" || ten.Admin().BaseURL != srv.URL+"/api" {
-		t.Errorf("administrator: got %+v", ten.Admin())
+	if admin, err := ten.Admin(context.Background()); err != nil || admin.Token != "tok-eval|admin" || admin.BaseURL != srv.URL+"/api" {
+		t.Errorf("administrator: got %+v, %v", admin, err)
 	}
 	agent, err := ten.As(context.Background(), "eval|agent")
 	if err != nil || agent.Token != "tok-eval|agent" {
@@ -274,5 +274,57 @@ func TestDevIssuerSignIn(t *testing.T) {
 				t.Errorf("request body: got %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestAdminSignsInAgain: the administrator's token is minted with the
+// tenant and used while it is under 30 seconds old, by the run's clock;
+// older, Admin mints another, so a step-up call late in a long run shows
+// a recent sign-in. A token that cannot be minted then is the error.
+func TestAdminSignsInAgain(t *testing.T) {
+	c, srv := newCell(t)
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	cp := controlPlane(srv)
+	cp.Now = func() time.Time { return now }
+	ten, err := cp.New(context.Background(), tenantBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	minted := func() int {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		n := 0
+		for _, tok := range c.tokens {
+			if strings.HasSuffix(tok, "|eval|admin") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, step := range []struct {
+		name    string
+		advance time.Duration
+		want    int
+	}{
+		{"with the tenant", 0, 1},
+		{"29 seconds on", 29 * time.Second, 1},
+		{"30 seconds on", time.Second, 2},
+		{"again at once", 0, 2},
+		{"a while on", 10 * time.Minute, 3},
+	} {
+		now = now.Add(step.advance)
+		if _, err := ten.Admin(context.Background()); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if got := minted(); got != step.want {
+			t.Errorf("%s: administrator's tokens minted: got %d, want %d", step.name, got, step.want)
+		}
+	}
+	now = now.Add(time.Minute)
+	c.mu.Lock()
+	c.fail["/dev/token"] = 500
+	c.mu.Unlock()
+	if _, err := ten.Admin(context.Background()); err == nil || !strings.Contains(err.Error(), "the administrator's token") {
+		t.Errorf("a token that cannot be minted: got %v, want the administrator's token's error", err)
 	}
 }
