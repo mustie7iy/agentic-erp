@@ -191,7 +191,7 @@ func TestRoundTripsOfAStatement(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /bank/statements", page: "/bank", form: "/bank/statements",
 		wrong: map[string]string{"format": "mt940"}, field: "file",
 		files: map[string]upload{"file": {name: "s2.sta", contentType: "text/plain", content: []byte(file)}},
-		read: statements, want: "statements=2", done: "S2",
+		read:  statements, want: "statements=2", done: "S2",
 		list: "/bank", shown: []string{"S2"}})
 }
 
