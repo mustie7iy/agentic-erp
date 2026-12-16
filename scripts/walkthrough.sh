@@ -13852,9 +13852,12 @@ step_expense_report() {
   QUIET=1 api 200 '' listAuditEvents -p object_type=payables.expense_report -p "object_id=$report"
   expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "payables.expense_report.create payables.expense_report.post"
   as tom
-  say "A payment run pays Ben's open item as a supplier's. Tom proposes a run from RBC for what is due within 30 days:"
+  # The run's dates are the step's own: Maple's day now and the item's due
+  # date as posted, not the day the story started, so a story that crosses
+  # midnight between the posting and the run still finds Ben's item due.
+  say "A payment run pays Ben's open item as a supplier's. Tom proposes a run from RBC for what is due by Ben's due date:"
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$due\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' getPaymentRun -p "id=$run"
