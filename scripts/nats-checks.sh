@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Checks the erp-cell chart's NATS authorization (ADR-0033, ADR-0035) on a
-# real NATS server, the version go.mod pins and the cells run
-# (deploy/images/upstream.txt): the chart's nats.conf, rendered, with only
-# its file paths, store and ports pointed at a scratch directory, must
+# real NATS server, the version go.mod pins: the cells' image's
+# (deploy/images/upstream.txt), except while that release needs a newer Go
+# than the repository's, when it is the newest release that does not (now
+# v2.15.3 for the image's 2.15.4; upstream.txt's header names the gap).
+# The chart's nats.conf, rendered, with only its file paths, store and
+# ports pointed at a scratch directory, must
 #   - admit the cell's server by its SPIFFE identity, let it create its
 #     stream and publish its own events, and nothing else;
 #   - refuse another identity of the trust domain, a certificate of another

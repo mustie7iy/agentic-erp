@@ -14619,17 +14619,24 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Pin images carrying OpenSSL 3.5.10-1~deb13u1 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libssl3t64, openssl and openssl-provider-legacy entries; by 2026-12-21 for PgBouncer, moved from 2026-12-12 by the product owner on 2026-12-09 because PgBouncer still has no fixed build (CVE-2026-124709, CVE-2026-107494, CVE-2026-95692, CVE-2026-107496, CVE-2026-121482, CVE-2026-84786, CVE-2026-95691, CVE-2026-88823 and CVE-2026-107493, High, in OpenSSL 3.5.9-1~deb13u1 of cc-debian13:nonroot sha256:29ee7076... and PgBouncer 1.26.1-202611251233-trixie sha256:a27b752f...; accepted by the product owner on 2026-12-05 until 2026-12-12 because no fixed upstream build is published; main's full run of 2026-12-05 failed on them). erp-analytics's half done on 2026-12-09 (opensslscan): the product owner approved the re-pin to the fixed build, and the tag's newest was taken because it also carries the glibc fix: cc-debian13:nonroot sha256:14722696... (libssl3t64 3.5.10-1~deb13u1, libc6 2.41-12+deb13u6); the 27 entries stay for PgBouncer, which carries all three packages at 3.5.9-1~deb13u1",
-      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built · ADR-0044",
+      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · scripts/failover.sh · deploy/helm/erp-cell/tests/values.yaml · .grype.yaml · ADR-0032 As built · ADR-0044 · done 2026-12-16 (pgbrepin): PgBouncer pinned to 1.26.2-202612161030-trixie sha256:533517e4... (libssl3t64, openssl and openssl-provider-legacy 3.5.10-1~deb13u1, libc6 and libc-bin 2.41-12+deb13u6), the entries removed (.grype.yaml ignore: [])",
       "src": "po:2026-12-05 · po:2026-12-09",
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Pin images carrying glibc 2.41-12+deb13u6 (erp-analytics's distroless cc-debian13:nonroot base and PgBouncer) and remove the .grype.yaml libc6 and libc-bin entries; by 2026-12-21 (CVE-2026-84243 and CVE-2026-136270, High, in glibc 2.41-12+deb13u5 of cc-debian13:nonroot and PgBouncer 1.26.1-202611251233-trixie; accepted by the product owner on 2026-12-09 until then because no fixed upstream build is published; main's full run of 2026-12-09 failed on them). erp-analytics's half done on 2026-12-09 (opensslscan): its base pinned to cc-debian13:nonroot sha256:14722696... (libc6 2.41-12+deb13u6); the libc6 and libc-bin entries stay for PgBouncer, which carries both at 2.41-12+deb13u5",
-      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built",
+      "r": "deploy/images/erp-analytics.Dockerfile · deploy/images/upstream.txt · .grype.yaml · ADR-0032 As built · done 2026-12-16 (pgbrepin): PgBouncer pinned to 1.26.2-202612161030-trixie sha256:533517e4... (libssl3t64, openssl and openssl-provider-legacy 3.5.10-1~deb13u1, libc6 and libc-bin 2.41-12+deb13u6), the entries removed (.grype.yaml ignore: [])",
       "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Move the repository to Go 1.27 (go.mod's go directive and toolchain, at least go1.27.5; erp-analytics's builder pin golang:1.26.12-bookworm with scripts/test-images.sh and ADR-0044; the tools scripts/ci-tools.sh builds, rebuilt with it; a golangci-lint that loads a Go 1.27 module, which v2.5.0 refuses), then return go.mod's nats-server to the NATS image's version: the image is 2.15.4-scratch (go1.27.5, the first clean of GO-2026-7037, GO-2026-7038, GO-2026-7051 and GO-2026-7052) while the module stays on v2.15.3 because v2.15.4's go.mod requires Go 1.27 (pgbrepin, 2026-12-16)",
+      "r": "go.mod · deploy/images/upstream.txt (header) · scripts/nats-checks.sh · deploy/images/erp-analytics.Dockerfile · scripts/ci-tools.sh · .golangci.yml · ADR-0032 As built · ADR-0044",
+      "src": "ci:batch125 · adr:ADR-0032",
       "c": []
      },
      {
