@@ -3737,6 +3737,71 @@ default for the product owner to overrule:
   five forms. A workspace-made notice (a form moved meanwhile) carries no
   problem code, since the API returned none (step 2's review).
 
+## As built: every form's round trip, the ledger (2026-12-16, product owner)
+
+The product owner asked that every screen have "an input and
+corresponding output" (2026-12-16). §10's end-to-end row is held to it
+form by form: a form is a POST route of `screenRoutes` (routes.go), and
+each is round-tripped against the real API or listed as not yet. Built
+in batch 127's `roundtrip` step 1 (a test and process step: no screen or
+API behaviour changed), decided by default for the product owner to
+overrule:
+
+- **A round trip.** The person fills in the form the page draws (its own
+  fields and hidden values, what they type, the files they choose), gets
+  one field wrong and is shown the form again, 422, with the message at
+  that field and everything typed kept, while the API holds what it held;
+  they correct it and send it, and the result shows on the page they are
+  sent to, on the detail page, on the list and in the API's own answer,
+  read by the test through the API with a token of the stack's provider,
+  never through the pages. A form behind a step-up shows the challenge,
+  the second factor's page and the form back on its own page, kept and
+  unsent, before it is sent again. A form with nothing a person types (a
+  button) has no wrong input: its ledger row waives the refusal, with the
+  reason. `roundTrip` (`internal/web/e2e/roundtrip_test.go`) does all of
+  it; the next lanes add one `trip` per form.
+- **Plain HTTP, not Chromium.** A round trip sends what a browser sends
+  for the form without its scripts (`formclient_test.go`): the form is
+  read from the page, so a field the page does not draw cannot be typed,
+  and its action must be the route the ledger names. It runs without a
+  browser, on every runner, in seconds; the pages' own browser checks
+  (axe, widths, languages, htmx) stay in the `…InTheBrowser` tests.
+- **A ledger declared, checked per test.** `formLedger`
+  (`formledger_test.go`) names, per route, the test that shows it
+  accepted and the one that shows it refused at a field, and whether both
+  are round trips. A watch on every stack's workspace (`watch`, wired
+  once in `e2e_test.go`'s stack) notes each POST by route and by how it
+  was answered (a 303 not to sign in; a 422 marking a field invalid), and
+  when a test the ledger names ends, it fails unless its notes hold every
+  row naming it. A table checked per test rather than a tally of the run:
+  the browser suite runs in parts on separate runners
+  (`scripts/screens-race.sh`, `scripts/ci-shards.sh`), and each test
+  checks its own rows wherever it runs; `TestFormLedger` reads the
+  package's test functions from source, so its check needs no other
+  part's run. A stack built in a subtest of a test the ledger names is
+  refused, so no row is checked before its test has finished.
+- **Complete, and the list only shrinks.** `TestFormLedger` fails on a
+  form neither round-tripped nor on `notYet`, on one round-tripped and
+  still listed, on rows, waivers or listed routes no screen registers, on
+  a test named that does not exist, and when `notYet`'s length differs
+  from `notYetMost`, which goes down with each route taken off (raising
+  it is a visible change for review). `TestFormLedgerCheck` proves each
+  of those failures on tables of its own. A new form cannot merge
+  without its round trip or a line on the list.
+- **Only the real API, and only this suite.** internal/web's own tests
+  send forms too, against the real API (`newStack`) and against stubs
+  (`stubStack`, rarer answers): measured once and reported, not counted,
+  since a round trip needs the API read and the list and detail checks
+  the helper makes, and one table shared by two test packages would have
+  to live outside test code. Rows that are not round trips record what
+  the browser tests already show, counted apart in the summary.
+- **The summary.** `TestFormLedger` logs the count per module and group
+  of the navigation (round-tripped, sent both but not a round trip,
+  accepted only, refused only, not yet), then route by route, and writes
+  it to the file `ERP_FORM_LEDGER` names.
+- **Findings left as they are** (not security, tenancy, money or wrong
+  data; listed for the batch digest): none changed a screen.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

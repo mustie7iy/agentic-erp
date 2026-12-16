@@ -185,7 +185,7 @@ func stackRegistered(t *testing.T, ten pgtest.Tenant, person pgtest.Actor, value
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
-	webSrv.Config.Handler = srv.Handler()
+	webSrv.Config.Handler = watch(t, srv.Handler()) // the form ledger's (formledger_test.go)
 	webSrv.StartTLS()
 	return stack{api: api, web: srv, url: public, is: is, ten: ten}
 }
