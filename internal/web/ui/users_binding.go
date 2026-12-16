@@ -39,10 +39,11 @@ type UserSignIn struct {
 // is Barred; otherwise the person's name and page, how they are bound now,
 // where it posts, the CSRF token, the person's ETag and the form's key,
 // the tenant's active providers (nil when they could not be read, empty
-// when it has none), what was typed and what is wrong with it, and the
-// API's refusal.
+// when it has none), what was typed and what is wrong with it, whether it
+// came back filled in after a step-up sign-in (Kept), and the API's
+// refusal.
 type UserBindingForm struct {
-	Barred                  bool
+	Barred, Kept            bool
 	Person, Back            string
 	Issuer, Subject         string
 	Action, CSRF, ETag, Key string
@@ -109,5 +110,5 @@ func userBindingFormPage(f UserBindingForm) templ.Component {
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "user-bind-errors", Title: ds.M(i18n.UserFormErrors), Items: wrong}
 	}
-	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "user-bind-kept", orderEntryNotice(false, f.Refusal)), Form: form}
 }

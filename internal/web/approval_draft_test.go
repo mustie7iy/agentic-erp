@@ -3,9 +3,13 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +22,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn/authntest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/session"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
@@ -82,8 +87,8 @@ func TestDraftAcrossStepUp(t *testing.T) {
 			}
 			form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {tc.text}}
 			r := b.do(http.MethodPost, requestPath(id)+tc.action, form)
-			if r.status != http.StatusSeeOther || !strings.Contains(r.location(), "acr=urn%3Aerp%3Amfa") {
-				t.Fatalf("step-up: got %d to %q", r.status, r.location())
+			if r.status != http.StatusOK || !strings.Contains(r.next(t), "acr=urn%3Aerp%3Amfa") {
+				t.Fatalf("step-up: got %d to %q", r.status, r.next(t))
 			}
 			b.signIn() // a new session, the same person
 			p := b.get(requestPath(id)).page(t)
@@ -100,7 +105,7 @@ func TestDraftAcrossStepUp(t *testing.T) {
 	// The request decided by someone else while the person signed in
 	// again: the text is shown as it was written, not lost, with no form.
 	form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {"Duplicate <i>order</i>"}}
-	if r := b.do(http.MethodPost, requestPath(closing)+"/reject", form); r.status != http.StatusSeeOther {
+	if r := b.do(http.MethodPost, requestPath(closing)+"/reject", form); r.status != http.StatusOK {
 		t.Fatalf("step-up: got %d", r.status)
 	}
 	closed.Store(true)
@@ -114,7 +119,7 @@ func TestDraftAcrossStepUp(t *testing.T) {
 	keep := func() {
 		t.Helper()
 		form := url.Values{"csrf_token": {token}, "if_match": {`"3"`}, "idempotency_key": {uuid.NewString()}, "comment": {"Mine"}}
-		if r := b.do(http.MethodPost, requestPath(id)+"/approve", form); r.status != http.StatusSeeOther {
+		if r := b.do(http.MethodPost, requestPath(id)+"/approve", form); r.status != http.StatusOK {
 			t.Fatalf("step-up: got %d", r.status)
 		}
 	}
@@ -290,5 +295,189 @@ func TestCreditLimitLinkNeedsWrite(t *testing.T) {
 	// A type whose read opens its page keeps its link for its reader.
 	if got := objectReads["tax_return"].shown(&ui.ObjectSummary{Link: "/tax/returns/r"}, me{}); got.Link != "/tax/returns/r" {
 		t.Errorf("a tax return's link: got %q, want it kept", got.Link)
+	}
+}
+
+// draftServer is a server that seals drafts, at a time the test moves.
+func draftServer(t *testing.T) (*Server, *time.Time, *bytes.Buffer) {
+	t.Helper()
+	sealer, err := session.NewSealer(bytes.Repeat([]byte("k"), session.MinSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, logs := testServer(t)
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	s.Store, s.Now = &session.Store{Sealer: sealer}, func() time.Time { return now }
+	return s, &now, logs
+}
+
+// keepFor keeps d for p as a form's answer does and returns the cookies
+// it sets.
+func keepFor(s *Server, p *person, d formDraft) []*http.Cookie {
+	rec := httptest.NewRecorder()
+	s.keepDraft(rec, httptest.NewRequest(http.MethodPost, d.Path, nil), p, d)
+	return rec.Result().Cookies()
+}
+
+// readOn reads the draft the cookies hold on the page at path as p, and
+// reports whether the answer deleted it.
+func readOn(s *Server, p *person, path string, cookies []*http.Cookie) (formDraft, bool, bool) {
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	for _, c := range cookies {
+		if c.MaxAge >= 0 {
+			r.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
+		}
+	}
+	rec := httptest.NewRecorder()
+	d, ok := s.keptDraft(rec, r, p)
+	deleted := 0
+	for _, c := range rec.Result().Cookies() {
+		if strings.HasPrefix(c.Name, draftCookie) && c.MaxAge < 0 {
+			deleted++
+		}
+	}
+	return d, ok, deleted == draftChunks
+}
+
+// TestFormDraft: a form kept across a step-up sign-in opens on its own
+// page for its person once, with only the fields its form keeps (never
+// the CSRF token, the key, the version or the confirmation); another
+// person, another tenant, a draft past its ten minutes, one tampered
+// with, one not base64 and one sealed but not a draft's are dropped, and
+// another page leaves it for its own; a draft too long for its cookies is
+// not kept.
+func TestFormDraft(t *testing.T) {
+	s, now, logs := draftServer(t)
+	ada := &person{Session: session.Session{TenantID: uuid.New(), Subject: "ada"}}
+	path := "/users/" + uuid.NewString() + "/roles/new"
+	typed := map[string]string{ui.FieldUserRole: uuid.NewString(), ui.FieldUserFrom: "2099-01-01", ui.FieldUserTo: "",
+		ui.CSRFField: "csrf", ui.FieldIdempotency: uuid.NewString(), ui.FieldIfMatch: `"3"`, ui.FieldAgentAdminConfirm: "true"}
+	cookies := keepFor(s, ada, formDraft{Path: path, Form: draftUserRole, Version: `"7"`, Fields: typed})
+	t.Run("its page, once", func(t *testing.T) {
+		d, ok, deleted := readOn(s, ada, path, cookies)
+		want := map[string]string{ui.FieldUserRole: typed[ui.FieldUserRole], ui.FieldUserFrom: "2099-01-01", ui.FieldUserTo: ""}
+		if !ok || d.Form != draftUserRole || d.Path != path || !maps.Equal(d.Fields, want) {
+			t.Errorf("got %v %+v, want the role's form with %v alone", ok, d, want)
+		}
+		if !d.keptAt(`"7"`) || d.keptAt(`"8"`) {
+			t.Errorf("the version: got %q, want the one it was typed at, sealed beside the fields", d.Version)
+		}
+		if !deleted {
+			t.Error("read: got the draft left, want it deleted (read once)")
+		}
+	})
+	for name, tc := range map[string]struct {
+		as          *person
+		path        string
+		later       time.Duration
+		cookies     func() []*http.Cookie
+		wantDeleted bool
+	}{
+		"another person":   {as: &person{Session: session.Session{TenantID: ada.TenantID, Subject: "bea"}}, path: path, wantDeleted: true},
+		"another tenant":   {as: &person{Session: session.Session{TenantID: uuid.New(), Subject: "ada"}}, path: path, wantDeleted: true},
+		"another page":     {as: ada, path: path + "x", wantDeleted: false},
+		"past ten minutes": {as: ada, path: path, later: signInTTL, wantDeleted: true},
+		"tampered with":    {as: ada, path: path, cookies: func() []*http.Cookie { return flipped(cookies) }, wantDeleted: true},
+		"not base64":       {as: ada, path: path, cookies: func() []*http.Cookie { return []*http.Cookie{{Name: draftCookie + "0", Value: "!!"}} }, wantDeleted: true},
+		"sealed, no draft": {as: ada, path: path, cookies: func() []*http.Cookie { return sealedPlain(s, ada, "not a draft") }, wantDeleted: true},
+		"no draft at all":  {as: ada, path: path, cookies: func() []*http.Cookie { return nil }, wantDeleted: false},
+		"just in its time": {as: ada, path: path, later: signInTTL - time.Second, wantDeleted: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			*now = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC).Add(tc.later)
+			sent := cookies
+			if tc.cookies != nil {
+				sent = tc.cookies()
+			}
+			_, ok, deleted := readOn(s, tc.as, tc.path, sent)
+			if wantOK := name == "just in its time"; ok != wantOK {
+				t.Errorf("opened: got %v, want %v", ok, wantOK)
+			}
+			if deleted != tc.wantDeleted {
+				t.Errorf("deleted: got %v, want %v", deleted, tc.wantDeleted)
+			}
+		})
+	}
+	*now = time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	t.Run("too long for its cookies", func(t *testing.T) {
+		long := keepFor(s, ada, formDraft{Path: ui.AIPolicyEditPath, Form: draftAIPolicy,
+			Fields: map[string]string{ui.FieldAgentAdminModels: strings.Repeat("m", draftChunk*draftChunks)}})
+		for _, c := range long {
+			if c.MaxAge >= 0 {
+				t.Errorf("cookie %s: got it set, want every one deleted", c.Name)
+			}
+		}
+		holds(t, "the log", logs.String(), "a form too long for its cookies is not kept")
+	})
+	t.Run("a comment of 2,000 <", func(t *testing.T) {
+		text, at := strings.Repeat("<", 2000), ui.ApprovalsPath+"/"+uuid.NewString()
+		d, ok, _ := readOn(s, ada, at, keepFor(s, ada, formDraft{Path: at, Form: ui.VerbReject, Fields: map[string]string{ui.FieldComment: text}}))
+		if !ok || d.Fields[ui.FieldComment] != text {
+			t.Errorf("got %v with %d characters, want the 2,000 kept", ok, len(d.Fields[ui.FieldComment]))
+		}
+	})
+	t.Run("a form no draft keeps", func(t *testing.T) {
+		d, ok, _ := readOn(s, ada, path, keepFor(s, ada, formDraft{Path: path, Form: "unknown", Fields: typed}))
+		if !ok || len(d.Fields) != 0 {
+			t.Errorf("got %v %v, want it opened with no field", ok, d.Fields)
+		}
+	})
+}
+
+// flipped are the draft's cookies with one character of the first changed
+// to another of base64url's, so the sealed value differs whatever it was.
+func flipped(cookies []*http.Cookie) []*http.Cookie {
+	out := make([]*http.Cookie, 0, len(cookies))
+	for _, c := range cookies {
+		c := *c
+		if c.Name == draftCookie+"0" {
+			other := byte('A')
+			if c.Value[0] == 'A' {
+				other = 'B'
+			}
+			c.Value = string(other) + c.Value[1:]
+		}
+		out = append(out, &c)
+	}
+	return out
+}
+
+// sealedPlain is a draft's cookie holding plain sealed for p as a draft
+// is, but not one.
+func sealedPlain(s *Server, p *person, plain string) []*http.Cookie {
+	return []*http.Cookie{{Name: draftCookie + "0", Value: base64.RawURLEncoding.EncodeToString(s.Store.Sealer.Seal(draftAAD(p), []byte(plain)))}}
+}
+
+// TestDraftsHoldNoSecret: no form's draft keeps the CSRF token, the
+// idempotency key, the version as a field, the AI policy's confirmation of
+// a widening or a field named as a secret; every form of access
+// administration the API asks a step-up for has its draft, the AI
+// policy's every field of its form but the confirmation.
+func TestDraftsHoldNoSecret(t *testing.T) {
+	never := []string{ui.CSRFField, ui.FieldIdempotency, ui.FieldIfMatch, ui.FieldAgentAdminConfirm}
+	for form, fields := range draftFields {
+		for _, f := range fields {
+			lower := strings.ToLower(f)
+			if slices.Contains(never, f) || strings.Contains(lower, "secret") || strings.Contains(lower, "password") ||
+				strings.Contains(lower, "token") || strings.Contains(lower, "credential") {
+				t.Errorf("%s keeps %q, want no token, key, version, confirmation or secret", form, f)
+			}
+		}
+	}
+	if got, want := len(draftFields[draftAIPolicy]), len(agentAdminFormFields)-1; got != want {
+		t.Errorf("the AI policy's draft: got %d fields, want the form's %d but the confirmation", got, want)
+	}
+	for _, form := range []string{draftUserRole, draftUserBlock, draftUserBind, draftUserUnbind, draftAIPolicy} {
+		if len(draftFields[form]) == 0 {
+			t.Errorf("%s: got no fields kept, want its form's", form)
+		}
+	}
+}
+
+// TestUserKeptOtherForm: a draft on a person's page that is neither the
+// block's nor the binding's removal fills in nothing.
+func TestUserKeptOtherForm(t *testing.T) {
+	if got := userKept(formDraft{Form: draftUserRole, Fields: map[string]string{ui.FieldUserReason: "x"}}); got != (userShown{}) {
+		t.Errorf("got %+v, want nothing filled in", got)
 	}
 }

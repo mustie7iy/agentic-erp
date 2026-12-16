@@ -5,8 +5,10 @@
 // x-agent: false refuse agents and services, an agent acts within its
 // autonomy level (ADR-0036),
 // and a principal whose permissions break a segregation-of-duties rule may
-// not use either permission of the rule (ADR-0010). Company access depends
-// on the resource and is checked by the handler with Companies.
+// not use either permission of the rule (ADR-0010), and an operation
+// marked x-step-up asks the person for a recent sign-in with a second
+// factor (ADR-0031 As built, ADR-0052 §5). Company access depends on the
+// resource and is checked by the handler with Companies.
 package authz
 
 import (
@@ -14,11 +16,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api"
+	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
+	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -27,9 +33,16 @@ import (
 // Authorizer checks operations from the contract.
 type Authorizer struct {
 	ops map[string]api.Operation
+	// StepUp is the deployment's rule for the operations marked x-step-up
+	// (authn.CheckStepUp); the zero rule refuses them, as a server wired
+	// without a window must not let them pass.
+	StepUp authn.StepUp
+	// Now is the clock a sign-in's age is judged by; nil: the wall clock.
+	Now func() time.Time
 }
 
-// New uses the operations of the API contract.
+// New uses the operations of the API contract; set StepUp before serving
+// an operation marked x-step-up.
 func New(ops map[string]api.Operation) *Authorizer { return &Authorizer{ops: ops} }
 
 var errOutsideRequest = errors.New("authz: no transaction and principal in context")
@@ -182,8 +195,9 @@ func Expansions(ctx context.Context, expand []string, name, permission string) (
 	return slices.DeleteFunc(slices.Clone(expand), func(s string) bool { return s == name }), nil
 }
 
-// Authorize checks the operation's agent rule, permissions and the
-// segregation-of-duties rules that involve them.
+// Authorize checks the operation's agent rule, permissions, the
+// segregation-of-duties rules that involve them and, for an operation
+// marked x-step-up, the person's recent sign-in with a second factor.
 func (a *Authorizer) Authorize(ctx context.Context, operationID string) error {
 	return a.AuthorizeEntity(ctx, operationID, "")
 }
@@ -202,7 +216,10 @@ func (a *Authorizer) AuthorizeEntity(ctx context.Context, operationID, entity st
 	if !ok || !ok2 {
 		return errOutsideRequest
 	}
-	if !op.AgentAllowed && p.Kind != reqctx.KindHuman {
+	// A step-up is a person's: the contract's parser refuses x-step-up
+	// without x-agent: false, and an agent or a service is refused here
+	// even so, as it signs in to no provider.
+	if (!op.AgentAllowed || op.StepUp) && p.Kind != reqctx.KindHuman {
 		return problem.Forbidden("identity.agent_not_allowed", "Only a person may perform this operation.")
 	}
 	if p.Kind == reqctx.KindAgent {
@@ -218,7 +235,32 @@ func (a *Authorizer) AuthorizeEntity(ctx context.Context, operationID, entity st
 	}
 	// An operation with x-entity-permissions has no x-also-permissions:
 	// the contract's parser refuses the two together.
-	return holdsAll(ctx, tx, append([]string{permission}, op.AlsoPermissions...))
+	if err := holdsAll(ctx, tx, append([]string{permission}, op.AlsoPermissions...)); err != nil || !op.StepUp {
+		return err
+	}
+	return a.steppedUp(ctx)
+}
+
+// steppedUp asks the person for a recent sign-in with a second factor
+// (authn.CheckStepUp; ADR-0031 As built, product owner 2026-12-15) and
+// records how they signed in on the operation's audit entries (ADR-0011).
+// It comes after the permissions, so that only a person who may perform
+// the operation is sent to sign in again, and before the handler, so that
+// a refusal changes nothing. Work in the process acting as a person has
+// no token, shows no sign-in and is refused.
+func (a *Authorizer) steppedUp(ctx context.Context) error {
+	c, _ := reqctx.ClaimsFrom(ctx) // none: work in the process, which CheckStepUp refuses as never signed in
+	if err := authn.CheckStepUp(c, a.StepUp, clock.Now(a.Now)); err != nil {
+		return err
+	}
+	facts := map[string]any{"auth_time": c.AuthTime.UTC().Format(time.RFC3339)}
+	if c.ACR != "" {
+		facts["acr"] = c.ACR
+	}
+	if len(c.AMR) > 0 {
+		facts["amr"] = c.AMR
+	}
+	return audit.Authenticated(ctx, facts)
 }
 
 // holdsAll refuses the operation unless the principal holds every one of

@@ -23,6 +23,12 @@ var Problems = map[string]Key{
 	"request.validation_failed":      ProblemValidation,
 	"request.idempotency_key_reused": ProblemKeyReused,
 	"ledger.period_not_open":         ProblemPeriodNotOpen,
+	// A step-up the provider cannot prove, or did not make right after a
+	// sign-in for one (ADR-0052 As built (step-up)); a multi-factor
+	// sign-in it did not make, said as the sign-in's own page says it.
+	"identity.step_up_unprovable": ProblemStepUpUnprovable,
+	"identity.step_up_required":   ProblemStepUpRepeated,
+	"identity.mfa_required":       SignInStepUpBody,
 }
 
 // InvoiceProblems are the codes the invoice screens (T73e) explain in

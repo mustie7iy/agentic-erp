@@ -566,7 +566,7 @@ func TestYearEndUnavailable(t *testing.T) {
 	}{
 		"list: who am I, 401":  {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, "/year-end", http.StatusSeeOther, "return=%2Fyear-end"},
 		"list: unavailable":    {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": companies, "GET /v1/year-closes": unavailable}, http.MethodGet, "/year-end", http.StatusServiceUnavailable, ""},
-		"start: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/year-end/start", http.StatusSeeOther, "return=%2Fyear-end"},
+		"start: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/year-end/start", http.StatusOK, "return=%2Fyear-end"},
 		"start: unavailable":   {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/year-closes": unavailable}, http.MethodPost, "/year-end/start", http.StatusServiceUnavailable, ""},
 		"close: no id":         {map[string]http.HandlerFunc{}, http.MethodGet, "/year-end/x", http.StatusNotFound, ""},
 		"close: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, path, http.StatusSeeOther, "return=%2Fyear-end%2F" + id.String()},
@@ -574,15 +574,15 @@ func TestYearEndUnavailable(t *testing.T) {
 		"close: not found":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/year-closes/": answer(404, problemJSON(404, "request.not_found"))}, http.MethodGet, path, http.StatusNotFound, ""},
 		"close: refused":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/year-closes/": answer(403, problemJSON(403, "identity.permission_missing"))}, http.MethodGet, path, http.StatusForbidden, ""},
 		"task: no id":          {map[string]http.HandlerFunc{}, http.MethodPost, "/year-end/x/complete", http.StatusNotFound, ""},
-		"task: who am I, 401":  {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/complete", http.StatusSeeOther, "return=%2Fyear-end%2F" + id.String()},
+		"task: who am I, 401":  {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/complete", http.StatusOK, "return=%2Fyear-end%2F" + id.String()},
 		"task: unavailable":    {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/year-closes/": unavailable}, http.MethodPost, path + "/complete", http.StatusServiceUnavailable, ""},
 		"task: refused, the close gone": {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/year-closes/": answer(409, problemJSON(409, "closing.task_blocked")),
 			"GET /v1/year-closes/": unavailable}, http.MethodPost, path + "/complete", http.StatusServiceUnavailable, ""},
-		"sign-off: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/sign-off", http.StatusSeeOther, "return=%2Fyear-end%2F" + id.String()},
+		"sign-off: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/sign-off", http.StatusOK, "return=%2Fyear-end%2F" + id.String()},
 		"sign-off: rate limited":  {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/year-closes/": answer(429, problemJSON(429, "request.rate_limited")), "GET /v1/year-closes/": closeOK}, http.MethodPost, path + "/sign-off", http.StatusServiceUnavailable, ""},
 		"runs: who am I, 401":     {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, "/carry-forwards", http.StatusSeeOther, "return=%2Fcarry-forwards"},
 		"runs: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/legal-entities": companies, "GET /v1/balance-carry-forwards": unavailable}, http.MethodGet, "/carry-forwards", http.StatusServiceUnavailable, ""},
-		"carry: who am I, 401":    {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/carry-forwards/run", http.StatusSeeOther, "return=%2Fcarry-forwards"},
+		"carry: who am I, 401":    {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/carry-forwards/run", http.StatusOK, "return=%2Fcarry-forwards"},
 		"carry: unavailable":      {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/balance-carry-forwards": unavailable}, http.MethodPost, "/carry-forwards/run", http.StatusServiceUnavailable, ""},
 		"run: no id":              {map[string]http.HandlerFunc{}, http.MethodGet, "/carry-forwards/x", http.StatusNotFound, ""},
 		"run: who am I, 401":      {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, run, http.StatusSeeOther, "return=%2Fcarry-forwards%2F" + id.String()},
@@ -601,8 +601,8 @@ func TestYearEndUnavailable(t *testing.T) {
 				r = b.do(tc.method, tc.path, url.Values{"csrf_token": {token}, "if_match": {`"1"`}, "idempotency_key": {uuid.NewString()},
 					"task": {"AUDIT"}, "legal_entity_id": {company.String()}, "fiscal_year": {"2026"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

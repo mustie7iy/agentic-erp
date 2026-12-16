@@ -75,6 +75,10 @@ func NewWith(tb testing.TB, configure func(*app.Config)) *API {
 		Pool: pool, Consistent: pgtest.Pool(tb), AppRole: "erp_app", Verifier: v, Pages: pages, FieldKeys: FieldKeys(), UploadKey: []byte(strings.Repeat("u", 32)),
 		Log: telemetry.NewLogger(a.logs, -4), Metrics: a.Metrics,
 		Tracer: tracenoop.NewTracerProvider(), Meter: noop.NewMeterProvider(), Now: time.Now,
+		// Development's step-up: the tests' issuer is registered with no
+		// value proving a second factor, so a fresh sign-in alone passes
+		// (Do's tokens show one); a test of the rule itself sets its own.
+		StepUp: authn.StepUp{MaxAge: 5 * time.Minute, FactorOptional: true},
 	}
 	if configure != nil {
 		configure(&cfg)
@@ -154,7 +158,8 @@ func (a *API) Do(r Req) *httptest.ResponseRecorder {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if r.As.Subject != "" {
-		req.Header.Set("Authorization", "Bearer "+a.Issuer.Token(a.t, r.Tenant, r.As.Subject, nil))
+		// The person signed in just now, as a step-up asks (StepUp).
+		req.Header.Set("Authorization", "Bearer "+a.Issuer.Token(a.t, r.Tenant, r.As.Subject, map[string]any{"auth_time": time.Now().Unix()}))
 	}
 	if r.Key != "" {
 		req.Header.Set("Idempotency-Key", r.Key)

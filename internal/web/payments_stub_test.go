@@ -214,11 +214,11 @@ func TestRunsUnavailable(t *testing.T) {
 		"run: no id":              {map[string]http.HandlerFunc{}, http.MethodGet, "/payments/x", http.StatusNotFound, ""},
 		"progress: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, path + "/progress", http.StatusSeeOther, "return=%2Fpayments%2F" + id.String() + "%2Fprogress"},
 		"progress: unavailable":   {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/payment-runs/": run, "GET /v1/operations/": unavailable}, http.MethodGet, path + "/progress", http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/release", http.StatusSeeOther, "return=%2Fpayments%2F" + id.String()},
+		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/release", http.StatusOK, "return=%2Fpayments%2F" + id.String()},
 		"decision: rate limited":  {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/payment-runs/": answer(429, problemJSON(429, "request.rate_limited"))}, http.MethodPost, path + "/release", http.StatusServiceUnavailable, ""},
-		"propose: who am I, 401":  {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/payments/propose", http.StatusSeeOther, "return=%2Fpayments"},
+		"propose: who am I, 401":  {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, "/payments/propose", http.StatusOK, "return=%2Fpayments"},
 		"propose: unavailable":    {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/payment-runs:propose": unavailable}, http.MethodPost, "/payments/propose", http.StatusServiceUnavailable, ""},
-		"cancel: who am I, 401":   {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/cancel", http.StatusSeeOther, "return=%2Fpayments%2F" + id.String()},
+		"cancel: who am I, 401":   {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, path + "/cancel", http.StatusOK, "return=%2Fpayments%2F" + id.String()},
 		"cancel: no operation":    {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/operations/": unavailable}, http.MethodPost, path + "/cancel", http.StatusServiceUnavailable, ""},
 		"cancel: unavailable":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/operations/": operation, "POST /v1/operations/": unavailable}, http.MethodPost, path + "/cancel", http.StatusServiceUnavailable, ""},
 		"cancel: refused": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/operations/": operation, "GET /v1/payment-runs/": run,
@@ -235,8 +235,8 @@ func TestRunsUnavailable(t *testing.T) {
 					"operation": {op.String()}, "legal_entity_id": {uuid.NewString()}, "house_bank_id": {uuid.NewString()}, "run_date": {"2026-10-23"},
 					"due_by": {"2026-10-31"}})
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

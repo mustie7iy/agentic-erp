@@ -133,11 +133,15 @@ type tenants struct {
 	closeErr error
 	newErr   error
 	asErr    error
+	// adminFailsAt is the call of a tenant's Admin that fails (from 1;
+	// 0: none).
+	adminFailsAt int
 }
 
 type tenant struct {
-	t    *tenants
-	name string
+	t      *tenants
+	name   string
+	admins int // calls of Admin so far
 }
 
 func (ts *tenants) New(context.Context, any) (eval.Tenant, error) {
@@ -150,8 +154,11 @@ func (ts *tenants) New(context.Context, any) (eval.Tenant, error) {
 	return &tenant{t: ts, name: fmt.Sprint("ten", ts.n)}, nil
 }
 
-func (t *tenant) Admin() *apitools.Client {
-	return &apitools.Client{BaseURL: t.t.url, Token: t.name + "/admin"}
+func (t *tenant) Admin(context.Context) (*apitools.Client, error) {
+	if t.admins++; t.admins == t.t.adminFailsAt {
+		return nil, errors.New("no administrator's token")
+	}
+	return &apitools.Client{BaseURL: t.t.url, Token: t.name + "/admin"}, nil
 }
 
 func (t *tenant) As(_ context.Context, subject string) (*apitools.Client, error) {
@@ -362,6 +369,12 @@ func TestHarnessFailures(t *testing.T) {
 		{"tenant", func(_ *eval.Runner, ts *tenants) { ts.newErr = boom }, nil, "boom"},
 		{"close", func(_ *eval.Runner, ts *tenants) { ts.closeErr = boom }, nil, "close the tenant"},
 		{"agent token", func(_ *eval.Runner, ts *tenants) { ts.asErr = boom }, nil, "boom"},
+		// The suite's setup makes three calls as the administrator; the
+		// cap is read on the fourth, the checks on the fifth.
+		{"administrator's token for the setup", func(_ *eval.Runner, ts *tenants) { ts.adminFailsAt = 1 }, nil,
+			"setup as the administrator: no administrator's token"},
+		{"administrator's token for the cap", func(_ *eval.Runner, ts *tenants) { ts.adminFailsAt = 4 }, nil, "no administrator's token"},
+		{"administrator's token for the checks", func(_ *eval.Runner, ts *tenants) { ts.adminFailsAt = 5 }, nil, "no administrator's token"},
 		{"model", func(r *eval.Runner, _ *tenants) { r.Models = models{err: boom} }, nil, "boom"},
 		{"setup status", nil, func(y string) string { return strings.Replace(y, "status: 201", "status: 200", 1) }, "answered 201"},
 		{"setup not 2xx", nil, func(y string) string { return strings.Replace(y, "path: /v1/things,", "path: /v1/nothing,", 1) }, "answered 404"},

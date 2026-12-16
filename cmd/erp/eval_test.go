@@ -104,7 +104,10 @@ func newReplayCell(t *testing.T, now func() time.Time) replayCell {
 		if tenant == "" {
 			return is.Token(t, uuid.Nil, subject, map[string]any{"tenant_id": nil}), nil
 		}
-		return is.Token(t, uuid.MustParse(tenant), subject, nil), nil
+		// The person signed in just now by the cell's clock, as a live
+		// run's development token shows: the suites' setup changes the AI
+		// policy (step-up).
+		return is.Token(t, uuid.MustParse(tenant), subject, map[string]any{"auth_time": now().Unix()}), nil
 	}
 	return c
 }

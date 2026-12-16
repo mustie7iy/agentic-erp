@@ -44,6 +44,12 @@ type Operation struct {
 	// cost center needs the ledger's read permission too (ADR-0050).
 	AlsoPermissions []string
 	AgentAllowed    bool // false when x-agent: false
+	// StepUp is x-step-up: true: the person must have signed in at the
+	// identity provider within the deployment's step-up window, with a
+	// second factor, to perform the operation (ADR-0031 As built,
+	// product owner 2026-12-15). Only an operation marked x-agent: false
+	// may carry it: a step-up is a person's.
+	StepUp bool
 	// Proposes is x-autonomy: propose: the operation only proposes, and an
 	// agent of autonomy level 1 may perform it (ADR-0036).
 	Proposes bool
@@ -91,6 +97,7 @@ type operationNode struct {
 	Entities     map[string]string `yaml:"x-entity-permissions"`
 	Also         []string          `yaml:"x-also-permissions"`
 	Agent        *bool             `yaml:"x-agent"`
+	StepUp       bool              `yaml:"x-step-up"`
 	Autonomy     string            `yaml:"x-autonomy"`
 	Deprecated   bool              `yaml:"deprecated"`
 	DeprecatedAt string            `yaml:"x-deprecated-at"`
@@ -116,6 +123,9 @@ func decodeOperation(method, path string, node yaml.Node, permissioned bool) (Op
 	if len(op.Also) > 0 && op.Permission == "" {
 		return Operation{}, errors.New("x-also-permissions needs x-permission")
 	}
+	if op.StepUp && (op.Agent == nil || *op.Agent) {
+		return Operation{}, errors.New("x-step-up needs x-agent: false: only a person signs in again with a second factor")
+	}
 	if op.Autonomy != "" && op.Autonomy != "propose" && op.Autonomy != "read" {
 		return Operation{}, errors.New("x-autonomy is propose, read or absent")
 	}
@@ -139,7 +149,7 @@ func decodeOperation(method, path string, node yaml.Node, permissioned bool) (Op
 	}
 	return Operation{
 		ID: op.ID, Method: strings.ToUpper(method), Path: path, Permission: op.Permission, EntityPermissions: op.Entities, AlsoPermissions: op.Also,
-		AgentAllowed: op.Agent == nil || *op.Agent, Proposes: op.Autonomy == "propose", Reads: op.Autonomy == "read",
+		AgentAllowed: op.Agent == nil || *op.Agent, StepUp: op.StepUp, Proposes: op.Autonomy == "propose", Reads: op.Autonomy == "read",
 		Lifecycle: life, Stability: op.Stability, Class: cls, Snapshot: op.Snapshot,
 	}, nil
 }

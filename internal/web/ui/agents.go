@@ -226,9 +226,10 @@ type AgentAdminPolicyPage struct {
 // key and the policy's ETag, what was typed (the policy as it is, at
 // first) and what is wrong with it, the platform's aliases a route may
 // name, what the change widens (asked to be confirmed, the submit then the
-// dangerous kind), whether it changes nothing, and the API's refusal.
+// dangerous kind), whether it changes nothing, whether it came back
+// filled in after a step-up sign-in (Kept), and the API's refusal.
 type AgentAdminPolicyForm struct {
-	Barred          bool
+	Barred, Kept    bool
 	CSRF, Key, ETag string
 	Values          map[string]string
 	Errors          map[string]FormSaid

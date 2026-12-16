@@ -16,7 +16,11 @@
 # projects the web client there, and erp-web finds it by its login code.
 # Nothing in erp-server or erp-web is relaxed: they run with
 # ERP_ENV=development, as the walkthrough's server does, and every
-# listener is on this machine's loopback alone.
+# listener is on this machine's loopback alone. The step-up before an
+# access change (ADR-0031 As built: step-up) runs with production's rule,
+# a recent sign-in with a second factor: the stand-in is registered with
+# the amr value "mfa", and asks the person to confirm the second factor
+# when the workspace signs them in again for one.
 #
 #   scripts/try-it.sh [start]   build, make the databases afresh, tell the story, then open the web workspace
 #   scripts/try-it.sh stop      stop what start started
@@ -260,11 +264,13 @@ wait_for() {
 }
 
 # register TENANT registers the sign-in stand-in as the tenant's identity
-# provider with erp-web's client and prints the provider's id.
+# provider with erp-web's client and prints the provider's id. Its amr
+# value "mfa" is how its tokens prove a second factor, which a step-up
+# needs (the stand-in's second-factor page).
 register() {
   local body
   body=$(jq -n --arg is "http://$SIGNIN" --arg code "$LOGIN_CODE" --arg ref "file:$DIR/web/clients/$LOGIN_CODE.pem" \
-    '{issuer: $is, audience: "erp-api",
+    '{issuer: $is, audience: "erp-api", amr_values: ["mfa"],
       web_client: {client_id: "erp-web", auth_method: "private_key_jwt", credential_ref: $ref, login_code: $code, scope: "openid erp-api"}}')
   control POST "/tenants/$1/identity-providers" "$body" "Idempotency-Key: try-it-$1" | jq -r .id
 }

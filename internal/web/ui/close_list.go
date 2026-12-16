@@ -139,9 +139,15 @@ func RefusalMessage(r Refusal) ds.Message {
 			body = append(body, ds.Value(" "), ds.Code(p))
 		}
 	}
-	facts := ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.RefusalCode), Value: ds.Code(r.Code)}}}
+	facts := ds.Facts{Rows: true}
+	if r.Code != "" {
+		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.RefusalCode), Value: ds.Code(r.Code)})
+	}
 	if r.Trace != "" {
 		facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.RefusalTrace), Value: ds.Code(r.Trace)})
 	}
-	return ds.Message{Tone: ds.Danger, ID: refusalID(r), Title: ds.M(r.Title), Body: ds.Group(append(body, facts)...)}
+	if len(facts.Items) > 0 {
+		body = append(body, facts)
+	}
+	return ds.Message{Tone: ds.Danger, ID: refusalID(r), Title: ds.M(r.Title), Body: ds.Group(body...)}
 }

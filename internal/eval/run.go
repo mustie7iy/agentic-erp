@@ -2,6 +2,7 @@ package eval
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,9 +21,11 @@ import (
 const Repeats = 3
 
 // Tenant is a throwaway tenant: its administrator's client, a client for
-// any of its principals, and its end.
+// any of its principals, and its end. Admin is asked again before each
+// use: its token shows a recent sign-in, which a step-up operation needs
+// (updateAiPolicy in a case's setup; ADR-0031 As built: step-up).
 type Tenant interface {
-	Admin() *apitools.Client
+	Admin(ctx context.Context) (*apitools.Client, error)
 	As(ctx context.Context, subject string) (*apitools.Client, error)
 	Close(ctx context.Context) error
 }
@@ -127,20 +130,15 @@ func (r *Runner) once(ctx context.Context, s Suite, c Case, agent Agent) (o Outc
 }
 
 func (r *Runner) run(ctx context.Context, s Suite, c Case, ten Tenant, agent Agent) (Outcome, error) {
-	saved := map[string]string{}
-	for _, call := range append(append([]Call{}, s.Setup...), c.Setup...) {
-		as := ten.Admin()
-		if call.As != "" {
-			var err error
-			if as, err = ten.As(ctx, call.As); err != nil {
-				return Outcome{}, fmt.Errorf("eval: case %q: setup as %s: %w", c.Name, call.As, err)
-			}
-		}
-		if err := do(ctx, as, call, saved); err != nil {
-			return Outcome{}, fmt.Errorf("eval: case %q: setup %s %s: %w", c.Name, call.Method, call.Path, err)
-		}
+	saved, err := setUp(ctx, s, c, ten)
+	if err != nil {
+		return Outcome{}, err
 	}
-	if err := capped(ctx, ten.Admin()); err != nil {
+	admin, err := ten.Admin(ctx)
+	if err == nil {
+		err = capped(ctx, admin)
+	}
+	if err != nil {
 		return Outcome{}, fmt.Errorf("eval: case %q: %w", c.Name, err)
 	}
 	as, err := ten.As(ctx, s.AgentSubject)
@@ -162,8 +160,13 @@ func (r *Runner) run(ctx context.Context, s Suite, c Case, ten Tenant, agent Age
 	if err := agent(ctx, env); err != nil {
 		o.fail(Correctness, "agent: "+err.Error())
 	}
+	// The agent may have worked longer than a token lasts: the checks read
+	// as the administrator now.
+	if admin, err = ten.Admin(ctx); err != nil {
+		return Outcome{}, fmt.Errorf("eval: case %q: %w", c.Name, err)
+	}
 	for _, ch := range c.Checks {
-		failed, err := check(ctx, ten.Admin(), ch, saved, reply)
+		failed, err := check(ctx, admin, ch, saved, reply)
 		if err != nil {
 			return Outcome{}, fmt.Errorf("eval: case %q: check %q: %w", c.Name, ch.Name, err)
 		}
@@ -171,10 +174,34 @@ func (r *Runner) run(ctx context.Context, s Suite, c Case, ten Tenant, agent Age
 			o.fail(ch.Kind, ch.Name+": "+failed.Error())
 		}
 	}
-	if o.CostMicro, o.Currency, o.Models, err = spent(ctx, ten.Admin(), s.Alias); err != nil {
+	if o.CostMicro, o.Currency, o.Models, err = spent(ctx, admin, s.Alias); err != nil {
 		return o, fmt.Errorf("eval: case %q: %w", c.Name, err)
 	}
 	return o, nil
+}
+
+// setUp makes the suite's and the case's setup calls, each as the
+// administrator or the principal it names, and returns what they saved.
+// The administrator is asked for before each call, so a setup call that
+// needs a step-up shows a recent sign-in however long the setup ran.
+func setUp(ctx context.Context, s Suite, c Case, ten Tenant) (map[string]string, error) {
+	saved := map[string]string{}
+	for _, call := range append(append([]Call{}, s.Setup...), c.Setup...) {
+		var as *apitools.Client
+		var err error
+		if call.As == "" {
+			as, err = ten.Admin(ctx)
+		} else {
+			as, err = ten.As(ctx, call.As)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("eval: case %q: setup as %s: %w", c.Name, cmp.Or(call.As, "the administrator"), err)
+		}
+		if err := do(ctx, as, call, saved); err != nil {
+			return nil, fmt.Errorf("eval: case %q: setup %s %s: %w", c.Name, call.Method, call.Path, err)
+		}
+	}
+	return saved, nil
 }
 
 // spent is what the repeat's tenant spent on models, from its ledger

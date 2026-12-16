@@ -63,7 +63,7 @@ func userGrantFormPage(f UserGrantForm) templ.Component {
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "user-grant-errors", Title: ds.M(i18n.UserFormErrors), Items: wrong}
 	}
-	return ds.FormPage{Header: header, Notice: orderEntryNotice(false, f.Refusal), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "user-grant-kept", orderEntryNotice(false, f.Refusal)), Form: form}
 }
 
 // UserEndFormPage is the form that ends a principal's role or company

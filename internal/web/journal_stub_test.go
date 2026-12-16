@@ -217,22 +217,22 @@ func TestJournalUnavailable(t *testing.T) {
 		"journal: unavailable":    {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/journal-entries": unavailable}, http.MethodGet, "/journal/entries", http.StatusServiceUnavailable, ""},
 		"entry: who am I, 401":    {who, http.MethodGet, entryPath(id), http.StatusSeeOther, "return=%2Fjournal%2Fentries%2F" + id.String()},
 		"entry: unavailable":      {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/journal-entries/": unavailable}, http.MethodGet, entryPath(id), http.StatusServiceUnavailable, ""},
-		"reverse: who am I, 401":  {who, http.MethodPost, entryPath(id) + "/reverse", http.StatusSeeOther, "return=%2Fjournal%2Fentries%2F" + id.String()},
+		"reverse: who am I, 401":  {who, http.MethodPost, entryPath(id) + "/reverse", http.StatusOK, "return=%2Fjournal%2Fentries%2F" + id.String()},
 		"reverse: unavailable":    {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/journal-entries/": unavailable}, http.MethodPost, entryPath(id) + "/reverse", http.StatusServiceUnavailable, ""},
 		"new: who am I, 401":      {who, http.MethodGet, "/journal/new", http.StatusSeeOther, "return=%2Fjournal%2Fnew"},
-		"park: who am I, 401":     {who, http.MethodPost, "/journal/new", http.StatusSeeOther, "return=%2Fjournal"},
+		"park: who am I, 401":     {who, http.MethodPost, "/journal/new", http.StatusOK, "return=%2Fjournal"},
 		"park: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": empty, "POST /v1/parked-journal-entries": unavailable}, http.MethodPost, "/journal/new", http.StatusServiceUnavailable, ""},
 		"parked: who am I, 401":   {who, http.MethodGet, parkedPath(id), http.StatusSeeOther, "return=%2Fjournal%2Fparked%2F" + id.String()},
 		"parked: unavailable":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": unavailable}, http.MethodGet, parkedPath(id), http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401": {who, http.MethodPost, parkedPath(id) + "/post", http.StatusSeeOther, "return=%2Fjournal%2Fparked%2F" + id.String()},
+		"decision: who am I, 401": {who, http.MethodPost, parkedPath(id) + "/post", http.StatusOK, "return=%2Fjournal%2Fparked%2F" + id.String()},
 		"decision: unavailable":   {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/parked-journal-entries/": unavailable}, http.MethodPost, parkedPath(id) + "/cancel", http.StatusServiceUnavailable, ""},
 		"withdraw: unavailable":   {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/approval-requests/": unavailable}, http.MethodPost, parkedPath(id) + "/withdraw", http.StatusServiceUnavailable, ""},
 		"withdraw: refused":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/approval-requests/": answer(403, problemJSON(403, "identity.permission_missing")), "GET /v1/parked-journal-entries/": pending}, http.MethodPost, parkedPath(id) + "/withdraw", http.StatusForbidden, ""},
 		"change: who am I, 401":   {who, http.MethodGet, parkedPath(id) + "/edit", http.StatusSeeOther, "return=%2Fjournal%2Fparked%2F" + id.String()},
 		"change: unavailable":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": unavailable}, http.MethodGet, parkedPath(id) + "/edit", http.StatusServiceUnavailable, ""},
-		"save: who am I, 401":     {who, http.MethodPost, parkedPath(id) + "/edit", http.StatusSeeOther, "return=%2Fjournal%2Fparked%2F" + id.String()},
+		"save: who am I, 401":     {who, http.MethodPost, parkedPath(id) + "/edit", http.StatusOK, "return=%2Fjournal%2Fparked%2F" + id.String()},
 		"save: entry 503":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": unavailable}, http.MethodPost, parkedPath(id) + "/edit", http.StatusServiceUnavailable, ""},
-		"lines: who am I, 401":    {who, http.MethodPost, parkedPath(id) + "/lines", http.StatusSeeOther, "return=%2Fjournal%2Fparked%2F" + id.String()},
+		"lines: who am I, 401":    {who, http.MethodPost, parkedPath(id) + "/lines", http.StatusOK, "return=%2Fjournal%2Fparked%2F" + id.String()},
 		"lines: entry 503":        {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": unavailable}, http.MethodPost, parkedPath(id) + "/lines", http.StatusServiceUnavailable, ""},
 		"save: unavailable":       {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/parked-journal-entries/": parkedOK, "GET /v1/accounts": empty, "PATCH /v1/parked-journal-entries/": unavailable}, http.MethodPost, parkedPath(id) + "/edit", http.StatusServiceUnavailable, ""},
 	} {
@@ -249,8 +249,8 @@ func TestJournalUnavailable(t *testing.T) {
 					typedLine{account: id.String(), amount: "-1.00"})
 				r = b.do(tc.method, tc.path, v)
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) && !strings.Contains(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) && !strings.Contains(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

@@ -324,6 +324,64 @@ func TestRecord(t *testing.T) {
 	})
 }
 
+// TestAuthenticated: once a step-up operation recorded how the person
+// authenticated, every entry the request adds carries it beside its own
+// detail, the entries added before do not, and the caller's map is left
+// as it was; refusals are not entries of the change and carry none.
+func TestAuthenticated(t *testing.T) {
+	pool := pgtest.Pool(t)
+	ten := pgtest.NewTenant(t)
+	facts := map[string]any{"auth_time": "2026-12-15T09:59:00Z", "amr": []string{"pwd", "mfa"}}
+	err := asApp(t, pool, ten.ID, func(ctx context.Context, tx pgx.Tx) error {
+		ctx, buf := audit.WithBuffer(reqctx.WithPrincipal(reqctx.WithTx(ctx, tx), actor(ten)))
+		before, own := uuid.New(), map[string]any{"reason": "r"}
+		if err := audit.Add(ctx, audit.Entry{Action: "identity.principal.block", ObjectType: "identity.principal", ObjectID: before}); err != nil {
+			return err
+		}
+		if err := audit.Authenticated(ctx, facts); err != nil {
+			return err
+		}
+		after, bare, refused := uuid.New(), uuid.New(), uuid.New()
+		for id, detail := range map[uuid.UUID]map[string]any{after: own, bare: nil} {
+			if err := audit.Add(ctx, audit.Entry{Action: "identity.principal.block", ObjectType: "identity.principal", ObjectID: id, Detail: detail}); err != nil {
+				return err
+			}
+		}
+		if err := audit.Refuse(ctx, audit.Entry{Action: "identity.principal.block", ObjectType: "identity.principal", ObjectID: refused}); err != nil {
+			return err
+		}
+		if _, changed := own[audit.AuthenticationDetail]; changed {
+			t.Error("the caller's detail: got the authentication added to it, want it left as it was")
+		}
+		if err := buf.Flush(ctx, tx, actor(ten), "", time.Now()); err != nil {
+			return err
+		}
+		for _, c := range []struct {
+			name string
+			id   uuid.UUID
+			want bool
+		}{{"before", before, false}, {"after", after, true}, {"without a detail", bare, true}, {"a refusal", refused, false}} {
+			var carries, kept bool
+			if err := tx.QueryRow(ctx, `SELECT detail ? 'authentication', coalesce(detail->>'reason' = 'r', false) FROM audit.audit_event WHERE object_id = $1`, c.id).Scan(&carries, &kept); err != nil {
+				return err
+			}
+			if carries != c.want {
+				t.Errorf("%s: authentication in the detail: got %v, want %v", c.name, carries, c.want)
+			}
+			if c.id == after && !kept {
+				t.Errorf("%s: got the entry's own detail dropped, want it kept", c.name)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.Authenticated(context.Background(), facts); !errors.Is(err, audit.ErrNoBuffer) {
+		t.Errorf("outside a unit of work: got %v, want %v", err, audit.ErrNoBuffer)
+	}
+}
+
 // TestRefusals: a refusal outlives the request's work: FlushRefusals
 // writes it alone. Discard drops it with the work it discards.
 func TestRefusals(t *testing.T) {

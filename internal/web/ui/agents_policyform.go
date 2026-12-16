@@ -51,7 +51,7 @@ func agentAdminPolicyFormPage(f AgentAdminPolicyForm) templ.Component {
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "agentadmin-errors", Title: ds.M(i18n.AgentAdminFormErrors), Items: wrong}
 	}
-	return ds.FormPage{Header: header, Notice: agentAdminFormNotice(f), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "agentadmin-kept", agentAdminFormNotice(f)), Form: form}
 }
 
 // agentAdminFormNotice is what the form says above itself: the API's

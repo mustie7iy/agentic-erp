@@ -91,6 +91,14 @@ type Config struct {
 	TrustDomain     string          // ERP_TRUST_DOMAIN: the SPIFFE trust domain of the services' identities; set, the API serves the router alone and /control the global plane (ADR-0033)
 	AtRest          AtRest          // ERP_AT_REST: how each store encrypts at rest, stated per environment and checked at start (ADR-0033)
 	Walkthrough     Walkthrough     // ERP_WALKTHROUGH_RECEIVER and _CA: the walkthrough's webhook receiver, development only (ADR-0041)
+	// StepUp is how recent a person's sign-in with a second factor must be
+	// for the operations marked x-step-up (ADR-0031 As built, product
+	// owner 2026-12-15): ERP_STEP_UP_MAX_AGE, required in production and
+	// 5m by default in development, between 1m and 15m; and
+	// ERP_STEP_UP_SECOND_FACTOR, required (the default) or optional, which
+	// development alone allows: a fresh sign-in alone then passes where the
+	// provider can prove no second factor.
+	StepUp authn.StepUp
 	// Secrets resolves references (env:, file:, vault:) for the settings that
 	// carry secrets and for connectors' secret_ref.
 	Secrets secrets.Resolver
@@ -268,6 +276,7 @@ func Load(getenv func(string) string) (Config, error) {
 	l.server(&c)
 	c.Environment = l.getenv("ERP_ENV")
 	l.walkthrough(&c)
+	l.stepUp(&c)
 	l.errs = append(l.errs, checkEnvironment(c)...)
 	return c, errors.Join(l.errs...)
 }
@@ -562,6 +571,45 @@ func (l *loader) lifetimes(c *Config) {
 		if u, err := url.Parse(c.PublicURL); err != nil || u.Scheme == "" || u.Host == "" {
 			l.errs = append(l.errs, errors.New("ERP_PUBLIC_URL must be a base URL such as https://api.example.com"))
 		}
+	}
+}
+
+// Bounds and development default of ERP_STEP_UP_MAX_AGE.
+const (
+	minStepUpAge = time.Minute
+	maxStepUpAge = 15 * time.Minute
+	devStepUpAge = 5 * time.Minute
+)
+
+// stepUp reads the step-up rule. In production the window must be stated
+// and a second factor is required: a missing or relaxed security setting
+// fails startup rather than falling back. Without a known ERP_ENV, which
+// fails startup on its own, it reads nothing.
+func (l *loader) stepUp(c *Config) {
+	if CheckEnvironment(c.Environment) != nil {
+		return
+	}
+	production := c.Environment == Production
+	raw := l.getenv("ERP_STEP_UP_MAX_AGE")
+	switch age, err := time.ParseDuration(raw); {
+	case raw == "" && production:
+		l.errs = append(l.errs, errors.New("ERP_STEP_UP_MAX_AGE is required with ERP_ENV=production: how recent a person's sign-in with a second factor must be to grant a role, block a principal or change the AI policy, between 1m and 15m (5m recommended)"))
+	case raw == "":
+		c.StepUp.MaxAge = devStepUpAge
+	case err != nil || age < minStepUpAge || age > maxStepUpAge:
+		l.errs = append(l.errs, errors.New("ERP_STEP_UP_MAX_AGE must be a duration between 1m and 15m, such as 5m"))
+	default:
+		c.StepUp.MaxAge = age
+	}
+	switch factor := l.getenv("ERP_STEP_UP_SECOND_FACTOR"); factor {
+	case "", "required":
+	case "optional":
+		if production {
+			l.errs = append(l.errs, errors.New("ERP_STEP_UP_SECOND_FACTOR=optional must not be set with ERP_ENV=production: a step-up must prove a second factor"))
+		}
+		c.StepUp.FactorOptional = true
+	default:
+		l.errs = append(l.errs, fmt.Errorf("ERP_STEP_UP_SECOND_FACTOR %q must be required or optional (development only)", factor))
 	}
 }
 

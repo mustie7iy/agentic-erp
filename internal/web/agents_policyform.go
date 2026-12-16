@@ -54,7 +54,8 @@ func (s *Server) agentAdminBarred(w http.ResponseWriter, r *http.Request, p *per
 }
 
 // agentAdminPolicyEdit is the form of the policy's change, as the policy
-// is.
+// is, or as the person typed it before a step-up sign-in came between
+// (keptDraft), with what it widens to confirm again.
 func (s *Server) agentAdminPolicyEdit(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok || s.agentAdminBarred(w, r, p, m) {
@@ -65,8 +66,15 @@ func (s *Server) agentAdminPolicyEdit(w http.ResponseWriter, r *http.Request, p 
 		return
 	}
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
-	s.showAgentAdminForm(w, r, p, m, pol, http.StatusOK, ui.AgentAdminPolicyForm{Key: uuid.NewString(), ETag: tag,
-		Values: agentAdminTypedOf(pol, loc)})
+	f := ui.AgentAdminPolicyForm{Key: uuid.NewString(), ETag: tag, Values: agentAdminTypedOf(pol, loc)}
+	if d, ok := s.keptDraft(w, r, p); ok && d.Form == draftAIPolicy {
+		if d.keptAt(tag) {
+			f.Values, f.Kept, f.Widens = d.Fields, true, agentAdminChangeOf(pol, d.Fields, loc).widens
+		} else {
+			f.Refusal = movedMeanwhile(i18n.AgentAdminPolicyChangeRefused)
+		}
+	}
+	s.showAgentAdminForm(w, r, p, m, pol, http.StatusOK, f)
 }
 
 // showAgentAdminForm renders the form with status, the platform's aliases
@@ -111,7 +119,8 @@ func (s *Server) agentAdminPolicySave(w http.ResponseWriter, r *http.Request, p 
 	s.showAgentAdminForm(w, r, p, m, pol, http.StatusUnprocessableEntity, f)
 }
 
-// agentAdminSend sends the patch at the form's ETag under its key.
+// agentAdminSend sends the patch at the form's ETag under its key; a
+// step-up asked keeps the form across the sign-in (formRefusal).
 func (s *Server) agentAdminSend(w http.ResponseWriter, r *http.Request, p *person, m me, pol gen.AiPolicy, f ui.AgentAdminPolicyForm,
 	patch *gen.AiPolicyUpdate) {
 	res, err := s.API.UpdateAiPolicy(r.Context(), patch, gen.UpdateAiPolicyParams{IfMatch: f.ETag, IdempotencyKey: f.Key})
@@ -119,7 +128,8 @@ func (s *Server) agentAdminSend(w http.ResponseWriter, r *http.Request, p *perso
 		http.Redirect(w, r, ui.AIPolicyFor(url.Values{"done": {"changed"}}), http.StatusSeeOther)
 		return
 	}
-	prob, show := s.refusal(w, r, p, "updateAiPolicy", res, err)
+	prob, show := s.formRefusal(w, r, p, "updateAiPolicy", res, err, formDraft{Path: ui.AIPolicyEditPath, Form: draftAIPolicy,
+		Version: f.ETag, Fields: f.Values})
 	if !show {
 		return
 	}

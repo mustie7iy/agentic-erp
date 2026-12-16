@@ -363,6 +363,7 @@ summary() {
 # as makes the named person the caller of what follows.
 as() {
   ERP_TOKEN=$(cat "$WORK/tokens/$1")
+  CALLER=$1
   export ERP_TOKEN
   printf '   %s(as %s)%s\n' "$DIM" "$(cat "$WORK/tokens/$1.name")" "$R"
 }
@@ -374,6 +375,9 @@ as() {
 api() {
   local want=$1 filter=$2 out status
   shift 2
+  case "$1" in
+  createRoleAssignment | blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
+  esac
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
   local c0=${EPOCHREALTIME//[!0-9]/}
   out=$("$ERP" call "$@" 2>"$WORK/stderr" || true) # 4xx answers exit 1: the status is checked below
@@ -483,6 +487,22 @@ token() {
   "$ERP" token -tenant "$TENANT" -subject "$1" >"$WORK/tokens/$1" 2>"$WORK/stderr" ||
     fail "no token for $1 ($(cat "$WORK/stderr")): is the server running with ERP_DEV_ISSUER=true?"
   printf '%s' "$2" >"$WORK/tokens/$1.name"
+  printf '%s' "$TENANT" >"$WORK/tokens/$1.tenant"
+}
+
+# signed_in_again has the current person (as) sign in again with their
+# second factor, as a person does when the server asks for a step-up
+# before a role grant, a block, an AI policy change, or binding a person
+# to the identity provider or removing the binding (ADR-0031 As built):
+# their pass, minted once, is minutes or hours old by then. api calls it
+# before those operations unless STEPPED_UP is set (step_step_up shows
+# the refusals).
+signed_in_again() {
+  [ -n "${CALLER:-}" ] || fail "no current person to sign in again (as)"
+  "$ERP" token -tenant "$(cat "$WORK/tokens/$CALLER.tenant")" -subject "$CALLER" >"$WORK/tokens/$CALLER" 2>"$WORK/stderr" ||
+    fail "no token for $CALLER ($(cat "$WORK/stderr"))"
+  ERP_TOKEN=$(cat "$WORK/tokens/$CALLER")
+  export ERP_TOKEN
 }
 
 # cents AMOUNT is a two-decimal amount in whole cents, for the
@@ -10574,6 +10594,7 @@ leaving_tenant() {
   excerpt '"  tenant \(.name): \(.status), company '"$CC"' is legal entity \(.provisioned.legal_entities["'"$CC"'"])"'
   LEAVING=$(field .id) LEAVING_LE=$(field ".provisioned.legal_entities[\"$CC\"]")
   "$ERP" token -tenant "$LEAVING" -subject "$2" >"$WORK/tokens/$2" 2>"$WORK/stderr" || fail "no token for $2 ($(cat "$WORK/stderr"))"
+  printf '%s' "$LEAVING" >"$WORK/tokens/$2.tenant"
   printf '%s' "$3" >"$WORK/tokens/$2.name"
 }
 
@@ -13831,9 +13852,12 @@ step_expense_report() {
   QUIET=1 api 200 '' listAuditEvents -p object_type=payables.expense_report -p "object_id=$report"
   expect "the report's audit trail" "$(field '[.items[].action] | sort | join(" ")')" "payables.expense_report.create payables.expense_report.post"
   as tom
-  say "A payment run pays Ben's open item as a supplier's. Tom proposes a run from RBC for what is due within 30 days:"
+  # The run's dates are the step's own: Maple's day now and the item's due
+  # date as posted, not the day the story started, so a story that crosses
+  # midnight between the posting and the run still finds Ben's item due.
+  say "A payment run pays Ben's open item as a supplier's. Tom proposes a run from RBC for what is due by Ben's due date:"
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$due\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' getPaymentRun -p "id=$run"
@@ -23607,7 +23631,9 @@ step_sales_backlog() {
 # change how she signs in herself; she removes the binding with a reason
 # and binds the person again; nor may she bind Carla, who decides
 # approvals. The stand-in stops with the step; its provider stays
-# registered, as a company's would.
+# registered, as a company's would. Binding and removing a binding ask
+# for a step-up (ADR-0031 As built (step-up)): api signs Ada in again
+# with her second factor right before each (signed_in_again).
 step_signin_binding() {
   heading "Step 171 — A person bound to the tenant's identity provider: Ada binds a new person to the provider Olga registered, reads the binding back, removes it with a reason and binds again; binding herself and an approver refused"
   local issuer provider bea me tag carla
@@ -23725,6 +23751,54 @@ step_screens_data() {
   screens_analytics
   screens_webhook
   screens_ai_policy
+  passed
+}
+
+# step_step_up is the product owner's step-up (2026-12-15; ADR-0031 As
+# built): granting a role, blocking a principal, changing the AI policy
+# and binding a person or removing the binding need a sign-in with a second factor within the server's window (5
+# minutes here). Ada's pass from a sign-in ten minutes old is refused with
+# the RFC 9470 challenge, and so is a fresh one by password alone; she
+# signs in again with her second factor and the role is granted, its audit
+# entry recording how she signed in. The story's other grants are made the
+# same way: api signs the person in again right before an operation that
+# asks for it (signed_in_again).
+step_step_up() {
+  heading "Step 172 — Step-up: a role is granted only on a fresh sign-in with a second factor"
+  local uma body challenge stale assignment
+  as ada
+  say "Ada adds Uma, an internal auditor, who is to read the books as a financial analyst:"
+  api 201 '"\(.display_name): \(.status)"' createPrincipal \
+    -body '{"kind": "human", "external_subject": "uma", "display_name": "Uma Internal Auditor", "all_companies": true}'
+  uma=$(field .id)
+  body="{\"principal_id\": \"$uma\", \"role_id\": \"$(role financial_analyst)\"}"
+  say "Granting the role on a pass Ada signed in for ten minutes ago is refused: the server asks for a sign-in"
+  say "within the last five minutes (max_age, RFC 9470's challenge), and changes nothing:"
+  show erp token -tenant … -subject ada -auth-age 10m
+  stale=$("$ERP" token -tenant "$TENANT" -subject ada -auth-age 10m 2>"$WORK/stderr") || fail "no token for ada ($(cat "$WORK/stderr"))"
+  ERP_TOKEN=$stale STEPPED_UP=1 refused 401 identity.step_up_required createRoleAssignment -body "$body"
+  show curl -si -X POST "\$ERP_API_URL/v1/role-assignments" … "| grep -i www-authenticate"
+  challenge=$(curl -s -D - -o /dev/null -X POST -H "Authorization: Bearer $stale" -H 'Content-Type: application/json' \
+    -H "Idempotency-Key: step-up-challenge-$$" --data-binary "$body" "$ERP_API_URL/v1/role-assignments" | tr -d '\r' | sed -n 's/^[Ww][Ww][Ww]-[Aa]uthenticate: //p')
+  say "  WWW-Authenticate: $challenge"
+  case "$challenge" in
+  *'error="insufficient_user_authentication"'*'max_age="300"'*) ;;
+  *) fail "the step-up challenge: got '$challenge', expected insufficient_user_authentication with max_age=\"300\"" ;;
+  esac
+  say "A pass from a sign-in just now, but by password alone (amr pwd), is refused too: it shows no second factor:"
+  show erp token -tenant … -subject ada -amr pwd
+  ERP_TOKEN=$("$ERP" token -tenant "$TENANT" -subject ada -amr pwd 2>"$WORK/stderr") || fail "no token for ada ($(cat "$WORK/stderr"))"
+  STEPPED_UP=1 refused 401 identity.step_up_required createRoleAssignment -body "$body"
+  as ada
+  QUIET=1 api 200 '' listRoleAssignments -p "principal_id=$uma"
+  expect "Uma's roles after the refusals" "$(field '.items | length')" 0
+  say "Ada signs in again with her second factor (amr pwd mfa), and the role is granted; its audit entry records the sign-in:"
+  signed_in_again
+  STEPPED_UP=1 api 201 '"role assignment for Uma from \(.valid_from)"' createRoleAssignment -body "$body"
+  assignment=$(field .id)
+  api 200 '.items[] | "\(.action): signed in at \(.detail.authentication.auth_time) by \(.detail.authentication.amr | join(" "))"' \
+    listAuditEvents -p "object_id=$assignment"
+  expect "the grant's audited second factor" "$(field '.items[0].detail.authentication.amr | any(. == "mfa")')" true
   passed
 }
 
@@ -26122,7 +26196,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_step_up step_close'
 
 main() {
   stop_unseen

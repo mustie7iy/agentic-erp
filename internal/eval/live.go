@@ -10,11 +10,13 @@ import (
 	"maps"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
 	"github.com/mustie7iy/agentic-erp/internal/llm"
+	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 )
 
@@ -30,7 +32,19 @@ type ControlPlane struct {
 	APIURL     string // the public API, e.g. http://localhost:8080
 	Mint       Mint
 	HTTP       *http.Client // nil: http.DefaultClient
+	// Now is the run's clock, by which the administrator's token is
+	// judged old (nil: the wall clock).
+	Now func() time.Time
 }
+
+// adminTokenAge is how old the administrator's token may be before Admin
+// mints another. The development issuer's token shows a sign-in when it
+// was minted, and a step-up operation (updateAiPolicy in a case's setup)
+// needs one within the cell's window, a minute at its shortest
+// (ERP_STEP_UP_MAX_AGE; ADR-0031 As built: step-up): a token minted once,
+// with the tenant, is refused 401 identity.step_up_required at a step-up
+// call made after the window.
+const adminTokenAge = 30 * time.Second
 
 // New creates a tenant from body, named eval-<uuid>.
 func (cp *ControlPlane) New(ctx context.Context, body any) (Tenant, error) {
@@ -54,12 +68,10 @@ func (cp *ControlPlane) New(ctx context.Context, body any) (Tenant, error) {
 		// finds: offboard it by hand.
 		return nil, fmt.Errorf("eval: create the tenant %s: %w", name, err)
 	}
-	t := &liveTenant{cp: cp, id: created.ID}
-	token, err := cp.Mint(ctx, created.ID.String(), subject)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("eval: the administrator's token: %w", err), t.Close(context.WithoutCancel(ctx)))
+	t := &liveTenant{cp: cp, id: created.ID, subject: subject}
+	if _, err := t.Admin(ctx); err != nil {
+		return nil, errors.Join(err, t.Close(context.WithoutCancel(ctx)))
 	}
-	t.admin = &apitools.Client{BaseURL: cp.APIURL, Token: token, HTTP: cp.HTTP}
 	return t, nil
 }
 
@@ -98,13 +110,30 @@ func (cp *ControlPlane) control(ctx context.Context, method, path string, body a
 	return errs.Wrapf(json.Unmarshal(answer, into), "eval: %s %s: decode the answer", method, path)
 }
 
+// liveTenant is a throwaway tenant of a live run, used by one repeat at a
+// time.
 type liveTenant struct {
-	cp    *ControlPlane
-	id    uuid.UUID
-	admin *apitools.Client
+	cp      *ControlPlane
+	id      uuid.UUID
+	subject string // the administrator's
+	admin   *apitools.Client
+	minted  time.Time // when the administrator's token was minted
 }
 
-func (t *liveTenant) Admin() *apitools.Client { return t.admin }
+// Admin is the administrator's client, with a token minted again once it
+// is adminTokenAge old.
+func (t *liveTenant) Admin(ctx context.Context) (*apitools.Client, error) {
+	now := clock.Now(t.cp.Now)
+	if t.admin != nil && now.Sub(t.minted) < adminTokenAge {
+		return t.admin, nil
+	}
+	token, err := t.cp.Mint(ctx, t.id.String(), t.subject)
+	if err != nil {
+		return nil, fmt.Errorf("eval: the administrator's token: %w", err)
+	}
+	t.admin, t.minted = &apitools.Client{BaseURL: t.cp.APIURL, Token: token, HTTP: t.cp.HTTP}, now
+	return t.admin, nil
+}
 
 func (t *liveTenant) As(ctx context.Context, subject string) (*apitools.Client, error) {
 	token, err := t.cp.Mint(ctx, t.id.String(), subject)
@@ -122,10 +151,28 @@ func (t *liveTenant) Close(ctx context.Context) error {
 
 // DevIssuer mints tokens from a server running with ERP_DEV_ISSUER (its
 // admin listener's /dev/token): the local cell a live run uses, and erp
-// token.
+// token. The person signed in just now with a second factor.
 func DevIssuer(adminURL string, h *http.Client) Mint {
+	return devMint(adminURL, h, nil)
+}
+
+// DevIssuerSignIn is DevIssuer for a person who signed in age ago by the
+// methods amr names (an empty list names none), to show what a step-up
+// refuses (erp token -auth-age, -amr).
+func DevIssuerSignIn(adminURL string, h *http.Client, age time.Duration, amr []string) Mint {
+	if amr == nil {
+		amr = []string{}
+	}
+	return devMint(adminURL, h, map[string]any{"auth_age_seconds": int64(age / time.Second), "amr": amr})
+}
+
+// devMint asks the admin listener for a token, with the sign-in's facts
+// in extra (none: the issuer's default).
+func devMint(adminURL string, h *http.Client, extra map[string]any) Mint {
 	return func(ctx context.Context, tenant, subject string) (string, error) {
-		raw, _ := json.Marshal(map[string]string{"tenant_id": tenant, "subject": subject}) // strings always encode
+		body := map[string]any{"tenant_id": tenant, "subject": subject}
+		maps.Copy(body, extra)
+		raw, _ := json.Marshal(body) // strings, numbers and lists of strings always encode
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(adminURL, "/")+"/dev/token", bytes.NewReader(raw))
 		if err != nil {
 			return "", fmt.Errorf("admin listener %q: %w", adminURL, err)

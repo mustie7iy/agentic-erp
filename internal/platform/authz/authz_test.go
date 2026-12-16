@@ -2,14 +2,18 @@ package authz_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api"
+	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
+	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
@@ -895,4 +899,122 @@ func TestActingFor(t *testing.T) {
 			t.Errorf("a person: got %s %v, want their own access %s", got, err, want)
 		}
 	})
+}
+
+// TestStepUp: an operation marked x-step-up asks a person, once their
+// permissions allow it, for a recent sign-in with a second factor, and
+// records how they signed in on the operation's audit entries; an
+// unmarked operation asks nothing; an agent or a service is refused as
+// for x-agent: false, even were the operation open to them; the zero
+// rule refuses the operation.
+func TestStepUp(t *testing.T) {
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	ops := map[string]api.Operation{
+		"marked":   {ID: "marked", Method: "POST", Permission: "platform.operation.cancel", StepUp: true},
+		"unmarked": {ID: "unmarked", Method: "POST", Permission: "platform.operation.cancel"},
+		"open":     {ID: "open", Method: "POST", Permission: "platform.operation.cancel", StepUp: true, AgentAllowed: true},
+	}
+	a := authz.New(ops)
+	a.StepUp, a.Now = authn.StepUp{MaxAge: 5 * time.Minute}, func() time.Time { return now }
+	second := reqctx.MFA{AMRValues: []string{"mfa"}}
+	fresh := reqctx.Claims{MFA: second, AuthTime: now.Add(-time.Minute), ACR: "urn:loa:2", AMR: []string{"pwd", "mfa"}}
+	stale := reqctx.Claims{MFA: second, AuthTime: now.Add(-time.Hour), AMR: []string{"pwd", "mfa"}}
+	ten := pgtest.NewTenant(t, "platform.operation.cancel")
+	bare := pgtest.NewTenant(t)
+	for _, c := range []struct {
+		name   string
+		ten    pgtest.Tenant
+		actor  func(pgtest.Tenant) pgtest.Actor
+		op     string
+		claims *reqctx.Claims
+		rule   authn.StepUp
+		code   string
+	}{
+		{"fresh", ten, human, "marked", &fresh, a.StepUp, ""},
+		{"stale", ten, human, "marked", &stale, a.StepUp, "identity.step_up_required"},
+		{"no token", ten, human, "marked", nil, a.StepUp, "identity.step_up_unprovable"},
+		{"stale, unmarked", ten, human, "unmarked", &stale, a.StepUp, ""},
+		{"stale, without the permission", bare, human, "marked", &stale, a.StepUp, "identity.permission_missing"},
+		{"an agent", ten, agent, "open", &fresh, a.StepUp, "identity.agent_not_allowed"},
+		{"a service", ten, service, "open", &fresh, a.StepUp, "identity.agent_not_allowed"},
+		{"a service, x-agent: false", ten, service, "marked", &fresh, a.StepUp, "identity.agent_not_allowed"},
+		{"no window", ten, human, "marked", &fresh, authn.StepUp{}, "platform.internal"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			az := authz.New(ops)
+			az.StepUp, az.Now = c.rule, a.Now
+			as(t, c.ten, c.actor(c.ten), func(ctx context.Context) {
+				if c.claims != nil {
+					ctx = reqctx.WithClaims(ctx, *c.claims)
+				}
+				ctx, buf := audit.WithBuffer(ctx)
+				err := az.Authorize(ctx, c.op)
+				if got := problem.From(err).Code; c.code != "" && got != c.code {
+					t.Fatalf("got %v, want %s", err, c.code)
+				}
+				if c.code == "" && err != nil {
+					t.Fatalf("got %v, want authorized", err)
+				}
+				if err := audit.Add(ctx, audit.Entry{Action: "platform.operation.cancel"}); err != nil {
+					t.Fatal(err)
+				}
+				_, recorded := buffered(t, buf)[audit.AuthenticationDetail]
+				if want := c.code == "" && c.op == "marked"; recorded != want {
+					t.Errorf("authentication in the audit detail: got %v, want %v", recorded, want)
+				}
+			})
+		})
+	}
+	t.Run("the audit detail", func(t *testing.T) {
+		as(t, ten, ten.Human, func(ctx context.Context) {
+			ctx, buf := audit.WithBuffer(reqctx.WithClaims(ctx, fresh))
+			if err := a.Authorize(ctx, "marked"); err != nil {
+				t.Fatal(err)
+			}
+			if err := audit.Add(ctx, audit.Entry{Action: "platform.operation.cancel", Detail: map[string]any{"reason": "r"}}); err != nil {
+				t.Fatal(err)
+			}
+			detail := buffered(t, buf)
+			want := `{"acr":"urn:loa:2","amr":["pwd","mfa"],"auth_time":"2026-12-15T09:59:00Z"}`
+			if got, _ := json.Marshal(detail[audit.AuthenticationDetail]); string(got) != want {
+				t.Errorf("authentication: got %s, want %s", got, want)
+			}
+			if detail["reason"] != "r" {
+				t.Errorf("the entry's own detail: got %v, want reason r kept", detail)
+			}
+		})
+	})
+	t.Run("outside a unit of work", func(t *testing.T) {
+		as(t, ten, ten.Human, func(ctx context.Context) {
+			if err := a.Authorize(reqctx.WithClaims(ctx, fresh), "marked"); !errors.Is(err, audit.ErrNoBuffer) {
+				t.Errorf("got %v, want %v", err, audit.ErrNoBuffer)
+			}
+		})
+	})
+}
+
+func human(t pgtest.Tenant) pgtest.Actor   { return t.Human }
+func agent(t pgtest.Tenant) pgtest.Actor   { return t.Agent }
+func service(t pgtest.Tenant) pgtest.Actor { return t.Service }
+
+// buffered is the detail of the last entry buf holds, as it would be
+// written: the buffer is flushed into a rolled-back transaction of its own.
+func buffered(t *testing.T, buf *audit.Buffer) map[string]any {
+	t.Helper()
+	var detail map[string]any
+	pool := pgtest.Pool(t)
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx, database.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	ten := pgtest.NewTenant(t)
+	if err := buf.Flush(ctx, tx, reqctx.Principal{ID: ten.Human.ID, Kind: reqctx.KindHuman, TenantID: ten.ID}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT detail FROM audit.audit_event WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, ten.ID).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	return detail
 }

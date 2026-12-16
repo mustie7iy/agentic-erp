@@ -281,6 +281,19 @@ Sign in as **Ada Admin** and open **Administration**.
   cannot sign in (nobody changes their own). The form also lists the
   walkthrough's stopped stand-in (port 39188); choose the sign-in service
   (port 39191).
+- **A fresh sign-in before an access change.** Granting a role, blocking
+  someone, changing the AI policy and binding a person to the sign-in
+  service or removing the binding each ask for a sign-in with a second
+  factor within the last 5 minutes, as they would with your company's own
+  service. Try it: open a person, choose **Grant a role**, pick a role and
+  select **Grant**. The workspace sends you to sign in again: choose Ada
+  Admin, and the sign-in service asks you to **Confirm second factor**
+  (a real one would ask for a code from an authenticator app or a security
+  key; here you just confirm). You come back to the same form, filled in
+  as you left it, saying **Sign-in confirmed. Check and submit again.**:
+  nothing was sent yet. Select **Grant** once more and the role is
+  granted. Within the next 5 minutes, other such changes go through
+  without asking again.
   **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
   whoever administers access does not release payment runs, and a second
@@ -414,8 +427,11 @@ the story):
   Here a stand-in on your Mac plays that part, and lets you choose who you
   are without a password. It is registered for the try-out's company the
   same way a company's real service is, and it is reachable from this Mac
-  only. It is a tool of the try-out and the tests; it is never part of
-  what is delivered.
+  only. Its second factor, asked before an access change, is a button to
+  confirm, where a real service checks an authenticator app or a
+  security key; the rule that asks for it is the production rule. It is a
+  tool of the try-out and the tests; it is never part of what is
+  delivered.
 - **The certificate warning.** A real workspace has a certificate from a
   public authority; here one is made on your Mac, so the browser warns.
 - **Outside systems** (the bank, the e-invoicing service, the warehouse

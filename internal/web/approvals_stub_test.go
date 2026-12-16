@@ -203,7 +203,7 @@ func TestApprovalsUnavailable(t *testing.T) {
 		"request: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodGet, requestPath(id), http.StatusSeeOther, "return=%2Fapprovals%2F" + id.String()},
 		"request: unavailable": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/approval-requests/": answer(503, problemJSON(503, "platform.unavailable"))},
 			http.MethodGet, requestPath(id), http.StatusServiceUnavailable, ""},
-		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, requestPath(id) + "/approve", http.StatusSeeOther,
+		"decision: who am I, 401": {map[string]http.HandlerFunc{"GET /v1/me": challenge}, http.MethodPost, requestPath(id) + "/approve", http.StatusOK,
 			"return=%2Fapprovals%2F" + id.String()},
 		"decision: rate limited": {map[string]http.HandlerFunc{"GET /v1/me": me, "POST /v1/approval-requests/": answer(429, problemJSON(429, "request.rate_limited"))},
 			http.MethodPost, requestPath(id) + "/reject", http.StatusServiceUnavailable, ""},
@@ -219,8 +219,8 @@ func TestApprovalsUnavailable(t *testing.T) {
 			} else {
 				r = b.do(tc.method, tc.path, form(token))
 			}
-			if r.status != tc.status || !strings.HasSuffix(r.location(), tc.location) {
-				t.Errorf("got %d to %q, want %d to %q", r.status, r.location(), tc.status, tc.location)
+			if r.status != tc.status || !strings.HasSuffix(r.next(t), tc.location) {
+				t.Errorf("got %d to %q, want %d to %q", r.status, r.next(t), tc.status, tc.location)
 			}
 		})
 	}

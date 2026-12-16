@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -729,23 +730,34 @@ func TestTokenCommand(t *testing.T) {
 			w.WriteHeader(404)
 			return
 		}
-		var in map[string]string
+		var in struct {
+			Subject string   `json:"subject"`
+			Age     int64    `json:"auth_age_seconds"`
+			AMR     []string `json:"amr"`
+		}
 		if !decodeRequest(t, w, r, &in) {
 			return
 		}
-		if in["subject"] == "nobody" {
+		if in.Subject == "nobody" {
 			w.WriteHeader(404)
 			w.Write([]byte(`{"code": "not_found"}`))
 			return
 		}
-		w.Write([]byte(`{"token": "t-` + in["subject"] + `", "expires_in": 3600}`))
+		// The token names how the person signed in, for the test to read.
+		w.Write([]byte(`{"token": "t-` + in.Subject + `-` + strconv.FormatInt(in.Age, 10) + `-` + strings.Join(in.AMR, "+") + `", "expires_in": 3600}`))
 	}))
 	defer minted.Close()
 	env := map[string]string{"ERP_ADMIN_URL": minted.URL}
 	getenv = func(k string) string { return env[k] }
 	t.Cleanup(func() { getenv = os.Getenv })
-	if got := must(t, "token", "-tenant", "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01", "-subject", "ada"); !strings.Contains(got, "t-ada") {
-		t.Fatalf("token: %s", got)
+	if got := must(t, "token", "-tenant", "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01", "-subject", "ada"); !strings.Contains(got, "t-ada-0-pwd+mfa") {
+		t.Fatalf("token: got %s, want a fresh sign-in with a second factor", got)
+	}
+	if got := must(t, "token", "-tenant", "x", "-subject", "ada", "-auth-age", "10m", "-amr", "pwd"); !strings.Contains(got, "t-ada-600-pwd") {
+		t.Fatalf("token: got %s, want a sign-in ten minutes ago by password", got)
+	}
+	if got := must(t, "token", "-tenant", "x", "-subject", "ada", "-amr", ""); !strings.HasSuffix(strings.TrimSpace(got), "t-ada-0-") {
+		t.Fatalf("token: got %s, want a sign-in by no method named", got)
 	}
 	fails(t, "flag provided", "token", "-x")
 	fails(t, "-subject is required", "token", "-tenant", "x")
