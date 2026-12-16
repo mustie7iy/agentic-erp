@@ -23616,7 +23616,11 @@ step_signin_binding() {
   issuer="http://$SIGNIN_ADDR"
   say "Olga, the operator, registers Maple's identity provider (here the try-out's sign-in stand-in at $issuer);"
   say "the control plane reads its discovery document before it accepts it:"
-  control 201 POST "/tenants/$TENANT/identity-providers" "{\"issuer\": \"$issuer\", \"audience\": \"erp-api\"}" "Idempotency-Key: walk-signin-$TENANT"
+  # An issuer and audience are the cell's, held by one active provider, and
+  # this one stays registered: a run on a database an earlier run left
+  # (RUN_TAG, step_provision) registers its own audience beside the same
+  # stand-in's address instead of meeting 409 identity.provider_taken.
+  control 201 POST "/tenants/$TENANT/identity-providers" "{\"issuer\": \"$issuer\", \"audience\": \"erp-api${RUN_TAG// /-}\"}" "Idempotency-Key: walk-signin-$TENANT"
   excerpt '"  identity provider \(.issuer): \(.status)"'
   as ada
   say "Ada creates a person who joins today; created here, they are known by their development pass alone:"
