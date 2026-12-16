@@ -8,5 +8,5 @@
 # is the version the bus's tests run (go.mod's nats-server).
 #
 # name       source                            tag            linux/arm64 digest
-pgbouncer    ghcr.io/cloudnative-pg/pgbouncer  1.26.1-202611251233-trixie  sha256:a27b752fa71bbbd60ca32207e239463f18ed7b7abc8d8e75db62b6b1096c0a81
+pgbouncer    ghcr.io/cloudnative-pg/pgbouncer  1.26.2-202612161030-trixie  sha256:533517e48de3e2a92907fe008e683e886258818f1b1c3cfff73062e9f4e01374
 nats         docker.io/library/nats            2.15.1-scratch  sha256:104c96a9d513e93352d64daf2943cd9df629c4d4122508d4993d8704638468dc

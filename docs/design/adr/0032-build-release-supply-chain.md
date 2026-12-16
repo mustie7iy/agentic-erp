@@ -502,6 +502,35 @@ exceptions.
   step did not pull the image: the ship gate's `make image-scan` is the
   proof on the pinned digest. The two tracker items pin a PgBouncer
   build with 3.5.10 and deb13u6 and remove the entries.
+- **Sixth and seventh ended (2026-12-16, pgbrepin).** main's full run
+  49757954777 failed in Image scan on CVE-2026-150246 (High) in
+  login.defs and passwd 1:4.17.4-2 of the PgBouncer pin, fixed in
+  Debian 13's 1:4.17.5-0+deb13u1. CloudNativePG published
+  1.26.2-202612161030-trixie on 2026-12-16 (the 1.26.2 and 1.26.2-trixie
+  tags name the same index), and PgBouncer is re-pinned to it: index
+  `sha256:8f0205cc5aa3d5ee98a28183f41459a4d47cf83c7fa1a9b93ee19734d5c3e18d`
+  in `scripts/failover.sh`, linux/arm64
+  `sha256:533517e48de3e2a92907fe008e683e886258818f1b1c3cfff73062e9f4e01374`
+  in `deploy/images/upstream.txt` and the chart's test values (linux/amd64
+  `sha256:633d5f131509fbac4b553bb0f35ef5f8e7844634dd2a0cf2dd1c31d551b3f3d7`,
+  for the record). The step pulled the arm64 image by digest and read its
+  packages: passwd and login.defs 1:4.17.5-0+deb13u1, libssl3t64, openssl
+  and openssl-provider-legacy 3.5.10-1~deb13u1, libc6 and libc-bin
+  2.41-12+deb13u6, pgbouncer 1.26.2-1.pgdg13+1; it keeps the entrypoint
+  `/usr/bin/pgbouncer` and runs as pgbouncer, uid 998 and gid 996, which
+  the chart (`deploy/helm/erp-cell/templates/pgbouncer.yaml`) sets. So
+  the 27 OpenSSL and the 4 glibc entries go, before their date
+  (2026-12-21), as the product owner's terms for both said; no other
+  image needed them (erp-analytics's base carries the fixed versions
+  since 2026-12-09), and `.grype.yaml` accepts nothing again
+  (`ignore: []`). PgBouncer 1.26.2 (2026-12-15) is a security release
+  (ten CVEs, among them a packet of one client reaching another's server
+  connection in transaction pooling, which the cells use) with no changed
+  setting or default; its behaviour changes refuse an empty SCRAM
+  password, an over-long password and an over-long SCRAM nonce, none of
+  which the chart's or the failover rehearsal's configuration
+  (`auth_type = scram-sha-256`, an `auth_file` with passwords, no
+  `auth_query`) relies on.
 - **The govulncheck exception renewed (2026-12-08, batch 113 S).**
   GO-2026-6974 in `temporal/` (`.govulncheck.yaml`) ran out on
   2026-12-07 and failed batch 113 S's ship gate; the product owner
