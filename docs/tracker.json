@@ -10264,6 +10264,13 @@
       "r": "scripts/try-it.sh (live_key, live_banner) · scripts/walkthrough/live.sh (model_live) · scripts/walkthrough.sh WALKTHROUGH_MODEL_LIVE · scripts/try-it/model-prices.json · scripts/test-try-it.sh · docs/try-it.md (Using the real Claude API) · ADR-0036 As built (the try-out on the real API)",
       "src": "po:2026-12-16",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Screen coverage of the API, both ways (covmap, po:2026-12-16): every operation of api/openapi.yaml is called by a screen (the Screens inventory) or listed in internal/web/unscreened.go with a category (machine, operator, later naming an open tracker leaf, undecided for the product owner) and a reason, never both and never neither, so an operation nobody screens cannot merge unseen; docs/design/screen-coverage.md, generated and checked, shows per module the operations with a screen and the routes calling them, and those without with why, with totals",
+      "r": "internal/web/unscreened.go · internal/web/operations_test.go (TestEveryOperationScreenedOrClassified, TestCoverageProblems, TestScreenCoverage) · docs/design/screen-coverage.md · ADR-0052 As built (screen coverage)",
+      "src": "po:2026-12-16",
+      "c": []
      }
     ]
    }
