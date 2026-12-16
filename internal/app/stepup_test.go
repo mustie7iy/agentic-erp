@@ -12,8 +12,10 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authn/authntest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/database"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -31,7 +33,7 @@ type stepUpStack struct {
 func newStepUpStack(t *testing.T, acr, amr []string) stepUpStack {
 	t.Helper()
 	is := authntest.NewSeparate(t)
-	ten := pgtest.NewTenant(t, "identity.access.manage", "identity.access.read", "agents.ai_policy.read", "agents.ai_policy.manage")
+	ten := pgtest.NewTenant(t, "identity.access.manage", "identity.access.read", "identity.principal.bind", "agents.ai_policy.read", "agents.ai_policy.manage")
 	pgtest.Exec(t, `UPDATE identity.principal SET external_issuer = $2, version = version + 1 WHERE tenant_id = $1`, ten.ID, is.URL)
 	reg := authn.Registration{TenantID: ten.ID, Issuer: is.URL, Audience: authntest.Audience, SessionMaxAge: 12 * time.Hour, IdleTimeout: 12 * time.Hour,
 		ACRValues: acr, AMRValues: amr}
@@ -78,6 +80,31 @@ func (s stepUpStack) audited() int {
 	return n
 }
 
+// bindable registers the stack's provider in the tenant and adds a person
+// holding nothing, whom the tenant's administrator may bind; it returns
+// the person's id and the provider's.
+func (s stepUpStack) bindable(t *testing.T) (person, provider string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pgtest.Pool(t).Begin(ctx, database.Scope{Role: "erp_app", TenantID: s.ten.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	p, err := identity.RegisterIdentityProvider(ctx, tx, s.ten.Human.ID, identity.NewIdentityProvider{Issuer: s.is.URL, Audience: authntest.Audience})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	code, body, _ := s.call("POST", "/v1/principals", `{"kind": "human", "external_subject": "bea-`+uuid.NewString()+`", "display_name": "Bea"}`, "", 0, "pwd", "mfa")
+	if code != http.StatusCreated {
+		t.Fatalf("the person to bind: got %d %v, want 201", code, body)
+	}
+	return body["id"].(string), p.ID.String()
+}
+
 // etag is the version of the resource at path, read with a fresh sign-in.
 func (s stepUpStack) etag(t *testing.T, path string) string {
 	t.Helper()
@@ -88,8 +115,9 @@ func (s stepUpStack) etag(t *testing.T, path string) string {
 	return h.Get("ETag")
 }
 
-// TestStepUpOperations: granting a role, blocking a principal and
-// changing the AI policy are refused to a person whose sign-in is stale
+// TestStepUpOperations: granting a role, blocking a principal, changing
+// the AI policy, and binding a person to the identity provider or removing
+// the binding are refused to a person whose sign-in is stale
 // or shows no second factor, with the RFC 9470 challenge, changing
 // nothing and auditing nothing; a fresh sign-in with a second factor
 // succeeds, and the change's audit entry records how the person signed in.
@@ -99,6 +127,7 @@ func TestStepUpOperations(t *testing.T) {
 	if role["id"] == nil {
 		t.Fatalf("role: got %v, want one made", role)
 	}
+	bea, provider := s.bindable(t)
 	ops := []struct {
 		name, method, path, body, ifMatch string
 		want                              int
@@ -109,6 +138,10 @@ func TestStepUpOperations(t *testing.T) {
 		{"blockPrincipal", "POST", "/v1/principals/" + s.ten.Service.ID.String() + ":block", `{"reason": "Key leaked"}`, "/v1/principals/" + s.ten.Service.ID.String(), 200,
 			"identity.principal.block"},
 		{"updateAiPolicy", "PATCH", "/v1/ai-policy", `{"enabled": false}`, "/v1/ai-policy", 200, "agents.ai_policy.update"},
+		{"bindPrincipal", "POST", "/v1/principals/" + bea + ":bind", `{"identity_provider_id": "` + provider + `", "subject": "00u-bea"}`, "/v1/principals/" + bea, 200,
+			"identity.principal.bind"},
+		{"unbindPrincipal", "POST", "/v1/principals/" + bea + ":unbind", `{"reason": "Left the company"}`, "/v1/principals/" + bea, 200,
+			"identity.principal.unbind"},
 	}
 	for _, op := range ops {
 		t.Run(op.name, func(t *testing.T) {
@@ -167,18 +200,25 @@ func TestStepUpOperations(t *testing.T) {
 // is refused as for any operation of a person's.
 func TestStepUpUnprovable(t *testing.T) {
 	s := newStepUpStack(t, nil, nil)
-	t.Run("person", func(t *testing.T) {
-		code, body, h := s.call("PATCH", "/v1/ai-policy", `{"enabled": false}`, s.etag(t, "/v1/ai-policy"), 0, "pwd", "mfa")
-		if code != 403 {
-			t.Fatalf("status: got %d %v, want 403", code, body)
-		}
-		if body["code"] != "identity.step_up_unprovable" {
-			t.Errorf("code: got %v, want identity.step_up_unprovable", body["code"])
-		}
-		if challenge := h.Get("WWW-Authenticate"); challenge != "" {
-			t.Errorf("challenge: got %q, want none", challenge)
-		}
-	})
+	bea, provider := s.bindable(t)
+	for _, op := range []struct{ name, method, path, body, version string }{
+		{"updateAiPolicy", "PATCH", "/v1/ai-policy", `{"enabled": false}`, "/v1/ai-policy"},
+		{"bindPrincipal", "POST", "/v1/principals/" + bea + ":bind", `{"identity_provider_id": "` + provider + `", "subject": "00u-bea"}`, "/v1/principals/" + bea},
+		{"unbindPrincipal", "POST", "/v1/principals/" + bea + ":unbind", `{"reason": "Left the company"}`, "/v1/principals/" + bea},
+	} {
+		t.Run("person "+op.name, func(t *testing.T) {
+			code, body, h := s.call(op.method, op.path, op.body, s.etag(t, op.version), 0, "pwd", "mfa")
+			if code != 403 {
+				t.Fatalf("status: got %d %v, want 403", code, body)
+			}
+			if body["code"] != "identity.step_up_unprovable" {
+				t.Errorf("code: got %v, want identity.step_up_unprovable", body["code"])
+			}
+			if challenge := h.Get("WWW-Authenticate"); challenge != "" {
+				t.Errorf("challenge: got %q, want none", challenge)
+			}
+		})
+	}
 	for _, a := range []pgtest.Actor{s.ten.Agent, s.ten.Service} {
 		t.Run(a.Kind, func(t *testing.T) {
 			code, body, _ := s.callAs(a, "PATCH", "/v1/ai-policy", `{"enabled": false}`, `"1"`, 0, "pwd", "mfa")

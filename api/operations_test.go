@@ -318,9 +318,9 @@ func TestModelOperations(t *testing.T) {
 
 // stepUpOperations are the operations that ask a person for a recent
 // sign-in with a second factor (product owner 2026-12-15: a role grant,
-// blocking a user and an AI policy change). Binding a person to the
-// identity provider joins them when it is built.
-var stepUpOperations = []string{"blockPrincipal", "createRoleAssignment", "updateAiPolicy"}
+// blocking a user, an AI policy change, and binding a person to an
+// identity provider or removing the binding).
+var stepUpOperations = []string{"bindPrincipal", "blockPrincipal", "createRoleAssignment", "unbindPrincipal", "updateAiPolicy"}
 
 // TestStepUpOperations: exactly the step-up operations are marked
 // x-step-up; each is a person's alone (x-agent: false) and declares the

@@ -207,10 +207,9 @@ overrule:
   a person or service has a subject; its down migration refuses while an
   unbound one exists. The control plane lists such a person as unbound;
   binding them again restores sign-in.
-- **No approval.** The write takes effect at once; the fresh second-factor
-  sign-in (step-up) the product owner also approved is the next step,
-  checked in the workspace's one gate of the binding's routes
-  (`bindingMay`, `internal/web/users_binding.go`).
+- **No approval.** The write takes effect at once, on a fresh sign-in
+  with a second factor: `bindPrincipal` and `unbindPrincipal` are marked
+  `x-step-up` (As built: step-up, below).
 
 The Users page shows how a person signs in, with **Bind to an identity
 provider** (or **Replace the binding**) and **Remove the binding**, a
@@ -227,7 +226,8 @@ a second factor. The API enforces it (ADR-0052 §5 and §7: the web only
 reacts):
 
 - **Marked in the contract.** `x-step-up: true` on `createRoleAssignment`,
-  `blockPrincipal` and `updateAiPolicy`; `api/spec.go` reads it
+  `blockPrincipal`, `updateAiPolicy`, and (batch 126, once idpbind was
+  built) `bindPrincipal` and `unbindPrincipal`; `api/spec.go` reads it
   (`Operation.StepUp`) and refuses it without `x-agent: false`. Marking
   another operation is one line.
 - **One check, in the authorizer.** `authz.Authorizer.AuthorizeEntity`
@@ -281,6 +281,9 @@ fixed per deployment rather than per tenant. The further operations the
 plan recommended (ending role assignments, company access, role
 permissions, roles, SoD rules, principals, webhooks, connectors,
 operators' actions) stay unmarked until he decides. Binding a person to
-the identity provider is marked when that operation is built. The web's
+the identity provider and removing the binding were marked when idpbind
+had built them (batch 126): both decide who signs in as whom, as the plan
+listed; their 401 and 403 were declared already, so the contract gained
+no response. The web's
 keeping of the form across the sign-in and the try-out's second-factor
 stand-in are the steps that follow.

@@ -977,7 +977,8 @@ resume.
   acr_values="…"`). Services and agents are not asked: the unit of work
   applies the rule once it knows the principal is a person.
 - Operations marked `x-step-up: true` (granting a role, blocking a
-  principal, changing the AI policy; product owner 2026-12-15) need a
+  principal, changing the AI policy, binding a person to an identity
+  provider or removing the binding; product owner 2026-12-15) need a
   recent sign-in with a second factor, whether or not the tenant requires
   multi-factor of every request (ADR-0031 As built). The token's
   `auth_time` must be within the deployment's step-up window

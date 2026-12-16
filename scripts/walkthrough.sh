@@ -376,7 +376,7 @@ api() {
   local want=$1 filter=$2 out status
   shift 2
   case "$1" in
-  createRoleAssignment | blockPrincipal | updateAiPolicy) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
+  createRoleAssignment | blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
   esac
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
   local c0=${EPOCHREALTIME//[!0-9]/}
@@ -492,7 +492,8 @@ token() {
 
 # signed_in_again has the current person (as) sign in again with their
 # second factor, as a person does when the server asks for a step-up
-# before a role grant, a block or an AI policy change (ADR-0031 As built):
+# before a role grant, a block, an AI policy change, or binding a person
+# to the identity provider or removing the binding (ADR-0031 As built):
 # their pass, minted once, is minutes or hours old by then. api calls it
 # before those operations unless STEPPED_UP is set (step_step_up shows
 # the refusals).
@@ -23627,7 +23628,9 @@ step_sales_backlog() {
 # change how she signs in herself; she removes the binding with a reason
 # and binds the person again; nor may she bind Carla, who decides
 # approvals. The stand-in stops with the step; its provider stays
-# registered, as a company's would.
+# registered, as a company's would. Binding and removing a binding ask
+# for a step-up (ADR-0031 As built (step-up)): api signs Ada in again
+# with her second factor right before each (signed_in_again).
 step_signin_binding() {
   heading "Step 171 — A person bound to the tenant's identity provider: Ada binds a new person to the provider Olga registered, reads the binding back, removes it with a reason and binds again; binding herself and an approver refused"
   local issuer provider bea me tag carla
@@ -23749,8 +23752,8 @@ step_screens_data() {
 }
 
 # step_step_up is the product owner's step-up (2026-12-15; ADR-0031 As
-# built): granting a role, blocking a principal and changing the AI policy
-# need a sign-in with a second factor within the server's window (5
+# built): granting a role, blocking a principal, changing the AI policy
+# and binding a person or removing the binding need a sign-in with a second factor within the server's window (5
 # minutes here). Ada's pass from a sign-in ten minutes old is refused with
 # the RFC 9470 challenge, and so is a fresh one by password alone; she
 # signs in again with her second factor and the role is granted, its audit
