@@ -235,9 +235,11 @@ client certificates in production (ADR-0033). Today:
   `scripts/try-it/model-prices.json`. `ref.model_price` holds one
   cache-write rate: the 5-minute one is recorded, the one the product's
   requests use (internal/llm marks its cached system prompt ephemeral
-  with no ttl); the 1-hour rate is never charged. Prices are dated by day:
+  with no ttl); the 1-hour rate is never charged to them (a client of the
+  gateway's own that asks for the 1-hour cache is priced at the 5-minute
+  rate: review:realapi, pre-existing, listed for the backlog). Prices are dated by day:
   it is recorded from the switch's day (UTC), and since a call is priced
-  when it is made, the story's 198 stand-in calls keep their cost of
+  when it is made, the story's stand-in calls keep their cost of
   nothing, recorded at the walkthrough's zero price.
 - Agents' budgets are unchanged (the story's 2.00 USD, the forecast
   agent's 5.00; Maple's cap 100.00 USD): an agent is refused once its

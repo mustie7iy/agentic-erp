@@ -31,7 +31,7 @@ model_live() {
   [[ "$endpoint" =~ ^https?://[^[:space:]]+$ ]] || fail "WALKTHROUGH_MODEL_LIVE must be the provider's http(s) URL, not ${endpoint:-nothing}"
   # A reference, never a value: a key in the environment is readable by
   # anyone who may list this user's processes' environments.
-  [[ "$ref" =~ ^file:/[^[:space:]]+$ ]] || fail "WALKTHROUGH_MODEL_LIVE_KEY must be a file: reference to an absolute path"
+  [[ "$ref" =~ ^file:/.+$ ]] || fail "WALKTHROUGH_MODEL_LIVE_KEY must be a file: reference to an absolute path"
   [ -s "$prices" ] || fail "WALKTHROUGH_MODEL_LIVE_PRICES names no file of prices (${prices:-nothing})"
   day=$(date -u +%F)
   jq --arg day "$day" '[.[] | {model, effective_from: $day, currency, input, output, cache_write, cache_read}]' "$prices" >"$WORK/live-prices.json" 2>"$WORK/live-prices.out" ||

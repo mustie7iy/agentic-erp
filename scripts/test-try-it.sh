@@ -68,11 +68,18 @@ chmod 644 "$work/config/open-key"
 chmod 600 "$work/config/empty-key"
 ln -s "$key" "$work/config/linked-key"
 ln -s "$root" "$work/repo-link"
+cp -p "$key" "$work/config/first-name"
+ln "$work/config/first-name" "$work/config/second-name"
+mkdir -p "$work/other-repo"
+git -C "$work/other-repo" init -q
+cp -p "$key" "$work/other-repo/model-api-key"
 refused "a key file others may read" "it must be readable by you alone" TRY_IT_MODEL_KEY_FILE="$work/config/open-key" start
 refused "an empty key file" "is empty" TRY_IT_MODEL_KEY_FILE="$work/config/empty-key" start
 refused "a key file that is a link" "is a link" TRY_IT_MODEL_KEY_FILE="$work/config/linked-key" start
 refused "a key file in the repository" "is in the repository" TRY_IT_MODEL_KEY_FILE="$root/scripts/try-it/model-prices.json" start
 refused "a key file in the repository through a link" "is in the repository" TRY_IT_MODEL_KEY_FILE="$work/repo-link/scripts/try-it/model-prices.json" start
+refused "a key file with another name" "hard links" TRY_IT_MODEL_KEY_FILE="$work/config/second-name" start
+refused "a key file in another git work tree" "in a git work tree" TRY_IT_MODEL_KEY_FILE="$work/other-repo/model-api-key" start
 refused "an endpoint other than a stand-in on this machine" "for the scripts' tests alone" TRY_IT_MODEL_KEY_FILE="$key" TRY_IT_MODEL_ENDPOINT=https://api.example.com start
 mkdir -p "$work/tryit-dir"
 cp -p "$key" "$work/tryit-dir/model-api-key"
@@ -194,8 +201,10 @@ check "without a key file no server is started again" test ! -e "$work/plain/out
 check "without a key file the try-out says nothing of live mode" bash -c '! grep -q LIVE "$1"' _ "$work/plain/out/start.log"
 
 # With the key file: the switch after the story.
-start_fake live TRY_IT_MODEL_KEY_FILE="$key" TRY_IT_MODEL_ENDPOINT=http://127.0.0.1:1234 || check "the try-out with a key file starts" false
-real_key="$(cd "$work/config" && pwd -P)/model-api-key"
+mkdir -p "$work/key folder"
+cp -p "$key" "$work/key folder/model-api-key"
+start_fake live TRY_IT_MODEL_KEY_FILE="$work/key folder/model-api-key" TRY_IT_MODEL_ENDPOINT=http://127.0.0.1:1234 || check "the try-out with a key file starts" false
+real_key="$(cd "$work/key folder" && pwd -P)/model-api-key"
 out="$work/live/out"
 check "the walkthrough is given the endpoint" grep -qx 'WALKTHROUGH_MODEL_LIVE=http://127.0.0.1:1234' "$out/walkthrough.env"
 check "the walkthrough is given the key's file: reference" grep -qx "WALKTHROUGH_MODEL_LIVE_KEY=file:$real_key" "$out/walkthrough.env"

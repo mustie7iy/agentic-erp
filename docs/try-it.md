@@ -461,8 +461,9 @@ try-out an API key (product owner, 16 December 2026):
    chmod 600 ~/.config/erp-try-it/model-api-key
    ```
 
-   The file must be yours, readable by you alone (mode 600), and outside
-   the project folder and the try-out's folder; otherwise the try-out
+   The file must be yours, readable by you alone (mode 600), a single
+   file (no link), and outside the project folder, any git repository and
+   the try-out's folder; otherwise the try-out
    refuses to start and says why. Another place can be named with
    `TRY_IT_MODEL_KEY_FILE`.
 3. `make try-it` as usual. It says **LIVE MODE** at the start, tells the
@@ -473,13 +474,16 @@ try-out an API key (product owner, 16 December 2026):
    reads it from the file and sends it to Anthropic alone.
 
 **What goes live and what stays on the stand-in.** The story's own model
-calls (198 of them) stay on the stand-in and are recorded at 0.00 USD.
+calls stay on the stand-in and are recorded at 0.00 USD.
 After the switch, **Capture an invoice from its document** (stop 8) is a
 real call, and so is an agent's run from the terminal (the agents have no
 screen to ask them yet), for example, from the try-out's `work` folder:
 `ERP_AGENT_TOKEN=$(cat tokens/support-agent) ../bin/erp agent support-ask "How do I release a blocked invoice?"`
 with `ERP_API_URL` set to the server's address (`scripts/try-it.sh
-status` shows it). **Usage**, under the AI policy, shows the real cost.
+status` shows it). The passes in `tokens` are made at the switch and last
+an hour; a new one: `ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token
+-tenant $(cat tokens/support-agent.tenant) -subject support-agent >
+tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
 The other outside systems stay stand-ins.
 
 **What is sent.** Only what a call needs: Maple's fictional data that the

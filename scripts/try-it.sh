@@ -160,11 +160,12 @@ drop_databases() {
 
 # live_key sets LIVE_KEY to the model key file's path when it exists, and
 # refuses one that a link names, that is not this user's, that others may
-# read (mode 600 alone), that is empty, or that lies in the repository or
-# the try-out's directory (both are copied, shared or removed whole). It
+# read (mode 600 alone), that is empty, that has other names (hard links),
+# or that lies in the repository, any git work tree or the try-out's
+# directory (copied, shared, committed or removed whole). It
 # looks at the file and never reads it.
 live_key() {
-  local f=$KEY_FILE dir mode root
+  local f=$KEY_FILE dir mode root links
   if [ -n "${TRY_IT_MODEL_ENDPOINT:-}" ] && [[ ! "$TRY_IT_MODEL_ENDPOINT" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
     die "TRY_IT_MODEL_ENDPOINT is for the scripts' tests alone, a stand-in on this machine (http://127.0.0.1:PORT), not $TRY_IT_MODEL_ENDPOINT"
   fi
@@ -185,6 +186,11 @@ live_key() {
       "$dir"/*) die "the model key file $f is in the try-out's directory ($DIR), which start and reset clear: put it outside" ;;
     esac
   fi
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    die "the model key file $f is in a git work tree: put it outside every repository, for example in ~/.config/erp-try-it/"
+  fi
+  links=$(stat -c %h "$f" 2>/dev/null || stat -f %l "$f")
+  [ "$links" = 1 ] || die "the model key file $f has $links names (hard links): keep the key in one file of its own"
   mode=$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")
   [ "$mode" = 600 ] || die "the model key file $f has mode $mode: it must be readable by you alone (chmod 600 $f)"
   [ -s "$f" ] || die "the model key file $f is empty"
