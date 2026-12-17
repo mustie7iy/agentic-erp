@@ -24,7 +24,18 @@ type rfqs struct {
 	dearer        string // the dollar quotation's id, ranked second
 }
 
+// publishedDue is the published request's due date.
+const publishedDue = "2099-12-31"
+
 func newRfqs(t *testing.T) rfqs {
+	t.Helper()
+	return newRfqsWith(t, nil)
+}
+
+// newRfqsWith is newRfqs with more made through the API before the stack
+// is built (nil: nothing more), while the fixture's people still sign in
+// to the API.
+func newRfqsWith(t *testing.T, more func(s *rfqs)) rfqs {
 	t.Helper()
 	f := fixture.New(t, "tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.rate.maintain", "procurement.rfq.read",
 		"procurement.rfq.manage", "procurement.rfq.award", "procurement.order.create", "procurement.contract.read")
@@ -36,10 +47,10 @@ func newRfqs(t *testing.T) rfqs {
 	s.first, s.second = number(f.Supplier.String()), number(f.Vendor.String())
 	f.Must(201, "POST", "/v1/exchange-rates", `{"rate_type":"average","from_currency":"USD","to_currency":"EUR","valid_from":"2026-01-01","rate":"0.92","source":"ECB"}`, "")
 	account := f.Account(t, "2000", "520000")
-	made, tag := f.Must(201, "POST", "/v1/rfqs", fmt.Sprintf(`{"legal_entity_id": %q, "currency": "EUR", "due_date": "2099-12-31", "supplier_ids": [%q, %q],
+	made, tag := f.Must(201, "POST", "/v1/rfqs", fmt.Sprintf(`{"legal_entity_id": %q, "currency": "EUR", "due_date": %q, "supplier_ids": [%q, %q],
 		"items": [{"material_key": "CHAIR-ERGO-01", "description": "Office chairs, ergonomic", "quantity": {"value": "40", "unit": "EA"}, "account_id": %q,
 		"delivery_date": "2099-12-31"}, {"material_key": "DESK-01", "description": "Desks, height-adjustable", "quantity": {"value": "10", "unit": "EA"}, "account_id": %q}]}`,
-		f.DE, f.Supplier, f.Vendor, account, account), "")
+		f.DE, publishedDue, f.Supplier, f.Vendor, account, account), "")
 	s.published = made["id"].(string)
 	f.Must(200, "POST", "/v1/rfqs/"+s.published+":publish", "", tag)
 	quote := func(supplier fmt.Stringer, reference, currency, chairs, desks string) string {
@@ -50,6 +61,9 @@ func newRfqs(t *testing.T) rfqs {
 	}
 	quote(f.Supplier, "Q-2026-0457", "EUR", "100.00", "100.00")
 	s.dearer = quote(f.Vendor, "CAB-77", "USD", "110.00", "120.00")
+	if more != nil {
+		more(&s)
+	}
 	s.stack = stackFor(t, f.Tenant, f.Approver)
 	return s
 }
