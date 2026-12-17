@@ -138,6 +138,7 @@ WMS_PID=''
 VAULT_PID=''
 SIGNIN_PID=''
 THEN_PID=''
+RUNNER_PID=''
 
 cleanup() {
   # A run stopped before its end (a check, a signal: TestWalkthrough's
@@ -147,6 +148,10 @@ cleanup() {
   if [ -n "$THEN_PID" ]; then
     kill "$THEN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$THEN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
+  fi
+  if [ -n "$RUNNER_PID" ]; then
+    kill "$RUNNER_PID" 2>/dev/null || true # as the model stand-in
+    wait "$RUNNER_PID" 2>/dev/null || true # as the model stand-in
   fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
@@ -591,7 +596,9 @@ start() {
   # ERP_EVAL_CELL: the close agent's principal runs at level 1 before its
   # type is certified, as an evaluation cell raises its agents (ADR-0058
   # §12, ADR-0039); production refuses it.
-  export DATABASE_URL ERP_ENV=development ERP_DEV_ISSUER=true ERP_MIGRATE_ON_START=true ERP_EVAL_CELL=true
+  # ERP_AGENT_RUN_LEASE: an agent runner's lease of 15 seconds, so that
+  # step 174 shows a lost runner's run failed in seconds (ADR-0086 S3).
+  export DATABASE_URL ERP_ENV=development ERP_DEV_ISSUER=true ERP_MIGRATE_ON_START=true ERP_EVAL_CELL=true ERP_AGENT_RUN_LEASE=15s
   export ERP_HTTP_ADDR="$API_ADDR" ERP_ADMIN_ADDR="$ADMIN_ADDR"
   export ERP_API_URL="http://$API_ADDR" ERP_ADMIN_URL="http://$ADMIN_ADDR" ERP_CONTROL_URL="http://$ADMIN_ADDR"
   export ERP_EXTRACT_DIR="$WORK/data" ERP_OBJECT_DIR="$WORK/data/objects"
@@ -24201,7 +24208,7 @@ screens_ai_policy() {
 # start is failed by it with why. A company the asker may not act in is
 # refused when asked for.
 step_ask_agent() {
-  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled; then claimed by the agent's runner, run and settled, refused at the claim, and failed by its runner"
+  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled; then claimed by the agent's runner, run and settled, refused at the claim, and failed by its runner; then the runner, erp agent serve, fails a lost runner's run and runs the next asked for"
   local run op
   as ada
   say "Ada asks for a run of the risk agent (the allow-list's agents only read and take plain parameters);"
@@ -24238,6 +24245,8 @@ step_ask_agent() {
   ask_agent_settled
   ask_agent_refused
   ask_agent_failed
+  ask_agent_lost
+  ask_agent_served
   passed
 }
 
@@ -24357,6 +24366,91 @@ ask_agent_failed() {
   as ada
   api 200 '"operation \(.kind): \(.status), \(.error.code): \(.error.detail)"' getOperation -p "id=$op"
   expect "the Operation's error" "$(field .error.code)" agents.runner_failed
+}
+
+# ask_agent_lost: Ada asks for the risk agent; a runner claims the run and
+# is lost before it renews its lease (a process killed, a machine cut
+# off): the run holds its agent until the lease passes (ADR-0086 S3).
+ask_agent_lost() {
+  as ada
+  say "Ada asks again. A runner claims the run, holding it under a lease it is to renew (15 seconds here), and is lost"
+  say "before it renews it, as a process killed would be: the run is claimed, holding its agent, until the lease passes:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  LOST_OP=$(field .id)
+  LOST_RUN=$(field .resource)
+  LOST_RUN=${LOST_RUN##*/}
+  ask_agent_claim "$LOST_RUN"
+  expect "the lost run's status" "$(field .status)" claimed
+  [ -n "$(field '.lease_until // empty')" ] || fail "the claimed run holds no lease"
+}
+
+# ask_until RUN STATUS reads the run as Ada every half second, for at most
+# a minute, until it is STATUS: the runner works in its own process.
+ask_until() {
+  local i
+  for i in $(seq 1 120); do
+    QUIET=1 api 200 '' getAgentRun -p "id=$1"
+    [ "$(field .status)" = "$2" ] && return 0
+    kill -0 "$RUNNER_PID" 2>/dev/null || fail "erp agent serve exited ($(cat "$WORK/runner.log"))"
+    sleep 0.5
+  done
+  fail "run $1 is $(field .status) after a minute, not $2 ($(cat "$WORK/runner.log"))"
+}
+
+# ask_agent_served: the operator starts the risk agent's runner, erp agent
+# serve, with the agent's own token: it fails the lost run once its lease
+# has passed, then claims the run Ada asks for next, runs the risk agent
+# exactly as erp agent risk runs it, through the model stand-in, its
+# session the run's, and the session's end completes the run; Ada decides
+# the recommendation. The operator stops the runner (SIGTERM).
+ask_agent_served() {
+  local run op risk rec
+  as risk-agent
+  QUIET=1 api 200 '' listRisks -p status=open
+  risk=$(field '.items[] | select(.title == "Duplicate payments to suppliers") | .id')
+  [ -n "$risk" ] || fail "the risk of duplicate payments is not open"
+  say "The operator starts the risk agent's runner with the agent's own token. It looks for runs every second:"
+  show ERP_AGENT_TOKEN=… erp agent serve -every 1s
+  ERP_AGENT_TOKEN=$(cat "$WORK/tokens/risk-agent") "$ERP" agent serve -every 1s >"$WORK/runner.log" 2>&1 &
+  RUNNER_PID=$!
+  as ada
+  say "Once the lost runner's lease has passed, the runner fails its run as lost, with its Operation, freeing the agent:"
+  ask_until "$LOST_RUN" failed
+  api 200 '"run of \(.agent): \(.status), \(.reason_code): \(.reason)"' getAgentRun -p "id=$LOST_RUN"
+  expect "why the lost run failed" "$(field .reason_code)" agents.runner_lost
+  api 200 '"operation \(.kind): \(.status), \(.error.code)"' getOperation -p "id=$LOST_OP"
+  expect "the lost run's Operation" "$(field .error.code)" agents.runner_lost
+  jq -n --arg risk "$risk" '{vars: {session: "session id is ([0-9a-f-]{36})"},
+    turns: [{tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "risk", object_id: $risk, kind: "keep",
+      content: "Keep it as rated: nothing read since the last review changes how likely or how grave it is."}}},
+      {final: "Kept the risk of duplicate payments as rated."}]}' >"$WORK/model-script.json"
+  say "Ada asks for the risk agent once more. The runner claims the run, runs the risk agent as erp agent risk does, its"
+  say "session the run's (the model is the stand-in, answering from a script of turns), and the session's end completes"
+  say "the run and its Operation:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  ask_until "$run" completed
+  rm -f "$WORK/model-script.json"
+  api 200 '"run of \(.agent): \(.status), claimed by \(.claimed_by_name), session \(.session_id)"' getAgentRun -p "id=$run"
+  expect "the run's claimant" "$(field .claimed_by_name)" "Risk agent"
+  api 200 '"recommendations of the run'"'"'s session: \(.items | length)", (.items[] | "  \(.kind) on \(.object_type): \(.content)")' \
+    listRecommendations -p "session_id=$(field .session_id)"
+  expect "the run's recommendations" "$(field '.items | length')" 1
+  rec=$(field '.items[0].id')
+  api 200 '"operation \(.kind): \(.status), \(.result.recommendations) recommendation"' getOperation -p "id=$op"
+  expect "the Operation's status" "$(field .status)" succeeded
+  say "The runner's log:"
+  sed 's/^/     /' "$WORK/runner.log"
+  say "Ada, who asked, accepts the recommendation:"
+  QUIET=1 api 200 '' getRecommendation -p "id=$rec"
+  api 200 '"recommendation \(.outcome)"' decideRecommendation -p "id=$rec" -if-match "$ETAG" -body '{"outcome": "accepted"}'
+  say "The operator stops the runner (SIGTERM); with no run in hand it stops at once:"
+  kill -TERM "$RUNNER_PID"
+  wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
+  RUNNER_PID=''
+  grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
