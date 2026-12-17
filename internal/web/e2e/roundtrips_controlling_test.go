@@ -354,9 +354,9 @@ func newOrderTrips(t *testing.T) orderTrips {
 // TestRoundTripsOfInternalOrders: order FAIR-27 created (refused first
 // for a responsible cost center the company does not hold), IO-2's
 // budget set (refused first for an amount that is no number) and its
-// settlement rule set to cost center 1000 (refused first for one the
+// settlement rule set to cost center 2000 (refused first for one the
 // company does not hold), IO-1's budget supplemented (refused first
-// without a kind) and part of it transferred to IO-2 (refused first for
+// for an amount that is no number) and part of it transferred to IO-2 (refused first for
 // an order that is none), IO-2 released and IO-1 closed (buttons).
 func TestRoundTripsOfInternalOrders(t *testing.T) {
 	endToEnd(t)
@@ -412,10 +412,10 @@ func TestRoundTripsOfInternalOrders(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/release", page: s.created, form: "intorder-release",
 		read: orderOf(s.created), want: "code=IO-2 status=released", done: "The order is released",
 		// The list's own tab is the released orders.
-		shown: []string{"IO-2"}, list: "/internal-orders?code=IO-2", listed: []string{"IO-2"}})
+		shown: []string{"IO-2", "Released"}, list: "/internal-orders?code=IO-2", listed: []string{"IO-2"}})
 	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/close", page: s.released, form: "intorder-close",
 		read: orderOf(s.released), want: "code=IO-1 status=closed", done: "The order is closed.",
-		shown: []string{"IO-1"}, list: "/internal-orders?status=closed", listed: []string{"IO-1"}})
+		shown: []string{"IO-1", "Closed"}, list: "/internal-orders?status=closed", listed: []string{"IO-1"}})
 }
 
 // TestRoundTripsOfSettlements: FAIR-26 settled up to June (refused first
@@ -467,7 +467,7 @@ func TestRoundTripsOfASettlementRunReversed(t *testing.T) {
 	}
 	roundTrip(t, v, trip{route: "POST /settlement-runs/{id}/reverse", page: run, form: "settle-run-reverse",
 		read: reversal, want: "status=completed reversal=queued", done: "The run's reversal is started.", shown: []string{"Reversal Queued"},
-		// The list's reversal column is drawn once a run has one: the run's
-		// amount settled is followed by it.
+		// The list's reversal column shows a dash until a run has one: the
+		// run's amount settled is followed by its reversal's status.
 		list: "/settlement-runs", listed: []string{"10.00 EUR Queued"}})
 }
