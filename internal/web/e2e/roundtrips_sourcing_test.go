@@ -53,24 +53,24 @@ func TestRoundTripsOfContracts(t *testing.T) {
 		var out []string
 		for _, c := range apiItems(t, s.stack, s.ten.Human, "/v1/contracts?page_size=100") {
 			if id := fmt.Sprint(c["id"]); id != s.agreement.String() && id != s.draft.String() {
-				out = append(out, contractHeld(t, s, id))
+				out = append(out, withoutNumber(contractHeld(t, s, id)))
 			}
 		}
 		return strings.Join(out, ",")
 	}
-	// A fresh tenant's contracts are numbered from CT100000 as
-	// newContracts makes them: the agreement, then the draft (CT100001),
-	// then the one the form makes (CT100002); its call-off is the
-	// tenant's first order (PO100000). Lists are checked for the number.
+	// The numbers are the API's: a contract or an order dated today is
+	// numbered in today's fiscal year's range (documentNumber). The one
+	// the form makes and the call-off's order are read once they are made,
+	// and the lists checked for them.
 	from, to, sup := daysFromNow(0), daysFromNow(730), s.f.Supplier.String()
 	roundTrip(t, v, trip{route: "POST /purchasing/contracts/new", page: "/purchasing/contracts/new?legal_entity_id=" + s.f.DE.String(),
 		form: "contract-form", press: "contract-send-button",
 		wrong: map[string]string{"supplier": s.supplier, "currency": "EUR", "valid_from": from, "valid_to": to, "target_value": "plenty",
 			"item_key": "DESK-STAND-02", "item_description": "Standing desks", "item_price": "845.00", "item_unit": "EA", "item_account": "520000"},
 		field: "target_value", right: map[string]string{"target_value": "33800.00"},
-		read: made, want: "CT100002 draft v1 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=", done: "The contract is created as a draft.",
+		read: made, want: "draft v1 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=", done: "The contract is created as a draft.",
 		shown: []string{s.supplier, "DESK-STAND-02", "Standing desks", "845.00", "520000", "33,800.00", from, to}, list: "/purchasing/contracts?status=draft",
-		listed: []string{"CT100002"}})
+		listed: []string{to}})
 
 	created := ""
 	for _, c := range apiItems(t, s.stack, s.ten.Human, "/v1/contracts?page_size=100") {
@@ -81,29 +81,44 @@ func TestRoundTripsOfContracts(t *testing.T) {
 	if created == "" {
 		t.Fatal("contracts: got none made by the form")
 	}
+	number := documentNumber(t, s.stack, s.ten.Human, "/v1/contracts/"+created)
+	shows(t, v.get("/purchasing/contracts?status=draft"), number)
 	page := "/purchasing/contracts/" + created
 	held := func(t *testing.T) string { t.Helper(); return contractHeld(t, s, created) }
 	roundTrip(t, v, trip{route: "POST /purchasing/contracts/{id}/release", page: page, form: "contract-release",
-		read: held, want: "CT100002 active v2 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=", done: "The contract is released and active.",
-		shown: []string{"Active", "CT100002"}, list: "/purchasing/contracts?status=active", listed: []string{"CT100002"}})
+		read: held, want: number + " active v2 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=", done: "The contract is released and active.",
+		shown: []string{"Active", number}, list: "/purchasing/contracts?status=active", listed: []string{number}})
 	roundTrip(t, v, trip{route: "POST /purchasing/contracts/{id}/terminate", page: page, form: "contract-terminate",
 		wrong: map[string]string{"comment": "   "}, field: "comment", right: map[string]string{"comment": "Desks now bought through the group"},
-		read: held, want: "CT100002 terminated v3 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=Desks now bought through the group",
+		read: held, want: number + " terminated v3 " + sup + " EUR: DESK-STAND-02 Standing desks 845.00 EA reasons=Desks now bought through the group",
 		done: "The contract is terminated.", detail: "/reports/audit?object_id=" + created, shown: []string{"Desks now bought through the group"},
-		list: "/purchasing/contracts?status=terminated", listed: []string{"CT100002"}})
+		list: "/purchasing/contracts?status=terminated", listed: []string{number}})
 
 	lines := func(t *testing.T) string {
 		t.Helper()
 		var out []string
 		for _, l := range apiItems(t, s.stack, s.ten.Human, "/v1/contracts/"+s.agreement.String()+"/schedule-lines") {
-			out = append(out, fmt.Sprintf("%v %v %v", l["line_no"], l["status"], l["purchase_order_document_number"]))
+			out = append(out, fmt.Sprintf("%v %v ordered=%v", l["line_no"], l["status"], l["purchase_order_document_number"] != nil))
 		}
 		return strings.Join(out, ",")
 	}
 	agreement := contractPage(s.agreement)
 	roundTrip(t, v, trip{route: "POST /purchasing/contracts/{id}/call-off", page: agreement, form: "/purchasing/contracts/" + s.agreement.String() + "/call-off",
-		read: lines, want: "1 called_off PO100000,2 scheduled <nil>", done: "The line is called off", shown: []string{"PO100000"},
-		list: ordersPath + "?status=draft", listed: []string{"PO100000"}})
+		read: lines, want: "1 called_off ordered=true,2 scheduled ordered=false", done: "The line is called off",
+		list: ordersPath + "?status=draft"})
+	// The call-off's order, by the number the API gave it, on the
+	// agreement's page and in the draft orders.
+	var order string
+	for _, l := range apiItems(t, s.stack, s.ten.Human, "/v1/contracts/"+s.agreement.String()+"/schedule-lines") {
+		if n, ok := l["purchase_order_document_number"].(string); ok {
+			order = n
+		}
+	}
+	if order == "" {
+		t.Fatal("the agreement's lines: got no order called off")
+	}
+	shows(t, v.get(agreement), order)
+	shows(t, v.get(ordersPath+"?status=draft"), order)
 }
 
 // rfqHeld is the request as the API holds it: its number, status and
@@ -150,17 +165,19 @@ func TestRoundTripsOfRfqs(t *testing.T) {
 		cancelled = made["id"].(string)
 	})
 	v := visiting(t, s.stack)
-	// A fresh tenant's requests are numbered from RQ100000 as newRfqsWith
-	// makes them: the published one, then the draft to cancel (RQ100001),
-	// then the one the form makes (RQ100002); the award's contract is the
-	// tenant's first (CT100000). Lists are checked for the number.
+	// The numbers are the API's: a request dated today is numbered in
+	// today's fiscal year's range (documentNumber). The one the form makes
+	// and the award's contract are read once they are made, and the pages
+	// checked for them.
+	publishedNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published)
+	cancelledNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/rfqs/"+cancelled)
 	known := map[string]bool{s.published: true, cancelled: true}
 	made := func(t *testing.T) string {
 		t.Helper()
 		var out []string
 		for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/rfqs?page_size=100") {
 			if id := fmt.Sprint(r["id"]); !known[id] {
-				out = append(out, rfqHeld(t, s, id))
+				out = append(out, withoutNumber(rfqHeld(t, s, id)))
 			}
 		}
 		return strings.Join(out, ",")
@@ -172,9 +189,9 @@ func TestRoundTripsOfRfqs(t *testing.T) {
 		wrong: map[string]string{"currency": "EUR", "due_date": due, "suppliers": s.first, "item_key": "CAB-STEEL-03",
 			"item_description": "Steel cabinets", "item_quantity": "eight", "item_unit": "EA", "item_account": "520000"},
 		field: "item_quantity", right: map[string]string{"item_quantity": "8"},
-		read: made, want: "RQ100002 draft v1" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=<nil> award=<nil> contract=<nil>",
+		read: made, want: "draft v1" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=<nil> award=<nil> contract=<nil>",
 		done: "The request is created as a draft.", shown: []string{"CAB-STEEL-03", "Steel cabinets", "520000", due},
-		list: "/purchasing/rfqs?status=draft", listed: []string{"RQ100002", due}})
+		list: "/purchasing/rfqs?status=draft", listed: []string{due}})
 
 	var created string
 	for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/rfqs?page_size=100") {
@@ -185,14 +202,16 @@ func TestRoundTripsOfRfqs(t *testing.T) {
 	if created == "" {
 		t.Fatal("requests for quotation: got none made by the form")
 	}
+	number := documentNumber(t, s.stack, s.ten.Human, "/v1/rfqs/"+created)
+	shows(t, v.get("/purchasing/rfqs?status=draft"), number)
 	page := "/purchasing/rfqs/" + created
 	held := func(id string) func(t *testing.T) string {
 		return func(t *testing.T) string { t.Helper(); return rfqHeld(t, s, id) }
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/rfqs/{id}/publish", page: page, form: "rfq-publish",
-		read: held(created), want: "RQ100002 published v2" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=<nil> award=<nil> contract=<nil>",
+		read: held(created), want: number + " published v2" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=<nil> award=<nil> contract=<nil>",
 		done: "The request is published.", shown: []string{"Published"},
-		list: "/purchasing/rfqs?status=published", listed: []string{"RQ100002"}})
+		list: "/purchasing/rfqs?status=published", listed: []string{number}})
 
 	quotes := func(t *testing.T) string {
 		t.Helper()
@@ -212,33 +231,40 @@ func TestRoundTripsOfRfqs(t *testing.T) {
 		detail: page, shown: []string{"ANG-2026-881", until, "2,480.00"}, list: page + "/comparison", listed: []string{"ANG-2026-881"}})
 	roundTrip(t, v, trip{route: "POST /purchasing/rfqs/{id}/close", page: page, form: "rfq-close",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Cabinets dropped from the budget"},
-		read: held(created), want: "RQ100002 closed v3" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=Cabinets dropped from the budget award=<nil> contract=<nil>",
+		read: held(created), want: number + " closed v3" + invited + "CAB-STEEL-03 Steel cabinets 8 EA closing=Cabinets dropped from the budget award=<nil> contract=<nil>",
 		done: "The request is closed without an award.", shown: []string{"Cabinets dropped from the budget"},
-		list: "/purchasing/rfqs?status=closed", listed: []string{"RQ100002"}})
+		list: "/purchasing/rfqs?status=closed", listed: []string{number}})
 
 	roundTrip(t, v, trip{route: "POST /purchasing/rfqs/{id}/cancel", page: "/purchasing/rfqs/" + cancelled, form: "rfq-cancel",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Lamps come with the new desks"},
-		read: held(cancelled), want: "RQ100001 cancelled v2 due " + lampsDue + " EUR to " + s.first + ": LAMP-02 Desk lamps 12 EA closing=Lamps come with the new desks award=<nil> contract=<nil>",
+		read: held(cancelled), want: cancelledNumber + " cancelled v2 due " + lampsDue + " EUR to " + s.first + ": LAMP-02 Desk lamps 12 EA closing=Lamps come with the new desks award=<nil> contract=<nil>",
 		done: "The request is cancelled.", shown: []string{"Lamps come with the new desks"},
-		list: "/purchasing/rfqs?status=cancelled", listed: []string{"RQ100001"}})
+		list: "/purchasing/rfqs?status=cancelled", listed: []string{cancelledNumber}})
 
-	// The award's contract is read with the validity typed for it.
+	// The award's contract is read with the validity typed for it, and
+	// the request names it by the contract's own number.
 	awarded := func(t *testing.T) string {
 		t.Helper()
 		_, body := apiRead(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published) // a failed read leaves contract_id absent, and rfqHeld reports the status
-		validity := "none"
+		held, validity := rfqHeld(t, s, s.published), "none"
 		if c, ok := body["contract_id"].(string); ok {
 			validity = apiFields(t, s.stack, s.ten.Human, "/v1/contracts/"+c, "supplier_id", "currency", "valid_from", "valid_to")
+			if own := " contract=" + documentNumber(t, s.stack, s.ten.Human, "/v1/contracts/"+c); strings.HasSuffix(held, own) {
+				held = strings.TrimSuffix(held, own) + " contract=its own"
+			}
 		}
-		return rfqHeld(t, s, s.published) + " " + validity
+		return held + " " + validity
 	}
 	from, to := daysFromNow(1), daysFromNow(365)
 	roundTrip(t, v, trip{route: "POST /purchasing/rfqs/{id}/award", page: s.comparison(), form: "rfq-award",
 		wrong: map[string]string{"quotation_id": s.dearer, "award_to": "contract", "valid_from": "next week", "valid_to": to,
 			"comment": "Delivers to Hamburg in two weeks"},
 		field: "valid_from", right: map[string]string{"valid_from": from}, read: awarded,
-		want: "RQ100000 awarded v3 due " + publishedDue + " EUR to " + s.first + " " + s.second + ": CHAIR-ERGO-01 Office chairs, ergonomic 40 EA, DESK-01 Desks, height-adjustable 10 EA closing=<nil> " +
-			"award=Delivers to Hamburg in two weeks contract=CT100000 supplier_id=" + s.f.Vendor.String() + " currency=USD valid_from=" + from + " valid_to=" + to,
-		done: "The request is awarded.", shown: []string{"Delivers to Hamburg in two weeks", "CT100000"},
-		list: "/purchasing/rfqs?status=awarded", listed: []string{"RQ100000"}})
+		want: publishedNumber + " awarded v3 due " + publishedDue + " EUR to " + s.first + " " + s.second + ": CHAIR-ERGO-01 Office chairs, ergonomic 40 EA, DESK-01 Desks, height-adjustable 10 EA closing=<nil> " +
+			"award=Delivers to Hamburg in two weeks contract=its own supplier_id=" + s.f.Vendor.String() + " currency=USD valid_from=" + from + " valid_to=" + to,
+		done: "The request is awarded.", shown: []string{"Delivers to Hamburg in two weeks"},
+		list: "/purchasing/rfqs?status=awarded", listed: []string{publishedNumber}})
+	_, body := apiRead(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published) // a failed read leaves contract_id absent, and documentNumber fails on it
+	contract, _ := body["contract_id"].(string)                          // the award made one: awarded read it
+	shows(t, v.get("/purchasing/rfqs/"+s.published), documentNumber(t, s.stack, s.ten.Human, "/v1/contracts/"+contract))
 }

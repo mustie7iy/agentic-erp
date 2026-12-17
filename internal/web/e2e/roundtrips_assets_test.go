@@ -198,33 +198,52 @@ func TestRoundTripsOfLeases(t *testing.T) {
 	s.ten.Grant(t, "partner.supplier.read", who)
 	s.ten.Grant(t, "audit.event.read", who)
 	v := visiting(t, s.stack)
+	// Each contract as the API holds it, named for what it is (the
+	// fixture's active one, its draft, the one the form enters): a
+	// contract is numbered in the range of the fiscal year of the
+	// company's day, which the calendar decides (documentNumber).
+	active, draft := strings.TrimPrefix(s.active, "/leases/"), strings.TrimPrefix(s.draft, "/leases/")
+	names := map[string]string{active: "active", draft: "draft"}
 	contracts := func(t *testing.T) string {
 		t.Helper()
-		return apiList(t, s.stack, who, "/v1/lease-contracts?page_size=100", "document_number", "term_months", "payment_amount", "status")
+		var out []string
+		for _, c := range apiItems(t, s.stack, who, "/v1/lease-contracts?page_size=100") {
+			name := names[fmt.Sprint(c["id"])]
+			if name == "" {
+				name = "entered"
+			}
+			out = append(out, fmt.Sprintf("%s: term_months=%v payment_amount=%v status=%v", name, c["term_months"], c["payment_amount"], c["status"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
 	}
-	// The fixture's active contract, and the one the first form enters.
-	lc0 := "document_number=LC100000 term_months=36 payment_amount=map[amount:1000.00 currency:EUR] status=active"
-	lc2 := "document_number=LC100002 term_months=24 payment_amount=map[amount:2450.00 currency:EUR] status=draft"
+	lc0 := "active: term_months=36 payment_amount=map[amount:1000.00 currency:EUR] status=active"
+	lc2 := "entered: term_months=24 payment_amount=map[amount:2450.00 currency:EUR] status=draft"
 	roundTrip(t, v, trip{route: "POST /leases/new", page: "/leases/new", form: "lease-form",
 		wrong: map[string]string{"legal_entity_id": s.company, "lessor": "BP90000001", "commencement_date": "2026-03-01", "term_months": "two years",
 			"payment_amount": "2450.00", "annual_discount_rate_percent": "5", "cost_center": "CC-LEASE"}, field: "term_months",
 		right: map[string]string{"term_months": "24"},
-		read:  contracts, want: lc0 + ",document_number=LC100001 term_months=36 payment_amount=map[amount:1000.00 currency:EUR] status=draft," + lc2,
+		read:  contracts, want: lc0 + ",draft: term_months=36 payment_amount=map[amount:1000.00 currency:EUR] status=draft," + lc2,
 		done:  "The lease contract is entered as a draft.",
-		shown: []string{"2,450.00"}, list: "/leases?status=draft", listed: []string{"LC100002"}})
+		shown: []string{"2,450.00"}, list: "/leases?status=draft", listed: []string{"2,450.00"}})
+	for _, c := range apiItems(t, s.stack, who, "/v1/lease-contracts?page_size=100") {
+		if id := fmt.Sprint(c["id"]); names[id] == "" {
+			shows(t, v.get("/leases?status=draft"), documentNumber(t, s.stack, who, "/v1/lease-contracts/"+id))
+		}
+	}
 
-	draft := s.draft
-	roundTrip(t, v, trip{route: "POST /leases/{id}/edit", page: draft + "/edit", form: "lease-form",
+	draftNumber := documentNumber(t, s.stack, who, "/v1/lease-contracts/"+draft)
+	roundTrip(t, v, trip{route: "POST /leases/{id}/edit", page: s.draft + "/edit", form: "lease-form",
 		wrong: map[string]string{"payment_amount": "eleven hundred", "reason": "Rent indexed from March"}, field: "payment_amount",
 		right: map[string]string{"payment_amount": "1100.00"},
-		read:  contracts, want: lc0 + ",document_number=LC100001 term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=draft," + lc2,
+		read:  contracts, want: lc0 + ",draft: term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=draft," + lc2,
 		done:   "The contract is corrected.",
-		detail: auditOf(uuid.MustParse(strings.TrimPrefix(draft, "/leases/"))), shown: []string{"Rent indexed from March"},
+		detail: auditOf(uuid.MustParse(draft)), shown: []string{"Rent indexed from March"},
 		list: "/leases?status=draft", listed: []string{"1,100.00"}})
-	roundTrip(t, v, trip{route: "POST /leases/{id}/activate", page: draft, form: "lease-activate",
-		read: contracts, want: lc0 + ",document_number=LC100001 term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=active," + lc2,
+	roundTrip(t, v, trip{route: "POST /leases/{id}/activate", page: s.draft, form: "lease-activate",
+		read: contracts, want: lc0 + ",draft: term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=active," + lc2,
 		done: "The contract is active: its activation is posted.",
-		list: "/leases?status=active", listed: []string{"LC100001"}})
+		list: "/leases?status=active", listed: []string{draftNumber}})
 
 	runs := func(t *testing.T) string {
 		t.Helper()

@@ -48,6 +48,31 @@ func apiFields(t *testing.T, s stack, who pgtest.Actor, path string, names ...st
 	return strings.Join(parts, " ")
 }
 
+// documentNumber is the number the API gave the document at path, or
+// fails. A round trip never names a number the calendar decides: a
+// document dated today takes its number from the range of today's
+// fiscal year, which starts elsewhere once the year turns (ADR-0052 As
+// built 2026-12-17).
+func documentNumber(t *testing.T, s stack, who pgtest.Actor, path string) string {
+	t.Helper()
+	code, body := apiRead(t, s, who, path)
+	n, _ := body["document_number"].(string) // checked below with the status
+	if code != http.StatusOK || n == "" {
+		t.Fatalf("GET %s: got %d %v, want 200 and the document's number", path, code, body)
+	}
+	return n
+}
+
+// withoutNumber is what a held function answers of a document without
+// its number, the answer's first word: the number of a document a form
+// makes is read once the form is accepted (documentNumber).
+func withoutNumber(held string) string {
+	if _, rest, found := strings.Cut(held, " "); found {
+		return rest
+	}
+	return held // a status the read answered instead, kept for the failure
+}
+
 // TestRoundTripsOfASupplier: a supplier blocked from its page, an action
 // with the reason a person types (refused without one).
 func TestRoundTripsOfASupplier(t *testing.T) {
