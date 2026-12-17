@@ -145,9 +145,16 @@ var formLedger = map[string]evidence{
 	"POST /metric-watchers/new":                                   {accepted: "TestMetricJobsInTheBrowser", refused: "TestMetricJobsInTheBrowser"},
 	"POST /org-units/new":                                         {accepted: "TestOrgUnitJobsInTheBrowser"},
 	"POST /org-units/{id}/block":                                  {accepted: "TestOrgUnitJobsInTheBrowser"},
-	"POST /outbound-deliveries/new":                               {accepted: "TestOutboundJobsInTheBrowser"},
-	"POST /outbound-deliveries/{id}/goods-issue":                  {accepted: "TestOutboundJobsInTheBrowser"},
-	"POST /outbound-deliveries/{id}/pick":                         {accepted: "TestOutboundJobsInTheBrowser", refused: "TestOutboundJobsInTheBrowser"},
+	"POST /outbound-deliveries/new":                               {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
+	"POST /outbound-deliveries/{id}/cancel":                       {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
+	"POST /outbound-deliveries/{id}/close-short":                  {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
+	"POST /outbound-deliveries/{id}/goods-issue":                  {accepted: "TestRoundTripsOfAnOutboundDelivery", trip: true},
+	"POST /outbound-deliveries/{id}/partial":                      {accepted: "TestRoundTripsOfAnOutboundDelivery", refused: "TestRoundTripsOfAnOutboundDelivery", trip: true},
+	"POST /outbound-deliveries/{id}/pick":                         {accepted: "TestRoundTripsOfAnOutboundDelivery", refused: "TestRoundTripsOfAnOutboundDelivery", trip: true},
+	"POST /outbound-deliveries/{id}/proof-of-delivery":            {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
+	"POST /outbound-deliveries/{id}/release":                      {accepted: "TestRoundTripsOfOutboundDecisions", trip: true},
+	"POST /outbound-deliveries/{id}/reverse":                      {accepted: "TestRoundTripsOfAnOutboundDelivery", trip: true},
+	"POST /outbound-deliveries/{id}/reverse-partial":              {accepted: "TestRoundTripsOfAnOutboundDelivery", trip: true},
 	"POST /payments/propose":                                      {accepted: "TestRoundTripsOfAPaymentProposal", refused: "TestRoundTripsOfAPaymentProposal", trip: true},
 	"POST /payments/{id}/cancel":                                  {accepted: "TestRoundTripsOfPaymentRuns", trip: true},
 	"POST /payments/{id}/reject":                                  {accepted: "TestRoundTripsOfPaymentRuns", refused: "TestRoundTripsOfPaymentRuns", trip: true},
@@ -269,6 +276,10 @@ var waived = map[string]waiver{
 	"POST /journal/parked/{id}/post":                              {refused: "a button: nothing typed"},
 	"POST /leases/{id}/activate":                                  {refused: "a button: nothing typed"},
 	"POST /material-changes/{id}/confirm-not-duplicate":           {refused: "a button: nothing typed"},
+	"POST /outbound-deliveries/{id}/goods-issue":                  {refused: "a button: nothing typed"},
+	"POST /outbound-deliveries/{id}/release":                      {refused: "a button: nothing typed"},
+	"POST /outbound-deliveries/{id}/reverse":                      {refused: "a button: nothing typed"},
+	"POST /outbound-deliveries/{id}/reverse-partial":              {refused: "a button: nothing typed"},
 	"POST /payments/{id}/cancel":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/submit":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/transmit":                                {refused: "a button: nothing typed"},
@@ -295,7 +306,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 105
+const notYetMost = 95
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -351,16 +362,6 @@ var notYet = []string{
 	"POST /org-units/{id}/block",
 	"POST /org-units/{id}/edit",
 	"POST /org-units/{id}/unblock",
-	"POST /outbound-deliveries/new",
-	"POST /outbound-deliveries/{id}/cancel",
-	"POST /outbound-deliveries/{id}/close-short",
-	"POST /outbound-deliveries/{id}/goods-issue",
-	"POST /outbound-deliveries/{id}/partial",
-	"POST /outbound-deliveries/{id}/pick",
-	"POST /outbound-deliveries/{id}/proof-of-delivery",
-	"POST /outbound-deliveries/{id}/release",
-	"POST /outbound-deliveries/{id}/reverse",
-	"POST /outbound-deliveries/{id}/reverse-partial",
 	"POST /plan-categories/new",
 	"POST /plan-categories/{id}/copy",
 	"POST /plan-categories/{id}/lock",
