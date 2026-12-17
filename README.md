@@ -244,6 +244,7 @@ export ERP_ENV=development                   # required, no default (make run-se
 export ERP_OBJECT_DIR=$PWD/data/objects      # or ERP_OBJECT_S3_ENDPOINT, _BUCKET, _ACCESS_KEY, _SECRET_KEY for an S3-compatible store (production: S3 only)
 export ERP_AT_REST=postgres=storage-kms,objects=sse-kms   # optional in development, required in production: how each store encrypts at rest (postgres: storage-kms or volume; objects: sse-kms, the bucket's default KMS encryption checked at start and its key asked on every write; nats: storage-kms, volume or jetstream-cipher), logged and exported as erp_at_rest_info (ADR-0033)
 export ERP_STEP_UP_MAX_AGE=5m              # required in production (1m–15m; development default 5m): how recent a person's sign-in with a second factor must be to grant a role, block a principal or change the AI policy (ADR-0031); ERP_STEP_UP_SECOND_FACTOR=optional, refused in production, accepts a sign-in no provider proves a second factor for
+export ERP_AGENT_RUNS_PER_DAY=20            # required in production (1–1000; development default 20): how many agent runs a person may ask for in a UTC day (ADR-0086)
 make run-server                 # migrates, then serves :8080 (API) and :9090 (admin)
 ```
 

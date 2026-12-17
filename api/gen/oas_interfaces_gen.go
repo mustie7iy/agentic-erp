@@ -113,6 +113,10 @@ type CallOffScheduleLineRes interface {
 	callOffScheduleLineRes()
 }
 
+type CancelAgentRunRes interface {
+	cancelAgentRunRes()
+}
+
 type CancelApprovalRequestRes interface {
 	cancelApprovalRequestRes()
 }
@@ -819,6 +823,10 @@ type GetAccountRes interface {
 
 type GetAccrualProposalRes interface {
 	getAccrualProposalRes()
+}
+
+type GetAgentRunRes interface {
+	getAgentRunRes()
 }
 
 type GetAgentSessionRes interface {
@@ -1575,6 +1583,10 @@ type ListAccountsRes interface {
 
 type ListAccrualProposalsRes interface {
 	listAccrualProposalsRes()
+}
+
+type ListAgentRunsRes interface {
+	listAgentRunsRes()
 }
 
 type ListAgentSessionsRes interface {
@@ -2695,6 +2707,10 @@ type ReplayWebhookDeliveriesRes interface {
 
 type ReportBankFileStatusRes interface {
 	reportBankFileStatusRes()
+}
+
+type RequestAgentRunRes interface {
+	requestAgentRunRes()
 }
 
 type RequestBankAccountChangeRes interface {

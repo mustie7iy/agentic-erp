@@ -573,6 +573,21 @@ func (UnimplementedHandler) CallOffScheduleLine(ctx context.Context, params Call
 	return r, ht.ErrNotImplemented
 }
 
+// CancelAgentRun implements cancelAgentRun operation.
+//
+// The person who asked for a queued run cancels it, at the version read (`If-Match`): the run and its
+// Operation are cancelled together, and another run of the agent may then be asked for. Another person
+// is refused with 403 `agents.not_your_run`; a run no longer queued with 409
+// `agents.run_not_cancellable`. The run's Operation is cancelled only this way: `cancelOperation`
+// refuses it with 409 `platform.operation_not_cancellable`. Allowed while the tenant's AI is off.
+// Audited, and the Operation's completion published as OperationCompleted. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/agent-runs/{id}:cancel
+func (UnimplementedHandler) CancelAgentRun(ctx context.Context, params CancelAgentRunParams) (r CancelAgentRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelApprovalRequest implements cancelApprovalRequest operation.
 //
 // Withdraws a pending request. Only the requester may cancel, with a comment; agents and services may
@@ -5018,6 +5033,15 @@ func (UnimplementedHandler) GetAccrualProposal(ctx context.Context, params GetAc
 	return r, ht.ErrNotImplemented
 }
 
+// GetAgentRun implements getAgentRun operation.
+//
+// Returns one run a person asked for.
+//
+// GET /v1/agent-runs/{id}
+func (UnimplementedHandler) GetAgentRun(ctx context.Context, params GetAgentRunParams) (r GetAgentRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // GetAgentSession implements getAgentSession operation.
 //
 // Returns one agent session.
@@ -8119,6 +8143,15 @@ func (UnimplementedHandler) ListAccounts(ctx context.Context, params ListAccount
 //
 // GET /v1/accrual-proposals
 func (UnimplementedHandler) ListAccrualProposals(ctx context.Context, params ListAccrualProposalsParams) (r ListAccrualProposalsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListAgentRuns implements listAgentRuns operation.
+//
+// The runs people asked for, newest first, whoever asked. Sortable by: `requested_at`.
+//
+// GET /v1/agent-runs
+func (UnimplementedHandler) ListAgentRuns(ctx context.Context, params ListAgentRunsParams) (r ListAgentRunsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -12700,6 +12733,33 @@ func (UnimplementedHandler) ReplayWebhookDeliveries(ctx context.Context, req *We
 //
 // POST /v1/bank-files/{id}:report
 func (UnimplementedHandler) ReportBankFileStatus(ctx context.Context, req *BankStatusReport, params ReportBankFileStatusParams) (r ReportBankFileStatusRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RequestAgentRun implements requestAgentRun operation.
+//
+// A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
+// written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
+// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
+// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
+// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
+// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+// `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
+// `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
+// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
+// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
+// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
+// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
+// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
+// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
+// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
+// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
+// cancelled ones included: one more is 429 `agents.run_limit_reached`. The run records who asked
+// (`requested_by`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`):
+// no agent or service asks for a run.
+//
+// POST /v1/agent-runs
+func (UnimplementedHandler) RequestAgentRun(ctx context.Context, req *AgentRunRequest, params RequestAgentRunParams) (r RequestAgentRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

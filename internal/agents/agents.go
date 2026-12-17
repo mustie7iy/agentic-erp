@@ -5,7 +5,8 @@
 // recommend; people decide: only a person records what was done with a
 // recommendation. The sessions, their autonomy levels, the model gateway
 // and its budgets are ADR-0036; the evaluations that certify an agent are
-// ADR-0039; the one pattern of the recommending agents is ADR-0072.
+// ADR-0039; the one pattern of the recommending agents is ADR-0072; the
+// runs of an agent a person asks for are ADR-0086.
 package agents
 
 import (
@@ -53,6 +54,14 @@ type Endpoints struct {
 	// Certifications keeps the AI policy's routes on models the tenant's
 	// agents are certified on (ADR-0039).
 	Certifications Certifications
+	// Askable is the allow-list of agents a person may ask for a run of
+	// (ADR-0086); nil: none.
+	Askable Catalog
+	// RunsPerDay is how many runs a person may ask for in a UTC day
+	// (ERP_AGENT_RUNS_PER_DAY); 0 refuses every request.
+	RunsPerDay int
+	// Runs keeps a run's Operation.
+	Runs Runs
 }
 
 // Session is a row of agents.session.

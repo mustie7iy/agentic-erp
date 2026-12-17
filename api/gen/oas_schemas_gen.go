@@ -2241,6 +2241,250 @@ func (s *AgentProfile) SetDescription(val string) {
 	s.Description = val
 }
 
+// A run of a recommending agent a person asked for (ADR-0086): which agent, with what parameters, who
+// asked and where it stands.
+// Ref: #/components/schemas/AgentRun
+type AgentRun struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag.
+	Version int32 `json:"version"`
+	// The agent asked for, by its command's name (`erp agent <name>`).
+	Agent string `json:"agent"`
+	// The parameters it was asked with.
+	Parameters AgentRunParameters `json:"parameters"`
+	// `queued` until the runner takes it (a later slice) or it is cancelled. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The run's Operation (`GET /v1/operations/{id}`).
+	OperationID uuid.UUID `json:"operation_id"`
+	// The person who asked for it.
+	RequestedBy uuid.UUID `json:"requested_by"`
+	// When it was asked for.
+	RequestedAt time.Time `json:"requested_at"`
+	// Who cancelled it, once cancelled.
+	CancelledBy OptUUID `json:"cancelled_by"`
+	// When it was cancelled.
+	CancelledAt OptDateTime `json:"cancelled_at"`
+	// Time of the last change.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetID returns the value of ID.
+func (s *AgentRun) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *AgentRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetAgent returns the value of Agent.
+func (s *AgentRun) GetAgent() string {
+	return s.Agent
+}
+
+// GetParameters returns the value of Parameters.
+func (s *AgentRun) GetParameters() AgentRunParameters {
+	return s.Parameters
+}
+
+// GetStatus returns the value of Status.
+func (s *AgentRun) GetStatus() string {
+	return s.Status
+}
+
+// GetOperationID returns the value of OperationID.
+func (s *AgentRun) GetOperationID() uuid.UUID {
+	return s.OperationID
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *AgentRun) GetRequestedBy() uuid.UUID {
+	return s.RequestedBy
+}
+
+// GetRequestedAt returns the value of RequestedAt.
+func (s *AgentRun) GetRequestedAt() time.Time {
+	return s.RequestedAt
+}
+
+// GetCancelledBy returns the value of CancelledBy.
+func (s *AgentRun) GetCancelledBy() OptUUID {
+	return s.CancelledBy
+}
+
+// GetCancelledAt returns the value of CancelledAt.
+func (s *AgentRun) GetCancelledAt() OptDateTime {
+	return s.CancelledAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *AgentRun) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetID sets the value of ID.
+func (s *AgentRun) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *AgentRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetAgent sets the value of Agent.
+func (s *AgentRun) SetAgent(val string) {
+	s.Agent = val
+}
+
+// SetParameters sets the value of Parameters.
+func (s *AgentRun) SetParameters(val AgentRunParameters) {
+	s.Parameters = val
+}
+
+// SetStatus sets the value of Status.
+func (s *AgentRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetOperationID sets the value of OperationID.
+func (s *AgentRun) SetOperationID(val uuid.UUID) {
+	s.OperationID = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *AgentRun) SetRequestedBy(val uuid.UUID) {
+	s.RequestedBy = val
+}
+
+// SetRequestedAt sets the value of RequestedAt.
+func (s *AgentRun) SetRequestedAt(val time.Time) {
+	s.RequestedAt = val
+}
+
+// SetCancelledBy sets the value of CancelledBy.
+func (s *AgentRun) SetCancelledBy(val OptUUID) {
+	s.CancelledBy = val
+}
+
+// SetCancelledAt sets the value of CancelledAt.
+func (s *AgentRun) SetCancelledAt(val OptDateTime) {
+	s.CancelledAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *AgentRun) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// AgentRunHeaders wraps AgentRun with response headers.
+type AgentRunHeaders struct {
+	ETag     OptString
+	Response AgentRun
+}
+
+// GetETag returns the value of ETag.
+func (s *AgentRunHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *AgentRunHeaders) GetResponse() AgentRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *AgentRunHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *AgentRunHeaders) SetResponse(val AgentRun) {
+	s.Response = val
+}
+
+func (*AgentRunHeaders) getAgentRunRes() {}
+
+// One page of agent runs.
+// Ref: #/components/schemas/AgentRunPage
+type AgentRunPage struct {
+	// The runs on this page.
+	Items []AgentRun `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *AgentRunPage) GetItems() []AgentRun {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *AgentRunPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *AgentRunPage) SetItems(val []AgentRun) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *AgentRunPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*AgentRunPage) listAgentRunsRes() {}
+
+// A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run`
+// and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`), `key_date`
+// (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`, `material`,
+// `category`, `process` and `type`, as the agent declares them (ADR-0086).
+// Ref: #/components/schemas/AgentRunParameters
+type AgentRunParameters map[string]string
+
+func (s *AgentRunParameters) init() AgentRunParameters {
+	m := *s
+	if m == nil {
+		m = map[string]string{}
+		*s = m
+	}
+	return m
+}
+
+// A run of an agent to ask for.
+// Ref: #/components/schemas/AgentRunRequest
+type AgentRunRequest struct {
+	// The agent, by its command's name. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Agent string `json:"agent"`
+	// The agent's parameters; none for an agent that takes none.
+	Parameters OptAgentRunParameters `json:"parameters"`
+}
+
+// GetAgent returns the value of Agent.
+func (s *AgentRunRequest) GetAgent() string {
+	return s.Agent
+}
+
+// GetParameters returns the value of Parameters.
+func (s *AgentRunRequest) GetParameters() OptAgentRunParameters {
+	return s.Parameters
+}
+
+// SetAgent sets the value of Agent.
+func (s *AgentRunRequest) SetAgent(val string) {
+	s.Agent = val
+}
+
+// SetParameters sets the value of Parameters.
+func (s *AgentRunRequest) SetParameters(val OptAgentRunParameters) {
+	s.Parameters = val
+}
+
 // A session in which an agent worked through the API: what it was for, which model, its tool calls and
 // recommendations, and what it used.
 // Ref: #/components/schemas/AgentSession
@@ -20765,6 +21009,69 @@ type CallOffScheduleLineUnprocessableEntity Problem
 
 func (*CallOffScheduleLineUnprocessableEntity) callOffScheduleLineRes() {}
 
+type CancelAgentRunBadRequest Problem
+
+func (*CancelAgentRunBadRequest) cancelAgentRunRes() {}
+
+type CancelAgentRunForbidden Problem
+
+func (*CancelAgentRunForbidden) cancelAgentRunRes() {}
+
+type CancelAgentRunNotFound Problem
+
+func (*CancelAgentRunNotFound) cancelAgentRunRes() {}
+
+// CancelAgentRunOKHeaders wraps AgentRun with response headers.
+type CancelAgentRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           AgentRun
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelAgentRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelAgentRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelAgentRunOKHeaders) GetResponse() AgentRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelAgentRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelAgentRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelAgentRunOKHeaders) SetResponse(val AgentRun) {
+	s.Response = val
+}
+
+func (*CancelAgentRunOKHeaders) cancelAgentRunRes() {}
+
+type CancelAgentRunPreconditionFailed Problem
+
+func (*CancelAgentRunPreconditionFailed) cancelAgentRunRes() {}
+
+type CancelAgentRunPreconditionRequired Problem
+
+func (*CancelAgentRunPreconditionRequired) cancelAgentRunRes() {}
+
+type CancelAgentRunUnprocessableEntity Problem
+
+func (*CancelAgentRunUnprocessableEntity) cancelAgentRunRes() {}
+
 type CancelApprovalRequestBadRequest Problem
 
 func (*CancelApprovalRequestBadRequest) cancelApprovalRequestRes() {}
@@ -31057,6 +31364,7 @@ func (*ConflictHeaders) blockOrgUnitRes()                                {}
 func (*ConflictHeaders) blockPersonalDataRes()                           {}
 func (*ConflictHeaders) blockPrincipalRes()                              {}
 func (*ConflictHeaders) callOffScheduleLineRes()                         {}
+func (*ConflictHeaders) cancelAgentRunRes()                              {}
 func (*ConflictHeaders) cancelApprovalRequestRes()                       {}
 func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
@@ -31399,6 +31707,7 @@ func (*ConflictHeaders) reopenCloseTaskRes()                             {}
 func (*ConflictHeaders) reopenYearCloseTaskRes()                         {}
 func (*ConflictHeaders) replayWebhookDeliveriesRes()                     {}
 func (*ConflictHeaders) reportBankFileStatusRes()                        {}
+func (*ConflictHeaders) requestAgentRunRes()                             {}
 func (*ConflictHeaders) requestBankAccountChangeRes()                    {}
 func (*ConflictHeaders) requestBankAccountEndRes()                       {}
 func (*ConflictHeaders) resetIncomingPaymentApplicationRes()             {}
@@ -59844,6 +60153,18 @@ func (s *GetAccrualProposalOKHeaders) SetResponse(val AccrualProposal) {
 
 func (*GetAccrualProposalOKHeaders) getAccrualProposalRes() {}
 
+type GetAgentRunBadRequest Problem
+
+func (*GetAgentRunBadRequest) getAgentRunRes() {}
+
+type GetAgentRunForbidden Problem
+
+func (*GetAgentRunForbidden) getAgentRunRes() {}
+
+type GetAgentRunNotFound Problem
+
+func (*GetAgentRunNotFound) getAgentRunRes() {}
+
 type GetAgentSessionBadRequest Problem
 
 func (*GetAgentSessionBadRequest) getAgentSessionRes() {}
@@ -81149,6 +81470,14 @@ type ListAccrualProposalsForbidden Problem
 
 func (*ListAccrualProposalsForbidden) listAccrualProposalsRes() {}
 
+type ListAgentRunsBadRequest Problem
+
+func (*ListAgentRunsBadRequest) listAgentRunsRes() {}
+
+type ListAgentRunsForbidden Problem
+
+func (*ListAgentRunsForbidden) listAgentRunsRes() {}
+
 type ListAgentSessionsBadRequest Problem
 
 func (*ListAgentSessionsBadRequest) listAgentSessionsRes() {}
@@ -94651,6 +94980,7 @@ func (*OperationHeaders) generateTaxAuditFileRes()              {}
 func (*OperationHeaders) proposePaymentRunRes()                 {}
 func (*OperationHeaders) reconcileMigrationRunRes()             {}
 func (*OperationHeaders) releasePaymentRunRes()                 {}
+func (*OperationHeaders) requestAgentRunRes()                   {}
 func (*OperationHeaders) retryOutgoingEInvoiceTaxDataRes()      {}
 func (*OperationHeaders) reverseInternalOrderSettlementRunRes() {}
 func (*OperationHeaders) sendOutgoingEInvoiceRes()              {}
@@ -94788,6 +95118,52 @@ func (o OptAgentProfile) Get() (v AgentProfile, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptAgentProfile) Or(d AgentProfile) AgentProfile {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAgentRunParameters returns new OptAgentRunParameters with value set to v.
+func NewOptAgentRunParameters(v AgentRunParameters) OptAgentRunParameters {
+	return OptAgentRunParameters{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAgentRunParameters is optional AgentRunParameters.
+type OptAgentRunParameters struct {
+	Value AgentRunParameters
+	Set   bool
+}
+
+// IsSet returns true if OptAgentRunParameters was set.
+func (o OptAgentRunParameters) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAgentRunParameters) Reset() {
+	var v AgentRunParameters
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAgentRunParameters) SetTo(v AgentRunParameters) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAgentRunParameters) Get() (v AgentRunParameters, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAgentRunParameters) Or(d AgentRunParameters) AgentRunParameters {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -123243,6 +123619,18 @@ func (s *ReportTileWhere) init() ReportTileWhere {
 	return m
 }
 
+type RequestAgentRunBadRequest Problem
+
+func (*RequestAgentRunBadRequest) requestAgentRunRes() {}
+
+type RequestAgentRunForbidden Problem
+
+func (*RequestAgentRunForbidden) requestAgentRunRes() {}
+
+type RequestAgentRunUnprocessableEntity Problem
+
+func (*RequestAgentRunUnprocessableEntity) requestAgentRunRes() {}
+
 type RequestBankAccountChangeBadRequest Problem
 
 func (*RequestBankAccountChangeBadRequest) requestBankAccountChangeRes() {}
@@ -137446,6 +137834,7 @@ func (*ServiceUnavailableHeaders) blockOrgUnitRes()                          {}
 func (*ServiceUnavailableHeaders) blockPersonalDataRes()                     {}
 func (*ServiceUnavailableHeaders) blockPrincipalRes()                        {}
 func (*ServiceUnavailableHeaders) callOffScheduleLineRes()                   {}
+func (*ServiceUnavailableHeaders) cancelAgentRunRes()                        {}
 func (*ServiceUnavailableHeaders) cancelApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) cancelAssetRes()                           {}
 func (*ServiceUnavailableHeaders) cancelContractRes()                        {}
@@ -137621,6 +138010,7 @@ func (*ServiceUnavailableHeaders) reopenCloseTaskRes()                       {}
 func (*ServiceUnavailableHeaders) reopenYearCloseTaskRes()                   {}
 func (*ServiceUnavailableHeaders) replayWebhookDeliveriesRes()               {}
 func (*ServiceUnavailableHeaders) reportBankFileStatusRes()                  {}
+func (*ServiceUnavailableHeaders) requestAgentRunRes()                       {}
 func (*ServiceUnavailableHeaders) requestBankAccountChangeRes()              {}
 func (*ServiceUnavailableHeaders) requestBankAccountEndRes()                 {}
 func (*ServiceUnavailableHeaders) resumeWebhookSubscriptionRes()             {}
@@ -146027,6 +146417,7 @@ func (*TooManyRequestsHeaders) blockOrgUnitRes()                                
 func (*TooManyRequestsHeaders) blockPersonalDataRes()                           {}
 func (*TooManyRequestsHeaders) blockPrincipalRes()                              {}
 func (*TooManyRequestsHeaders) callOffScheduleLineRes()                         {}
+func (*TooManyRequestsHeaders) cancelAgentRunRes()                              {}
 func (*TooManyRequestsHeaders) cancelApprovalRequestRes()                       {}
 func (*TooManyRequestsHeaders) cancelAssetRes()                                 {}
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
@@ -146204,6 +146595,7 @@ func (*TooManyRequestsHeaders) fixSopPlanRes()                                  
 func (*TooManyRequestsHeaders) generateTaxAuditFileRes()                        {}
 func (*TooManyRequestsHeaders) getAccountRes()                                  {}
 func (*TooManyRequestsHeaders) getAccrualProposalRes()                          {}
+func (*TooManyRequestsHeaders) getAgentRunRes()                                 {}
 func (*TooManyRequestsHeaders) getAgentSessionRes()                             {}
 func (*TooManyRequestsHeaders) getAiPolicyRes()                                 {}
 func (*TooManyRequestsHeaders) getAiUsageRes()                                  {}
@@ -146393,6 +146785,7 @@ func (*TooManyRequestsHeaders) linkEInvoiceRes()                                
 func (*TooManyRequestsHeaders) listAccountPlanComparisonRes()                   {}
 func (*TooManyRequestsHeaders) listAccountsRes()                                {}
 func (*TooManyRequestsHeaders) listAccrualProposalsRes()                        {}
+func (*TooManyRequestsHeaders) listAgentRunsRes()                               {}
 func (*TooManyRequestsHeaders) listAgentSessionsRes()                           {}
 func (*TooManyRequestsHeaders) listAgentToolCallsRes()                          {}
 func (*TooManyRequestsHeaders) listAllocationCyclesRes()                        {}
@@ -146673,6 +147066,7 @@ func (*TooManyRequestsHeaders) reopenCloseTaskRes()                             
 func (*TooManyRequestsHeaders) reopenYearCloseTaskRes()                         {}
 func (*TooManyRequestsHeaders) replayWebhookDeliveriesRes()                     {}
 func (*TooManyRequestsHeaders) reportBankFileStatusRes()                        {}
+func (*TooManyRequestsHeaders) requestAgentRunRes()                             {}
 func (*TooManyRequestsHeaders) requestBankAccountChangeRes()                    {}
 func (*TooManyRequestsHeaders) requestBankAccountEndRes()                       {}
 func (*TooManyRequestsHeaders) resetIncomingPaymentApplicationRes()             {}
@@ -147113,6 +147507,7 @@ func (*UnauthorizedHeaders) blockOrgUnitRes()                                {}
 func (*UnauthorizedHeaders) blockPersonalDataRes()                           {}
 func (*UnauthorizedHeaders) blockPrincipalRes()                              {}
 func (*UnauthorizedHeaders) callOffScheduleLineRes()                         {}
+func (*UnauthorizedHeaders) cancelAgentRunRes()                              {}
 func (*UnauthorizedHeaders) cancelApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
@@ -147290,6 +147685,7 @@ func (*UnauthorizedHeaders) fixSopPlanRes()                                  {}
 func (*UnauthorizedHeaders) generateTaxAuditFileRes()                        {}
 func (*UnauthorizedHeaders) getAccountRes()                                  {}
 func (*UnauthorizedHeaders) getAccrualProposalRes()                          {}
+func (*UnauthorizedHeaders) getAgentRunRes()                                 {}
 func (*UnauthorizedHeaders) getAgentSessionRes()                             {}
 func (*UnauthorizedHeaders) getAiPolicyRes()                                 {}
 func (*UnauthorizedHeaders) getAiUsageRes()                                  {}
@@ -147479,6 +147875,7 @@ func (*UnauthorizedHeaders) linkEInvoiceRes()                                {}
 func (*UnauthorizedHeaders) listAccountPlanComparisonRes()                   {}
 func (*UnauthorizedHeaders) listAccountsRes()                                {}
 func (*UnauthorizedHeaders) listAccrualProposalsRes()                        {}
+func (*UnauthorizedHeaders) listAgentRunsRes()                               {}
 func (*UnauthorizedHeaders) listAgentSessionsRes()                           {}
 func (*UnauthorizedHeaders) listAgentToolCallsRes()                          {}
 func (*UnauthorizedHeaders) listAllocationCyclesRes()                        {}
@@ -147759,6 +148156,7 @@ func (*UnauthorizedHeaders) reopenCloseTaskRes()                             {}
 func (*UnauthorizedHeaders) reopenYearCloseTaskRes()                         {}
 func (*UnauthorizedHeaders) replayWebhookDeliveriesRes()                     {}
 func (*UnauthorizedHeaders) reportBankFileStatusRes()                        {}
+func (*UnauthorizedHeaders) requestAgentRunRes()                             {}
 func (*UnauthorizedHeaders) requestBankAccountChangeRes()                    {}
 func (*UnauthorizedHeaders) requestBankAccountEndRes()                       {}
 func (*UnauthorizedHeaders) resetIncomingPaymentApplicationRes()             {}
