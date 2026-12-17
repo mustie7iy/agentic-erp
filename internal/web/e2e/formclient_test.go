@@ -199,11 +199,13 @@ func collapsed(n *html.Node) string {
 }
 
 // form is a form as the page drew it: its action, method, encoding and
-// fields, in order.
+// fields, in order, and its element in the page's document (for the
+// buttons a person presses, press).
 type form struct {
 	id, action, enctype string
 	fields              []field
 	page                *url.URL
+	node, doc           *html.Node
 }
 
 // field is one of a form's fields: its name, value and whether a browser
@@ -216,7 +218,8 @@ type field struct {
 }
 
 // kind is the field's control as a person meets it: checkbox, radio,
-// select, file, fixed (hidden or read-only: nothing to type) or text.
+// select, file, fixed (hidden, read-only or the button pressed: nothing
+// to type) or text.
 func (fl field) kind() string {
 	t := attrValue(fl.node, "type")
 	switch {
@@ -226,7 +229,7 @@ func (fl field) kind() string {
 		return t
 	case fl.node.Data == "select":
 		return "select"
-	case t == "hidden" || hasAttr(fl.node, "readonly"):
+	case t == "hidden" || hasAttr(fl.node, "readonly") || submits(fl.node):
 		return "fixed"
 	}
 	return "text"
@@ -248,13 +251,14 @@ func options(s *html.Node) []string {
 }
 
 // formOf reads a form of r's page, or fails: the form of the id, or, for
-// a key beginning "/", the one whose action is that path (a form the page
-// draws without an id).
+// a key beginning "/", the one posted to that path (a form the page draws
+// without an id; a filter sent with a get to the same page is not it).
 func formOf(t *testing.T, r reply, key string) *form {
 	t.Helper()
 	var n *html.Node
 	walkNodes(r.doc, func(e *html.Node) {
-		if n == nil && e.Data == "form" && (attrValue(e, "id") == key || (strings.HasPrefix(key, "/") && actionPath(r.url, attrValue(e, "action")) == key)) {
+		if n == nil && e.Data == "form" && (attrValue(e, "id") == key || (strings.HasPrefix(key, "/") && actionPath(r.url, attrValue(e, "action")) == key &&
+			strings.EqualFold(attrValue(e, "method"), http.MethodPost))) {
 			n = e
 		}
 	})
@@ -265,7 +269,7 @@ func formOf(t *testing.T, r reply, key string) *form {
 		t.Fatalf("form %s: method %q, want post", key, m)
 	}
 	id := attrValue(n, "id")
-	f := &form{id: key, action: attrValue(n, "action"), enctype: attrValue(n, "enctype"), page: r.url}
+	f := &form{id: key, action: attrValue(n, "action"), enctype: attrValue(n, "enctype"), page: r.url, node: n, doc: r.doc}
 	walkNodes(r.doc, func(e *html.Node) {
 		if owned(e, n, id) && attrValue(e, "name") != "" && !hasAttr(e, "disabled") {
 			if fl, ok := fieldOf(e); ok {
@@ -461,6 +465,44 @@ func (f *form) holds(t *testing.T, name, value string) bool {
 		if seen++; seen == nth {
 			return fl.value == value
 		}
+	}
+	return false
+}
+
+// press is the person clicking the form's submit button of the id, which
+// the form must draw: a browser sends the button's own name and value
+// with the form, to the button's formaction in its formenctype when it
+// names them. A field the button adds cannot be typed into.
+func (f *form) press(t *testing.T, id string) {
+	t.Helper()
+	b := byID(f.doc, id)
+	if b == nil || !owned(b, f.node, attrValue(f.node, "id")) || hasAttr(b, "disabled") || !submits(b) {
+		t.Fatalf("form %s: no submit button %q to press", f.id, id)
+	}
+	if m := attrValue(b, "formmethod"); m != "" && !strings.EqualFold(m, http.MethodPost) {
+		t.Fatalf("form %s: button %q sends with %q, want post", f.id, id, m)
+	}
+	if hasAttr(b, "formaction") {
+		f.action = attrValue(b, "formaction")
+	}
+	if hasAttr(b, "formenctype") {
+		f.enctype = attrValue(b, "formenctype")
+	}
+	if name := attrValue(b, "name"); name != "" {
+		f.fields = append(f.fields, field{name: name, value: attrValue(b, "value"), sent: true, node: b})
+	}
+}
+
+// submits says whether e is a button that sends its form with its name
+// and value: a button of type submit (a button's default) or an input of
+// type submit.
+func submits(e *html.Node) bool {
+	t := strings.ToLower(attrValue(e, "type"))
+	switch e.Data {
+	case "button":
+		return t == "" || t == "submit"
+	case "input":
+		return t == "submit"
 	}
 	return false
 }

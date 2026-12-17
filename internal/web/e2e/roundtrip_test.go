@@ -25,6 +25,10 @@ type trip struct {
 	route string // the POST route the form is sent to, as routes.go registers it
 	page  string // the page that draws the form
 	form  string // the form's id, or its action's path for a form without one
+	// press is the id of the submit button the person clicks, which sends
+	// its own name and value, to its own formaction when it names one; ""
+	// for the form's only button, which sends nothing of its own.
+	press string
 	// wrong is what the person types first, a wrong value in field among
 	// it, with wrongFiles chosen; nil for a form with nothing a person can
 	// get wrong (an action button, whose ledger row waives the refusal):
@@ -59,7 +63,7 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	}
 	v = v.in(t)
 	at := &attempts{tr: tr, before: tr.read(t)}
-	f := formOf(t, v.get(tr.page), tr.form)
+	f := tr.formOf(t, v.get(tr.page))
 	if route := routeOfAction(t, f); route != tr.route {
 		t.Fatalf("form %s is sent to %s, want %s", tr.form, route, tr.route)
 	}
@@ -90,6 +94,16 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 		t.Errorf("%s: the API holds %q once accepted, want %q", tr.route, got, tr.want)
 	}
 	note(test, tr.route, func(n *noted) { n.trippedAccepted = true })
+}
+
+// formOf is the trip's form on r's page, its button pressed.
+func (tr trip) formOf(t *testing.T, r reply) *form {
+	t.Helper()
+	f := formOf(t, r, tr.form)
+	if tr.press != "" {
+		f.press(t, tr.press)
+	}
+	return f
 }
 
 // attempts are a round trip's sendings of its form: the API's state before
@@ -136,7 +150,7 @@ func (at *attempts) refusedAtField(t *testing.T, v *visitor, f *form) *form {
 	if r.status != http.StatusUnprocessableEntity {
 		t.Fatalf("%s with %s wrong: got %d, want 422 and the form again (%s)", tr.route, tr.field, r.status, mainText(r))
 	}
-	again := formOf(t, r, tr.form)
+	again := tr.formOf(t, r)
 	if msg := fieldMessage(again, tr.field); msg == "" {
 		t.Errorf("%s with %s wrong: got no message at the field (%s)", tr.route, tr.field, mainText(r))
 	}
@@ -182,7 +196,7 @@ func (at *attempts) throughStepUp(t *testing.T, v *visitor, r reply, typed map[s
 		t.Fatalf("%s: the sign-in came back to %s, want the form's page %s", at.tr.route, back.url.Path, page)
 	}
 	shows(t, back, "Sign-in confirmed. Check and submit again.")
-	f := formOf(t, back, at.tr.form)
+	f := at.tr.formOf(t, back)
 	at.kept(t, "after the step-up", f, typed)
 	return f
 }
