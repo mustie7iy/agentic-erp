@@ -4255,6 +4255,38 @@ overrule:
   the tracker alone (documentation, which skips the suite's jobs) that
   closes a leaf named by `later` fails this test on the next full run.
 
+## As built: ask an agent (2026-12-17, product owner 2026-12-16 and 2026-12-17)
+
+ADR-0086's S4 screen, a screens-only step of batch 129 (`askscreen`) on
+the four operations of its S1; decided by default for the product owner
+to overrule:
+
+- **Agent runs** (`/agent-runs`, Administration › AI, shown to a reader
+  of agent sessions) lists the runs newest first with who asked, the
+  agent, its parameters, the status and when, filtered by status tab,
+  agent and "asked by me". **Ask an agent** (`/agent-runs/new`) first
+  lists the agents a person may ask for, each with what it does and
+  needs, then the chosen agent's parameters as fields with their words,
+  help and required marks (a period as two days sent as `FROM..TO`); the
+  address may fill them in. A run's page shows its facts, parameters and
+  who asked; a queued run says it waits for the agents' runner, and its
+  requester, still allowed to ask, cancels it at the version read.
+- **The allow-list is copied.** The API lists the askable agents for no
+  client and the workspace may not import `internal/app` (§7), so
+  `internal/web/agentruns.go` holds the seventeen agents with their
+  parameters, and `TestAskableAgentsAreTheAPIs` holds it to
+  `app.Askable()`. The API still judges every value.
+- **Every refusal said on the form**, with what was typed kept and a new
+  key: field errors at their fields (a period's at its first day), the
+  permissions lacking in the API's own words (its `detail`: the problem
+  names them in prose only), AI off with the way to the policy, a run of
+  the agent already queued linked when the person may read runs, and the
+  day's number reached with when to ask again from `Retry-After` (a 429
+  the screen answers itself; any other 429 fails the page as before).
+- **Not built, the API's to add**: an operation listing the askable
+  agents; a run naming its session and recommendation (S2); a requester
+  without `agents.session.read` cannot read the run asked for.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

@@ -9591,11 +9591,26 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "P",
       "t": "Ask an agent (S4): the screen on which a person asks for a run, follows it and reads the recommendation it made",
-      "r": "ADR-0086 · internal/web/unscreened.go requestAgentRun, getAgentRun, listAgentRuns, cancelAgentRun",
+      "r": "ADR-0086 §7 · ADR-0052 As built: ask an agent",
       "src": "po:2026-12-17",
-      "c": []
+      "c": [
+       {
+        "s": "D",
+        "t": "Ask an agent (S4a): the runs' list, the form asking an allow-listed agent with its parameters as fields and every refusal said, and a run's page with its cancellation by the person who asked",
+        "r": "internal/web agentruns.go, agentruns_pages.go, agentruns_form.go · internal/web/ui agentruns*.go · e2e TestRoundTripsOfAnAgentRun",
+        "src": "po:2026-12-17",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Ask an agent (S4b): the run's page leads to the session and the recommendation the run made, once S2 names them on the run",
+        "r": "ADR-0086 §7 · waits for S2",
+        "src": "po:2026-12-17",
+        "c": []
+       }
+      ]
      }
     ]
    },

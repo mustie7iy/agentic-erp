@@ -32,6 +32,8 @@ type waiver struct {
 // formLedger is the rows, by route.
 var formLedger = map[string]evidence{
 	"POST /accruals/{id}/reject":                                  {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
+	"POST /agent-runs/new":                                        {accepted: "TestRoundTripsOfAnAgentRun", refused: "TestRoundTripsOfAnAgentRun", trip: true},
+	"POST /agent-runs/{id}/cancel":                                {accepted: "TestRoundTripsOfAnAgentRun", trip: true},
 	"POST /ai-policy/edit":                                        {accepted: "TestRoundTripsBehindStepUp", refused: "TestRoundTripsBehindStepUp", trip: true},
 	"POST /allocation-cycles/{id}/run":                            {accepted: "TestAllocJobsInTheBrowser"},
 	"POST /allocation-runs/{id}/reverse":                          {accepted: "TestAllocJobsInTheBrowser"},
@@ -268,6 +270,7 @@ var formLedger = map[string]evidence{
 
 // waived are the sides that cannot exist, by route.
 var waived = map[string]waiver{
+	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/close":                              {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/lock":                               {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/open":                               {refused: "a button: nothing typed"},
