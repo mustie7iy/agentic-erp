@@ -67,6 +67,9 @@ func TestRoundTripsOfAssetPostings(t *testing.T) {
 			acq = fmt.Sprint(a["id"])
 		}
 	}
+	if acq == "" {
+		t.Fatal("no acquisition but the fixture's after the form's")
+	}
 	page := "/asset-acquisitions/" + acq
 	roundTrip(t, v, trip{route: "POST /asset-acquisitions/{id}/reverse", page: page, form: "assetpost-reverse",
 		wrong: map[string]string{"reason": "", "posting_date": "2026-05-20"}, field: "reason", right: map[string]string{"reason": "Tooling belongs to the press"},
@@ -148,6 +151,9 @@ func TestRoundTripsOfFixedAssets(t *testing.T) {
 			company = fmt.Sprint(c["id"])
 		}
 	}
+	if company == "" {
+		t.Fatal("no company 2000")
+	}
 	roundTrip(t, v, trip{route: "POST /fixed-assets/new", page: "/fixed-assets/new", form: "fixedasset-new",
 		wrong: map[string]string{"legal_entity_id": company, "class_code": "MACHINES", "description": ""}, field: "description",
 		right: map[string]string{"description": "Milling machine KX-5"},
@@ -187,8 +193,10 @@ func TestRoundTripsOfLeases(t *testing.T) {
 	endToEnd(t)
 	s := newLeases(t)
 	who := s.ten.Human
-	// The lessor is typed by its supplier number, which the form looks up.
+	// The lessor is typed by its supplier number, which the form looks up;
+	// a correction's reason is read on the contract's audit history.
 	s.ten.Grant(t, "partner.supplier.read", who)
+	s.ten.Grant(t, "audit.event.read", who)
 	v := visiting(t, s.stack)
 	contracts := func(t *testing.T) string {
 		t.Helper()
@@ -210,8 +218,9 @@ func TestRoundTripsOfLeases(t *testing.T) {
 		wrong: map[string]string{"payment_amount": "eleven hundred", "reason": "Rent indexed from March"}, field: "payment_amount",
 		right: map[string]string{"payment_amount": "1100.00"},
 		read:  contracts, want: lc0 + ",document_number=LC100001 term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=draft," + lc2,
-		done:  "The contract is corrected.",
-		shown: []string{"1,100.00"}, list: "/leases?status=draft", listed: []string{"1,100.00"}})
+		done:   "The contract is corrected.",
+		detail: auditOf(uuid.MustParse(strings.TrimPrefix(draft, "/leases/"))), shown: []string{"Rent indexed from March"},
+		list: "/leases?status=draft", listed: []string{"1,100.00"}})
 	roundTrip(t, v, trip{route: "POST /leases/{id}/activate", page: draft, form: "lease-activate",
 		read: contracts, want: lc0 + ",document_number=LC100001 term_months=36 payment_amount=map[amount:1100.00 currency:EUR] status=active," + lc2,
 		done: "The contract is active: its activation is posted.",
@@ -222,7 +231,7 @@ func TestRoundTripsOfLeases(t *testing.T) {
 		return apiList(t, s.stack, who, "/v1/lease-runs?page_size=100", "fiscal_year", "fiscal_period", "contract_count")
 	}
 	roundTrip(t, v, trip{route: "POST /lease-runs/new", page: "/lease-runs/new?legal_entity_id=" + s.company, form: "lease-run-form",
-		wrong: map[string]string{"period": "Feb"}, field: "period", right: map[string]string{"period": "2"},
+		wrong: map[string]string{"fiscal_year": "2026", "period": "Feb"}, field: "period", right: map[string]string{"period": "2"},
 		read: runs, want: "fiscal_year=2026 fiscal_period=1 contract_count=1,fiscal_year=2026 fiscal_period=2 contract_count=2", done: "The lease run is posted.",
 		shown: []string{"2026-02-28"}, list: "/lease-runs", listed: []string{"2026-02-28"}})
 }

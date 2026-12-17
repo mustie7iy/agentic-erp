@@ -3980,10 +3980,13 @@ overrule:
   posted. An asset's cancellation, a lease's activation and the
   depreciation run's start are buttons (the run's company, year and
   period are the preview's filter, sent as hidden fields): their
-  refusals are waived. Decided by default: a reversal's reason is read
-  back on the document's audit history; a list that shows every status
-  is read filtered by the status the form sets, so it fails without the
-  write; the lease's lessor, typed by its supplier number, needs the
+  refusals are waived. Decided by default: a reversal's and a lease
+  correction's reason are read back on the document's audit history; the
+  lists of assets, retirements, transfers, reversed acquisitions and
+  leases are read filtered by the status the form sets, the others show
+  a value only the write puts there, so each fails without the write;
+  the lease run's year is typed, never left to the company's today; the
+  lease's lessor, typed by its supplier number, needs the
   supplier read permission the stack's person is given for the test.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
