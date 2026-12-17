@@ -137,3 +137,103 @@ func TestRoundTripsOfCustomerInvoices(t *testing.T) {
 		want: "credit_memo CI100002 reversed BP70000001 EUR of 2026-03-20 posted " + day + " gross 1000.00: Consulting on 400000 1000.00 reversed for Credited the wrong invoice on " + day,
 		done: "The memo is reversed.", shown: []string{"Credited the wrong invoice", day}, list: "/customer-invoices?status=reversed", listed: []string{"CI100002"}})
 }
+
+// dunningHeld is the run as the API holds it: its status and key date,
+// its notices and items, what it dunns and why it was cancelled.
+func dunningHeld(t *testing.T, s collections, id string) string {
+	t.Helper()
+	code, body := apiRead(t, s.stack, s.ten.Human, "/v1/dunning-runs/"+id)
+	if code != 200 {
+		return fmt.Sprintf("status=%d", code)
+	}
+	overdue, _ := body["overdue_amount"].(map[string]any)
+	return fmt.Sprintf("%v at %v: %v notices of %v items, %v overdue, cancelled for %v", body["status"], body["key_date"], body["notice_count"],
+		body["item_count"], overdue["amount"], body["cancellation_reason"])
+}
+
+// TestRoundTripsOfDunning: the proposed run confirmed (a button) and then
+// cancelled with its reason (refused without one), and a new run started
+// at today's key date (refused first for a key date that is none).
+func TestRoundTripsOfDunning(t *testing.T) {
+	endToEnd(t)
+	s := newCollections(t)
+	v := visiting(t, s.stack)
+	run := "/dunning/" + s.run.String()
+	held := func(t *testing.T) string { t.Helper(); return dunningHeld(t, s, s.run.String()) }
+	roundTrip(t, v, trip{route: "POST /dunning/{id}/confirm", page: run, form: "run-confirm",
+		read: held, want: "confirmed at 2026-06-30: 1 notices of 1 items, 100.00 overdue, cancelled for <nil>", done: "The run is confirmed.",
+		shown: []string{"Confirmed"}, list: "/dunning?status=confirmed", listed: []string{"2026-06-30"}})
+	roundTrip(t, v, trip{route: "POST /dunning/{id}/cancel", page: run, form: "run-cancel",
+		wrong: map[string]string{"comment": "  "}, field: "comment", right: map[string]string{"comment": "Run at the wrong key date"},
+		read: held, want: "cancelled at 2026-06-30: 1 notices of 1 items, 100.00 overdue, cancelled for Run at the wrong key date", done: "The run is cancelled.",
+		shown: []string{"Run at the wrong key date"}, list: "/dunning?status=cancelled", listed: []string{"2026-06-30"}})
+
+	started := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/dunning-runs?page_size=100") {
+			if id := fmt.Sprint(r["id"]); id != s.run.String() {
+				out = append(out, dunningHeld(t, s, id))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	day := daysFromNow(0)
+	roundTrip(t, v, trip{route: "POST /dunning/new", page: "/dunning", form: "/dunning/new",
+		wrong: map[string]string{"legal_entity_id": s.f.DE.String(), "key_date": "17 December"}, field: "key_date", right: map[string]string{"key_date": day},
+		read: started, want: "proposed at " + day + ": 1 notices of 1 items, 100.00 overdue, cancelled for <nil>", done: "The run is started.",
+		shown: []string{day, "BP70000001"}, list: "/dunning?status=proposed", listed: []string{day}})
+}
+
+// disputeHeld is the case as the API holds it: its status, resolution and
+// amounts, its posting date, why it was closed and its items' credit
+// memos.
+func disputeHeld(t *testing.T, s collections, id string) string {
+	t.Helper()
+	code, body := apiRead(t, s.stack, s.ten.Human, "/v1/dispute-cases/"+id)
+	if code != 200 {
+		return fmt.Sprintf("status=%d", code)
+	}
+	raw, _ := body["items"].([]any) // a case without items holds none
+	var memos []string
+	for _, it := range raw {
+		m, _ := it.(map[string]any) // an item is an object
+		memos = append(memos, fmt.Sprint(m["credit_memo_number"]))
+	}
+	disputed, _ := body["disputed_amount"].(map[string]any)
+	accepted, _ := body["accepted_amount"].(map[string]any)
+	return fmt.Sprintf("%v %v of %v accepted %v on %v for %v, memos %s", body["status"], body["resolution"], disputed["amount"], accepted["amount"],
+		body["posting_date"], body["close_reason"], strings.Join(memos, " "))
+}
+
+// TestRoundTripsOfDisputes: the open case closed as rejected with its
+// reason (refused first without an outcome), and a second case, on the
+// March invoice, resolved by a credit memo for part of it (refused first
+// for an accepted amount that is no amount).
+func TestRoundTripsOfDisputes(t *testing.T) {
+	endToEnd(t)
+	s := newCollections(t)
+	v := visiting(t, s.stack)
+	page := "/disputes/" + s.dispute.String()
+	roundTrip(t, v, trip{route: "POST /disputes/{id}/close", page: page, form: "case-close",
+		wrong: map[string]string{"outcome": "", "comment": "Delivered on the agreed date"}, field: "outcome", right: map[string]string{"outcome": "rejected"},
+		read: func(t *testing.T) string { t.Helper(); return disputeHeld(t, s, s.dispute.String()) },
+		want: "rejected <nil> of 40.00 accepted <nil> on <nil> for Delivered on the agreed date, memos <nil>", done: "The case is closed.",
+		shown: []string{"Delivered on the agreed date"}, list: "/disputes?status=rejected", listed: []string{"40.00"}})
+
+	var march string
+	for _, inv := range apiItems(t, s.stack, s.ten.Human, "/v1/customer-invoices?invoice_date_to=2026-03-31") {
+		march = fmt.Sprint(inv["journal_entry_id"])
+	}
+	made := apiSend(t, s.stack, s.ten.Human, 201, "/v1/dispute-cases", fmt.Sprintf(`{"legal_entity_id": %q, "fiscal_year": 2026,
+		"journal_entry_id": %q, "line_no": 1, "disputed_amount": {"amount": "100.00", "currency": "EUR"}, "reason": "Half the goods arrived broken"}`,
+		s.f.DE, march), "")
+	id := fmt.Sprint(made["id"])
+	day := daysFromNow(0)
+	roundTrip(t, v, trip{route: "POST /disputes/{id}/resolve", page: "/disputes/" + id, form: "case-resolve",
+		wrong: map[string]string{"resolution": "credit_memo", "comment": "Half the goods arrived broken", "posting_date": day, "accepted_1": "half"},
+		field: "accepted_1", right: map[string]string{"accepted_1": "50.00"},
+		read: func(t *testing.T) string { t.Helper(); return disputeHeld(t, s, id) },
+		want: "accepted credit_memo of 100.00 accepted 50.00 on " + day + " for Half the goods arrived broken, memos CI100002", done: "The case is resolved",
+		shown: []string{"CI100002", "50.00"}, list: "/disputes?status=accepted", listed: []string{"100.00"}})
+}

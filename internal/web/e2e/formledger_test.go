@@ -95,9 +95,11 @@ var formLedger = map[string]evidence{
 	"POST /customers/new":                                         {accepted: "TestCustomerJobsInTheBrowser", refused: "TestCustomerJobsInTheBrowser"},
 	"POST /customers/{id}/credit-limit":                           {accepted: "TestCustomerJobsInTheBrowser"},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},
-	"POST /disputes/{id}/close":                                   {accepted: "TestCollectionsJobsInTheBrowser"},
-	"POST /dunning/{id}/cancel":                                   {accepted: "TestCollectionsJobsInTheBrowser"},
-	"POST /dunning/{id}/confirm":                                  {accepted: "TestCollectionsJobsInTheBrowser"},
+	"POST /disputes/{id}/close":                                   {accepted: "TestRoundTripsOfDisputes", refused: "TestRoundTripsOfDisputes", trip: true},
+	"POST /disputes/{id}/resolve":                                 {accepted: "TestRoundTripsOfDisputes", refused: "TestRoundTripsOfDisputes", trip: true},
+	"POST /dunning/new":                                           {accepted: "TestRoundTripsOfDunning", refused: "TestRoundTripsOfDunning", trip: true},
+	"POST /dunning/{id}/cancel":                                   {accepted: "TestRoundTripsOfDunning", refused: "TestRoundTripsOfDunning", trip: true},
+	"POST /dunning/{id}/confirm":                                  {accepted: "TestRoundTripsOfDunning", trip: true},
 	"POST /exchange-rates/new":                                    {accepted: "TestRoundTripsOfAnExchangeRate", refused: "TestRoundTripsOfAnExchangeRate", trip: true},
 	"POST /fixed-assets/new":                                      {accepted: "TestRoundTripsOfFixedAssets", refused: "TestRoundTripsOfFixedAssets", trip: true},
 	"POST /fixed-assets/{id}/cancel":                              {accepted: "TestRoundTripsOfFixedAssets", trip: true},
@@ -261,6 +263,7 @@ var waived = map[string]waiver{
 	"POST /companies/{id}/activate":                               {refused: "a button: nothing typed"},
 	"POST /companies/{id}/unblock":                                {refused: "a button: nothing typed"},
 	"POST /depreciation-runs/new":                                 {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
+	"POST /dunning/{id}/confirm":                                  {refused: "a button: nothing typed"},
 	"POST /fixed-assets/{id}/cancel":                              {refused: "a button: nothing typed"},
 	"POST /internal-orders/{id}/close":                            {refused: "a button: nothing typed"},
 	"POST /internal-orders/{id}/release":                          {refused: "a button: nothing typed"},
@@ -294,7 +297,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 110
+const notYetMost = 105
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -329,11 +332,6 @@ var notYet = []string{
 	"POST /customer-invoices/{id}/e-invoice/send",
 	"POST /customers/new",
 	"POST /customers/{id}/credit-limit",
-	"POST /disputes/{id}/close",
-	"POST /disputes/{id}/resolve",
-	"POST /dunning/new",
-	"POST /dunning/{id}/cancel",
-	"POST /dunning/{id}/confirm",
 	"POST /key-figures/new",
 	"POST /key-figures/{id}/post",
 	"POST /material-changes/{id}/confirm-not-duplicate",

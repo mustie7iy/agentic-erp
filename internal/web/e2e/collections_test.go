@@ -25,8 +25,9 @@ type collections struct {
 }
 
 // withCollections gives company 2000 the customer reconciliation account
-// 120000, the number range of the entries customer invoices post, and two
-// dunning levels.
+// 120000, the number ranges of the entries customer invoices and credit
+// memos post (a case resolved by credit memo posts one), and two dunning
+// levels.
 func withCollections(doc *config.Config) {
 	de := doc.Company("2000")
 	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "120000", Name: "Trade receivables", Type: config.Asset,
@@ -34,7 +35,7 @@ func withCollections(doc *config.Config) {
 	de.Dunning.Levels = []config.DunningLevel{{Level: 1, DaysOverdue: 5}, {Level: 2, DaysOverdue: 30}}
 	for _, y := range fixture.Years() {
 		doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000,
-			Last: 999999})
+			Last: 999999}, config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999})
 	}
 }
 
