@@ -267,6 +267,15 @@ func TestValuationStubbed(t *testing.T) {
 			t.Errorf("a reader's valuation: got %q, want nothing they may not use", barred)
 		}
 	}
+	// The stock's lists find the material by its number: without the
+	// materials' read they would answer 422, so neither is offered.
+	vs.perms.Store([]string{permValuationRead, permReadStock})
+	p = b.get(path).page(t)
+	for _, barred := range []string{`href="/stock?material=`, `href="/stock-movements?material=`} {
+		if strings.Contains(p.raw, barred) {
+			t.Errorf("a stock reader's valuation without materials: got %q, want no list by the material's number", barred)
+		}
+	}
 	vs.perms.Store(valuationPerms)
 	refused := answer(403, problemJSON(403, "identity.permission_missing"))
 	for _, list := range []string{"GET /v1/material-revaluations", "GET /v1/material-documents"} {

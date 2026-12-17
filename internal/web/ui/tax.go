@@ -214,6 +214,7 @@ type TaxDraftPage struct {
 	Refusal        *Refusal // the draft's
 	PrepareRefusal *Refusal
 	Invalid        bool
+	NotEnded       bool // the period has not ended on the company's date: no draft yet, which is no error
 }
 
 // TaxFiling is the filing a person recorded.

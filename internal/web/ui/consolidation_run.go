@@ -102,8 +102,8 @@ func consolRunHeader(h ConsolRunHeader) ds.PageHeader {
 }
 
 // consolTabs are a run's parts, each a link: the parts of its own page by
-// the tab parameter, its differences and its two statements on pages of
-// their own.
+// the tab parameter, its differences and, when it has them, its two
+// statements on pages of their own.
 func consolTabs(h ConsolRunHeader) ds.Tabs {
 	run := ConsolRunPath(h.ID)
 	tabs := ds.Tabs{Label: ds.M(i18n.ConsolTabsLabel)}
@@ -119,6 +119,9 @@ func consolTabs(h ConsolRunHeader) ds.Tabs {
 		{BalanceSheet, i18n.ConsolTabBalanceSheet, ConsolStatementPath(h.ID, BalanceSheet)},
 		{ProfitAndLoss, i18n.ConsolTabProfitLoss, ConsolStatementPath(h.ID, ProfitAndLoss)},
 	} {
+		if (t.tab == BalanceSheet || t.tab == ProfitAndLoss) && !h.Statements {
+			continue
+		}
 		tabs.Items = append(tabs.Items, ds.Tab{Label: ds.M(t.label), Href: t.href, Current: h.Tab == t.tab})
 	}
 	return tabs

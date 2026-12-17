@@ -20,7 +20,10 @@ func Clearings(s Shell, l ClearingList) templ.Component {
 // clearingsPage fills the list. The new clearing is the page's primary
 // action, for a person who may clear.
 func clearingsPage(l ClearingList) ds.ListPage {
-	actions := []templ.Component{ds.Button{Label: ds.M(i18n.ClearingOpenItems), Href: OpenItemsPath}}
+	var actions []templ.Component
+	if l.OpenItems != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.ClearingOpenItems), Href: l.OpenItems})
+	}
 	if l.New != "" {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.ClearingNew), Kind: ds.Primary, Icon: "add", Href: l.New})
 	}

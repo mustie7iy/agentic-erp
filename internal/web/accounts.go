@@ -147,7 +147,7 @@ func accountRows(items []gen.Account) []ui.AccountRow {
 }
 
 // accountPage is one account: what it is, its settings per company and,
-// for a person who may read entries, its period totals.
+// for a person who may read entries and companies, its period totals.
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -170,7 +170,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, p *person) 
 	ap := ui.AccountPage{Number: a.Number, Name: a.Name, Type: labelOf(accountTypes, a.AccountType), Kind: labelOf(accountKinds, a.ReconciliationKind),
 		Status: labelOf(lifecycleStatuses, a.Status), BalanceSheet: a.IsBalanceSheet, UpdatedAt: a.UpdatedAt, Settings: accountSettings(a.CompanySettings, companies)}
 	status := http.StatusOK
-	if m.may(permReadEntries) {
+	if mayLedgerReports(m) { // the period totals are chosen by company, as the trial balance is
 		if ap.Balances, status, ok = s.accountBalances(w, r, p, m, a.ID, balanceCompanies(a.CompanySettings, companies)); !ok {
 			return
 		}

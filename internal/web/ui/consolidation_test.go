@@ -44,7 +44,7 @@ func consolidationComponents() map[string]templ.Component {
 // another with every fact, or a draft with the facts every run has.
 func consolHeaderView(full bool) ConsolRunHeader {
 	h := ConsolRunHeader{ID: "r1", Group: "ACME", GroupName: "Acme group", Year: 2026, Period: 11, Start: day, End: day,
-		Status: Label{Key: i18n.ConsolStatusComputed}, Currency: "EUR", RateType: "average", ConfigVersion: 12}
+		Status: Label{Key: i18n.ConsolStatusComputed}, Currency: "EUR", RateType: "average", ConfigVersion: 12, Statements: true}
 	if full {
 		h.Status, h.Stale, h.ComputedAt, h.FinalizedBy, h.FinalizedAt = Label{Key: i18n.ConsolStatusFinal}, true, &day, "Avery", &day
 		h.SupersededBy, h.Supersedes = "/consolidation/r2", "/consolidation/r0"
@@ -290,7 +290,8 @@ func TestConsolidationStatements(t *testing.T) {
 }
 
 // TestConsolidationTabs: the run's parts are links, the page's own
-// marked.
+// marked; a run without statements offers none, and a statement's page
+// for it says they come once it is computed.
 func TestConsolidationTabs(t *testing.T) {
 	h := consolHeaderView(false)
 	h.Tab = ProfitAndLoss
@@ -304,5 +305,13 @@ func TestConsolidationTabs(t *testing.T) {
 	}
 	if n := strings.Count(got, "aria-current"); n != 1 {
 		t.Errorf("current tabs: got %d, want 1", n)
+	}
+	h.Statements = false
+	if got := markup(t, consolTabs(h)); strings.Contains(got, "/statements/") {
+		t.Errorf("a run without statements: got %s, want no statement offered", got)
+	}
+	notYet := markup(t, consolStatementDocument(ConsolStatementPage{Header: h, Statement: ProfitAndLoss, NotYet: true}))
+	if !strings.Contains(notYet, `id="consol-stmt-not-yet"`) || strings.Contains(notYet, "<table") {
+		t.Errorf("a run without statements: got %s, want the notice alone", notYet)
 	}
 }

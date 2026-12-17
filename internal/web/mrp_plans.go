@@ -198,7 +198,9 @@ func (s *Server) mrpPlanStock(w http.ResponseWriter, r *http.Request, p *person,
 		d.StockHidden = true
 		return true
 	}
-	d.StockPath = ui.StockFor(plan.MaterialNumber, plan.PlantID.String())
+	if m.may(permReadMaterials) { // the stock's list finds the material by its number
+		d.StockPath = ui.StockFor(plan.MaterialNumber, plan.PlantID.String())
+	}
 	res, err := s.API.ListStock(r.Context(), gen.ListStockParams{MaterialID: gen.NewOptUUID(plan.MaterialID), PlantID: gen.NewOptUUID(plan.PlantID),
 		PageSize: gen.NewOptInt32(mrpPageSize)})
 	page, isPage := res.(*gen.StockPage)

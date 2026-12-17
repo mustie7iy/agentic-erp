@@ -40,7 +40,7 @@ func clearingComponents() map[string]templ.Component {
 // clearingList is the list: a clearing that holds and one reset, a next
 // page, and the way to a new clearing.
 func clearingList() ClearingList {
-	return ClearingList{Companies: []Option{{Value: "c1", Text: "Acme GmbH"}}, More: "/clearings?page=t2", New: NewClearingPath,
+	return ClearingList{Companies: []Option{{Value: "c1", Text: "Acme GmbH"}}, More: "/clearings?page=t2", New: NewClearingPath, OpenItems: OpenItemsPath,
 		Rows: []ClearingRow{{Path: "/clearings/1", Date: day, Company: "Acme GmbH", Items: 2, By: Name{Text: "Avery"}},
 			{Path: "/clearings/2", Date: day, Items: 3, By: Name{Text: "Closer", Agent: true}, Reset: true}}}
 }

@@ -9977,30 +9977,37 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Show each row by the permission its page's read needs, or let the page answer the person",
-        "r": "internal/web/ui/nav.go · internal/web/e2e/crawl_known_test.go (nav-nowhere)",
+        "s": "D",
+        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Fixed at the cause (batch 128, crawlfix): a navigation row names in All what its page's read needs besides its own permission, and is shown only to a person who holds each: the contract's x-also-permissions of the operations its page calls by its permission (ledger.entry.read for the closes, the asset clearing account's items, consolidation, settlement and allocation runs, plan/actual, the center balances and the margin; sales.billing.read for profitability), and for the spend the reads behind its analytics queries (the spend lines' datasets, the organisation and the names); held by TestNavigationNeedsWhatThePageNeeds to the contract and to the analytics' Source.Permissions",
+        "r": "internal/web/ui/ds/shell.go NavRow.All, NavFor · internal/web/ui/nav.go · internal/web/nav_needs_test.go (TestNavigationNeedsWhatThePageNeeds) · ui TestNavFor · TestCrawl · ADR-0052 As built (the crawl)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Fixed (batch 128, crawlfix): a reader of revenue contracts at an order with none yet is told it is still to come, with the way back to the order (200, no refusal); the links to the stock and the movements by a material's number (from a valuation, a stock row and a material plan) are offered only to a person who may read materials",
+        "r": "internal/web/revrec_new.go · ui/revrec_contracts.go · internal/web/stock.go, valuation_document.go, mrp_plans.go · ui/stock_list.go · TestRevRecNewStubbed · TestStockStubbedPermissions · TestValuationStubbed · TestMrpPlansStubbed · TestCrawl",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step. Fixed (batch 128, crawlfix): a currency's periods and liquidity items with no flow say so and what to change (a later date, every flow, the blocked items counted)",
+        "r": "internal/web/ui/cash_forecast.go forecastEmpty · ui TestCash · TestCrawl",
         "src": "po:2026-12-16",
         "c": []
        },
        {
         "s": "T",
-        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Show a link only to a person whose permissions its page needs, or link by id",
-        "r": "internal/web/ui/salesorders_order.go · internal/web/stock.go, valuation.go · internal/web/e2e/crawl_known_test.go (refused-link, 4xx)",
-        "src": "po:2026-12-16",
-        "c": []
-       },
-       {
-        "s": "T",
-        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step",
-        "r": "internal/web/cash_forecast.go · internal/web/e2e/crawl_known_test.go (empty-list)",
-        "src": "po:2026-12-16",
-        "c": []
-       },
-       {
-        "s": "T",
-        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown",
+        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown. Batch 128 (crawlfix) linked two (the forecast from the explorer before a query, the order expenses from the asset history sheet before a company is chosen); the twelve left are offered only with data the crawl's tenant does not have (an asset, an unapplied receipt, a report with rows, two ledgers) or from an explorer's answer, each said on its line: they wait for the crawl's data, not the screens",
         "r": "internal/web/e2e/crawl_known_test.go (orphan) · crawl_world_test.go seedCrawl",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The try-out's crawl findings of 17 Dec (34, from the story's 30 people) beyond the test world's, fixed in the screens (batch 128, crawlfix): a consolidation run with no statements in its status (queued, running, failed, discarded) offers none, and a statement's address for it says they come once it is computed (was 409); a tax registration's period that has not ended on the company's date shows that on its draft's page with 200 (was 409 tax.period_not_ended; other refusals unchanged); the ledger's reports (trial balance, open items, GR/IR, ledger reconciliation) and an account's period totals are offered only to a person who may read entries and companies, since each is chosen by company (the external auditor holds no tenancy.org.read and got 400: the narrower reading, for the product owner); a metric alert leads to its watcher only for the watcher's creator (another person's is not found to them, was 404); the crawl counts a route that leads on by a redirect to a page that answers as reached (the sales order's link to its revenue contract was an orphan on the try-out)",
+        "r": "internal/web/consolidation_statement.go · ui/consolidation_run.go · internal/web/tax_draft.go · ui/tax_return.go · internal/web/reports.go mayLedgerReports · clearings.go · accounts.go · metrics_alerts.go · internal/web/e2e/crawl_test.go visit · TestConsolidationStatementsStubbed · TestTaxRefused · TestReportsWithoutCompanies · TestAccountsRefusedAndInvalid · TestMetricAlertsStubbed · TestCrawlerFindsEachKind · ADR-0052 As built (the crawl)",
         "src": "po:2026-12-16",
         "c": []
        }

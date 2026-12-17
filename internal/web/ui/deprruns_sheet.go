@@ -60,10 +60,18 @@ func DeprRunSheetPage(s Shell, v DeprRunSheet) templ.Component {
 // when the API refused the sheet, a notice stands in its place.
 func deprRunSheetPage(v DeprRunSheet) ds.DocumentPage {
 	header := ds.PageHeader{Title: ds.M(i18n.DeprRunNavSheet), Sub: ds.M(i18n.DeprRunSheetLead)}
+	var actions []templ.Component
 	if v.CSV != "" {
-		header.Actions = ds.Group(ds.Button{Label: ds.M(i18n.DeprRunDownload), Icon: "arrow-download", Href: v.CSV},
-			ds.Button{Label: ds.M(i18n.DeprRunExpensesTitle), Href: v.Expenses})
+		actions = append(actions, ds.Button{Label: ds.M(i18n.DeprRunDownload), Icon: "arrow-download", Href: v.CSV})
 	}
+	// The order expenses are a report of their own, with their own
+	// company and year: offered whether or not a sheet is shown, so a
+	// person reaches them before choosing a company too (the crawl's
+	// orphan).
+	if v.Expenses != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.DeprRunExpensesTitle), Href: v.Expenses})
+	}
+	header.Actions = ds.Group(actions...)
 	body := []templ.Component{deprRunSheetBar(v.Filters)}
 	p := ds.DocumentPage{Header: header}
 	switch {

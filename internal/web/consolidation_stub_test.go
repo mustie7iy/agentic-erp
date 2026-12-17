@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // consolMoney is an amount in EUR.
@@ -359,8 +361,9 @@ func acceptLinks(p page) int {
 // and loss show the API's figures in their sections and nothing the API
 // did not return: each account once, the section totals and the closing
 // totals as given, amounts debit positive with a credit in parentheses;
-// an account leads to its translated balances; a statement of a run
-// without figures says why in its place.
+// an account leads to its translated balances; a statement the API
+// refuses says why in its place; a run with no statements in its status
+// offers none, and a statement's address says they come once computed.
 func TestConsolidationStatementsStubbed(t *testing.T) {
 	t.Parallel()
 	run, final, open := uuid.New(), uuid.New(), uuid.New()
@@ -406,6 +409,25 @@ func TestConsolidationStatementsStubbed(t *testing.T) {
 	holds(t, "the refusal", none.page(t).mainText(), "The statement could not be shown", "The run is not a draft with figures", "Final")
 	status(t, "a statement the workspace does not have", b.get(consolRunPath(run)+"/statements/cash_flow"), http.StatusNotFound)
 	status(t, "a run that is no id", b.get("/consolidation/x/statements/balance_sheet"), http.StatusNotFound)
+
+	// A run with no statements in its status (the crawl's findings: a
+	// 409): its page offers no statement, and a statement's address says
+	// they come once it is computed, asking the API nothing more.
+	for _, state := range []string{"queued", "running", "failed", "discarded"} {
+		waiting := uuid.New()
+		st.routes["GET /v1/consolidation-runs/"+waiting.String()] = answer(200, consolRunJSON(waiting, state, ""))
+		st.routes["GET /v1/consolidation-runs/"+waiting.String()+"/statements/"] = answer(409, problemJSON(409, "consolidation.run_not_computed"))
+		if l := links(b.get(consolRunPath(waiting)).page(t)); l[ui.ConsolStatementPath(waiting.String(), ui.BalanceSheet)] ||
+			l[ui.ConsolStatementPath(waiting.String(), ui.ProfitAndLoss)] {
+			t.Errorf("a %s run: got its statements offered, want none", state)
+		}
+		notYet := b.get(ui.ConsolStatementPath(waiting.String(), ui.ProfitAndLoss))
+		status(t, "a "+state+" run's statement", notYet, http.StatusOK)
+		holds(t, "a "+state+" run's statement", notYet.page(t).mainText(), "No statements yet", "drawn once the run is computed")
+	}
+	if l := links(b.get(consolRunPath(run)).page(t)); !l[ui.ConsolStatementPath(run.String(), ui.BalanceSheet)] {
+		t.Error("a computed run: got no statement offered, want its two")
+	}
 }
 
 // TestConsolidationWrites: a run is started after its fields are checked

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -33,6 +34,7 @@ type metricStub struct {
 	alert                   gen.MetricAlert
 	evaluation              gen.MetricWatcherEvaluation
 	activeID, alertID, comp uuid.UUID
+	me                      uuid.UUID // the signed-in person, who created the active watcher
 }
 
 // metricPerms are every permission the metric screens hide by.
@@ -46,7 +48,7 @@ const metricModelJSON = `{"config_version":3,"model":{"metrics":[{"name":"spend"
 // answers as done until a test says otherwise.
 func newMetricStub(t *testing.T) (*metricStub, *browser) {
 	t.Helper()
-	ms := &metricStub{bodies: map[string]string{}, keys: map[string]string{}, comp: uuid.New()}
+	ms := &metricStub{bodies: map[string]string{}, keys: map[string]string{}, comp: uuid.New(), me: uuid.New()}
 	ms.perms.Store(metricPerms)
 	ms.down.Store("")
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
@@ -62,7 +64,7 @@ func newMetricStub(t *testing.T) (*metricStub, *browser) {
 	ms.activeID = ms.active.ID
 	ms.alert = gen.MetricAlert{ID: uuid.New(), Version: 1, WatcherID: ms.activeID, WatcherName: "SPEND", Metric: "spend", Grain: "month",
 		Condition: ms.active.Condition, FiscalYear: 2026, FiscalPeriod: gen.NewOptInt32(3), Companies: []string{"3000"}, Status: "open", RaisedAt: at,
-		RaisedAs: uuid.New(), RaisedAsName: "Ada Approver", Findings: []gen.MetricAlertFinding{{Company: "3000", Currency: gen.NewOptString("CAD"),
+		RaisedAs: ms.me, RaisedAsName: "Ada Approver", Findings: []gen.MetricAlertFinding{{Company: "3000", Currency: gen.NewOptString("CAD"),
 			Figure: "60000.00", ComparedWith: "50000.00"}}}
 	ms.alertID = ms.alert.ID
 	ms.evaluation = gen.MetricWatcherEvaluation{Watcher: ms.active, FiscalYear: gen.NewOptInt32(2026), FiscalPeriod: gen.NewOptInt32(3), Raised: true,
@@ -111,7 +113,7 @@ func (ms *metricStub) routes(t *testing.T) map[string]http.HandlerFunc {
 		write(v)(w, r)
 	}
 	return map[string]http.HandlerFunc{
-		"GET /v1/me": func(w http.ResponseWriter, r *http.Request) { answer(200, meJSON(ms.perms.Load().([]string)...))(w, r) },
+		"GET /v1/me": ms.whoami,
 		"GET /v1/legal-entities": answer(200, `{"items":[`+companyJSON(ms.comp, "3000", "Acme Canada", "CA", "CAD")+`,`+
 			companyJSON(uuid.New(), "1000", "Acme US", "US", "USD")+`]}`),
 		"GET /v1/analytics-model": answer(200, metricModelJSON),
@@ -405,10 +407,28 @@ func checkMetricWrong(t *testing.T, b *browser, path string) {
 	}
 }
 
+// whoami answers getCurrentPrincipal as the stub's person, with the
+// permissions the test holds now.
+func (ms *metricStub) whoami(w http.ResponseWriter, r *http.Request) {
+	var p map[string]any
+	if err := json.Unmarshal([]byte(meJSON(ms.perms.Load().([]string)...)), &p); err != nil {
+		answer(500, problemJSON(500, "platform.internal"))(w, r)
+		return
+	}
+	p["id"] = ms.me.String()
+	b, err := json.Marshal(p)
+	if err != nil {
+		answer(500, problemJSON(500, "platform.internal"))(w, r)
+		return
+	}
+	answer(200, string(b))(w, r)
+}
+
 // TestMetricAlertsStubbed: the alerts' list opens on the open ones with
 // a next page; one watcher's, and every status; a watcher that is no id
 // is refused before the API is asked; the list refused is explained, the
-// API down fails it. An alert's page leads to its watcher and offers its
+// API down fails it. An alert's page leads to its watcher (its creator's
+// alone: another person's watcher is not found to them) and offers its
 // acknowledgement, sent at the version read with the form's key; refused,
 // the page is drawn again with the refusal; a person who may not
 // acknowledge, or read watchers, is offered neither; not found, no id,
@@ -444,11 +464,19 @@ func TestMetricAlertsStubbed(t *testing.T) {
 	ms.st.routes["GET /v1/me"] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "who down", b.do(http.MethodPost, alert+"/acknowledge", url.Values{"csrf_token": {token}, "if_match": {`"1"`},
 		"idempotency_key": {uuid.NewString()}}), http.StatusServiceUnavailable)
-	ms.st.routes["GET /v1/me"] = func(w http.ResponseWriter, r *http.Request) { answer(200, meJSON(ms.perms.Load().([]string)...))(w, r) }
+	ms.st.routes["GET /v1/me"] = ms.whoami
 	ms.perms.Store([]string{permMetricAlerts})
 	if p := b.get(alert).page(t); strings.Contains(p.raw, "/acknowledge") || strings.Contains(p.raw, "/metric-watchers/") {
 		t.Error("a reader: got the acknowledgement or the watcher's link, want neither")
 	}
+	// Another person's watcher is not found to the reader (the crawl's
+	// 404), so an alert it raised does not lead to it.
+	ms.perms.Store(metricPerms)
+	ms.alert.RaisedAs = uuid.New()
+	if p := b.get(alert).page(t); strings.Contains(p.raw, "/metric-watchers/") {
+		t.Error("another person's alert: got the watcher's link, want none")
+	}
+	ms.alert.RaisedAs = ms.me
 	ms.st.routes["GET /v1/metric-alerts"] = answer(403, problemJSON(403, "identity.permission_missing"))
 	r = b.get("/metric-alerts")
 	status(t, "list refused", r, http.StatusForbidden)

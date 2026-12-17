@@ -45,16 +45,23 @@ func (s *Server) revRecNew(w http.ResponseWriter, r *http.Request, p *person) {
 
 // revRecNewRead leads a person who may read contracts but not create
 // them to the order's contract, which the API created by itself; with
-// none yet, or for a person who may not read contracts, the page says
-// they may not create it.
+// none yet the page says it is still to come, which is a state of the
+// order and no refusal (the crawl's findings, 2026-12-17: the sales
+// order's link led such a person to a 403). For a person who may not
+// read contracts, or when the lookup is refused, the page says they may
+// not create it.
 func (s *Server) revRecNewRead(w http.ResponseWriter, r *http.Request, p *person, m me) {
 	if id, err := uuid.Parse(r.URL.Query().Get(ui.RevRecOrder)); err == nil && m.may(permRevRecRead) {
-		contract, _, ok := s.revRecOfOrder(w, r, p, m, id, &ui.RevRecNewForm{})
+		contract, refused, ok := s.revRecOfOrder(w, r, p, m, id, &ui.RevRecNewForm{})
 		switch {
 		case !ok:
 			return
 		case contract != uuid.Nil:
 			http.Redirect(w, r, ui.RevenueContractPath(contract.String()), http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
+			return
+		case refused == 0:
+			s.render(w, r, http.StatusOK, ui.RevRecNewPage(s.page(i18n.RevRecNewTitle, ui.RevenueContractsPath, p, m),
+				ui.RevRecNewForm{Pending: true, OrderPath: salesOrderPath(id)}))
 			return
 		}
 	}

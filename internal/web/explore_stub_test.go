@@ -175,7 +175,11 @@ func TestExploreStubbed(t *testing.T) {
 	es, _, b := newExploreStub(t, permWriteReports)
 	r := b.get("/analytics")
 	status(t, "the explorer", r, http.StatusOK)
-	holds(t, "the explorer", r.page(t).mainText(), "Choose a metric to see its figures.", "Spend (spend)", "Vendor (vendor)", "3000 Acme Canada")
+	holds(t, "the explorer", r.page(t).mainText(), "Choose a metric to see its figures.", "Spend (spend)", "Vendor (vendor)", "3000 Acme Canada",
+		"Forecast a metric")
+	if !links(r.page(t))["/analytics/forecast"] {
+		t.Error("the explorer without a metric: got no way to the forecast, want its own page offered")
+	}
 	if body, _ := es.sent(t); body != nil {
 		t.Errorf("the explorer without a metric: got a query %v, want none", body)
 	}

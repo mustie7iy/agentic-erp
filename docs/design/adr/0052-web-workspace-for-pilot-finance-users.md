@@ -3805,6 +3805,68 @@ product owner to overrule:
   finding to the try-out's `crawl.txt`; it has no known list and fails on
   any finding. Without `ERP_CRAWL_URL` it is skipped. Its API calls are
   not recorded (erp-web is a process of its own there).
+- **Its findings fixed (batch 128, crawlfix, 2026-12-17).** The known
+  list went from 29 lines to 12, and the try-out's findings of 17 Dec
+  (34 from the story's 30 people) were fixed in the screens where they
+  had a cause there; decided by default for the product owner to
+  overrule:
+  - *A navigation row needs what its page needs.* A row was shown by one
+    permission, the x-permission of its list's operation, while the API
+    refuses that read without its `x-also-permissions` too, and the
+    spend's analytics queries without the reads behind their datasets.
+    A row (`ds.NavRow`) now names those in `All`, each of which the person
+    must hold besides one of `Any`; `TestNavigationNeedsWhatThePageNeeds`
+    holds every row's `All` to exactly the `x-also-permissions` of the
+    operations its page calls by its permission, and the spend's to the
+    analytics' own `Source.Permissions` of the spend's metrics. Eleven
+    rows needed it (`ledger.entry.read` for the closes, the asset clearing
+    account's items, consolidation, settlement and allocation runs,
+    plan/actual, the center balances and the margin;
+    `sales.billing.read` for profitability) besides the spend, which only
+    a person reading invoices, orders, contracts, cost centers, accounts,
+    suppliers and companies now sees (in the story's team: the buyer, the
+    controller and the administrator).
+  - *A state is a page, not an error.* A reader of revenue contracts at a
+    sales order with none yet is told it comes by itself after the
+    confirmation, with the way back to the order (was 403); a
+    consolidation run that is queued, running, failed or discarded
+    offers no statement, and a statement's address for it says they come
+    once it is computed (was 409); a tax registration's period that has
+    not ended shows that on its draft's page (was 409
+    `tax.period_not_ended`; the API still decides it, and its other
+    refusals stay errors).
+  - *A link is offered only where it works.* The stock's and the
+    movements' lists by a material's number (from a valuation, a stock
+    row, a material plan) need the materials' read to find it, so only
+    such a person is offered them (was 422); a metric alert leads to its
+    watcher only for the watcher's creator, since another person's is
+    not found to anyone else (was 404); the ledger's reports and an
+    account's period totals are chosen by company, so they are offered
+    only to a person who may read entries and companies (the story's
+    external auditor holds the journal and the audit trail but not the
+    companies, and got 400). This last is the narrower reading of what
+    an auditor may see, listed for the product owner: the auditor keeps
+    the journal and the audit history; giving the role
+    `tenancy.org.read` would show them the reports.
+  - *Empty lists and orphans.* A cash forecast's currency with no flow
+    says why its periods and liquidity items are empty and what to
+    change. The forecast is offered from the explorer before a query,
+    and the asset order expenses from the asset history sheet before a
+    company is chosen, each a page of its own filters. The twelve orphans
+    left are offered only with data the crawl's tenant does not have (an
+    asset, an unapplied receipt, a report with rows, a company with two
+    ledgers) or from an explorer's answer; each line on the known list
+    says which (the crawl has no allow list: a seeded world would take
+    them off).
+  - *The crawl itself.* A route that leads on by a redirect within the
+    workspace to a page that answers is counted as reached, as that page
+    is: on the try-out the sales order's link to the new revenue contract
+    always led to the contract the API had created, and was reported an
+    orphan. A chain still redirecting after five hops (a loop) ends on no
+    page: it is a 4xx-kind finding, and none of its routes is reached
+    through it (before, it passed silently). No kind is checked less
+    (`TestCrawlerFindsEachKind` proves a redirecting route reached and a
+    loop found).
 
 
 ## As built: every form's round trip, the ledger (2026-12-16, product owner)

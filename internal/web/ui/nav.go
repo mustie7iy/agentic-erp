@@ -14,7 +14,10 @@ import (
 // TestNavigationAgainstTheContract holds them to the contract's) and an
 // icon of the design system's set. A module whose screens do not exist yet
 // has one row without a path, shown and not a link: the first screen of
-// the module replaces it.
+// the module replaces it. A row whose page's read needs more than its own
+// permission (an operation's x-also-permissions, the reads behind an
+// analytics query) names that in All, so the row is not shown to a person
+// the page would refuse (the crawl's findings, 2026-12-17).
 //
 // Finance's rows are in their final order (batch 117), in the groups a
 // finance person works by, each under its heading (polish 2): the ledger
@@ -95,12 +98,12 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navCash, Path: BankPath, Label: i18n.NavBank, Icon: "building-bank", Any: []string{"payments.statement.read"}},
 	{Module: i18n.ModuleFinance, Group: navCash, Path: CashPath, Label: i18n.CashNav, Icon: "wallet", Any: []string{"cash.position.read"}},
 	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosePath, Label: i18n.JobClose, Icon: "calendar-checkmark", Any: []string{"ledger.period.read"}},
-	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}},
-	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}},
-	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: ClosingPath, Label: i18n.ClosingNav, Icon: "tasks-app", Any: []string{"closing.close.read"}, All: alsoEntries},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: AccrualsPath, Label: i18n.ClosingNavAccruals, Icon: "calendar-clock", Any: []string{"closing.close.read"}, All: alsoEntries},
+	{Module: i18n.ModuleFinance, Group: navClose, Path: YearEndPath, Label: i18n.YearEndNav, Icon: "archive", Any: []string{"closing.close.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: FixedAssetsPath, Label: i18n.FixedAssetNav, Icon: "building-factory", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: AcquisitionsPath, Label: i18n.AssetPostNav, Icon: "add-circle", Any: []string{"assets.asset.read"}},
-	{Module: i18n.ModuleFinance, Group: navAssets, Path: ClearingItemsPath, Label: i18n.AssetPostNavClearing, Icon: "clipboard-paste", Any: []string{"assets.asset.read"}},
+	{Module: i18n.ModuleFinance, Group: navAssets, Path: ClearingItemsPath, Label: i18n.AssetPostNavClearing, Icon: "clipboard-paste", Any: []string{"assets.asset.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: RetirementsPath, Label: i18n.AssetRetNav, Icon: "document-dismiss", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: TransfersPath, Label: i18n.AssetRetNavTransfers, Icon: "arrow-redo", Any: []string{"assets.asset.read"}},
 	{Module: i18n.ModuleFinance, Group: navAssets, Path: DepreciationRunsPath, Label: i18n.DeprRunNav, Icon: "arrow-trending-down", Any: []string{"assets.asset.read"}},
@@ -110,7 +113,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleFinance, Group: navRevenue, Path: RevenueContractsPath, Label: i18n.RevRecNav, Icon: "document-checkmark", Any: []string{"revenue.contract.read"}},
 	{Module: i18n.ModuleFinance, Group: navRevenue, Path: RevenueRunsPath, Label: i18n.RevRecNavRuns, Icon: "timeline", Any: []string{"revenue.contract.read"}},
 	{Module: i18n.ModuleFinance, Group: navReporting, Path: TaxPath, Label: i18n.TaxNav, Icon: "gavel", Any: []string{"tax.registration.read"}},
-	{Module: i18n.ModuleFinance, Group: navReporting, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}},
+	{Module: i18n.ModuleFinance, Group: navReporting, Path: ConsolidationPath, Label: i18n.ConsolNav, Icon: "building-multiple", Any: []string{"consolidation.read"}, All: alsoEntries},
 	{Module: i18n.ModuleFinance, Group: navReporting, Path: ReportsPath, Label: i18n.JobReports, Icon: "data-bar-vertical",
 		Any: []string{"ledger.entry.read", "payments.statement.read", "audit.event.read"}},
 	{Module: i18n.ModulePurchasing, Group: navOrdering, Path: RequisitionsPath, Label: i18n.RequisitionNav, Icon: "clipboard-text-ltr", Any: []string{"procurement.requisition.read"}},
@@ -118,7 +121,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: RfqsPath, Label: i18n.RfqNav, Icon: "document-search", Any: []string{"procurement.rfq.read"}},
 	{Module: i18n.ModulePurchasing, Group: navSourcing, Path: ContractsPath, Label: i18n.ContractNav, Icon: "signature", Any: []string{"procurement.contract.read"}},
 	{Module: i18n.ModulePurchasing, Group: navReceiving, Path: GoodsReceiptsPath, Label: i18n.GRNav, Icon: "vehicle-truck-profile", Any: []string{"procurement.receipt.read"}},
-	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}},
+	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: SpendPath, Label: i18n.SpendNav, Icon: "data-pie", Any: []string{"analytics.query.run"}, All: spendReads},
 	{Module: i18n.ModulePurchasing, Group: navAnalysis, Path: DeliveryPerformancePath, Label: i18n.SpendNavDelivery, Icon: "data-trending", Any: []string{"procurement.order.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesMaster, Path: CustomersPath, Label: i18n.CustomerNav, Icon: "people", Any: []string{"partner.supplier.read"}},
 	{Module: i18n.ModuleSales, Group: navSalesOrders, Path: QuotationsPath, Label: i18n.QuotationNav, Icon: "document-text", Any: []string{"sales.quotation.read"}},
@@ -151,15 +154,15 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanCategoriesPath, Label: i18n.CostPlanNav, Icon: "stack", Any: []string{"controlling.plan.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOPlanning, Path: PlanLinesPath, Label: i18n.CostPlanNavLines, Icon: "table", Any: []string{"controlling.plan.read"}},
 	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: InternalOrdersPath, Label: i18n.IntOrderNav, Icon: "briefcase", Any: []string{"controlling.order.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: SettlementRunsPath, Label: i18n.SettleNav, Icon: "arrow-circle-right", Any: []string{"controlling.order.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOOrders, Path: SettlementRunsPath, Label: i18n.SettleNav, Icon: "arrow-circle-right", Any: []string{"controlling.order.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationCyclesPath, Label: i18n.AllocNav, Icon: "share", Any: []string{"controlling.allocation.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationRunsPath, Label: i18n.AllocNavRuns, Icon: "flash", Any: []string{"controlling.allocation.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: AllocationRunsPath, Label: i18n.AllocNavRuns, Icon: "flash", Any: []string{"controlling.allocation.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navCOPeriod, Path: KeyFiguresPath, Label: i18n.AllocNavKeyFigures, Icon: "number-symbol", Any: []string{"controlling.key_figure.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanActualPath, Label: i18n.CoReportNav, Icon: "data-trending", Any: []string{"controlling.plan.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanActualPath, Label: i18n.CoReportNav, Icon: "data-trending", Any: []string{"controlling.plan.read"}, All: alsoEntries},
 	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: PlanComparisonPath, Label: i18n.CoReportNavComparison, Icon: "column-triple", Any: []string{"controlling.plan.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}},
-	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: CenterBalancesPath, Label: i18n.CoReportNavBalances, Icon: "savings", Any: []string{"ledger.cost_center.read"}, All: alsoEntries},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: MarginReportPath, Label: i18n.CoReportNavMargin, Icon: "arrow-trending", Any: []string{"controlling.margin.read"}, All: alsoEntries},
+	{Module: i18n.ModuleControlling, Group: navCOReporting, Path: ProfitabilityPath, Label: i18n.CoReportNavProfitability, Icon: "money", Any: []string{"controlling.profitability.read"}, All: []string{"sales.billing.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: SavedReportsPath, Label: i18n.SavedRepNav, Icon: "bookmark", Any: []string{"analytics.report.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: ReportRunsPath, Label: i18n.SavedRepNavRuns, Icon: "document-multiple", Any: []string{"analytics.report.read"}},
 	{Module: i18n.ModuleControlling, Group: navAnalytics, Path: MetricWatchersPath, Label: i18n.MetricNav, Icon: "eye", Any: []string{"analytics.watcher.read"}},
@@ -183,6 +186,21 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
+
+// alsoEntries are what a row whose list shows ledger amounts needs besides
+// its own read: the journal's, which the operation's x-also-permissions
+// name (the closes, the asset clearing account's items, consolidation,
+// settlement and allocation runs, plan/actual, the center balances and
+// the margin). A row's All (ds.NavRow) is held to the contract by
+// TestNavigationNeedsWhatThePageNeeds (internal/web).
+var alsoEntries = []string{"ledger.entry.read"}
+
+// spendReads are the reads behind the spend's analytics queries, which
+// the API answers only for a person who holds each (the spend lines'
+// datasets, the organisation and the names they show; ADR-0044): with
+// analytics.query.run alone the dashboard is refused.
+var spendReads = []string{"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "payables.invoice.read", "procurement.order.read",
+	"procurement.contract.read", "ledger.cost_center.read"}
 
 // Finance's groups (ds.NavRow.Group), each a heading under the module's
 // (polish 2): tax, consolidation and the reports are one group,

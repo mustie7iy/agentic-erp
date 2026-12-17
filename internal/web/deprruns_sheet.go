@@ -93,6 +93,7 @@ func (s *Server) deprRunSheet(w http.ResponseWriter, r *http.Request, p *person)
 	var v ui.DeprRunSheet
 	v.Filters.Ledgers = ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))
 	sq, asked := s.deprRunSheetFilters(ctx, m, q, &v.Filters)
+	v.Expenses = ui.AssetOrderExpensesPath
 	status := http.StatusOK
 	if v.Filters.CompanyError != "" || v.Filters.YearError != "" {
 		status = http.StatusBadRequest
@@ -115,7 +116,8 @@ func (s *Server) deprRunSheet(w http.ResponseWriter, r *http.Request, p *person)
 
 // deprRunSheetOf fills v with the sheet the API answered: what it is of,
 // its rows, totals, next page, download and the way to the order
-// expenses of the company and year.
+// expenses of the company and year (without a sheet, to the expenses'
+// own filters).
 func deprRunSheetOf(v *ui.DeprRunSheet, sheet *gen.AssetHistorySheet, q url.Values, sq deprRunSheetQuery) {
 	v.Head = &ui.DeprRunSheetHead{Company: sheet.CompanyCode + " " + sheet.CompanyName, Ledger: deprRunLedgerText(sheet.LedgerCode, sheet.LedgerName),
 		Currency: sheet.Currency, From: sheet.StartDate, To: sheet.EndDate}

@@ -69,7 +69,7 @@ func consolHeader(run gen.ConsolidationRun, tab string) ui.ConsolRunHeader {
 	h := ui.ConsolRunHeader{ID: run.ID.String(), Group: run.GroupCode, GroupName: run.GroupName, Year: run.FiscalYear, Period: run.Period,
 		Start: run.PeriodStart, End: run.PeriodEnd, Status: labelOf(consolStatuses, run.Status), Stale: run.Stale.Or(false), Currency: run.GroupCurrency,
 		RateType: run.RateType, ConfigVersion: run.ConfigVersion, ComputedAt: instantOf(run.ComputedAt), FinalizedBy: run.FinalizedByName.Or(""),
-		FinalizedAt: instantOf(run.FinalizedAt), Tab: tab}
+		FinalizedAt: instantOf(run.FinalizedAt), Tab: tab, Statements: consolHasStatements(run.Status)}
 	if by, ok := run.SupersededBy.Get(); ok {
 		h.SupersededBy = consolRunPath(by)
 	}
