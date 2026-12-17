@@ -17,7 +17,8 @@ import (
 // purchasing contracts in company 2000 and calls schedule lines off
 // (batch 118), all of it made through the API: an active scheduling
 // agreement with the supplier for office chairs at EUR 412.50, with two
-// schedule lines due in January 2027, and a draft contract.
+// schedule lines due in January 2027, and a draft contract. The approver
+// holds the permissions extra names besides.
 type contracts struct {
 	stack
 	f                fixture.Env
@@ -25,10 +26,10 @@ type contracts struct {
 	agreement, draft uuid.UUID
 }
 
-func newContracts(t *testing.T) contracts {
+func newContracts(t *testing.T, extra ...string) contracts {
 	t.Helper()
-	f := fixture.New(t, "tenancy.org.read", "partner.supplier.read", "ledger.account.read", "procurement.contract.read", "procurement.contract.manage",
-		"procurement.order.create", "procurement.order.read")
+	f := fixture.New(t, append([]string{"tenancy.org.read", "partner.supplier.read", "ledger.account.read", "procurement.contract.read",
+		"procurement.contract.manage", "procurement.order.create", "procurement.order.read"}, extra...)...)
 	s := contracts{f: f}
 	bp, _ := f.Must(200, "GET", "/v1/business-partners/"+f.Supplier.String(), "", "")
 	s.supplier = bp["number"].(string)

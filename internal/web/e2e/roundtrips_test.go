@@ -159,7 +159,7 @@ func TestRoundTripsBehindStepUp(t *testing.T) {
 	}
 	user := "/users/" + s.person
 	roundTrip(t, v, trip{route: "POST /users/{id}/roles/new", page: user + "/roles/new", form: "user-grant-form",
-		wrong: map[string]string{"role_id": role, "valid_from": "2027-02-01", "valid_to": "2027-01-01"}, field: "valid_to",
+		wrong: map[string]string{"role_id": role, "valid_from": daysFromNow(60), "valid_to": daysFromNow(30)}, field: "valid_to",
 		right: map[string]string{"valid_from": "", "valid_to": ""}, stepUp: true,
 		read: granted, want: "assignments=1", done: "The role was granted.",
 		detail: user, shown: []string{roleName}, list: "/users", listed: []string{"Sam Stepup"}})

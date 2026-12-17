@@ -26,6 +26,14 @@ type rfqs struct {
 
 func newRfqs(t *testing.T) rfqs {
 	t.Helper()
+	return newRfqsWith(t, nil)
+}
+
+// newRfqsWith is newRfqs with more made through the API before the stack
+// is built (nil: nothing more), while the fixture's people still sign in
+// to the API.
+func newRfqsWith(t *testing.T, more func(s *rfqs)) rfqs {
+	t.Helper()
 	f := fixture.New(t, "tenancy.org.read", "partner.supplier.read", "ledger.account.read", "ledger.rate.maintain", "procurement.rfq.read",
 		"procurement.rfq.manage", "procurement.rfq.award", "procurement.order.create", "procurement.contract.read")
 	s := rfqs{f: f}
@@ -50,6 +58,9 @@ func newRfqs(t *testing.T) rfqs {
 	}
 	quote(f.Supplier, "Q-2026-0457", "EUR", "100.00", "100.00")
 	s.dearer = quote(f.Vendor, "CAB-77", "USD", "110.00", "120.00")
+	if more != nil {
+		more(&s)
+	}
 	s.stack = stackFor(t, f.Tenant, f.Approver)
 	return s
 }

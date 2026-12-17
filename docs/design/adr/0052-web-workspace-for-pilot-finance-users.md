@@ -3902,6 +3902,15 @@ overrule:
   request withdrawn. A decision sent by its button alone (release, close,
   cancel, submit) has nothing a person types: its row waives the refusal
   with that reason.
+- **Sourcing round-tripped** (batch 127, lane rtops2): every form of
+  purchasing / sourcing (10 more), contracts and requests for quotation.
+  A value that no document page shows is read back where the workspace
+  does show it: a contract's termination reason, which the API keeps
+  only in the audit trail, on the document's audit history
+  (`/reports/audit`); an award's contract validity through the API with
+  the request's award reason and the contract's number on its page.
+  Release, publish and a schedule line's call-off are buttons and waive
+  the refusal.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
