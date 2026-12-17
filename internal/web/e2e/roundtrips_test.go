@@ -208,7 +208,7 @@ func TestRoundTripsOfAParkedEntry(t *testing.T) {
 		t.Helper()
 		return apiFields(t, j.stack, j.accountant, "/v1/parked-journal-entries/"+j.parked.String(), "header_text", "version")
 	}
-	roundTrip(t, v, trip{route: "POST /journal/parked/{id}/edit", page: entry + "/edit", form: "entry-form",
+	roundTrip(t, v, trip{route: "POST /journal/parked/{id}/edit", page: entry + "/edit", form: "entry-form", press: "entry-send-button",
 		wrong: map[string]string{"header_text": "Paper and toner", "line_amount#1": "forty"}, field: "line_amount",
 		right: map[string]string{"line_amount#1": "40.00"},
 		read:  held, want: "header_text=Paper and toner version=2", done: "Paper and toner",

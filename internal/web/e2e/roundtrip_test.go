@@ -274,14 +274,20 @@ func shows(t *testing.T, r reply, texts ...string) {
 // never through the workspace's pages.
 func apiRead(t *testing.T, s stack, who pgtest.Actor, path string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	return apiDo(t, s, who, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+}
+
+// apiDo is the API's answer to req, sent as who with a token of the
+// stack's own provider.
+func apiDo(t *testing.T, s stack, who pgtest.Actor, req *http.Request) (int, map[string]any) {
+	t.Helper()
 	req.Header.Set("Authorization", "Bearer "+s.is.TokenFor(t, authntest.User{Tenant: s.ten.ID, Subject: who.Subject}, uuid.NewString()))
 	rec := httptest.NewRecorder()
 	s.api.Handler.ServeHTTP(rec, req)
 	var body map[string]any
 	if rec.Body.Len() > 0 {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("GET %s: %v in %s", path, err, rec.Body)
+			t.Fatalf("%s %s: %v in %s", req.Method, req.URL.Path, err, rec.Body)
 		}
 	}
 	return rec.Code, body
