@@ -24026,6 +24026,48 @@ screens_ai_policy() {
   expect "the cap beside the usage" "$(field .monthly_cap.amount)" "$cap"
 }
 
+# step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
+# ADR-0086, S1): Ada asks for a run of the risk agent through the API,
+# which queues it with its Operation for the operator-run runner (S3) to
+# claim; she reads it and finds it in the list. A second run of the agent
+# is refused while the first is queued; Tara, allowed to ask but lacking
+# some of the reads the risk agent's tools make, is refused naming them;
+# Ada cancels the run at its version, and its Operation with it.
+step_ask_agent() {
+  heading "Step 173 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled"
+  local run op
+  as ada
+  say "Ada asks for a run of the risk agent (the allow-list's agents only read and take plain parameters);"
+  say "it is queued with its Operation, which no process of the cell runs: an operator-run runner claims it:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  expect "the Operation's kind" "$(field .kind)" agents.run
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  api 200 '"run of \(.agent): \(.status), asked by \(.requested_by_name)"' getAgentRun -p "id=$run"
+  expect "the run's status" "$(field .status)" queued
+  expect "the run's Operation" "$(field .operation_id)" "$op"
+  expect "who asked" "$(field .requested_by_name)" "$(cat "$WORK/tokens/ada.name")"
+  api 200 '"queued risk runs: \(.items | length)"' listAgentRuns -p agent=risk -p status=queued
+  expect "queued risk runs" "$(field '.items | length')" 1
+  say "A second run of the agent is refused while the first is queued (one at a time, held by the database):"
+  refused 409 agents.run_in_progress requestAgentRun -body '{"agent": "risk"}'
+  say "Ada lets the treasury managers ask for runs; Tara may now ask, but not for an agent whose tools read"
+  say "what she may not, and the refusal names every permission she lacks and nothing of the data:"
+  grant "$(role treasury_manager)" agents.run.request
+  as tara
+  refused 403 identity.permission_missing requestAgentRun -body '{"agent": "risk"}'
+  as ada
+  say "Ada cancels the run at its version; its Operation is cancelled with it:"
+  QUIET=1 api 200 '' getAgentRun -p "id=$run"
+  api 200 '"run of \(.agent): \(.status) at \(.cancelled_at)"' cancelAgentRun -p "id=$run" -if-match "$ETAG"
+  expect "the cancelled run's status" "$(field .status)" cancelled
+  expect "who cancelled it" "$(field .cancelled_by_name)" "$(cat "$WORK/tokens/ada.name")"
+  api 200 '"operation \(.kind): \(.status)"' getOperation -p "id=$op"
+  expect "the Operation's status" "$(field .status)" cancelled
+  passed
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -26202,7 +26244,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_step_up step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_step_up step_ask_agent step_close'
 
 main() {
   stop_unseen

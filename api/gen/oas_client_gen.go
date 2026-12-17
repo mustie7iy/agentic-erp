@@ -10739,9 +10739,10 @@ type Invoker interface {
 	// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
 	// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
 	// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-	// cancelled ones included: one more is 429 `agents.run_limit_reached`. The run records who asked
-	// (`requested_by`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`):
-	// no agent or service asks for a run.
+	// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
+	// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
+	// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
+	// service asks for a run.
 	//
 	// POST /v1/agent-runs
 	RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error)
@@ -135554,9 +135555,10 @@ func (c *Client) sendReportBankFileStatus(ctx context.Context, request *BankStat
 // is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
 // another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
 // daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-// cancelled ones included: one more is 429 `agents.run_limit_reached`. The run records who asked
-// (`requested_by`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`):
-// no agent or service asks for a run.
+// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
+// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
+// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
+// service asks for a run.
 //
 // POST /v1/agent-runs
 func (c *Client) RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error) {
