@@ -3988,6 +3988,31 @@ overrule:
   the lease run's year is typed, never left to the company's today; the
   lease's lessor, typed by its supplier number, needs the
   supplier read permission the stack's person is given for the test.
+- **Controlling master data (batch 128 `rtctl`, 2026-12-17).** All 19
+  forms of cost and profit centers, segments and hierarchies are round
+  trips (`roundtrips_controlling_test.go`, with the two pattern trips of
+  a cost center's creation and texts): a cost center's new validity, its
+  locks and its move to a profit center and category; a profit center
+  requested, its texts changed, its new validity, lock, move to another
+  segment and assignment to a further company; a segment created and
+  renamed; a hierarchy created, and on the standard one a node added,
+  renamed, moved and removed and a cost center placed. None is a button:
+  every request carries a reason, so none waives its refusal. Decided by
+  default: a request opens a center change that waits for a controller
+  (ADR-0050 §11), so it is read back through the API as the change
+  waiting on its center or hierarchy (kind, reason and what it asks
+  for), its reason on the center's page and on the center changes' list
+  filtered to that center or hierarchy, and what it asks for (a date
+  typed, a node) on the change's own page; the person signed in is a
+  controller who requests and never approves, and each center gets one
+  request (the API holds one change waiting per center). Left as found
+  (no security, tenancy, money or data finding; listed for the digest):
+  the API writes a move's profit center and segment as an object of the
+  id (`profit_center: {id}`, `segment: {id}`) where a create writes
+  `profit_center_id`, so the change's page shows them as raw JSON under
+  the field's own name rather than by code, and an assignment's
+  companies as a list of ids; a profit center requested with a code
+  another has is refused, 409, above the form with no field marked.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
