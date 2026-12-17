@@ -30,8 +30,15 @@ type steppedUp struct {
 
 func newSteppedUp(t *testing.T) steppedUp {
 	t.Helper()
-	f := fixture.NewWith(t, nil, nil, "identity.access.read", "identity.access.manage", "tenancy.org.read", "agents.ai_policy.read",
-		"agents.ai_policy.manage")
+	return steppedUpWith(t)
+}
+
+// steppedUpWith is newSteppedUp whose approver holds the permissions
+// extra as well.
+func steppedUpWith(t *testing.T, extra ...string) steppedUp {
+	t.Helper()
+	f := fixture.NewWith(t, nil, nil, append([]string{"identity.access.read", "identity.access.manage", "tenancy.org.read", "agents.ai_policy.read",
+		"agents.ai_policy.manage"}, extra...)...)
 	// The platform's default routes name claude-opus-5-5, which a policy
 	// may keep only while it has a price (as newAgentAdmin records it).
 	pgtest.Exec(t, `INSERT INTO ref.model_price (model, effective_from, currency, input, output, cache_write, cache_read, recorded_by)
