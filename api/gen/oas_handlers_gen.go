@@ -43761,13 +43761,15 @@ func (s *Server) handleExcludeBankStatementLineRequest(args [2]string, argsEscap
 // with why, at the version read (`If-Match`), and its Operation with the problem
 // `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost
 // with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that
-// claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with
+// claimed it, started again, or another agent of the type that claims the run's agent (its claimant's
+// principal may be gone), fails it, `claimed` or `running`, and the run and its Operation end with
 // `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner
 // can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's
-// clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`,
-// or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise
-// settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as
-// OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed.
+// clock. Only the agent that claimed it, or once its lease has passed one of its type (403
+// `agents.not_your_run`, `agents.not_an_agent`, `agents.not_the_agent`), and only while it is
+// `claimed`, or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is
+// otherwise settled by ending its session (`endAgentSession`). Audited; the Operation's end is
+// published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed.
 //
 // POST /v1/agent-runs/{id}:fail
 func (s *Server) handleFailAgentRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -142626,9 +142628,10 @@ func (s *Server) handleRenameHierarchyNodeRequest(args [2]string, argsEscaped bo
 // The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086
 // S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the
 // database's clock, and the run's version moves on. A run whose lease has passed but which nobody
-// failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it
-// (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`):
-// a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the
+// failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it,
+// or once its lease has passed one of its type (403 `agents.not_your_run`, `agents.not_an_agent`,
+// `agents.not_the_agent`), and only while it is claimed or running (409 `agents.run_not_claimed`): a
+// run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the
 // runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key`
 // answers the renewal made.
 //

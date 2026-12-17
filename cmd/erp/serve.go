@@ -35,6 +35,9 @@ var errTokenEnded = errors.New("the API no longer accepts ERP_AGENT_TOKEN (expir
 // an agent is refused, and runs wait queued (ADR-0086 S2).
 var errAIOff = errors.New("the tenant's AI is off")
 
+// errNotAgent stops the runner: its token is not an agent's own.
+var errNotAgent = errors.New("not an agent's token")
+
 // Waits of the runner when nothing is set.
 const (
 	defaultEvery = 5 * time.Second
@@ -47,6 +50,10 @@ var (
 	serveWait = backoff.Wait
 	beatWait  = backoff.Wait
 )
+
+// serveNow is this machine's clock, which judges the lease of a run it may fail
+// as lost before the server, by its own, does; tests set it.
+var serveNow = time.Now
 
 // queuedRun is a run as the runner reads it.
 type queuedRun struct {
@@ -92,12 +99,7 @@ func agentServe(ctx context.Context, args []string) error {
 	// SIGINT (main's context).
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM)
 	defer stop()
-	r := &runner{c: c, every: *every, notOurs: map[string]bool{}}
-	if err := r.whoAmI(ctx); err != nil {
-		return err
-	}
-	r.logf("serving the runs of agent %s's agents every %s", r.me, r.every)
-	return r.serve(ctx)
+	return (&runner{c: c, every: *every, notOurs: map[string]bool{}}).serve(ctx)
 }
 
 // logf logs a line of the runner's.
@@ -123,16 +125,21 @@ func (r *runner) call(ctx context.Context, method, path string, query url.Values
 	return err
 }
 
-// whoAmI reads the token's principal, which must be an agent.
+// whoAmI reads the token's principal, once: it must be an agent's. While
+// the AI is off or the API fails it is read again, as a round is.
 func (r *runner) whoAmI(ctx context.Context) error {
+	if r.me != "" {
+		return nil
+	}
 	var me struct{ ID, Kind string }
 	if err := r.call(ctx, http.MethodGet, "/v1/me", nil, nil, "", &me); err != nil {
-		return fmt.Errorf("agent serve: who the token is: %w", err)
+		return fmt.Errorf("who the token is: %w", err)
 	}
 	if me.Kind != "agent" {
-		return fmt.Errorf("agent serve: ERP_AGENT_TOKEN is a %s's; the runner runs with an agent's own token", me.Kind)
+		return fmt.Errorf("%w: ERP_AGENT_TOKEN is a %s's; the runner runs with an agent's own token", errNotAgent, me.Kind)
 	}
 	r.me = me.ID
+	r.logf("serving the runs of agent %s's agents every %s", r.me, r.every)
 	return nil
 }
 
@@ -145,7 +152,7 @@ func (r *runner) serve(ctx context.Context) error {
 		ran, err := r.round(ctx)
 		r.sawAI(err)
 		switch {
-		case errors.Is(err, errTokenEnded):
+		case errors.Is(err, errTokenEnded), errors.Is(err, errNotAgent):
 			return fmt.Errorf("agent serve: %w", err)
 		case err != nil && !errors.Is(err, errAIOff) && ctx.Err() == nil:
 			failures++
@@ -187,6 +194,9 @@ func (r *runner) sawAI(err error) {
 // round fails this agent's runs whose runner was lost, then takes the
 // oldest queued run of its agents and runs it; ran says it ran one.
 func (r *runner) round(ctx context.Context) (bool, error) {
+	if err := r.whoAmI(ctx); err != nil {
+		return false, err
+	}
 	if err := r.recover(ctx); err != nil {
 		return false, err
 	}
@@ -197,6 +207,9 @@ func (r *runner) round(ctx context.Context) (bool, error) {
 	for _, q := range page.Items {
 		if r.notOurs[q.Agent] || !runnable(q.Agent) {
 			continue
+		}
+		if ended(ctx) {
+			return false, nil
 		}
 		run, err := r.claim(ctx, q)
 		if err != nil {
@@ -212,12 +225,13 @@ func (r *runner) round(ctx context.Context) (bool, error) {
 // runnable says the command line runs the agent of that name.
 func runnable(name string) bool {
 	_, known := agents[name]
-	return known || name == "invoices"
+	return known
 }
 
-// recover fails, as lost, the runs this agent claimed whose lease has
-// passed by this machine's clock: a runner of it stopped or cut off. The
-// server judges the lease by its own clock and refuses one still held.
+// recover fails, as lost, the runs of its agents whose lease has passed by
+// this machine's clock: a runner of them stopped or cut off, or its
+// agent's principal replaced. The server judges the lease by its own
+// clock and refuses one still held, and a run of another type's agent.
 func (r *runner) recover(ctx context.Context) error {
 	for _, status := range []string{"claimed", "running"} {
 		var page struct{ Items []queuedRun }
@@ -225,7 +239,7 @@ func (r *runner) recover(ctx context.Context) error {
 			return fmt.Errorf("%s runs: %w", status, err)
 		}
 		for _, q := range page.Items {
-			if q.ClaimedBy != r.me || q.LeaseUntil == nil || !q.LeaseUntil.Before(time.Now()) {
+			if r.notOurs[q.Agent] || !runnable(q.Agent) || q.LeaseUntil == nil || !q.LeaseUntil.Before(serveNow()) {
 				continue
 			}
 			reason := fmt.Sprintf("Its runner was lost: the lease it held ended at %s without being renewed.", q.LeaseUntil.UTC().Format(time.RFC3339))
@@ -235,6 +249,11 @@ func (r *runner) recover(ctx context.Context) error {
 			switch {
 			case errors.As(err, &apiErr) && (apiErr.Status == http.StatusConflict || apiErr.Status == http.StatusPreconditionFailed):
 				continue // renewed or ended meanwhile: not lost
+			case errors.As(err, &apiErr) && apiErr.Code == "agents.not_the_agent":
+				r.notOurs[q.Agent] = true
+				continue
+			case errors.As(err, &apiErr) && apiErr.Code == "agents.not_your_run":
+				continue // another's, its lease held by the server's clock
 			case err != nil:
 				return fmt.Errorf("fail the lost run %s: %w", q.ID, err)
 			}
@@ -249,7 +268,9 @@ func (r *runner) recover(ctx context.Context) error {
 // not this token's.
 func (r *runner) claim(ctx context.Context, q queuedRun) (*queuedRun, error) {
 	var run queuedRun
-	err := r.call(ctx, http.MethodPost, "/v1/agent-runs/"+q.ID+":claim", nil, nil, fmt.Sprintf(`"%d"`, q.Version), &run)
+	// Once sent, a claim is the run in hand: a signal meanwhile must not
+	// lose the answer and leave the run claimed until its lease passes.
+	err := r.call(context.WithoutCancel(ctx), http.MethodPost, "/v1/agent-runs/"+q.ID+":claim", nil, nil, fmt.Sprintf(`"%d"`, q.Version), &run)
 	var apiErr *apitools.Error
 	switch {
 	case errors.As(err, &apiErr) && apiErr.Code == "agents.not_the_agent":
@@ -287,7 +308,10 @@ func (r *runner) runOne(ctx context.Context, run queuedRun) error {
 	<-done
 	if binding.Session() != "" {
 		if runErr != nil {
-			r.logf("run %s: the agent's session %s ended with an error: %v", run.ID, binding.Session(), runErr)
+			// The session may not have ended (its end refused): the run then
+			// waits for its lease to pass.
+			r.logf("run %s: the agent stopped with an error: %v; the run is settled by its session %s's end, or as lost once its lease passes", run.ID, runErr, binding.Session())
+			return nil
 		}
 		r.logf("run %s settled by its session %s", run.ID, binding.Session())
 		return nil

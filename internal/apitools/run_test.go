@@ -43,13 +43,22 @@ func TestSessionForRun(t *testing.T) {
 
 	refuse = true
 	ctx, run := apitools.ForRun(context.Background(), "r1")
-	if _, err := apitools.StartSession(ctx, c, "p", "m"); err == nil || run.Session() != "" {
-		t.Errorf("a start refused: got %v, session %q; want an error and no session", err, run.Session())
+	if _, err := apitools.StartSession(ctx, c, "p", "m"); err == nil {
+		t.Error("a start refused: got no error, want one")
+	}
+	if run.Session() != "" {
+		t.Errorf("a start refused: got session %q, want none", run.Session())
 	}
 	refuse = false
 	s, err := apitools.StartSession(ctx, c, "p", "m")
-	if err != nil || s.ID != "s1" || run.Session() != "s1" {
-		t.Fatalf("the run's session: got %v, %q; want s1 for the run", err, run.Session())
+	if err != nil {
+		t.Fatalf("the run's session: got %v, want it started", err)
+	}
+	if s.ID != "s1" {
+		t.Errorf("the session started: got %q, want s1", s.ID)
+	}
+	if run.Session() != "s1" {
+		t.Errorf("the run's session: got %q, want s1", run.Session())
 	}
 	if _, err := apitools.StartSession(ctx, c, "p", "m"); !errors.Is(err, apitools.ErrSecondSession) {
 		t.Errorf("a second session for the run: got %v, want %v", err, apitools.ErrSecondSession)

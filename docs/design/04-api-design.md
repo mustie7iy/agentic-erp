@@ -1202,7 +1202,7 @@ its Operation (`endAgentSession`), or fails a claimed run it could not
 start (`failAgentRun`). The runner (`erp agent serve`, S3) holds a run
 under a lease it renews (`renewAgentRun`, `lease_until`,
 `ERP_AGENT_RUN_LEASE`); once the lease has passed, the agent that claimed
-the run fails it, claimed or running, as lost (`agents.runner_lost`), a
+the run, or another agent of its type, fails it, claimed or running, as lost (`agents.runner_lost`), a
 running run's session ended with it.
 A proposal that a person takes up as it stands is a domain operation of
 its own, as a change request or a draft is: the reconciliation agent

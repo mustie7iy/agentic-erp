@@ -31,6 +31,9 @@ const (
 type served struct {
 	mu    sync.Mutex
 	calls []string
+	// then is called after the call of its key is answered, as a signal
+	// arriving meanwhile would be.
+	then map[string]func()
 }
 
 func (s *served) add(call string) {
@@ -66,7 +69,7 @@ func runnerAPI(t *testing.T, r routes) *served {
 	if _, given := r["GET /v1/me"]; !given {
 		r["GET /v1/me"] = []reply{ok(runnerMe)}
 	}
-	s := &served{}
+	s := &served{then: map[string]func(){}}
 	var mu sync.Mutex
 	seen := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -92,6 +95,12 @@ func runnerAPI(t *testing.T, r routes) *served {
 		}
 		w.WriteHeader(rep.status)
 		w.Write([]byte(rep.body))
+		s.mu.Lock()
+		then := s.then[key]
+		s.mu.Unlock()
+		if then != nil {
+			then()
+		}
 	}))
 	t.Cleanup(srv.Close)
 	env := map[string]string{"ERP_API_URL": srv.URL, "ERP_AGENT_TOKEN": "a"}
@@ -118,7 +127,8 @@ func paced(t *testing.T, idle int) *[]time.Duration {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	t.Cleanup(func() { serveWait, beatWait = defaultWait, defaultWait })
+	serveNow = func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { serveWait, beatWait, serveNow = defaultWait, defaultWait, time.Now })
 	return &waits
 }
 
@@ -131,7 +141,7 @@ func aRun(id, agent, status, extra string) string {
 }
 
 // TestAgentServeRunsARun: the runner fails its agent's run whose lease
-// passed, leaving another agent's and one still held; skips a queued run
+// passed, leaving one of another type's agent (refused) and one still held; skips a queued run
 // of an agent the command line does not run and, once refused, every run
 // of an agent not its token's; claims the oldest of its own, runs its
 // agent as erp agent runs it with the run's parameters, its session the
@@ -146,7 +156,8 @@ func TestAgentServeRunsARun(t *testing.T) {
 		claimedPath: {ok(`{"items": [` + aRun("lost", "risk", "claimed", "") + `, ` +
 			strings.Replace(aRun("theirs", "plan", "claimed", ""), runnerAgent, otherAgent, 1) + `, ` +
 			strings.Replace(aRun("held", "plan", "claimed", ""), "2026-12-17T10:05:00Z", "2999-01-01T00:00:00Z", 1) + `]}`)},
-		"POST /v1/agent-runs/lost:fail": {ok(`{"id": "lost", "agent": "risk", "status": "failed", "reason_code": "agents.runner_lost", "reason": "Lost."}`)},
+		"POST /v1/agent-runs/lost:fail":   {ok(`{"id": "lost", "agent": "risk", "status": "failed", "reason_code": "agents.runner_lost", "reason": "Lost."}`)},
+		"POST /v1/agent-runs/theirs:fail": {reply{403, `{"code": "agents.not_the_agent", "detail": "Runs of agent plan are claimed by an agent of type planning."}`}},
 		queuedPath: {ok(`{"items": [{"id": "odd", "version": 1, "agent": "nope"}, {"id": "c1", "version": 1, "agent": "credit-score"},
 			{"id": "r1", "version": 1, "agent": "risk"}]}`)},
 		"POST /v1/agent-runs/c1:claim": {reply{403, `{"code": "agents.not_the_agent", "detail": "Runs of agent credit-score are claimed by an agent of type credit_scoring."}`}},
@@ -173,8 +184,15 @@ func TestAgentServeRunsARun(t *testing.T) {
 			t.Errorf("the runner's output: got\n%s\nwant it to say %q", got, want)
 		}
 	}
-	if fails := s.asked("POST /v1/agent-runs/"); len(fails) != 3 || !strings.HasPrefix(fails[0], `POST /v1/agent-runs/lost:fail "2" {"reason":"Its runner was lost`) {
-		t.Errorf("the runner's writes: got %q, want the lost run failed at its version, then two claims", fails)
+	writes := s.asked("POST /v1/agent-runs/")
+	if len(writes) != 4 {
+		t.Fatalf("the runner's writes: got %q, want two lost runs failed, then two claims", writes)
+	}
+	if !strings.HasPrefix(writes[0], `POST /v1/agent-runs/lost:fail "2" {"reason":"Its runner was lost`) {
+		t.Errorf("the lost run's failure: got %q, want it at its version, saying why", writes[0])
+	}
+	if !strings.HasPrefix(writes[1], "POST /v1/agent-runs/theirs:fail") {
+		t.Errorf("the second write: got %q, want the other type's lost run tried, and the run still held left", writes[1])
 	}
 	if n := len(s.asked(queuedPath)); n != 1 {
 		t.Errorf("polls after the signal: got %d lists of queued runs, want 1", n)
@@ -262,8 +280,6 @@ func TestAgentServeRefusals(t *testing.T) {
 	fails(t, "ERP_AGENT_TOKEN is a human's", "agent", "serve")
 	runnerAPI(t, routes{"GET /v1/me": {reply{401, `{"code": "authn.invalid_token", "detail": "The bearer token is invalid or expired."}`}}})
 	fails(t, "who the token is: the API no longer accepts ERP_AGENT_TOKEN", "agent", "serve")
-	runnerAPI(t, routes{"GET /v1/me": {aborted}})
-	fails(t, "who the token is", "agent", "serve")
 	runnerAPI(t, routes{runningPath: {reply{401, `{"code": "authn.invalid_token", "detail": "The bearer token is invalid or expired."}`}}})
 	fails(t, "start erp agent serve again with a new token", "agent", "serve")
 	runnerAPI(t, routes{claimedPath: {ok(`{"items": [` + aRun("lost", "risk", "claimed", "") + `]}`)},
@@ -274,6 +290,11 @@ func TestAgentServeRefusals(t *testing.T) {
 	if _, got := cli(t, "agent", "serve"); !strings.Contains(got, "fail the lost run lost: API 500") {
 		t.Errorf("a lost run the API would not fail: got\n%s\nwant it logged", got)
 	}
+	runnerAPI(t, routes{claimedPath: {ok(`{"items": [` + strings.Replace(aRun("theirs", "risk", "claimed", ""), runnerAgent, otherAgent, 1) + `]}`)},
+		"POST /v1/agent-runs/theirs:fail": {reply{403, `{"code": "agents.not_your_run", "detail": "Its lease holds."}`}}})
+	if _, got := cli(t, "agent", "serve"); strings.Contains(got, "fail the lost run") {
+		t.Errorf("another agent's run whose lease the server finds held: got\n%s\nwant it left", got)
+	}
 	runnerAPI(t, routes{"GET /v1/agent-runs/x": {noItems}})
 	getenv = func(string) string { return "" }
 	fails(t, "ERP_AGENT_TOKEN is not set", "agent", "serve")
@@ -283,8 +304,11 @@ func TestAgentServeRefusals(t *testing.T) {
 	var buf bytes.Buffer
 	out, errOut = &buf, &buf
 	t.Cleanup(func() { out, errOut = os.Stdout, os.Stderr })
-	if code := run(ctx, []string{"agent", "serve"}); code != 1 || !strings.Contains(buf.String(), "who the token is") {
-		t.Errorf("a signal before the runner started: exit %d\n%s", code, buf.String())
+	if code := run(ctx, []string{"agent", "serve"}); code != 0 {
+		t.Errorf("a signal before the runner started: exit %d, want 0\n%s", code, buf.String())
+	}
+	if !strings.Contains(buf.String(), "erp agent serve: stopped") {
+		t.Errorf("a signal before the runner started: got\n%s\nwant it stopped", buf.String())
 	}
 }
 
@@ -344,14 +368,29 @@ func TestRunsGivenTheirFlags(t *testing.T) {
 	}
 	t.Cleanup(func() { delete(agents, "test-flags") })
 	said, err := r.exec(context.Background(), queuedRun{Agent: "test-flags", Parameters: map[string]string{"key_date": "2026-12-01", "company": "3000"}})
-	if err != nil || said != "-company 3000 -key-date 2026-12-01" || out != &buf || buf.String() != said+"\n" {
-		t.Errorf("the agent's flags: got %q, %v, output %q; want them sorted, hyphenated and shown", said, err, buf.String())
+	if err != nil {
+		t.Fatalf("the agent: got %v, want it run", err)
 	}
-	if got := clip(strings.Repeat("é", 1001)); len([]rune(got)) != 1000 || !strings.HasSuffix(got, "…") {
-		t.Errorf("a reason of 1,001 characters: got %d characters, want 1,000 ending with an ellipsis", len([]rune(got)))
+	if said != "-company 3000 -key-date 2026-12-01" {
+		t.Errorf("the agent's flags: got %q, want them sorted and hyphenated", said)
 	}
-	if !runnable("invoices") || !runnable("risk") || runnable("nope") {
-		t.Error("runnable: want invoices and risk, not nope")
+	if buf.String() != said+"\n" {
+		t.Errorf("the agent's output: got %q, want it shown as well as kept", buf.String())
+	}
+	if out != &buf {
+		t.Error("the command line's output: got another, want it given back")
+	}
+	got := clip(strings.Repeat("é", 1001))
+	if n := len([]rune(got)); n != 1000 {
+		t.Errorf("a reason of 1,001 characters: got %d characters, want 1,000", n)
+	}
+	if !strings.HasSuffix(got, "…") {
+		t.Error("a reason clipped: got no ellipsis, want one at its end")
+	}
+	for name, want := range map[string]bool{"risk": true, "invoices": false, "nope": false} {
+		if got := runnable(name); got != want {
+			t.Errorf("runnable(%q): got %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -374,9 +413,55 @@ func TestAgentServeLogsFailedRounds(t *testing.T) {
 		t.Fatalf("erp agent serve: exit %d\n%s", code, got)
 	}
 	for _, want := range []string{"queued runs: API 500 platform.internal", "claim run r1: API 500 platform.internal",
-		"run r3: the agent's session " + agentSession + " ended with an error", "run r3 settled by its session " + agentSession} {
+		"run r3: the agent stopped with an error", "settled by its session " + agentSession + "'s end, or as lost once its lease passes"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the runner's output: got\n%s\nwant it to say %q", got, want)
 		}
+	}
+}
+
+// TestAgentServeWaitsToStart: a runner started while the tenant's AI is
+// off, or while the API fails, waits and reads who its token is again,
+// saying so once, rather than exiting; it then serves.
+func TestAgentServeWaitsToStart(t *testing.T) {
+	waits := paced(t, 3)
+	s := runnerAPI(t, routes{"GET /v1/me": {reply{403, `{"code": "agents.ai_disabled", "detail": "Off."}`}, reply{403, `{"code": "agents.ai_disabled", "detail": "Off."}`},
+		aborted, ok(runnerMe)}})
+	code, got := cli(t, "agent", "serve", "-every", "1s")
+	if code != 0 {
+		t.Fatalf("erp agent serve: exit %d, want 0\n%s", code, got)
+	}
+	for want, n := range map[string]int{"the tenant's AI is off: Off.: runs wait queued": 1, "the tenant's AI is on again": 1, "who the token is: ": 1,
+		"serving the runs of agent " + runnerAgent: 1} {
+		if c := strings.Count(got, want); c != n {
+			t.Errorf("%q said: got %d times, want %d\n%s", want, c, n, got)
+		}
+	}
+	if n := len(s.asked("GET /v1/me")); n != 4 {
+		t.Errorf("reads of who the token is: got %d, want 4", n)
+	}
+	if want := []time.Duration{time.Second, time.Second, time.Second, time.Second}; !slices.Equal(*waits, want) {
+		t.Errorf("the waits: got %v, want %v", *waits, want)
+	}
+}
+
+// TestAgentServeSignalBeforeClaim: a signal while a claim is answered
+// (another runner took that run) stops the runner before it claims the
+// next; the claim itself is not cut short by it.
+func TestAgentServeSignalBeforeClaim(t *testing.T) {
+	paced(t, 3)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := runnerAPI(t, routes{queuedPath: {ok(`{"items": [{"id": "r0", "version": 1, "agent": "risk"}, {"id": "r1", "version": 1, "agent": "risk"}]}`)},
+		"POST /v1/agent-runs/r0:claim": {reply{409, `{"code": "agents.run_not_queued"}`}}})
+	s.then["POST /v1/agent-runs/r0:claim"] = cancel
+	var buf bytes.Buffer
+	out, errOut = &buf, &buf
+	t.Cleanup(func() { out, errOut = os.Stdout, os.Stderr })
+	if code := run(ctx, []string{"agent", "serve"}); code != 0 {
+		t.Fatalf("erp agent serve: exit %d, want 0\n%s", code, buf.String())
+	}
+	if claims := s.asked("POST /v1/agent-runs/r1:claim"); len(claims) != 0 {
+		t.Errorf("claims after the signal: got %q, want none", claims)
 	}
 }

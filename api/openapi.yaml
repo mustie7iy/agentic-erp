@@ -47393,10 +47393,15 @@ paths:
       tags:
         - agents
       summary: Fail a claimed agent run
-      description: "The runner that claimed a run and could not start the agent's session for it ends the run `failed` with why, at the version read (`If-Match`), and its Operation with the problem `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`, or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed."
+      description: "The runner that claimed a run and could not start the agent's session for it ends the run `failed` with why, at the version read (`If-Match`), and its Operation with the problem `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that claimed it, started again, or another agent of the type that claims the run's agent (its claimant's principal may be gone), fails it, `claimed` or `running`, and the run and its Operation end with `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's clock. Only the agent that claimed it, or once its lease has passed one of its type (403 `agents.not_your_run`, `agents.not_an_agent`, `agents.not_the_agent`), and only while it is `claimed`, or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
+        # agents.agent_not_askable is the allow-list's answer, which TestProblemCodes finds where an agent no longer askable is
+        # looked up; failing a lost run of one by another agent answers agents.not_your_run instead, so it cannot reach it.
+        - agents.agent_not_askable
+        - agents.not_an_agent
+        - agents.not_the_agent
         - agents.not_your_run
         # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
         # for every operation that writes runs; failing one ends it, so it cannot reach it.
@@ -47460,7 +47465,7 @@ paths:
       tags:
         - agents
       summary: Renew an agent run's lease
-      description: "The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086 S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the database's clock, and the run's version moves on. A run whose lease has passed but which nobody failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`): a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key` answers the renewal made."
+      description: "The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086 S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the database's clock, and the run's version moves on. A run whose lease has passed but which nobody failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it, or once its lease has passed one of its type (403 `agents.not_your_run`, `agents.not_an_agent`, `agents.not_the_agent`), and only while it is claimed or running (409 `agents.run_not_claimed`): a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key` answers the renewal made."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
@@ -48738,7 +48743,7 @@ components:
       properties:
         agent:
           type: string
-          description: "The agent, by its command's name. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "The agent, by its command's name. `invoices` is refused (422 `agents.agent_not_askable`) since ADR-0086 S3: that agent starts a session per held invoice, and a run is settled by its one session's end. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           minLength: 1
           maxLength: 40
           x-extensible-enum:

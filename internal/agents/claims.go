@@ -145,7 +145,7 @@ func (e *Endpoints) audited(ctx context.Context, tx pgx.Tx, r Run, action string
 // at the version read, and its Operation with it (agents.runner_failed);
 // only the agent that claimed it does. A run whose runner's lease has
 // passed was lost with its runner: the agent that claimed it, started
-// again, fails it claimed or running, with agents.runner_lost, a running
+// again, or another agent of its type (mayFail), fails it claimed or running, with agents.runner_lost, a running
 // run's session ended failed with it so that the lost runner can no
 // longer record in it or end it (ADR-0086 S3). A running run whose lease
 // holds is settled by its session's end. Audited.
@@ -161,8 +161,8 @@ func (e *Endpoints) FailRun(ctx context.Context, id uuid.UUID, ifMatch func(int3
 	if err != nil {
 		return Run{}, err
 	}
-	if r.ClaimedBy != nil && *r.ClaimedBy != p.ID {
-		return Run{}, problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run fails it.")
+	if err := e.mayFail(ctx, tx, p, r); err != nil {
+		return Run{}, err
 	}
 	if err := ifMatch(r.Version); err != nil {
 		return Run{}, err
@@ -184,6 +184,27 @@ func (e *Endpoints) FailRun(ctx context.Context, id uuid.UUID, ifMatch func(int3
 		return Run{}, fmt.Errorf("agents: fail run %s: %w", id, err)
 	}
 	return e.audited(ctx, tx, r, "agents.run.fail", map[string]any{"agent": r.Agent, "operation_id": r.OperationID, "reason_code": why.Code})
+}
+
+// mayFail refuses a caller other than the agent that claimed the run
+// (403 agents.not_your_run), except, once the run's lease has passed, an
+// agent of the type that may claim the run's agent (ClaimRun's check): the
+// claimant's principal may be gone (deactivated, replaced), and nothing
+// else would free the agent's one run at a time. A person never fails a
+// run this way (ADR-0086 As built S3).
+func (e *Endpoints) mayFail(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Run) error {
+	if r.ClaimedBy == nil || *r.ClaimedBy == p.ID {
+		return nil
+	}
+	notYours := problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run fails it, or, once its lease has passed, an agent of its type.")
+	if !r.Lost {
+		return notYours
+	}
+	a, err := e.Askable.agent(r.Agent)
+	if err != nil {
+		return notYours // an agent no longer askable: its claimant alone
+	}
+	return e.theAgent(ctx, tx, p, a)
 }
 
 // heldToFail is the run under its lock, and a running run's session under

@@ -60,14 +60,20 @@ func TestAgentRunLeaseRenewed(t *testing.T) {
 	renewed, tag := machine.Must(200, "POST", path+":renew", "", `"2"`)
 	// Instants are given to the second: a renewal within the claim's second
 	// gives the same one.
-	if tag != `"3"` || instant(t, renewed, "lease_until").Before(instant(t, run, "lease_until")) {
-		t.Errorf("renewed: got lease %v, ETag %s; want no earlier than %v, ETag \"3\"", renewed["lease_until"], tag, run["lease_until"])
+	if tag != `"3"` {
+		t.Errorf("renewed: got ETag %s, want \"3\"", tag)
+	}
+	if instant(t, renewed, "lease_until").Before(instant(t, run, "lease_until")) {
+		t.Errorf("renewed: got lease %v, want no earlier than %v", renewed["lease_until"], run["lease_until"])
 	}
 	machine.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "p", "model": "m", "run_id": "`+run["id"].(string)+`"}`, "")
 	lapse(t, person)
-	if running, _ := machine.Must(200, "POST", path+":renew", "", "*"); running["status"] != agents.Running ||
-		!instant(t, running, "lease_until").After(time.Now().Add(4*time.Minute)) {
-		t.Errorf("a running run's passed lease renewed: got %v until %v, want running, held 5m more", running["status"], running["lease_until"])
+	running, _ := machine.Must(200, "POST", path+":renew", "", "*")
+	if running["status"] != agents.Running {
+		t.Errorf("a running run's passed lease renewed: got %v, want running", running["status"])
+	}
+	if !instant(t, running, "lease_until").After(time.Now().Add(4 * time.Minute)) {
+		t.Errorf("a running run's passed lease renewed: got until %v, want held 5m more", running["lease_until"])
 	}
 	if n := count(t, person.Tenant, `SELECT count(*) FROM audit.audit_event WHERE tenant_id = $1 AND action = 'agents.run.renew'`); n != 2 {
 		t.Errorf("renewals audited: got %d, want 2", n)
@@ -93,8 +99,10 @@ func TestAgentRunLostRunner(t *testing.T) {
 	machine.Must(200, "POST", path+":claim", "", `"1"`)
 	lapse(t, person)
 	lost, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Its runner stopped before it renewed the lease."}`, "*")
-	if lost["status"] != agents.SessionFailed || lost["reason_code"] != "agents.runner_lost" || lost["lease_until"] != nil {
-		t.Errorf("a lost claimed run: got %v %v, lease %v; want failed, agents.runner_lost, no lease", lost["status"], lost["reason_code"], lost["lease_until"])
+	for field, want := range map[string]any{"status": agents.SessionFailed, "reason_code": "agents.runner_lost", "lease_until": nil} {
+		if lost[field] != want {
+			t.Errorf("a lost claimed run's %s: got %v, want %v", field, lost[field], want)
+		}
 	}
 	o := status(t, person, "/v1/operations/"+op["id"].(string), "failed")
 	if e, _ := o["error"].(map[string]any); e["code"] != "agents.runner_lost" {
@@ -108,8 +116,11 @@ func TestAgentRunLostRunner(t *testing.T) {
 	machine.Problem(409, "agents.run_not_claimed", "POST", path+":fail", `{"reason": "x"}`, "*")
 	lapse(t, person)
 	before := completions(t, person)
-	if got, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Lost."}`, "*"); got["reason_code"] != "agents.runner_lost" || got["session_id"] != sid {
-		t.Errorf("a lost running run: got %v on session %v, want agents.runner_lost on %s", got["reason_code"], got["session_id"], sid)
+	got, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Lost."}`, "*")
+	for field, want := range map[string]any{"reason_code": "agents.runner_lost", "session_id": sid} {
+		if got[field] != want {
+			t.Errorf("a lost running run's %s: got %v, want %v", field, got[field], want)
+		}
 	}
 	if s := status(t, person, "/v1/agent-sessions/"+sid, agents.SessionFailed); s["ended_at"] == nil {
 		t.Error("the lost run's session: got no end, want it ended")
@@ -130,6 +141,29 @@ func TestAgentRunLostRunner(t *testing.T) {
 		}
 	}
 	requested(t, person, `{"agent": "risk"}`)
+}
+
+// TestAgentRunLostByAnotherAgent: once a run's lease has passed, an agent
+// of its type other than the one that claimed it (that principal gone or
+// replaced) fails it as lost; before then it may not, nor may an agent of
+// another type or a person, so nothing but an agent ends an agent's run.
+func TestAgentRunLostByAnotherAgent(t *testing.T) {
+	person, machine := claimer(t, "risk", "risk")
+	path, _ := requested(t, person, `{"agent": "risk"}`)
+	machine.Must(200, "POST", path+":claim", "", `"1"`)
+	// The claimant becomes another principal: the agent that claimed it was replaced.
+	pgtest.Exec(t, `UPDATE agents.run SET claimed_by = $2, version = version + 1 WHERE tenant_id = $1 AND claimed_by IS NOT NULL`,
+		person.Tenant.ID, person.Tenant.Service.ID)
+	machine.Problem(403, "agents.not_your_run", "POST", path+":fail", `{"reason": "Lost."}`, "*")
+	lapse(t, person)
+	person.Problem(403, "agents.not_an_agent", "POST", path+":fail", `{"reason": "Lost."}`, "*")
+	typed(t, machine, "credit_scoring")
+	machine.Problem(403, "agents.not_the_agent", "POST", path+":fail", `{"reason": "Lost."}`, "*")
+	typed(t, machine, "risk")
+	got, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Lost."}`, "*")
+	if got["reason_code"] != "agents.runner_lost" {
+		t.Errorf("a lost run failed by another agent of its type: got %v, want agents.runner_lost", got["reason_code"])
+	}
 }
 
 // TestAgentRunLostAtOnce: two runners failing a lost run at once fail it

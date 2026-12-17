@@ -2608,8 +2608,10 @@ func (s *AgentRunParameters) init() AgentRunParameters {
 // A run of an agent to ask for.
 // Ref: #/components/schemas/AgentRunRequest
 type AgentRunRequest struct {
-	// The agent, by its command's name. Open enumeration: clients must accept and preserve values not
-	// listed here; values may be added within /v1.
+	// The agent, by its command's name. `invoices` is refused (422 `agents.agent_not_askable`) since
+	// ADR-0086 S3: that agent starts a session per held invoice, and a run is settled by its one session's
+	// end. Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
 	Agent string `json:"agent"`
 	// The agent's parameters; none for an agent that takes none.
 	Parameters OptAgentRunParameters `json:"parameters"`
