@@ -2260,10 +2260,14 @@ type AgentRun struct {
 	OperationID uuid.UUID `json:"operation_id"`
 	// The person who asked for it.
 	RequestedBy uuid.UUID `json:"requested_by"`
+	// The name of the person who asked for it, as the identity directory names them when the run is read.
+	RequestedByName string `json:"requested_by_name"`
 	// When it was asked for.
 	RequestedAt time.Time `json:"requested_at"`
 	// Who cancelled it, once cancelled.
 	CancelledBy OptUUID `json:"cancelled_by"`
+	// The name of the person who cancelled it, as the identity directory names them when the run is read.
+	CancelledByName OptString `json:"cancelled_by_name"`
 	// When it was cancelled.
 	CancelledAt OptDateTime `json:"cancelled_at"`
 	// Time of the last change.
@@ -2305,6 +2309,11 @@ func (s *AgentRun) GetRequestedBy() uuid.UUID {
 	return s.RequestedBy
 }
 
+// GetRequestedByName returns the value of RequestedByName.
+func (s *AgentRun) GetRequestedByName() string {
+	return s.RequestedByName
+}
+
 // GetRequestedAt returns the value of RequestedAt.
 func (s *AgentRun) GetRequestedAt() time.Time {
 	return s.RequestedAt
@@ -2313,6 +2322,11 @@ func (s *AgentRun) GetRequestedAt() time.Time {
 // GetCancelledBy returns the value of CancelledBy.
 func (s *AgentRun) GetCancelledBy() OptUUID {
 	return s.CancelledBy
+}
+
+// GetCancelledByName returns the value of CancelledByName.
+func (s *AgentRun) GetCancelledByName() OptString {
+	return s.CancelledByName
 }
 
 // GetCancelledAt returns the value of CancelledAt.
@@ -2360,6 +2374,11 @@ func (s *AgentRun) SetRequestedBy(val uuid.UUID) {
 	s.RequestedBy = val
 }
 
+// SetRequestedByName sets the value of RequestedByName.
+func (s *AgentRun) SetRequestedByName(val string) {
+	s.RequestedByName = val
+}
+
 // SetRequestedAt sets the value of RequestedAt.
 func (s *AgentRun) SetRequestedAt(val time.Time) {
 	s.RequestedAt = val
@@ -2368,6 +2387,11 @@ func (s *AgentRun) SetRequestedAt(val time.Time) {
 // SetCancelledBy sets the value of CancelledBy.
 func (s *AgentRun) SetCancelledBy(val OptUUID) {
 	s.CancelledBy = val
+}
+
+// SetCancelledByName sets the value of CancelledByName.
+func (s *AgentRun) SetCancelledByName(val OptString) {
+	s.CancelledByName = val
 }
 
 // SetCancelledAt sets the value of CancelledAt.

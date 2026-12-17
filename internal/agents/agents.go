@@ -62,6 +62,14 @@ type Endpoints struct {
 	RunsPerDay int
 	// Runs keeps a run's Operation.
 	Runs Runs
+	// People names who asked for and cancelled runs.
+	People People
+}
+
+// People names principals from the identity context's directory, which
+// agents does not import (ADR-0086).
+type People interface {
+	PersonNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 }
 
 // Session is a row of agents.session.

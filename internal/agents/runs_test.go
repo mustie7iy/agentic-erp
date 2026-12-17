@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -94,12 +95,13 @@ func TestAgentRuns(t *testing.T) {
 		t.Errorf("ETag: got %s, want \"1\"", tag)
 	}
 	for field, want := range map[string]any{"agent": "credit-score", "status": "queued", "operation_id": op["id"], "requested_by": person.As.ID.String(),
-		"parameters": map[string]any{"company": "3000", "customer": customer}} {
+		"requested_by_name": "human",
+		"parameters":        map[string]any{"company": "3000", "customer": customer}} {
 		if fmt.Sprint(run[field]) != fmt.Sprint(want) {
 			t.Errorf("%s: got %v, want %v", field, run[field], want)
 		}
 	}
-	if run["cancelled_at"] != nil || run["cancelled_by"] != nil {
+	if run["cancelled_at"] != nil || run["cancelled_by"] != nil || run["cancelled_by_name"] != nil {
 		t.Errorf("cancellation of a queued run: got %v by %v, want none", run["cancelled_at"], run["cancelled_by"])
 	}
 	for query, want := range map[string]int{"": 1, "?agent=credit-score": 1, "?agent=risk": 0, "?status=queued": 1, "?status=cancelled": 0,
@@ -118,6 +120,9 @@ func TestAgentRuns(t *testing.T) {
 	person.Problem(412, "request.version_mismatch", "POST", path+":cancel", "", `"2"`)
 
 	cancelled, tag := person.Must(200, "POST", path+":cancel", "", `"1"`)
+	if cancelled["cancelled_by_name"] != "human" {
+		t.Errorf("cancelled_by_name: got %v, want the person's name", cancelled["cancelled_by_name"])
+	}
 	if cancelled["status"] != agents.Cancelled || cancelled["cancelled_by"] != person.As.ID.String() || cancelled["cancelled_at"] == nil || tag != `"2"` {
 		t.Errorf("cancelled: got %v by %v at %v, ETag %s; want cancelled by %s, ETag \"2\"", cancelled["status"], cancelled["cancelled_by"],
 			cancelled["cancelled_at"], tag, person.As.ID)
@@ -224,9 +229,17 @@ func TestAgentRunsPerDay(t *testing.T) {
 	pgtest.Exec(t, insert, person.Tenant.ID, person.As.ID, "now", 19)
 	path, _ := requested(t, person, `{"agent": "risk"}`)
 	person.Must(200, "POST", path+":cancel", "", `"1"`)
-	p := person.Problem(429, "agents.run_limit_reached", "POST", runs, `{"agent": "risk"}`, "")
+	r := person.API.Do(apitest.Req{Method: "POST", Path: runs, Body: `{"agent": "risk"}`, Tenant: person.Tenant.ID, As: person.As, Key: apitest.NewKey()})
+	p := apitest.JSON(t, r)
+	if r.Code != 429 || p["code"] != "agents.run_limit_reached" {
+		t.Fatalf("the 21st run: got %d %v, want 429 agents.run_limit_reached", r.Code, p)
+	}
 	if detail, _ := p["detail"].(string); !strings.Contains(detail, "20") {
 		t.Errorf("detail: got %q, want the daily number", detail)
+	}
+	// Retry-After: the seconds left of the UTC day, from 1 to a day's.
+	if after, err := strconv.Atoi(r.Header().Get("Retry-After")); err != nil || after < 1 || after > 86400 {
+		t.Errorf("Retry-After: got %q, want the seconds to the next UTC day", r.Header().Get("Retry-After"))
 	}
 	t.Run("none", func(t *testing.T) {
 		api := apitest.NewWith(t, func(c *app.Config) { c.AgentRunsPerDay = 0 })
@@ -280,7 +293,7 @@ func (runOperations) Cancel(ctx context.Context, id uuid.UUID) error {
 func TestAgentRunDatabaseFailures(t *testing.T) {
 	person, _ := asker(t, "credit-score")
 	pages, _ := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
-	h := &agents.Endpoints{Pages: pages, Askable: askable(t), RunsPerDay: 1000, Runs: runOperations{}}
+	h := &agents.Endpoints{Pages: pages, Askable: askable(t), RunsPerDay: 1000, Runs: runOperations{}, People: app.LedgerPeople{}}
 	path, _ := requested(t, person, `{"agent": "credit-score", "parameters": {"company": "3000", "customer": "`+uuid.NewString()+`"}}`)
 	id := uuid.MustParse(strings.TrimPrefix(path, runs+"/"))
 	for _, perm := range askable(t)["risk"].Requires() {

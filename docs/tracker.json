@@ -9578,7 +9578,7 @@
      },
      {
       "s": "T",
-      "t": "Ask an agent (S2): a run is claimed and settled: claimed and running under the run's lock then its Operation's, finished with the recommendation it made or failed with why; the status check and the one-at-a-time index widened to claimed and running; a requester deactivated since asking refused at the claim; whether a segregation-of-duties rule applies to asking",
+      "t": "Ask an agent (S2): a run is claimed and settled: claimed and running under the run's lock then its Operation's, finished with the recommendation it made or failed with why; the status check and the one-at-a-time index widened to claimed and running; a requester deactivated since asking refused at the claim; a parameter naming a company checked against the requester's company access; whether a segregation-of-duties rule applies to asking",
       "r": "ADR-0086 §S2 notes",
       "src": "po:2026-12-17",
       "c": []

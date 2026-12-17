@@ -48381,6 +48381,7 @@ components:
         - status
         - operation_id
         - requested_by
+        - requested_by_name
         - requested_at
         - updated_at
       properties:
@@ -48421,6 +48422,11 @@ components:
           format: uuid
           description: The person who asked for it.
           readOnly: true
+        requested_by_name:
+          type: string
+          description: "The name of the person who asked for it, as the identity directory names them when the run is read."
+          maxLength: 200
+          readOnly: true
         requested_at:
           type: string
           format: date-time
@@ -48430,6 +48436,11 @@ components:
           type: string
           format: uuid
           description: Who cancelled it, once cancelled.
+          readOnly: true
+        cancelled_by_name:
+          type: string
+          description: "The name of the person who cancelled it, as the identity directory names them when the run is read."
+          maxLength: 200
           readOnly: true
         cancelled_at:
           type: string
@@ -48451,6 +48462,7 @@ components:
           status: queued
           operation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c12"
           requested_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c13"
+          requested_by_name: Ada Administrator
           requested_at: "2026-12-17T09:30:00Z"
           updated_at: "2026-12-17T09:30:00Z"
     AgentRunParameters:

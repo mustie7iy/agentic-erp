@@ -6468,6 +6468,10 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 		json.EncodeUUID(e, s.RequestedBy)
 	}
 	{
+		e.FieldStart("requested_by_name")
+		e.Str(s.RequestedByName)
+	}
+	{
 		e.FieldStart("requested_at")
 		json.EncodeDateTime(e, s.RequestedAt)
 	}
@@ -6475,6 +6479,12 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 		if s.CancelledBy.Set {
 			e.FieldStart("cancelled_by")
 			s.CancelledBy.Encode(e)
+		}
+	}
+	{
+		if s.CancelledByName.Set {
+			e.FieldStart("cancelled_by_name")
+			s.CancelledByName.Encode(e)
 		}
 	}
 	{
@@ -6489,7 +6499,7 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAgentRun = [11]string{
+var jsonFieldsNameOfAgentRun = [13]string{
 	0:  "id",
 	1:  "version",
 	2:  "agent",
@@ -6497,10 +6507,12 @@ var jsonFieldsNameOfAgentRun = [11]string{
 	4:  "status",
 	5:  "operation_id",
 	6:  "requested_by",
-	7:  "requested_at",
-	8:  "cancelled_by",
-	9:  "cancelled_at",
-	10: "updated_at",
+	7:  "requested_by_name",
+	8:  "requested_at",
+	9:  "cancelled_by",
+	10: "cancelled_by_name",
+	11: "cancelled_at",
+	12: "updated_at",
 }
 
 // Decode decodes AgentRun from json.
@@ -6594,8 +6606,20 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"requested_by\"")
 			}
-		case "requested_at":
+		case "requested_by_name":
 			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.RequestedByName = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"requested_by_name\"")
+			}
+		case "requested_at":
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.RequestedAt = v
@@ -6616,6 +6640,16 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"cancelled_by\"")
 			}
+		case "cancelled_by_name":
+			if err := func() error {
+				s.CancelledByName.Reset()
+				if err := s.CancelledByName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancelled_by_name\"")
+			}
 		case "cancelled_at":
 			if err := func() error {
 				s.CancelledAt.Reset()
@@ -6627,7 +6661,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"cancelled_at\"")
 			}
 		case "updated_at":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -6649,7 +6683,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000100,
+		0b00010001,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

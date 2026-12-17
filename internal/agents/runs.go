@@ -19,6 +19,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/errs"
 	"github.com/mustie7iy/agentic-erp/internal/platform/etag"
+	"github.com/mustie7iy/agentic-erp/internal/platform/idref"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -170,14 +171,18 @@ func (e *Endpoints) withinDay(ctx context.Context, tx pgx.Tx, person uuid.UUID) 
 		person); err != nil {
 		return fmt.Errorf("agents: lock the runs of %s: %w", person, err)
 	}
-	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM agents.run WHERE requested_by = $1 AND requested_at >= date_trunc('day', now(), 'UTC')`,
-		person).Scan(&n); err != nil {
+	// The seconds left of the UTC day are the refusal's Retry-After, by
+	// the database's clock, which also dates the runs counted.
+	var n, left int
+	if err := tx.QueryRow(ctx, `SELECT count(*), ceil(extract(epoch FROM date_trunc('day', now(), 'UTC') + interval '1 day' - now()))::int
+		FROM agents.run WHERE requested_by = $1 AND requested_at >= date_trunc('day', now(), 'UTC')`, person).Scan(&n, &left); err != nil {
 		return fmt.Errorf("agents: count the runs of %s today: %w", person, err)
 	}
 	if n >= e.RunsPerDay {
-		return problem.New(http.StatusTooManyRequests, "agents.run_limit_reached", "Run limit reached",
+		p := problem.New(http.StatusTooManyRequests, "agents.run_limit_reached", "Run limit reached",
 			fmt.Sprintf("You have asked for %d agent runs today (UTC); a person asks for at most %d a day. Ask again tomorrow.", n, e.RunsPerDay))
+		p.RetryAfter = max(left, 1)
+		return p
 	}
 	return nil
 }
@@ -234,14 +239,28 @@ func (e *Endpoints) CancelRun(ctx context.Context, id uuid.UUID, ifMatch func(in
 		Detail: map[string]any{"agent": r.Agent, "operation_id": r.OperationID}})
 }
 
-func runToAPI(r Run) gen.AgentRun {
-	out := gen.AgentRun{ID: r.ID, Version: r.Version, Agent: r.Agent, Parameters: gen.AgentRunParameters(r.Parameters), Status: r.Status,
-		OperationID: r.OperationID, RequestedBy: r.RequestedBy, RequestedAt: r.RequestedAt, UpdatedAt: r.UpdatedAt}
-	if r.CancelledBy != nil {
-		out.CancelledBy.SetTo(*r.CancelledBy)
-		out.CancelledAt.SetTo(*r.CancelledAt)
+// shown are runs as the API gives them, their people named (by the
+// identity directory, at the time of reading).
+func (e *Endpoints) shown(ctx context.Context, runs ...Run) ([]gen.AgentRun, error) {
+	people := idref.Of(runs, func(r Run) *uuid.UUID { return r.CancelledBy })
+	for _, r := range runs {
+		people = append(people, r.RequestedBy)
 	}
-	return out
+	names, err := e.People.PersonNames(ctx, people)
+	if err != nil {
+		return nil, fmt.Errorf("agents: people of agent runs: %w", err)
+	}
+	out := make([]gen.AgentRun, len(runs))
+	for i, r := range runs {
+		out[i] = gen.AgentRun{ID: r.ID, Version: r.Version, Agent: r.Agent, Parameters: gen.AgentRunParameters(r.Parameters), Status: r.Status,
+			OperationID: r.OperationID, RequestedBy: r.RequestedBy, RequestedByName: names[r.RequestedBy], RequestedAt: r.RequestedAt, UpdatedAt: r.UpdatedAt}
+		if r.CancelledBy != nil {
+			out[i].CancelledBy.SetTo(*r.CancelledBy)
+			out[i].CancelledByName.SetTo(names[*r.CancelledBy])
+			out[i].CancelledAt.SetTo(*r.CancelledAt)
+		}
+	}
+	return out, nil
 }
 
 // RequestAgentRun implements POST /v1/agent-runs.
@@ -265,7 +284,11 @@ func (e *Endpoints) GetAgentRun(ctx context.Context, params gen.GetAgentRunParam
 	if err != nil {
 		return nil, err
 	}
-	return &gen.AgentRunHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: runToAPI(r)}, nil
+	shown, err := e.shown(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.AgentRunHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: shown[0]}, nil
 }
 
 var runSort = pagination.Sort{Default: "requested_at", DefaultDesc: true, Fields: []pagination.Field{{Name: "requested_at", Column: "r.requested_at", Type: "timestamptz"}}}
@@ -289,7 +312,11 @@ func (e *Endpoints) ListAgentRuns(ctx context.Context, params gen.ListAgentRunsP
 	if err != nil {
 		return nil, fmt.Errorf("agents: list runs: %w", err)
 	}
-	items, next := apitypes.PageOf(ks, runs, func(r Run) (string, uuid.UUID) { return pagination.Instant(r.RequestedAt), r.ID }, runToAPI)
+	runs, next := apitypes.PageOf(ks, runs, func(r Run) (string, uuid.UUID) { return pagination.Instant(r.RequestedAt), r.ID }, func(r Run) Run { return r })
+	items, err := e.shown(ctx, runs...)
+	if err != nil {
+		return nil, err
+	}
 	return &gen.AgentRunPage{Items: items, NextPageToken: next}, nil
 }
 
@@ -299,5 +326,9 @@ func (e *Endpoints) CancelAgentRun(ctx context.Context, params gen.CancelAgentRu
 	if err != nil {
 		return nil, err
 	}
-	return &gen.CancelAgentRunOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: runToAPI(r)}, nil
+	shown, err := e.shown(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CancelAgentRunOKHeaders{ETag: gen.NewOptString(etag.Format(r.Version)), Response: shown[0]}, nil
 }

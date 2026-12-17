@@ -90,7 +90,9 @@ no context.
 - A person asks for at most `ERP_AGENT_RUNS_PER_DAY` runs in a UTC day,
   cancelled ones included (429 `agents.run_limit_reached`), counted under
   a per-person transaction lock so two requests at once cannot both pass.
-  Required in production (1–1000); 20 in development. The product owner
+  Required in production (1–1000); 20 in development. The refusal's
+  `Retry-After` is the seconds left of the UTC day, by the database's
+  clock. The product owner
   has not set the production number (open value).
 - Refused while the tenant's AI is switched off or suspended (403
   `agents.ai_disabled`, ADR-0036); a cancellation is not, as it only stops
@@ -98,7 +100,10 @@ no context.
 
 ### 5. Record and audit
 
-The run records who asked. Each request and cancellation writes an audit
+The run records who asked; a run names who asked and who cancelled it by
+id and by name (`requested_by_name`, `cancelled_by_name`), the names read
+from the identity directory when the run is read, through a port the
+composition root wires, so no name is stored with the run. Each request and cancellation writes an audit
 record; the request's names the agent, the parameters' names (not their
 values) and the Operation. The run publishes no event of its own; the
 Operation's cancellation publishes `operation_completed`.
@@ -113,8 +118,10 @@ as `erp agent` does today. It is out of S1.
 
 - A person can ask for a recommendation without a command line; nothing
   runs it until S2 and S3 are built, and the queue holds one run per agent.
-- Asking is no wider than reading: the person could read everything the
-  agent will read.
+- Asking is no wider than reading, but for company access: the person
+  holds every permission the agent will read with, while a parameter such
+  as `company` is not yet checked against the companies they may see
+  (S2).
 - The allow-list is code: adding an agent to it is a reviewed change.
 
 ## Defaults taken (for the product owner's digest)

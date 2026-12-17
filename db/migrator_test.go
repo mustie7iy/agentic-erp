@@ -106,7 +106,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000581 (plan lines without a center), bidcurrency's of 000583 (a
 // quotation's own currency) and matstatus's of 000584 (the tenant's own
 // units of measure; its foreign keys' exact return is
-// TestTenantUnitDownRestoresForeignKeys's) revert what their ups added,
+// TestTenantUnitDownRestoresForeignKeys's) and askrun's of 000587 (agent
+// runs) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
