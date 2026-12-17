@@ -24306,31 +24306,31 @@ ask_agent_settled() {
     -body '{"outcome": "ignored", "comment": "Nothing to change; reviewed with the risk owner."}'
 }
 
-# ask_agent_refused: Rita, a reviewer who may ask for the risk agent, asks
+# ask_agent_refused: Rosa, a reviewer who may ask for the risk agent, asks
 # for a run and is blocked before the runner claims it: the claim refuses
 # the run, as long-running work refuses a requester deactivated since
 # (product owner, 2026-11-03), and fails its Operation with why.
 ask_agent_refused() {
-  local role rita run op
+  local role rosa run op
   as ada
-  say "Ada adds Rita, a risk reviewer whose role reads what the risk agent reads and may ask for its runs:"
+  say "Ada adds Rosa, a risk reviewer whose role reads what the risk agent reads and may ask for its runs:"
   QUIET=1 api 201 '' createRole -body '{"code": "risk_reviewer", "name": "Risk reviewer"}'
   role=$(field .id)
   grant "$role" agents.run.request agents.session.read audit.event.read config.version.read grc.control.read grc.risk.read identity.access.read
-  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "rita", "display_name": "Rita Reviewer", "all_companies": true}'
-  rita=$(field .id)
-  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rita\", \"role_id\": \"$role\"}"
-  token rita "Rita Reviewer"
-  printf '%s\t%s\n' "$rita" "Rita Reviewer" >>"$WORK/names"
-  as rita
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "rosa", "display_name": "Rosa Reviewer", "all_companies": true}'
+  rosa=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rosa\", \"role_id\": \"$role\"}"
+  token rosa "Rosa Reviewer"
+  printf '%s\t%s\n' "$rosa" "Rosa Reviewer" >>"$WORK/names"
+  as rosa
   api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
   op=$(field .id)
   run=$(field .resource)
   run=${run##*/}
   as ada
-  say "Rita leaves before the runner takes her run; Ada blocks her. The claim checks again who asked and refuses the run:"
-  QUIET=1 api 200 '' getPrincipal -p "id=$rita"
-  api 200 '"\(.display_name): \(.status)"' blockPrincipal -p "id=$rita" -if-match "$ETAG" -body '{"reason": "Left the company"}'
+  say "Rosa leaves before the runner takes her run; Ada blocks her. The claim checks again who asked and refuses the run:"
+  QUIET=1 api 200 '' getPrincipal -p "id=$rosa"
+  api 200 '"\(.display_name): \(.status)"' blockPrincipal -p "id=$rosa" -if-match "$ETAG" -body '{"reason": "Left the company"}'
   ask_agent_claim "$run"
   expect "the run's status" "$(field .status)" refused
   expect "why it was refused" "$(field .reason_code)" identity.principal_blocked

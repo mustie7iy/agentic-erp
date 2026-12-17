@@ -5,7 +5,8 @@
 -- completed, failed or refused, or the runner fails a claimed run it
 -- could not start. A run refused at its claim (its requester deactivated,
 -- a permission or a company's access gone) ends refused with why; while
--- the tenant's AI is off its runner's claim is refused and it waits queued. Expand only (06 §6.4): new columns, wider rules.
+-- the tenant's AI is off its runner's claim is refused and it waits
+-- queued. Expand only (06 §6.4): new columns, wider rules.
 
 -- claimed_by is the agent principal that claimed the run (the identity
 -- context's: no foreign key leaves the schema, 02 §2.1); session_id the
