@@ -86,9 +86,10 @@ var formLedger = map[string]evidence{
 	"POST /cost-centers/{id}/lock":                                {accepted: "TestRoundTripsOfCostCenterRequests", refused: "TestRoundTripsOfCostCenterRequests", trip: true},
 	"POST /cost-centers/{id}/move":                                {accepted: "TestRoundTripsOfCostCenterRequests", refused: "TestRoundTripsOfCostCenterRequests", trip: true},
 	"POST /cost-centers/{id}/redate":                              {accepted: "TestRoundTripsOfCostCenterRequests", refused: "TestRoundTripsOfCostCenterRequests", trip: true},
-	"POST /counts/new":                                            {accepted: "TestInvCountJobsInTheBrowser"},
-	"POST /counts/{id}/count":                                     {accepted: "TestInvCountJobsInTheBrowser"},
-	"POST /counts/{id}/post":                                      {accepted: "TestInvCountJobsInTheBrowser"},
+	"POST /counts/new":                                            {accepted: "TestRoundTripsOfCounts", refused: "TestRoundTripsOfCounts", trip: true},
+	"POST /counts/{id}/count":                                     {accepted: "TestRoundTripsOfCounts", refused: "TestRoundTripsOfCounts", trip: true},
+	"POST /counts/{id}/post":                                      {accepted: "TestRoundTripsOfCounts", trip: true},
+	"POST /counts/{id}/recount":                                   {accepted: "TestRoundTripsOfCounts", refused: "TestRoundTripsOfCounts", trip: true},
 	"POST /customers/new":                                         {accepted: "TestCustomerJobsInTheBrowser", refused: "TestCustomerJobsInTheBrowser"},
 	"POST /customers/{id}/credit-limit":                           {accepted: "TestCustomerJobsInTheBrowser"},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},
@@ -258,6 +259,7 @@ var waived = map[string]waiver{
 	"POST /closing/{id}/check":                                    {refused: "a button: nothing typed"},
 	"POST /companies/{id}/activate":                               {refused: "a button: nothing typed"},
 	"POST /companies/{id}/unblock":                                {refused: "a button: nothing typed"},
+	"POST /counts/{id}/post":                                      {refused: "a button: nothing typed"},
 	"POST /depreciation-runs/new":                                 {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
 	"POST /fixed-assets/{id}/cancel":                              {refused: "a button: nothing typed"},
 	"POST /internal-orders/{id}/close":                            {refused: "a button: nothing typed"},
@@ -293,7 +295,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 111
+const notYetMost = 107
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -323,10 +325,6 @@ var notYet = []string{
 	"POST /consolidation/{id}/differences/accept",
 	"POST /consolidation/{id}/discard",
 	"POST /consolidation/{id}/finalize",
-	"POST /counts/new",
-	"POST /counts/{id}/count",
-	"POST /counts/{id}/post",
-	"POST /counts/{id}/recount",
 	"POST /customer-invoices/new",
 	"POST /customer-invoices/{id}/e-invoice",
 	"POST /customer-invoices/{id}/e-invoice/send",

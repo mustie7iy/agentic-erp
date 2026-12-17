@@ -113,3 +113,79 @@ func TestRoundTripsOfValuations(t *testing.T) {
 		read: price, want: "3.25 32.50", done: "The price was changed.",
 		shown: []string{"3.25", "32.50"}, list: "/valuations", listed: []string{"Bracket", "3.25"}})
 }
+
+// countDocument is the count document as the API holds it: its status,
+// then "item material counted×count" for each item, the counted quantity
+// "-" until the item is counted.
+func countDocument(t *testing.T, s stack, id string) string {
+	t.Helper()
+	code, body := apiRead(t, s, s.ten.Human, "/v1/physical-inventory-documents/"+id)
+	if code != 200 {
+		return fmt.Sprintf("status=%d", code)
+	}
+	items, _ := body["items"].([]any) // a document counts its items
+	out := []string{fmt.Sprint(body["status"])}
+	for _, it := range items {
+		m, _ := it.(map[string]any)
+		counted := "-"
+		if q, ok := m["counted_quantity"].(map[string]any); ok {
+			counted = fmt.Sprint(q["value"])
+		}
+		out = append(out, fmt.Sprintf("%v %v %s×%v", m["item_no"], m["material_description"], counted, m["count_no"]))
+	}
+	return strings.Join(out, ", ")
+}
+
+// TestRoundTripsOfCounts: a count document made for two materials of a
+// storage location (refused first for a material number none has), the
+// open document's second item counted (refused first for a quantity that
+// is no number) and its first sent for a recount (refused first with
+// none ticked), and the new document's differences posted (a button).
+func TestRoundTripsOfCounts(t *testing.T) {
+	endToEnd(t)
+	s := newInvCounts(t)
+	v := visiting(t, s.stack)
+	numbers := map[string]string{}
+	for _, m := range apiItems(t, s.stack, s.ten.Human, "/v1/materials?page_size=100") {
+		numbers[fmt.Sprint(m["description"])] = fmt.Sprint(m["number"])
+	}
+	open := strings.TrimPrefix(s.document, "/counts/")
+	documents := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, d := range apiItems(t, s.stack, s.ten.Human, "/v1/physical-inventory-documents?storage_location_id="+s.location) {
+			if d["id"] != open {
+				out = append(out, countDocument(t, s.stack, fmt.Sprint(d["id"])))
+			}
+		}
+		return strings.Join(out, "; ")
+	}
+	roundTrip(t, v, trip{route: "POST /counts/new", page: "/counts/new?storage_location_id=" + s.location, form: "/counts/new",
+		wrong: map[string]string{"materials": numbers["Bolt M8"] + "\nNOPE-1"}, field: "materials",
+		right: map[string]string{"materials": numbers["Bolt M8"] + "\n" + numbers["Bracket"]},
+		read:  documents, want: "counting, 1 Bolt M8 -×1, 2 Bracket -×1", done: "The count document is created.",
+		shown: []string{"Bolt M8", "Bracket"}, list: "/counts", listed: []string{"PI100001"}})
+
+	held := func(t *testing.T) string { t.Helper(); return countDocument(t, s.stack, open) }
+	roundTrip(t, v, trip{route: "POST /counts/{id}/count", page: s.document, form: "invcount-enter",
+		wrong: map[string]string{"quantity_2": "lots"}, field: "quantity_2", right: map[string]string{"quantity_2": "38"},
+		read: held, want: "counted, 1 Nut M8 19×1, 2 Washer 38×1", done: "The counts are entered.",
+		shown: []string{"38"}, list: "/counts", listed: []string{"P100S"}})
+	roundTrip(t, v, trip{route: "POST /counts/{id}/recount", page: s.document, form: "invcount-recount",
+		wrong: map[string]string{}, field: "item", right: map[string]string{"item": "1"},
+		read: held, want: "counting, 1 Nut M8 -×2, 2 Washer 38×1", done: "The items are open to be counted again.",
+		shown: []string{"Nut M8"}, list: "/counts", listed: []string{"P100S"}})
+
+	var created string
+	for _, d := range apiItems(t, s.stack, s.ten.Human, "/v1/physical-inventory-documents?storage_location_id="+s.location) {
+		if d["id"] != open {
+			created = fmt.Sprint(d["id"])
+		}
+	}
+	path := "/v1/physical-inventory-documents/" + created
+	apiSend(t, s.stack, s.ten.Human, 200, path+":enterCount", `{"items":[{"item_no":1,"quantity":{"value":"9","unit":"EA"}},
+		{"item_no":2,"quantity":{"value":"5","unit":"EA"}}]}`, versionOf(t, s.stack, s.ten.Human, path))
+	roundTrip(t, v, trip{route: "POST /counts/{id}/post", page: "/counts/" + created, form: "invcount-post",
+		read: func(t *testing.T) string { t.Helper(); return countDocument(t, s.stack, created) }, want: "posted, 1 Bolt M8 9×1, 2 Bracket 5×1",
+		done: "The differences are posted.", shown: []string{"Bolt M8"}, list: "/counts?status=posted", listed: []string{"P100S"}})
+}
