@@ -126,10 +126,29 @@ func waitForText(t *testing.T, ctx context.Context, part, text string) {
 	t.Helper()
 	var last string
 	pgtest.Eventually(t, 20*time.Second, func() bool {
-		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](shown))
+		got, err := seen(ctx)
 		last = got
 		return err == nil && strings.Contains(strings.SplitN(got, " ", 2)[0], part) && strings.Contains(got, text)
 	}, "the browser did not reach %s with %q: %s", part, text, lastSeen{&last})
+}
+
+// seen is what the tab shows (shown), read in the execution context
+// chromedp holds for the tab's page, the one its queries and polls (such
+// as loaded) run in, rather than in the page's own, where an evaluation
+// runs. After a navigation the two differ until chromedp has handled the
+// browser's events for the new document, longer under -race and load: a
+// wait that read the new page by evaluation could end first, and the poll
+// after it failed with "Cannot find context with specified id"
+// (TestStepUpInTheBrowser, main's full run 2026-12-16). Here the read
+// fails instead and the wait tries again; once it succeeds, the context
+// chromedp holds is the page the wait accepts. shown is never empty, so
+// the poll answers on its first evaluation; the timeout bounds a call to
+// a context that does not answer.
+func seen(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return chromedp.Run(ctx, chromedp.Poll[string](shown, chromedp.WithPollingInterval(50*time.Millisecond),
+		chromedp.WithPollingTimeout(time.Second)))
 }
 
 // TestPaymentJobsInTheBrowser: the proposer's and the releaser's jobs as
