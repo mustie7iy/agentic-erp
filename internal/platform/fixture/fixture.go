@@ -106,6 +106,27 @@ func Document(tb testing.TB) *config.Config {
 	return c
 }
 
+// FirstNumber is the first number of the fixture's range of document
+// type dt in fiscal year y (yearRanges): 100000 in 2026, and 1000000 in a
+// later year but for a type numbered per year. A test that reads the
+// number of a document dated today (its company's day, UTC's for the
+// fixture's companies) takes it from the year of that day.
+func FirstNumber(dt string, y int) int64 {
+	if y != 2026 && !config.NumberedPerYear(dt) {
+		return 1000000
+	}
+	return 100000
+}
+
+// SetRange puts number range n in the document in place of the one it
+// has of n's company, document type and fiscal year, if any: a test's
+// own range of 2027 replaces the fixture's, which it has from the year's
+// turn (Years), as a document may not hold two (config's duplicate rule),
+// so the test runs alike before and after the turn.
+func SetRange(doc *config.Config, n config.NumberRange) {
+	doc.NumberRanges = append(slices.DeleteFunc(doc.NumberRanges, func(r config.NumberRange) bool { return r.Key() == n.Key() }), n)
+}
+
 // yearRanges are a company's number ranges for every document type in fiscal
 // year y: 100000 to 999999 in 2026, and above them in a later year but
 // for journal entries, whose numbers are per fiscal year, as a range may
@@ -115,9 +136,10 @@ func Document(tb testing.TB) *config.Config {
 func yearRanges(company string, y int) []config.NumberRange {
 	var out []config.NumberRange
 	for dt, prefix := range DocumentTypes {
-		first, last := int64(100000), int64(999999)
-		if y != 2026 && !config.NumberedPerYear(dt) {
-			first, last = 1000000, 1999999
+		first := FirstNumber(dt, y)
+		last := first + 899999 // 999999 in 2026, 1999999 after
+		if first != 100000 {
+			last = first + 999999
 		}
 		if config.NumberedPerTenant(dt) { // unique in the tenant: each company's numbers apart (ADR-0082 §6)
 			prefix += company + "-"

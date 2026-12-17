@@ -93,7 +93,8 @@ func TestRevRecInPseudoLocalesInTheBrowser(t *testing.T) {
 // third order's contract from its page, set its first obligation over
 // 2026 in the form, and activate it. At a phone's, in French, they run
 // recognition with a period that is no number and are told so on the
-// field; for April, refused since May has its run; then for June, posted.
+// field; for April of 2026, refused since May has its run; then for June,
+// posted.
 func TestRevRecJobsInTheBrowser(t *testing.T) {
 	s := newRecognizing(t)
 	src := axe(t)
@@ -140,6 +141,7 @@ func TestRevRecJobsInTheBrowser(t *testing.T) {
 	run := func(period string) {
 		t.Helper()
 		if err := chromedp.Do(phone,
+			chromedp.SetValue(css(`input[name="fiscal_year"]`), "2026"), // the form offers the company's year today, 2027's from January
 			chromedp.SetValue(css(`input[name="period"]`), period),
 			scroll("revrec-run-submit"), chromedp.Click(css("#revrec-run-submit")),
 		); err != nil {
