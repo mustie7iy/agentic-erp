@@ -3886,6 +3886,16 @@ overrule:
   form, with no field marked, where a missing file is marked at its
   field; §10's "never a mocked API" for handler tests holds for the
   ordinary answers, while the rarer ones are stubbed (`stubStack`).
+- **Access and ordering round-tripped** (batch 127, lane rtops): every
+  form of administration / access and of purchasing / ordering (24 more).
+  A form the API guards with step-up (`x-step-up`: a binding, its
+  removal, a block) is round-tripped on a stack that asks for it
+  (`steppedUpWith`), so its challenge is part of the trip; a decision that
+  asks for an approval (an order above the first tier, a requisition)
+  reads the approval request through the API, and its cancel reads the
+  request withdrawn. A decision sent by its button alone (release, close,
+  cancel, submit) has nothing a person types: its row waives the refusal
+  with that reason.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August

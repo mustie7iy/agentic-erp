@@ -128,22 +128,22 @@ var formLedger = map[string]evidence{
 	"POST /purchasing/contracts/{id}/call-off":             {accepted: "TestContractJobsInTheBrowser"},
 	"POST /purchasing/contracts/{id}/release":              {accepted: "TestContractJobsInTheBrowser"},
 	"POST /purchasing/contracts/{id}/terminate":            {accepted: "TestContractJobsInTheBrowser", refused: "TestContractJobsInTheBrowser"},
-	"POST /purchasing/orders/new":                          {accepted: "TestOrderJobsInTheBrowser", refused: "TestOrderJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/cancel":                  {accepted: "TestPurchaseOrderJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/changes/new":             {accepted: "TestOrderChangeJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/changes/{change}/cancel": {accepted: "TestOrderChangeJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/changes/{change}/edit":   {accepted: "TestOrderChangeJobsInTheBrowser", refused: "TestOrderChangeJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/changes/{change}/submit": {accepted: "TestOrderChangeJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/close":                   {accepted: "TestPurchaseOrderJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/edit":                    {accepted: "TestOrderJobsInTheBrowser"},
-	"POST /purchasing/orders/{id}/release":                 {accepted: "TestPurchaseOrderJobsInTheBrowser"},
+	"POST /purchasing/orders/new":                          {accepted: "TestRoundTripsOfPurchaseOrders", refused: "TestRoundTripsOfPurchaseOrders", trip: true},
+	"POST /purchasing/orders/{id}/cancel":                  {accepted: "TestRoundTripsOfOrderDecisions", trip: true},
+	"POST /purchasing/orders/{id}/changes/new":             {accepted: "TestRoundTripsOfOrderChanges", refused: "TestRoundTripsOfOrderChanges", trip: true},
+	"POST /purchasing/orders/{id}/changes/{change}/cancel": {accepted: "TestRoundTripsOfOrderChanges", trip: true},
+	"POST /purchasing/orders/{id}/changes/{change}/edit":   {accepted: "TestRoundTripsOfOrderChanges", refused: "TestRoundTripsOfOrderChanges", trip: true},
+	"POST /purchasing/orders/{id}/changes/{change}/submit": {accepted: "TestRoundTripsOfOrderChanges", trip: true},
+	"POST /purchasing/orders/{id}/close":                   {accepted: "TestRoundTripsOfOrderDecisions", trip: true},
+	"POST /purchasing/orders/{id}/edit":                    {accepted: "TestRoundTripsOfPurchaseOrders", refused: "TestRoundTripsOfPurchaseOrders", trip: true},
+	"POST /purchasing/orders/{id}/release":                 {accepted: "TestRoundTripsOfOrderDecisions", trip: true},
 	"POST /purchasing/receipts/new":                        {accepted: "TestGoodsReceiptJobsInTheBrowser"},
 	"POST /purchasing/receipts/return":                     {accepted: "TestGoodsReceiptJobsInTheBrowser"},
 	"POST /purchasing/receipts/{id}/reverse":               {accepted: "TestGoodsReceiptJobsInTheBrowser"},
 	"POST /purchasing/requisitions/new":                    {accepted: "TestRoundTripsOfAPurchase", refused: "TestRoundTripsOfAPurchase", trip: true},
-	"POST /purchasing/requisitions/{id}/cancel":            {accepted: "TestRequisitionJobsInTheBrowser"},
-	"POST /purchasing/requisitions/{id}/edit":              {accepted: "TestRequisitionJobsInTheBrowser"},
-	"POST /purchasing/requisitions/{id}/submit":            {accepted: "TestRequisitionJobsInTheBrowser"},
+	"POST /purchasing/requisitions/{id}/cancel":            {accepted: "TestRoundTripsOfRequisitionDecisions", trip: true},
+	"POST /purchasing/requisitions/{id}/edit":              {accepted: "TestRoundTripsOfRequisitionDecisions", refused: "TestRoundTripsOfRequisitionDecisions", trip: true},
+	"POST /purchasing/requisitions/{id}/submit":            {accepted: "TestRoundTripsOfRequisitionDecisions", trip: true},
 	"POST /purchasing/rfqs/new":                            {accepted: "TestRfqJobsInTheBrowser"},
 	"POST /purchasing/rfqs/{id}/award":                     {accepted: "TestRfqJobsInTheBrowser"},
 	"POST /purchasing/rfqs/{id}/publish":                   {accepted: "TestRfqJobsInTheBrowser"},
@@ -197,11 +197,19 @@ var formLedger = map[string]evidence{
 }
 
 // waived are the sides that cannot exist, by route.
-var waived = map[string]waiver{}
+var waived = map[string]waiver{
+	"POST /purchasing/orders/{id}/cancel":                  {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/orders/{id}/changes/{change}/cancel": {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/orders/{id}/changes/{change}/submit": {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/orders/{id}/close":                   {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/orders/{id}/release":                 {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/requisitions/{id}/cancel":            {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/requisitions/{id}/submit":            {refused: "a button: its form holds nothing a person types, so no wrong input"},
+}
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 250
+const notYetMost = 238
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -376,21 +384,9 @@ var notYet = []string{
 	"POST /purchasing/contracts/{id}/call-off",
 	"POST /purchasing/contracts/{id}/release",
 	"POST /purchasing/contracts/{id}/terminate",
-	"POST /purchasing/orders/new",
-	"POST /purchasing/orders/{id}/cancel",
-	"POST /purchasing/orders/{id}/changes/new",
-	"POST /purchasing/orders/{id}/changes/{change}/cancel",
-	"POST /purchasing/orders/{id}/changes/{change}/edit",
-	"POST /purchasing/orders/{id}/changes/{change}/submit",
-	"POST /purchasing/orders/{id}/close",
-	"POST /purchasing/orders/{id}/edit",
-	"POST /purchasing/orders/{id}/release",
 	"POST /purchasing/receipts/new",
 	"POST /purchasing/receipts/return",
 	"POST /purchasing/receipts/{id}/reverse",
-	"POST /purchasing/requisitions/{id}/cancel",
-	"POST /purchasing/requisitions/{id}/edit",
-	"POST /purchasing/requisitions/{id}/submit",
 	"POST /purchasing/rfqs/new",
 	"POST /purchasing/rfqs/{id}/award",
 	"POST /purchasing/rfqs/{id}/cancel",
