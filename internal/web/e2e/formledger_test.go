@@ -92,8 +92,8 @@ var formLedger = map[string]evidence{
 	"POST /customer-invoices/new":                                 {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-invoices/{id}/post":                           {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customer-invoices/{id}/reverse":                        {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
-	"POST /customers/new":                                         {accepted: "TestCustomerJobsInTheBrowser", refused: "TestCustomerJobsInTheBrowser"},
-	"POST /customers/{id}/credit-limit":                           {accepted: "TestCustomerJobsInTheBrowser"},
+	"POST /customers/new":                                         {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
+	"POST /customers/{id}/credit-limit":                           {accepted: "TestRoundTripsOfCustomers", refused: "TestRoundTripsOfCustomers", trip: true},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},
 	"POST /disputes/{id}/close":                                   {accepted: "TestRoundTripsOfDisputes", refused: "TestRoundTripsOfDisputes", trip: true},
 	"POST /disputes/{id}/resolve":                                 {accepted: "TestRoundTripsOfDisputes", refused: "TestRoundTripsOfDisputes", trip: true},
@@ -298,7 +298,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 102
+const notYetMost = 100
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -331,8 +331,6 @@ var notYet = []string{
 	"POST /counts/{id}/recount",
 	"POST /customer-invoices/{id}/e-invoice",
 	"POST /customer-invoices/{id}/e-invoice/send",
-	"POST /customers/new",
-	"POST /customers/{id}/credit-limit",
 	"POST /key-figures/new",
 	"POST /key-figures/{id}/post",
 	"POST /material-changes/{id}/confirm-not-duplicate",

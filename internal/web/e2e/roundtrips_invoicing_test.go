@@ -328,3 +328,50 @@ func TestRoundTripsOfAnIncomingPaymentOnAccount(t *testing.T) {
 		want:  "IP100001 applied on " + day + " of 40.00: AR-2026-118 40.00, on account 0.00, reset for <nil>", done: "The receipt is applied.",
 		detail: "/receipts/" + id, shown: []string{"AR-2026-118"}, list: "/receipts", listed: []string{"IP100001"}})
 }
+
+// TestRoundTripsOfCustomers: a new customer requested (refused first for
+// a reconciliation account the chart does not hold) and Contoso's first
+// credit limit asked for (refused first for a limit that is no amount).
+func TestRoundTripsOfCustomers(t *testing.T) {
+	endToEnd(t)
+	c := newCustomers(t)
+	v := visiting(t, c.stack)
+	fabrikam := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, p := range apiItems(t, c.stack, c.ten.Human, "/v1/business-partners?page_size=100") {
+			if p["name"] == "Fabrikam" {
+				_, full := apiRead(t, c.stack, c.ten.Human, fmt.Sprint("/v1/business-partners/", p["id"]))
+				var companies []string
+				raw, _ := full["customer_companies"].([]any) // a partner without customer data holds none
+				for _, cc := range raw {
+					m, _ := cc.(map[string]any) // a company's data is an object
+					companies = append(companies, fmt.Sprint(m["reconciliation_account_number"], " ", m["payment_term_code"]))
+				}
+				out = append(out, fmt.Sprint(full["number"], " ", full["status"], " ", full["roles"], " ", full["country_code"], " ", companies))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /customers/new", page: "/customers/new", form: "customer-form",
+		wrong: map[string]string{"name": "Fabrikam", "legal_entity_id": c.f.DE.String(), "reconciliation_account": "999999", "payment_term_code": "NT30",
+			"country_code": "DE", "reason": "Buys spare parts"},
+		field: "reconciliation_account", right: map[string]string{"reconciliation_account": "120000"},
+		read: fabrikam, want: "BP90000003 pending [customer] DE [120000 NT30]", done: "The customer was requested.",
+		shown: []string{"Fabrikam"}, list: "/customers?name_prefix=Fabrikam"})
+
+	limits := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, l := range apiItems(t, c.stack, c.ten.Human, "/v1/credit-limits?customer_id="+c.contoso.String()) {
+			lm, _ := l["limit"].(map[string]any)
+			out = append(out, fmt.Sprint(l["company_code"], " ", lm["amount"], " ", lm["currency"], " ", l["status"]))
+		}
+		return strings.Join(out, ",")
+	}
+	limit := "/customers/" + c.contoso.String() + "/credit-limit?legal_entity_id=" + c.f.DE.String()
+	roundTrip(t, v, trip{route: "POST /customers/{id}/credit-limit", page: limit, form: "limit-form",
+		wrong: map[string]string{"limit_amount": "lots"}, field: "limit_amount", right: map[string]string{"limit_amount": "2500"},
+		read: limits, want: "2000 2500.00 EUR pending", done: "The limit was asked for.",
+		shown: []string{"2,500.00"}, list: "/customers/" + c.contoso.String()})
+}
