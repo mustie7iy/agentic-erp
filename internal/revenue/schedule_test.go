@@ -18,13 +18,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/revenue"
 )
 
-// endpointsAt are the context's endpoints with the clock at noon UTC of
-// the day (YYYY-MM-DD): company 2000 sets no time zone, so that is its
-// date today.
 // afterCalendar is the first day after the fiscal years the fixture sets
 // up (fixture.Years): 2027-01-01 in 2026, 2028-01-01 once 2027 is set up.
 func afterCalendar() string { return fmt.Sprintf("%d-01-01", slices.Max(fixture.Years())+1) }
 
+// endpointsAt are the context's endpoints with the clock at noon UTC of
+// the day (YYYY-MM-DD): company 2000 sets no time zone, so that is its
+// date today.
 func endpointsAt(t *testing.T, day string) *revenue.Endpoints {
 	t.Helper()
 	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
