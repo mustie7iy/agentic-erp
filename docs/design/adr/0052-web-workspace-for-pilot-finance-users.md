@@ -4050,6 +4050,48 @@ overrule:
   the lease run's year is typed, never left to the company's today; the
   lease's lessor, typed by its supplier number, needs the
   supplier read permission the stack's person is given for the test.
+- **Controlling master data (batch 128 `rtctl`, 2026-12-17).** All 19
+  forms of cost and profit centers, segments and hierarchies are round
+  trips (`roundtrips_controlling_test.go`, with the two pattern trips of
+  a cost center's creation and texts): a cost center's new validity, its
+  locks and its move to a profit center and category; a profit center
+  requested, its texts changed, its new validity, lock, move to another
+  segment and assignment to a further company; a segment created and
+  renamed; a hierarchy created, and on the standard one a node added,
+  renamed, moved and removed and a cost center placed. None is a button:
+  every request carries a reason, so none waives its refusal. Decided by
+  default: a request opens a center change that waits for a controller
+  (ADR-0050 §11), so it is read back through the API as the change
+  waiting on its center or hierarchy (kind, reason and what it asks
+  for), its reason on the center's page (a hierarchy's request: the
+  change's page, where it lands) and on the center changes' list
+  filtered to that center or hierarchy, and what it asks for (a date
+  typed, a node) on the change's own page; what is written at once (a
+  new profit center, waiting as itself, its texts, a segment, a
+  hierarchy) is read back as the object itself; the person signed in is a
+  controller who requests and never approves, and each center gets one
+  request (the API holds one change waiting per center). Left as found
+  (no security, tenancy, money or data finding; listed for the digest):
+  the API writes a move's profit center and segment as an object of the
+  id (`profit_center: {id}`, `segment: {id}`) where a create writes
+  `profit_center_id`, so the change's page shows them as raw JSON under
+  the field's own name rather than by code, and an assignment's
+  companies as a list of ids; a profit center requested with a code
+  another has is refused, 409, above the form with no field marked.
+- **Controlling's internal orders (batch 128 `rtctl`, 2026-12-17).** All
+  11 forms of the group are round trips (`roundtrips_controlling_test.go`):
+  an order created; its budget set, supplemented and part of it
+  transferred to another order; its settlement rule set; an order
+  released and one closed; an order settled up to a period and that
+  settlement reversed; a company's settlement run started from its
+  preview and a run carried out asked to reverse. The release, the
+  close, a settlement's reversal, the run's start (its company, year and
+  period are the preview's filter, sent as hidden fields) and the run's
+  reversal are buttons: their refusals are waived. Decided by default: an
+  order's budget and its changes are listed on the order's own page,
+  which no list of orders shows, so that page is the budget forms' list;
+  a run's start and its reversal are read queued, as the API leaves
+  them for the workflow, never carried out by the test.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
