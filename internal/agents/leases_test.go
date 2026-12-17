@@ -160,6 +160,12 @@ func TestAgentRunLostByAnotherAgent(t *testing.T) {
 	typed(t, machine, "credit_scoring")
 	machine.Problem(403, "agents.not_the_agent", "POST", path+":fail", `{"reason": "Lost."}`, "*")
 	typed(t, machine, "risk")
+	// A lost run of an agent the allow-list has since dropped: its claimant alone.
+	dropped := uuid.New()
+	pgtest.Exec(t, `INSERT INTO agents.run (tenant_id, id, agent, operation_id, requested_by, updated_by, status, claimed_by, claimed_at, lease_until)
+		VALUES ($1, $2, 'retired', gen_random_uuid(), $3, $3, 'claimed', $4, now(), now() - interval '1 second')`,
+		person.Tenant.ID, dropped, person.As.ID, person.Tenant.Service.ID)
+	machine.Problem(403, "agents.not_your_run", "POST", "/v1/agent-runs/"+dropped.String()+":fail", `{"reason": "Lost."}`, "*")
 	got, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Lost."}`, "*")
 	if got["reason_code"] != "agents.runner_lost" {
 		t.Errorf("a lost run failed by another agent of its type: got %v, want agents.runner_lost", got["reason_code"])

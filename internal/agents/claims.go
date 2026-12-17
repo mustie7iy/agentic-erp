@@ -143,7 +143,7 @@ func (e *Endpoints) audited(ctx context.Context, tx pgx.Tx, r Run, action string
 
 // FailRun ends a claimed run the runner could not start, failed with why,
 // at the version read, and its Operation with it (agents.runner_failed);
-// only the agent that claimed it does. A run whose runner's lease has
+// only the agent that claimed it does (mayFail). A run whose runner's lease has
 // passed was lost with its runner: the agent that claimed it, started
 // again, or another agent of its type (mayFail), fails it claimed or running, with agents.runner_lost, a running
 // run's session ended failed with it so that the lost runner can no

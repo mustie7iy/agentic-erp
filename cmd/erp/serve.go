@@ -42,6 +42,9 @@ var errNotAgent = errors.New("not an agent's token")
 const (
 	defaultEvery = 5 * time.Second
 	maxBackoff   = time.Minute
+	// claimTimeout bounds a claim a signal cannot cut short: an API that
+	// stopped answering must not keep the runner from stopping.
+	claimTimeout = time.Minute
 )
 
 // serveWait and beatWait wait between polls and between renewals of a
@@ -191,7 +194,8 @@ func (r *runner) sawAI(err error) {
 	r.aiOff = errors.Is(err, errAIOff)
 }
 
-// round fails this agent's runs whose runner was lost, then takes the
+// round fails the lost runs of its agents (every agent of its token's
+// type), then takes the
 // oldest queued run of its agents and runs it; ran says it ran one.
 func (r *runner) round(ctx context.Context) (bool, error) {
 	if err := r.whoAmI(ctx); err != nil {
@@ -270,7 +274,9 @@ func (r *runner) claim(ctx context.Context, q queuedRun) (*queuedRun, error) {
 	var run queuedRun
 	// Once sent, a claim is the run in hand: a signal meanwhile must not
 	// lose the answer and leave the run claimed until its lease passes.
-	err := r.call(context.WithoutCancel(ctx), http.MethodPost, "/v1/agent-runs/"+q.ID+":claim", nil, nil, fmt.Sprintf(`"%d"`, q.Version), &run)
+	held, cancel := context.WithTimeout(context.WithoutCancel(ctx), claimTimeout)
+	defer cancel()
+	err := r.call(held, http.MethodPost, "/v1/agent-runs/"+q.ID+":claim", nil, nil, fmt.Sprintf(`"%d"`, q.Version), &run)
 	var apiErr *apitools.Error
 	switch {
 	case errors.As(err, &apiErr) && apiErr.Code == "agents.not_the_agent":
