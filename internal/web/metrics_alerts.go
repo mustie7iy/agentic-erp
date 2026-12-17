@@ -89,7 +89,10 @@ func (s *Server) showMetricAlert(w http.ResponseWriter, r *http.Request, p *pers
 		page.Findings = append(page.Findings, ui.MetricSeriesRow{Company: f.Company, Currency: f.Currency.Or(""), Figure: f.Figure,
 			ComparedWith: f.ComparedWith, Percent: f.Percent.Or(""), Holds: true})
 	}
-	if m.may(permMetricRead) {
+	// A watcher is its creator's own: another person's is not found to
+	// anyone else (getMetricWatcher), so only its creator is led to it
+	// (the crawl's findings: a 404 for the administrator).
+	if m.may(permMetricRead) && a.RaisedAs == m.ID {
 		page.WatcherPath = ui.MetricWatcherPath(a.WatcherID.String())
 	}
 	if a.Status == "open" && m.may(permMetricAlertAck) {

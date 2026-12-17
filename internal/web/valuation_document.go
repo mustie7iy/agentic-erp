@@ -134,7 +134,10 @@ func valuationPage(v gen.MaterialValuation, m me) ui.ValuationPage {
 	if m.may(permReadMaterials) {
 		vp.Links.Material = ui.MaterialPath(v.MaterialID.String())
 	}
-	if m.may(permReadStock) {
+	// The stock's lists find the material by its number, which takes the
+	// materials' read: without it the link would lead to a 422 (the
+	// crawl's findings, 2026-12-17).
+	if m.may(permReadStock) && m.may(permReadMaterials) {
 		vp.Links.Stock = ui.StockFor(v.MaterialNumber, v.PlantID.String())
 		vp.Links.Movements = ui.MovementsFor(v.MaterialNumber, v.PlantID.String())
 	}

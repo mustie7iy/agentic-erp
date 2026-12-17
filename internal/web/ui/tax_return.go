@@ -30,6 +30,8 @@ func taxDraftDocument(dp TaxDraftPage) ds.DocumentPage {
 	switch {
 	case dp.Invalid:
 		notices = append(notices, ds.Message{Tone: ds.Danger, Title: ds.M(i18n.TaxDraftRefusedTitle), Body: ds.M(i18n.TaxPeriodInvalid)})
+	case dp.NotEnded:
+		notices = append(notices, ds.Message{ID: "tax-draft-not-ended", Title: ds.M(i18n.TaxDraftNotEndedTitle), Body: ds.M(i18n.TaxDraftNotEnded)})
 	case dp.Refusal != nil:
 		notices = append(notices, RefusalMessage(*dp.Refusal))
 	}

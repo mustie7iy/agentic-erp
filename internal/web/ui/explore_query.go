@@ -90,14 +90,19 @@ func explorePage(e ExploreQuery) ds.DashboardPage {
 }
 
 // exploreActions are the ways on from an answer: the query saved as a
-// report, and the metric forecast.
+// report, and the metric forecast; before a query, the forecast of a
+// metric to choose.
 func exploreActions(e ExploreQuery) templ.Component {
 	var buttons []templ.Component
 	if e.SaveAs != "" {
 		buttons = append(buttons, ds.Button{Label: ds.M(i18n.ExploreSaveAs), Icon: "save", Href: e.SaveAs})
 	}
 	if e.Forecast != "" {
-		buttons = append(buttons, ds.Button{Label: ds.M(i18n.ExploreForecastLink), Icon: "data-trending", Href: e.Forecast})
+		label := i18n.ExploreForecastLink
+		if e.Metric == "" {
+			label = i18n.ExploreForecastAny
+		}
+		buttons = append(buttons, ds.Button{Label: ds.M(label), Icon: "data-trending", Href: e.Forecast})
 	}
 	if len(buttons) == 0 {
 		return nil

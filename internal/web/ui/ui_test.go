@@ -962,15 +962,15 @@ func TestNavFor(t *testing.T) {
 		"rates":         {"ledger.rate.read", "/ /exchange-rates /health"},
 		"suppliers":     {"partner.supplier.read", "/ /suppliers /customers /health"},
 		"cash":          {"cash.position.read", "/ /cash /health"},
-		"closing":       {"closing.close.read", "/ /closing /accruals /year-end /health"},
+		"closing":       {"closing.close.read", "/ /health"},
 		"tax":           {"tax.registration.read", "/ /tax /health"},
-		"consolidation": {"consolidation.read", "/ /consolidation /health"},
+		"consolidation": {"consolidation.read", "/ /health"},
 		"requisitions":  {"procurement.requisition.read", "/ /purchasing/requisitions /health"},
 		"orders":        {"procurement.order.read", "/ /purchasing/orders /purchasing/delivery-performance /health"},
 		"rfqs":          {"procurement.rfq.read", "/ /purchasing/rfqs /health"},
 		"contracts":     {"procurement.contract.read", "/ /purchasing/contracts /health"},
 		"receipts":      {"procurement.receipt.read", "/ /purchasing/receipts /health"},
-		"spend":         {"analytics.query.run", "/ /purchasing/spend /analytics /health"},
+		"spend":         {"analytics.query.run", "/ /analytics /health"},
 		"quotations":    {"sales.quotation.read", "/ /quotations /health"},
 		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
 		"prices":        {"sales.price.read", "/ /sales-prices /health"},
@@ -985,14 +985,14 @@ func TestNavFor(t *testing.T) {
 		"shipping":      {"shipping.delivery.read", "/ /outbound-deliveries /health"},
 		"plans":         {"mrp.plan.read", "/ /planning/plans /planning/runs /health"},
 		"S&OP":          {"mrp.sop.read", "/ /planning/sop /health"},
-		"centers":       {"ledger.cost_center.read", "/ /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
-		"plan versions": {"controlling.plan.read", "/ /plan-categories /plan-lines /plan-actual /plan-comparison /health"},
-		"int. orders":   {"controlling.order.read", "/ /internal-orders /settlement-runs /health"},
-		"allocations":   {"controlling.allocation.read", "/ /allocation-cycles /allocation-runs /health"},
+		"centers":       {"ledger.cost_center.read", "/ /cost-centers /profit-centers /segments /hierarchies /center-changes /health"},
+		"plan versions": {"controlling.plan.read", "/ /plan-categories /plan-lines /plan-comparison /health"},
+		"int. orders":   {"controlling.order.read", "/ /internal-orders /health"},
+		"allocations":   {"controlling.allocation.read", "/ /allocation-cycles /health"},
 		"key figures":   {"controlling.key_figure.read", "/ /key-figures /health"},
-		"margin":        {"controlling.margin.read", "/ /margin-report /health"},
-		"profitability": {"controlling.profitability.read", "/ /profitability /health"},
-		"assets": {"assets.asset.read", "/ /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers" +
+		"margin":        {"controlling.margin.read", "/ /health"},
+		"profitability": {"controlling.profitability.read", "/ /health"},
+		"assets": {"assets.asset.read", "/ /fixed-assets /asset-acquisitions /asset-retirements /asset-transfers" +
 			" /depreciation-runs /asset-history-sheet /health"},
 		"leases":          {"leases.contract.read", "/ /leases /lease-runs /health"},
 		"revenue":         {"revenue.contract.read", "/ /revenue-contracts /revenue-runs /health"},
@@ -1011,6 +1011,26 @@ func TestNavFor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// A row whose page needs more than its own read (ds.NavRow.All) joins
+	// with each of the rest held too, and not with one missing.
+	for name, tc := range map[string]struct {
+		held []string
+		want string
+	}{
+		"closing with entries":   {[]string{"closing.close.read", "ledger.entry.read"}, "/ /journal /templates /clearings /closing /accruals /year-end /reports /health"},
+		"centers with entries":   {[]string{"ledger.cost_center.read", "ledger.entry.read"}, "/ /journal /templates /clearings /reports /cost-centers /profit-centers /segments /hierarchies /center-changes /center-balances /health"},
+		"profitability, billing": {[]string{"controlling.profitability.read", "sales.billing.read"}, "/ /billing /profitability /health"},
+		"spend with its reads": {append([]string{"analytics.query.run"}, spendReads...), "/ /accounts /companies /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+			" /purchasing/spend /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /org-units /health"},
+		"spend, one read short": {append([]string{"analytics.query.run"}, spendReads[1:]...), "/ /accounts /suppliers /invoices /purchasing/orders /purchasing/contracts" +
+			" /purchasing/delivery-performance /customers /cost-centers /profit-centers /segments /hierarchies /center-changes /analytics /health"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := paths(NavFor(func(p string) bool { return slices.Contains(tc.held, p) })); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})

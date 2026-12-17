@@ -129,8 +129,9 @@ func TestAccountsStubbed(t *testing.T) {
 }
 
 // TestAccountsRefusedAndInvalid: what the accounts' pages answer when a
-// filter in the address is none, the person may not read entries (no
-// balances, and none asked for), or the API refuses, does not know the
+// filter in the address is none, the person may not read entries or
+// companies (no balances, and none asked for: without companies there is
+// none to choose, the crawl's 400), or the API refuses, does not know the
 // account or cannot answer.
 func TestAccountsRefusedAndInvalid(t *testing.T) {
 	t.Parallel()
@@ -151,23 +152,24 @@ func TestAccountsRefusedAndInvalid(t *testing.T) {
 		status int
 		holds  string
 	}{
-		"list: who am I, 401":       {map[string]http.HandlerFunc{"GET /v1/me": challenge}, "/accounts", http.StatusSeeOther, ""},
-		"list: a company no id":     {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts?legal_entity_id=x", http.StatusBadRequest, "A filter in the address is not valid."},
-		"list: a number too long":   {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts?number=12345678901", http.StatusBadRequest, "A filter in the address is not valid."},
-		"list: refused":             {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": forbidden}, "/accounts", http.StatusForbidden, "The accounts could not be shown"},
-		"list: unavailable":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": unavailable}, "/accounts", http.StatusServiceUnavailable, ""},
-		"account: no id":            {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts/x", http.StatusNotFound, ""},
-		"account: who am I, 401":    {map[string]http.HandlerFunc{"GET /v1/me": challenge}, path, http.StatusSeeOther, ""},
-		"account: unknown":          {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": answer(404, problemJSON(404, "request.not_found"))}, path, http.StatusNotFound, ""},
-		"account: refused":          {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": forbidden}, path, http.StatusForbidden, "The account could not be shown"},
-		"account: unavailable":      {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": unavailable}, path, http.StatusServiceUnavailable, ""},
-		"account: no entries read":  {map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadAccounts)), "GET /v1/accounts/": one}, path, http.StatusOK, "No company you can see has settings for this account."},
-		"balances: no company":      {map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadAccounts, permReadEntries)), "GET /v1/accounts/": one}, path, http.StatusBadRequest, "The balances could not be shown"},
-		"balances: a year no year":  {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities}, path + "?fiscal_year=26", http.StatusUnprocessableEntity, "Enter the fiscal year as four digits"},
-		"balances: a period none":   {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities}, path + "?fiscal_year=2026&period=99", http.StatusUnprocessableEntity, "Account 113100"},
-		"balances: refused":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": forbidden}, path + "?fiscal_year=2026", http.StatusForbidden, "The balances could not be shown"},
-		"balances: unavailable":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": unavailable}, path + "?fiscal_year=2026", http.StatusServiceUnavailable, ""},
-		"balances: none, last page": {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": answer(200, `{"items":[]}`)}, path + "?fiscal_year=2026&page=b2", http.StatusOK, "The account has no postings in this company, ledger and year."},
+		"list: who am I, 401":          {map[string]http.HandlerFunc{"GET /v1/me": challenge}, "/accounts", http.StatusSeeOther, ""},
+		"list: a company no id":        {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts?legal_entity_id=x", http.StatusBadRequest, "A filter in the address is not valid."},
+		"list: a number too long":      {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts?number=12345678901", http.StatusBadRequest, "A filter in the address is not valid."},
+		"list: refused":                {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": forbidden}, "/accounts", http.StatusForbidden, "The accounts could not be shown"},
+		"list: unavailable":            {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts": unavailable}, "/accounts", http.StatusServiceUnavailable, ""},
+		"account: no id":               {map[string]http.HandlerFunc{"GET /v1/me": me}, "/accounts/x", http.StatusNotFound, ""},
+		"account: who am I, 401":       {map[string]http.HandlerFunc{"GET /v1/me": challenge}, path, http.StatusSeeOther, ""},
+		"account: unknown":             {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": answer(404, problemJSON(404, "request.not_found"))}, path, http.StatusNotFound, ""},
+		"account: refused":             {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": forbidden}, path, http.StatusForbidden, "The account could not be shown"},
+		"account: unavailable":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": unavailable}, path, http.StatusServiceUnavailable, ""},
+		"account: no entries read":     {map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadAccounts)), "GET /v1/accounts/": one}, path, http.StatusOK, "No company you can see has settings for this account."},
+		"balances: no companies' read": {map[string]http.HandlerFunc{"GET /v1/me": answer(200, meJSON(permReadAccounts, permReadEntries)), "GET /v1/accounts/": one}, path, http.StatusOK, "No company you can see has settings for this account."},
+		"balances: no company":         {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": answer(200, `{"items":[]}`)}, path, http.StatusBadRequest, "The balances could not be shown"},
+		"balances: a year no year":     {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities}, path + "?fiscal_year=26", http.StatusUnprocessableEntity, "Enter the fiscal year as four digits"},
+		"balances: a period none":      {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities}, path + "?fiscal_year=2026&period=99", http.StatusUnprocessableEntity, "Account 113100"},
+		"balances: refused":            {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": forbidden}, path + "?fiscal_year=2026", http.StatusForbidden, "The balances could not be shown"},
+		"balances: unavailable":        {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": unavailable}, path + "?fiscal_year=2026", http.StatusServiceUnavailable, ""},
+		"balances: none, last page":    {map[string]http.HandlerFunc{"GET /v1/me": me, "GET /v1/accounts/": one, "GET /v1/legal-entities": entities, "GET /v1/balances": answer(200, `{"items":[]}`)}, path + "?fiscal_year=2026&page=b2", http.StatusOK, "The account has no postings in this company, ledger and year."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

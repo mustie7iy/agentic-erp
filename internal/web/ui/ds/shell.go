@@ -2,6 +2,7 @@ package ds
 
 import (
 	"context"
+	"slices"
 
 	"github.com/a-h/templ"
 
@@ -47,6 +48,12 @@ type NavRow struct {
 	// screen (advisory, ADR-0052 §7: the API decides each call); none:
 	// every signed-in person.
 	Any []string
+	// All are the permissions the screen's own read needs besides one of
+	// Any, each of which the person must hold too: the operation's
+	// x-also-permissions, or the reads behind an analytics query
+	// (crawl findings, ADR-0052 As built: the crawl). A row shown by Any
+	// alone would lead such a person to a refusal.
+	All []string
 	// Public rows are shown before sign-in too.
 	Public bool
 }
@@ -179,7 +186,7 @@ func navAttrs(r NavRow, current bool) templ.Attributes {
 
 // NavFor are the rows of table a person sees: before sign-in (may nil)
 // the public ones; signed in, every row one of whose permissions may
-// allows, and those that ask for none.
+// allows, and those that ask for none, when may allows each of its All.
 func NavFor(table []NavRow, may func(permission string) bool) []NavRow {
 	var rows []NavRow
 	for _, r := range table {
@@ -189,15 +196,8 @@ func NavFor(table []NavRow, may func(permission string) bool) []NavRow {
 			}
 			continue
 		}
-		if len(r.Any) == 0 {
+		if (len(r.Any) == 0 || slices.ContainsFunc(r.Any, may)) && !slices.ContainsFunc(r.All, func(p string) bool { return !may(p) }) {
 			rows = append(rows, r)
-			continue
-		}
-		for _, p := range r.Any {
-			if may(p) {
-				rows = append(rows, r)
-				break
-			}
 		}
 	}
 	return rows

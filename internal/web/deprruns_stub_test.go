@@ -330,7 +330,11 @@ func TestDeprRunSheetStubbed(t *testing.T) {
 
 	two := `{"items":[` + masterEntityJSON(x.company, "2000", "active") + `,` + masterEntityJSON(uuid.New(), "1000", "active") + `]}`
 	st.routes["GET /v1/legal-entities"] = answer(200, two)
-	holds(t, "two companies", b.get(ui.AssetHistorySheetPath).page(t).mainText(), "Choose a company to see its report.")
+	choose := b.get(ui.AssetHistorySheetPath).page(t)
+	holds(t, "two companies", choose.mainText(), "Choose a company to see its report.")
+	if !links(choose)[ui.AssetOrderExpensesPath] {
+		t.Errorf("two companies: got the links %v, want the order expenses offered before a company is chosen", links(choose))
+	}
 	holds(t, "two companies' expenses", b.get(ui.AssetOrderExpensesPath).page(t).mainText(), "Choose a company to see its report.")
 
 	expenses := b.get(ui.AssetOrderExpensesFor(url.Values{ui.FieldCompany: {x.company.String()}, ui.FieldYear: {"2026"}}))

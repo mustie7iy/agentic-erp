@@ -170,6 +170,14 @@ func TestMrpPlansStubbed(t *testing.T) {
 			t.Errorf("a person who may only read: got %q offered", not)
 		}
 	}
+	// The stock's list finds the material by its number: a stock reader
+	// without the materials' read sees the stock but no link to that list.
+	_, stocker, _ := stubStack(t, mrpStubbed(t, x, permMrpPlanRead, permReadStock))
+	sp := stocker.get(mrpPlanPath(x.plan))
+	holds(t, "a stock reader's plan", sp.page(t).mainText(), "Stock at the plant")
+	if strings.Contains(sp.body, `href="/stock?material=`) {
+		t.Error("a stock reader without the materials' read: got the stock's list by the material's number offered, want none")
+	}
 }
 
 // TestMrpPlansRefused: a material no list holds, a plant that is no id,

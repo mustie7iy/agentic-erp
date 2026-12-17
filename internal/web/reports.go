@@ -38,6 +38,16 @@ const auditPageSize = 50
 var actorKinds = map[string]i18n.Key{"human": i18n.AuditKindHuman, "agent": i18n.AuditKindAgent, "service": i18n.AuditKindService,
 	"system": i18n.AuditKindSystem}
 
+// mayLedgerReports reports whether the person may read the ledger's
+// reports (the trial balance, open items, GR/IR, the ledger
+// reconciliation): their entries, and the companies they are of, which
+// each report is chosen by. A person without the companies' read has no
+// company to choose and the report could only answer 400 (the crawl's
+// findings, 2026-12-17: the external auditor), so they are not offered;
+// the narrower reading, listed for the product owner (ADR-0052 As built:
+// the crawl).
+func mayLedgerReports(m me) bool { return m.may(permReadEntries) && m.may(permReadCompanies) }
+
 // reports is the reports' index: the reports the person may read, and
 // each house bank's reconciliation report. With getCurrentPrincipal,
 // listHouseBanks and listLegalEntities it makes three calls.
@@ -47,7 +57,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	var l ui.ReportLinks
-	if m.may(permReadEntries) {
+	if mayLedgerReports(m) {
 		l.TrialBalance, l.OpenItems, l.GRIR, l.LedgerRecon = ui.TrialBalancePath, ui.OpenItemsPath, ui.GRIRPath, ui.LedgerReconPath
 	}
 	if m.may(permReadStatements) {
