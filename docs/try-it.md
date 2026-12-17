@@ -280,7 +280,11 @@ Sign in as **Ada Admin** and open **Administration**.
   and **Remove the binding** takes it away with a reason, after which she
   cannot sign in (nobody changes their own). The form also lists the
   walkthrough's stopped stand-in (port 39188); choose the sign-in service
-  (port 39191).
+  (port 39191). From the day after the story, binding is **Ivan
+  Identity**'s, not Ada's: a rule keeps whoever binds people apart from
+  whoever administers access, so sign in as Ivan to bind Bea or Noor
+  Newhire, who hold no roles yet (people holding more are bound by the
+  operator).
 - **A fresh sign-in before an access change.** Granting a role, blocking
   someone, changing the AI policy and binding a person to the sign-in
   service or removing the binding each ask for a sign-in with a second
@@ -293,11 +297,16 @@ Sign in as **Ada Admin** and open **Administration**.
   as you left it, saying **Sign-in confirmed. Check and submit again.**:
   nothing was sent yet. Select **Grant** once more and the role is
   granted. Within the next 5 minutes, other such changes go through
-  without asking again.
+  without asking again. Ending a role or a company access, granting or
+  ending a role's permission, and making or ending an SoD rule ask the
+  same.
   **Roles** lists the job roles and the approver roles,
   each with its permissions and holders. **SoD rules** has the rule that
-  whoever administers access does not release payment runs, and a second
-  one, on managing the organisation, which the story gave an end date.
+  whoever administers access does not release payment runs, the rule
+  that whoever binds people to the sign-in service does not administer
+  access (from the day after the story), a second one, on managing the
+  organisation, which the story gave an end date, and the step-up
+  step's trial rule, in force for the day after the story only.
 - **Organisation**: **Org units** lists the plants of Maple and its UAE
   sister company and their stores; the companies themselves are under
   Finance. **Number ranges** shows how each company numbers its

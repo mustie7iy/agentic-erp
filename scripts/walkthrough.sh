@@ -387,7 +387,8 @@ api() {
   local want=$1 filter=$2 out status
   shift 2
   case "$1" in
-  createRoleAssignment | blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
+  createRoleAssignment | endRoleAssignment | endCompanyAccess | grantRolePermission | endRolePermission | createSodRule | endSodRule | \
+    blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
   esac
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
   local c0=${EPOCHREALTIME//[!0-9]/}
@@ -503,8 +504,10 @@ token() {
 
 # signed_in_again has the current person (as) sign in again with their
 # second factor, as a person does when the server asks for a step-up
-# before a role grant, a block, an AI policy change, or binding a person
-# to the identity provider or removing the binding (ADR-0031 As built):
+# before a role grant or its end, the end of a company access, a
+# permission granted to a role or ended, a segregation-of-duties rule made
+# or ended, a block, an AI policy change, or binding a person to the
+# identity provider or removing the binding (ADR-0031 As built):
 # their pass, minted once, is minutes or hours old by then. api calls it
 # before those operations unless STEPPED_UP is set (step_step_up shows
 # the refusals).
@@ -23789,17 +23792,102 @@ step_screens_data() {
   passed
 }
 
+# step_bind_sod is the product owner's segregation of duties between
+# binding a person to the identity provider (identity.principal.bind) and
+# administering access (identity.access.manage) (2026-12-17; ADR-0031 As
+# built): whoever binds a person decides who signs in as them, whoever
+# grants roles what they may do, and one person holding both could make
+# someone and sign in as them. Rules are the tenant's own data
+# (createSodRule; a new tenant has none, its first administrator holding
+# every permission), so the story makes it. Ada holds both through
+# tenant_admin, and identity refuses the rule naming her; as in step 83,
+# her role binds nobody from tomorrow and the rule is in force from then.
+# Binding passes to Ivan, an identity administrator who binds new people
+# and grants no access; a role assignment that would give him both is
+# refused.
+step_bind_sod() {
+  heading "Step 173 — Segregation of duties: whoever binds people to the identity provider does not administer access; Ada, who holds both, is named, binding moves to Ivan's role, and a grant joining them is refused"
+  local ada admin_role grant binder ivan noor provider tomorrow rule
+  as ada
+  ada=$(awk -F'\t' '$2 == "Ada Admin" { print $1 }' "$WORK/names")
+  tomorrow=$(date_add "$(utc_day)" 1)
+  rule="{\"permission_a\": \"identity.access.manage\", \"permission_b\": \"identity.principal.bind\", \"description\": \"Whoever binds people to the identity provider does not administer access.\", \"valid_from\": \"$tomorrow\"}"
+  say "Whoever binds a person to the identity provider decides who signs in as them; whoever grants roles decides what"
+  say "they may do. One person doing both could make someone and sign in as them. The rule cannot be made while"
+  say "somebody holds both, and Ada does, through tenant_admin:"
+  refused 409 identity.sod_conflict createSodRule -body "$rule"
+  expect "the refusal names Ada and the two permissions" "$(field .detail)" \
+    "Segregation of duties: principal $ada would hold both identity.access.manage and identity.principal.bind."
+  say "Ada makes a role for binding new people, identity_binder, and gives it to Ivan, who looks after sign-in:"
+  QUIET=1 api 201 '' createRole -body '{"code": "identity_binder", "name": "Identity binder"}'
+  binder=$(field .id)
+  # shellcheck disable=SC2086 # permission codes are single words
+  grant "$binder" $JOB_BASE identity.access.read identity.principal.bind
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "ivan", "display_name": "Ivan Identity", "all_companies": true}'
+  ivan=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$binder\"}"
+  token ivan "Ivan Identity"
+  printf '%s\t%s\n' "$ivan" "Ivan Identity" >>"$WORK/names"
+  say "Her own role binds nobody from tomorrow, and the rule is in force from then:"
+  QUIET=1 api 200 '' listRoles -p page_size=200
+  admin_role=$(field '.items[] | select(.code == "tenant_admin") | .id')
+  QUIET=1 api 200 '' listRolePermissions -p "id=$admin_role" -p "valid_on=$(utc_day)" -p page_size=500
+  expect "the administrator role's grants on one page" "$(field '.next_page_token // "none"')" none
+  grant=$(field '.items[] | select(.permission_code == "identity.principal.bind") | .id')
+  [ -n "$grant" ] || fail "the administrator's role does not hold identity.principal.bind today"
+  QUIET=1 api 200 '' getRolePermission -p "id=$admin_role" -p "permission_id=$grant"
+  api 200 '"  \(.permission_code) on tenant_admin: valid to \(.valid_to)"' endRolePermission -p "id=$admin_role" -p "permission_id=$grant" \
+    -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  api 201 '"  rule \(.permission_a) / \(.permission_b) from \(.valid_from): \(.description)"' createSodRule -body "$rule"
+  say "Giving Ivan tenant_admin as well, from tomorrow, would have him hold both: identity refuses it, naming him:"
+  refused 409 identity.sod_conflict createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$admin_role\", \"valid_from\": \"$tomorrow\"}"
+  expect "the refusal names Ivan and the two permissions" "$(field .detail)" \
+    "Segregation of duties: principal $ivan would hold both identity.access.manage and identity.principal.bind."
+  say "Ada adds Noor, who joins next week; Ivan binds her to the tenant's identity provider (a fresh sign-in"
+  say "with his second factor, as binding asks), and Ada grants her roles when she starts:"
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "noor", "display_name": "Noor Newhire", "email": "noor@maple.example"}'
+  noor=$(field .id)
+  as ivan
+  QUIET=1 api 200 '' listIdentityProviders
+  provider=$(jq -r --arg is "http://$SIGNIN_ADDR" '.items[] | select(.issuer == $is) | .id' "$WORK/last.json")
+  [ -n "$provider" ] || fail "the provider http://$SIGNIN_ADDR is not among the tenant's active ones"
+  QUIET=1 api 200 '' getPrincipal -p "id=$noor"
+  api 200 '"principal \(.display_name): subject \(.external_subject) at \(.external_issuer)"' bindPrincipal -p "id=$noor" \
+    -if-match "$ETAG" -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-noor\"}"
+  expect "Noor bound by Ivan" "$(field .external_subject)" 00u-noor
+  passed
+}
+
+# step_up_twice WANT FILTER OPERATION [ARGS...] has Ada call an operation
+# that asks for a step-up twice: on a pass from a sign-in ten minutes old,
+# refused with identity.step_up_required and nothing changed, then on a
+# fresh sign-in with her second factor, accepted (api's WANT and FILTER).
+step_up_twice() {
+  local want=$1 filter=$2
+  shift 2
+  ERP_TOKEN=$("$ERP" token -tenant "$TENANT" -subject ada -auth-age 10m 2>"$WORK/stderr") || fail "no token for ada ($(cat "$WORK/stderr"))"
+  QUIET=1 STEPPED_UP=1 refused 401 identity.step_up_required "$@"
+  signed_in_again
+  STEPPED_UP=1 api "$want" "$filter" "$@"
+}
+
 # step_step_up is the product owner's step-up (2026-12-15; ADR-0031 As
 # built): granting a role, blocking a principal, changing the AI policy
-# and binding a person or removing the binding need a sign-in with a second factor within the server's window (5
-# minutes here). Ada's pass from a sign-in ten minutes old is refused with
-# the RFC 9470 challenge, and so is a fresh one by password alone; she
-# signs in again with her second factor and the role is granted, its audit
-# entry recording how she signed in. The story's other grants are made the
-# same way: api signs the person in again right before an operation that
-# asks for it (signed_in_again).
+# and binding a person or removing the binding need a sign-in with a
+# second factor within the server's window (5 minutes here), and since
+# 2026-12-17 so do ending a role assignment or a company access, granting
+# a permission to a role or ending one, and making or ending a
+# segregation-of-duties rule. Ada's pass from a sign-in ten minutes old is
+# refused with the RFC 9470 challenge, and so is a fresh one by password
+# alone; she signs in again with her second factor and the role is
+# granted, its audit entry recording how she signed in. Each of the other
+# changes is then refused on the stale pass and made on a fresh one
+# (step_up_twice), on a trial role, Bea's company access and a trial rule.
+# The story's other such changes are made the same way: api signs the
+# person in again right before an operation that asks for it
+# (signed_in_again).
 step_step_up() {
-  heading "Step 172 — Step-up: a role is granted only on a fresh sign-in with a second factor"
+  heading "Step 172 — Step-up: a role is granted, and a role or company access ended, a role's permission granted or ended and an SoD rule made or ended, only on a fresh sign-in with a second factor"
   local uma body challenge stale assignment
   as ada
   say "Ada adds Uma, an internal auditor, who is to read the books as a financial analyst:"
@@ -23834,7 +23922,50 @@ step_step_up() {
   api 200 '.items[] | "\(.action): signed in at \(.detail.authentication.auth_time) by \(.detail.authentication.amr | join(" "))"' \
     listAuditEvents -p "object_id=$assignment"
   expect "the grant's audited second factor" "$(field '.items[0].detail.authentication.amr | any(. == "mfa")')" true
+  step_up_changes "$uma"
   passed
+}
+
+# step_up_changes UMA is step_step_up's other access changes (product
+# owner, 2026-12-17), each refused on a pass ten minutes old and made on a
+# fresh sign-in: a permission granted to a trial role and ended, the role
+# given to Uma and ended, a company access of Bea's ended, and a trial
+# rule made and ended. Every end is from tomorrow or later, so the
+# try-out keeps today's access.
+step_up_changes() {
+  local uma=$1 trial perm assignment bea access tomorrow rule
+  tomorrow=$(date_add "$(utc_day)" 1)
+  say "Since 17 December the other access changes ask for the same fresh sign-in: ending a role assignment or a"
+  say "company access, granting a permission to a role or ending one, and making or ending a segregation-of-duties"
+  say "rule. Each is refused on the pass from ten minutes ago, changing nothing, and made on a fresh one:"
+  QUIET=1 api 201 '' createRole -body '{"code": "Z_STEPUP_TRIAL", "name": "Step-up trial"}'
+  trial=$(field .id)
+  step_up_twice 201 '"  granted \(.permission_code) to the trial role"' grantRolePermission -p "id=$trial" -body '{"permission_code": "ledger.account.read"}'
+  perm=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$uma\", \"role_id\": \"$trial\"}"
+  assignment=$(field .id)
+  QUIET=1 api 200 '' getRoleAssignment -p "id=$assignment"
+  step_up_twice 200 '"  the trial role of Uma: valid to \(.valid_to)"' endRoleAssignment -p "id=$assignment" -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "the trial role's assignment ended" "$(field .valid_to)" "$tomorrow"
+  QUIET=1 api 200 '' getRolePermission -p "id=$trial" -p "permission_id=$perm"
+  step_up_twice 200 '"  \(.permission_code) on the trial role: valid to \(.valid_to)"' endRolePermission -p "id=$trial" -p "permission_id=$perm" \
+    -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "the trial role's permission ended" "$(field .valid_to)" "$tomorrow"
+  QUIET=1 api 200 '' listPrincipals -p page_size=200
+  bea=$(field '.items[] | select(.display_name == "Bea Newhire") | .id')
+  [ -n "$bea" ] || fail "no Bea Newhire among the principals"
+  QUIET=1 api 201 '' createCompanyAccess -body "{\"principal_id\": \"$bea\", \"legal_entity_id\": \"$LE\"}"
+  access=$(field .id)
+  step_up_twice 200 '"  Bea'"'"'s access to company \(.legal_entity_id[0:8])…: valid to \(.valid_to)"' endCompanyAccess -p "id=$access" -if-match "$ETAG" \
+    -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "Bea's company access ended" "$(field .valid_to)" "$tomorrow"
+  step_up_twice 201 '"  rule \(.permission_a) / \(.permission_b) from \(.valid_from): \(.description)"' createSodRule \
+    -body "{\"permission_a\": \"identity.principal.bind\", \"permission_b\": \"payments.run.release\", \"description\": \"Step-up trial: whoever binds people does not release payment runs.\", \"valid_from\": \"$tomorrow\"}"
+  rule=$(field .id)
+  QUIET=1 api 200 '' getSodRule -p "id=$rule"
+  step_up_twice 200 '"  rule \(.permission_a) / \(.permission_b): valid \(.valid_from) to \(.valid_to)"' endSodRule -p "id=$rule" -if-match "$ETAG" \
+    -body "{\"valid_to\": \"$(date_add "$tomorrow" 1)\"}"
+  expect "the trial rule ended after its one day" "$(field .valid_to)" "$(date_add "$tomorrow" 1)"
 }
 
 # screens_purchasing is step_screens_data's purchasing: Ben's requisition
@@ -26231,7 +26362,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_step_up step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_close'
 
 main() {
   stop_unseen

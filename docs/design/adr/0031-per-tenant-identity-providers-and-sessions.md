@@ -193,7 +193,9 @@ overrule:
   duties rule between `identity.principal.bind` and
   `identity.access.manage`, an approval of the binding by a second
   administrator, or a notice to the person bound would narrow it; none is
-  built, and the step-up below does not close it.
+  built, and the step-up below does not close it. The product owner chose
+  the rule (2026-12-17; As built: binding apart from access, below): it is
+  the tenant's to make, as every rule is, and the story makes it.
 - **Only the caller's tenant.** The provider and person are read under the
   tenant's row-level security; another tenant's provider is 422
   `request.reference_not_found`, another tenant's person 404. A subject
@@ -226,8 +228,11 @@ a second factor. The API enforces it (ADR-0052 §5 and §7: the web only
 reacts):
 
 - **Marked in the contract.** `x-step-up: true` on `createRoleAssignment`,
-  `blockPrincipal`, `updateAiPolicy`, and (batch 126, once idpbind was
-  built) `bindPrincipal` and `unbindPrincipal`; `api/spec.go` reads it
+  `blockPrincipal`, `updateAiPolicy`, (batch 126, once idpbind was
+  built) `bindPrincipal` and `unbindPrincipal`, and (product owner
+  2026-12-17, batch 128) `endRoleAssignment`, `endCompanyAccess`,
+  `grantRolePermission`, `endRolePermission`, `createSodRule` and
+  `endSodRule`; `api/spec.go` reads it
   (`Operation.StepUp`) and refuses it without `x-agent: false`. Marking
   another operation is one line.
 - **One check, in the authorizer.** `authz.Authorizer.AuthorizeEntity`
@@ -312,3 +317,60 @@ Step 3 (batch 126), the try-out and its evidence:
   administrator's token again once it is 30 seconds old (`liveTenant.Admin`,
   by the run's clock), so a step-up call in a case's setup after the
   window shows a recent sign-in.
+
+## As built: more access changes behind the step-up (2026-12-17, product owner)
+
+The product owner extended the step-up (2026-12-17) to exactly these:
+ending a role assignment (`endRoleAssignment`), ending a company access
+(`endCompanyAccess`), granting a permission to a role and ending one
+(`grantRolePermission`, `endRolePermission`), and creating and ending a
+segregation-of-duties rule (`createSodRule`, `endSodRule`). Each was
+`x-agent: false` and declared 401 and 403 already, so marking them is
+`x-step-up: true` alone: no response changes and nothing goes into
+`api/breaking-accepted.txt` (batch 126's precedent for `bindPrincipal`).
+Granting company access, creating or updating roles and people,
+webhooks, connectors and operators' actions stay unmarked, as decided;
+approvers stay unbindable.
+
+- **Web.** The six forms (a person's role end and company end, a role's
+  permission grant and end, a new rule and a rule's end) keep their draft
+  across the sign-in as batch 126's do (ADR-0052 As built: step-up).
+- **Walkthrough.** Step 172 (`step_step_up`, `step_up_changes`) has each
+  of the six refused on a pass ten minutes old and made on a fresh sign-in
+  with a second factor, on a trial role, Bea's company access and a trial
+  rule, every end from tomorrow on; `api` re-mints the caller's token
+  before each of them elsewhere in the story.
+- **Evidence.** `TestStepUpOperations` (`internal/app`) covers each
+  operation's refusals and its audited sign-in; `TestStepUpUserForms` and
+  `TestStepUpRoleForms` (`internal/web`) each form's kept draft and its
+  "changed meanwhile" case; the browser suite runs the six forms' round
+  trips on the step-up stack (`TestRoundTripsOfAccessBehindStepUp`), and
+  `TestStepUpInTheBrowser` sends a new rule on a stale sign-in.
+
+## As built: binding apart from access (2026-12-17, product owner)
+
+The product owner asked for a segregation-of-duties rule between binding
+a person to the identity provider (`identity.principal.bind`) and
+granting roles (`identity.access.manage`, under which every role and
+company grant is made). Rules are the tenant's own data (`createSodRule`,
+pairs of permissions, ADR-0010); there is no built-in list. Decided by default, for him
+to overrule:
+
+- **No rule for a new tenant.** A new tenant's first administrator holds
+  every permission (`identity.GrantEveryPermission`), so a rule seeded at
+  provisioning would be broken from its first day; nothing is seeded, and
+  every tenant has none until it makes its own. The pilot's
+  administrators make it as the story does.
+- **The story makes it (step 173, `step_bind_sod`).** Ada holds both
+  through `tenant_admin`: the rule is refused (409 `identity.sod_conflict`)
+  naming her. As step 83 does for payment release, `tenant_admin`'s
+  `identity.principal.bind` ends tomorrow and the rule is in force from
+  then. A new role, `identity_binder` (the shared reads,
+  `identity.access.read`, `identity.principal.bind`), goes to Ivan
+  Identity; giving him `tenant_admin` as well is refused naming him, and
+  he binds Noor, a person joining with no roles yet. Since the binder may
+  bind only people holding nothing beyond his own access (No escalation,
+  above), he binds new people before their roles are granted; a person
+  holding more is bound by an operator, as approvers are.
+- **The try-out.** From the day after the story, Ada binds nobody;
+  Ivan Identity does (docs/try-it.md §16).

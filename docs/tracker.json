@@ -10897,6 +10897,20 @@
        },
        {
         "s": "D",
+        "t": "Step-up, more access changes (stepup2): ending a role assignment (endRoleAssignment), ending a company access (endCompanyAccess), granting a permission to a role and ending one (grantRolePermission, endRolePermission), and creating and ending a segregation-of-duties rule (createSodRule, endSodRule) marked x-step-up (each x-agent: false with 401 and 403 declared already: nothing in breaking-accepted.txt); their six web forms keep the draft across the sign-in, drawn as they now stand when changed meanwhile; the browser suite's round trips of the six on the step-up stack and the browser test sends a new rule on a stale sign-in; the walkthrough's step 172 has each refused on a stale sign-in and made on a fresh one",
+        "r": "api/openapi.yaml x-step-up · api/operations_test.go stepUpOperations · TestStepUpOperations · internal/web approval_draft.go draftFields, users_grants.go, roles_grant.go, roles_sod.go, ui keptNotice · TestStepUpUserForms, TestStepUpRoleForms · e2e TestRoundTripsOfAccessBehindStepUp, TestStepUpInTheBrowser (stepUpRuleInTheBrowser), formledger_test.go · walkthrough step 172 (step_up_changes, step_up_twice), api's re-mint list · ADR-0031 As built (more access changes behind the step-up) · ADR-0052 As built (step-up, six more forms) · ADR-0085 As built · 04-api-design §4.9 · docs/try-it.md stop 16",
+        "src": "po:2026-12-17",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Segregation of duties between binding a person to the identity provider (identity.principal.bind) and administering access (identity.access.manage): made by the tenant as every rule is (createSodRule), none seeded for a new tenant whose first administrator holds every permission; the story makes it in step 173: refused naming Ada while tenant_admin holds both, tenant_admin's binding ended from tomorrow and the rule in force from then, binding given to Ivan Identity's identity_binder role, giving him tenant_admin as well refused naming him, and Ivan binding Noor, a new person",
+        "r": "walkthrough step 173 (step_bind_sod) · ADR-0031 As built (binding apart from access) · docs/try-it.md stop 16",
+        "src": "po:2026-12-17",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "Session management and timeouts",
         "r": "T37f",
         "src": "baseline",
