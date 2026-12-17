@@ -3737,6 +3737,277 @@ default for the product owner to overrule:
   five forms. A workspace-made notice (a form moved meanwhile) carries no
   problem code, since the API returned none (step 2's review).
 
+## As built: the crawl, every screen as every role (2026-12-16, product owner)
+
+The product owner asked (2026-12-16): "I want agent to run and conduct
+tests on each screen for each user. Screen must not end in dead end."
+Built as a test of §10's suite (`crawl`), decided by default for the
+product owner to overrule:
+
+- **What it does.** `TestCrawl` (`internal/web/e2e`) signs in over plain
+  HTTP, as a browser does (the login code's page, the provider, the
+  callback, the continue page), against the real API and PostgreSQL, and
+  follows every link of the workspace the person is shown from the home
+  page, the side navigation's, htmx's `hx-get` parts, frames' `src` and
+  redirects within the workspace (a 3xx's `Location`, htmx's
+  `HX-Redirect`) included, at most three addresses of each route pattern;
+  a redirect off the workspace (the provider, for a sign-in again) is
+  counted, not followed. It reads the HTML (the pages are
+  server-rendered: no browser is needed) and sends GETs alone, never a
+  form. About 30 seconds for the 24 people below (4 at once).
+- **Who.** No role template exists (ADR-0078 As built: a tenant's roles
+  are its own, ADR-0010), so the crawl signs in as the roles the story's
+  people hold: one person per job role of `scripts/walkthrough.sh`
+  (`job_roles`, product owner 2026-12-13, above), read from that file so
+  a role added there is crawled with no change; the administrator (every
+  permission and every role the configuration names); and a person with
+  no role and no company.
+- **The data.** A configured tenant (`fixture.NewWith`) with a
+  requisition, an order and its receipt, supplier invoices, a posted
+  payable, a parked entry, an entry template, a period close, centers and
+  hierarchies, an internal order, a customer with sales orders and a
+  billing document, a plant with stock, through the fixture's helpers the
+  suite already uses (the asset classes' configuration clashes with the
+  close's and GR/IR's, so assets have none). The report
+  (`ERP_CRAWL_REPORT`) names the lists that showed only an empty state:
+  73 routes as built, among them assets, leases, revenue recognition,
+  consolidation, tax, payment runs, receipts and receivables, collections
+  and dunning, quotations, contracts and requests for quotation,
+  planning, allocation and settlement, analytics, the closing cockpit,
+  the trial balance and open items, and the administration's lists. An
+  orphan only data would reach is on the known list with that said.
+- **What fails it** (each kind proved by `TestCrawlerFindsEachKind` on a
+  stand-in workspace showing one of each): a 5xx; a 404; another 4xx; a
+  link shown to the person that the workspace refuses them (403); a
+  navigation row shown that is refused or is no link; a page with no
+  navigation and no link on; a list whose frame holds neither rows nor
+  text (`ds.Table` draws its Empty there); a form, or a button's own
+  `formaction`, whose method and action are no route of `Screens`, or a
+  POST without the CSRF field; a page that sends a signed-in person to
+  sign in; a route without parameters that no person reaches by links
+  (an orphan); and an API operation a page calls that its route's
+  `Screens` entry does not list: the calls are recorded by the token's
+  subject at a second listener of the same API, so every
+  page the crawl reaches is held to its inventory (closing what
+  `inventoried` did for a few forms). `TestScreenRoutesAreInventoried`
+  (`internal/web`) holds every route `screenRoutes` registers to an entry
+  in `Screens`, from which the crawl, outside the package, reads them.
+- **Known findings shrink.** The findings in the screens as built
+  (`crawl_known_test.go`: route, person, kind, a line) are none about
+  security, tenancy, money or wrong data; the test fails on one not
+  listed and on a listed one that no longer occurs. Their tracker leaves
+  group them by kind (src po:2026-12-16).
+- **Against a running try-out.** `scripts/try-it.sh crawl`
+  (docs/try-it.md) runs `TestCrawlTryOut` against the try-out with the
+  story's data: it signs in through the sign-in stand-in as each of the
+  people in its people file, two at a time and a page each 250 ms (within
+  the API's 50 calls a second of a person, 04 §4.11), and writes every
+  finding to the try-out's `crawl.txt`; it has no known list and fails on
+  any finding. Without `ERP_CRAWL_URL` it is skipped. Its API calls are
+  not recorded (erp-web is a process of its own there).
+
+
+## As built: every form's round trip, the ledger (2026-12-16, product owner)
+
+The product owner asked that every screen have "an input and
+corresponding output" (2026-12-16). §10's end-to-end row is held to it
+form by form: a form is a POST route of `screenRoutes` (routes.go), and
+each is round-tripped against the real API or listed as not yet. Built
+in batch 127's `roundtrip` step 1 (a test and process step: no screen or
+API behaviour changed), decided by default for the product owner to
+overrule:
+
+- **A round trip.** The person fills in the form the page draws (its own
+  fields and hidden values, what they type, the files they choose), gets
+  one field wrong and is shown the form again, 422, with the message at
+  that field and everything typed kept, while the API holds what it held;
+  they correct it and send it, and the result shows on the page they are
+  sent to, on the detail page, on the list and in the API's own answer,
+  read by the test through the API with a token of the stack's provider,
+  never through the pages. A form behind a step-up shows the challenge,
+  the second factor's page and the form back on its own page, kept and
+  unsent, before it is sent again. A form with nothing a person types (a
+  button) has no wrong input: its ledger row waives the refusal, with the
+  reason. `roundTrip` (`internal/web/e2e/roundtrip_test.go`) does all of
+  it; the next lanes add one `trip` per form.
+- **Plain HTTP, not Chromium.** A round trip sends what a browser sends
+  for the form without its scripts (`formclient_test.go`): the form is
+  read from the page, so a field the page does not draw cannot be typed,
+  nor a hidden or read-only one, a select takes only an option it draws,
+  a box is checked or unchecked by itself and a radio unchecks its
+  others; its action must be the route the ledger names. It runs without a
+  browser, on every runner, in seconds; the pages' own browser checks
+  (axe, widths, languages, htmx) stay in the `…InTheBrowser` tests.
+  A form with more than one button is sent as the person clicks one
+  (`trip.press`, batch 127 rtfin): the button's own name and value go
+  with the form, to its `formaction` in its `formenctype` when it names
+  them (a new journal entry parked from its lines and parked from a file
+  are one form with two such buttons); a form without an id is found by
+  the path it is posted to, never a filter sent with a get to that path.
+- **A ledger declared, checked per test.** `formLedger`
+  (`formledger_test.go`) names, per route, the test that shows it
+  accepted and the one that shows it refused at a field, and whether both
+  are round trips. A watch on every stack's workspace (`watch`, wired
+  once in `e2e_test.go`'s stack) notes each POST by route and by how it
+  was answered (a 303 not to sign in; a 422 marking a field invalid), and
+  when a test the ledger names ends, it fails unless its notes hold every
+  row naming it. A table checked per test rather than a tally of the run:
+  the browser suite runs in parts on separate runners
+  (`scripts/screens-race.sh`, `scripts/ci-shards.sh`), and each test
+  checks its own rows wherever it runs. The watch checks only a test that
+  builds a stack, so `TestFormLedger` also reads each named test from
+  source: a round trip's row needs a `roundTrip` whose `trip` names the
+  route, any other row a call that builds a stack (a `new…` or `stack…`
+  function); this needs no other part's run either (review round 1). A
+  stack built in a subtest of a test the ledger names is refused, so no
+  row is checked before its test has finished.
+- **Complete, and the list only shrinks.** `TestFormLedger` fails on a
+  form neither round-tripped nor on `notYet`, on one round-tripped and
+  still listed, on rows, waivers or listed routes no screen registers, on
+  a test named that does not exist, and when `notYet`'s length differs
+  from `notYetMost`, which goes down with each route taken off (raising
+  it is a visible change for review). `TestFormLedgerCheck` proves each
+  of those failures on tables of its own. A new form cannot merge
+  without its round trip or a line on the list.
+- **Only the real API, and only this suite.** internal/web's own tests
+  send forms too, against the real API (`newStack`) and against stubs
+  (`stubStack`, rarer answers): measured once and reported, not counted,
+  since a round trip needs the API read and the list and detail checks
+  the helper makes, and one table shared by two test packages would have
+  to live outside test code. Rows that are not round trips record what
+  the browser tests already show, counted apart in the summary.
+- **The summary.** `TestFormLedger` logs the count per module and group
+  of the navigation (round-tripped, sent both but not a round trip,
+  accepted only, refused only, not yet), then route by route, and writes
+  it to the file `ERP_FORM_LEDGER` names.
+- **Measured on 16 December** (273 forms): 11 round-tripped, 23 sent
+  both ways by the browser tests but not round trips, 121 accepted only,
+  none refused only, 118 not sent by any test of this suite. internal/web's
+  own tests send 240 of the forms accepted and 42 refused at a field
+  against the real API, and stub answers for the rarer ones; their seeds
+  are where the next lanes start. The rest are tracker leaves by module.
+- **Findings left as they are** (not security, tenancy, money or wrong
+  data; listed for the batch digest, no screen changed): a bank statement
+  file that cannot be read in the format chosen is refused for the whole
+  form, with no field marked, where a missing file is marked at its
+  field; §10's "never a mocked API" for handler tests holds for the
+  ordinary answers, while the rarer ones are stubbed (`stubStack`).
+- **Access and ordering round-tripped** (batch 127, lane rtops): every
+  form of administration / access and of purchasing / ordering (24 more).
+  A form the API guards with step-up (`x-step-up`: a binding, its
+  removal, a block) is round-tripped on a stack that asks for it
+  (`steppedUpWith`), so its challenge is part of the trip; a decision that
+  asks for an approval (an order above the first tier, a requisition)
+  reads the approval request through the API, and its cancel reads the
+  request withdrawn. A decision sent by its button alone (release, close,
+  cancel, submit) has nothing a person types: its row waives the refusal
+  with that reason.
+- **Sourcing round-tripped** (batch 127, lane rtops2): every form of
+  purchasing / sourcing (10 more), contracts and requests for quotation.
+  A value that no document page shows is read back where the workspace
+  does show it: a contract's termination reason, which the API keeps
+  only in the audit trail, on the document's audit history
+  (`/reports/audit`); an award's contract validity through the API with
+  the request's award reason and the contract's number on its page.
+  Release, publish and a schedule line's call-off are buttons and waive
+  the refusal.
+- **Selling round-tripped** (batch 127, lane rtops2): every form of
+  sales / selling (13 more), quotations, order entry, sales prices and
+  the sales orders' decisions. A service's delivery, which no list but
+  its order's page names, is listed on the order's deliveries table.
+  Accept, decline, the order made from a quotation, confirm and the
+  credit release are buttons and waive the refusal.
+- **Payables (batch 127 `rtfin2`, 2026-12-16).** Its 18 forms are
+  round trips (`roundtrips_payables_test.go`): a supplier requested and
+  its unblocking requested, a supplier invoice captured from its
+  document, changed, matched, held, released, posted, reversed and
+  cancelled, down payments cleared against it, an agent's recommendation
+  decided, and a payment run proposed, its proposal cancelled, a run
+  rejected, released, its second approval asked for again, and a bank
+  file sent. The match, the proposal's cancellation, the request for the
+  second approval and the transmission are buttons: their refusals are
+  waived.
+  Decided by default: a reason or comment no document's page shows (an
+  invoice's release comment, a reversal's and a cancellation's reason, a
+  run's rejection and release, a recommendation's comment) is read back
+  on the document's audit history, the person holding the audit
+  history's permission as an auditor would; what a test sets up after
+  the stack is built goes through the API with a token of the stack's
+  provider (`apiSend`, sharing `apiDo` with `apiRead`). The request for the second
+  approval is drawn on a run's page only after its release was refused
+  for it, or once a request was withdrawn: its round trip starts from a
+  request withdrawn. Left as found (no security, tenancy, money or data
+  finding): a recommendation's choice is a group of radio buttons whose
+  message is tied to its fieldset and marks no field invalid, so a
+  decision sent without a choice is no refusal at a field in the watch's
+  terms; its round trip is refused for a comment too long instead.
+- **Treasury (batch 127 `rtfin2`, 2026-12-16).** Five of its six forms
+  are round trips (`roundtrips_treasury_test.go`): on a statement's
+  lines, an agent's proposal rejected and another accepted, a line
+  excluded, then matched by hand to the incoming payments' clearing
+  account and posted. A line's forms have no id: the round trip sends
+  the first the page draws posted to the route, as the lines then stand.
+  A proposal's rejection reason is on its audit history, the other
+  reasons on the statement's page. The matching rules run again stays
+  on `notYet`: the fixture leaves no line a rule matches after the
+  import, so the run writes nothing a round trip could read back; its
+  round trip needs a payment that appears after the import.
+
+## As built: screen coverage of the API, both ways (2026-12-16, product owner)
+
+The product owner asked that the workspace and the API be provably in sync
+both ways. §10's contract-drift test held every operation a screen calls
+to the contract; nothing showed an operation no screen calls. Built in
+batch 127's `covmap` step, decided by default for the product owner to
+overrule:
+
+- **Every operation is accounted for.** `internal/web/unscreened.go` lists
+  each operation of `api/openapi.yaml` that no route of `Screens` calls,
+  with a category and a reason: `machine` (an agent's, an API consumer's,
+  a webhook's or a connector's: no screen by design), `operator` (run from
+  the command line or the control plane), `later` (approved, not built:
+  it names exactly one open leaf of `docs/tracker.json`, by the T-number
+  its reference starts with, never one merely mentioned in another leaf's
+  text, or by the start of its title, since the screens' "left for later"
+  leaves carry no T-number) and `undecided` (the product owner's
+  decision). `TestEveryOperationScreenedOrClassified`, in the guarded
+  `operations_test.go`, fails when an operation is in neither list or in
+  both, when the list names an operation the contract lacks, when a
+  category is not one of the four, and when an operation left for later
+  names no open leaf. A new operation therefore cannot merge without a
+  screen or a reason, and a screen that starts calling an operation takes
+  it off the list in the same change. `TestCoverageProblems` runs each of
+  those failures on a tampered input.
+- **The page the product owner reads.** `docs/design/screen-coverage.md`
+  is generated by `go test ./internal/web -run TestScreenCoverage -update`
+  (the `-update` pattern of the repository's other generated files) and
+  checked by the same test without the flag: per module (the operation's
+  first tag), the operations with a screen and up to three of the routes
+  calling them, and those without one with their category and reason,
+  with totals. On 16 December 2026: 782 operations, 559 with a screen, 20
+  machine, 5 operator, 18 later, 180 undecided.
+- **Classified by default.** Machine: an agent's own records and its
+  proposals (`x-autonomy: propose`, a person deciding what it proposes),
+  the support agent's list of operations, and reads of one object by id
+  whose list has a screen. Operator: the data migration runs, which the
+  implementation team drives with `erp migrate`. Later: the catalog, a
+  contract's renewal, update and schedule lines, GR/IR clearing, an
+  award's withdrawal and a down payment request (the Purchasing screens'
+  leaf of batch 118); a dispute case's creation and bad debt relief (the
+  Sales screens' leaf of batch 119); bank account and partner change
+  requests, and applying a country pack, which drafts a configuration
+  change request (§2's job; T73k). Every other operation is undecided: no
+  screen was built and no open leaf plans one. The reasons of the areas
+  §2 gave their screens in the step building their API (cash, the close,
+  receivables and collections; the FTA VAT Audit File is not one of §2's
+  tax returns) say they are a gap against that
+  decision, so the product owner sees what he is deciding. Functional "later: variants" leaves
+  were not read as planning screens.
+- **Not covered here.** Whether a route calls exactly the operations its
+  inventory lists is the crawler's step (batch 127, `crawl`). A change to
+  the tracker alone (documentation, which skips the suite's jobs) that
+  closes a leaf named by `later` fails this test on the next full run.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

@@ -18,6 +18,7 @@ import (
 // and 238.00, and its posted final invoice of EUR 238.00.
 type downPayments struct {
 	stack
+	f            fixture.Env
 	small, large ledger.Entry
 	invoice      uuid.UUID
 }
@@ -26,7 +27,7 @@ func newDownPayments(t *testing.T) downPayments {
 	t.Helper()
 	f := fixture.New(t, append([]string{"tenancy.org.read", "payables.down_payment.request"}, fixture.InvoicePermissions...)...)
 	f.DownPayments(t)
-	d := downPayments{small: f.PaidDownPayment(t, f.Vendor, "119.00", "AB-1"), large: f.PaidDownPayment(t, f.Vendor, "238.00", "AB-2")}
+	d := downPayments{f: f, small: f.PaidDownPayment(t, f.Vendor, "119.00", "AB-1"), large: f.PaidDownPayment(t, f.Vendor, "238.00", "AB-2")}
 	d.invoice = f.SupplierInvoice(t, f.Vendor, "FIN-1", "238.00", "38.00", f.AccountItem(t, "Fees", "200.00"))
 	f.Must(200, "POST", "/v1/supplier-invoices/"+d.invoice.String()+":post", `{"posting_date": "2026-03-10"}`, `"1"`)
 	d.stack = stackFor(t, f.Tenant, f.Approver)

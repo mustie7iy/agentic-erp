@@ -22,6 +22,13 @@ type salesDesk struct {
 
 func newSalesDesk(t *testing.T) salesDesk {
 	t.Helper()
+	return newSalesDeskWith(t, nil)
+}
+
+// newSalesDeskWith is newSalesDesk with more made before the stack is
+// built (nil: nothing more).
+func newSalesDeskWith(t *testing.T, more func(d *salesDesk)) salesDesk {
+	t.Helper()
 	f := fixture.NewWith(t, nil, nil, "tenancy.org.read", "sales.order.read", "sales.order.write", "sales.order.confirm", "sales.order.credit_release",
 		"sales.delivery.confirm", "sales.billing.read", "sales.billing.write", "credit.limit.read", "credit.limit.write", "sales.quotation.read",
 		"partner.supplier.read")
@@ -33,6 +40,9 @@ func newSalesDesk(t *testing.T) salesDesk {
 	// The credit check blocks an order over its customer's limit as it is
 	// confirmed; the block alone is what the pages read.
 	pgtest.Exec(t, `UPDATE sales.sales_order SET status = 'confirmed', credit_block = 'blocked', version = version + 1 WHERE tenant_id = $1 AND id = $2`, f.Tenant.ID, d.blocked)
+	if more != nil {
+		more(&d)
+	}
 	d.stack = stackWith(t, f.Tenant, f.Person(t, "clerk"), nil)
 	return d
 }

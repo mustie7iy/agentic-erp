@@ -9968,6 +9968,41 @@
         "r": "internal/platform/problem RequireText · internal/configuration · internal/tenancy · internal/payables · internal/partner · internal/procurement · internal/approvals · internal/controlling · apitest Client.Blank · api/openapi.yaml x-problem-codes · 04 §4.6 · ADR-0013 As built",
         "src": "review:T57b",
         "c": []
+       },
+       {
+        "s": "D",
+        "t": "The crawl, every screen as every role (po:2026-12-16: \"I want agent to run and conduct tests on each screen for each user. Screen must not end in dead end.\"): signed in over plain HTTP against the real API and PostgreSQL as one person per job role of the walkthrough's team (read from scripts/walkthrough.sh's job_roles: no role template exists, ADR-0078), the administrator and a person with no role, on a configured tenant with data in each module the fixture's helpers seed, it follows every link each is shown from the home page (side navigation and htmx parts included, at most three addresses a route pattern), GET alone, and fails on a 5xx, a 404, another 4xx, a link or navigation row refused to the person shown it or no link, a page with no navigation and no way on, a list with neither rows nor empty-state text, a form whose method and action are no route or a POST without the CSRF field, a signed-in person sent to sign in, a route without parameters no person reaches (orphan), and an API operation a page calls outside its route's Screens entry (calls recorded by the token's subject); every kind proved on a stand-in workspace; the findings in the screens as built on a known list that only shrinks; scripts/try-it.sh crawl runs it against a running try-out as each of the story's people, read-only, findings to crawl.txt; about 30 s for 24 people",
+        "r": "internal/web/e2e/crawl_test.go · crawl_world_test.go (TestCrawl) · crawl_kinds_test.go (TestCrawlerFindsEachKind) · crawl_known_test.go · crawl_tryout_test.go (TestCrawlTryOut) · internal/web/crawl_routes_test.go (TestScreenRoutesAreInventoried) · scripts/try-it.sh crawl · docs/try-it.md (the crawl) · ADR-0052 As built (the crawl)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Show each row by the permission its page's read needs, or let the page answer the person",
+        "r": "internal/web/ui/nav.go · internal/web/e2e/crawl_known_test.go (nav-nowhere)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Show a link only to a person whose permissions its page needs, or link by id",
+        "r": "internal/web/ui/salesorders_order.go · internal/web/stock.go, valuation.go · internal/web/e2e/crawl_known_test.go (refused-link, 4xx)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step",
+        "r": "internal/web/cash_forecast.go · internal/web/e2e/crawl_known_test.go (empty-list)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown",
+        "r": "internal/web/e2e/crawl_known_test.go (orphan) · crawl_world_test.go seedCrawl",
+        "src": "po:2026-12-16",
+        "c": []
        }
       ]
      },
@@ -10262,6 +10297,13 @@
       "s": "D",
       "t": "The try-out on the real Claude API after its story (po:2026-12-16): scripts/try-it.sh goes live only when a key file exists (~/.config/erp-try-it/model-api-key or TRY_IT_MODEL_KEY_FILE; the user's, mode 600, no link, outside the repository and the try-out's directory, else refused before anything is made); the story still runs on the model stand-in, then Claude Opus 5.5's confirmed price is recorded from that day (UTC; scripts/try-it/model-prices.json: input 4.00, output 20.00, cache write 5.00 (the 5-minute rate, the one the requests use), cache read 0.20 USD per million tokens) and erp-server is started again on the same data with https://api.anthropic.com and the key as a file: reference, never read by the scripts, the stand-in stopped; the try-out says it is live and where the key was read from; the story's calls keep their zero cost; agents' budgets and Maple's cap unchanged; without the file the try-out runs as before",
       "r": "scripts/try-it.sh (live_key, live_banner) · scripts/walkthrough/live.sh (model_live) · scripts/walkthrough.sh WALKTHROUGH_MODEL_LIVE · scripts/try-it/model-prices.json · scripts/test-try-it.sh · docs/try-it.md (Using the real Claude API) · ADR-0036 As built (the try-out on the real API)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Screen coverage of the API, both ways (covmap, po:2026-12-16): every operation of api/openapi.yaml is called by a screen (the Screens inventory) or listed in internal/web/unscreened.go with a category (machine, operator, later naming an open tracker leaf, undecided for the product owner) and a reason, never both and never neither, so an operation nobody screens cannot merge unseen; docs/design/screen-coverage.md, generated and checked, shows per module the operations with a screen and the routes calling them, and those without with why, with totals",
+      "r": "internal/web/unscreened.go · internal/web/operations_test.go (TestEveryOperationScreenedOrClassified, TestCoverageProblems, TestScreenCoverage) · docs/design/screen-coverage.md · ADR-0052 As built (screen coverage)",
       "src": "po:2026-12-16",
       "c": []
      }
@@ -14119,6 +14161,55 @@
       "t": "CI race shard 21 on main (run 46261532458, 29 Nov): the runner ran out of local ports for about a minute (12:25 to 12:26 UTC) while cmd/erp-server's tests ran beside internal/router's under -p 2: sixteen of its tests failed on `listen tcp 127.0.0.1:0: bind: address already in use`, the Temporal development servers they start (temporal CLI 1.10.1, server 1.32.2) panicked in NewHTTPAPIServer after their gRPC listener failed (an upstream fault of the child process, which workflowtest treats as an exit), and TestAtRestStatedAndChecked waited for the admin listener's address that never came until go test's 45-minute limit. Fixed in batch 103S: the three tests that waited on the address alone (TestServesTheAPIAndShutsDownCleanly, TestRegisteredProviderEndToEnd, TestAtRestStatedAndChecked) now fail at once with the server's exit code and logs (serving). Not found: what used the ports. Suspects: pgtest.Scan, Exec and Unguarded open and close a connection per call, so each leaves its client port in TIME_WAIT for 60 s on Linux, and a test polling with them (pgtest.Eventually every 10 ms) or a fixture loop can hold thousands; the runner's ephemeral range is about 28,000. Measuring needs `ss -s` in the shard's monitor line and a count of connections per package",
       "r": ".github/workflows (the race job's monitor) · scripts/ci-shards.sh · internal/platform/pgtest Scan, Exec, Eventually · cmd/erp-server/main_test.go serving · internal/platform/workflow/workflowtest",
       "src": "review:batch103",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Every screen form's input and its output, measured and locked (PO 2026-12-16; batch 127 roundtrip step 1): a ledger of every POST route of the screens (273) in the browser suite, real API only: per route the test that sends it and sees it accepted and the one that sends it wrong and sees the form again with the message at the field, checked per test by a watch on every stack (the suite runs in parts on separate runners), and by TestFormLedger, which reads each named test from source; every form round-tripped or on the not-yet list, which only shrinks (notYetMost); a round-trip helper (the form filled in as the page draws it, one field wrong: 422, message at the field, typed values kept, nothing written; then accepted and read on the page it leads to, the detail page, the list and through the API; a step-up's challenge and kept form) with eleven pattern round trips (a SoD rule, a role's permission, a supplier blocked, a cost center requested and its texts changed, a role grant and the AI policy behind step-up, a bank statement uploaded, a parked entry changed, a requisition, a material). Measured: 11 round-tripped, 23 sent both ways by the browser tests but not round trips, 121 accepted only, 0 refused only, 118 not sent; internal/web's own tests send 240 forms accepted and 42 refused against the real API, counted apart",
+      "r": "internal/web/screenroutes.go ScreenRoutes · internal/web/e2e formledger_test.go, formledger_watch_test.go, formledger_check_test.go, formclient_test.go, roundtrip_test.go, roundtrips_test.go · TestFormLedger · TestFormLedgerCheck · TestFormLedgerWatch · TestRoundTrips* · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "P",
+      "t": "Form round trips, finance (C1): the not-yet forms of ledger, payables, treasury, close, fixed assets, revenue and reporting (85, of which 8 sent both ways and 48 accepted only by the browser tests), each a roundTrip with its refusal at a field or a waiver with its reason; notYet and notYetMost lowered with each. Ledger done (batch 127 rtfin, 16): a company created, changed, activated, blocked and unblocked, an exchange rate, a journal entry parked typed and from a file, a parked entry's lines from a file, posted, cancelled, its approval request withdrawn, a posted entry reversed, open items cleared, an entry parked from a template and a template retired; four buttons' refusals waived (activate, unblock, post, retire); a round trip presses the button the person clicks (its name, value and formaction sent). Payables done (batch 127 rtfin2, 18): a supplier requested and its unblocking requested, an invoice captured from its document, changed, matched, held, released, posted, reversed and cancelled, down payments cleared against it, an agent's recommendation decided, a payment run proposed, its proposal cancelled, a run rejected, released and its second approval asked for again, a bank file sent; four buttons' refusals waived (an invoice's match, a proposal's cancellation, a run's submit, a bank file's transmit); reasons and comments no page shows are read back on the audit history. Treasury done but one (batch 127 rtfin2, 5): a statement line's agent proposal rejected and another accepted, a line excluded, matched by hand to the incoming payments' clearing account and posted; the rules' run again stays on notYet: newBank leaves no line a rule matches after the import, so the run writes nothing a round trip could read back. Left: treasury's rules run, close, fixed assets, revenue and reporting (46)",
+      "r": "internal/web/e2e/formledger_test.go (notYet, waived) · roundtrip_test.go roundTrip (press) · formclient_test.go press · roundtrips_ledger_test.go · roundtrips_payables_test.go · roundtrips_treasury_test.go · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, controlling (C1): the not-yet forms of cost and profit centers, hierarchies, planning, internal orders, settlement, allocations and analytics (53, of which 3 sent both ways and 14 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "P",
+      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal). Sourcing done in batch 127 rtops2: the 10 forms of contracts (a new one, its release, its termination read back on its audit history, a scheduling agreement's call-off) and of requests for quotation (a new one, its publication, a quotation, its close, a cancellation, an award) (roundtrips_sourcing_test.go; 3 buttons waive their refusal); receiving (3) left",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18)",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "P",
+      "t": "Form round trips, administration and approvals (C2): users, roles, org units, agents, connectors, webhooks, change requests, numbering and the approval decisions (40, of which 2 sent both ways and 12 accepted only), as roundTrip with refusal or waiver. Access done in batch 127 rtops: its 12 remaining forms of people, roles and SoD rules, the binding, its removal and the block behind step-up (roundtrips_access_test.go); configuration, integration, organisation and approvals left",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
       "c": []
      }
     ]
