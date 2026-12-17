@@ -202,8 +202,9 @@ var formLedger = map[string]evidence{
 	"POST /quotations/{id}/decline":                               {accepted: "TestRoundTripsOfQuotations", trip: true},
 	"POST /quotations/{id}/order":                                 {accepted: "TestRoundTripsOfQuotations", trip: true},
 	"POST /quotations/{id}/revise":                                {accepted: "TestRoundTripsOfQuotations", refused: "TestRoundTripsOfQuotations", trip: true},
-	"POST /receipts/new":                                          {accepted: "TestArReceiptJobsInTheBrowser"},
-	"POST /receipts/{id}/reset":                                   {accepted: "TestArReceiptJobsInTheBrowser"},
+	"POST /receipts/new":                                          {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
+	"POST /receipts/{id}/apply":                                   {accepted: "TestRoundTripsOfAnIncomingPaymentOnAccount", refused: "TestRoundTripsOfAnIncomingPaymentOnAccount", trip: true},
+	"POST /receipts/{id}/reset":                                   {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
 	"POST /revenue-contracts/new":                                 {accepted: "TestRevRecJobsInTheBrowser"},
 	"POST /revenue-contracts/{id}/activate":                       {accepted: "TestRevRecJobsInTheBrowser"},
 	"POST /revenue-contracts/{id}/edit":                           {accepted: "TestRevRecJobsInTheBrowser"},
@@ -297,7 +298,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 105
+const notYetMost = 102
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -374,9 +375,6 @@ var notYet = []string{
 	"POST /purchasing/receipts/new",
 	"POST /purchasing/receipts/return",
 	"POST /purchasing/receipts/{id}/reverse",
-	"POST /receipts/new",
-	"POST /receipts/{id}/apply",
-	"POST /receipts/{id}/reset",
 	"POST /regression-suites/new",
 	"POST /revenue-contracts/new",
 	"POST /revenue-contracts/{id}/activate",

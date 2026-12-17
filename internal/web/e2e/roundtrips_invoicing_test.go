@@ -237,3 +237,94 @@ func TestRoundTripsOfDisputes(t *testing.T) {
 		want: "accepted credit_memo of 100.00 accepted 50.00 on " + day + " for Half the goods arrived broken, memos CI100002", done: "The case is resolved",
 		shown: []string{"CI100002", "50.00"}, list: "/disputes?status=accepted", listed: []string{"100.00"}})
 }
+
+// paymentHeld is the incoming payment as the API holds it: its number,
+// status and posting date, its amount, the items it applied by their
+// reference and amount, what it left on account still open and its
+// reset's reason.
+func paymentHeld(t *testing.T, s arReceipts, id string) string {
+	t.Helper()
+	code, body := apiRead(t, s.stack, s.ten.Human, "/v1/incoming-payments/"+id)
+	if code != 200 {
+		return fmt.Sprintf("status=%d", code)
+	}
+	raw, _ := body["items"].([]any) // a payment wholly on account applies none
+	var items []string
+	for _, it := range raw {
+		m, _ := it.(map[string]any) // an item is an object
+		a, _ := m["amount"].(map[string]any)
+		items = append(items, fmt.Sprint(m["reference"], " ", a["amount"]))
+	}
+	amount, _ := body["amount"].(map[string]any)
+	oa, _ := body["on_account"].(map[string]any) // a payment that left nothing on account holds none
+	reset, _ := body["reset"].(map[string]any)   // a payment not reset holds none
+	open, _ := oa["open_amount"].(map[string]any)
+	return fmt.Sprintf("%v %v on %v of %v: %s, on account %v, reset for %v", body["document_number"], body["status"], body["posting_date"], amount["amount"],
+		strings.Join(items, ", "), open["amount"], reset["reason"])
+}
+
+// TestRoundTripsOfIncomingPayments: the waiting receipt applied to the
+// customer's second invoice (refused first for a posting date that is
+// none), the first payment reset with its reason (refused without one),
+// and its receipt, left on account by a new payment, applied from there
+// to the first invoice open again (refused first for a date that is
+// none).
+func TestRoundTripsOfIncomingPayments(t *testing.T) {
+	endToEnd(t)
+	s := newArReceipts(t)
+	v := visiting(t, s.stack)
+	known := map[string]bool{s.payment.String(): true}
+	made := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, p := range apiItems(t, s.stack, s.ten.Human, "/v1/incoming-payments?customer_id="+s.customer.String()) {
+			if id := fmt.Sprint(p["id"]); !known[id] {
+				out = append(out, paymentHeld(t, s, id))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	day := daysFromNow(0)
+	roundTrip(t, v, trip{route: "POST /receipts/new", page: s.formPath(true), form: "/receipts/new",
+		wrong: map[string]string{"item": s.invoice, "date": "17.04.2026"}, field: "date", right: map[string]string{"date": day},
+		read: made, want: "IP100001 applied on " + day + " of 40.00: AR-2026-119 40.00, on account <nil>, reset for <nil>", done: "The receipt is applied.",
+		shown: []string{"IP100001", day, "40.00"}, list: "/receipts", listed: []string{"IP100001", day}})
+
+	first := "/receipts/" + s.payment.String()
+	roundTrip(t, v, trip{route: "POST /receipts/{id}/reset", page: first, form: "arreceipt-reset",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Applied to the wrong invoice."},
+		read: func(t *testing.T) string { t.Helper(); return paymentHeld(t, s, s.payment.String()) },
+		want: "IP100000 reset on " + day + " of 40.00: AR-2026-118 40.00, on account <nil>, reset for Applied to the wrong invoice.",
+		done: "The payment is reset", shown: []string{"Applied to the wrong invoice."}, list: "/receipts", listed: []string{"IP100000"}})
+}
+
+// TestRoundTripsOfAnIncomingPaymentOnAccount: a receipt left wholly on
+// account by its payment, applied from there to the customer's first
+// invoice (refused first for a posting date that is none).
+func TestRoundTripsOfAnIncomingPaymentOnAccount(t *testing.T) {
+	endToEnd(t)
+	s := newArReceipts(t)
+	path := "/v1/incoming-payments/" + s.payment.String()
+	code, first := apiRead(t, s.stack, s.ten.Human, path)
+	if code != 200 {
+		t.Fatalf("GET %s: got %d, want 200", path, code)
+	}
+	items, _ := first["items"].([]any) // the first payment applied the first invoice
+	if len(items) != 1 {
+		t.Fatalf("the first payment's items: got %d, want 1", len(items))
+	}
+	invoice, _ := items[0].(map[string]any)
+	apiSend(t, s.stack, s.ten.Human, 200, path+":reset", `{"reason": "Applied to the wrong invoice."}`, versionOf(t, s.stack, s.ten.Human, path))
+	made := apiSend(t, s.stack, s.ten.Human, 201, "/v1/incoming-payments", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q,
+		"receipt_journal_entry_id": %q, "on_account": true, "items": []}`, s.f.DE, s.customer, first["receipt_journal_entry_id"]), "")
+	id := fmt.Sprint(made["id"])
+	v := visiting(t, s.stack)
+	page := "/receipts/" + id + "/apply"
+	day := daysFromNow(0)
+	roundTrip(t, v, trip{route: "POST /receipts/{id}/apply", page: page, form: page,
+		wrong: map[string]string{"item": fmt.Sprintf("2026:%v:1", invoice["journal_entry_id"]), "date": "tomorrow"}, field: "date",
+		right: map[string]string{"date": day},
+		read:  func(t *testing.T) string { t.Helper(); return paymentHeld(t, s, id) },
+		want:  "IP100001 applied on " + day + " of 40.00: AR-2026-118 40.00, on account 0.00, reset for <nil>", done: "The receipt is applied.",
+		detail: "/receipts/" + id, shown: []string{"AR-2026-118"}, list: "/receipts", listed: []string{"IP100001"}})
+}
