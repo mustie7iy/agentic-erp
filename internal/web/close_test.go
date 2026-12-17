@@ -145,7 +145,7 @@ func TestPeriodList(t *testing.T) {
 	if !selected[d.f.US.String()] || !selected[d.leading.String()] {
 		t.Errorf("the default choice: got %v, want the first company by name (Acme Corp US) and the leading ledger", selected)
 	}
-	if got := field(p.form("/close"), "fiscal_year"); got != fmt.Sprint(s.clock.Now().Year()) {
+	if got := field(p.form("/close"), "fiscal_year"); got != fmt.Sprint(s.clock.Now().UTC().Year()) { // the company's year, UTC's day
 		t.Errorf("the default year: got %q, want this year", got)
 	}
 	current := ""

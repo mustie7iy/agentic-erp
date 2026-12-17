@@ -68,7 +68,7 @@ func checkAssetPostPages(t *testing.T, s assetPosting, langs []lang) {
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
 	company := s.f.DE.String()
-	paths := []string{"/asset-clearing-items?legal_entity_id=" + company + "&show=all", "/asset-acquisitions", "/asset-acquisitions/" + s.acq,
+	paths := []string{"/asset-clearing-items?legal_entity_id=" + company + "&show=all&fiscal_year=2026", "/asset-acquisitions", "/asset-acquisitions/" + s.acq,
 		"/asset-acquisitions/new?source=" + s.entry + "%3A1&legal_entity_id=" + company + "&currency=EUR", "/asset-impairments",
 		"/asset-impairments/" + s.impairment, "/asset-impairments/new?asset=" + s.asset}
 	for _, l := range langs {
@@ -113,7 +113,7 @@ func TestAssetPostJobsInTheBrowser(t *testing.T) {
 	desk, dc := tab(t, browserCtx, "", 1280)
 	acquire := chromedp.CSS(`a[href^="/asset-acquisitions/new"]`)
 	if err := chromedp.Do(desk,
-		chromedp.Navigate(s.url+"/asset-clearing-items?legal_entity_id="+s.f.DE.String()),
+		chromedp.Navigate(s.url+"/asset-clearing-items?legal_entity_id="+s.f.DE.String()+"&fiscal_year=2026"), // the line's year, not today's
 		chromedp.WaitVisible(acquire),
 		chromedp.Click(acquire),
 		chromedp.WaitVisible(input("asset_number")),

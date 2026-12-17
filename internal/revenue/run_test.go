@@ -431,11 +431,11 @@ func TestRecognitionRunRefusals(t *testing.T) {
 func TestRecognitionRunSchedule(t *testing.T) {
 	e := setup(t)
 	id, order := e.contract(t, e.goods(), e.support())
-	e.Must(200, "PATCH", contracts+"/"+id, set(overTime(2, "2026-07-01", "2027-06-30", "1200.00")), `"1"`)
+	e.Must(200, "PATCH", contracts+"/"+id, set(overTime(2, "2025-07-01", "2026-06-30", "1200.00")), `"1"`) // 2025: never set up (fixture.Years)
 	e.activated(t, id)
 	number := e.contractOf(t, order)["sales_order_number"].(string)
 	got := e.Problem(422, "revenue.no_fiscal_period", "POST", runs, runOf(e.DE, 2026, 7), "")
-	want := "Revenue contract of sales order " + number + ": Obligation 2 (Support for the fiscal year): a day of its service period, 2027-01-01, lies in no fiscal year"
+	want := "Revenue contract of sales order " + number + ": Obligation 2 (Support for the fiscal year): a day of its service period, 2025-07-01, lies in no fiscal year"
 	if detail, _ := got["detail"].(string); !strings.HasPrefix(detail, want) {
 		t.Errorf("detail: got %q, want it to start with %q", detail, want)
 	}

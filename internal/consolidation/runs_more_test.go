@@ -38,7 +38,7 @@ func TestConsolidationRunRefusals(t *testing.T) {
 	reader.Problem(404, "consolidation.group_unknown", "POST", runsPath, start("ACME", 2026, 11), "")
 	e.Problem(404, "consolidation.group_unknown", "POST", runsPath, start("NONE", 2026, 11), "")
 	e.Problem(422, "consolidation.special_period", "POST", runsPath, start("ACME", 2026, 13), "")
-	e.Problem(422, "consolidation.period_unknown", "POST", runsPath, start("ACME", 2027, 1), "")
+	e.Problem(422, "consolidation.period_unknown", "POST", runsPath, start("ACME", 2025, 1), "") // a year the fixture never sets up (fixture.Years)
 	e.Problem(422, "consolidation.calendar_mismatch", "POST", runsPath, start("ACME", 2026, 11), "")
 	e.Must(202, "POST", runsPath, start("ACME", 2026, 10), "") // 1000 is not included before 2026-11
 	sameCalendar(t, e)

@@ -200,8 +200,9 @@ func TestCloseShortProofOfDelivery(t *testing.T) {
 func TestCloseShortProofOfIssuesOnTwoDays(t *testing.T) {
 	e := setup(t)
 	// The two days fall in one year, which the fixture's number ranges
-	// cover: two days back from now near the year's end, else two on.
-	early := time.Now().Truncate(time.Microsecond)
+	// cover: two days back from now near the year's end, else two on;
+	// the year of UTC's day, the fixture's companies' (not the machine's).
+	early := time.Now().UTC().Truncate(time.Microsecond)
 	if early.Add(72*time.Hour).Year() != early.Year() {
 		early = early.Add(-48 * time.Hour)
 	}

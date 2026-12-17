@@ -331,8 +331,8 @@ func TestScheduleRefusals(t *testing.T) {
 		e.Must(404, "GET", contracts+"/"+uuid.NewString()+"/schedule", "", "")
 	})
 	outside := []struct{ name, change, want string }{
-		{"a service period that leaves the calendar", overTime(2, "2026-07-01", "2027-06-30", "1200.00"),
-			"Obligation 2 (Support for the fiscal year): a day of its service period, 2027-01-01, lies in no fiscal year set up for company 2000"},
+		{"a service period that leaves the calendar", overTime(2, "2025-07-01", "2026-06-30", "1200.00"), // 2025: never set up (fixture.Years)
+			"Obligation 2 (Support for the fiscal year): a day of its service period, 2025-07-01, lies in no fiscal year set up for company 2000"},
 		{"a day it is satisfied on outside the calendar", satisfiedOn(1, "2025-12-31"),
 			"Obligation 1 (Machined bracket M8): the day it is satisfied on, 2025-12-31, lies in no fiscal year set up for company 2000"},
 	}

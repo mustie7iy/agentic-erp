@@ -253,7 +253,7 @@ func TestConsolidatedAssetHistorySheetRefusals(t *testing.T) {
 	e := sheetEnv(t)
 	e.As(e.Reader(t, "Reader of 2000", e.DE)).Problem(404, "consolidation.group_unknown", "GET", sheetPath+"2026", "", "")
 	e.Problem(404, "consolidation.group_unknown", "GET", "/v1/consolidation-groups/NONE/asset-history-sheet?fiscal_year=2026", "", "")
-	p := e.Problem(422, "consolidation.period_unknown", "GET", sheetPath+"2027", "", "")
+	p := e.Problem(422, "consolidation.period_unknown", "GET", sheetPath+"2025", "", "") // a year the fixture never sets up (fixture.Years)
 	if f := p["errors"].([]any)[0].(map[string]any)["field"]; f != "fiscal_year" {
 		t.Errorf("the refusal's field: got %v, want fiscal_year, the sheet's parameter", f)
 	}
