@@ -47105,6 +47105,208 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/agent-runs:
+    post:
+      operationId: requestAgentRun
+      tags:
+        - agents
+      summary: Ask for an agent run
+      description: "A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents' runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs the agent yet: the runner and its claim come in later slices, so a run stays queued until it is cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command (`erp agent <name>`), each with the parameters it declares, every value a string (422 `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422 `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds, free of any segregation-of-duties rule in force, every permission the operations the agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant: another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or service asks for a run."
+      x-permission: agents.run.request
+      x-agent: false
+      x-problem-codes:
+        - agents.agent_not_askable
+        - agents.invalid_parameters
+        - agents.run_in_progress
+        - agents.run_limit_reached
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The run asked for.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentRunRequest"
+            examples:
+              credit:
+                summary: Ask the credit scoring agent to review a customer's limit
+                value:
+                  agent: credit-score
+                  parameters:
+                    company: "3000"
+                    customer: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+              risk:
+                summary: Ask the risk agent to review the register
+                value:
+                  agent: risk
+      responses:
+        "202":
+          description: "Accepted; the run is queued with its Operation. Poll the Operation at `Location`; its `resource` is the run (`GET /v1/agent-runs/{id}`)."
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      operationId: listAgentRuns
+      tags:
+        - agents
+      summary: List agent runs
+      description: "The runs people asked for, newest first, whoever asked. Sortable by: `requested_at`."
+      x-permission: agents.session.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - name: agent
+          in: query
+          required: false
+          description: Only runs of this agent, by its command's name.
+          schema:
+            type: string
+            maxLength: 40
+        - name: status
+          in: query
+          required: false
+          description: Only runs in this status.
+          schema:
+            type: string
+            description: "Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+            x-extensible-enum:
+              - queued
+              - cancelled
+        - name: requested_by
+          in: query
+          required: false
+          description: Only runs this person asked for.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+        - $ref: "#/components/parameters/Include"
+      responses:
+        "200":
+          description: "One page of agent run results."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRunPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/agent-runs/{id}":
+    get:
+      operationId: getAgentRun
+      tags:
+        - agents
+      summary: Get an agent run
+      description: "Returns one run a person asked for."
+      x-permission: agents.session.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: "The run."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/agent-runs/{id}:cancel":
+    post:
+      operationId: cancelAgentRun
+      tags:
+        - agents
+      summary: Cancel an agent run
+      description: "The person who asked for a queued run cancels it, at the version read (`If-Match`): the run and its Operation are cancelled together, and another run of the agent may then be asked for. Another person is refused with 403 `agents.not_your_run`; a run no longer queued with 409 `agents.run_not_cancellable`. The run's Operation is cancelled only this way: `cancelOperation` refuses it with 409 `platform.operation_not_cancellable`. Allowed while the tenant's AI is off. Audited, and the Operation's completion published as OperationCompleted. Human-only (`x-agent: false`)."
+      x-permission: agents.run.request
+      x-agent: false
+      x-problem-codes:
+        - agents.not_your_run
+        # agents.run_in_progress is the database's answer to a second queued run of an agent (agent_run_one_at_a_time),
+        # which TestProblemCodes lists for every operation that writes runs; a cancellation queues none, so it cannot reach it.
+        - agents.run_in_progress
+        - agents.run_not_cancellable
+        # Listed because TestProblemCodes reads operations' cancel, which answers it for an operation already finished; a run
+        # is queued only while its Operation is (ADR-0086), so a cancellation is not expected to reach it.
+        - platform.operation_not_cancellable
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The run after cancelAgentRun."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   "/v1/ai-policy":
     get:
       operationId: getAiPolicy
@@ -48168,6 +48370,161 @@ components:
           items:
             $ref: "#/components/schemas/Recommendation"
           description: The recommendations on this page.
+        next_page_token:
+          type: string
+          description: "Opaque cursor for the next page; absent on the last page."
+          maxLength: 2048
+      examples:
+        - items: []
+    AgentRun:
+      type: object
+      description: "A run of a recommending agent a person asked for (ADR-0086): which agent, with what parameters, who asked and where it stands."
+      required:
+        - id
+        - version
+        - agent
+        - parameters
+        - status
+        - operation_id
+        - requested_by
+        - requested_by_name
+        - requested_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifier (UUIDv7).
+          readOnly: true
+        version:
+          type: integer
+          format: int32
+          description: Optimistic-lock version; equals the ETag.
+          minimum: 1
+          readOnly: true
+        agent:
+          type: string
+          description: "The agent asked for, by its command's name (`erp agent <name>`)."
+          maxLength: 40
+          readOnly: true
+        parameters:
+          $ref: "#/components/schemas/AgentRunParameters"
+          description: The parameters it was asked with.
+          readOnly: true
+        status:
+          type: string
+          description: "`queued` until the runner takes it (a later slice) or it is cancelled. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          x-extensible-enum:
+            - queued
+            - cancelled
+          readOnly: true
+        operation_id:
+          type: string
+          format: uuid
+          description: "The run's Operation (`GET /v1/operations/{id}`)."
+          readOnly: true
+        requested_by:
+          type: string
+          format: uuid
+          description: The person who asked for it.
+          readOnly: true
+        requested_by_name:
+          type: string
+          description: "The name of the person who asked for it, as the identity directory names them when the run is read."
+          maxLength: 200
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+          description: When it was asked for.
+          readOnly: true
+        cancelled_by:
+          type: string
+          format: uuid
+          description: Who cancelled it, once cancelled.
+          readOnly: true
+        cancelled_by_name:
+          type: string
+          description: "The name of the person who cancelled it, as the identity directory names them when the run is read."
+          maxLength: 200
+          readOnly: true
+        cancelled_at:
+          type: string
+          format: date-time
+          description: When it was cancelled.
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          description: Time of the last change.
+          readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c11"
+          version: 1
+          agent: credit-score
+          parameters:
+            company: "3000"
+            customer: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71"
+          status: queued
+          operation_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c12"
+          requested_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5c13"
+          requested_by_name: Ada Administrator
+          requested_at: "2026-12-17T09:30:00Z"
+          updated_at: "2026-12-17T09:30:00Z"
+    AgentRunParameters:
+      type: object
+      description: "A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run` and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`), `key_date` (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`, `material`, `category`, `process` and `type`, as the agent declares them (ADR-0086)."
+      maxProperties: 10
+      additionalProperties:
+        type: string
+        minLength: 1
+        maxLength: 200
+    AgentRunRequest:
+      type: object
+      description: A run of an agent to ask for.
+      required:
+        - agent
+      properties:
+        agent:
+          type: string
+          description: "The agent, by its command's name. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          minLength: 1
+          maxLength: 40
+          x-extensible-enum:
+            - invoices
+            - credit-score
+            - access-roles
+            - access-sod
+            - access-review
+            - bid-compare
+            - collections
+            - support-diagnose
+            - integration-monitor
+            - savings
+            - control-monitor
+            - risk
+            - plan
+            - replenish
+            - count-plan
+            - demand-forecast
+            - enablement-docs
+        parameters:
+          $ref: "#/components/schemas/AgentRunParameters"
+          description: "The agent's parameters; none for an agent that takes none."
+      additionalProperties: false
+      examples:
+        - agent: risk
+    AgentRunPage:
+      type: object
+      description: One page of agent runs.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRun"
+          description: The runs on this page.
         next_page_token:
           type: string
           description: "Opaque cursor for the next page; absent on the last page."

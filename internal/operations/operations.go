@@ -201,6 +201,24 @@ func cancel(ctx context.Context, tx pgx.Tx, p reqctx.Principal, o Operation) (Op
 	return updated, nil
 }
 
+// Cancel cancels a queued or running operation in the request's
+// transaction, under its row lock, and publishes its completion, as
+// cancelOperation does: for the context whose resource the operation
+// works on, which cancels the two together (an agent run, ADR-0086), so
+// the resource is never left waiting on an operation already cancelled.
+// One that has finished is 409 platform.operation_not_cancellable.
+func Cancel(ctx context.Context, id uuid.UUID) (Operation, error) {
+	tx, p, err := request(ctx)
+	if err != nil {
+		return Operation{}, err
+	}
+	o, err := get(ctx, tx, id, true)
+	if err != nil {
+		return Operation{}, err
+	}
+	return cancel(ctx, tx, p, o)
+}
+
 // completedEvent is OperationCompleted (api/asyncapi.yaml).
 func completedEvent(o Operation) outbox.Event {
 	var errPayload any

@@ -18,6 +18,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/operations"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
+	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -386,6 +387,48 @@ func TestIsCancelled(t *testing.T) {
 				t.Errorf("an unknown operation: got %v, want request.not_found", err)
 			}
 		})
+	}
+}
+
+// TestCancel: the context whose resource an operation works on cancels it
+// with the resource, under the operation's lock, publishing its
+// completion once; an operation already finished is a conflict and an
+// unknown one not found; cancelOperation refuses an operation of a kind
+// cancelled with its resource (ADR-0086).
+func TestCancel(t *testing.T) {
+	ten := pgtest.NewTenant(t, perms...)
+	o := start(t, ten, "test.owned")
+	cancel := func(id uuid.UUID) (operations.Operation, error) {
+		var got operations.Operation
+		err := inRequest(t, ten, ten.Human, false, func(ctx context.Context) (err error) {
+			got, err = operations.Cancel(ctx, id)
+			return err
+		})
+		return got, err
+	}
+	if got, err := cancel(o.ID); err != nil || got.Status != operations.Cancelled || got.UpdatedBy != ten.Human.ID {
+		t.Fatalf("cancel: got %v %v by %v, want cancelled by the person", got.Status, err, got.UpdatedBy)
+	}
+	if ev := apitest.Published(t, ten, outbox.Event{Context: "platform", Name: "operation_completed"}); len(ev) != 1 {
+		t.Errorf("completions: got %d, want 1", len(ev))
+	}
+	if _, err := cancel(o.ID); problem.From(err).Code != "platform.operation_not_cancellable" {
+		t.Errorf("a cancelled operation: got %v, want platform.operation_not_cancellable", err)
+	}
+	if _, err := cancel(uuid.New()); problem.From(err).Code != "request.not_found" {
+		t.Errorf("an unknown operation: got %v, want request.not_found", err)
+	}
+	if _, err := operations.Cancel(context.Background(), o.ID); err == nil {
+		t.Error("outside a request: got no error, want one")
+	}
+	other := start(t, ten, "test.owned")
+	e := &operations.Endpoints{CancelledWith: map[string]string{"test.owned": "cancelTest"}}
+	err := inRequest(t, ten, ten.Human, true, func(ctx context.Context) error {
+		_, err := e.CancelOperation(ctx, gen.CancelOperationParams{ID: other.ID, IfMatch: "*"})
+		return err
+	})
+	if p := problem.From(err); p.Code != "platform.operation_not_cancellable" || !strings.Contains(p.Detail, "cancelTest") {
+		t.Errorf("cancelOperation: got %v, want platform.operation_not_cancellable naming cancelTest", err)
 	}
 }
 

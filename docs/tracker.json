@@ -9568,6 +9568,34 @@
       "r": "internal/reconagent ErrOtherLine · internal/agent on recommend.Agent · delivery/configagent ErrNotCreated · delivery/testagent ErrOtherChange, ErrSecondCapture · TestReviewHeldToTheLine · TestReviewHeldToTheInvoice · TestHandleOwnChangesOnly · TestReviewHeldToTheChange · ADR-0072 as built (hardening 2)",
       "src": "review:batch76",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Ask an agent (S1): a person asks for a run of a recommending agent with plain parameters through the public API, which queues it with its Operation; the run is read, listed and cancelled by the person who asked; asking needs agents.run.request and every permission the agent's tools read with, and is refused while the tenant's AI is off, while a run of the agent is queued, and beyond the cell's daily number per person",
+      "r": "ADR-0086 · api/openapi.yaml requestAgentRun, getAgentRun, listAgentRuns, cancelAgentRun · db/migrations/000587_agent_runs · internal/agents runs.go, catalog.go · internal/app askable.go (the allow-list) · ERP_AGENT_RUNS_PER_DAY · walkthrough step 174",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S2): a run is claimed and settled: claimed and running under the run's lock then its Operation's, finished with the recommendation it made or failed with why; the status check and the one-at-a-time index widened to claimed and running; a requester deactivated since asking refused at the claim; a parameter naming a company checked against the requester's company access; whether a segregation-of-duties rule applies to asking",
+      "r": "ADR-0086 §S2 notes",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S3): the runner, erp agent serve, an operator-run process outside erp-web that claims queued runs and runs each agent under its own principal",
+      "r": "ADR-0086 · ADR-0052 (no agent loop in erp-web)",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S4): the screen on which a person asks for a run, follows it and reads the recommendation it made",
+      "r": "ADR-0086 · internal/web/unscreened.go requestAgentRun, getAgentRun, listAgentRuns, cancelAgentRun",
+      "src": "po:2026-12-17",
+      "c": []
      }
     ]
    },
