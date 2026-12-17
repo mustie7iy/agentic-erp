@@ -3952,6 +3952,42 @@ overrule:
   on `notYet`: the fixture leaves no line a rule matches after the
   import, so the run writes nothing a round trip could read back; its
   round trip needs a payment that appears after the import.
+- **Close (batch 128 `rtfin3`, 2026-12-17).** 17 of its 19 forms are
+  round trips (`roundtrips_close_test.go`): a revaluation run cancelled;
+  a period closed, opened again, locked and its unlock asked for, which
+  waits for the controller; an agent's accrual proposal rejected; a close
+  started, its manual task done with a note and reopened, its check run
+  and the close signed off with a note; a year close started, its task
+  done and reopened, its check run and the year signed off; and a year
+  carried forward. A period's close, open and lock and a task's check
+  are buttons: their refusals are waived. Decided by default: the reasons
+  no page shows (a revaluation's cancellation, a period's unlock, an
+  accrual's rejection, a task's reopening) are read back on the
+  document's audit history; a year close whose company separates the
+  sign-off from the preparation is signed off by someone who did none of
+  its tasks, its regular periods locked first through the API. The
+  revaluation's preview and its post stay on `notYet`: the preview is
+  answered on its own page (200, nothing written), not a redirect, and
+  the post's form is drawn only on that answer, which `roundTrip` cannot
+  open with a GET; their round trip needs the helper to start from a
+  page a form's answer draws.
+- **Fixed assets (batch 128 `rtfin3`, 2026-12-17).** All 15 of its
+  forms are round trips (`roundtrips_assets_test.go`): an asset created,
+  changed and cancelled; part of a clearing line acquired onto an asset
+  and that acquisition reversed; an impairment posted; a retirement and
+  a transfer reversed and posted again; a depreciation run started; a
+  lease contract entered, corrected and activated; and a lease run
+  posted. An asset's cancellation, a lease's activation and the
+  depreciation run's start are buttons (the run's company, year and
+  period are the preview's filter, sent as hidden fields): their
+  refusals are waived. Decided by default: a reversal's and a lease
+  correction's reason are read back on the document's audit history; the
+  lists of assets, retirements, transfers, reversed acquisitions and
+  leases are read filtered by the status the form sets, the others show
+  a value only the write puts there, so each fails without the write;
+  the lease run's year is typed, never left to the company's today; the
+  lease's lessor, typed by its supplier number, needs the
+  supplier read permission the stack's person is given for the test.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
