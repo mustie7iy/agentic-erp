@@ -14155,6 +14155,55 @@
       "r": ".github/workflows (the race job's monitor) · scripts/ci-shards.sh · internal/platform/pgtest Scan, Exec, Eventually · cmd/erp-server/main_test.go serving · internal/platform/workflow/workflowtest",
       "src": "review:batch103",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Every screen form's input and its output, measured and locked (PO 2026-12-16; batch 127 roundtrip step 1): a ledger of every POST route of the screens (273) in the browser suite, real API only: per route the test that sends it and sees it accepted and the one that sends it wrong and sees the form again with the message at the field, checked per test by a watch on every stack (the suite runs in parts on separate runners), and by TestFormLedger, which reads each named test from source; every form round-tripped or on the not-yet list, which only shrinks (notYetMost); a round-trip helper (the form filled in as the page draws it, one field wrong: 422, message at the field, typed values kept, nothing written; then accepted and read on the page it leads to, the detail page, the list and through the API; a step-up's challenge and kept form) with eleven pattern round trips (a SoD rule, a role's permission, a supplier blocked, a cost center requested and its texts changed, a role grant and the AI policy behind step-up, a bank statement uploaded, a parked entry changed, a requisition, a material). Measured: 11 round-tripped, 23 sent both ways by the browser tests but not round trips, 121 accepted only, 0 refused only, 118 not sent; internal/web's own tests send 240 forms accepted and 42 refused against the real API, counted apart",
+      "r": "internal/web/screenroutes.go ScreenRoutes · internal/web/e2e formledger_test.go, formledger_watch_test.go, formledger_check_test.go, formclient_test.go, roundtrip_test.go, roundtrips_test.go · TestFormLedger · TestFormLedgerCheck · TestFormLedgerWatch · TestRoundTrips* · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, finance (C1): the not-yet forms of ledger, payables, treasury, close, fixed assets, revenue and reporting (85, of which 8 sent both ways and 48 accepted only by the browser tests), each a roundTrip with its refusal at a field or a waiver with its reason; notYet and notYetMost lowered with each",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, controlling (C1): the not-yet forms of cost and profit centers, hierarchies, planning, internal orders, settlement, allocations and analytics (53, of which 3 sent both ways and 14 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Form round trips, administration and approvals (C2): users, roles, org units, agents, connectors, webhooks, change requests, numbering and the approval decisions (40, of which 2 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
      }
     ]
    },
