@@ -10,15 +10,18 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
-// The round trips of controlling's master data forms (PO 2026-12-16,
-// ADR-0052 As built 2026-12-16: the form ledger): a cost center's and a
-// profit center's requests, segments, and the hierarchies with their
-// nodes and places, each form filled in as its page draws it, sent wrong
-// once and then right, its result read on the list, on the detail page
-// and through the API. A request opens a center change that waits for a
-// controller's approval (ADR-0050 §11): it is read back as the change
-// the API holds, its reason on the center's and the changes' pages and
-// what it asks for on the change's own page.
+// The round trips of controlling's master data and internal order forms
+// (PO 2026-12-16, ADR-0052 As built 2026-12-16: the form ledger): a cost
+// center's and a profit center's requests, segments, the hierarchies
+// with their nodes and places, internal orders with their budgets and
+// settlement rules, and their settlements and settlement runs, each form
+// filled in as its page draws it, sent wrong once and then right, its
+// result read on the list, on the detail page and through the API. A
+// center request opens a center change that waits for a controller's
+// approval (ADR-0050 §11): it is read back as the change the API holds,
+// its reason on the center's and the changes' pages and what it asks for
+// on the change's own page. A form that is a button alone has its
+// refusal waived (formledger_test.go's waived).
 
 // centerChanges is what the API holds of the changes waiting at path (a
 // listCenterChanges filtered to one center or hierarchy), each "kind
@@ -323,4 +326,148 @@ func TestRoundTripsOfHierarchies(t *testing.T) {
 		right: map[string]string{"node_id": s.nodes["SPARE"]},
 		read:  ofKind("place"), want: "place Office moves to spare center=" + s.cc100 + " map[node_id:" + s.nodes["SPARE"] + "]",
 		done: waits, shown: []string{"CC100", "SPARE", "Office moves to spare"}, list: listed, listed: []string{"Office moves to spare"}})
+}
+
+// orderTrips is newIntOrders' stack with company 2000's id: IO-1
+// released with a budget of 5,000.00 EUR and a rule to cost center 2000,
+// IO-2 created.
+type orderTrips struct {
+	intOrders
+	company string
+}
+
+func newOrderTrips(t *testing.T) orderTrips {
+	t.Helper()
+	s := newIntOrders(t)
+	var company string
+	for _, c := range apiItems(t, s.stack, s.ten.Human, "/v1/legal-entities") {
+		if c["code"] == "2000" {
+			company = fmt.Sprint(c["id"])
+		}
+	}
+	if company == "" {
+		t.Fatal("no company 2000")
+	}
+	return orderTrips{intOrders: s, company: company}
+}
+
+// TestRoundTripsOfInternalOrders: order FAIR-27 created (refused first
+// for a responsible cost center the company does not hold), IO-2's
+// budget set (refused first for an amount that is no number) and its
+// settlement rule set to cost center 1000 (refused first for one the
+// company does not hold), IO-1's budget supplemented (refused first
+// without a kind) and part of it transferred to IO-2 (refused first for
+// an order that is none), IO-2 released and IO-1 closed (buttons).
+func TestRoundTripsOfInternalOrders(t *testing.T) {
+	endToEnd(t)
+	s := newOrderTrips(t)
+	who := s.ten.Human
+	v := visiting(t, s.stack)
+	fair := func(t *testing.T) string {
+		t.Helper()
+		return apiList(t, s.stack, who, "/v1/internal-orders?code=FAIR-27", "code", "name", "status")
+	}
+	roundTrip(t, v, trip{route: "POST /internal-orders/new", page: "/internal-orders/new", form: "intorder-new",
+		wrong: map[string]string{"legal_entity_id": s.company, "name": "Trade fair 2027", "cost_center": "9999", "code": "FAIR-27"}, field: "cost_center",
+		right: map[string]string{"cost_center": "1000"},
+		read:  fair, want: "code=FAIR-27 name=Trade fair 2027 status=created", done: "The internal order is created.",
+		shown: []string{"FAIR-27", "Trade fair 2027"}, list: "/internal-orders?status=created", listed: []string{"FAIR-27"}})
+
+	budgetOf := func(order string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, who, "/v1"+order+"/budget", "budget", "supplements", "transfers_in", "transfers_out")
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/budget", page: s.created + "/budget", form: "intorder-form",
+		wrong: map[string]string{"amount": "three thousand"}, field: "amount", right: map[string]string{"amount": "3000.00"},
+		read: budgetOf(s.created), want: "budget=map[amount:3000.00 currency:EUR] supplements=map[amount:0.00 currency:EUR] " +
+			"transfers_in=map[amount:0.00 currency:EUR] transfers_out=map[amount:0.00 currency:EUR]",
+		done: "The budget is set.", shown: []string{"3,000.00"}, list: s.created})
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/budget-change", page: s.released + "/budget-change", form: "intorder-form",
+		wrong: map[string]string{"kind": "supplement", "amount": "lots", "text": "Second booth"}, field: "amount", right: map[string]string{"amount": "250.50"},
+		read: budgetOf(s.released), want: "budget=map[amount:5250.50 currency:EUR] supplements=map[amount:250.50 currency:EUR] " +
+			"transfers_in=map[amount:0.00 currency:EUR] transfers_out=map[amount:0.00 currency:EUR]",
+		done: "The budget is changed.", shown: []string{"250.50", "Second booth"}, list: s.released})
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/budget-transfer", page: s.released + "/budget-transfer", form: "intorder-form",
+		wrong: map[string]string{"receiving_order": "IO-99", "amount": "120.25", "text": "Booth shared with IO-2"}, field: "receiving_order",
+		right: map[string]string{"receiving_order": "IO-2"},
+		read:  budgetOf(s.released), want: "budget=map[amount:5130.25 currency:EUR] supplements=map[amount:250.50 currency:EUR] " +
+			"transfers_in=map[amount:0.00 currency:EUR] transfers_out=map[amount:120.25 currency:EUR]",
+		done: "The budget is transferred.", shown: []string{"120.25", "Booth shared with IO-2"}, list: s.created, listed: []string{"120.25"}})
+
+	orderOf := func(order string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, who, "/v1"+order, "code", "status")
+		}
+	}
+	rule := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, s.stack, who, "/v1"+s.created+"/settlement-rule", "receiver_cost_center_code")
+	}
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/settlement-rule", page: s.created + "/settlement-rule", form: "intorder-form",
+		wrong: map[string]string{"cost_center": "9999"}, field: "cost_center", right: map[string]string{"cost_center": "2000"},
+		read: rule, want: "receiver_cost_center_code=2000", done: "The settlement rule is set.", shown: []string{"Receiving cost center 2000"}, list: s.created})
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/release", page: s.created, form: "intorder-release",
+		read: orderOf(s.created), want: "code=IO-2 status=released", done: "The order is released",
+		// The list's own tab is the released orders.
+		shown: []string{"IO-2"}, list: "/internal-orders?code=IO-2", listed: []string{"IO-2"}})
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/close", page: s.released, form: "intorder-close",
+		read: orderOf(s.released), want: "code=IO-1 status=closed", done: "The order is closed.",
+		shown: []string{"IO-1"}, list: "/internal-orders?status=closed", listed: []string{"IO-1"}})
+}
+
+// TestRoundTripsOfSettlements: FAIR-26 settled up to June (refused first
+// for a period that is none), that settlement reversed (a button), and
+// the company's run up to June started from its preview (a button: the
+// preview's filter takes what is typed).
+func TestRoundTripsOfSettlements(t *testing.T) {
+	endToEnd(t)
+	s := newSettling(t)
+	who := s.f.Tenant.Human
+	v := visiting(t, s.stack)
+	order := "/internal-orders/" + s.fair.String()
+	settlements := func(t *testing.T) string {
+		t.Helper()
+		return apiList(t, s.stack, who, "/v1"+order+"/settlements", "fiscal_period", "amount", "reversal_journal_entry_number")
+	}
+	may := "fiscal_period=5 amount=map[amount:10.00 currency:EUR] reversal_journal_entry_number=<nil>"
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/settle", page: order + "/settle", form: "settle-form",
+		wrong: map[string]string{"fiscal_year": "2026", "period": "17"}, field: "period", right: map[string]string{"period": "6"},
+		read: settlements, want: may + ",fiscal_period=6 amount=map[amount:7.00 currency:EUR] reversal_journal_entry_number=<nil>", done: "The order is settled",
+		shown: []string{"Period 6 of 2026", "7.00"}, list: order + "/settlements"})
+	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/settlements/{settlement}/reverse", page: order + "/settlements", form: "settle-reverse",
+		read: settlements, want: may + ",fiscal_period=6 amount=map[amount:7.00 currency:EUR] reversal_journal_entry_number=100005",
+		// The tenant's entries are numbered from 100000: the fixture's
+		// charges and the two settlements before it took 100000 to 100004.
+		done: "The settlement is reversed.", shown: []string{"100005"}, list: order + "/settlements"})
+	runs := func(t *testing.T) string {
+		t.Helper()
+		return apiList(t, s.stack, who, "/v1/internal-order-settlement-runs", "fiscal_period", "status")
+	}
+	roundTrip(t, v, trip{route: "POST /settlement-runs/new", page: "/settlement-runs/new?legal_entity_id=" + s.f.DE.String() + "&fiscal_year=2026&period=6",
+		form: "settle-run-start", read: runs, want: "fiscal_period=5 status=completed,fiscal_period=6 status=queued", done: "The settlement run is started.",
+		shown: []string{"Period 6 of 2026"}, list: "/settlement-runs?status=queued", listed: []string{"Period 6 of 2026"}})
+}
+
+// TestRoundTripsOfASettlementRunReversed: May's run, carried out,
+// reversed (a button), its reversal queued for the workflow.
+func TestRoundTripsOfASettlementRunReversed(t *testing.T) {
+	endToEnd(t)
+	s := newSettling(t)
+	who := s.f.Tenant.Human
+	v := visiting(t, s.stack)
+	run := "/settlement-runs/" + s.run.String()
+	reversal := func(t *testing.T) string {
+		t.Helper()
+		_, body := apiRead(t, s.stack, who, "/v1/internal-order-settlement-runs/"+s.run.String())
+		r, _ := body["reversal"].(map[string]any) // a run never asked to reverse holds none
+		return fmt.Sprintf("status=%v reversal=%v", body["status"], r["status"])
+	}
+	roundTrip(t, v, trip{route: "POST /settlement-runs/{id}/reverse", page: run, form: "settle-run-reverse",
+		read: reversal, want: "status=completed reversal=queued", done: "The run's reversal is started.", shown: []string{"Reversal Queued"},
+		// The list's reversal column is drawn once a run has one: the run's
+		// amount settled is followed by it.
+		list: "/settlement-runs", listed: []string{"10.00 EUR Queued"}})
 }
