@@ -63,6 +63,8 @@ func (s *Server) agentRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.AIPolicyPath, s.signedIn(s.agentAdminPolicy))
 	route("GET "+ui.AIPolicyEditPath, s.signedIn(s.agentAdminPolicyEdit))
 	route("POST "+ui.AIPolicyEditPath, s.signedIn(s.csrf(s.agentAdminPolicySave)))
+	// The runs people ask agents for (batch 129, agentruns.go).
+	s.agentRunRoutes(route)
 }
 
 // agentAdminScreens are the operations each of the lane's routes calls, by its

@@ -15,7 +15,7 @@ An operation without a screen is in one of four categories:
 
 | Module | Operations | With a screen | Machine | Operator | Later | Undecided |
 |---|---|---|---|---|---|---|
-| agents | 17 | 9 | 4 | 0 | 4 | 0 |
+| agents | 17 | 13 | 4 | 0 | 0 | 0 |
 | analytics | 27 | 27 | 0 | 0 | 0 | 0 |
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
 | audit | 6 | 1 | 0 | 0 | 0 | 5 |
@@ -49,14 +49,18 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 786 | 559 | 20 | 5 | 22 | 180 |
+| **All** | 786 | 563 | 20 | 5 | 18 | 180 |
 
 ## agents
 
-### With a screen (9)
+### With a screen (13)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listAgentRuns` | List agent runs | `GET /agent-runs`, `POST /agent-runs/new` |
+| `requestAgentRun` | Ask for an agent run | `POST /agent-runs/new` |
+| `getAgentRun` | Get an agent run | `GET /agent-runs/{id}`, `POST /agent-runs/{id}/cancel` |
+| `cancelAgentRun` | Cancel an agent run | `POST /agent-runs/{id}/cancel` |
 | `listAgentSessions` | List agent sessions | `GET /agent-sessions` |
 | `getAgentSession` | Get an agent session | `GET /agent-sessions/{id}` |
 | `listAgentToolCalls` | List the tool calls of a session | `GET /agent-sessions/{id}` |
@@ -67,14 +71,10 @@ An operation without a screen is in one of four categories:
 | `getRecommendation` | Get a recommendation | `GET /recommendations/{id}` |
 | `decideRecommendation` | Decide a recommendation | `POST /invoices/{id}/recommendations/{rec}/decide` |
 
-### Without a screen (8)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listAgentRuns` | List agent runs | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
-| `requestAgentRun` | Ask for an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
-| `getAgentRun` | Get an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
-| `cancelAgentRun` | Cancel an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
 | `startAgentSession` | Start an agent session | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
 | `recordAgentToolCall` | Record a tool call | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
 | `endAgentSession` | End an agent session | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
@@ -489,7 +489,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 626 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 631 more |
 | `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 137 more |
 | `listPrincipals` | List principals | `GET /saved-reports/{id}/shares/new`, `POST /saved-reports/{id}/shares/new`, `GET /users` |
 | `createPrincipal` | Create a principal | `POST /users/new` |

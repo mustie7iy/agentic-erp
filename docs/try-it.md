@@ -337,6 +337,12 @@ Sign in as **Ada Admin** and open **Administration**.
   cost is 0.00 USD, because the try-out's stand-in model is priced at
   nothing. With the real Claude API switched on (below), what you do
   after the story shows here at its real cost.
+  **Agent runs** lists the runs people asked agents for, newest first,
+  and **Ask an agent** (there, for a person whose role may request agent
+  runs) asks one of the seventeen recommending agents for a run with its
+  parameters as plain fields. The run waits, queued, for the agents'
+  runner, which the try-out does not run yet, so it stays queued; the
+  person who asked may cancel it on its page.
 
 ## Part 2: the story in the terminal
 

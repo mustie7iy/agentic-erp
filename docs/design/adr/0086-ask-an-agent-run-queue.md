@@ -114,6 +114,14 @@ The runner, `erp agent serve`, is a new process the operators run, outside
 `erp-web` and outside the cell's request path, holding the agent's token
 as `erp agent` does today. It is out of S1.
 
+### 7. The screen (S4)
+
+The web workspace's **Agent runs** and **Ask an agent** pages (batch 129,
+ADR-0052 "As built: ask an agent") call the four operations of §1 and
+nothing else: no polling, a queued run's page offers to show it again.
+Reading the recommendation a run made waits for S2, which names it on the
+run.
+
 ## Consequences
 
 - A person can ask for a recommendation without a command line; nothing
