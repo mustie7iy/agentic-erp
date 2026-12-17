@@ -88,7 +88,7 @@ const (
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File." + gapOfADR
+	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 )
 
 // unscreened are the contract's operations that no screen calls, by

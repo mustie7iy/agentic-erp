@@ -290,9 +290,9 @@ func leafProblem(leaf string, open []openLeaf) string {
 		return "names no leaf of docs/tracker.json"
 	}
 	own := regexp.MustCompile(`^` + regexp.QuoteMeta(leaf) + `\b`)
-	n := 0
+	isStep, n := stepID.MatchString(leaf), 0
 	for _, l := range open {
-		if stepID.MatchString(leaf) && own.MatchString(l.ref) || !stepID.MatchString(leaf) && strings.HasPrefix(l.title, leaf) {
+		if isStep && own.MatchString(l.ref) || !isStep && strings.HasPrefix(l.title, leaf) {
 			n++
 		}
 	}

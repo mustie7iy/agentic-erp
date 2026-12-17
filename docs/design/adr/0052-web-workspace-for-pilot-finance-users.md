@@ -3783,7 +3783,8 @@ overrule:
   change request (§2's job; T73k). Every other operation is undecided: no
   screen was built and no open leaf plans one. The reasons of the areas
   §2 gave their screens in the step building their API (cash, the close,
-  tax, receivables and collections) say they are a gap against that
+  receivables and collections; the FTA VAT Audit File is not one of §2's
+  tax returns) say they are a gap against that
   decision, so the product owner sees what he is deciding. Functional "later: variants" leaves
   were not read as planning screens.
 - **Not covered here.** Whether a route calls exactly the operations its

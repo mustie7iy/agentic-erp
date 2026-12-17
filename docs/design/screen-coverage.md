@@ -1137,10 +1137,10 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `generateTaxAuditFile` | Generate an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getTaxAuditFile` | Get an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getTaxAuditFileContent` | Download an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
+| `generateTaxAuditFile` | Generate an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
+| `getTaxAuditFile` | Get an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
+| `getTaxAuditFileContent` | Download an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
 
 ## tenancy
 
