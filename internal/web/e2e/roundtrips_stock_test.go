@@ -3,6 +3,7 @@ package e2e
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,9 @@ import (
 // The round trips of the stock module's forms (PO 2026-12-16, ADR-0052 As
 // built 2026-12-16): the material master's (a material changed, a new
 // one confirmed no duplicate, a material valued at a plant, its class and
-// its price changed), each form a person types into sent wrong once and
+// its price changed), counting's (a count document made, counted, sent
+// for a recount and posted) and the warehouse's (a movement posted and a
+// document reversed), each form a person types into sent wrong once and
 // then right; a decision with nothing to type (a button) has no wrong
 // input, and its ledger row waives the refusal.
 
@@ -151,6 +154,10 @@ func TestRoundTripsOfCounts(t *testing.T) {
 		numbers[fmt.Sprint(m["description"])] = fmt.Sprint(m["number"])
 	}
 	open := strings.TrimPrefix(s.document, "/counts/")
+	// The new document is numbered next after the open one, in the range of
+	// the company's year, whichever year that is.
+	_, doc := apiRead(t, s.stack, s.ten.Human, "/v1/physical-inventory-documents/"+open)
+	next := nextNumber(t, fmt.Sprint(doc["number"]))
 	documents := func(t *testing.T) string {
 		t.Helper()
 		var out []string
@@ -165,7 +172,7 @@ func TestRoundTripsOfCounts(t *testing.T) {
 		wrong: map[string]string{"materials": numbers["Bolt M8"] + "\nNOPE-1"}, field: "materials",
 		right: map[string]string{"materials": numbers["Bolt M8"] + "\n" + numbers["Bracket"]},
 		read:  documents, want: "counting, 1 Bolt M8 -×1, 2 Bracket -×1", done: "The count document is created.",
-		shown: []string{"Bolt M8", "Bracket"}, list: "/counts", listed: []string{"PI100001"}})
+		shown: []string{"Bolt M8", "Bracket"}, list: "/counts", listed: []string{next}})
 
 	held := func(t *testing.T) string { t.Helper(); return countDocument(t, s.stack, open) }
 	roundTrip(t, v, trip{route: "POST /counts/{id}/count", page: s.document, form: "invcount-enter",
@@ -175,7 +182,7 @@ func TestRoundTripsOfCounts(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /counts/{id}/recount", page: s.document, form: "invcount-recount",
 		wrong: map[string]string{}, field: "item", right: map[string]string{"item": "1"},
 		read: held, want: "counting, 1 Nut M8 -×2, 2 Washer 38×1", done: "The items are open to be counted again.",
-		shown: []string{"Nut M8"}, list: "/counts", listed: []string{"P100S"}})
+		shown: []string{"Sent for a recount by"}, list: "/counts", listed: []string{"P100S"}})
 
 	var created string
 	for _, d := range apiItems(t, s.stack, s.ten.Human, "/v1/physical-inventory-documents?storage_location_id="+s.location) {
@@ -194,7 +201,7 @@ func TestRoundTripsOfCounts(t *testing.T) {
 // materialDocuments are the material's documents as the API holds them,
 // the latest first: "type text reason quantity reversed-by" of each line,
 // the reason the line's or the document's own (a reversal's), "-" for
-// what it does not hold.
+// what it does not hold, "reversed" when it is.
 func materialDocuments(t *testing.T, s stack, material string) string {
 	t.Helper()
 	var out []string
@@ -205,7 +212,7 @@ func materialDocuments(t *testing.T, s stack, material string) string {
 			q, _ := m["quantity"].(map[string]any)
 			reason := cmp.Or(m["reason_code"], d["reason_code"], any("-"))
 			out = append(out, fmt.Sprintf("%v %v %v %v %v", d["movement_type"], cmp.Or(d["header_text"], any("-")), reason, q["value"],
-				cmp.Or(d["reversed_by_number"], any("-"))))
+				map[bool]string{true: "reversed", false: "-"}[d["reversed_by_number"] != nil]))
 		}
 	}
 	return strings.Join(out, "; ")
@@ -229,6 +236,21 @@ func TestRoundTripsOfMovements(t *testing.T) {
 	opening := "/stock-movements/" + s.opening
 	roundTrip(t, v, trip{route: "POST /stock-movements/{id}/reverse", page: opening, form: "movement-reverse",
 		wrong: map[string]string{"reason": "NO WAY"}, field: "reason", right: map[string]string{"reason": "WRONG"},
-		read: held, want: "562 - WRONG -100 -; 561 Found in the yard FOUND 10 -; 561 - - 100 MD100002", done: "The document is reversed: this is its reversal.",
+		read: held, want: "562 - WRONG -100 -; 561 Found in the yard FOUND 10 -; 561 - - 100 reversed", done: "The document is reversed: this is its reversal.",
 		shown: []string{"WRONG"}, list: "/stock-movements?material=" + s.number, listed: []string{"562"}})
+}
+
+// nextNumber is the document number after n, its prefix and its digits'
+// width kept: a range's numbers follow one another.
+func nextNumber(t *testing.T, n string) string {
+	t.Helper()
+	i := strings.IndexFunc(n, func(r rune) bool { return r >= '0' && r <= '9' })
+	if i < 0 {
+		t.Fatalf("number %q: no digits", n)
+	}
+	v, err := strconv.Atoi(n[i:])
+	if err != nil {
+		t.Fatalf("number %q: %v", n, err)
+	}
+	return fmt.Sprintf("%s%0*d", n[:i], len(n)-i, v+1)
 }

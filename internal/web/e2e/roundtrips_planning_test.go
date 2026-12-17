@@ -35,13 +35,13 @@ func TestRoundTripsOfMaterialPlans(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /planning/plans/new", page: "/planning/plans/new?plant_id=" + s.plant.String(), form: "mrp-plan-form",
 		wrong: map[string]string{"material": s.unplanned, "reorder_point": "12.5", "account": ""}, field: "account",
 		right: map[string]string{"account": "150000"},
-		read:  plans, want: "MA2000-100000 reorder_point 30 150000 v1, MA2000-100001 reorder_point 12.5 150000 v1", done: "The material plan is saved.",
+		read:  plans, want: s.bracket + " reorder_point 30 150000 v1, " + s.unplanned + " reorder_point 12.5 150000 v1", done: "The material plan is saved.",
 		shown: []string{s.unplanned, "12.5", "150000"}, list: "/planning/plans", listed: []string{s.unplanned, "12.5"}})
 
 	plan := "/planning/plans/" + s.plan.String()
 	roundTrip(t, v, trip{route: "POST /planning/plans/{id}/edit", page: plan + "/edit", form: "mrp-plan-form",
 		wrong: map[string]string{"reorder_point": "lots"}, field: "reorder_point", right: map[string]string{"reorder_point": "40"},
-		read: plans, want: "MA2000-100000 reorder_point 40 150000 v2, MA2000-100001 reorder_point 12.5 150000 v1", done: "The material plan is changed.", detail: plan,
+		read: plans, want: s.bracket + " reorder_point 40 150000 v2, " + s.unplanned + " reorder_point 12.5 150000 v1", done: "The material plan is changed.", detail: plan,
 		shown: []string{"40"}, list: "/planning/plans", listed: []string{s.bracket, "40"}})
 
 	runs := func(t *testing.T) string {
@@ -106,7 +106,12 @@ func TestRoundTripsOfSop(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("the draft: got %d, want 200", code)
 	}
-	first := "consensus:" + fmt.Sprint(body["lines"].([]any)[0].(map[string]any)["key"])
+	lines, _ := body["lines"].([]any) // a plan has its lines
+	if len(lines) == 0 {
+		t.Fatalf("the draft: got no lines (%v), want its consensus lines", body)
+	}
+	line, _ := lines[0].(map[string]any) // a line is an object
+	first := "consensus:" + fmt.Sprint(line["key"])
 	roundTrip(t, v, trip{route: "POST /planning/sop/{id}/edit", page: s.draft + "/edit", form: "sop-edit-form",
 		wrong: map[string]string{first: "lots"}, field: first, right: map[string]string{first: "120.5"},
 		read: held, want: "draft v2: 120.5 0; draft v1: 0 0 0", done: "The consensus was saved.", detail: s.draft,

@@ -64,12 +64,12 @@ func deliveryHeld(t *testing.T, s stack, id string, names ...string) string {
 }
 
 // deliveriesOf are the order's outbound deliveries as the API holds them,
-// each as deliveryHeld gives it, by number.
+// each as deliveryHeld gives it, in the API's order (the latest first).
 func deliveriesOf(t *testing.T, s stack, order uuid.UUID, names ...string) string {
 	t.Helper()
 	var out []string
 	for _, d := range apiItems(t, s, s.ten.Human, "/v1/outbound-deliveries?sales_order_id="+order.String()) {
-		out = append(out, fmt.Sprint(d["number"], ": ", deliveryHeld(t, s, fmt.Sprint(d["id"]), names...)))
+		out = append(out, deliveryHeld(t, s, fmt.Sprint(d["id"]), names...))
 	}
 	return strings.Join(out, "; ")
 }
@@ -93,16 +93,16 @@ func TestRoundTripsOfAnOutboundDelivery(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/partial", page: doc + "/partial", form: "outbound-partial-form", press: "outbound-partial-submit",
 		wrong: map[string]string{"quantity": "two"}, field: "quantity", right: map[string]string{"quantity": "2"},
 		read: held(), want: "created picked 5/5 open 3 issue 1 of 2, reversed false", done: "The partial goods issue was posted.", detail: doc,
-		shown: []string{"MD100001", "3 EA"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
+		shown: []string{"3 EA"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/reverse-partial", page: doc, form: "outbound-reverse-partial-1",
 		read: held(), want: "created picked 5/5 open 3 issue 1 of 2, reversed true", done: "The partial goods issue was reversed.",
-		shown: []string{"MD100002"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
+		shown: []string{"Reversal document"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/goods-issue", page: doc, form: "outbound-issue",
 		read: held(), want: "goods_issued picked 5/5 open 0 issue 1 of 2, reversed true", done: "The goods issue was posted.",
 		shown: []string{"5 EA"}, list: "/outbound-deliveries?status=goods_issued", listed: []string{"Northwind Traders"}})
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/reverse", page: doc, form: "outbound-reverse",
 		read: held(), want: "goods_issue_reversed picked 5/5 open 0 issue 1 of 2, reversed true", done: "The goods issue was reversed.",
-		shown: []string{"5 EA"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
+		shown: []string{"5 EA"}, list: "/outbound-deliveries?status=goods_issue_reversed", listed: []string{"Northwind Traders"}})
 }
 
 // TestRoundTripsOfOutboundDecisions: a delivery made for the second order
@@ -120,7 +120,7 @@ func TestRoundTripsOfOutboundDecisions(t *testing.T) {
 	}
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/new", page: deliverOrder(s.fresh), form: "outbound-form", press: "outbound-submit",
 		wrong: map[string]string{"quantity": "two"}, field: "quantity", right: map[string]string{"quantity": "2"},
-		read: held(), want: "OD100001: created not_picked 0/2 open 2", done: "The outbound delivery was created.",
+		read: held(), want: "created not_picked 0/2 open 2", done: "The outbound delivery was created.",
 		shown: []string{"2 EA"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
 	made := apiItems(t, s.stack, s.ten.Human, "/v1/outbound-deliveries?sales_order_id="+s.fresh.String())
 	if len(made) != 1 {
@@ -129,7 +129,7 @@ func TestRoundTripsOfOutboundDecisions(t *testing.T) {
 	first := "/outbound-deliveries/" + fmt.Sprint(made[0]["id"])
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/cancel", page: first, form: "outbound-cancel",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Customer collects"},
-		read: held("cancellation_reason"), want: "OD100001: cancelled not_picked 0/2 open 0 cancellation_reason=Customer collects", done: "The delivery was cancelled.",
+		read: held("cancellation_reason"), want: "cancelled not_picked 0/2 open 0 cancellation_reason=Customer collects", done: "The delivery was cancelled.",
 		shown: []string{"Customer collects"}, list: "/outbound-deliveries?status=cancelled", listed: []string{"Northwind Traders"}})
 
 	pgtest.Exec(t, `INSERT INTO integration.connector (tenant_id, id, kind, name, settings, status, created_by, updated_by)
@@ -141,7 +141,7 @@ func TestRoundTripsOfOutboundDecisions(t *testing.T) {
 	page, path := "/outbound-deliveries/"+id, "/v1/outbound-deliveries/"+id
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/release", page: page, form: "outbound-release",
 		read: held("trade_compliance"),
-		want: "OD100002: created not_picked 0/5 open 5 trade_compliance=released; OD100001: cancelled not_picked 0/2 open 0 trade_compliance=<nil>", done: "The trade compliance block was released.",
+		want: "created not_picked 0/5 open 5 trade_compliance=released; cancelled not_picked 0/2 open 0 trade_compliance=<nil>", done: "The trade compliance block was released.",
 		shown: []string{"5 EA"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
 	// Five picked, three of them issued, and the picking recorded down to
 	// those three: the delivery is closed short at what was issued.
@@ -152,17 +152,22 @@ func TestRoundTripsOfOutboundDecisions(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/close-short", page: page, form: "outbound-close-short",
 		wrong: map[string]string{"reason_code": "NO WAY", "comment": "Two went missing"}, field: "reason_code", right: map[string]string{"reason_code": "TRUCK"},
 		read: held("shortfall_reason_code", "shortfall_note"),
-		want: "OD100002: closed_short partly_picked 3/5 open 0 shortfall_reason_code=TRUCK shortfall_note=Two went missing issue 1 of 3, reversed false; " +
-			"OD100001: cancelled not_picked 0/2 open 0 shortfall_reason_code=<nil> shortfall_note=<nil>", done: "The delivery was closed short.",
+		want: "closed_short partly_picked 3/5 open 0 shortfall_reason_code=TRUCK shortfall_note=Two went missing issue 1 of 3, reversed false; " +
+			"cancelled not_picked 0/2 open 0 shortfall_reason_code=<nil> shortfall_note=<nil>", done: "The delivery was closed short.",
 		shown: []string{"Truck full", "Two went missing"}, list: "/outbound-deliveries?status=closed_short", listed: []string{"Northwind Traders"}})
 	// Received on its goods issue's day, the company's today, which the
 	// API takes as the earliest and the latest day (never the UTC day).
 	_, d := apiRead(t, s.stack, s.ten.Human, path)
-	issued := fmt.Sprint(d["partial_goods_issues"].([]any)[0].(map[string]any)["goods_issue_date"])
+	partials, _ := d["partial_goods_issues"].([]any) // the closure kept its partial goods issue
+	if len(partials) != 1 {
+		t.Fatalf("the delivery closed short: got partial goods issues %v, want the one posted", d["partial_goods_issues"])
+	}
+	partial, _ := partials[0].(map[string]any) // a partial goods issue is an object
+	issued := fmt.Sprint(partial["goods_issue_date"])
 	roundTrip(t, v, trip{route: "POST /outbound-deliveries/{id}/proof-of-delivery", page: page, form: "outbound-proof",
 		wrong: map[string]string{"date": "", "signed_by": "Jo Receiver"}, field: "date", right: map[string]string{"date": issued},
 		read: held("proof_of_delivery"),
-		want: "OD100002: closed_short partly_picked 3/5 open 0 proof_of_delivery=" + issued + " Jo Receiver issue 1 of 3, reversed false; " +
-			"OD100001: cancelled not_picked 0/2 open 0 proof_of_delivery=<nil>", done: "The customer's receipt was recorded.",
+		want: "closed_short partly_picked 3/5 open 0 proof_of_delivery=" + issued + " Jo Receiver issue 1 of 3, reversed false; " +
+			"cancelled not_picked 0/2 open 0 proof_of_delivery=<nil>", done: "The customer's receipt was recorded.",
 		shown: []string{"Jo Receiver"}, list: "/outbound-deliveries", listed: []string{"Northwind Traders"}})
 }

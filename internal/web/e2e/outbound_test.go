@@ -16,7 +16,8 @@ import (
 // outbound is the stack of a configured tenant whose approver delivers
 // sales orders from stock (batch 120): plant P100 holding 100 EA of "Bolt
 // M8", two confirmed orders of 5 EA of it to Northwind Traders, and a
-// delivery of the first made through the API.
+// delivery of the first made through the API. The approver may also
+// release a delivery's trade compliance block (roundtrips_shipping_test.go).
 type outbound struct {
 	stack
 	f                fixture.Env
@@ -26,7 +27,7 @@ type outbound struct {
 
 // outboundConfig gives company 2000 the customers' reconciliation account
 // and the stock accounts of valuation class 3000 with cost of goods sold,
-// and the tenant the shortfall reason TRUCK (roundtrips_stock_test.go).
+// and the tenant the shortfall reason TRUCK (roundtrips_shipping_test.go).
 func outboundConfig(doc *config.Config) {
 	fixture.Inventory(doc)
 	de := doc.Company("2000")
