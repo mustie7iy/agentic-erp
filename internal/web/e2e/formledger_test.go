@@ -224,8 +224,8 @@ var formLedger = map[string]evidence{
 	"POST /settlement-runs/{id}/reverse":                          {accepted: "TestRoundTripsOfASettlementRunReversed", trip: true},
 	"POST /sod-rules/new":                                         {accepted: "TestRoundTripsOfAccess", refused: "TestRoundTripsOfAccess", trip: true},
 	"POST /sod-rules/{id}/end":                                    {accepted: "TestRoundTripsOfRoles", refused: "TestRoundTripsOfRoles", trip: true},
-	"POST /stock-movements/new":                                   {accepted: "TestMovementJobsInTheBrowser", refused: "TestMovementJobsInTheBrowser"},
-	"POST /stock-movements/{id}/reverse":                          {accepted: "TestMovementJobsInTheBrowser"},
+	"POST /stock-movements/new":                                   {accepted: "TestRoundTripsOfMovements", refused: "TestRoundTripsOfMovements", trip: true},
+	"POST /stock-movements/{id}/reverse":                          {accepted: "TestRoundTripsOfMovements", refused: "TestRoundTripsOfMovements", trip: true},
 	"POST /suppliers/new":                                         {accepted: "TestRoundTripsOfSuppliers", refused: "TestRoundTripsOfSuppliers", trip: true},
 	"POST /suppliers/{id}/block":                                  {accepted: "TestRoundTripsOfASupplier", refused: "TestRoundTripsOfASupplier", trip: true},
 	"POST /suppliers/{id}/unblock":                                {accepted: "TestRoundTripsOfSuppliers", refused: "TestRoundTripsOfSuppliers", trip: true},
@@ -295,7 +295,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 107
+const notYetMost = 105
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -392,8 +392,6 @@ var notYet = []string{
 	"POST /saved-reports/{id}/shares/new",
 	"POST /saved-reports/{id}/shares/{share}/end",
 	"POST /saved-reports/{id}/unschedule",
-	"POST /stock-movements/new",
-	"POST /stock-movements/{id}/reverse",
 	"POST /tax/registrations/{id}/prepare",
 	"POST /tax/returns/{id}/file",
 	"POST /tax/returns/{id}/withdraw",

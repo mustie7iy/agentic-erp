@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"testing"
@@ -188,4 +189,46 @@ func TestRoundTripsOfCounts(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /counts/{id}/post", page: "/counts/" + created, form: "invcount-post",
 		read: func(t *testing.T) string { t.Helper(); return countDocument(t, s.stack, created) }, want: "posted, 1 Bolt M8 9×1, 2 Bracket 5×1",
 		done: "The differences are posted.", shown: []string{"Bolt M8"}, list: "/counts?status=posted", listed: []string{"P100S"}})
+}
+
+// materialDocuments are the material's documents as the API holds them,
+// the latest first: "type text reason quantity reversed-by" of each line,
+// the reason the line's or the document's own (a reversal's), "-" for
+// what it does not hold.
+func materialDocuments(t *testing.T, s stack, material string) string {
+	t.Helper()
+	var out []string
+	for _, d := range apiItems(t, s, s.ten.Human, "/v1/material-documents?material_number="+material) {
+		lines, _ := d["lines"].([]any) // a document moves its lines
+		for _, l := range lines {
+			m, _ := l.(map[string]any)
+			q, _ := m["quantity"].(map[string]any)
+			reason := cmp.Or(m["reason_code"], d["reason_code"], any("-"))
+			out = append(out, fmt.Sprintf("%v %v %v %v %v", d["movement_type"], cmp.Or(d["header_text"], any("-")), reason, q["value"],
+				cmp.Or(d["reversed_by_number"], any("-"))))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// TestRoundTripsOfMovements: an initial entry of stock with its reason
+// and text (a create with a line, refused first for a quantity that is no
+// number), and the opening entry reversed with the reversal's reason
+// (refused first for a reason that is no code).
+func TestRoundTripsOfMovements(t *testing.T) {
+	endToEnd(t)
+	s := newMovements(t)
+	v := visiting(t, s.stack)
+	held := func(t *testing.T) string { t.Helper(); return materialDocuments(t, s.stack, s.number) }
+	roundTrip(t, v, trip{route: "POST /stock-movements/new", page: "/stock-movements/new?type=561", form: "movement-form", press: "movement-post",
+		wrong: map[string]string{"reason": "FOUND", "header_text": "Found in the yard", "item_material": s.number, "item_plant": "P100",
+			"item_location": "P100S", "item_quantity": "ten"}, field: "item_quantity", right: map[string]string{"item_quantity": "10"},
+		read: held, want: "561 Found in the yard FOUND 10 -; 561 - - 100 -", done: "The movement is posted.",
+		shown: []string{"Found in the yard", "FOUND", "10"}, list: "/stock-movements?material=" + s.number, listed: []string{"561"}})
+
+	opening := "/stock-movements/" + s.opening
+	roundTrip(t, v, trip{route: "POST /stock-movements/{id}/reverse", page: opening, form: "movement-reverse",
+		wrong: map[string]string{"reason": "NO WAY"}, field: "reason", right: map[string]string{"reason": "WRONG"},
+		read: held, want: "562 - WRONG -100 -; 561 Found in the yard FOUND 10 -; 561 - - 100 MD100002", done: "The document is reversed: this is its reversal.",
+		shown: []string{"WRONG"}, list: "/stock-movements?material=" + s.number, listed: []string{"562"}})
 }
