@@ -137,9 +137,9 @@ var formLedger = map[string]evidence{
 	"POST /leases/new":                                            {accepted: "TestRoundTripsOfLeases", refused: "TestRoundTripsOfLeases", trip: true},
 	"POST /leases/{id}/activate":                                  {accepted: "TestRoundTripsOfLeases", trip: true},
 	"POST /leases/{id}/edit":                                      {accepted: "TestRoundTripsOfLeases", refused: "TestRoundTripsOfLeases", trip: true},
-	"POST /material-changes/{id}/confirm-not-duplicate":           {accepted: "TestMaterialJobsInTheBrowser"},
+	"POST /material-changes/{id}/confirm-not-duplicate":           {accepted: "TestRoundTripsOfMaterials", trip: true},
 	"POST /materials/new":                                         {accepted: "TestRoundTripsOfAMaterial", refused: "TestRoundTripsOfAMaterial", trip: true},
-	"POST /materials/{id}/edit":                                   {accepted: "TestMaterialFormJobsInTheBrowser"},
+	"POST /materials/{id}/edit":                                   {accepted: "TestRoundTripsOfMaterials", refused: "TestRoundTripsOfMaterials", trip: true},
 	"POST /metric-alerts/{id}/acknowledge":                        {accepted: "TestMetricJobsInTheBrowser"},
 	"POST /metric-watchers/new":                                   {accepted: "TestMetricJobsInTheBrowser", refused: "TestMetricJobsInTheBrowser"},
 	"POST /org-units/new":                                         {accepted: "TestOrgUnitJobsInTheBrowser"},
@@ -239,8 +239,9 @@ var formLedger = map[string]evidence{
 	"POST /users/{id}/edit":                                       {accepted: "TestRoundTripsOfPeople", refused: "TestRoundTripsOfPeople", trip: true},
 	"POST /users/{id}/roles/new":                                  {accepted: "TestRoundTripsBehindStepUp", refused: "TestRoundTripsBehindStepUp", trip: true},
 	"POST /users/{id}/unbind":                                     {accepted: "TestRoundTripsOfSignInBehindStepUp", refused: "TestRoundTripsOfSignInBehindStepUp", trip: true},
-	"POST /valuations/new":                                        {accepted: "TestValuationJobsInTheBrowser", refused: "TestValuationJobsInTheBrowser"},
-	"POST /valuations/{id}/price":                                 {accepted: "TestValuationJobsInTheBrowser"},
+	"POST /valuations/new":                                        {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
+	"POST /valuations/{id}/class":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
+	"POST /valuations/{id}/price":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
 	"POST /webhooks/{id}/ping":                                    {accepted: "TestHookJobsInTheBrowser"},
 	"POST /year-end/start":                                        {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/check":                                   {accepted: "TestRoundTripsOfTheYearEnd", trip: true},
@@ -265,6 +266,7 @@ var waived = map[string]waiver{
 	"POST /invoices/{id}/match":                                   {refused: "a button: nothing typed"},
 	"POST /journal/parked/{id}/post":                              {refused: "a button: nothing typed"},
 	"POST /leases/{id}/activate":                                  {refused: "a button: nothing typed"},
+	"POST /material-changes/{id}/confirm-not-duplicate":           {refused: "a button: nothing typed"},
 	"POST /payments/{id}/cancel":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/submit":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/transmit":                                {refused: "a button: nothing typed"},
@@ -291,7 +293,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 116
+const notYetMost = 111
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -339,8 +341,6 @@ var notYet = []string{
 	"POST /dunning/{id}/confirm",
 	"POST /key-figures/new",
 	"POST /key-figures/{id}/post",
-	"POST /material-changes/{id}/confirm-not-duplicate",
-	"POST /materials/{id}/edit",
 	"POST /metric-alerts/{id}/acknowledge",
 	"POST /metric-watchers/new",
 	"POST /metric-watchers/{id}/evaluate",
@@ -399,9 +399,6 @@ var notYet = []string{
 	"POST /tax/registrations/{id}/prepare",
 	"POST /tax/returns/{id}/file",
 	"POST /tax/returns/{id}/withdraw",
-	"POST /valuations/new",
-	"POST /valuations/{id}/class",
-	"POST /valuations/{id}/price",
 	"POST /webhooks/new",
 	"POST /webhooks/{id}/delete",
 	"POST /webhooks/{id}/deliveries/{delivery}/redeliver",
