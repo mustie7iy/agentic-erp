@@ -22,7 +22,7 @@ An operation without a screen is in one of four categories:
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
-| configuration | 18 | 17 | 0 | 0 | 0 | 1 |
+| configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
 | controlling | 50 | 50 | 0 | 0 | 0 | 0 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 782 | 559 | 20 | 5 | 17 | 181 |
+| **All** | 782 | 559 | 20 | 5 | 18 | 180 |
 
 ## agents
 
@@ -179,34 +179,34 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `listCashExports` | List the exports of snapshots to treasury systems | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getCashExport` | Get an export of a snapshot to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `listCashSnapshots` | List snapshots of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getCashSnapshot` | Get a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `proposeForecastVarianceComment` | Propose a comment on a row of the forecast variance | machine | An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes. |
-| `listForecastVarianceComments` | List comments on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `createForecastVarianceComment` | Comment on a row of the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `getForecastVarianceComment` | Get a comment on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. |
-| `proposeMemoRecord` | Propose a memo record | machine | An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes. |
-| `uploadMemoRecords` | Upload a batch of memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `listMemoRecords` | List memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `createMemoRecord` | Create a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `getMemoRecord` | Get a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `updateMemoRecord` | Change a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `cancelMemoRecord` | Cancel a memo record or one occurrence | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `realiseMemoRecord` | Mark a memo record realised | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
-| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. |
+| `listCashActualLines` | List the bank statement lines behind a company's cash actuals | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCashActuals` | Get a company's cash actuals by liquidity item and bucket | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCashExports` | List the exports of snapshots to treasury systems | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCashExport` | Get an export of a snapshot to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCashSnapshots` | List snapshots of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `takeCashSnapshot` | Take a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCashSnapshot` | Get a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCashExport` | Export a snapshot of the liquidity forecast to a treasury system | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCashSnapshotFlows` | List the flows of a snapshot of the liquidity forecast | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getGroupLiquidityForecast` | Get the liquidity forecast across companies, in group currency | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getLiquidityForecastVariance` | Get a company's forecast variance for a period, attributed | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `proposeForecastVarianceComment` | Propose a comment on a row of the forecast variance | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
+| `listForecastVarianceComments` | List comments on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createForecastVarianceComment` | Comment on a row of the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getForecastVarianceComment` | Get a comment on the forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `acceptForecastVarianceCommentProposal` | Accept the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `rejectForecastVarianceCommentProposal` | Reject the forecast agent's proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listForecastVarianceDocuments` | List the documents behind a company's attributed forecast variance | undecided | No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `proposeMemoRecord` | Propose a memo record | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
+| `uploadMemoRecords` | Upload a batch of memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listMemoRecords` | List memo records | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createMemoRecord` | Create a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getMemoRecord` | Get a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateMemoRecord` | Change a memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `acceptMemoRecordProposal` | Accept an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelMemoRecord` | Cancel a memo record or one occurrence | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `realiseMemoRecord` | Mark a memo record realised | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `rejectMemoRecordProposal` | Reject an agent's proposed memo record | undecided | No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## closing
 
@@ -238,16 +238,16 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `proposeAccrual` | Propose an accrual | machine | An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes. |
-| `getCloseCalendar` | Get a company's close calendar | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `updateCloseTask` | Assign a close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `proposeVarianceComment` | Propose a variance comment | machine | An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes. |
-| `listVarianceComments` | List variance comments | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `createVarianceComment` | Write a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `getVarianceComment` | Get a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `acceptVarianceComment` | Accept a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `rejectVarianceComment` | Reject a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
-| `updateYearCloseTask` | Assign a year close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. |
+| `proposeAccrual` | Propose an accrual | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
+| `getCloseCalendar` | Get a company's close calendar | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateCloseTask` | Assign a close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `proposeVarianceComment` | Propose a variance comment | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
+| `listVarianceComments` | List variance comments | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createVarianceComment` | Write a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getVarianceComment` | Get a variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `acceptVarianceComment` | Accept a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `rejectVarianceComment` | Reject a proposed variance comment | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `updateYearCloseTask` | Assign a year close task | undecided | No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## collections
 
@@ -271,22 +271,22 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
+| `listCollectorAssignments` | List collector assignments | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCollectorAssignment` | Assign a customer to a collector | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCollectorAssignment` | Get a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `removeCollectorAssignment` | Remove a collector assignment | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listCustomerContacts` | List contacts with customers | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerContact` | Record a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerContact` | Get a contact with a customer | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 | `createDisputeCase` | Open a dispute case on a customer's open items | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
-| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. |
+| `updateDisputeCase` | Assign a dispute case or note on it | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listDunningBlocks` | List dunning blocks | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createDunningBlock` | Block a customer or one of its open items from dunning | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getDunningBlock` | Get a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `releaseDunningBlock` | Release a dunning block | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `listPromisesToPay` | List promises to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createPromiseToPay` | Record a customer's promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getPromiseToPay` | Get a promise to pay | undecided | No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 
@@ -316,7 +316,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `applyCountryPack` | Apply a country pack to a company | undecided | No screen yet, and no tracker leaf plans one: applying a country pack to a company (the packs' list has its screen). |
+| `applyCountryPack` | Apply a country pack to a company | later | Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request. Tracker: T73k. |
 
 ## consolidation
 
@@ -859,7 +859,7 @@ An operation without a screen is in one of four categories:
 | `getBankFile` | Get a bank file | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `getBankFileContent` | Download a bank file | undecided | No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it. |
 | `reportBankFileStatus` | Apply the bank's status report to a bank file | undecided | No screen yet, and no tracker leaf plans one: a bank file's download and the bank's status report on it. |
-| `proposeBankStatementLine` | Propose a match or exclusion of a bank statement line | machine | An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes. |
+| `proposeBankStatementLine` | Propose a match or exclusion of a bank statement line | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
 | `acceptBankStatementGap` | Accept a bank statement's gap | undecided | No screen yet, and no tracker leaf plans one: accepting a gap between bank statements. |
 
 ## platform
@@ -988,15 +988,15 @@ An operation without a screen is in one of four categories:
 | `listBadDebtReliefs` | List bad debt reliefs | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
 | `getBadDebtRelief` | Get a bad debt relief | later | Planned among the Sales screens left for later (batch 119). Tracker: Sales screens left for later (batch 119). |
-| `listCustomerDownPayments` | List customer down payments | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `createCustomerDownPayment` | Request a down payment from a customer | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `getCustomerDownPayment` | Get a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `cancelCustomerDownPayment` | Cancel a customer down payment request | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `clearCustomerDownPayment` | Clear a customer down payment against the final invoice | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. |
-| `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. |
+| `listCustomerDownPayments` | List customer down payments | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `createCustomerDownPayment` | Request a down payment from a customer | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getCustomerDownPayment` | Get a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `cancelCustomerDownPayment` | Cancel a customer down payment request | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `clearCustomerDownPayment` | Clear a customer down payment against the final invoice | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `receiveCustomerDownPayment` | Receive a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `reverseCustomerDownPayment` | Reverse a customer down payment received | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `reverseCustomerDownPaymentClearing` | Reverse the latest clearing of a customer down payment | undecided | No screen yet, and no tracker leaf plans one: customer down payments. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | undecided | No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## records
 
@@ -1137,10 +1137,10 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `generateTaxAuditFile` | Generate an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `getTaxAuditFile` | Get an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
-| `getTaxAuditFileContent` | Download an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. |
+| `listTaxAuditFiles` | List a registration's FTA VAT Audit Files | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `generateTaxAuditFile` | Generate an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getTaxAuditFile` | Get an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
+| `getTaxAuditFileContent` | Download an FTA VAT Audit File | undecided | No screen yet, and no tracker leaf plans one: the FTA VAT Audit File. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## tenancy
 

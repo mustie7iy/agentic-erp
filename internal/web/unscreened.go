@@ -43,23 +43,26 @@ const (
 	lSales      = "Sales screens left for later (batch 119)"
 )
 
-// The reasons, worded for the product owner.
+// The reasons, worded for the product owner. gapOfADR ends those of the
+// areas ADR-0052 §2 gave their screens in the step building their API.
 const (
+	gapOfADR = " ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision."
+
 	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
-	rProposal        = "An agent's proposal (x-autonomy: propose); a person accepts or rejects what it proposes."
+	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
 	rOperations      = "The support agent and API consumers list operations (ADR-0072); a screen shows the progress of the operation it started."
 	rMigration       = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
 	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
+	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uAudit         = "No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain."
-	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments."
-	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones."
-	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments."
-	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change."
-	uPack          = "No screen yet, and no tracker leaf plans one: applying a country pack to a company (the packs' list has its screen)."
+	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
+	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
+	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
+	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
 	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
 	uGRC           = "No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078)."
@@ -77,15 +80,15 @@ const (
 	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
 	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
-	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments."
-	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit."
+	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
+	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
 	uRecords       = "No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079)."
 	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
-	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File." + gapOfADR
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -160,7 +163,7 @@ var unscreened = map[string]noScreen{
 	"createPromiseToPay":        {catUndecided, uCollections, ""},
 	"getPromiseToPay":           {catUndecided, uCollections, ""},
 	// configuration
-	"applyCountryPack": {catUndecided, uPack, ""},
+	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},

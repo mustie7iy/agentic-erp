@@ -282,23 +282,24 @@ func openLeaves(t *testing.T) []openLeaf {
 var stepID = regexp.MustCompile(`^T\d+[a-z0-9]*$`)
 
 // leafProblem says why leaf names no open leaf of the tracker, or "": a
-// T-number names one when an open leaf's title or reference names it, the
-// start of a title when exactly one open leaf's title starts with it.
+// T-number names the one open leaf whose reference starts with it (its own
+// number; open leaves mention other, done leaves' numbers in their text), the
+// start of a title the one open leaf whose title starts with it.
 func leafProblem(leaf string, open []openLeaf) string {
+	if leaf == "" {
+		return "names no leaf of docs/tracker.json"
+	}
+	own := regexp.MustCompile(`^` + regexp.QuoteMeta(leaf) + `\b`)
 	n := 0
 	for _, l := range open {
-		if stepID.MatchString(leaf) {
-			if regexp.MustCompile(`\b` + leaf + `\b`).MatchString(l.title + " " + l.ref) {
-				return ""
-			}
-		} else if leaf != "" && strings.HasPrefix(l.title, leaf) {
+		if stepID.MatchString(leaf) && own.MatchString(l.ref) || !stepID.MatchString(leaf) && strings.HasPrefix(l.title, leaf) {
 			n++
 		}
 	}
 	if n == 1 {
 		return ""
 	}
-	return fmt.Sprintf("names %q, which %d open leaves of docs/tracker.json name (by T-number, or the start of exactly one title)", leaf, n)
+	return fmt.Sprintf("names %q, which %d open leaves of docs/tracker.json carry (as the start of their reference, a T-number, or of their title), want exactly one", leaf, n)
 }
 
 // coverageProblems lists the operations the contract, the screens'
@@ -323,7 +324,7 @@ func coverageProblems(ops map[string]specOperation, screens map[string][]string,
 		if _, ok := ops[id]; !ok {
 			out = append(out, fmt.Sprintf("%s: in unscreened, but no such operation in the contract", id))
 		}
-		if !slices.Contains([]category{catMachine, catOperator, catLater, catUndecided}, n.category) {
+		if !slices.ContainsFunc(categoryMeanings, func(m categoryMeaning) bool { return m.category == n.category }) {
 			out = append(out, fmt.Sprintf("%s: category %q, want machine, operator, later or undecided", id, n.category))
 		}
 		if strings.TrimSpace(n.reason) == "" {
@@ -358,7 +359,8 @@ func TestEveryOperationScreenedOrClassified(t *testing.T) {
 func TestCoverageProblems(t *testing.T) {
 	ops := map[string]specOperation{"getA": {ID: "getA"}, "getB": {ID: "getB"}}
 	screens := map[string][]string{"getA": {"GET /a"}}
-	open := []openLeaf{{"Purchasing screens left for later (batch 118's plan): the catalog", ""}, {"Master data screens", "T73k"}}
+	open := []openLeaf{{"Purchasing screens left for later (batch 118's plan): the catalog", ""}, {"Master data screens", "T73k"},
+		{"Split leaf", "T2 (split from T1, done) · after T73k"}}
 	for name, c := range map[string]struct {
 		uns  map[string]noScreen
 		ops  map[string]specOperation
@@ -372,8 +374,8 @@ func TestCoverageProblems(t *testing.T) {
 		"an operation gone":             {map[string]noScreen{"getB": {catMachine, "x", ""}, "getC": {catMachine, "x", ""}}, ops, "getC: in unscreened, but no such operation"},
 		"an unknown category":           {map[string]noScreen{"getB": {"someday", "x", ""}}, ops, `category "someday"`},
 		"no reason":                     {map[string]noScreen{"getB": {catMachine, " ", ""}}, ops, "getB: no reason"},
-		"later without a leaf":          {map[string]noScreen{"getB": {catLater, "x", ""}}, ops, "0 open leaves"},
-		"later naming a done leaf":      {map[string]noScreen{"getB": {catLater, "x", "T1"}}, ops, `names "T1"`},
+		"later without a leaf":          {map[string]noScreen{"getB": {catLater, "x", ""}}, ops, "names no leaf"},
+		"later naming a done leaf":      {map[string]noScreen{"getB": {catLater, "x", "T1"}}, ops, `names "T1", which 0 open leaves`},
 		"later naming an unknown title": {map[string]noScreen{"getB": {catLater, "x", "Sales screens"}}, ops, `names "Sales screens"`},
 		"a leaf on another category":    {map[string]noScreen{"getB": {catUndecided, "x", "T73k"}}, ops, "undecided names the leaf"},
 	} {
@@ -416,10 +418,12 @@ func TestScreenCoverage(t *testing.T) {
 
 // categoryMeanings are the categories in the page's order, with what each
 // means to its reader.
-var categoryMeanings = []struct {
+type categoryMeaning struct {
 	category category
 	meaning  string
-}{
+}
+
+var categoryMeanings = []categoryMeaning{
 	{catMachine, "used by other systems, agents, webhooks or connectors: no screen by design"},
 	{catOperator, "run by operators or the implementation team from the command line"},
 	{catLater, "approved, not built yet: the tracker leaf that plans its screen is named"},

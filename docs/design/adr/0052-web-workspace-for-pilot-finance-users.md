@@ -3750,9 +3750,10 @@ overrule:
   with a category and a reason: `machine` (an agent's, an API consumer's,
   a webhook's or a connector's: no screen by design), `operator` (run from
   the command line or the control plane), `later` (approved, not built:
-  it names an open leaf of `docs/tracker.json`, by T-number or by the
-  start of exactly one open leaf's title, since the screens' "left for
-  later" leaves carry no T-number) and `undecided` (the product owner's
+  it names exactly one open leaf of `docs/tracker.json`, by the T-number
+  its reference starts with, never one merely mentioned in another leaf's
+  text, or by the start of its title, since the screens' "left for later"
+  leaves carry no T-number) and `undecided` (the product owner's
   decision). `TestEveryOperationScreenedOrClassified`, in the guarded
   `operations_test.go`, fails when an operation is in neither list or in
   both, when the list names an operation the contract lacks, when a
@@ -3768,7 +3769,7 @@ overrule:
   first tag), the operations with a screen and up to three of the routes
   calling them, and those without one with their category and reason,
   with totals. On 16 December 2026: 782 operations, 559 with a screen, 20
-  machine, 5 operator, 17 later, 181 undecided.
+  machine, 5 operator, 18 later, 180 undecided.
 - **Classified by default.** Machine: an agent's own records and its
   proposals (`x-autonomy: propose`, a person deciding what it proposes),
   the support agent's list of operations, and reads of one object by id
@@ -3778,8 +3779,12 @@ overrule:
   award's withdrawal and a down payment request (the Purchasing screens'
   leaf of batch 118); a dispute case's creation and bad debt relief (the
   Sales screens' leaf of batch 119); bank account and partner change
-  requests (T73k). Every other operation is undecided: no screen was
-  built and no open leaf plans one. Functional "later: variants" leaves
+  requests, and applying a country pack, which drafts a configuration
+  change request (§2's job; T73k). Every other operation is undecided: no
+  screen was built and no open leaf plans one. The reasons of the areas
+  §2 gave their screens in the step building their API (cash, the close,
+  tax, receivables and collections) say they are a gap against that
+  decision, so the product owner sees what he is deciding. Functional "later: variants" leaves
   were not read as planning screens.
 - **Not covered here.** Whether a route calls exactly the operations its
   inventory lists is the crawler's step (batch 127, `crawl`). A change to
