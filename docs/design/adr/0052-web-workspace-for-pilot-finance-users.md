@@ -3838,6 +3838,12 @@ overrule:
   others; its action must be the route the ledger names. It runs without a
   browser, on every runner, in seconds; the pages' own browser checks
   (axe, widths, languages, htmx) stay in the `…InTheBrowser` tests.
+  A form with more than one button is sent as the person clicks one
+  (`trip.press`, batch 127 rtfin): the button's own name and value go
+  with the form, to its `formaction` in its `formenctype` when it names
+  them (a new journal entry parked from its lines and parked from a file
+  are one form with two such buttons); a form without an id is found by
+  the path it is posted to, never a filter sent with a get to that path.
 - **A ledger declared, checked per test.** `formLedger`
   (`formledger_test.go`) names, per route, the test that shows it
   accepted and the one that shows it refused at a field, and whether both
