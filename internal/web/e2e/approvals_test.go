@@ -176,7 +176,7 @@ func waitFor(t *testing.T, ctx context.Context, path, text string) {
 	t.Helper()
 	var last string
 	pgtest.Eventually(t, 20*time.Second, func() bool {
-		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](shown))
+		got, err := seen(ctx)
 		last = got
 		return err == nil && strings.HasPrefix(got, path+" ") && strings.Contains(got, text)
 	}, "the browser did not reach %s with %q: %s", path, text, lastSeen{&last})
