@@ -3892,6 +3892,29 @@ overrule:
   form, with no field marked, where a missing file is marked at its
   field; §10's "never a mocked API" for handler tests holds for the
   ordinary answers, while the rarer ones are stubbed (`stubStack`).
+- **Payables (batch 127 `rtfin2`, 2026-12-16).** Its 18 forms are
+  round trips (`roundtrips_payables_test.go`): a supplier requested and
+  its unblocking requested, a supplier invoice captured from its
+  document, changed, matched, held, released, posted, reversed and
+  cancelled, down payments cleared against it, an agent's recommendation
+  decided, and a payment run proposed, its proposal cancelled, a run
+  rejected, released, its second approval asked for again, and a bank
+  file sent. The match, the cancellation, the request for the second
+  approval and the transmission are buttons: their refusals are waived.
+  Decided by default: a reason or comment no document's page shows (an
+  invoice's release comment, a reversal's and a cancellation's reason, a
+  run's rejection and release, a recommendation's comment) is read back
+  on the document's audit history, the person holding the audit
+  history's permission as an auditor would; what a test sets up after
+  the stack is built goes through the API with a token of the stack's
+  provider (`apiSend`), as `apiRead` reads. The request for the second
+  approval is drawn on a run's page only after its release was refused
+  for it, or once a request was withdrawn: its round trip starts from a
+  request withdrawn. Left as found (no security, tenancy, money or data
+  finding): a recommendation's choice is a group of radio buttons whose
+  message is tied to its fieldset and marks no field invalid, so a
+  decision sent without a choice is no refusal at a field in the watch's
+  terms; its round trip is refused for a comment too long instead.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
