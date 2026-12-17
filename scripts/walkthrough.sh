@@ -94,11 +94,16 @@ PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=lib/on-exit.sh
 . "$ROOT/scripts/lib/on-exit.sh"
 TODAY=$(company_day)
-# A payment run is dated TODAY, the company's day. The migration (step 3)
-# loads the suppliers' bank accounts valid from the day before partner's
-# day, the earliest of the tenant's companies' days (partner.Migration's
-# one-day exemption from the backdating control, ADR-0051 As built; PO
-# 2026-11-02), so a Toronto evening's run finds them, on 31 December too.
+# A payment run is dated the company's day when it is proposed (step 7's
+# RUN_DAY, which its statement of step 8 is dated by too; TODAY until
+# then), never before: a run dated before an item's posting leaves the
+# item out, and a story crossing midnight posts on the later day. The
+# migration (step 3) loads the suppliers' bank accounts valid from the
+# day before partner's day, the earliest of the tenant's companies' days
+# (partner.Migration's one-day exemption from the backdating control,
+# ADR-0051 As built; PO 2026-11-02), so a Toronto evening's run finds
+# them, on 31 December too.
+RUN_DAY=$TODAY
 YEAR=${TODAY:0:4}
 PREV=$((YEAR - 1))
 CC=3000 # the pilot's SAP company code, Maple Industries Canada in the mock extract
@@ -2935,8 +2940,12 @@ method_order() {
   as tom
   say "Tom proposes a run in CAD without a house bank: each supplier is paid by the first method of that order"
   say "it may be paid by, through the bank ranked for the method; items that fix a method are paid by it, apart."
+  # The run is dated Maple's day at the step, not the day the story started:
+  # step 6 posts the credit memo on Maple's day then, and a run dated before
+  # an item's posting leaves the item out, so a story crossing midnight would
+  # find the run without it.
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' getPaymentRun -p "id=$run"
@@ -2973,8 +2982,13 @@ step_payment() {
   as tom
   say "Tom proposes a run from the RBC account for everything due within 30 days: Tyrell's invoice less"
   say "the credit memo and the 2% discount, and the open payables migrated from SAP that are overdue."
+  # The run, and step 8's statement of its payments, are dated Maple's day at
+  # the step (RUN_DAY), not the day the story started: step 6 posts the
+  # credit memo on Maple's day then, and a run dated before an item's posting
+  # leaves the item out, so a story crossing midnight would pay TY-5001 without it.
+  RUN_DAY=$(company_day)
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$RUN_DAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   RUN=$(field .resource | sed 's|.*/||')
   api 200 '"run \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency) from \(.house_bank_code), proposed by Tom"' getPaymentRun -p "id=$RUN"
@@ -3078,9 +3092,9 @@ step_payment() {
   passed
 }
 
-# statement writes a camt.053 statement of the RBC account for today: an
-# opening balance and one debit per payment of the run, with its
-# end-to-end id, as the bank reports them.
+# statement writes a camt.053 statement of the RBC account for the day
+# step 7's run is dated (RUN_DAY): an opening balance and one debit per
+# payment of the run, with its end-to-end id, as the bank reports them.
 statement() {
   local opening=$1 total=0 closing a
   for a in $(jq -r '.items[].amount.amount' "$WORK/payments.json"); do
@@ -3090,12 +3104,12 @@ statement() {
   {
     printf '<?xml version="1.0" encoding="UTF-8"?>\n'
     printf '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt>\n'
-    printf '<GrpHdr><MsgId>RBC-%s</MsgId><CreDtTm>%sT23:00:00</CreDtTm></GrpHdr>\n' "$TODAY" "$TODAY"
-    printf '<Stmt><Id>RBC-1000001-%s</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><Othr><Id>1000001</Id></Othr></Id><Ccy>CAD</Ccy></Acct>\n' "$TODAY"
-    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$opening" "$TODAY"
-    printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$closing" "$TODAY"
+    printf '<GrpHdr><MsgId>RBC-%s</MsgId><CreDtTm>%sT23:00:00</CreDtTm></GrpHdr>\n' "$RUN_DAY" "$RUN_DAY"
+    printf '<Stmt><Id>RBC-1000001-%s</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><Othr><Id>1000001</Id></Othr></Id><Ccy>CAD</Ccy></Acct>\n' "$RUN_DAY"
+    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$opening" "$RUN_DAY"
+    printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$closing" "$RUN_DAY"
     # The bank lost the last payment's end-to-end id (ISO 20022's NOTPROVIDED): no rule finds it (T73g2).
-    jq -r --arg d "$TODAY" '(.items | length) as $n | .items | to_entries[] | (if .key == $n - 1 then "NOTPROVIDED" else .value.end_to_end_id end) as $e2e | .value
+    jq -r --arg d "$RUN_DAY" '(.items | length) as $n | .items | to_entries[] | (if .key == $n - 1 then "NOTPROVIDED" else .value.end_to_end_id end) as $e2e | .value
       | "<Ntry><Amt Ccy=\"CAD\">\(.amount.amount)</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>\($d)</Dt></BookgDt><ValDt><Dt>\($d)</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><Refs><EndToEndId>\($e2e)</EndToEndId></Refs></TxDtls></NtryDtls></Ntry>"' "$WORK/payments.json"
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053.xml"
@@ -3203,7 +3217,7 @@ step_statement() {
   recurring_rent
   partners_named
   local yesterday
-  yesterday=$(date_add "$TODAY" -1)
+  yesterday=$(date_add "$RUN_DAY" -1)
   say "RBC's statement of $yesterday, before the funding, closes the empty account at 0.00. Tom imports it:"
   empty_statement "$yesterday" 0.00
   api 201 '.statements[] | "statement \(.statement_ref): \(.status), closing \(.closing_balance.amount) \(.closing_balance.currency)"' \
@@ -3310,7 +3324,7 @@ step_fx() {
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$first\", \"posting_date\": \"$first\", \"currency\": \"USD\", \"header_text\": \"Fund the RBC USD account\", \"lines\": [{\"account_id\": \"$usd_bank\", \"amount\": {\"amount\": \"5000.00\", \"currency\": \"USD\"}}, {\"account_id\": \"$sap_bank\", \"amount\": {\"amount\": \"-5000.00\", \"currency\": \"USD\"}}]}"
   say "The USD bank pays in USD only: a CAD run from it is refused."
   refused 422 payments.currency_mismatch proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBCUS\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$TODAY\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBCUS\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(company_day)\"}"
   say "At the month's end the account is worth USD 5,000.00 x 1.40 = CAD 7,000.00: the preview shows the gain."
   api 200 '.items[] | "account \(.account_id | acct): \(.amount.amount) \(.amount.currency), booked \(.amount_lc.amount), valued \(.valued_lc.amount) at \(.rate | sub("0+$"; "")): \(.direction) \(.difference_lc.amount) CAD"' previewRevaluation \
     -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$eom\"}"
@@ -14168,8 +14182,10 @@ service_order() {
   entry=$(field .journal_entry_id)
   as tom
   say "Tom proposes a run from RBC for what is due within 30 days; it pays the cleaning invoice:"
+  # Dated Maple's day at the step, as step 7's run: an item an earlier step
+  # posted on Maple's day after a midnight the story crossed is in the run.
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' listPayments -p "id=$run" -p page_size=100
@@ -18387,7 +18403,7 @@ count_recount_document() {
 }
 
 step_count() {
-  local loss brackets ind_a ind_c due bolts from token apply weeks
+  local loss brackets ind_a ind_c due bolts from token apply weeks day
   heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
@@ -18426,13 +18442,17 @@ step_count() {
   say "The list leaves out what an open count holds:"
   QUIET=1 api 200 '' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due while counted" "$(field '.items | length')" 0
-  weeks=$(date_add "$TODAY" 91)
+  # The calendar starts no earlier than Maple's day and plans an overdue count
+  # on it: its day at the step, not the day the story started, so a story
+  # crossing midnight reads it from the day it is.
+  day=$(company_day)
+  weeks=$(date_add "$day" 91)
   say "The count calendar of the next thirteen weeks (S2c4; SAP's planned count date, from memory) shows them once,"
   say "today, as held by that document, and plans no further count of them until it is posted:"
   api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), \(.status) \(.open_count_number // "")"' \
-    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$day" -p "to=$weeks"
   expect "the calendar while counted" "$(field '"\(.items | length) " + ([.items[] | "\(.status) \(.open_count_id) \(.planned_on)"] | unique | join(","))')" \
-    "2 count_open $doc $TODAY"
+    "2 count_open $doc $day"
   say "While it is counted no bracket leaves the main store, whatever posts it:"
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
   refused 409 inventory.posting_blocked createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
@@ -18539,9 +18559,11 @@ step_count() {
   expect "the counts due once counted" "$(field '.items | length')" 0
   say "Her calendar of the next thirteen weeks plans the brackets' next count 90 days on, by their indicator's interval;"
   say "the bolts' falls in a year, outside it. Days are calendar days: there is no factory calendar:"
+  day=$(company_day)
+  weeks=$(date_add "$day" 91)
   api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), indicator \(.indicator_code) every \(.interval_days) days, last counted \(.last_counted_on), \(.status)"' \
-    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
-  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$TODAY" 90) planned"
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$day" -p "to=$weeks"
+  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$day" 90) planned"
   say "Ines takes the bolts' indicator C off (S2c3; SAP MM02, from memory): kept as removed, they are counted by no"
   say "indicator at the plant from then on, and the count planning agent counts them by their class's interval; once:"
   QUIET=1 api 200 '' listCycleCountMaterials -p "plant_id=$PLANT" -p "material_id=$BOLT" -p status=active
@@ -20623,7 +20645,7 @@ step_available_to_promise() {
 # it ends; her order of 5 asked for in three days is confirmed only what
 # the stock has left, none, since the first order's promise counts.
 lead_time_check() {
-  local latch order soon
+  local latch order soon LEAD_DAY
   as mira
   say "Mira creates a door latch kept in Toronto's main store; Priya approves it, Ines values it and Wade enters 20:"
   api 201 '"material \(.number) \(.description)"' createMaterial -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Door latch L10\",
@@ -20644,7 +20666,11 @@ lead_time_check() {
     createMaterialPlan -body "{\"plant_id\": \"$PLANT\", \"material_id\": \"$latch\", \"mrp_type\": \"no_planning\", \"reorder_point\": \"0\",
       \"account_id\": \"$(account 6000)\", \"replenishment_lead_time_days\": 10}"
   as sally
+  # latch_order and latch_change set LEAD_DAY to Maple's day as they ask: the
+  # lead time ends 10 days after the day the order is checked, not the day the
+  # story started, so a story crossing midnight still finds the day it ends.
   latch_order() { # quantity, requested delivery date: a draft order of Northwind's for latches from Toronto, confirmed
+    LEAD_DAY=$(company_day)
     QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
         \"requested_delivery_date\": \"$2\", \"items\": [{\"material_id\": \"$latch\", \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"},
         \"unit_price\": {\"amount\": \"6.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
@@ -20657,7 +20683,7 @@ lead_time_check() {
   say "20 in stock and 30 on the lead time, until the day it ends:"
   latch_order 50 "$(date_add "$TODAY" 14)"
   expect "the order on the lead time" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" \
-    "50 30 $(date_add "$TODAY" 10)"
+    "50 30 $(date_add "$LEAD_DAY" 10)"
   say "An order of 5 asked for in three days is too soon to replenish: it has only what the stock has left, none:"
   latch_order 5 "$(date_add "$TODAY" 3)"
   expect "the order too soon" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value // "none")"')" "0 none"
@@ -20704,7 +20730,7 @@ later_confirmation() {
   latch_order 12 "$(date_add "$TODAY" 3)"
   api 200 '.items[0].schedule_lines[] | "  line \(.line_no): \(.confirmed_quantity.value) \(.confirmed_quantity.unit) on \(.date)"' getSalesOrder -p "id=$order"
   expect "the schedule lines" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
-    "$(date_add "$TODAY" 3) 8, $(date_add "$TODAY" 10) 4"
+    "$(date_add "$TODAY" 3) 8, $(date_add "$LEAD_DAY" 10) 4"
   as wade
   say "Wade cannot deliver all 12 now: the second line is confirmed for the lead time's end. A delivery of what is open takes"
   say "the first line's 8:"
@@ -20733,12 +20759,13 @@ date_recheck() {
   say "delivery date, from memory):"
   for order in "$later" "$soon"; do
     QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    LEAD_DAY=$(company_day)
     api 200 '"sales order \(.document_number) asked for \(.requested_delivery_date): \(.items[0].confirmed_quantity.value) of \(.items[0].quantity.value) confirmed, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
       changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes them in two weeks\", \"requested_delivery_date\": \"$(date_add "$TODAY" 14)\"}"
   done
   expect "the order of 5, confirmed in full on the new date" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
     "$(date_add "$TODAY" 14) 5"
-  expect "its part on the lead time" "$(field '"\(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" "5 $(date_add "$TODAY" 10)"
+  expect "its part on the lead time" "$(field '"\(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" "5 $(date_add "$LEAD_DAY" 10)"
   QUIET=1 api 200 '' getSalesOrder -p "id=$later"
   expect "the order of 12, its 8 in delivery kept, in one line on the new date" \
     "$(field '"\(.items[0].in_delivery_quantity.value) \([.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", "))"')" \
@@ -20754,7 +20781,7 @@ date_recheck() {
 # checked, which Maple confirms on the lead time's end, a line of their
 # own. Northwind then takes 7: the cut comes off the later line.
 quantity_kept() {
-  local latch=$1 order
+  local latch=$1 order added
   as wade
   say "Wade enters 15 latches; after the three latch orders' promises, 6 are free:"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
@@ -20773,16 +20800,18 @@ quantity_kept() {
   say "for them Maple confirms them on the lead time's end, a schedule line of their own (product owner 2026-11-30):"
   latch_change() { # quantity: the order of latches changed to it
     QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    LEAD_DAY=$(company_day)
     api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, the promise kept, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
       changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes $1\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"}}]}"
   }
   latch_change 8
+  added=$(date_add "$LEAD_DAY" 10)
   expect "the order raised to 8, the 6 promised on their day and the 2 added later" \
-    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 2"
+    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $added 2"
   say "Northwind then takes 7: the cut comes off the later line, so the earliest promise stands:"
   latch_change 7
   expect "the order cut to 7" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
-    "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 1"
+    "$(date_add "$TODAY" 3) 6, $added 1"
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):
