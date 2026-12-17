@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
-	"github.com/mustie7iy/agentic-erp/internal/platform/authn/authntest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
@@ -24,47 +22,21 @@ import (
 // through the API. A form that is a button alone has its refusal waived
 // (formledger_test.go's waived).
 
-// grant gives who permissions besides the stack's own, through a role of
-// their own (once per tenant): the audit history's (audit.event.read),
-// where the reasons and comments a document's page does not show are read
-// back, as an auditor's would be, or one a step of the setup needs.
-func grant(t *testing.T, ten pgtest.Tenant, who pgtest.Actor, permissions ...string) {
-	t.Helper()
-	role := uuid.Must(uuid.NewV7())
-	pgtest.Exec(t, `INSERT INTO identity.role (tenant_id, id, code, name, status, created_by, updated_by) VALUES ($1, $2, 'granted', 'Granted', 'active', $3, $3)`,
-		ten.ID, role, ten.Human.ID)
-	for _, p := range permissions {
-		pgtest.Exec(t, `INSERT INTO identity.role_permission (tenant_id, id, role_id, permission_code, valid_from, created_by)
-			VALUES ($1, gen_random_uuid(), $2, $3, current_date - 1, $4)`, ten.ID, role, p, ten.Human.ID)
-	}
-	pgtest.Exec(t, `INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by) VALUES ($1, gen_random_uuid(), $2, $3, current_date - 1, $2)`,
-		ten.ID, who.ID, role)
-}
-
 // apiSend is the API's answer to a write of body to path at the version
-// ifMatch ("": none), as who, with a token of the stack's own provider
-// (the fixture's no longer signs the tenant's people in once the stack is
-// built): what the test sets up through the API after the stack is
-// built. It fails unless the API answers code.
+// ifMatch ("": none), as who: what the test sets up through the API once
+// the stack is built, when the fixture no longer signs its people in. It
+// fails unless the API answers code.
 func apiSend(t *testing.T, s stack, who pgtest.Actor, code int, path, body, ifMatch string) map[string]any {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+s.is.TokenFor(t, authntest.User{Tenant: s.ten.ID, Subject: who.Subject}, uuid.NewString()))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", uuid.NewString())
 	if ifMatch != "" {
 		req.Header.Set("If-Match", ifMatch)
 	}
-	rec := httptest.NewRecorder()
-	s.api.Handler.ServeHTTP(rec, req)
-	var out map[string]any
-	if rec.Body.Len() > 0 {
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatalf("POST %s: %v in %s", path, err, rec.Body)
-		}
-	}
-	if rec.Code != code {
-		t.Fatalf("POST %s: got %d %v, want %d", path, rec.Code, out, code)
+	got, out := apiDo(t, s, who, req)
+	if got != code {
+		t.Fatalf("POST %s: got %d %v, want %d", path, got, out, code)
 	}
 	return out
 }
@@ -79,20 +51,10 @@ func versionOf(t *testing.T, s stack, who pgtest.Actor, path string) string {
 	return fmt.Sprintf(`"%v"`, body["version"])
 }
 
-// auditOf is the audit history's page of a document.
+// auditOf is the audit history's page of a document, where the reasons
+// and comments a document's page does not show are read back by a person
+// who may read it (audit.event.read), as an auditor would.
 func auditOf(id fmt.Stringer) string { return "/reports/audit?object_id=" + id.String() }
-
-// companyOf is the id of the stack's company of the code.
-func companyOf(t *testing.T, s stack, code string) string {
-	t.Helper()
-	for _, e := range apiItems(t, s, s.ten.Human, "/v1/legal-entities?page_size=100") {
-		if e["code"] == code {
-			return fmt.Sprint(e["id"])
-		}
-	}
-	t.Fatalf("no company %s", code)
-	return ""
-}
 
 // TestRoundTripsOfSuppliers: a new supplier requested (refused first for
 // a reconciliation account the chart does not hold) and a blocked
@@ -147,7 +109,7 @@ func TestRoundTripsOfInvoices(t *testing.T) {
 	s := newInvoices(t)
 	v := visiting(t, s.stack)
 	clean := invoicePath(s.clean)
-	grant(t, s.f.Tenant, s.f.Approver, "audit.event.read")
+	s.f.Tenant.Grant(t, "audit.event.read", s.f.Approver)
 	held := func(id fmt.Stringer, names ...string) func(t *testing.T) string {
 		return func(t *testing.T) string {
 			t.Helper()
@@ -191,8 +153,8 @@ func TestRoundTripsOfInvoices(t *testing.T) {
 		list: "/invoices?status=reversed", listed: []string{"INV-1"}})
 
 	edit := invoicePath(s.taxWrong) + "/edit"
-	// The supplier's reference and figures as no other invoice of the
-	// stack holds them, so the list shows what the form wrote.
+	// A supplier's reference no other invoice of the stack holds, so the
+	// list shows what the form wrote.
 	roundTrip(t, v, trip{route: "POST /invoices/{id}/edit", page: edit, form: edit, press: "invoice-send-button",
 		wrong: map[string]string{"supplier_reference": "W-2-R", "tax_amount": "19.00.0", "gross_amount": "119.00"}, field: "tax_amount",
 		right: map[string]string{"tax_amount": "19.00"},
@@ -239,7 +201,7 @@ func TestRoundTripsOfDownPayments(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /invoices/{id}/down-payments", page: page, form: page,
 		wrong: map[string]string{"down_payment": box(s.small), "date": "20.03.2026"}, field: "date", right: map[string]string{"date": "2026-03-20"},
 		read: requests, want: "map[amount:119.00 currency:EUR] cleared,map[amount:238.00 currency:EUR] paid", done: "The down payments are cleared against the invoice.",
-		detail: "/journal/entries?legal_entity_id=" + companyOf(t, s.stack, "2000"), shown: []string{"2026-03-20", "119.00"},
+		detail: "/journal/entries?legal_entity_id=" + s.f.DE.String(), shown: []string{"2026-03-20", "119.00"},
 		list: "/invoices?status=posted", listed: []string{"FIN-1"}})
 }
 
@@ -277,7 +239,7 @@ func TestRoundTripsOfACapture(t *testing.T) {
 func TestRoundTripsOfPaymentRuns(t *testing.T) {
 	endToEnd(t)
 	s := newRuns(t, "")
-	grant(t, s.f.Tenant, s.f.Approver, "audit.event.read")
+	s.f.Tenant.Grant(t, "audit.event.read", s.f.Approver)
 	v := visiting(t, s.stack)
 	status := func(id fmt.Stringer) func(t *testing.T) string {
 		return func(t *testing.T) string {
@@ -338,7 +300,7 @@ func TestRoundTripsOfPaymentRuns(t *testing.T) {
 func TestRoundTripsOfAPaymentProposal(t *testing.T) {
 	endToEnd(t)
 	s := newRuns(t, "100.00")
-	grant(t, s.f.Tenant, s.f.Approver, "workflow.request.cancel")
+	s.f.Tenant.Grant(t, "workflow.request.cancel", s.f.Approver)
 	s.signInAs(s.proposer)
 	v := visiting(t, s.stack)
 	proposals := func(t *testing.T) string {
@@ -368,7 +330,10 @@ func TestRoundTripsOfAPaymentProposal(t *testing.T) {
 	apiSend(t, s.stack, s.f.Approver, http.StatusOK, path+":submit", "", versionOf(t, s.stack, s.f.Approver, path))
 	approval := func(t *testing.T) map[string]any {
 		t.Helper()
-		_, body := apiRead(t, s.stack, s.f.Approver, path)
+		code, body := apiRead(t, s.stack, s.f.Approver, path)
+		if code != http.StatusOK {
+			t.Fatalf("GET %s: got %d %v, want 200", path, code, body)
+		}
 		a, _ := body["release_approval"].(map[string]any) // a run without one holds none
 		return a
 	}

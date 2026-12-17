@@ -3899,15 +3899,16 @@ overrule:
   cancelled, down payments cleared against it, an agent's recommendation
   decided, and a payment run proposed, its proposal cancelled, a run
   rejected, released, its second approval asked for again, and a bank
-  file sent. The match, the cancellation, the request for the second
-  approval and the transmission are buttons: their refusals are waived.
+  file sent. The match, the proposal's cancellation, the request for the
+  second approval and the transmission are buttons: their refusals are
+  waived.
   Decided by default: a reason or comment no document's page shows (an
   invoice's release comment, a reversal's and a cancellation's reason, a
   run's rejection and release, a recommendation's comment) is read back
   on the document's audit history, the person holding the audit
   history's permission as an auditor would; what a test sets up after
   the stack is built goes through the API with a token of the stack's
-  provider (`apiSend`), as `apiRead` reads. The request for the second
+  provider (`apiSend`, sharing `apiDo` with `apiRead`). The request for the second
   approval is drawn on a run's page only after its release was refused
   for it, or once a request was withdrawn: its round trip starts from a
   request withdrawn. Left as found (no security, tenancy, money or data
