@@ -168,7 +168,8 @@ func factsOf(fn *ast.FuncDecl) facts {
 			return true
 		}
 		if id, ok := call.Fun.(*ast.Ident); ok {
-			fc.stack = fc.stack || strings.HasPrefix(id.Name, "new") || strings.HasPrefix(id.Name, "stack")
+			// The builtin new makes no stack.
+			fc.stack = fc.stack || (id.Name != "new" && (strings.HasPrefix(id.Name, "new") || strings.HasPrefix(id.Name, "stack")))
 			if id.Name == "roundTrip" {
 				for _, arg := range call.Args {
 					if route := tripRoute(arg); route != "" {

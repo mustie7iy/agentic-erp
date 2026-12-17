@@ -76,6 +76,7 @@ func visit(t *testing.T, s stack) *visitor {
 // in is the same person (their cookies) failing t, a subtest's own, when
 // a request fails.
 func (v *visitor) in(t *testing.T) *visitor {
+	t.Helper()
 	c := *v
 	c.t = t
 	return &c
@@ -342,7 +343,7 @@ func selected(s *html.Node) string {
 	first, chosen := "", ""
 	have := false
 	walkNodes(s, func(o *html.Node) {
-		if o.Data != "option" {
+		if o.Data != "option" || hasAttr(o, "disabled") {
 			return
 		}
 		v := attrValue(o, "value")
@@ -382,6 +383,9 @@ func (f *form) set(t *testing.T, name, value string) {
 		}
 		if fl.kind() == "checkbox" || fl.kind() == "radio" {
 			if fl.value == value {
+				if uncheck && fl.kind() == "radio" {
+					t.Fatalf("form %s: radio %q=%q cannot be unchecked, only another chosen", f.id, name, value)
+				}
 				f.choose(i, !uncheck)
 				return
 			}
@@ -389,6 +393,9 @@ func (f *form) set(t *testing.T, name, value string) {
 		}
 		if seen++; seen != nth {
 			continue
+		}
+		if uncheck {
+			t.Fatalf("form %s: %q is no box to uncheck", f.id, name)
 		}
 		switch fl.kind() {
 		case "fixed":
