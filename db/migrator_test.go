@@ -199,6 +199,7 @@ func TestDownsRevert(t *testing.T) {
 				AND conname = 'plan_line_at_most_one_center')`},
 		{[]string{"000583_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
 		{[]string{"000584_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
+		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
