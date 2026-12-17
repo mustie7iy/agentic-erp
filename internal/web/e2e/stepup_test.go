@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -37,8 +38,19 @@ func newSteppedUp(t *testing.T) steppedUp {
 // extra as well.
 func steppedUpWith(t *testing.T, extra ...string) steppedUp {
 	t.Helper()
+	return steppedUpAfter(t, nil, extra...)
+}
+
+// steppedUpAfter is steppedUpWith whose tenant setup (nil: none) makes
+// what its tests need through the fixture's API, before the stack's own
+// provider signs its people in.
+func steppedUpAfter(t *testing.T, setup func(f fixture.Env), extra ...string) steppedUp {
+	t.Helper()
 	f := fixture.NewWith(t, nil, nil, append([]string{"identity.access.read", "identity.access.manage", "tenancy.org.read", "agents.ai_policy.read",
 		"agents.ai_policy.manage"}, extra...)...)
+	if setup != nil {
+		setup(f)
+	}
 	// The platform's default routes name claude-opus-5-5, which a policy
 	// may keep only while it has a price (as newAgentAdmin records it).
 	pgtest.Exec(t, `INSERT INTO ref.model_price (model, effective_from, currency, input, output, cache_write, cache_read, recorded_by)
@@ -58,7 +70,8 @@ func steppedUpWith(t *testing.T, extra ...string) steppedUp {
 }
 
 // TestStepUpInTheBrowser: a person whose sign-in is stale sends a role
-// grant, and, in a browser of their own, an AI policy change. Each time
+// grant, and, in a browser of their own, an AI policy change, and in a
+// third a segregation-of-duties rule (stepUpRuleInTheBrowser). Each time
 // the workspace sends them to sign in again; the sign-in service asks
 // them to confirm the second factor; they come back to the form's own
 // page, filled in as they typed it, saying the sign-in was confirmed, and
@@ -131,9 +144,47 @@ func TestStepUpInTheBrowser(t *testing.T) {
 	if n := s.policies(t); n != 1 {
 		t.Errorf("AI policy changes once submitted: got %d, want 1", n)
 	}
-	for _, e := range append(dc.errors(), pc.errors()...) {
+	rc := stepUpRuleInTheBrowser(t, s, src)
+	for _, e := range slices.Concat(dc.errors(), pc.errors(), rc.errors()) {
 		t.Errorf("browser: %s", e)
 	}
+}
+
+// stepUpRuleInTheBrowser: a new segregation-of-duties rule, which asks for
+// a step-up since the product owner's 2026-12-17, sent on a stale sign-in
+// comes back filled in on its own form after the second factor is
+// confirmed, not made until the person submits it again. Its console is
+// returned for the caller to read.
+func stepUpRuleInTheBrowser(t *testing.T, s steppedUp, src string) *console {
+	t.Helper()
+	ctx, rc := stepUpTab(t, s, 1280)
+	typed := `document.querySelector('#sodrule-a').value + " " + document.querySelector('#sodrule-b').value + " " + document.querySelector('#sodrule-why').value`
+	if err := chromedp.Do(ctx,
+		chromedp.Navigate(s.url+"/sod-rules/new"),
+		chromedp.WaitVisible(chromedp.CSS("#sodrule-form")),
+		chromedp.SendKeys(chromedp.CSS("#sodrule-a"), "payables.invoice.post"),
+		chromedp.SendKeys(chromedp.CSS("#sodrule-b"), "payments.run.release"),
+		chromedp.SendKeys(chromedp.CSS("#sodrule-why"), "Who posts does not pay"),
+		chromedp.Click(chromedp.CSS("#sodrule-save")),
+	); err != nil {
+		t.Fatal(err)
+	}
+	confirmSecondFactor(t, ctx, "/sod-rules/new")
+	if got, err := chromedp.Run(ctx, chromedp.Evaluate[string](typed)); err != nil || got != "payables.invoice.post payments.run.release Who posts does not pay" {
+		t.Errorf("the rule kept: got %q, %v, want what was typed", got, err)
+	}
+	if n := s.rules(t); n != 0 {
+		t.Errorf("rules before the person submits again: got %d, want 0 (never sent by itself)", n)
+	}
+	audit(t, ctx, src, "en", "ltr", 1280)
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#sodrule-save"))); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, ctx, "done=created", "The rule was made.")
+	if n := s.rules(t); n != 1 {
+		t.Errorf("rules once submitted: got %d, want 1", n)
+	}
+	return rc
 }
 
 // stepUpTab is a tab at width of a browser of its own, signed in as the
@@ -167,6 +218,15 @@ func (s steppedUp) grants(t *testing.T) int {
 	t.Helper()
 	var n int
 	pgtest.Scan(t, `SELECT count(*) FROM identity.principal_role WHERE tenant_id = $1 AND principal_id = $2`, []any{s.ten.ID, s.person}, &n)
+	return n
+}
+
+// rules is how many of the tenant's segregation-of-duties rules say why
+// as stepUpRuleInTheBrowser's does.
+func (s steppedUp) rules(t *testing.T) int {
+	t.Helper()
+	var n int
+	pgtest.Scan(t, `SELECT count(*) FROM identity.sod_rule WHERE tenant_id = $1 AND description = 'Who posts does not pay'`, []any{s.ten.ID}, &n)
 	return n
 }
 

@@ -94,11 +94,16 @@ PAUSE_AT="${WALKTHROUGH_PAUSE_AT:-}"
 # shellcheck source=lib/on-exit.sh
 . "$ROOT/scripts/lib/on-exit.sh"
 TODAY=$(company_day)
-# A payment run is dated TODAY, the company's day. The migration (step 3)
-# loads the suppliers' bank accounts valid from the day before partner's
-# day, the earliest of the tenant's companies' days (partner.Migration's
-# one-day exemption from the backdating control, ADR-0051 As built; PO
-# 2026-11-02), so a Toronto evening's run finds them, on 31 December too.
+# A payment run is dated the company's day when it is proposed (step 7's
+# RUN_DAY, which its statement of step 8 is dated by too; TODAY until
+# then), never before: a run dated before an item's posting leaves the
+# item out, and a story crossing midnight posts on the later day. The
+# migration (step 3) loads the suppliers' bank accounts valid from the
+# day before partner's day, the earliest of the tenant's companies' days
+# (partner.Migration's one-day exemption from the backdating control,
+# ADR-0051 As built; PO 2026-11-02), so a Toronto evening's run finds
+# them, on 31 December too.
+RUN_DAY=$TODAY
 YEAR=${TODAY:0:4}
 PREV=$((YEAR - 1))
 CC=3000 # the pilot's SAP company code, Maple Industries Canada in the mock extract
@@ -382,7 +387,8 @@ api() {
   local want=$1 filter=$2 out status
   shift 2
   case "$1" in
-  createRoleAssignment | blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
+  createRoleAssignment | endRoleAssignment | endCompanyAccess | grantRolePermission | endRolePermission | createSodRule | endSodRule | \
+    blockPrincipal | updateAiPolicy | bindPrincipal | unbindPrincipal) [ -n "${STEPPED_UP:-}" ] || signed_in_again ;;
   esac
   if [ -z "${QUIET:-}" ]; then show erp call "$@"; fi
   local c0=${EPOCHREALTIME//[!0-9]/}
@@ -498,8 +504,10 @@ token() {
 
 # signed_in_again has the current person (as) sign in again with their
 # second factor, as a person does when the server asks for a step-up
-# before a role grant, a block, an AI policy change, or binding a person
-# to the identity provider or removing the binding (ADR-0031 As built):
+# before a role grant or its end, the end of a company access, a
+# permission granted to a role or ended, a segregation-of-duties rule made
+# or ended, a block, an AI policy change, or binding a person to the
+# identity provider or removing the binding (ADR-0031 As built):
 # their pass, minted once, is minutes or hours old by then. api calls it
 # before those operations unless STEPPED_UP is set (step_step_up shows
 # the refusals).
@@ -2935,8 +2943,12 @@ method_order() {
   as tom
   say "Tom proposes a run in CAD without a house bank: each supplier is paid by the first method of that order"
   say "it may be paid by, through the bank ranked for the method; items that fix a method are paid by it, apart."
+  # The run is dated Maple's day at the step, not the day the story started:
+  # step 6 posts the credit memo on Maple's day then, and a run dated before
+  # an item's posting leaves the item out, so a story crossing midnight would
+  # find the run without it.
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' getPaymentRun -p "id=$run"
@@ -2973,8 +2985,13 @@ step_payment() {
   as tom
   say "Tom proposes a run from the RBC account for everything due within 30 days: Tyrell's invoice less"
   say "the credit memo and the 2% discount, and the open payables migrated from SAP that are overdue."
+  # The run, and step 8's statement of its payments, are dated Maple's day at
+  # the step (RUN_DAY), not the day the story started: step 6 posts the
+  # credit memo on Maple's day then, and a run dated before an item's posting
+  # leaves the item out, so a story crossing midnight would pay TY-5001 without it.
+  RUN_DAY=$(company_day)
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$RUN_DAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   RUN=$(field .resource | sed 's|.*/||')
   api 200 '"run \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency) from \(.house_bank_code), proposed by Tom"' getPaymentRun -p "id=$RUN"
@@ -3078,9 +3095,9 @@ step_payment() {
   passed
 }
 
-# statement writes a camt.053 statement of the RBC account for today: an
-# opening balance and one debit per payment of the run, with its
-# end-to-end id, as the bank reports them.
+# statement writes a camt.053 statement of the RBC account for the day
+# step 7's run is dated (RUN_DAY): an opening balance and one debit per
+# payment of the run, with its end-to-end id, as the bank reports them.
 statement() {
   local opening=$1 total=0 closing a
   for a in $(jq -r '.items[].amount.amount' "$WORK/payments.json"); do
@@ -3090,12 +3107,12 @@ statement() {
   {
     printf '<?xml version="1.0" encoding="UTF-8"?>\n'
     printf '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt>\n'
-    printf '<GrpHdr><MsgId>RBC-%s</MsgId><CreDtTm>%sT23:00:00</CreDtTm></GrpHdr>\n' "$TODAY" "$TODAY"
-    printf '<Stmt><Id>RBC-1000001-%s</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><Othr><Id>1000001</Id></Othr></Id><Ccy>CAD</Ccy></Acct>\n' "$TODAY"
-    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$opening" "$TODAY"
-    printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$closing" "$TODAY"
+    printf '<GrpHdr><MsgId>RBC-%s</MsgId><CreDtTm>%sT23:00:00</CreDtTm></GrpHdr>\n' "$RUN_DAY" "$RUN_DAY"
+    printf '<Stmt><Id>RBC-1000001-%s</Id><ElctrncSeqNb>1</ElctrncSeqNb><Acct><Id><Othr><Id>1000001</Id></Othr></Id><Ccy>CAD</Ccy></Acct>\n' "$RUN_DAY"
+    printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$opening" "$RUN_DAY"
+    printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CAD">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$closing" "$RUN_DAY"
     # The bank lost the last payment's end-to-end id (ISO 20022's NOTPROVIDED): no rule finds it (T73g2).
-    jq -r --arg d "$TODAY" '(.items | length) as $n | .items | to_entries[] | (if .key == $n - 1 then "NOTPROVIDED" else .value.end_to_end_id end) as $e2e | .value
+    jq -r --arg d "$RUN_DAY" '(.items | length) as $n | .items | to_entries[] | (if .key == $n - 1 then "NOTPROVIDED" else .value.end_to_end_id end) as $e2e | .value
       | "<Ntry><Amt Ccy=\"CAD\">\(.amount.amount)</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>\($d)</Dt></BookgDt><ValDt><Dt>\($d)</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><Refs><EndToEndId>\($e2e)</EndToEndId></Refs></TxDtls></NtryDtls></Ntry>"' "$WORK/payments.json"
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053.xml"
@@ -3203,7 +3220,7 @@ step_statement() {
   recurring_rent
   partners_named
   local yesterday
-  yesterday=$(date_add "$TODAY" -1)
+  yesterday=$(date_add "$RUN_DAY" -1)
   say "RBC's statement of $yesterday, before the funding, closes the empty account at 0.00. Tom imports it:"
   empty_statement "$yesterday" 0.00
   api 201 '.statements[] | "statement \(.statement_ref): \(.status), closing \(.closing_balance.amount) \(.closing_balance.currency)"' \
@@ -3310,7 +3327,7 @@ step_fx() {
     -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$first\", \"posting_date\": \"$first\", \"currency\": \"USD\", \"header_text\": \"Fund the RBC USD account\", \"lines\": [{\"account_id\": \"$usd_bank\", \"amount\": {\"amount\": \"5000.00\", \"currency\": \"USD\"}}, {\"account_id\": \"$sap_bank\", \"amount\": {\"amount\": \"-5000.00\", \"currency\": \"USD\"}}]}"
   say "The USD bank pays in USD only: a CAD run from it is refused."
   refused 422 payments.currency_mismatch proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBCUS\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$TODAY\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBCUS\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(company_day)\"}"
   say "At the month's end the account is worth USD 5,000.00 x 1.40 = CAD 7,000.00: the preview shows the gain."
   api 200 '.items[] | "account \(.account_id | acct): \(.amount.amount) \(.amount.currency), booked \(.amount_lc.amount), valued \(.valued_lc.amount) at \(.rate | sub("0+$"; "")): \(.direction) \(.difference_lc.amount) CAD"' previewRevaluation \
     -body "{\"legal_entity_id\": \"$LE\", \"key_date\": \"$eom\"}"
@@ -14168,8 +14185,10 @@ service_order() {
   entry=$(field .journal_entry_id)
   as tom
   say "Tom proposes a run from RBC for what is due within 30 days; it pays the cleaning invoice:"
+  # Dated Maple's day at the step, as step 7's run: an item an earlier step
+  # posted on Maple's day after a midnight the story crossed is in the run.
   api 202 '"\(.kind) \(.status)"' proposePaymentRun \
-    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$TODAY\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
+    -body "{\"legal_entity_id\": \"$LE\", \"house_bank_id\": \"$RBC\", \"currency\": \"CAD\", \"run_date\": \"$(company_day)\", \"due_by\": \"$(date_add "$TODAY" 30)\"}"
   wait_op
   run=$(field .resource | sed 's|.*/||')
   QUIET=1 api 200 '' listPayments -p "id=$run" -p page_size=100
@@ -18387,7 +18406,7 @@ count_recount_document() {
 }
 
 step_count() {
-  local loss brackets ind_a ind_c due bolts from token apply weeks
+  local loss brackets ind_a ind_c due bolts from token apply weeks day
   heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
@@ -18426,13 +18445,17 @@ step_count() {
   say "The list leaves out what an open count holds:"
   QUIET=1 api 200 '' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due while counted" "$(field '.items | length')" 0
-  weeks=$(date_add "$TODAY" 91)
+  # The calendar starts no earlier than Maple's day and plans an overdue count
+  # on it: its day at the step, not the day the story started, so a story
+  # crossing midnight reads it from the day it is.
+  day=$(company_day)
+  weeks=$(date_add "$day" 91)
   say "The count calendar of the next thirteen weeks (S2c4; SAP's planned count date, from memory) shows them once,"
   say "today, as held by that document, and plans no further count of them until it is posted:"
   api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), \(.status) \(.open_count_number // "")"' \
-    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$day" -p "to=$weeks"
   expect "the calendar while counted" "$(field '"\(.items | length) " + ([.items[] | "\(.status) \(.open_count_id) \(.planned_on)"] | unique | join(","))')" \
-    "2 count_open $doc $TODAY"
+    "2 count_open $doc $day"
   say "While it is counted no bracket leaves the main store, whatever posts it:"
   QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
   refused 409 inventory.posting_blocked createMaterialDocument -body "{\"movement_type\": \"201\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
@@ -18539,9 +18562,11 @@ step_count() {
   expect "the counts due once counted" "$(field '.items | length')" 0
   say "Her calendar of the next thirteen weeks plans the brackets' next count 90 days on, by their indicator's interval;"
   say "the bolts' falls in a year, outside it. Days are calendar days: there is no factory calendar:"
+  day=$(company_day)
+  weeks=$(date_add "$day" 91)
   api 200 '.items[] | "  \(.planned_on): \(.material_number) \(.material_description) at \(.storage_location_code), indicator \(.indicator_code) every \(.interval_days) days, last counted \(.last_counted_on), \(.status)"' \
-    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$TODAY" -p "to=$weeks"
-  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$TODAY" 90) planned"
+    listCycleCountCalendar -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p "from=$day" -p "to=$weeks"
+  expect "the main store's calendar" "$(field '[.items[] | "\(.material_id) \(.planned_on) \(.status)"] | join(",")')" "$MATERIAL $(date_add "$day" 90) planned"
   say "Ines takes the bolts' indicator C off (S2c3; SAP MM02, from memory): kept as removed, they are counted by no"
   say "indicator at the plant from then on, and the count planning agent counts them by their class's interval; once:"
   QUIET=1 api 200 '' listCycleCountMaterials -p "plant_id=$PLANT" -p "material_id=$BOLT" -p status=active
@@ -20623,7 +20648,7 @@ step_available_to_promise() {
 # it ends; her order of 5 asked for in three days is confirmed only what
 # the stock has left, none, since the first order's promise counts.
 lead_time_check() {
-  local latch order soon
+  local latch order soon LEAD_DAY
   as mira
   say "Mira creates a door latch kept in Toronto's main store; Priya approves it, Ines values it and Wade enters 20:"
   api 201 '"material \(.number) \(.description)"' createMaterial -body "{\"legal_entity_id\": \"$LE\", \"description\": \"Door latch L10\",
@@ -20644,7 +20669,11 @@ lead_time_check() {
     createMaterialPlan -body "{\"plant_id\": \"$PLANT\", \"material_id\": \"$latch\", \"mrp_type\": \"no_planning\", \"reorder_point\": \"0\",
       \"account_id\": \"$(account 6000)\", \"replenishment_lead_time_days\": 10}"
   as sally
+  # latch_order and latch_change set LEAD_DAY to Maple's day as they ask: the
+  # lead time ends 10 days after the day the order is checked, not the day the
+  # story started, so a story crossing midnight still finds the day it ends.
   latch_order() { # quantity, requested delivery date: a draft order of Northwind's for latches from Toronto, confirmed
+    LEAD_DAY=$(company_day)
     QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
         \"requested_delivery_date\": \"$2\", \"items\": [{\"material_id\": \"$latch\", \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"},
         \"unit_price\": {\"amount\": \"6.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
@@ -20657,7 +20686,7 @@ lead_time_check() {
   say "20 in stock and 30 on the lead time, until the day it ends:"
   latch_order 50 "$(date_add "$TODAY" 14)"
   expect "the order on the lead time" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" \
-    "50 30 $(date_add "$TODAY" 10)"
+    "50 30 $(date_add "$LEAD_DAY" 10)"
   say "An order of 5 asked for in three days is too soon to replenish: it has only what the stock has left, none:"
   latch_order 5 "$(date_add "$TODAY" 3)"
   expect "the order too soon" "$(field '"\(.items[0].confirmed_quantity.value) \(.items[0].lead_time_quantity.value // "none")"')" "0 none"
@@ -20704,7 +20733,7 @@ later_confirmation() {
   latch_order 12 "$(date_add "$TODAY" 3)"
   api 200 '.items[0].schedule_lines[] | "  line \(.line_no): \(.confirmed_quantity.value) \(.confirmed_quantity.unit) on \(.date)"' getSalesOrder -p "id=$order"
   expect "the schedule lines" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
-    "$(date_add "$TODAY" 3) 8, $(date_add "$TODAY" 10) 4"
+    "$(date_add "$TODAY" 3) 8, $(date_add "$LEAD_DAY" 10) 4"
   as wade
   say "Wade cannot deliver all 12 now: the second line is confirmed for the lead time's end. A delivery of what is open takes"
   say "the first line's 8:"
@@ -20733,12 +20762,13 @@ date_recheck() {
   say "delivery date, from memory):"
   for order in "$later" "$soon"; do
     QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    LEAD_DAY=$(company_day)
     api 200 '"sales order \(.document_number) asked for \(.requested_delivery_date): \(.items[0].confirmed_quantity.value) of \(.items[0].quantity.value) confirmed, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
       changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes them in two weeks\", \"requested_delivery_date\": \"$(date_add "$TODAY" 14)\"}"
   done
   expect "the order of 5, confirmed in full on the new date" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
     "$(date_add "$TODAY" 14) 5"
-  expect "its part on the lead time" "$(field '"\(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" "5 $(date_add "$TODAY" 10)"
+  expect "its part on the lead time" "$(field '"\(.items[0].lead_time_quantity.value) \(.items[0].lead_time_date)"')" "5 $(date_add "$LEAD_DAY" 10)"
   QUIET=1 api 200 '' getSalesOrder -p "id=$later"
   expect "the order of 12, its 8 in delivery kept, in one line on the new date" \
     "$(field '"\(.items[0].in_delivery_quantity.value) \([.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", "))"')" \
@@ -20754,7 +20784,7 @@ date_recheck() {
 # checked, which Maple confirms on the lead time's end, a line of their
 # own. Northwind then takes 7: the cut comes off the later line.
 quantity_kept() {
-  local latch=$1 order
+  local latch=$1 order added
   as wade
   say "Wade enters 15 latches; after the three latch orders' promises, 6 are free:"
   QUIET=1 api 201 '' createMaterialDocument -body "{\"movement_type\": \"561\", \"items\": [{\"material_id\": \"$latch\", \"plant_id\": \"$PLANT\",
@@ -20773,16 +20803,18 @@ quantity_kept() {
   say "for them Maple confirms them on the lead time's end, a schedule line of their own (product owner 2026-11-30):"
   latch_change() { # quantity: the order of latches changed to it
     QUIET=1 api 200 '' getSalesOrder -p "id=$order"
+    LEAD_DAY=$(company_day)
     api 200 '"sales order \(.document_number): \(.items[0].quantity.value) ordered, the promise kept, lines \([.items[0].schedule_lines[] | "\(.confirmed_quantity.value) on \(.date)"] | join(", "))"' \
       changeSalesOrder -p "id=$order" -if-match "$ETAG" -body "{\"reason\": \"Northwind takes $1\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"$1\", \"unit\": \"EA\"}}]}"
   }
   latch_change 8
+  added=$(date_add "$LEAD_DAY" 10)
   expect "the order raised to 8, the 6 promised on their day and the 2 added later" \
-    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 2"
+    "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" "$(date_add "$TODAY" 3) 6, $added 2"
   say "Northwind then takes 7: the cut comes off the later line, so the earliest promise stands:"
   latch_change 7
   expect "the order cut to 7" "$(field '[.items[0].schedule_lines[] | "\(.date) \(.confirmed_quantity.value)"] | join(", ")')" \
-    "$(date_add "$TODAY" 3) 6, $(date_add "$TODAY" 10) 1"
+    "$(date_add "$TODAY" 3) 6, $added 1"
 }
 
 # step_serial_numbers is S2g (ADR-0082 As built S2g, plan-supply-chain.md):
@@ -23760,17 +23792,102 @@ step_screens_data() {
   passed
 }
 
+# step_bind_sod is the product owner's segregation of duties between
+# binding a person to the identity provider (identity.principal.bind) and
+# administering access (identity.access.manage) (2026-12-17; ADR-0031 As
+# built): whoever binds a person decides who signs in as them, whoever
+# grants roles what they may do, and one person holding both could make
+# someone and sign in as them. Rules are the tenant's own data
+# (createSodRule; a new tenant has none, its first administrator holding
+# every permission), so the story makes it. Ada holds both through
+# tenant_admin, and identity refuses the rule naming her; as in step 83,
+# her role binds nobody from tomorrow and the rule is in force from then.
+# Binding passes to Ivan, an identity administrator who binds new people
+# and grants no access; a role assignment that would give him both is
+# refused.
+step_bind_sod() {
+  heading "Step 173 — Segregation of duties: whoever binds people to the identity provider does not administer access; Ada, who holds both, is named, binding moves to Ivan's role, and a grant joining them is refused"
+  local ada admin_role grant binder ivan noor provider tomorrow rule
+  as ada
+  ada=$(awk -F'\t' '$2 == "Ada Admin" { print $1 }' "$WORK/names")
+  tomorrow=$(date_add "$(utc_day)" 1)
+  rule="{\"permission_a\": \"identity.access.manage\", \"permission_b\": \"identity.principal.bind\", \"description\": \"Whoever binds people to the identity provider does not administer access.\", \"valid_from\": \"$tomorrow\"}"
+  say "Whoever binds a person to the identity provider decides who signs in as them; whoever grants roles decides what"
+  say "they may do. One person doing both could make someone and sign in as them. The rule cannot be made while"
+  say "somebody holds both, and Ada does, through tenant_admin:"
+  refused 409 identity.sod_conflict createSodRule -body "$rule"
+  expect "the refusal names Ada and the two permissions" "$(field .detail)" \
+    "Segregation of duties: principal $ada would hold both identity.access.manage and identity.principal.bind."
+  say "Ada makes a role for binding new people, identity_binder, and gives it to Ivan, who looks after sign-in:"
+  QUIET=1 api 201 '' createRole -body '{"code": "identity_binder", "name": "Identity binder"}'
+  binder=$(field .id)
+  # shellcheck disable=SC2086 # permission codes are single words
+  grant "$binder" $JOB_BASE identity.access.read identity.principal.bind
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "ivan", "display_name": "Ivan Identity", "all_companies": true}'
+  ivan=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$binder\"}"
+  token ivan "Ivan Identity"
+  printf '%s\t%s\n' "$ivan" "Ivan Identity" >>"$WORK/names"
+  say "Her own role binds nobody from tomorrow, and the rule is in force from then:"
+  QUIET=1 api 200 '' listRoles -p page_size=200
+  admin_role=$(field '.items[] | select(.code == "tenant_admin") | .id')
+  QUIET=1 api 200 '' listRolePermissions -p "id=$admin_role" -p "valid_on=$(utc_day)" -p page_size=500
+  expect "the administrator role's grants on one page" "$(field '.next_page_token // "none"')" none
+  grant=$(field '.items[] | select(.permission_code == "identity.principal.bind") | .id')
+  [ -n "$grant" ] || fail "the administrator's role does not hold identity.principal.bind today"
+  QUIET=1 api 200 '' getRolePermission -p "id=$admin_role" -p "permission_id=$grant"
+  api 200 '"  \(.permission_code) on tenant_admin: valid to \(.valid_to)"' endRolePermission -p "id=$admin_role" -p "permission_id=$grant" \
+    -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  api 201 '"  rule \(.permission_a) / \(.permission_b) from \(.valid_from): \(.description)"' createSodRule -body "$rule"
+  say "Giving Ivan tenant_admin as well, from tomorrow, would have him hold both: identity refuses it, naming him:"
+  refused 409 identity.sod_conflict createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$admin_role\", \"valid_from\": \"$tomorrow\"}"
+  expect "the refusal names Ivan and the two permissions" "$(field .detail)" \
+    "Segregation of duties: principal $ivan would hold both identity.access.manage and identity.principal.bind."
+  say "Ada adds Noor, who joins next week; Ivan binds her to the tenant's identity provider (a fresh sign-in"
+  say "with his second factor, as binding asks), and Ada grants her roles when she starts:"
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "noor", "display_name": "Noor Newhire", "email": "noor@maple.example"}'
+  noor=$(field .id)
+  as ivan
+  QUIET=1 api 200 '' listIdentityProviders
+  provider=$(jq -r --arg is "http://$SIGNIN_ADDR" '.items[] | select(.issuer == $is) | .id' "$WORK/last.json")
+  [ -n "$provider" ] || fail "the provider http://$SIGNIN_ADDR is not among the tenant's active ones"
+  QUIET=1 api 200 '' getPrincipal -p "id=$noor"
+  api 200 '"principal \(.display_name): subject \(.external_subject) at \(.external_issuer)"' bindPrincipal -p "id=$noor" \
+    -if-match "$ETAG" -body "{\"identity_provider_id\": \"$provider\", \"subject\": \"00u-noor\"}"
+  expect "Noor bound by Ivan" "$(field .external_subject)" 00u-noor
+  passed
+}
+
+# step_up_twice WANT FILTER OPERATION [ARGS...] has Ada call an operation
+# that asks for a step-up twice: on a pass from a sign-in ten minutes old,
+# refused with identity.step_up_required and nothing changed, then on a
+# fresh sign-in with her second factor, accepted (api's WANT and FILTER).
+step_up_twice() {
+  local want=$1 filter=$2
+  shift 2
+  ERP_TOKEN=$("$ERP" token -tenant "$TENANT" -subject ada -auth-age 10m 2>"$WORK/stderr") || fail "no token for ada ($(cat "$WORK/stderr"))"
+  QUIET=1 STEPPED_UP=1 refused 401 identity.step_up_required "$@"
+  signed_in_again
+  STEPPED_UP=1 api "$want" "$filter" "$@"
+}
+
 # step_step_up is the product owner's step-up (2026-12-15; ADR-0031 As
 # built): granting a role, blocking a principal, changing the AI policy
-# and binding a person or removing the binding need a sign-in with a second factor within the server's window (5
-# minutes here). Ada's pass from a sign-in ten minutes old is refused with
-# the RFC 9470 challenge, and so is a fresh one by password alone; she
-# signs in again with her second factor and the role is granted, its audit
-# entry recording how she signed in. The story's other grants are made the
-# same way: api signs the person in again right before an operation that
-# asks for it (signed_in_again).
+# and binding a person or removing the binding need a sign-in with a
+# second factor within the server's window (5 minutes here), and since
+# 2026-12-17 so do ending a role assignment or a company access, granting
+# a permission to a role or ending one, and making or ending a
+# segregation-of-duties rule. Ada's pass from a sign-in ten minutes old is
+# refused with the RFC 9470 challenge, and so is a fresh one by password
+# alone; she signs in again with her second factor and the role is
+# granted, its audit entry recording how she signed in. Each of the other
+# changes is then refused on the stale pass and made on a fresh one
+# (step_up_twice), on a trial role, Bea's company access and a trial rule.
+# The story's other such changes are made the same way: api signs the
+# person in again right before an operation that asks for it
+# (signed_in_again).
 step_step_up() {
-  heading "Step 172 — Step-up: a role is granted only on a fresh sign-in with a second factor"
+  heading "Step 172 — Step-up: a role is granted, and a role or company access ended, a role's permission granted or ended and an SoD rule made or ended, only on a fresh sign-in with a second factor"
   local uma body challenge stale assignment
   as ada
   say "Ada adds Uma, an internal auditor, who is to read the books as a financial analyst:"
@@ -23805,7 +23922,50 @@ step_step_up() {
   api 200 '.items[] | "\(.action): signed in at \(.detail.authentication.auth_time) by \(.detail.authentication.amr | join(" "))"' \
     listAuditEvents -p "object_id=$assignment"
   expect "the grant's audited second factor" "$(field '.items[0].detail.authentication.amr | any(. == "mfa")')" true
+  step_up_changes "$uma"
   passed
+}
+
+# step_up_changes UMA is step_step_up's other access changes (product
+# owner, 2026-12-17), each refused on a pass ten minutes old and made on a
+# fresh sign-in: a permission granted to a trial role and ended, the role
+# given to Uma and ended, a company access of Bea's ended, and a trial
+# rule made and ended. Every end is from tomorrow or later, so the
+# try-out keeps today's access.
+step_up_changes() {
+  local uma=$1 trial perm assignment bea access tomorrow rule
+  tomorrow=$(date_add "$(utc_day)" 1)
+  say "Since 17 December the other access changes ask for the same fresh sign-in: ending a role assignment or a"
+  say "company access, granting a permission to a role or ending one, and making or ending a segregation-of-duties"
+  say "rule. Each is refused on the pass from ten minutes ago, changing nothing, and made on a fresh one:"
+  QUIET=1 api 201 '' createRole -body '{"code": "Z_STEPUP_TRIAL", "name": "Step-up trial"}'
+  trial=$(field .id)
+  step_up_twice 201 '"  granted \(.permission_code) to the trial role"' grantRolePermission -p "id=$trial" -body '{"permission_code": "ledger.account.read"}'
+  perm=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$uma\", \"role_id\": \"$trial\"}"
+  assignment=$(field .id)
+  QUIET=1 api 200 '' getRoleAssignment -p "id=$assignment"
+  step_up_twice 200 '"  the trial role of Uma: valid to \(.valid_to)"' endRoleAssignment -p "id=$assignment" -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "the trial role's assignment ended" "$(field .valid_to)" "$tomorrow"
+  QUIET=1 api 200 '' getRolePermission -p "id=$trial" -p "permission_id=$perm"
+  step_up_twice 200 '"  \(.permission_code) on the trial role: valid to \(.valid_to)"' endRolePermission -p "id=$trial" -p "permission_id=$perm" \
+    -if-match "$ETAG" -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "the trial role's permission ended" "$(field .valid_to)" "$tomorrow"
+  QUIET=1 api 200 '' listPrincipals -p page_size=200
+  bea=$(field '.items[] | select(.display_name == "Bea Newhire") | .id')
+  [ -n "$bea" ] || fail "no Bea Newhire among the principals"
+  QUIET=1 api 201 '' createCompanyAccess -body "{\"principal_id\": \"$bea\", \"legal_entity_id\": \"$LE\"}"
+  access=$(field .id)
+  step_up_twice 200 '"  Bea'"'"'s access to company \(.legal_entity_id[0:8])…: valid to \(.valid_to)"' endCompanyAccess -p "id=$access" -if-match "$ETAG" \
+    -body "{\"valid_to\": \"$tomorrow\"}"
+  expect "Bea's company access ended" "$(field .valid_to)" "$tomorrow"
+  step_up_twice 201 '"  rule \(.permission_a) / \(.permission_b) from \(.valid_from): \(.description)"' createSodRule \
+    -body "{\"permission_a\": \"identity.principal.bind\", \"permission_b\": \"payments.run.release\", \"description\": \"Step-up trial: whoever binds people does not release payment runs.\", \"valid_from\": \"$tomorrow\"}"
+  rule=$(field .id)
+  QUIET=1 api 200 '' getSodRule -p "id=$rule"
+  step_up_twice 200 '"  rule \(.permission_a) / \(.permission_b): valid \(.valid_from) to \(.valid_to)"' endSodRule -p "id=$rule" -if-match "$ETAG" \
+    -body "{\"valid_to\": \"$(date_add "$tomorrow" 1)\"}"
+  expect "the trial rule ended after its one day" "$(field .valid_to)" "$(date_add "$tomorrow" 1)"
 }
 
 # screens_purchasing is step_screens_data's purchasing: Ben's requisition
@@ -26202,7 +26362,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_step_up step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_close'
 
 main() {
   stop_unseen

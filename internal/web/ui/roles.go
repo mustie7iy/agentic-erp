@@ -145,9 +145,10 @@ type AccessRoleForm struct {
 // AccessRoleGrantForm grants a role a permission: the role by code and
 // name, the codes suggested (the role's own and those the workspace's
 // screens name: not the API's catalog, which no operation lists), what
-// was typed, what is wrong with it and the API's refusal.
+// was typed, what is wrong with it, whether it came back filled in after a
+// step-up sign-in (Kept), and the API's refusal.
 type AccessRoleGrantForm struct {
-	Barred         bool
+	Barred, Kept   bool
 	ID, Code, Name string
 	CSRF, Key      string
 	Suggested      []string
@@ -158,9 +159,10 @@ type AccessRoleGrantForm struct {
 
 // AccessRoleEndForm ends one of a role's grants at the grant's ETag: the
 // role, the grant's code and validity, and the day typed that it ends on
-// (exclusive).
+// (exclusive), whether it came back filled in after a step-up sign-in
+// (Kept), and the API's refusal.
 type AccessRoleEndForm struct {
-	Barred            bool
+	Barred, Kept      bool
 	ID, Code, Name    string
 	Grant, Permission string
 	From, To          time.Time
@@ -189,8 +191,10 @@ type SodRuleRow struct {
 
 // SodRulePage is a rule's page: what the API says of it, who made it and
 // who ended it, what was just done or the API's refusal, and its end's
-// form for a person who may manage access while it is not ended.
+// form for a person who may manage access while it is not ended, which
+// came back filled in after a step-up sign-in when Kept.
 type SodRulePage struct {
+	Kept                  bool
 	ID, A, B, Description string
 	From, To              time.Time
 	Created, Ended        time.Time
@@ -209,9 +213,11 @@ type SodRuleEnd struct {
 }
 
 // SodRuleForm is a new rule's form: the codes suggested, what was typed,
-// what is wrong with it and the API's refusal; Barred: no form.
+// what is wrong with it, whether it came back filled in after a step-up
+// sign-in (Kept), and the API's refusal; Barred: no form.
 type SodRuleForm struct {
 	Barred    bool
+	Kept      bool
 	CSRF, Key string
 	Suggested []string
 	Values    map[string]string

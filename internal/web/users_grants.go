@@ -50,12 +50,27 @@ func (g userGrantKind) endPath(id string) string {
 }
 
 // draft is the grant's form as a draft keeps it across a step-up sign-in
-// (keepDraft).
+// (keepDraft), endDraft the end's.
 func (g userGrantKind) draft() string {
 	if g.role {
 		return draftUserRole
 	}
 	return draftUserCompany
+}
+
+func (g userGrantKind) endDraft() string {
+	if g.role {
+		return draftUserRoleEnd
+	}
+	return draftUserCompanyEnd
+}
+
+// endOp is the operation that ends the grant.
+func (g userGrantKind) endOp() string {
+	if g.role {
+		return "endRoleAssignment"
+	}
+	return "endCompanyAccess"
 }
 
 // titles are the grant's form's title and the end's.
@@ -257,7 +272,9 @@ func userPeriod(v map[string]string, errs map[string]ui.FormSaid) (from, to gen.
 }
 
 // userEndForm is the form that ends a grant, on the UTC day today until
-// the person types another.
+// the person types another, or filled in as they typed it before a
+// step-up sign-in came between, at the version they typed it at
+// (keptDraft; showUserEnd checks it is still the grant's).
 func (s *Server) userEndForm(g userGrantKind) func(http.ResponseWriter, *http.Request, *person) {
 	return func(w http.ResponseWriter, r *http.Request, p *person) {
 		id, err := uuid.Parse(r.PathValue("id"))
@@ -272,6 +289,9 @@ func (s *Server) userEndForm(g userGrantKind) func(http.ResponseWriter, *http.Re
 		}
 		f := ui.UserEndForm{Role: g.role, Action: g.endPath(id.String()), CSRF: p.CSRF, Key: uuid.NewString(),
 			Until: s.now().UTC().Format(time.DateOnly)}
+		if d, ok := s.keptDraft(w, r, p); ok && d.Form == g.endDraft() {
+			f.Until, f.Kept, f.ETag = d.Fields[ui.FieldUserTo], true, d.Version
+		}
 		s.showUserEnd(w, r, p, m, g, id, http.StatusOK, f)
 	}
 }
@@ -309,7 +329,10 @@ func (s *Server) userGrantGet(w http.ResponseWriter, r *http.Request, p *person,
 }
 
 // showUserEnd reads the grant, whose it is and what it grants, and
-// renders the end's form with status; a grant that has ended has none.
+// renders the end's form with status; a grant that has ended has none. A
+// form kept across a step-up sign-in (Kept) is drawn as typed only when
+// the grant did not change meanwhile; otherwise as it is now, with the
+// day the form starts with (keptAt).
 func (s *Server) showUserEnd(w http.ResponseWriter, r *http.Request, p *person, m me, g userGrantKind, id uuid.UUID, status int,
 	f ui.UserEndForm) {
 	read, ok := s.userGrantGet(w, r, p, m, g, id)
@@ -324,6 +347,9 @@ func (s *Server) showUserEnd(w http.ResponseWriter, r *http.Request, p *person, 
 		return
 	}
 	f.Person, f.Back = who.Response.DisplayName, ui.UserPath(read.principal.String())
+	if f.Kept && f.ETag != read.tag {
+		f.Until, f.Kept, f.Refusal, f.ETag = s.now().UTC().Format(time.DateOnly), false, movedMeanwhile(i18n.UserEndRefused), ""
+	}
 	if f.ETag == "" {
 		f.ETag = read.tag
 	}
@@ -352,7 +378,8 @@ func (s *Server) userGrantName(r *http.Request, m me, g userGrantKind, what uuid
 
 // userEnd ends the grant on the day typed, at the version its form read:
 // done, the principal's page says so; refused, the form says why with
-// the day typed.
+// the day typed; a step-up asked keeps the day across the sign-in, back
+// on the form (formRefusal).
 func (s *Server) userEnd(g userGrantKind) func(http.ResponseWriter, *http.Request, *person) {
 	return func(w http.ResponseWriter, r *http.Request, p *person) {
 		id, err := uuid.Parse(r.PathValue("id"))
@@ -389,11 +416,8 @@ func (s *Server) userEnd(g userGrantKind) func(http.ResponseWriter, *http.Reques
 			http.Redirect(w, r, userDonePath(got.Response.PrincipalID.String(), done), http.StatusSeeOther)
 			return
 		}
-		op := "endCompanyAccess"
-		if g.role {
-			op = "endRoleAssignment"
-		}
-		if prob, show := s.refusal(w, r, p, op, res, err); show {
+		kept := formDraft{Path: g.endPath(id.String()), Form: g.endDraft(), Version: ifMatch, Fields: map[string]string{ui.FieldUserTo: f.Until}}
+		if prob, show := s.formRefusal(w, r, p, g.endOp(), res, err, kept); show {
 			f.Refusal, f.Key, f.ETag = explainIn(i18n.UserProblems, i18n.UserEndRefused, prob, m), uuid.NewString(), ""
 			if prob.Code == "identity.invalid_end" {
 				f.UntilError = ui.FormSaid{Key: i18n.UserProblems[prob.Code], Code: prob.Code}

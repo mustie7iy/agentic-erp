@@ -978,7 +978,10 @@ resume.
   applies the rule once it knows the principal is a person.
 - Operations marked `x-step-up: true` (granting a role, blocking a
   principal, changing the AI policy, binding a person to an identity
-  provider or removing the binding; product owner 2026-12-15) need a
+  provider or removing the binding; product owner 2026-12-15; and ending
+  a role assignment or a company access, granting a permission to a role
+  or ending one, creating or ending a segregation-of-duties rule; product
+  owner 2026-12-17) need a
   recent sign-in with a second factor, whether or not the tenant requires
   multi-factor of every request (ADR-0031 As built). The token's
   `auth_time` must be within the deployment's step-up window
