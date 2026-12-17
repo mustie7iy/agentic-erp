@@ -52,9 +52,9 @@ var formLedger = map[string]evidence{
 	"POST /bank/statements/{id}/post":                             {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
 	"POST /bank/statements/{id}/reject":                           {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
 	"POST /bank/statements/{id}/rules":                            {accepted: "TestLineSearchInTheBrowser"},
-	"POST /billing/new":                                           {accepted: "TestBillingJobsInTheBrowser"},
-	"POST /billing/{id}/cancel":                                   {accepted: "TestBillingJobsInTheBrowser"},
-	"POST /billing/{id}/post":                                     {accepted: "TestBillingJobsInTheBrowser"},
+	"POST /billing/new":                                           {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
+	"POST /billing/{id}/cancel":                                   {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
+	"POST /billing/{id}/post":                                     {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
 	"POST /carry-forwards/run":                                    {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /change-requests/new":                                   {accepted: "TestChangeReqJobsInTheBrowser"},
 	"POST /change-requests/{id}/simulate":                         {accepted: "TestChangeReqJobsInTheBrowser"},
@@ -89,6 +89,9 @@ var formLedger = map[string]evidence{
 	"POST /counts/new":                                            {accepted: "TestInvCountJobsInTheBrowser"},
 	"POST /counts/{id}/count":                                     {accepted: "TestInvCountJobsInTheBrowser"},
 	"POST /counts/{id}/post":                                      {accepted: "TestInvCountJobsInTheBrowser"},
+	"POST /customer-invoices/new":                                 {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
+	"POST /customer-invoices/{id}/post":                           {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
+	"POST /customer-invoices/{id}/reverse":                        {accepted: "TestRoundTripsOfCustomerInvoices", refused: "TestRoundTripsOfCustomerInvoices", trip: true},
 	"POST /customers/new":                                         {accepted: "TestCustomerJobsInTheBrowser", refused: "TestCustomerJobsInTheBrowser"},
 	"POST /customers/{id}/credit-limit":                           {accepted: "TestCustomerJobsInTheBrowser"},
 	"POST /depreciation-runs/new":                                 {accepted: "TestRoundTripsOfADepreciationRun", trip: true},
@@ -291,7 +294,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 116
+const notYetMost = 110
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -302,9 +305,6 @@ var notYet = []string{
 	"POST /approvals/{id}/cancel",
 	"POST /approvals/{id}/reject",
 	"POST /bank/statements/{id}/rules",
-	"POST /billing/new",
-	"POST /billing/{id}/cancel",
-	"POST /billing/{id}/post",
 	"POST /change-requests/new",
 	"POST /change-requests/{id}/activate",
 	"POST /change-requests/{id}/edit",
@@ -325,11 +325,8 @@ var notYet = []string{
 	"POST /counts/{id}/count",
 	"POST /counts/{id}/post",
 	"POST /counts/{id}/recount",
-	"POST /customer-invoices/new",
 	"POST /customer-invoices/{id}/e-invoice",
 	"POST /customer-invoices/{id}/e-invoice/send",
-	"POST /customer-invoices/{id}/post",
-	"POST /customer-invoices/{id}/reverse",
 	"POST /customers/new",
 	"POST /customers/{id}/credit-limit",
 	"POST /disputes/{id}/close",
