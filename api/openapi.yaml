@@ -47332,7 +47332,7 @@ paths:
       tags:
         - agents
       summary: Claim an agent run
-      description: "The agents' runner, holding the agent's own token, claims a queued run of its agent at the version read (`If-Match`; it finds the oldest with `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or service is refused with 403 `agents.not_an_agent`, an agent of another type with 403 `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked, what asking checked: that they are still active, every permission asking needs still theirs to use, and each `company` still a company they may act in. One no longer met ends the run `refused`, its Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made."
+      description: "The agents' runner, holding the agent's own token, claims a queued run of its agent at the version read (`If-Match`; it finds the oldest with `listAgentRuns`, `agent=<name>`, `status=queued`, `order_by=requested_at asc`), ADR-0086 S2. Only an agent principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or service is refused with 403 `agents.not_an_agent`, an agent of another type with 403 `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked, what asking checked: that they are still active, every permission asking needs still theirs to use, and each `company` still a company they may act in. One no longer met ends the run `refused`, its Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
@@ -48567,7 +48567,7 @@ components:
           readOnly: true
         status:
           type: string
-          description: "`queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its requester no longer active, the tenant's AI off, or a permission or a company the request needed no longer the requester's (`reason_code`, `reason`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its requester no longer active, or a permission or a company the request needed no longer the requester's (`reason_code`, `reason`); while the tenant's AI is off a run is not refused but waits `queued`, its runner's claim refused. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - queued
             - claimed
@@ -48617,6 +48617,11 @@ components:
           format: uuid
           description: "The agent principal that claimed it, once claimed."
           readOnly: true
+        claimed_by_name:
+          type: string
+          description: "The display name of the agent principal that claimed it, read from identity when the run is read (empty if no longer known)."
+          maxLength: 200
+          readOnly: true
         claimed_at:
           type: string
           format: date-time
@@ -48634,7 +48639,7 @@ components:
           readOnly: true
         reason_code:
           type: string
-          description: "Why it failed or was refused: the problem's code (`identity.principal_blocked`, `agents.ai_disabled`, `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "Why it failed or was refused: the problem's code (`identity.principal_blocked`, `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           maxLength: 100
           readOnly: true
         reason:

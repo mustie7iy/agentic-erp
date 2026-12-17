@@ -298,6 +298,9 @@ func (e *Endpoints) shown(ctx context.Context, runs ...Run) ([]gen.AgentRun, err
 	people := idref.Of(runs, func(r Run) *uuid.UUID { return r.CancelledBy })
 	for _, r := range runs {
 		people = append(people, r.RequestedBy)
+		if r.ClaimedBy != nil {
+			people = append(people, *r.ClaimedBy)
+		}
 	}
 	names, err := e.People.PersonNames(ctx, people)
 	if err != nil {
@@ -312,15 +315,16 @@ func (e *Endpoints) shown(ctx context.Context, runs ...Run) ([]gen.AgentRun, err
 			out[i].CancelledByName.SetTo(names[*r.CancelledBy])
 			out[i].CancelledAt.SetTo(*r.CancelledAt)
 		}
-		claimed(&out[i], r)
+		claimed(&out[i], r, names)
 	}
 	return out, nil
 }
 
 // claimed fills in what the runner did with a run, once it claimed it.
-func claimed(out *gen.AgentRun, r Run) {
+func claimed(out *gen.AgentRun, r Run, names map[uuid.UUID]string) {
 	if r.ClaimedBy != nil {
 		out.ClaimedBy.SetTo(*r.ClaimedBy)
+		out.ClaimedByName.SetTo(names[*r.ClaimedBy])
 		out.ClaimedAt.SetTo(*r.ClaimedAt)
 	}
 	if r.SessionID != nil {

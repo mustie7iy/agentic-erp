@@ -73,6 +73,9 @@ func TestAgentRunClaimedAndCompleted(t *testing.T) {
 	if run["status"] != agents.Claimed || run["claimed_by"] != machine.As.ID.String() || run["claimed_at"] == nil || tag != `"2"` {
 		t.Errorf("claimed: got %v by %v at %v, ETag %s; want claimed by the agent, ETag \"2\"", run["status"], run["claimed_by"], run["claimed_at"], tag)
 	}
+	if run["claimed_by_name"] == nil || run["claimed_by_name"] == "" {
+		t.Errorf("claimed_by_name: got %v, want the agent's name", run["claimed_by_name"])
+	}
 	status(t, person, opPath, "running")
 	machine.Problem(412, "request.version_mismatch", "POST", path+":claim", "", `"1"`)
 	machine.Problem(409, "agents.run_not_queued", "POST", path+":claim", "", `"2"`)
@@ -272,6 +275,7 @@ func TestAgentRunCompanyAsked(t *testing.T) {
 func TestAgentRunFailedByItsRunner(t *testing.T) {
 	person, machine := claimer(t, "risk", "risk")
 	path, op := requested(t, person, `{"agent": "risk"}`)
+	machine.Problem(409, "agents.run_not_claimed", "POST", path+":fail", `{"reason": "x"}`, `"1"`)
 	machine.Must(200, "POST", path+":claim", "", `"1"`)
 	service := machine
 	service.As = person.Tenant.Service

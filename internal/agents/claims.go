@@ -157,7 +157,7 @@ func (e *Endpoints) FailRun(ctx context.Context, id uuid.UUID, ifMatch func(int3
 	if err != nil {
 		return Run{}, err
 	}
-	if r.ClaimedBy == nil || *r.ClaimedBy != p.ID {
+	if r.ClaimedBy != nil && *r.ClaimedBy != p.ID {
 		return Run{}, problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run fails it.")
 	}
 	if err := ifMatch(r.Version); err != nil {

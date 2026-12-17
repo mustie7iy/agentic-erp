@@ -11943,20 +11943,20 @@ func (s *Server) handleCheckYearCloseTaskRequest(args [2]string, argsEscaped boo
 // handleClaimAgentRunRequest handles claimAgentRun operation.
 //
 // The agents' runner, holding the agent's own token, claims a queued run of its agent at the version
-// read (`If-Match`; it finds the oldest with
-// `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent
-// principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or
-// service is refused with 403 `agents.not_an_agent`, an agent of another type with 403
-// `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order
-// `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer
-// queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or
-// 409. The claim checks again, for the person who asked, what asking checked: that they are still
-// active, every permission asking needs still theirs to use, and each `company` still a company they
-// may act in. One no longer met ends the run `refused`, its Operation failed with the problem
-// (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the
-// tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits
-// queued until it is on again or cancelled. Audited; the Operation's end is published as
-// OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made.
+// read (`If-Match`; it finds the oldest with `listAgentRuns`, `agent=<name>`, `status=queued`,
+// `order_by=requested_at asc`), ADR-0086 S2. Only an agent principal whose type is the run's agent's
+// (`agent_profile.agent_type`) claims it: a person or service is refused with 403
+// `agents.not_an_agent`, an agent of another type with 403 `agents.not_the_agent`. The run is held
+// under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with
+// its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at
+// once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked,
+// what asking checked: that they are still active, every permission asking needs still theirs to use,
+// and each `company` still a company they may act in. One no longer met ends the run `refused`, its
+// Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the
+// runner does not run it. While the tenant's AI is off every request of an agent is refused (403
+// `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the
+// Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers
+// the claim made.
 //
 // POST /v1/agent-runs/{id}:claim
 func (s *Server) handleClaimAgentRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

@@ -6500,6 +6500,12 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.ClaimedByName.Set {
+			e.FieldStart("claimed_by_name")
+			s.ClaimedByName.Encode(e)
+		}
+	}
+	{
 		if s.ClaimedAt.Set {
 			e.FieldStart("claimed_at")
 			s.ClaimedAt.Encode(e, json.EncodeDateTime)
@@ -6535,7 +6541,7 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAgentRun = [19]string{
+var jsonFieldsNameOfAgentRun = [20]string{
 	0:  "id",
 	1:  "version",
 	2:  "agent",
@@ -6549,12 +6555,13 @@ var jsonFieldsNameOfAgentRun = [19]string{
 	10: "cancelled_by_name",
 	11: "cancelled_at",
 	12: "claimed_by",
-	13: "claimed_at",
-	14: "session_id",
-	15: "ended_at",
-	16: "reason_code",
-	17: "reason",
-	18: "updated_at",
+	13: "claimed_by_name",
+	14: "claimed_at",
+	15: "session_id",
+	16: "ended_at",
+	17: "reason_code",
+	18: "reason",
+	19: "updated_at",
 }
 
 // Decode decodes AgentRun from json.
@@ -6712,6 +6719,16 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"claimed_by\"")
 			}
+		case "claimed_by_name":
+			if err := func() error {
+				s.ClaimedByName.Reset()
+				if err := s.ClaimedByName.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"claimed_by_name\"")
+			}
 		case "claimed_at":
 			if err := func() error {
 				s.ClaimedAt.Reset()
@@ -6763,7 +6780,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
 		case "updated_at":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -6786,7 +6803,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11111111,
 		0b00000001,
-		0b00000100,
+		0b00001000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

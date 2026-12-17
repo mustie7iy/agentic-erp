@@ -121,7 +121,7 @@ as `erp agent` does today. It is out of S1.
 - Asking is no wider than reading, but for company access: the person
   holds every permission the agent will read with, while a parameter such
   as `company` is not yet checked against the companies they may see
-  (S2).
+  (S2; built, As built S2 item 9).
 - The allow-list is code: adding an agent to it is a reviewed change.
 
 ## Defaults taken (for the product owner's digest)
@@ -154,3 +154,99 @@ as `erp agent` does today. It is out of S1.
 - Company access: a parameter such as `company` is not checked against the
   requester's company access in S1; the runner reads with the agent's
   principal. S2 should check it at the request or the claim.
+
+## As built (S2: claim and settle, batch 129, lane askrun2)
+
+Migration 000588 (expand only) adds the runner's states and columns; the
+contract adds `claimAgentRun` and `failAgentRun`, `run_id` on
+`startAgentSession` and `operation_id` on `AgentSession`.
+
+1. **States.** `queued` → `claimed` (the runner took it) → `running` (the
+   agent's session started for it) → `completed`, `failed` or `refused`
+   as that session ended; `claimed` → `failed` when the runner could not
+   start it (`failAgentRun`); `queued` → `refused` at the claim;
+   `queued` → `cancelled` as before. `agent_run_status_check`, the trigger
+   `agent_run_ended_fixed` (now every ended state) and
+   `agent_run_one_at_a_time` (queued, claimed or running) are widened; new
+   checks tie `claimed_by`/`claimed_at`, `session_id`, `ended_at` and
+   `reason_code`/`reason` to the states, `agent_run_of_session` keeps a
+   session to one run, and the down refuses while a run left the queue.
+2. **The claim is the run's own custom method**, `POST
+   /v1/agent-runs/{id}:claim` at the version read (`If-Match`): the
+   contract's rule gives a collection's custom method a 202 and an
+   Operation, which a claim is not. The runner finds the oldest queued run
+   of its agent with `listAgentRuns` (one is queued at a time anyway). Two
+   claims at once claim it once (the other 412, or 409
+   `agents.run_not_queued`); a lost answer is replayed by its
+   `Idempotency-Key`.
+3. **Who claims.** An agent principal whose `agent_type` is the type the
+   allow-list gives the run's agent (`identity.AgentKind`): a person or
+   service is 403 `agents.not_an_agent`, another agent 403
+   `agents.not_the_agent`. The three access agents share the type
+   `access`, so an access agent claims runs of each. A run names its
+   claimant (`claimed_by`, `claimed_by_name`).
+4. **Locks.** The claim, the runner's failure and the cancellation lock
+   the run, then its Operation (`operations.Begin`, new: queued to
+   running, 409 `platform.operation_not_queued` otherwise; `Fail`,
+   `Succeed`); a run's session start locks the run and inserts the
+   session; a session's end locks the session, then the run, then the
+   Operation. No path locks a run and then an existing session.
+5. **The session is the run's.** `startAgentSession` with `run_id` takes a
+   run the caller claimed and has not started (else 422
+   `request.reference_not_found` naming `run_id`); the run names the
+   session (`session_id`) and the session the run's Operation in its
+   `operation_id`, the column 000010 gave sessions for their Operation and
+   left unused, so no second link was added.
+6. **Settled once.** The session's end settles the run in its
+   transaction: `completed` completes it and its Operation succeeds with
+   `result` `{session_id, recommendations}`; `failed` or `refused` ends
+   the run so with `agents.session_failed`/`agents.session_refused` and
+   fails the Operation with that problem. A session ends once (409
+   `agents.session_ended` after), so neither the run nor its Operation
+   changes again and OperationCompleted is published once.
+7. **Refused at the claim**, for the person who asked: no longer active
+   (403 `identity.principal_blocked`, `identity.Actors.MayAct`, product
+   owner 2026-11-03); lacking or barred from `agents.run.request` or a
+   permission the agent's reads need (`identity.permission_missing`, read
+   as their own requests read it); a `company` no longer one they may act
+   in (`agents.invalid_parameters`). The run ends `refused` with the
+   problem's code and detail, its Operation failed with it, and the claim
+   answers 200 with the refused run.
+8. **AI off is not a refusal at the claim.** The unit of work refuses
+   every request of an agent while the tenant's AI is off (ADR-0036's
+   kill switch), the claim included, so the run waits queued until the AI
+   is on again or the person cancels it, as running work waits while a
+   tenant is suspended (product owner, 2026-11-09).
+9. **Company access (S1's open point).** A parameter of kind `Company`
+   (the allow-list's `company`) must be the code of a legal entity the
+   person may act in when they ask (422 `agents.invalid_parameters` naming
+   it, an unknown code and one outside their access alike, so codes cannot
+   be probed) and again at the claim. Other parameters naming objects (a
+   customer, an RFQ, a run, a plant, a material) are not checked against
+   the person's company access: the agent reads them with its own
+   principal and access.
+10. **Who reads runs.** Runs stay readable tenant-wide under
+    `agents.session.read`, parameters included, as the agents context
+    reads sessions, tool calls and recommendations: none of them is
+    company-scoped. A company-scoped read of the agents context would be a
+    new posture for all of them, not made here.
+11. **Asking and deciding.** No segregation-of-duties rule was built (the
+    product owner: the requester may also decide, recorded, a rule
+    optional). The decision's audit record names the run (`run_id`) and
+    who asked (`requested_by`) beside its actor, the decider; the chain
+    recommendation → session (`session_id`) → run (`session_id`,
+    `requested_by`) and the session's `operation_id` → the Operation's
+    `resource` lead an auditor from either end.
+12. **Audit.** `agents.run.claim`, `.refuse`, `.start`, `.end` and `.fail`,
+    each naming the agent and the Operation or session.
+
+Defaults taken (for the product owner's digest): 2, 3, 5, 6's result, 8,
+the codes of 6 and `agents.runner_failed`, 10 and 11's audit fields.
+Left open for S3: a run claimed by a runner that stops before it starts
+the session stays claimed, holding its agent, until that runner fails it;
+one whose runner stops after starting the session stays running, holding
+its agent, until the agent's token ends the session, which the unit of
+work also refuses while the tenant's AI is off. The person cancels only a
+queued run. A lease, a runner's restart picking its own runs up again, or
+a person's cancellation of a claimed or running run is for S3 or later.
+

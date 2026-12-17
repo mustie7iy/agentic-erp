@@ -2257,9 +2257,10 @@ type AgentRun struct {
 	// (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it
 	// (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the
 	// runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its
-	// requester no longer active, the tenant's AI off, or a permission or a company the request needed no
-	// longer the requester's (`reason_code`, `reason`). Open enumeration: clients must accept and preserve
-	// values not listed here; values may be added within /v1.
+	// requester no longer active, or a permission or a company the request needed no longer the
+	// requester's (`reason_code`, `reason`); while the tenant's AI is off a run is not refused but waits
+	// `queued`, its runner's claim refused. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// The run's Operation (`GET /v1/operations/{id}`).
 	OperationID uuid.UUID `json:"operation_id"`
@@ -2277,6 +2278,9 @@ type AgentRun struct {
 	CancelledAt OptDateTime `json:"cancelled_at"`
 	// The agent principal that claimed it, once claimed.
 	ClaimedBy OptUUID `json:"claimed_by"`
+	// The display name of the agent principal that claimed it, read from identity when the run is read
+	// (empty if no longer known).
+	ClaimedByName OptString `json:"claimed_by_name"`
 	// When it was claimed.
 	ClaimedAt OptDateTime `json:"claimed_at"`
 	// The agent's session run for it (`GET /v1/agent-sessions/{id}`), once started: its recommendations
@@ -2285,9 +2289,9 @@ type AgentRun struct {
 	// When it completed, failed or was refused.
 	EndedAt OptDateTime `json:"ended_at"`
 	// Why it failed or was refused: the problem's code (`identity.principal_blocked`,
-	// `agents.ai_disabled`, `identity.permission_missing`, `agents.invalid_parameters`,
-	// `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration:
-	// clients must accept and preserve values not listed here; values may be added within /v1.
+	// `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`,
+	// `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
 	ReasonCode OptString `json:"reason_code"`
 	// Why it failed or was refused, for a person to read.
 	Reason OptString `json:"reason"`
@@ -2358,6 +2362,11 @@ func (s *AgentRun) GetCancelledAt() OptDateTime {
 // GetClaimedBy returns the value of ClaimedBy.
 func (s *AgentRun) GetClaimedBy() OptUUID {
 	return s.ClaimedBy
+}
+
+// GetClaimedByName returns the value of ClaimedByName.
+func (s *AgentRun) GetClaimedByName() OptString {
+	return s.ClaimedByName
 }
 
 // GetClaimedAt returns the value of ClaimedAt.
@@ -2453,6 +2462,11 @@ func (s *AgentRun) SetCancelledAt(val OptDateTime) {
 // SetClaimedBy sets the value of ClaimedBy.
 func (s *AgentRun) SetClaimedBy(val OptUUID) {
 	s.ClaimedBy = val
+}
+
+// SetClaimedByName sets the value of ClaimedByName.
+func (s *AgentRun) SetClaimedByName(val OptString) {
+	s.ClaimedByName = val
 }
 
 // SetClaimedAt sets the value of ClaimedAt.

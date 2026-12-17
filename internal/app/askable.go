@@ -20,7 +20,6 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/integrationagent"
 	"github.com/mustie7iy/agentic-erp/internal/operations"
 	"github.com/mustie7iy/agentic-erp/internal/planningagent"
-	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/replenishmentagent"
 	"github.com/mustie7iy/agentic-erp/internal/riskagent"
 	"github.com/mustie7iy/agentic-erp/internal/savingsagent"
@@ -87,11 +86,6 @@ func (agentRuns) Cancel(ctx context.Context, id uuid.UUID) error {
 }
 
 func (agentRuns) Begin(ctx context.Context, id uuid.UUID) error { return operations.Begin(ctx, id) }
-
-func (agentRuns) Fail(ctx context.Context, id uuid.UUID, p *problem.Problem) error {
-	_, err := operations.Fail(ctx, id, p)
-	return err
-}
 
 // askableAgents builds the allow-list; a list the contract does not
 // match stops the API's construction rather than refusing every request.

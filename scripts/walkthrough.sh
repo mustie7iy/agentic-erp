@@ -24192,9 +24192,16 @@ screens_ai_policy() {
 # claim; she reads it and finds it in the list. A second run of the agent
 # is refused while the first is queued; Tara, allowed to ask but lacking
 # some of the reads the risk agent's tools make, is refused naming them;
-# Ada cancels the run at its version, and its Operation with it.
+# Ada cancels the run at its version, and its Operation with it. Then
+# the runner's part (S2), played by hand with the risk agent's own token
+# as erp agent serve (S3) will: it claims Ada's next run, starts the
+# agent's session for it and ends it, which completes the run and its
+# Operation, and Ada decides the recommendation; a run asked for by a
+# person blocked since is refused at the claim; a run the runner could not
+# start is failed by it with why. A company the asker may not act in is
+# refused when asked for.
 step_ask_agent() {
-  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled"
+  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled; then claimed by the agent's runner, run and settled, refused at the claim, and failed by its runner"
   local run op
   as ada
   say "Ada asks for a run of the risk agent (the allow-list's agents only read and take plain parameters);"
@@ -24225,7 +24232,131 @@ step_ask_agent() {
   expect "who cancelled it" "$(field .cancelled_by_name)" "$(cat "$WORK/tokens/ada.name")"
   api 200 '"operation \(.kind): \(.status)"' getOperation -p "id=$op"
   expect "the Operation's status" "$(field .status)" cancelled
+  say "A company is one Ada may act in: a code that names none is refused, as one she may not act in would be:"
+  refused 422 agents.invalid_parameters requestAgentRun -body '{"agent": "count-plan", "parameters": {"company": "NOPE", "plant": "P1"}}'
+  expect "the parameter named" "$(field '.errors[0].field')" parameters.company
+  ask_agent_settled
+  ask_agent_refused
+  ask_agent_failed
   passed
+}
+
+# ask_agent_claim RUN has the risk agent's runner claim the run at the
+# version it reads, as erp agent serve will (ADR-0086 S2).
+ask_agent_claim() {
+  as risk-agent
+  QUIET=1 api 200 '' getAgentRun -p "id=$1"
+  api 200 '"run of \(.agent) asked by \(.requested_by_name): \(.status)\(if .reason_code then ", \(.reason_code): \(.reason)" else "" end)"' \
+    claimAgentRun -p "id=$1" -if-match "$ETAG"
+}
+
+# ask_agent_settled: Ada asks for the risk agent again; neither she nor
+# another agent may claim the run; the risk agent's runner finds it, the
+# oldest queued run of its agent, and claims it once; the session it
+# starts for the run makes it running, and its end completes the run and
+# the Operation, naming the session and the recommendation made, which
+# Ada, who asked, decides (recorded with who asked).
+ask_agent_settled() {
+  local run op etag session rec
+  as ada
+  say "Ada asks for the risk agent again. Only the agent's runner, with the agent's own token, claims the run:"
+  say "not Ada, a person, nor the credit scoring agent, an agent of another type:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  QUIET=1 api 200 '' getAgentRun -p "id=$run"
+  etag=$ETAG
+  refused 403 agents.not_an_agent claimAgentRun -p "id=$run" -if-match "$etag"
+  as credit-agent
+  refused 403 agents.not_the_agent claimAgentRun -p "id=$run" -if-match "$etag"
+  as risk-agent
+  say "The risk agent's runner finds the oldest queued run of its agent and claims it at its version; its Operation"
+  say "runs. Claiming it again is refused, so two runners never run it twice:"
+  api 200 '"queued runs of risk: \(.items | length), the first \(.items[0].id)"' listAgentRuns -p agent=risk -p status=queued -p "order_by=requested_at asc"
+  expect "the oldest queued run of risk" "$(field '.items[0].id')" "$run"
+  ask_agent_claim "$run"
+  expect "the run's status" "$(field .status)" claimed
+  expect "the run's claimant" "$(field .claimed_by_name)" "Risk agent"
+  refused 409 agents.run_not_queued claimAgentRun -p "id=$run" -if-match "$ETAG"
+  say "It starts the agent's session for the run: the run is running and names the session, which names the run's"
+  say "Operation. The model's turns are played here by hand, as the stand-in answers them: the agent records its"
+  say "recommendation and ends the session completed:"
+  api 201 '"session \(.id): \(.status), for the Operation \(.operation_id)"' startAgentSession \
+    -body "{\"purpose\": \"Review the risk register (run $run)\", \"model\": \"erp-default\", \"run_id\": \"$run\"}"
+  expect "the session's Operation" "$(field .operation_id)" "$op"
+  session=$(field .id)
+  etag=$ETAG
+  QUIET=1 api 200 '' getCurrentPrincipal
+  api 201 '"recommendation \(.kind): \(.content)"' createRecommendation \
+    -body "{\"session_id\": \"$session\", \"object_type\": \"tenant\", \"object_id\": \"$(field .tenant_id)\", \"kind\": \"no_change\", \"content\": \"The register's ratings stand: no control mitigating a risk failed a test since the last review.\"}"
+  rec=$(field .id)
+  api 200 '"session \(.status)"' endAgentSession -p "id=$session" -if-match "$etag" -body '{"status": "completed", "input_tokens": 0, "output_tokens": 0}'
+  as ada
+  api 200 '"run of \(.agent): \(.status) at \(.ended_at), session \(.session_id)"' getAgentRun -p "id=$run"
+  expect "the run's status" "$(field .status)" completed
+  expect "the run's session" "$(field .session_id)" "$session"
+  api 200 '"operation \(.kind): \(.status), \(.result.recommendations) recommendation in session \(.result.session_id)"' getOperation -p "id=$op"
+  expect "the Operation's status" "$(field .status)" succeeded
+  expect "the recommendations made" "$(field .result.recommendations)" 1
+  say "Ada, who asked, decides the recommendation (the product owner allows it); the decision is recorded with who"
+  say "asked for the run beside who decided:"
+  QUIET=1 api 200 '' getRecommendation -p "id=$rec"
+  api 200 '"recommendation \(.outcome)"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
+    -body '{"outcome": "ignored", "comment": "Nothing to change; reviewed with the risk owner."}'
+}
+
+# ask_agent_refused: Rita, a reviewer who may ask for the risk agent, asks
+# for a run and is blocked before the runner claims it: the claim refuses
+# the run, as long-running work refuses a requester deactivated since
+# (product owner, 2026-11-03), and fails its Operation with why.
+ask_agent_refused() {
+  local role rita run op
+  as ada
+  say "Ada adds Rita, a risk reviewer whose role reads what the risk agent reads and may ask for its runs:"
+  QUIET=1 api 201 '' createRole -body '{"code": "risk_reviewer", "name": "Risk reviewer"}'
+  role=$(field .id)
+  grant "$role" agents.run.request agents.session.read audit.event.read config.version.read grc.control.read grc.risk.read identity.access.read
+  QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "rita", "display_name": "Rita Reviewer", "all_companies": true}'
+  rita=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$rita\", \"role_id\": \"$role\"}"
+  token rita "Rita Reviewer"
+  printf '%s\t%s\n' "$rita" "Rita Reviewer" >>"$WORK/names"
+  as rita
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  as ada
+  say "Rita leaves before the runner takes her run; Ada blocks her. The claim checks again who asked and refuses the run:"
+  QUIET=1 api 200 '' getPrincipal -p "id=$rita"
+  api 200 '"\(.display_name): \(.status)"' blockPrincipal -p "id=$rita" -if-match "$ETAG" -body '{"reason": "Left the company"}'
+  ask_agent_claim "$run"
+  expect "the run's status" "$(field .status)" refused
+  expect "why it was refused" "$(field .reason_code)" identity.principal_blocked
+  as ada
+  api 200 '"operation \(.kind): \(.status), \(.error.code)"' getOperation -p "id=$op"
+  expect "the Operation's error" "$(field .error.code)" identity.principal_blocked
+}
+
+# ask_agent_failed: Ada asks for the risk agent once more; the runner
+# claims the run but cannot start the agent, and fails the run with why,
+# with its Operation.
+ask_agent_failed() {
+  local run op
+  as ada
+  say "Ada asks once more; the runner claims the run but cannot reach the model, and fails the run with why:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  ask_agent_claim "$run"
+  api 200 '"run of \(.agent): \(.status), \(.reason_code): \(.reason)"' failAgentRun -p "id=$run" -if-match "$ETAG" \
+    -body '{"reason": "The model gateway did not answer."}'
+  expect "the run's status" "$(field .status)" failed
+  as ada
+  api 200 '"operation \(.kind): \(.status), \(.error.code): \(.error.detail)"' getOperation -p "id=$op"
+  expect "the Operation's error" "$(field .error.code)" agents.runner_failed
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it
