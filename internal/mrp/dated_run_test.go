@@ -43,7 +43,7 @@ func TestPlanningRunDatedReceipts(t *testing.T) {
 	e.confirmedOn(t, "250", day(7))
 	e.orderedBy(t, "PO1", "released", "100", day(14))
 	r := e.run(t)
-	if got := line(t, r, e.bracket); got != "250 200 100 50 PR100000" {
+	if got := line(t, r, e.bracket); got != "250 200 100 50 "+pr(0) {
 		t.Errorf("the first run's line: got %s, want 50 short on the demand's day though the receipts would cover it later", got)
 	}
 	if got := late(t, r, e.bracket); got != "100 EA" {
@@ -53,7 +53,7 @@ func TestPlanningRunDatedReceipts(t *testing.T) {
 	_, rtag := e.requisition(t, proposal)
 	e.Must(200, "PATCH", "/v1/requisitions/"+proposal, fmt.Sprintf(`{"needed_by": %q}`, day(21)), rtag)
 	again := e.run(t)
-	if got := line(t, again, e.bracket); got != "250 200 150 50 PR100001" {
+	if got := line(t, again, e.bracket); got != "250 200 150 50 "+pr(1) {
 		t.Errorf("the second run's line: got %s, want the proposal taken over counted as a receipt in three weeks, too late, and 50 proposed", got)
 	}
 	if got := late(t, again, e.bracket); got != "150 EA" {

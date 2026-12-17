@@ -69,7 +69,7 @@ func TestPlanningRun(t *testing.T) {
 			}
 		})
 	}
-	if got := line(t, first, e.bracket); got != "230 200 20 60 PR100001" {
+	if got := line(t, first, e.bracket); got != "230 200 20 60 "+pr(1) {
 		t.Errorf("the first run's line: got %s, want demand 230, stock 200, receipts 20 and a shortage of 60 proposed", got)
 	}
 	r1 := rows(t, first, "lines")[0]["requisition_id"].(string)
@@ -77,13 +77,13 @@ func TestPlanningRun(t *testing.T) {
 		t.Errorf("the proposal: got %s, want a draft of 60 EA at 2.00 needed by the run's day, raised by who started the run", got)
 	}
 	second := e.run(t)
-	if got := line(t, second, e.bracket); got != "230 200 20 60 PR100002" {
+	if got := line(t, second, e.bracket); got != "230 200 20 60 "+pr(2) {
 		t.Errorf("the rerun's line: got %s, want the same shortage proposed again", got)
 	}
 	if replaced := rows(t, second, "replaced"); fmt.Sprint(len(replaced), " ", second["proposals_replaced"]) != "1 1" {
 		t.Errorf("the rerun's replaced: got %v, want the first run's proposal alone", replaced)
-	} else if got := fmt.Sprint(replaced[0]["requisition_id"], " ", replaced[0]["requisition_number"]); got != r1+" PR100001" {
-		t.Errorf("the rerun's replaced proposal: got %s, want %s PR100001", got, r1)
+	} else if got := fmt.Sprint(replaced[0]["requisition_id"], " ", replaced[0]["requisition_number"]); got != r1+" "+pr(1) {
+		t.Errorf("the rerun's replaced proposal: got %s, want %s "+pr(1), got, r1)
 	}
 	if got, _ := e.requisition(t, r1); got[:9] != "cancelled" {
 		t.Errorf("the first proposal: got %s, want it cancelled", got)
@@ -103,10 +103,10 @@ func TestPlanningRun(t *testing.T) {
 	_, tag = e.requisition(t, r2)
 	e.Must(200, "POST", "/v1/requisitions/"+r2+":cancel", "", tag)
 	fourth := e.run(t)
-	if got := line(t, fourth, e.bracket); got != "230 200 20 60 PR100003" {
+	if got := line(t, fourth, e.bracket); got != "230 200 20 60 "+pr(3) {
 		t.Errorf("after the changed proposal was cancelled: got %s, want it counted no more", got)
 	}
-	if got := e.proposals(t); fmt.Sprint(got) != "map[PR100001:replaced PR100002:closed PR100003:open]" {
+	if got := e.proposals(t); fmt.Sprint(got) != "map["+pr(1)+":replaced "+pr(2)+":closed "+pr(3)+":open]" {
 		t.Errorf("the proposals: got %v, want the first replaced, the changed one closed once cancelled, the last open", got)
 	}
 	if got, tag := e.Must(200, "GET", "/v1/requisitions/"+own["id"].(string), "", ""); got["status"] != "draft" || tag != ownTag {
@@ -138,7 +138,7 @@ func TestPlanningRunIntercompany(t *testing.T) {
 	e.transport(t, "ST1", "open", e.p1, uuid.Must(uuid.NewV7()), 60)
 	e.transport(t, "ST2", "open", uuid.Must(uuid.NewV7()), e.p1, 8)
 	e.transport(t, "ST3", "in_transit", uuid.Must(uuid.NewV7()), e.p1, 6)
-	if got := line(t, e.run(t), e.bracket); got != "230 200 14 66 PR100000" {
+	if got := line(t, e.run(t), e.bracket); got != "230 200 14 66 "+pr(0) {
 		t.Errorf("the run's line: got %s, want demand 230 (30 sold, 140 to P9, 60 to another plant), stock 200, receipts 14 and a shortage of 66 proposed",
 			got)
 	}
@@ -212,7 +212,7 @@ func TestPlanningRunTransports(t *testing.T) {
 	if got := line(t, e.run(t), e.bracket); got != "130 200 22 0 -" {
 		t.Errorf("P1's line: got %s, want demand 130 (30 sold, 40 to P9, 60 to P2), stock 200, receipts 22 (15 and 7 from P2), nothing short", got)
 	}
-	if got := line(t, e.runAt(t, p2), e.bracket); got != "15 0 85 30 PR100000" {
+	if got := line(t, e.runAt(t, p2), e.bracket); got != "15 0 85 30 "+pr(0) {
 		t.Errorf("P2's line: got %s, want demand 15 (to P1, open), no stock, receipts 85 (60 and 25 from P1) and 30 short of 100 proposed", got)
 	}
 	if got, want := e.openReceipts(t, e.p9), "EA 40@2026-11-01"; got != want {

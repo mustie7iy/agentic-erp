@@ -589,8 +589,9 @@ func TestClearingOutsideScope(t *testing.T) {
 	// Runs are visible only to those who may act in every legal entity of their scope.
 	e.As(e.Tenant.Agent).Problem(404, "request.not_found", "GET", "/v1/migration-runs/"+run["id"].(string), "", "")
 
-	// Opening entries need a journal_ob number range in the fiscal year.
-	next, _ := e.Must(201, "POST", "/v1/migration-runs", fmt.Sprintf(`{"connector_id": %q, "scope": {"legal_entity_ids": [%q], "fiscal_year": 2027},
+	// Opening entries need a journal_ob number range in the fiscal year:
+	// 2025's, which the fixture never sets up (fixture.Years).
+	next, _ := e.Must(201, "POST", "/v1/migration-runs", fmt.Sprintf(`{"connector_id": %q, "scope": {"legal_entity_ids": [%q], "fiscal_year": 2025},
 		"mode": "balances", "is_rehearsal": false}`, c["id"], e.DE), "")
 	if _, got = e.act(t, next, "start"); got["status"] != "failed" || !strings.Contains(fmt.Sprint(got["report"]), "no journal_ob number range") {
 		t.Fatalf("no range: %v", got["report"])

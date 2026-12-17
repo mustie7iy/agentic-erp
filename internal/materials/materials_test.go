@@ -179,6 +179,11 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
+// matNo is the number of the nth material company 2000 creates today:
+// drawn from the range of the fiscal year of its day today, UTC's
+// (fixture.FirstNumber), so MA2000-1000000 for the first from 2027.
+func matNo(n int) string { return fixture.NumberToday("MA2000-", "material", n) }
+
 // endpoints are the context's endpoints as the API wires them.
 func endpoints(t *testing.T) *materials.Endpoints {
 	t.Helper()

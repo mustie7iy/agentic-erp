@@ -46,7 +46,7 @@ func TestPlanningRunLaterLineAtPeriodStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := e.run(t)
-	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "250 200 0 50 PR100000 period_start | 50@"+monday(later).Format(time.DateOnly); got != want {
+	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "250 200 0 50 "+pr(0)+" period_start | 50@"+monday(later).Format(time.DateOnly); got != want {
 		t.Errorf("at the period's start: got %s, want %s", got, want)
 	}
 	e.Must(200, "PATCH", plans+"/"+apitest.String(t, plan, "id"), `{"period_lot_date": "first_requirement"}`, tag)
@@ -96,12 +96,12 @@ func TestPlanningRunUnderDeliveryToleranceAtPeriodStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := e.run(t)
-	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 PR100000 first_requirement | 100@"+day(7); got != want {
+	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 "+pr(0)+" first_requirement | 100@"+day(7); got != want {
 		t.Errorf("by the first requirement: got %s, want %s", got, want)
 	}
 	e.Must(200, "PATCH", plans+"/"+apitest.String(t, plan, "id"), `{"period_lot_date": "period_start"}`, tag)
 	r = e.run(t)
-	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 PR100001 period_start | 100@"+monday(week).Format(time.DateOnly); got != want {
+	if got, want := line(t, r, e.bracket)+" "+e.lotDay(t, r), "300 200 0 100 "+pr(1)+" period_start | 100@"+monday(week).Format(time.DateOnly); got != want {
 		t.Errorf("at the period's start: got %s, want %s", got, want)
 	}
 }

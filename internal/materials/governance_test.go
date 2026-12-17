@@ -22,13 +22,13 @@ func TestDuplicates(t *testing.T) {
 	e := setup(t)
 	first := e.active(t, nil)
 	got := e.Problem(409, "materials.duplicate_description", "POST", path, e.bracket(t, map[string]any{"description": "  machined   BRACKET m10 "}), "")
-	if detail := got["detail"].(string); !strings.Contains(detail, "MA2000-100000 Machined bracket M10") {
-		t.Errorf("detail: got %q, want it to name MA2000-100000", detail)
+	if detail := got["detail"].(string); !strings.Contains(detail, matNo(0)+" Machined bracket M10") {
+		t.Errorf("detail: got %q, want it to name %s", detail, matNo(0))
 	}
 	second := e.create(t, map[string]any{"description": "Machined bracket  M10", "confirm_duplicate": true})
 	c, _ := e.Must(200, "GET", "/v1/material-changes/"+second["pending_change_id"].(string), "", "")
 	dups := rows(t, c, "possible_duplicates")
-	if len(dups) != 1 || dups[0]["material_id"] != first["id"] || dups[0]["number"] != "MA2000-100000" {
+	if len(dups) != 1 || dups[0]["material_id"] != first["id"] || dups[0]["number"] != matNo(0) {
 		t.Errorf("possible duplicates: got %v, want the first material", dups)
 	}
 	r := e.Pending(t, second["pending_change_id"].(string))
@@ -38,7 +38,7 @@ func TestDuplicates(t *testing.T) {
 	e.Problem(409, "materials.invalid_status", "PATCH", path+"/"+second["id"].(string), `{"description": "Other"}`, `"1"`)
 	third := e.create(t, map[string]any{"description": "Machined bracket m10", "confirm_duplicate": true})
 	c, _ = e.Must(200, "GET", "/v1/material-changes/"+third["pending_change_id"].(string), "", "")
-	if dups := rows(t, c, "possible_duplicates"); len(dups) != 1 || dups[0]["number"] != "MA2000-100000" {
+	if dups := rows(t, c, "possible_duplicates"); len(dups) != 1 || dups[0]["number"] != matNo(0) {
 		t.Errorf("after the rejection: got %v, want the first material alone", dups)
 	}
 }

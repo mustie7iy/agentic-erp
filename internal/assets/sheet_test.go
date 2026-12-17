@@ -21,7 +21,7 @@ import (
 func withNextYear(doc *config.Config) {
 	withLedgers(doc)
 	for _, dt := range append(slices.Sorted(maps.Keys(fixture.DocumentTypes)), config.AssetRanges...) {
-		doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: dt, FiscalYear: 2027,
+		fixture.SetRange(doc, config.NumberRange{Company: "2000", DocumentType: dt, FiscalYear: 2027,
 			Prefix: fixture.DocumentTypes[dt], First: 1000000, Last: 1999999})
 	}
 }

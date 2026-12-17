@@ -4167,6 +4167,17 @@ overrule:
   measures its distance from today: every comparison with today keeps
   its outcome once the year turns. Each case judged so is listed in the
   lane's report.
+  Lane `yearnum2` (2026-12-17, review:batch128) carried it over the
+  whole suite: `fixture.Years` takes the year of the day in the zone
+  furthest ahead of UTC (UTC+14), never the machine's local year, so a
+  run west of UTC on the evening of 31 December finds 2027's ranges as
+  the product's UTC day does; a test reads the number of a document
+  dated today from its year's range (`fixture.NumberToday`) and puts its
+  own range of a year in place of the fixture's (`fixture.SetRange`); a
+  form that offers today's year (a recognition or allocation run, the
+  asset clearing worklist, a customer's statement) has the year the
+  test's documents are in typed; a year a test needs unset is one the
+  fixture never sets up (2024, 2025), or the one after its last.
 
 - **Sales's invoicing, collections, receivables and master data (batch
   129 `rtsales`, 2026-12-17).** 16 of their 18 forms are round trips

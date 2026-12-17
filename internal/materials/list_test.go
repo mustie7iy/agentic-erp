@@ -38,14 +38,14 @@ func TestList(t *testing.T) {
 		query string
 		want  string
 	}{
-		"all":                  {"", "MA2000-100000 MA2000-100001 MA2000-100002 MA2000-100003"},
-		"by number":            {"number=MA2000-100001", "MA2000-100001"},
-		"by plant":             {"plant_id=" + e.p2.String(), "MA2000-100001"},
-		"by status":            {"status=blocked", "MA2000-100002"},
-		"pending":              {"status=pending", "MA2000-100003"},
+		"all":                  {"", strings.Join([]string{matNo(0), matNo(1), matNo(2), matNo(3)}, " ")},
+		"by number":            {"number=" + matNo(1), matNo(1)},
+		"by plant":             {"plant_id=" + e.p2.String(), matNo(1)},
+		"by status":            {"status=blocked", matNo(2)},
+		"pending":              {"status=pending", matNo(3)},
 		"by an unknown status": {"status=retired", ""},
-		"by type":              {"material_type=raw_material", "MA2000-100001"},
-		"by group":             {"material_group=BRACKETS", "MA2000-100000 MA2000-100002 MA2000-100003"},
+		"by type":              {"material_type=raw_material", matNo(1)},
+		"by group":             {"material_group=BRACKETS", strings.Join([]string{matNo(0), matNo(2), matNo(3)}, " ")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, _ := e.Must(200, "GET", path+"?"+tc.query, "", "")
@@ -55,19 +55,19 @@ func TestList(t *testing.T) {
 		})
 	}
 	first, _ := e.Must(200, "GET", path+"?page_size=2", "", "")
-	if n := numbers(t, first); n != "MA2000-100000 MA2000-100001" {
+	if n := numbers(t, first); n != matNo(0)+" "+matNo(1) {
 		t.Errorf("first page: got %q, want the first two", n)
 	}
 	next, _ := e.Must(200, "GET", path+"?page_size=2&page_token="+url.QueryEscape(first["next_page_token"].(string)), "", "")
-	if n := numbers(t, next); n != "MA2000-100002 MA2000-100003" || next["next_page_token"] != nil {
+	if n := numbers(t, next); n != matNo(2)+" "+matNo(3) || next["next_page_token"] != nil {
 		t.Errorf("second page: got %q (next %v), want the last two alone", n, next["next_page_token"])
 	}
 	e.changed(t, b["id"].(string), `{"plants": []}`)
 	if got, _ := e.Must(200, "GET", path+"?plant_id="+e.p2.String(), "", ""); numbers(t, got) != "" {
 		t.Errorf("by a plant removed: got %q, want none", numbers(t, got))
 	}
-	listed, _ := e.Must(200, "GET", path+"?number=MA2000-100000", "", "")
-	if got := plants(t, rows(t, listed, "items")[0]); got != "P1:S1" || a["number"] != "MA2000-100000" {
+	listed, _ := e.Must(200, "GET", path+"?number="+matNo(0), "", "")
+	if got := plants(t, rows(t, listed, "items")[0]); got != "P1:S1" || a["number"] != matNo(0) {
 		t.Errorf("a listed material's plants: got %q, want P1:S1", got)
 	}
 }

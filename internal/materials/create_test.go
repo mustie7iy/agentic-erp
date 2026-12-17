@@ -17,7 +17,7 @@ import (
 func TestCreate(t *testing.T) {
 	e := setup(t)
 	got, tag := e.Must(201, "POST", path, e.bracket(t, map[string]any{"reason": "New bracket"}), "")
-	fields(t, got, map[string]any{"number": "MA2000-100000", "company_code": "2000", "description": "Machined bracket M10", "base_unit": "EA",
+	fields(t, got, map[string]any{"number": matNo(0), "company_code": "2000", "description": "Machined bracket M10", "base_unit": "EA",
 		"base_unit_name": "Each", "material_type": "trading_good", "material_group": "BRACKETS", "status": "pending", "version": 1,
 		"pending_change_number": "MC00000001", "batch_managed": false, "serial_managed": false})
 	if tag != `"1"` {
@@ -36,7 +36,7 @@ func TestCreate(t *testing.T) {
 	}
 	id, change := got["id"].(string), got["pending_change_id"].(string)
 	c, _ := e.Must(200, "GET", "/v1/material-changes/"+change, "", "")
-	fields(t, c, map[string]any{"kind": "create", "status": "pending", "material_number": "MA2000-100000", "reason": "New bracket",
+	fields(t, c, map[string]any{"kind": "create", "status": "pending", "material_number": matNo(0), "reason": "New bracket",
 		"possible_duplicates": "[]"})
 	if c["workflow_request_id"] != e.Pending(t, change)["id"] {
 		t.Errorf("approval request: got %v, want the change's pending request", c["workflow_request_id"])
@@ -53,7 +53,7 @@ func TestCreate(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("events: got %d, want 2", len(events))
 	}
-	fields(t, events[0], map[string]any{"number": "MA2000-100000", "legal_entity_code": "2000", "change": "created", "status": "pending",
+	fields(t, events[0], map[string]any{"number": matNo(0), "legal_entity_code": "2000", "change": "created", "status": "pending",
 		"status_before": nil, "version": 1})
 	fields(t, events[1], map[string]any{"change": "activated", "status": "active", "status_before": "pending", "version": 2})
 	ep := events[0]["plants"].([]any)[0].(map[string]any)
@@ -68,9 +68,9 @@ func TestCreate(t *testing.T) {
 	if len(audits) != 1 {
 		t.Fatalf("audit: got %d records, want 1", len(audits))
 	}
-	fields(t, audits[0], map[string]any{"number": "MA2000-100000", "alternative_units": "[BOX 20/1]", "material_change_id": change})
+	fields(t, audits[0], map[string]any{"number": matNo(0), "alternative_units": "[BOX 20/1]", "material_change_id": change})
 	second := e.create(t, map[string]any{"description": "Machined bracket M12", "plants": nil, "alternative_units": nil, "batch_managed": true})
-	fields(t, second, map[string]any{"number": "MA2000-100001", "plants": "[]", "alternative_units": "[]", "batch_managed": true})
+	fields(t, second, map[string]any{"number": matNo(1), "plants": "[]", "alternative_units": "[]", "batch_managed": true})
 	c, _ = e.Must(200, "GET", "/v1/material-changes/"+second["pending_change_id"].(string), "", "")
 	fields(t, c["requested"].(map[string]any), map[string]any{"batch_managed": true})
 	if ev := e.events(t, "material_changed", second["id"].(string)); len(ev) != 1 || ev[0]["batch_managed"] != true {
@@ -161,8 +161,8 @@ func TestCreateOutsideCompanies(t *testing.T) {
 func TestNumberTaken(t *testing.T) {
 	e := setup(t)
 	pgtest.Exec(t, `INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group,
-			status, created_by, updated_by) VALUES ($1, gen_random_uuid(), 'MA2000-100000', $2, 'Migrated', 'EA', 'service', 'B', 'active', $3, $3)`,
-		e.Tenant.ID, e.US, e.Tenant.Human.ID)
+			status, created_by, updated_by) VALUES ($1, gen_random_uuid(), $4, $2, 'Migrated', 'EA', 'service', 'B', 'active', $3, $3)`,
+		e.Tenant.ID, e.US, e.Tenant.Human.ID, matNo(0))
 	got := e.Problem(409, "materials.number_taken", "POST", path, e.bracket(t, nil), "")
 	if detail := fmt.Sprint(got["detail"]); !strings.Contains(detail, "material ranges of two companies or years meet") {
 		t.Errorf("detail: got %q, want it to say the ranges meet", detail)

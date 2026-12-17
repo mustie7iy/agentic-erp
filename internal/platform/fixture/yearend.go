@@ -33,7 +33,7 @@ func YearTasks(doc *config.Config) {
 // document and gives each the retained earnings account 330000, for
 // NewWith: what a balance carry-forward of 2026 needs (ADR-0060 §4, §5:
 // a year is set up by its number ranges). Years already holds 2027 once
-// the tests run in it.
+// a company's day may be in it.
 func NextYear(doc *config.Config) {
 	for i := range doc.Companies {
 		co := &doc.Companies[i]
