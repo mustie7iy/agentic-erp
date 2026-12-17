@@ -91,3 +91,28 @@ func TestCatalogRefusals(t *testing.T) {
 		t.Errorf("parameters: got %s %v, want two field errors", p.Code, p.Errors)
 	}
 }
+
+// TestClip: a run's reason is kept within the 1,000 characters the
+// database holds, by characters rather than bytes, a longer one cut with
+// an ellipsis.
+func TestClip(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   string
+		want int
+	}{
+		"short":           {"why", 3},
+		"1,000":           {strings.Repeat("é", 1000), 1000},
+		"1,001, clipped":  {strings.Repeat("é", 1001), 1000},
+		"5,000, clipped.": {strings.Repeat("x", 5000), 1000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := clip(c.in)
+			if n := len([]rune(got)); n != c.want {
+				t.Errorf("characters: got %d, want %d", n, c.want)
+			}
+			if clipped := len([]rune(c.in)) > 1000; clipped != strings.HasSuffix(got, "…") {
+				t.Errorf("ellipsis: got %q at the end, want one only when clipped", got[len(got)-3:])
+			}
+		})
+	}
+}

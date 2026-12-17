@@ -221,6 +221,10 @@ type CheckYearCloseTaskRes interface {
 	checkYearCloseTaskRes()
 }
 
+type ClaimAgentRunRes interface {
+	claimAgentRunRes()
+}
+
 type ClearCustomerDownPaymentRes interface {
 	clearCustomerDownPaymentRes()
 }
@@ -795,6 +799,10 @@ type EvaluateMetricWatcherRes interface {
 
 type ExcludeBankStatementLineRes interface {
 	excludeBankStatementLineRes()
+}
+
+type FailAgentRunRes interface {
+	failAgentRunRes()
 }
 
 type FetchEInvoicesRes interface {

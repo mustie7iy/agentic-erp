@@ -25,10 +25,15 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
-// Run statuses (ADR-0086): queued until the runner takes it (a later
-// slice) or the person who asked cancels it.
+// Run statuses (ADR-0086): queued until its agent's runner claims it or
+// the person who asked cancels it; claimed, then running once the runner
+// started the agent's session for it (Running), and completed, failed or
+// refused as that session ended (Completed, SessionFailed, Refused). A run
+// the claim refuses is refused at once; one the runner could not start,
+// failed.
 const (
 	Queued    = "queued"
+	Claimed   = "claimed"
 	Cancelled = "cancelled"
 )
 
@@ -36,11 +41,17 @@ const (
 const RunKind = "agents.run"
 
 // Runs keeps a run's Operation, whose resource is the run: the
-// operations context's, wired by the composition root.
+// operations context's, wired by the composition root. Each change takes
+// the Operation's row lock, after the run's (ADR-0086).
 type Runs interface {
 	Start(ctx context.Context, resource string, request any) (gen.Operation, error)
-	// Cancel cancels the operation with the run, under its row lock.
+	// Cancel cancels the operation with the run.
 	Cancel(ctx context.Context, id uuid.UUID) error
+	// Begin moves the queued operation to running as its run is claimed.
+	Begin(ctx context.Context, id uuid.UUID) error
+	// Succeed and Fail end it as the run ends, publishing its completion.
+	Succeed(ctx context.Context, id uuid.UUID, resource string, result any) error
+	Fail(ctx context.Context, id uuid.UUID, p *problem.Problem) error
 }
 
 func init() {
@@ -48,7 +59,7 @@ func init() {
 	// the first's queued row.
 	problem.RegisterConstraint("agent_run_one_at_a_time", func() *problem.Problem {
 		return problem.Conflict("agents.run_in_progress", "Another run of the agent was asked for at the same time and is queued "+
-			"(GET /v1/agent-runs?status=queued); one run of an agent is queued at a time.")
+			"(GET /v1/agent-runs?status=queued); one run of an agent is queued or under way at a time.")
 	})
 }
 
@@ -63,17 +74,24 @@ type Run struct {
 	RequestedAt time.Time
 	CancelledBy *uuid.UUID
 	CancelledAt *time.Time
+	ClaimedBy   *uuid.UUID
+	ClaimedAt   *time.Time
+	SessionID   *uuid.UUID
+	EndedAt     *time.Time
+	ReasonCode  *string
+	Reason      *string
 	Version     int32
 	UpdatedAt   time.Time
 }
 
-const runSelect = `SELECT id, agent, parameters, status, operation_id, requested_by, requested_at, cancelled_by, cancelled_at, version, updated_at
+const runSelect = `SELECT id, agent, parameters, status, operation_id, requested_by, requested_at, cancelled_by, cancelled_at, claimed_by, claimed_at,
+		session_id, ended_at, reason_code, reason, version, updated_at
 	FROM agents.run`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.Agent, &r.Parameters, &r.Status, &r.OperationID, &r.RequestedBy, &r.RequestedAt, &r.CancelledBy, &r.CancelledAt,
-		&r.Version, &r.UpdatedAt)
+		&r.ClaimedBy, &r.ClaimedAt, &r.SessionID, &r.EndedAt, &r.ReasonCode, &r.Reason, &r.Version, &r.UpdatedAt)
 	return r, errs.Wrapf(err, "scan agent run")
 }
 
@@ -97,9 +115,9 @@ func runPath(id uuid.UUID) string { return "/v1/agent-runs/" + id.String() }
 // RequestRun queues a run of the named agent of the allow-list for the
 // person asking, with its Operation (ADR-0086): refused while the
 // tenant's AI is off, for an agent or parameters the allow-list does not
-// take, to a person who lacks a permission the agent's reads need, past
-// the person's daily number and while a run of the agent is queued.
-// Audited.
+// take, a company the person may not act in, to a person who lacks a
+// permission the agent's reads need, past the person's daily number and
+// while a run of the agent is queued or under way. Audited.
 func (e *Endpoints) RequestRun(ctx context.Context, name string, params map[string]string) (gen.Operation, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -115,13 +133,20 @@ func (e *Endpoints) RequestRun(ctx context.Context, name string, params map[stri
 	if err := a.check(params); err != nil {
 		return gen.Operation{}, err
 	}
-	if err := permitted(ctx, a); err != nil {
+	if err := permitted(ctx, a, a.requires, "you lack, or may not use, "); err != nil {
+		return gen.Operation{}, err
+	}
+	access, err := authz.Companies(ctx)
+	if err != nil {
+		return gen.Operation{}, err
+	}
+	if err := e.companies(ctx, a, params, access, "you may act in"); err != nil {
 		return gen.Operation{}, err
 	}
 	if err := e.withinDay(ctx, tx, p.ID); err != nil {
 		return gen.Operation{}, err
 	}
-	if err := noneQueued(ctx, tx, name); err != nil {
+	if err := noneUnderWay(ctx, tx, name); err != nil {
 		return gen.Operation{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
@@ -139,24 +164,50 @@ func (e *Endpoints) RequestRun(ctx context.Context, name string, params map[stri
 		Detail: map[string]any{"agent": name, "parameters": slices.Sorted(maps.Keys(params)), "operation_id": op.ID}})
 }
 
-// permitted refuses a person who lacks, or may not use under a
-// segregation-of-duties rule in force, a permission the agent's reads
-// need, naming every one and nothing of the data behind them (403
-// identity.permission_missing, as a refused read is).
-func permitted(ctx context.Context, a Askable) error {
+// permitted refuses the principal of ctx when it lacks, or may not use
+// under a segregation-of-duties rule in force, a permission of need,
+// naming every one and nothing of the data behind them (403
+// identity.permission_missing, as a refused read is); lacking says whose
+// they are.
+func permitted(ctx context.Context, a Askable, need []string, lacking string) error {
 	usable, _, err := authz.Effective(ctx)
 	if err != nil {
 		return err
 	}
 	var missing []string
-	for _, perm := range a.requires {
+	for _, perm := range need {
 		if _, held := slices.BinarySearch(usable, perm); !held {
 			missing = append(missing, perm)
 		}
 	}
 	if len(missing) > 0 {
 		return problem.Forbidden("identity.permission_missing", "Asking for agent "+a.Name+" requires the permissions its tools read with; "+
-			"you lack, or may not use, "+strings.Join(missing, ", ")+".")
+			lacking+strings.Join(missing, ", ")+".")
+	}
+	return nil
+}
+
+// companies refuses a parameter naming a company (Company) that is not
+// the code of a legal entity access allows, the two alike so that codes
+// cannot be probed (422 agents.invalid_parameters naming each); whom says
+// whose access it is.
+func (e *Endpoints) companies(ctx context.Context, a Askable, params map[string]string, access authz.Access, whom string) error {
+	var errs []problem.FieldError
+	for _, p := range a.Params {
+		code, given := params[p.Name]
+		if p.Kind != Company || !given {
+			continue
+		}
+		id, _, found, err := e.Companies.LegalEntityByCode(ctx, code)
+		if err != nil {
+			return fmt.Errorf("agents: company %s of a run of %s: %w", code, a.Name, err)
+		}
+		if !found || !access.Allows(id) {
+			errs = append(errs, problem.FieldError{Field: "parameters." + p.Name, Code: "unknown", Message: "the code of a company " + whom})
+		}
+	}
+	if len(errs) > 0 {
+		return problem.Unprocessable("agents.invalid_parameters", "Agent "+a.Name+" is asked for a company that is not one "+whom+".", errs...)
 	}
 	return nil
 }
@@ -187,15 +238,17 @@ func (e *Endpoints) withinDay(ctx context.Context, tx pgx.Tx, person uuid.UUID) 
 	return nil
 }
 
-// noneQueued refuses a run of an agent while another is queued, naming
-// it (409 agents.run_in_progress); one asked for at the same time meets
-// agent_run_one_at_a_time.
-func noneQueued(ctx context.Context, tx pgx.Tx, name string) error {
+// noneUnderWay refuses a run of an agent while another is queued, claimed
+// or running, naming it (409 agents.run_in_progress); one asked for at the
+// same time meets agent_run_one_at_a_time.
+func noneUnderWay(ctx context.Context, tx pgx.Tx, name string) error {
 	var other uuid.UUID
-	switch err := tx.QueryRow(ctx, `SELECT id FROM agents.run WHERE agent = $1 AND status = 'queued'`, name).Scan(&other); {
+	var status string
+	switch err := tx.QueryRow(ctx, `SELECT id, status FROM agents.run WHERE agent = $1 AND status IN ('queued', 'claimed', 'running')`,
+		name).Scan(&other, &status); {
 	case err == nil:
-		return problem.Conflict("agents.run_in_progress", fmt.Sprintf("Run %s of agent %s is queued; one run of an agent is queued at a time.",
-			runPath(other), name))
+		return problem.Conflict("agents.run_in_progress", fmt.Sprintf("Run %s of agent %s is %s; one run of an agent is queued or under way at a time.",
+			runPath(other), name, status))
 	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("agents: queued runs of %s: %w", name, err)
 	}
@@ -245,6 +298,9 @@ func (e *Endpoints) shown(ctx context.Context, runs ...Run) ([]gen.AgentRun, err
 	people := idref.Of(runs, func(r Run) *uuid.UUID { return r.CancelledBy })
 	for _, r := range runs {
 		people = append(people, r.RequestedBy)
+		if r.ClaimedBy != nil {
+			people = append(people, *r.ClaimedBy)
+		}
 	}
 	names, err := e.People.PersonNames(ctx, people)
 	if err != nil {
@@ -259,8 +315,28 @@ func (e *Endpoints) shown(ctx context.Context, runs ...Run) ([]gen.AgentRun, err
 			out[i].CancelledByName.SetTo(names[*r.CancelledBy])
 			out[i].CancelledAt.SetTo(*r.CancelledAt)
 		}
+		claimed(&out[i], r, names)
 	}
 	return out, nil
+}
+
+// claimed fills in what the runner did with a run, once it claimed it.
+func claimed(out *gen.AgentRun, r Run, names map[uuid.UUID]string) {
+	if r.ClaimedBy != nil {
+		out.ClaimedBy.SetTo(*r.ClaimedBy)
+		out.ClaimedByName.SetTo(names[*r.ClaimedBy])
+		out.ClaimedAt.SetTo(*r.ClaimedAt)
+	}
+	if r.SessionID != nil {
+		out.SessionID.SetTo(*r.SessionID)
+	}
+	if r.EndedAt != nil {
+		out.EndedAt.SetTo(*r.EndedAt)
+	}
+	if r.ReasonCode != nil {
+		out.ReasonCode.SetTo(*r.ReasonCode)
+		out.Reason.SetTo(*r.Reason)
+	}
 }
 
 // RequestAgentRun implements POST /v1/agent-runs.

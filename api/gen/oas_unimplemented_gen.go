@@ -1143,6 +1143,29 @@ func (UnimplementedHandler) CheckYearCloseTask(ctx context.Context, params Check
 	return r, ht.ErrNotImplemented
 }
 
+// ClaimAgentRun implements claimAgentRun operation.
+//
+// The agents' runner, holding the agent's own token, claims a queued run of its agent at the version
+// read (`If-Match`; it finds the oldest with `listAgentRuns`, `agent=<name>`, `status=queued`,
+// `order_by=requested_at asc`), ADR-0086 S2. Only an agent principal whose type is the run's agent's
+// (`agent_profile.agent_type`) claims it: a person or service is refused with 403
+// `agents.not_an_agent`, an agent of another type with 403 `agents.not_the_agent`. The run is held
+// under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with
+// its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at
+// once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked,
+// what asking checked: that they are still active, every permission asking needs still theirs to use,
+// and each `company` still a company they may act in. One no longer met ends the run `refused`, its
+// Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the
+// runner does not run it. While the tenant's AI is off every request of an agent is refused (403
+// `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the
+// Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers
+// the claim made.
+//
+// POST /v1/agent-runs/{id}:claim
+func (UnimplementedHandler) ClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (r ClaimAgentRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ClearCustomerDownPayment implements clearCustomerDownPayment operation.
 //
 // Clears the received down payment, whole or in part, against a posted invoice of its company and
@@ -4617,7 +4640,12 @@ func (UnimplementedHandler) EnableConnector(ctx context.Context, params EnableCo
 //
 // Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it
 // through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored.
-// Only the session's agent ends it. Requires status `running`.
+// Only the session's agent ends it. Requires status `running`. A session run for an agent run settles
+// the run in the same transaction (ADR-0086 S2): `completed` completes it and its Operation succeeds,
+// its `result` naming the session and the number of recommendations made; `failed` or `refused` ends
+// the run so, with `reason_code` `agents.session_failed` or `agents.session_refused`, and fails its
+// Operation with that problem. The Operation's end is published as OperationCompleted, once: the
+// session ends once.
 //
 // POST /v1/agent-sessions/{id}:end
 func (UnimplementedHandler) EndAgentSession(ctx context.Context, req *AgentSessionEnd, params EndAgentSessionParams) (r EndAgentSessionRes, _ error) {
@@ -4794,6 +4822,20 @@ func (UnimplementedHandler) EvaluateMetricWatcher(ctx context.Context, params Ev
 //
 // POST /v1/bank-statements/{id}/lines/{line_no}:exclude
 func (UnimplementedHandler) ExcludeBankStatementLine(ctx context.Context, req *ReasonInput, params ExcludeBankStatementLineParams) (r ExcludeBankStatementLineRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// FailAgentRun implements failAgentRun operation.
+//
+// The runner that claimed a run and could not start the agent's session for it ends the run `failed`
+// with why, at the version read (`If-Match`), and its Operation with the problem
+// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
+// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
+// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
+// retry with the same `Idempotency-Key` answers the run failed.
+//
+// POST /v1/agent-runs/{id}:fail
+func (UnimplementedHandler) FailAgentRun(ctx context.Context, req *AgentRunFail, params FailAgentRunParams) (r FailAgentRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -12740,24 +12782,26 @@ func (UnimplementedHandler) ReportBankFileStatus(ctx context.Context, req *BankS
 //
 // A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
 // written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
-// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
-// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
-// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
-// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+// runner to take (`claimAgentRun`), which runs the agent with the agent's own token, never the
+// person's, and settles the run when the agent's session ends; until then it may be cancelled
+// (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command
+// (`erp agent <name>`), each with the parameters it declares, every value a string (422
 // `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 // `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
-// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
-// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
-// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
-// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
-// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
-// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
-// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
-// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
-// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
-// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
-// service asks for a run.
+// it requires missing or a value not of its kind; a `company` that is not the code of a company the
+// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
+// person holds, free of any segregation-of-duties rule in force, every permission the operations the
+// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
+// each), derived from the agent's own declaration: one lacking any is refused with 403
+// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
+// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
+// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
+// detail names it. The claim checks again what was checked here, for the person who asked
+// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
+// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
+// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
+// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
+// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
 //
 // POST /v1/agent-runs
 func (UnimplementedHandler) RequestAgentRun(ctx context.Context, req *AgentRunRequest, params RequestAgentRunParams) (r RequestAgentRunRes, _ error) {
@@ -13879,7 +13923,11 @@ func (UnimplementedHandler) SnoozeMetricWatcher(ctx context.Context, req *Metric
 // StartAgentSession implements startAgentSession operation.
 //
 // Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
-// Only agents start sessions (403 `agents.not_an_agent`).
+// Only agents start sessions (403 `agents.not_an_agent`). With `run_id`, the session is the run's
+// (ADR-0086 S2): the run must be one the calling agent claimed and has not started (422
+// `request.reference_not_found` naming `run_id` otherwise); the run moves to `running` and names the
+// session (`session_id`), the session names the run's Operation (`operation_id`), and the session's
+// end settles the run (`endAgentSession`).
 //
 // POST /v1/agent-sessions
 func (UnimplementedHandler) StartAgentSession(ctx context.Context, req *AgentSessionStart, params StartAgentSessionParams) (r StartAgentSessionRes, _ error) {

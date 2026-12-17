@@ -48,7 +48,11 @@ func TestAgentRunRules(t *testing.T) {
 		{"parameters of 4,001 characters", func(s scene) []stmt {
 			return []stmt{insert(s, "risk", `{"p": "`+strings.Repeat("v", 3992)+`"}`, "queued", nil, nil, 1)}
 		}, "agent_run_parameters_check"},
-		{"an unknown status", func(s scene) []stmt { return []stmt{insert(s, "risk", `{}`, "running", nil, nil, 1)} }, "agent_run_status_check"},
+		{"an unknown status", func(s scene) []stmt {
+			// Claimed, so the claim's rule (000588) holds and the status's is the one broken.
+			return []stmt{step(`INSERT INTO agents.run (tenant_id, id, agent, status, operation_id, requested_by, updated_by, claimed_by, claimed_at)
+				VALUES ($1, $2, 'risk', 'paused', $1, $1, $1, $1, now())`, s.tenant, s.run)}
+		}, "agent_run_status_check"},
 		{"version 0", func(s scene) []stmt { return []stmt{insert(s, "risk", `{}`, "queued", nil, nil, 0)} }, "agent_run_version_check"},
 		{"cancelled without by whom", func(s scene) []stmt {
 			return []stmt{insert(s, "risk", `{}`, "cancelled", nil, "2026-12-17T10:00:00Z", 1)}
