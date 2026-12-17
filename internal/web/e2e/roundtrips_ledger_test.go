@@ -142,6 +142,9 @@ func TestRoundTripsOfTheJournal(t *testing.T) {
 		read: count("Parked from a file"), want: "parked=1", done: "The entry is parked.",
 		list: "/journal", shown: []string{"Parked from a file", "Toner"}, listed: []string{"Parked from a file", "50.00"}})
 
+	// A total no other entry of the stack has, so the lists show the
+	// replaced lines and nothing else.
+	replaced := upload{name: "lines.csv", contentType: "text/csv", content: []byte("account,amount,line_text\n520000,45.00,Paper\n530000,15.00,Toner\n100000,-60.00,\n")}
 	parked := parkedPage(j.parked)
 	held := func(t *testing.T) string {
 		t.Helper()
@@ -153,12 +156,12 @@ func TestRoundTripsOfTheJournal(t *testing.T) {
 		return fmt.Sprintf("status=%v lines=%d version=%v", body["status"], len(ls), body["version"])
 	}
 	roundTrip(t, v, trip{route: "POST /journal/parked/{id}/lines", page: parked, form: parked + "/lines",
-		wrong: map[string]string{}, field: "file", files: map[string]upload{"file": lines},
+		wrong: map[string]string{}, field: "file", files: map[string]upload{"file": replaced},
 		read: held, want: "status=parked lines=3 version=2", done: "The file's lines replace the entry's lines.",
-		list: "/journal", shown: []string{"Toner", "Paper"}, listed: []string{"Paper", "50.00"}})
+		list: "/journal", shown: []string{"Toner", "45.00", "15.00"}, listed: []string{"Paper", "60.00"}})
 	roundTrip(t, v, trip{route: "POST /journal/parked/{id}/post", page: parked, form: parked + "/post",
 		read: held, want: "status=posted lines=3 version=3", done: "The entry is posted.",
-		list: "/journal/entries?legal_entity_id=" + j.f.DE.String(), shown: []string{"Paper"}, listed: []string{"Paper", "50.00"}})
+		list: "/journal/entries?legal_entity_id=" + j.f.DE.String(), shown: []string{"Paper"}, listed: []string{"Paper", "60.00"}})
 
 	stationery := parkedIDs(t, j, "Stationery")
 	if len(stationery) != 1 {
@@ -215,10 +218,10 @@ func TestRoundTripsOfClearings(t *testing.T) {
 		return fmt.Sprintf("clearings=%d", len(apiItems(t, s.stack, s.ten.Human, "/v1/clearings?legal_entity_id="+s.f.DE.String())))
 	}
 	roundTrip(t, v, trip{route: "POST /clearings/new", page: s.formPath(), form: "/clearings/new",
-		wrong: map[string]string{"item": s.invoice, "item#2": s.payment, "date": "20 March"}, field: "date",
-		right: map[string]string{"date": "2026-03-20"},
+		wrong: map[string]string{"item": s.invoice, "item#2": s.payment, "date": "25 March"}, field: "date",
+		right: map[string]string{"date": "2026-03-25"},
 		read:  clearings, want: "clearings=2", done: "The items are cleared.",
-		list: "/clearings?legal_entity_id=" + s.f.DE.String(), shown: []string{"2026-03-20"}})
+		list: "/clearings?legal_entity_id=" + s.f.DE.String(), shown: []string{"2026-03-25"}})
 
 	insurance := templatePage(s.insurance)
 	fromTemplate := func(t *testing.T) string {
@@ -234,7 +237,7 @@ func TestRoundTripsOfClearings(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /templates/{id}/park", page: insurance, form: "template-park",
 		wrong: map[string]string{"posting_date": "", "reference": "Q1"}, field: "posting_date", right: map[string]string{"posting_date": "2026-03-31"},
 		read: fromTemplate, want: "parked=1", done: "The entry is parked. Post it when it is ready.",
-		detail: insurance, shown: []string{"Quarterly insurance"}, list: "/journal", listed: []string{"Office rent", "1,000.00 EUR"}})
+		shown: []string{"Office rent", "Q1", "2026-03-31"}, list: "/journal", listed: []string{"Office rent", "1,000.00 EUR"}})
 
 	rent := templatePage(s.rent)
 	retired := func(t *testing.T) string {
