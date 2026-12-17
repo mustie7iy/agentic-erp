@@ -163,11 +163,13 @@ var formLedger = map[string]evidence{
 	"POST /payments/{id}/transmit":                                {accepted: "TestRoundTripsOfPaymentRuns", trip: true},
 	"POST /plan-categories/{id}/lock":                             {accepted: "TestCostPlanJobsInTheBrowser"},
 	"POST /plan-lines/new":                                        {accepted: "TestCostPlanJobsInTheBrowser", refused: "TestCostPlanJobsInTheBrowser"},
-	"POST /planning/plans/new":                                    {accepted: "TestPlanningJobsInTheBrowser", refused: "TestPlanningJobsInTheBrowser"},
-	"POST /planning/runs/new":                                     {accepted: "TestPlanningJobsInTheBrowser"},
-	"POST /planning/sop/new":                                      {accepted: "TestSopJobsInTheBrowser", refused: "TestSopJobsInTheBrowser"},
-	"POST /planning/sop/{id}/edit":                                {accepted: "TestSopJobsInTheBrowser"},
-	"POST /planning/sop/{id}/submit":                              {accepted: "TestSopJobsInTheBrowser"},
+	"POST /planning/plans/new":                                    {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
+	"POST /planning/plans/{id}/edit":                              {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
+	"POST /planning/runs/new":                                     {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
+	"POST /planning/sop/new":                                      {accepted: "TestRoundTripsOfSop", refused: "TestRoundTripsOfSop", trip: true},
+	"POST /planning/sop/{id}/edit":                                {accepted: "TestRoundTripsOfSop", refused: "TestRoundTripsOfSop", trip: true},
+	"POST /planning/sop/{id}/fix":                                 {accepted: "TestRoundTripsOfSop", trip: true},
+	"POST /planning/sop/{id}/submit":                              {accepted: "TestRoundTripsOfSop", trip: true},
 	"POST /profit-centers/new":                                    {accepted: "TestRoundTripsOfProfitCenters", refused: "TestRoundTripsOfProfitCenters", trip: true},
 	"POST /profit-centers/{id}/assign":                            {accepted: "TestRoundTripsOfProfitCenters", refused: "TestRoundTripsOfProfitCenters", trip: true},
 	"POST /profit-centers/{id}/edit":                              {accepted: "TestRoundTripsOfProfitCenters", refused: "TestRoundTripsOfProfitCenters", trip: true},
@@ -283,6 +285,8 @@ var waived = map[string]waiver{
 	"POST /payments/{id}/cancel":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/submit":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/transmit":                                {refused: "a button: nothing typed"},
+	"POST /planning/sop/{id}/fix":                                 {refused: "a button: nothing typed"},
+	"POST /planning/sop/{id}/submit":                              {refused: "a button: nothing typed"},
 	"POST /purchasing/contracts/{id}/call-off":                    {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /purchasing/contracts/{id}/release":                     {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /purchasing/orders/{id}/cancel":                         {refused: "a button: its form holds nothing a person types, so no wrong input"},
@@ -306,7 +310,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 95
+const notYetMost = 88
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -368,13 +372,6 @@ var notYet = []string{
 	"POST /plan-categories/{id}/unlock",
 	"POST /plan-lines/new",
 	"POST /plan-lines/upload",
-	"POST /planning/plans/new",
-	"POST /planning/plans/{id}/edit",
-	"POST /planning/runs/new",
-	"POST /planning/sop/new",
-	"POST /planning/sop/{id}/edit",
-	"POST /planning/sop/{id}/fix",
-	"POST /planning/sop/{id}/submit",
 	"POST /purchasing/receipts/new",
 	"POST /purchasing/receipts/return",
 	"POST /purchasing/receipts/{id}/reverse",

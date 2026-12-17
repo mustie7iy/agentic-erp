@@ -14206,9 +14206,9 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "s": "D",
+      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver. Done in batch 129 rtstock, all 28 by group: the stock master's 5 (a material changed, a new one confirmed no duplicate, a valuation made, its class and its price changed), counting's 4 (a count document made, counted, sent for a recount, its differences posted), the warehouse's 2 (a movement posted with its reason and text, a document reversed with the reversal's reason), shipping's 10 (a delivery made, picked, issued in part, the part reversed, issued, reversed, cancelled, released from its trade compliance block, closed short, its receipt confirmed) and planning's 7 (a material plan made and changed, a run started, an S&OP review started, its consensus changed, a draft submitted and another fixed); 8 buttons waive their refusal",
+      "r": "internal/web/e2e/formledger_test.go (notYet, waived) · roundtrip_test.go roundTrip · roundtrips_stock_test.go · roundtrips_shipping_test.go · roundtrips_planning_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },
