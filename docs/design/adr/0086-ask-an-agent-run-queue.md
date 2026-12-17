@@ -112,7 +112,7 @@ Operation's cancellation publishes `operation_completed`.
 
 The runner, `erp agent serve`, is a new process the operators run, outside
 `erp-web` and outside the cell's request path, holding the agent's token
-as `erp agent` does today. It is out of S1.
+as `erp agent` does today. It is out of S1; built in S3 (As built S3).
 
 ## Consequences
 
@@ -250,3 +250,100 @@ work also refuses while the tenant's AI is off. The person cancels only a
 queued run. A lease, a runner's restart picking its own runs up again, or
 a person's cancellation of a claimed or running run is for S3 or later.
 
+## As built (S3: the runner, batch 129, lane askrun3)
+
+Migration 000589 (expand only) adds the runner's lease; the contract adds
+`renewAgentRun`, `lease_until` on `AgentRun` and widens `failAgentRun` to
+a lost run (`agents.runner_lost`); the command line adds `erp agent serve`.
+
+1. **The runner.** `erp agent serve [-every 5s]`, run by an operator with
+   an agent's own token (`ERP_AGENT_TOKEN`, `ERP_API_URL`), refuses a token
+   that is not an agent's (`GET /v1/me`). Each round it fails its own lost
+   runs (item 3), then reads the queued runs, oldest first, and claims the
+   first whose agent the command line runs and its token's type may claim:
+   a claim refused with `agents.not_the_agent` marks that agent not its
+   own for the rest of the process, so one runner serves every agent of
+   its token's type (the three access agents share one) and needs no list
+   of its own. It runs one run at a time, exactly as `erp agent <name>`
+   does: the run's parameters become the command's flags (`key_date` is
+   `-key-date`), and the session the agent's code starts is bound to the
+   run (`apitools.ForRun`: `startAgentSession` with `run_id`; a second
+   session for one run is refused before the API), so the session's end
+   settles the run as S2 built. The agents' code is unchanged and not
+   copied. A run whose agent started no session is failed
+   (`failAgentRun`, `agents.runner_failed`) with why: what the agent said
+   (an agent with nothing to do says so and starts none), or the error
+   that stopped it. A run refused at the claim, or taken by another runner
+   meanwhile (409, 412), is left. It polls again at once after a run,
+   after `-every` when nothing was queued, and after a growing wait (the
+   poll's length times the failed rounds in a row, at most a minute) while
+   the API fails, the waits injected (`backoff.Wait`) so tests never sleep.
+2. **The lease.** A claimed or running run holds `lease_until` (exactly
+   then, `agent_run_lease_check`; 000589), set by the claim to the cell's
+   `ERP_AGENT_RUN_LEASE` from then (5 minutes by default in every
+   environment, 10 seconds to an hour: a liveness setting, neither
+   security nor money), by the database's clock. The runner renews it a
+   third of its length after each renewal while it holds the run
+   (`renewAgentRun`, by the agent that claimed it alone, 403
+   `agents.not_your_run`; a run no longer claimed or running is 409
+   `agents.run_not_claimed`; `If-Match: *` is allowed, as the run's
+   version moves with the session's start). A renewal is audited
+   (`agents.run.renew`) and moves the version. A run that ends lets its
+   lease go. A run claimed or running before 000589 is given a lease that
+   has already passed.
+3. **A lost runner.** Once a run's lease has passed, the agent that claimed
+   it fails it, claimed or running (`failAgentRun`, which now judges the
+   lease by the database's clock): the run and its Operation end with
+   `agents.runner_lost`, and a running run's session is ended `failed` in
+   the same transaction, so the lost runner, if it comes back, can neither
+   record in it, end it nor renew the run (409). A running run whose lease
+   holds is still settled only by its session's end (409
+   `agents.run_not_claimed`). Locks: a running run's session is locked
+   before the run, the order a session's end takes; a run that changed
+   between the first read and the lock (its session started or ended
+   meanwhile) is 412. The runner, started again with the agent's token,
+   fails its agent's runs whose lease has passed by its own clock before it
+   looks for queued ones; the server refuses one still held, so a skewed
+   clock fails nothing early. Two failures at once fail it once; a failure
+   and the session's end at once settle it once.
+   **Posture (the narrower of two):** only the agent that claimed the run,
+   that is a runner holding that agent's token, fails a lost run. The
+   wider posture, also letting the person who asked (or an administrator)
+   end a run whose lease has passed, was not taken: a person would then
+   end an agent's session. Until a runner of the agent runs again, a lost
+   run holds its agent; the person sees `lease_until` passed.
+4. **AI off.** The unit of work refuses every request of an agent while
+   the tenant's AI is off (S2 item 8), so the runner's reads and claims
+   are refused with 403 `agents.ai_disabled`: it treats that as waiting,
+   polls at `-every`, and says so once when the AI goes off and once when
+   it is on again, not at each poll.
+5. **Stopping.** SIGINT or SIGTERM stops the runner between runs; the run
+   in hand is not cut short (its work runs on a context the signal does
+   not end) but settled first, then it stops. A process killed outright
+   leaves its run to item 3.
+6. **The token's lifetime.** The command line holds the token it is given
+   and renews none: there is no refresh or re-mint path in `erp` (the
+   development issuer's tokens last an hour, `authn.DevTokenTTL`; a
+   production agent's token is its provider's client-credentials token,
+   bound to its certificate, ADR-0033, which the command line does not
+   obtain). When the API answers 401 the runner exits (status 1) with a
+   message saying to start it again with a new token of the agent; a run
+   it held is failed as lost by the next runner once its lease has
+   passed. No credential mechanism was added (security posture): how an
+   operator keeps a long-lived runner's token current is the product
+   owner's question.
+7. **Deployment.** No command-line process of `erp` is deployed today (the
+   chart runs `erp-server`, its migration job and the platform's
+   services), so the runner has no chart or image of its own here: the
+   operator runs `erp agent serve` with each askable agent's token
+   (docs/try-it.md says how on the try-out). Its deployment is the next
+   step. `scripts/try-it.sh` does not start one: its agents' passes last
+   an hour and, in live mode, a runner would spend the product owner's
+   model money on runs nobody watches.
+
+Defaults taken (for the product owner's digest): 1's one runner per token
+for every agent of its type, its waits, and failing a run whose agent
+started no session with what the agent said; 2's five-minute lease in
+every environment, its renewal a third of the way, audited, `If-Match: *`;
+3's narrower posture and ending the lost run's session; 6's exit on an
+ended token; 7's deployment left to the operator.

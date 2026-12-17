@@ -9584,9 +9584,9 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Ask an agent (S3): the runner, erp agent serve, an operator-run process outside erp-web that claims queued runs and runs each agent under its own principal",
-      "r": "ADR-0086 · ADR-0052 (no agent loop in erp-web)",
+      "r": "ADR-0086 As built S3 · ADR-0052 (no agent loop in erp-web) · cmd/erp serve.go · internal/apitools ForRun · api/openapi.yaml renewAgentRun, failAgentRun (agents.runner_lost), AgentRun lease_until · db/migrations/000589_agent_run_leases · ERP_AGENT_RUN_LEASE · walkthrough step 174 (ask_agent_lost, ask_agent_served: erp agent serve fails a lost runner's run and runs the next)",
       "src": "po:2026-12-17",
       "c": []
      },
