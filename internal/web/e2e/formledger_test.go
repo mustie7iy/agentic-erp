@@ -184,9 +184,9 @@ var formLedger = map[string]evidence{
 	"POST /purchasing/orders/{id}/close":                          {accepted: "TestRoundTripsOfOrderDecisions", trip: true},
 	"POST /purchasing/orders/{id}/edit":                           {accepted: "TestRoundTripsOfPurchaseOrders", refused: "TestRoundTripsOfPurchaseOrders", trip: true},
 	"POST /purchasing/orders/{id}/release":                        {accepted: "TestRoundTripsOfOrderDecisions", trip: true},
-	"POST /purchasing/receipts/new":                               {accepted: "TestGoodsReceiptJobsInTheBrowser"},
-	"POST /purchasing/receipts/return":                            {accepted: "TestGoodsReceiptJobsInTheBrowser"},
-	"POST /purchasing/receipts/{id}/reverse":                      {accepted: "TestGoodsReceiptJobsInTheBrowser"},
+	"POST /purchasing/receipts/new":                               {accepted: "TestRoundTripsOfGoodsReceipts", refused: "TestRoundTripsOfGoodsReceipts", trip: true},
+	"POST /purchasing/receipts/return":                            {accepted: "TestRoundTripsOfGoodsReceipts", refused: "TestRoundTripsOfGoodsReceipts", trip: true},
+	"POST /purchasing/receipts/{id}/reverse":                      {accepted: "TestRoundTripsOfGoodsReceipts", refused: "TestRoundTripsOfGoodsReceipts", trip: true},
 	"POST /purchasing/requisitions/new":                           {accepted: "TestRoundTripsOfAPurchase", refused: "TestRoundTripsOfAPurchase", trip: true},
 	"POST /purchasing/requisitions/{id}/cancel":                   {accepted: "TestRoundTripsOfRequisitionDecisions", trip: true},
 	"POST /purchasing/requisitions/{id}/edit":                     {accepted: "TestRoundTripsOfRequisitionDecisions", refused: "TestRoundTripsOfRequisitionDecisions", trip: true},
@@ -298,7 +298,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 100
+const notYetMost = 97
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -370,9 +370,6 @@ var notYet = []string{
 	"POST /planning/sop/{id}/edit",
 	"POST /planning/sop/{id}/fix",
 	"POST /planning/sop/{id}/submit",
-	"POST /purchasing/receipts/new",
-	"POST /purchasing/receipts/return",
-	"POST /purchasing/receipts/{id}/reverse",
 	"POST /regression-suites/new",
 	"POST /revenue-contracts/new",
 	"POST /revenue-contracts/{id}/activate",
