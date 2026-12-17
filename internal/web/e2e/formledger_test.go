@@ -31,7 +31,7 @@ type waiver struct {
 
 // formLedger is the rows, by route.
 var formLedger = map[string]evidence{
-	"POST /accruals/{id}/reject":                           {accepted: "TestClosingJobsInTheBrowser"},
+	"POST /accruals/{id}/reject":                           {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
 	"POST /ai-policy/edit":                                 {accepted: "TestRoundTripsBehindStepUp", refused: "TestRoundTripsBehindStepUp", trip: true},
 	"POST /allocation-cycles/{id}/run":                     {accepted: "TestAllocJobsInTheBrowser"},
 	"POST /allocation-runs/{id}/reverse":                   {accepted: "TestAllocJobsInTheBrowser"},
@@ -52,19 +52,21 @@ var formLedger = map[string]evidence{
 	"POST /billing/new":                                    {accepted: "TestBillingJobsInTheBrowser"},
 	"POST /billing/{id}/cancel":                            {accepted: "TestBillingJobsInTheBrowser"},
 	"POST /billing/{id}/post":                              {accepted: "TestBillingJobsInTheBrowser"},
-	"POST /carry-forwards/run":                             {accepted: "TestYearEndJobsInTheBrowser"},
+	"POST /carry-forwards/run":                             {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /change-requests/new":                            {accepted: "TestChangeReqJobsInTheBrowser"},
 	"POST /change-requests/{id}/simulate":                  {accepted: "TestChangeReqJobsInTheBrowser"},
 	"POST /clearings/new":                                  {accepted: "TestRoundTripsOfClearings", refused: "TestRoundTripsOfClearings", trip: true},
-	"POST /close/periods/{id}/close":                       {accepted: "TestCloseJobsInTheBrowser"},
-	"POST /close/periods/{id}/lock":                        {accepted: "TestCloseJobsInTheBrowser"},
-	"POST /close/periods/{id}/unlock":                      {accepted: "TestCloseJobsInTheBrowser"},
+	"POST /close/periods/{id}/close":                       {accepted: "TestRoundTripsOfPeriods", trip: true},
+	"POST /close/periods/{id}/lock":                        {accepted: "TestRoundTripsOfPeriods", trip: true},
+	"POST /close/periods/{id}/open":                        {accepted: "TestRoundTripsOfPeriods", trip: true},
+	"POST /close/periods/{id}/unlock":                      {accepted: "TestRoundTripsOfPeriods", refused: "TestRoundTripsOfPeriods", trip: true},
 	"POST /close/revaluation/post":                         {accepted: "TestCloseJobsInTheBrowser"},
-	"POST /close/revaluation/{id}/cancel":                  {accepted: "TestCloseJobsInTheBrowser"},
-	"POST /closing/start":                                  {accepted: "TestClosingJobsInTheBrowser"},
-	"POST /closing/{id}/check":                             {accepted: "TestClosingJobsInTheBrowser"},
-	"POST /closing/{id}/complete":                          {accepted: "TestClosingJobsInTheBrowser"},
-	"POST /closing/{id}/sign-off":                          {accepted: "TestClosingJobsInTheBrowser"},
+	"POST /close/revaluation/{id}/cancel":                  {accepted: "TestRoundTripsOfPeriods", refused: "TestRoundTripsOfPeriods", trip: true},
+	"POST /closing/start":                                  {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
+	"POST /closing/{id}/check":                             {accepted: "TestRoundTripsOfTheCloseCockpit", trip: true},
+	"POST /closing/{id}/complete":                          {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
+	"POST /closing/{id}/reopen":                            {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
+	"POST /closing/{id}/sign-off":                          {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
 	"POST /companies/new":                                  {accepted: "TestRoundTripsOfCompanies", refused: "TestRoundTripsOfCompanies", trip: true},
 	"POST /companies/{id}/activate":                        {accepted: "TestRoundTripsOfCompanies", trip: true},
 	"POST /companies/{id}/block":                           {accepted: "TestRoundTripsOfCompanies", refused: "TestRoundTripsOfCompanies", trip: true},
@@ -215,14 +217,19 @@ var formLedger = map[string]evidence{
 	"POST /valuations/new":                                 {accepted: "TestValuationJobsInTheBrowser", refused: "TestValuationJobsInTheBrowser"},
 	"POST /valuations/{id}/price":                          {accepted: "TestValuationJobsInTheBrowser"},
 	"POST /webhooks/{id}/ping":                             {accepted: "TestHookJobsInTheBrowser"},
-	"POST /year-end/start":                                 {accepted: "TestYearEndJobsInTheBrowser"},
-	"POST /year-end/{id}/check":                            {accepted: "TestYearEndJobsInTheBrowser"},
-	"POST /year-end/{id}/complete":                         {accepted: "TestYearEndJobsInTheBrowser"},
-	"POST /year-end/{id}/reopen":                           {accepted: "TestYearEndJobsInTheBrowser"},
+	"POST /year-end/start":                                 {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
+	"POST /year-end/{id}/check":                            {accepted: "TestRoundTripsOfTheYearEnd", trip: true},
+	"POST /year-end/{id}/complete":                         {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
+	"POST /year-end/{id}/reopen":                           {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
+	"POST /year-end/{id}/sign-off":                         {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
 var waived = map[string]waiver{
+	"POST /close/periods/{id}/close":                       {refused: "a button: nothing typed"},
+	"POST /close/periods/{id}/lock":                        {refused: "a button: nothing typed"},
+	"POST /close/periods/{id}/open":                        {refused: "a button: nothing typed"},
+	"POST /closing/{id}/check":                             {refused: "a button: nothing typed"},
 	"POST /companies/{id}/activate":                        {refused: "a button: nothing typed"},
 	"POST /companies/{id}/unblock":                         {refused: "a button: nothing typed"},
 	"POST /invoices/{id}/match":                            {refused: "a button: nothing typed"},
@@ -246,15 +253,15 @@ var waived = map[string]waiver{
 	"POST /sales-orders/{id}/confirm":                      {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /sales-orders/{id}/release-credit":               {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /templates/{id}/retire":                          {refused: "a button: nothing typed"},
+	"POST /year-end/{id}/check":                            {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 176
+const notYetMost = 159
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
-	"POST /accruals/{id}/reject",
 	"POST /allocation-cycles/new",
 	"POST /allocation-cycles/{id}/run",
 	"POST /allocation-runs/{id}/reverse",
@@ -272,25 +279,14 @@ var notYet = []string{
 	"POST /billing/new",
 	"POST /billing/{id}/cancel",
 	"POST /billing/{id}/post",
-	"POST /carry-forwards/run",
 	"POST /change-requests/new",
 	"POST /change-requests/{id}/activate",
 	"POST /change-requests/{id}/edit",
 	"POST /change-requests/{id}/simulate",
 	"POST /change-requests/{id}/submit",
 	"POST /change-requests/{id}/withdraw",
-	"POST /close/periods/{id}/close",
-	"POST /close/periods/{id}/lock",
-	"POST /close/periods/{id}/open",
-	"POST /close/periods/{id}/unlock",
 	"POST /close/revaluation/post",
 	"POST /close/revaluation/preview",
-	"POST /close/revaluation/{id}/cancel",
-	"POST /closing/start",
-	"POST /closing/{id}/check",
-	"POST /closing/{id}/complete",
-	"POST /closing/{id}/reopen",
-	"POST /closing/{id}/sign-off",
 	"POST /connectors/new",
 	"POST /connectors/{id}/disable",
 	"POST /connectors/{id}/edit",
@@ -425,9 +421,4 @@ var notYet = []string{
 	"POST /webhooks/{id}/replay",
 	"POST /webhooks/{id}/resume",
 	"POST /webhooks/{id}/rotate",
-	"POST /year-end/start",
-	"POST /year-end/{id}/check",
-	"POST /year-end/{id}/complete",
-	"POST /year-end/{id}/reopen",
-	"POST /year-end/{id}/sign-off",
 }
