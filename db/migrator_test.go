@@ -201,6 +201,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000583_supplier_quotation_currency"}, "procurement", "supplier_quotation", "currency", ""},
 		{[]string{"000584_tenant_units_of_measure"}, "materials", "unit_of_measure", "code", ""},
 		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
+		{[]string{"000588_agent_run_claims"}, "agents", "run", "claimed_by", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
