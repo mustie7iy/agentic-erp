@@ -36,7 +36,7 @@ func TestPlanningRunUnrestrictedStock(t *testing.T) {
 	}
 	move("322", "200")
 	e.confirmedOn(t, "50", day(7))
-	if got := line(t, e.run(t), e.bracket); got != "50 0 0 50 PR100000" {
+	if got := line(t, e.run(t), e.bracket); got != "50 0 0 50 "+pr(0) {
 		t.Errorf("all in quality inspection: got %s, want no stock and 50 short", got)
 	}
 	move("321", "150")
@@ -67,7 +67,7 @@ func TestPlanningRunLaterLine(t *testing.T) {
 	}
 	e.orderedBy(t, "PO1", "released", "50", day(12))
 	r := e.run(t)
-	if got := line(t, r, e.bracket) + " " + late(t, r, e.bracket); got != "250 200 50 50 PR100000 50 EA" {
+	if got := line(t, r, e.bracket) + " " + late(t, r, e.bracket); got != "250 200 50 50 "+pr(0)+" 50 EA" {
 		t.Errorf("a receipt due after the later line's day: got %s, want 50 short and the 50 due late", got)
 	}
 	e.orderedBy(t, "PO2", "released", "50", day(8))

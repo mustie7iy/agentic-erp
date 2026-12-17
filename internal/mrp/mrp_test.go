@@ -44,6 +44,12 @@ type env struct {
 	revenue, stock   uuid.UUID
 }
 
+// pr is the number of the n-th requisition (from 0) a test's runs
+// propose: a proposal is numbered on company 2000's day today, UTC's, so
+// from that fiscal year's range (fixture.FirstNumber), 2027's from the
+// year's turn.
+func pr(n int) string { return fixture.NumberToday("PR", "requisition", n) }
+
 func setup(t *testing.T) env {
 	t.Helper()
 	return setupWith(t, valued)

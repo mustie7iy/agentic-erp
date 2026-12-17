@@ -258,14 +258,24 @@ func (e env) checkTax(tb testing.TB, doc *config.Config) string {
 	return strings.Join(got, ", ")
 }
 
+// inYearOf gives the document company 2000's journal range of day's
+// fiscal year (the calendar year's: its years start in January) when that
+// is not 2026, whose range it has.
+func inYearOf(doc *config.Config, day string) {
+	if y := date(day).Year(); y != 2026 {
+		doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_sa", FiscalYear: y, First: 100000, Last: 999999})
+	}
+}
+
 // TestTaxRatesInUseSingleRate: a single-rate code's change starts on the
 // day of activation, so a posting dated today or later makes submission
 // report it and activation refuse it; with postings only before today it
-// passes both.
+// passes both. The posting today needs company 2000's journal range of
+// today's year, which document has for 2026 alone.
 func TestTaxRatesInUseSingleRate(t *testing.T) {
-	e := setup(t)
 	var today string // the database's day, which the setup starts a change on
 	pgtest.Scan(t, `SELECT current_date::text`, nil, &today)
+	e := setupWith(t, func(doc *config.Config) { inYearOf(doc, today) })
 	changed := document(t)
 	changed.Companies[1].TaxCodes[0].RatePercent = "16"
 	e.postTaxed(t, "V1", "2026-01-15")

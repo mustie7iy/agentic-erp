@@ -136,7 +136,7 @@ func TestPlanLotSizingAndLeadTime(t *testing.T) {
 	if got, want := both(plan), "fixed map[unit:EA value:70] 10"; got != want {
 		t.Errorf("created: got %s, want %s", got, want)
 	}
-	if got, want := lotLine(t, e.run(t), e.bracket), "fixed 280 4 PR100000"; got != want {
+	if got, want := lotLine(t, e.run(t), e.bracket), "fixed 280 4 "+pr(0); got != want {
 		t.Errorf("the run with a lead time: got %s, want %s", got, want)
 	}
 	plan, tag = e.Must(200, "PATCH", id, `{"fixed_lot_size": "50"}`, tag)

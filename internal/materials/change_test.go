@@ -38,7 +38,7 @@ func TestChange(t *testing.T) {
 	e.Approve(t, c["id"].(string))
 	got, tag := e.Must(200, "GET", path+"/"+id, "", "")
 	fields(t, got, map[string]any{"description": "Machined bracket M10, zinc", "material_group": "FASTENERS", "status": "active", "version": 3,
-		"number": "MA2000-100000", "base_unit": "EA", "pending_change_id": nil})
+		"number": matNo(0), "base_unit": "EA", "pending_change_id": nil})
 	if tag != `"3"` {
 		t.Errorf("ETag: got %s, want \"3\"", tag)
 	}

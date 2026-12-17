@@ -25,10 +25,10 @@ func TestPlanningRunPlantStatus(t *testing.T) {
 			WHERE material_id = $1 AND plant_id = $2`, e.bracket, e.p1, code, from)
 	}
 	for _, c := range []struct{ name, code, from, want string }{
-		{"a status refusing purchasing alone", "NP", "", "0 200 0 50 PR100000"},
-		{"a planning status from a later day", "NM", "2099-01-01", "0 200 0 50 PR100001"},
+		{"a status refusing purchasing alone", "NP", "", "0 200 0 50 " + pr(0)},
+		{"a planning status from a later day", "NM", "2099-01-01", "0 200 0 50 " + pr(1)},
 		{"a planning status in force", "NM", "", "none"},
-		{"the status lifted", "", "", "0 200 0 50 PR100002"},
+		{"the status lifted", "", "", "0 200 0 50 " + pr(2)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			status(c.code, c.from)

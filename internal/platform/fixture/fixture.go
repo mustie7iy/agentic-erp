@@ -118,6 +118,14 @@ func FirstNumber(dt string, y int) int64 {
 	return 100000
 }
 
+// NumberToday is the (n+1)th number, after prefix, of document type dt
+// that a fixture company issues dated today: from the range of the fiscal
+// year of UTC's day, its companies' (FirstNumber), so 100000 + n in 2026
+// and 1000000 + n from 2027 for a type not numbered per year.
+func NumberToday(prefix, dt string, n int) string {
+	return fmt.Sprintf("%s%d", prefix, FirstNumber(dt, time.Now().UTC().Year())+int64(n))
+}
+
 // SetRange puts number range n in the document in place of the one it
 // has of n's company, document type and fiscal year, if any: a test's
 // own range of 2027 replaces the fixture's, which it has from the year's

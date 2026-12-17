@@ -92,6 +92,13 @@ type env struct {
 // 2000, bootstraps the configuration and opens the 2026 periods of both.
 func setup(tb testing.TB) env {
 	tb.Helper()
+	return setupWith(tb, nil)
+}
+
+// setupWith is setup with the configuration document extended so, the
+// periods of every fiscal year it has a number range for opened.
+func setupWith(tb testing.TB, extend func(*config.Config)) env {
+	tb.Helper()
 	ten := pgtest.NewTenant(tb, perms...)
 	ten.AllCompanies(tb, ten.Human)
 	e := env{Client: apitest.Client{T: tb, API: apitest.New(tb), Tenant: ten, As: ten.Human}, ten: ten,
@@ -99,14 +106,18 @@ func setup(tb testing.TB) env {
 	pgtest.Exec(tb, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
 		VALUES ($1, $2, '1000', 'Acme Corp US', 'US', 'USD', $4, 'active', $6, $6), ($1, $3, '2000', 'Acme GmbH', 'DE', 'EUR', $5, 'active', $6, $6)`,
 		ten.ID, e.us, e.de, e.usCal, e.deCal, ten.Human.ID)
-	doc, _ := json.Marshal(document(tb))
+	d := document(tb)
+	if extend != nil {
+		extend(d)
+	}
+	doc, _ := json.Marshal(d)
 	if err := apitest.Committed(tb, ten, ten.Human, func(ctx context.Context) error {
 		_, err := configuration.Bootstrap(ctx, deps(), doc, "configuration")
 		return err
 	}); err != nil {
 		tb.Fatal(err)
 	}
-	pgtest.Exec(tb, `UPDATE ledger.period_status SET status = 'open', version = version + 1 WHERE tenant_id = $1 AND fiscal_year = 2026 AND period <= 12`, ten.ID)
+	pgtest.Exec(tb, `UPDATE ledger.period_status SET status = 'open', version = version + 1 WHERE tenant_id = $1 AND period <= 12`, ten.ID)
 	e.supplier, e.vendor = e.newSupplier(tb, "BP00000001"), e.newSupplier(tb, "BP00000002")
 	return e
 }
