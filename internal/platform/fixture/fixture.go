@@ -52,9 +52,28 @@ var ApprovalPermissions = []string{"workflow.request.read", "workflow.request.de
 	"credit.limit.approve", "inventory.difference.approve"}
 
 // Years are the fiscal years the fixture sets up: 2026, which tests date
-// documents in, and the current year, which numbers documents dated today.
-func Years() []int {
-	if y := time.Now().Year(); y != 2026 {
+// documents in, and the year of today in every time zone, which numbers
+// documents dated today (yearsAt).
+func Years() []int { return yearsAt(time.Now()) }
+
+// aheadOfUTC is the most a time zone's day runs ahead of UTC's (UTC+14,
+// Pacific/Kiritimati).
+const aheadOfUTC = 14 * time.Hour
+
+// yearsAt are Years at instant now. The product dates a document today
+// by its company's day in the company's time zone (config.DocumentDay),
+// UTC's for the fixture's own companies, never by the machine's local
+// time: a run west of UTC on the evening of 31 December is already in the
+// new year by UTC's day while the local year is not. The year is taken
+// from the instant in the zone furthest ahead, so a company in any zone
+// whose day has reached a new year finds its ranges, from 10:00 UTC on 31
+// December; a company still in 2026 numbers from 2026's ranges, which are
+// always set up. At a later year's turn (2027 into 2028) a company in a
+// zone behind the furthest one finds no range of the ending year until
+// its own day turns too; that is left, as Years stays two years at most:
+// a later year's ranges all start at the same number (yearRanges).
+func yearsAt(now time.Time) []int {
+	if y := now.UTC().Add(aheadOfUTC).Year(); y != 2026 {
 		return []int{2026, y}
 	}
 	return []int{2026}

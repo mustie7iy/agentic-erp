@@ -17,8 +17,8 @@ import (
 // January 2027) from 2026's range, at 01:00 on 1 January 2027 in Dubai
 // (21:00 UTC on 31 December 2026) from 2027's. Company 2000's 2027
 // contract range has its own prefix, CU, so the number shows the year; it
-// replaces the fixture's own 2027 range, which the fixture has from 1
-// January 2027 (fixture.Years). A renewal, drafted by the same path, is
+// replaces the fixture's own 2027 range, which the fixture has from 10:00
+// UTC on 31 December 2026 (fixture.Years). A renewal, drafted by the same path, is
 // numbered alike.
 func TestContractNumberTimeZone(t *testing.T) {
 	for _, c := range []struct {
