@@ -4102,9 +4102,11 @@ overrule:
   receipt applied to an invoice, a payment reset and a credit left on
   account applied; a customer requested and a credit limit asked for. A
   dunning run's confirmation is a button: its refusal is waived. Decided
-  by default: every date a trip types is the company's today, so the
-  billing, posting, reversal and key dates fall in the open period
-  whatever day the suite runs; the collections stack's company gets the
+  by default: every date a trip types is the UTC day (the fixture
+  company's today), so the billing, posting, reversal and key dates fall
+  in the open period whatever day the suite runs, and a document dated
+  that day is asserted by the number its year's range gives it (2026's
+  from 100000, a later year's from 1000000); the collections stack's company gets the
   number range of the entries credit memos post, which a case resolved
   by credit memo needs; a credit limit asked for is listed on its
   customer's page, which no list of limits shows. The two e-invoice

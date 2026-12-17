@@ -46,28 +46,30 @@ func TestRoundTripsOfGoodsReceipts(t *testing.T) {
 	v := visiting(t, s.stack)
 	movements := func(t *testing.T) string { t.Helper(); return goodsHeld(t, s) }
 	day := daysFromNow(0)
-	returned := "; GR100001 122 on " + day + " <nil> for Damaged in transit: 1 -2 EA"
-	received := "GR100000 101 on " + day + " DN-4711 for <nil>: 1 6 EA, 2 1.5 KG"
+	// Every movement is posted today: numbered from today's year's range.
+	gr, ret, rev := todays("GR", 0, 0), todays("GR", 1, 1), todays("GR", 2, 2)
+	returned := "; " + ret + " 122 on " + day + " <nil> for Damaged in transit: 1 -2 EA"
+	received := gr + " 101 on " + day + " DN-4711 for <nil>: 1 6 EA, 2 1.5 KG"
 	roundTrip(t, v, trip{route: "POST /purchasing/receipts/new", page: s.receive(), form: "/purchasing/receipts/new",
 		wrong: map[string]string{"posting_date": day, "document_date": day, "reference": "DN-4711", "quantity_1": "six", "quantity_2": "1.5"},
 		field: "quantity_1", right: map[string]string{"quantity_1": "6"},
 		read: movements, want: received, done: "The goods receipt is posted.",
-		shown: []string{"GR100000", "DN-4711", day}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{"GR100000", "DN-4711"}})
+		shown: []string{gr, "DN-4711", day}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{gr, "DN-4711"}})
 
 	roundTrip(t, v, trip{route: "POST /purchasing/receipts/return", page: s.giveBack(), form: "/purchasing/receipts/return",
 		wrong: map[string]string{"posting_date": day, "document_date": day, "quantity_1": "2", "reason": ""},
 		field: "reason", right: map[string]string{"reason": "Damaged in transit"},
 		read: movements, want: received + returned, done: "The return to the supplier is posted.",
-		shown: []string{"GR100001", day, "Damaged in transit"}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{"GR100001"}})
+		shown: []string{ret, day, "Damaged in transit"}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{ret}})
 
 	var id string
 	for _, m := range apiItems(t, s.stack, s.ten.Human, "/v1/goods-receipts?purchase_order_id="+s.order.String()) {
-		if m["document_number"] == "GR100001" {
+		if m["document_number"] == ret {
 			id = fmt.Sprint(m["id"])
 		}
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/receipts/{id}/reverse", page: "/purchasing/receipts/" + id, form: "gr-reverse",
 		wrong: map[string]string{"posting_date": "tomorrow"}, field: "posting_date", right: map[string]string{"posting_date": day},
-		read: movements, want: received + returned + "; GR100002 123 on " + day + " <nil> for <nil>: 1 2 EA", done: "The movement is reversed: this is its reversal.",
-		shown: []string{"GR100002", "Reversal of a return (123)", day}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{"GR100002"}})
+		read: movements, want: received + returned + "; " + rev + " 123 on " + day + " <nil> for <nil>: 1 2 EA", done: "The movement is reversed: this is its reversal.",
+		shown: []string{rev, "Reversal of a return (123)", day}, list: "/purchasing/receipts?order=" + s.order.String(), listed: []string{rev}})
 }

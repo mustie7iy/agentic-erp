@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The round trips of sales's invoicing forms (PO 2026-12-16, ADR-0052 As
@@ -12,6 +13,18 @@ import (
 // without an order, a draft posted and a credit memo reversed. Each form
 // is filled in as its page draws it, sent wrong once and then right, its
 // result read on the list, on the detail page and through the API.
+
+// todays is the number of a document dated today: the fixture numbers a
+// document from its date's fiscal year's range, 2026's from 100000 and a
+// later year's from 1000000 (fixture.yearRanges, withReceivables), so
+// before is how many of its kind dated in 2026 precede it then, and later
+// how many dated today precede it in a later year.
+func todays(prefix string, before, later int) string {
+	if time.Now().UTC().Year() == 2026 {
+		return fmt.Sprintf("%s%d", prefix, 100000+before)
+	}
+	return fmt.Sprintf("%s%d", prefix, 1000000+later)
+}
 
 // billingHeld is the billing document as the API holds it: its number,
 // status and order, its dates, its customer invoice's number and its
@@ -46,11 +59,14 @@ func TestRoundTripsOfBilling(t *testing.T) {
 	}
 	order := soNumber(s.delivered)
 	day := daysFromNow(0) // read once: a run that crosses midnight keeps one date
+	// The fixture's document is dated in 2026; the form's and the invoice
+	// it posts are dated today.
+	doc, invoice := todays("BD", 1, 0), todays("CI", 0, 0)
 	roundTrip(t, v, trip{route: "POST /billing/new", page: billOrder(s.delivered), form: "billing-form",
 		wrong: map[string]string{"date": "20.03.2026"}, field: "date", right: map[string]string{"date": day},
-		read: made, want: "BD100001 created " + order + " billed " + day + " posted <nil> net 19.99 invoice <nil> cancelled <nil> on <nil>",
-		done: "The billing document was created.", shown: []string{"BD100001", order, day, "19.99"},
-		list: "/billing?status=created", listed: []string{"BD100001", order}})
+		read: made, want: doc + " created " + order + " billed " + day + " posted <nil> net 19.99 invoice <nil> cancelled <nil> on <nil>",
+		done: "The billing document was created.", shown: []string{doc, order, day, "19.99"},
+		list: "/billing?status=created", listed: []string{doc, order}})
 
 	docs := apiItems(t, s.stack, s.ten.Human, "/v1/billing-documents?sales_order_id="+s.delivered.String())
 	if len(docs) != 1 {
@@ -61,14 +77,14 @@ func TestRoundTripsOfBilling(t *testing.T) {
 	held := func(t *testing.T) string { t.Helper(); return billingHeld(t, s, id) }
 	roundTrip(t, v, trip{route: "POST /billing/{id}/post", page: page, form: "billing-post",
 		wrong: map[string]string{"date": "tomorrow"}, field: "date", right: map[string]string{"date": day},
-		read: held, want: "BD100001 posted " + order + " billed " + day + " posted " + day + " net 19.99 invoice CI100000 cancelled <nil> on <nil>",
-		done: "The billing document was posted as a customer invoice.", shown: []string{"CI100000", day},
-		list: "/billing?status=posted", listed: []string{"BD100001"}})
+		read: held, want: doc + " posted " + order + " billed " + day + " posted " + day + " net 19.99 invoice " + invoice + " cancelled <nil> on <nil>",
+		done: "The billing document was posted as a customer invoice.", shown: []string{invoice, day},
+		list: "/billing?status=posted", listed: []string{doc}})
 	roundTrip(t, v, trip{route: "POST /billing/{id}/cancel", page: page, form: "billing-cancel",
 		wrong: map[string]string{"comment": " ", "date": day}, field: "comment", right: map[string]string{"comment": "Billed at the wrong price."},
-		read: held, want: "BD100001 cancelled " + order + " billed " + day + " posted " + day + " net 19.99 invoice CI100000 cancelled Billed at the wrong price. on " + day,
+		read: held, want: doc + " cancelled " + order + " billed " + day + " posted " + day + " net 19.99 invoice " + invoice + " cancelled Billed at the wrong price. on " + day,
 		done: "The billing document was cancelled.", shown: []string{"Billed at the wrong price."},
-		list: "/billing?status=cancelled", listed: []string{"BD100001"}})
+		list: "/billing?status=cancelled", listed: []string{doc}})
 }
 
 // arInvoiceHeld is the customer document as the API holds it: its kind,
@@ -119,9 +135,9 @@ func TestRoundTripsOfCustomerInvoices(t *testing.T) {
 		wrong: map[string]string{"kind": "invoice", "customer": "BP70000001", "invoice_date": day, "currency": "EUR", "line_text": "Workshop on site",
 			"line_account": "400000", "line_amount": "ten"},
 		field: "line_amount", right: map[string]string{"line_amount": "640.00"},
-		read: made, want: "invoice CI100003 draft BP70000001 EUR of " + day + " posted <nil> gross 640.00: Workshop on site on 400000 640.00 reversed for <nil> on <nil>",
+		read: made, want: "invoice " + todays("CI", 3, 0) + " draft BP70000001 EUR of " + day + " posted <nil> gross 640.00: Workshop on site on 400000 640.00 reversed for <nil> on <nil>",
 		done: "The document is entered as a draft", shown: []string{"BP70000001", "Workshop on site", "640.00", day},
-		list: "/customer-invoices?status=draft", listed: []string{"CI100003", "640.00"}})
+		list: "/customer-invoices?status=draft", listed: []string{todays("CI", 3, 0), "640.00"}})
 
 	draft := "/customer-invoices/" + s.draft
 	roundTrip(t, v, trip{route: "POST /customer-invoices/{id}/post", page: draft, form: "arinvoice-post",
@@ -221,21 +237,23 @@ func TestRoundTripsOfDisputes(t *testing.T) {
 		want: "rejected <nil> of 40.00 accepted <nil> on <nil> for Delivered on the agreed date, memos <nil>", done: "The case is closed.",
 		shown: []string{"Delivered on the agreed date"}, list: "/disputes?status=rejected", listed: []string{"40.00"}})
 
-	var march string
-	for _, inv := range apiItems(t, s.stack, s.ten.Human, "/v1/customer-invoices?invoice_date_to=2026-03-31") {
-		march = fmt.Sprint(inv["journal_entry_id"])
+	invoices := apiItems(t, s.stack, s.ten.Human, "/v1/customer-invoices?invoice_date_to=2026-03-31")
+	if len(invoices) != 1 {
+		t.Fatalf("the March invoices: got %d, want 1", len(invoices))
 	}
+	march := fmt.Sprint(invoices[0]["journal_entry_id"])
 	made := apiSend(t, s.stack, s.ten.Human, 201, "/v1/dispute-cases", fmt.Sprintf(`{"legal_entity_id": %q, "fiscal_year": 2026,
 		"journal_entry_id": %q, "line_no": 1, "disputed_amount": {"amount": "100.00", "currency": "EUR"}, "reason": "Half the goods arrived broken"}`,
 		s.f.DE, march), "")
 	id := fmt.Sprint(made["id"])
 	day := daysFromNow(0)
+	memo := todays("CI", 2, 0) // the credit memo is posted today, after the fixture's two invoices of 2026
 	roundTrip(t, v, trip{route: "POST /disputes/{id}/resolve", page: "/disputes/" + id, form: "case-resolve",
 		wrong: map[string]string{"resolution": "credit_memo", "comment": "Half the goods arrived broken", "posting_date": day, "accepted_1": "half"},
 		field: "accepted_1", right: map[string]string{"accepted_1": "50.00"},
 		read: func(t *testing.T) string { t.Helper(); return disputeHeld(t, s, id) },
-		want: "accepted credit_memo of 100.00 accepted 50.00 on " + day + " for Half the goods arrived broken, memos CI100002", done: "The case is resolved",
-		shown: []string{"CI100002", "50.00"}, list: "/disputes?status=accepted", listed: []string{"100.00"}})
+		want: "accepted credit_memo of 100.00 accepted 50.00 on " + day + " for Half the goods arrived broken, memos " + memo, done: "The case is resolved",
+		shown: []string{memo, "50.00"}, list: "/disputes?status=accepted", listed: []string{"100.00"}})
 }
 
 // paymentHeld is the incoming payment as the API holds it: its number,
@@ -265,10 +283,8 @@ func paymentHeld(t *testing.T, s arReceipts, id string) string {
 
 // TestRoundTripsOfIncomingPayments: the waiting receipt applied to the
 // customer's second invoice (refused first for a posting date that is
-// none), the first payment reset with its reason (refused without one),
-// and its receipt, left on account by a new payment, applied from there
-// to the first invoice open again (refused first for a date that is
-// none).
+// none) and the first payment reset with its reason (refused without
+// one).
 func TestRoundTripsOfIncomingPayments(t *testing.T) {
 	endToEnd(t)
 	s := newArReceipts(t)
@@ -287,15 +303,15 @@ func TestRoundTripsOfIncomingPayments(t *testing.T) {
 	day := daysFromNow(0)
 	roundTrip(t, v, trip{route: "POST /receipts/new", page: s.formPath(true), form: "/receipts/new",
 		wrong: map[string]string{"item": s.invoice, "date": "17.04.2026"}, field: "date", right: map[string]string{"date": day},
-		read: made, want: "IP100001 applied on " + day + " of 40.00: AR-2026-119 40.00, on account <nil>, reset for <nil>", done: "The receipt is applied.",
-		shown: []string{"IP100001", day, "40.00"}, list: "/receipts", listed: []string{"IP100001", day}})
+		read: made, want: todays("IP", 1, 1) + " applied on " + day + " of 40.00: AR-2026-119 40.00, on account <nil>, reset for <nil>", done: "The receipt is applied.",
+		shown: []string{todays("IP", 1, 1), day, "40.00"}, list: "/receipts", listed: []string{todays("IP", 1, 1), day}})
 
 	first := "/receipts/" + s.payment.String()
 	roundTrip(t, v, trip{route: "POST /receipts/{id}/reset", page: first, form: "arreceipt-reset",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Applied to the wrong invoice."},
 		read: func(t *testing.T) string { t.Helper(); return paymentHeld(t, s, s.payment.String()) },
-		want: "IP100000 reset on " + day + " of 40.00: AR-2026-118 40.00, on account <nil>, reset for Applied to the wrong invoice.",
-		done: "The payment is reset", shown: []string{"Applied to the wrong invoice."}, list: "/receipts", listed: []string{"IP100000"}})
+		want: todays("IP", 0, 0) + " reset on " + day + " of 40.00: AR-2026-118 40.00, on account <nil>, reset for Applied to the wrong invoice.",
+		done: "The payment is reset", shown: []string{"Applied to the wrong invoice."}, list: "/receipts", listed: []string{todays("IP", 0, 0)}})
 }
 
 // TestRoundTripsOfAnIncomingPaymentOnAccount: a receipt left wholly on
@@ -325,8 +341,8 @@ func TestRoundTripsOfAnIncomingPaymentOnAccount(t *testing.T) {
 		wrong: map[string]string{"item": fmt.Sprintf("2026:%v:1", invoice["journal_entry_id"]), "date": "tomorrow"}, field: "date",
 		right: map[string]string{"date": day},
 		read:  func(t *testing.T) string { t.Helper(); return paymentHeld(t, s, id) },
-		want:  "IP100001 applied on " + day + " of 40.00: AR-2026-118 40.00, on account 0.00, reset for <nil>", done: "The receipt is applied.",
-		detail: "/receipts/" + id, shown: []string{"AR-2026-118"}, list: "/receipts", listed: []string{"IP100001"}})
+		want:  todays("IP", 1, 1) + " applied on " + day + " of 40.00: AR-2026-118 40.00, on account 0.00, reset for <nil>", done: "The receipt is applied.",
+		detail: "/receipts/" + id, shown: []string{"AR-2026-118"}, list: "/receipts", listed: []string{todays("IP", 1, 1)}})
 }
 
 // TestRoundTripsOfCustomers: a new customer requested (refused first for
