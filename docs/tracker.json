@@ -14178,8 +14178,8 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver",
+      "s": "P",
+      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal); sourcing (10) and receiving (3) left",
       "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
@@ -14199,8 +14199,8 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, administration and approvals (C2): users, roles, org units, agents, connectors, webhooks, change requests, numbering and the approval decisions (40, of which 2 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
+      "s": "P",
+      "t": "Form round trips, administration and approvals (C2): users, roles, org units, agents, connectors, webhooks, change requests, numbering and the approval decisions (40, of which 2 sent both ways and 12 accepted only), as roundTrip with refusal or waiver. Access done in batch 127 rtops: its 12 remaining forms of people, roles and SoD rules, the binding, its removal and the block behind step-up (roundtrips_access_test.go); configuration, integration, organisation and approvals left",
       "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
