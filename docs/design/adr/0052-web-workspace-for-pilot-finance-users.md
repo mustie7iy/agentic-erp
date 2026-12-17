@@ -4115,6 +4115,44 @@ overrule:
   which no list of orders shows, so that page is the budget forms' list;
   a run's start and its reversal are read queued, as the API leaves
   them for the workflow, never carried out by the test.
+- **Stock and planning (batch 129 `rtstock`, 2026-12-17).** All 28 of
+  its not-yet forms are round trips, group by group: the stock master's
+  (`roundtrips_stock_test.go`: a material changed, which waits for
+  approval, a new one similar to another confirmed no duplicate, a
+  material valued at a plant, its valuation class and another's price
+  changed), counting's (a count document made, its open item counted,
+  another sent for a recount, a document's differences posted), the
+  warehouse's (an initial entry posted with its reason and text, a
+  document reversed with the reversal's own reason), shipping's
+  (`roundtrips_shipping_test.go`: a delivery made, picked, issued in
+  part, the part reversed, issued whole, the issue reversed, another
+  cancelled, one released from its trade compliance block, closed short
+  and its receipt confirmed) and planning's
+  (`roundtrips_planning_test.go`: a material plan made and changed, a
+  run started with the S&OP plan's demand, a review started, its
+  consensus changed, a draft submitted, fixed at once, and another
+  fixed). The confirmation, a count's posting, a delivery's goods issue,
+  its reversal, a partial issue's reversal, the release and an S&OP
+  plan's submission and fixing are buttons: their refusals are waived.
+  Decided by default: the stacks gain what a form needs and nothing
+  else, through the configuration and the API: a second valuation class
+  (a class changed while the material has no stock), the reasons of an
+  initial entry and its reversal and a shortfall reason (a reason typed
+  is read back), the person's permission to release a trade compliance
+  block, and a trade compliance service screening the plant (a row of
+  `integration.connector`, as shipping's tests write it, so a delivery
+  made after it is pending); a receipt's day is the goods issue's day as
+  the API answers it, the company's today, never the UTC day. Left as
+  found (no security, tenancy, money or data finding; listed for the
+  digest): the recount form's two buttons carry no id, so its round
+  trip sends the form without pressing either, which the screen takes as
+  a recount on the document, the first button's; a partial goods
+  issue's quantity is shown nowhere on the delivery's page (its row
+  names the issue's document and cost, the items' table what the
+  delivery still holds), so the trip reads it through the API and checks
+  the page for the issue's document; a closure's shortfall reason is
+  labelled optional while its help says it is required once the company
+  has shortfall reasons.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 

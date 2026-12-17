@@ -16,7 +16,8 @@ import (
 // outbound is the stack of a configured tenant whose approver delivers
 // sales orders from stock (batch 120): plant P100 holding 100 EA of "Bolt
 // M8", two confirmed orders of 5 EA of it to Northwind Traders, and a
-// delivery of the first made through the API.
+// delivery of the first made through the API. The approver may also
+// release a delivery's trade compliance block (roundtrips_shipping_test.go).
 type outbound struct {
 	stack
 	f                fixture.Env
@@ -25,7 +26,8 @@ type outbound struct {
 }
 
 // outboundConfig gives company 2000 the customers' reconciliation account
-// and the stock accounts of valuation class 3000 with cost of goods sold.
+// and the stock accounts of valuation class 3000 with cost of goods sold,
+// and the tenant the shortfall reason TRUCK (roundtrips_shipping_test.go).
 func outboundConfig(doc *config.Config) {
 	fixture.Inventory(doc)
 	de := doc.Company("2000")
@@ -34,12 +36,13 @@ func outboundConfig(doc *config.Config) {
 	for i := range de.AccountDetermination.Inventory {
 		de.AccountDetermination.Inventory[i].CostOfGoodsSold = "519000"
 	}
+	doc.Shipping.ShortfallReasons = append(doc.Shipping.ShortfallReasons, config.ShortfallReason{Code: "TRUCK", Description: "Truck full"})
 }
 
 func newOutbound(t *testing.T) outbound {
 	t.Helper()
 	f := fixture.NewWith(t, nil, outboundConfig, append([]string{"tenancy.org.read", "partner.supplier.read", "shipping.delivery.read",
-		"shipping.delivery.write", "shipping.goods_issue.post", "sales.order.read", "sales.order.write", "inventory.stock.read"},
+		"shipping.delivery.write", "shipping.goods_issue.post", "shipping.trade_compliance.release", "sales.order.read", "sales.order.write", "inventory.stock.read"},
 		fixture.InventoryPermissions...)...)
 	plant, location := f.Plant(t, f.DE, "P100")
 	material, _ := f.Stock(t, f.DE, plant, location, fixture.StockItem{Description: "Bolt M8", Unit: "EA", Group: "BOLTS", Control: "moving_average",
