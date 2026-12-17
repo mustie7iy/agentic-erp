@@ -4153,6 +4153,20 @@ overrule:
   the page for the issue's document; a closure's shortfall reason is
   labelled optional while its help says it is required once the company
   has shortfall reasons.
+- **No number or date the calendar decides (lane `yearnum`,
+  2026-12-17, review:batch128).** A round trip never names a number or a
+  date that the calendar decides: a document dated today is numbered in
+  the range of today's fiscal year, which the fixture starts at 1000000
+  in any year after 2026 (`fixture.Years`), so the numbers of
+  quotations, sales and purchase orders, contracts, requests for
+  quotation and lease contracts are read from the API
+  (`documentNumber`), the one a form makes once it is made, and a day
+  compared with today comes from `daysFromNow`. A fixed 2026 date stays
+  where it is already before today and lies in the setup's own 2026
+  periods, which `fixture.NewWith` opens whatever the year, and no rule
+  measures its distance from today: every comparison with today keeps
+  its outcome once the year turns. Each case judged so is listed in the
+  lane's report.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
