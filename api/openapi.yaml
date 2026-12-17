@@ -47393,7 +47393,7 @@ paths:
       tags:
         - agents
       summary: Fail a claimed agent run
-      description: "The runner that claimed a run and could not start the agent's session for it ends the run `failed` with why, at the version read (`If-Match`), and its Operation with the problem `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed."
+      description: "The runner that claimed a run and could not start the agent's session for it ends the run `failed` with why, at the version read (`If-Match`), and its Operation with the problem `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`, or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
@@ -47402,8 +47402,10 @@ paths:
         # for every operation that writes runs; failing one ends it, so it cannot reach it.
         - agents.run_in_progress
         - agents.run_not_claimed
-        # agents.runner_failed is the problem the run's Operation fails with (ADR-0086 S2); it is recorded, never answered.
+        # agents.runner_failed and agents.runner_lost are the problems the run's Operation fails with (ADR-0086 S2, S3); they
+        # are recorded, never answered.
         - agents.runner_failed
+        - agents.runner_lost
         # Listed because TestProblemCodes reads operations' finish, which answers it for an operation already finished; a
         # claimed run's Operation is running, so failing the run is not expected to reach it.
         - platform.operation_finished
@@ -47446,6 +47448,56 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/agent-runs/{id}:renew":
+    post:
+      operationId: renewAgentRun
+      tags:
+        - agents
+      summary: Renew an agent run's lease
+      description: "The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086 S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the database's clock, and the run's version moves on. A run whose lease has passed but which nobody failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`): a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key` answers the renewal made."
+      x-permission: agents.session.record
+      x-autonomy: propose
+      x-problem-codes:
+        - agents.not_your_run
+        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
+        # for every operation that writes runs; a renewal moves no run in or out of the queue, so it cannot reach it.
+        - agents.run_in_progress
+        - agents.run_not_claimed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The run with its lease renewed."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
         "429":
@@ -48567,7 +48619,7 @@ components:
           readOnly: true
         status:
           type: string
-          description: "`queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its requester no longer active, or a permission or a company the request needed no longer the requester's (`reason_code`, `reason`); while the tenant's AI is off a run is not refused but waits `queued`, its runner's claim refused. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the runner could not start it or was lost (`failAgentRun`). A run the claim refuses is `refused` at once: its requester no longer active, or a permission or a company the request needed no longer the requester's (`reason_code`, `reason`); while the tenant's AI is off a run is not refused but waits `queued`, its runner's claim refused. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - queued
             - claimed
@@ -48627,6 +48679,11 @@ components:
           format: date-time
           description: When it was claimed.
           readOnly: true
+        lease_until:
+          type: string
+          format: date-time
+          description: "While it is claimed or running, when its runner's hold on it ends unless the runner renews it (`renewAgentRun`), by the database's clock; once it has passed, the agent that claimed it may fail it as lost (`failAgentRun`, `agents.runner_lost`). Absent at any other time."
+          readOnly: true
         session_id:
           type: string
           format: uuid
@@ -48639,7 +48696,7 @@ components:
           readOnly: true
         reason_code:
           type: string
-          description: "Why it failed or was refused: the problem's code (`identity.principal_blocked`, `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "Why it failed or was refused: the problem's code (`identity.principal_blocked`, `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`, `agents.runner_lost`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           maxLength: 100
           readOnly: true
         reason:

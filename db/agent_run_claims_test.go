@@ -22,10 +22,10 @@ func TestAgentRunClaimRules(t *testing.T) {
 	need(t)
 	const (
 		queued  = `INSERT INTO agents.run (tenant_id, id, agent, operation_id, requested_by, updated_by) VALUES ($1, $2, 'risk', $1, $1, $1)`
-		claim   = `UPDATE agents.run SET status = 'claimed', claimed_by = updated_by, claimed_at = now(), version = version + 1 WHERE id = $1`
+		claim   = `UPDATE agents.run SET status = 'claimed', claimed_by = updated_by, claimed_at = now(), lease_until = now(), version = version + 1 WHERE id = $1`
 		session = `INSERT INTO agents.session (tenant_id, id, agent_id, purpose, model, status, cost_currency) VALUES ($1, $2, $1, 'p', 'm', 'running', 'USD')`
 		start   = `UPDATE agents.run SET status = 'running', session_id = $2, version = version + 1 WHERE id = $1`
-		end     = `UPDATE agents.run SET status = $2, ended_at = now(), reason_code = $3, reason = $4, version = version + 1 WHERE id = $1`
+		end     = `UPDATE agents.run SET status = $2, ended_at = now(), reason_code = $3, reason = $4, lease_until = NULL, version = version + 1 WHERE id = $1`
 	)
 	type scene struct{ tenant, run, session uuid.UUID }
 	claimed := func(s scene) []stmt { return []stmt{step(queued, s.tenant, s.run), step(claim, s.run)} }
@@ -51,10 +51,10 @@ func TestAgentRunClaimRules(t *testing.T) {
 			return with(claimed(s), step(end, s.run, "refused", "agents.ai_disabled", "AI is off."))
 		}, ""},
 		{"claimed without by whom", func(s scene) []stmt {
-			return []stmt{step(queued, s.tenant, s.run), step(`UPDATE agents.run SET status = 'claimed', claimed_at = now(), version = version + 1 WHERE id = $1`, s.run)}
+			return []stmt{step(queued, s.tenant, s.run), step(`UPDATE agents.run SET status = 'claimed', claimed_at = now(), lease_until = now(), version = version + 1 WHERE id = $1`, s.run)}
 		}, "agent_run_claimed_check"},
 		{"claimed without when", func(s scene) []stmt {
-			return []stmt{step(queued, s.tenant, s.run), step(`UPDATE agents.run SET status = 'claimed', claimed_by = updated_by, version = version + 1 WHERE id = $1`, s.run)}
+			return []stmt{step(queued, s.tenant, s.run), step(`UPDATE agents.run SET status = 'claimed', claimed_by = updated_by, lease_until = now(), version = version + 1 WHERE id = $1`, s.run)}
 		}, "agent_run_claimed_check"},
 		{"queued with a claim", func(s scene) []stmt {
 			return []stmt{step(`INSERT INTO agents.run (tenant_id, id, agent, operation_id, requested_by, updated_by, claimed_by, claimed_at)
@@ -110,7 +110,7 @@ func TestAgentRunClaimRules(t *testing.T) {
 		}, "agent_run_of_session"},
 		{"a completed run changed, by the owner", func(s scene) []stmt {
 			return with(running(s), step(end, s.run, "completed", nil, nil), step(`SET LOCAL ROLE erp_owner`),
-				step(`UPDATE agents.run SET status = 'running', ended_at = NULL, version = version + 1 WHERE id = $1`, s.run))
+				step(`UPDATE agents.run SET status = 'running', ended_at = NULL, lease_until = now(), version = version + 1 WHERE id = $1`, s.run))
 		}, "agent_run_ended_fixed"},
 		{"a refused run changed", func(s scene) []stmt {
 			return with(claimed(s), step(end, s.run, "refused", "agents.x", "AI is off."), step(`UPDATE agents.run SET version = version + 1 WHERE id = $1`, s.run))
@@ -144,7 +144,7 @@ func TestAgentRunClaimsDownRefused(t *testing.T) {
 	need(t)
 	down := migrationNamed(t, "000588_agent_run_claims").Down
 	for name, set := range map[string]string{
-		"a claimed run": "status = 'claimed', claimed_by = updated_by, claimed_at = now()",
+		"a claimed run": "status = 'claimed', claimed_by = updated_by, claimed_at = now(), lease_until = now()",
 		"a refused run": "status = 'refused', claimed_by = updated_by, claimed_at = now(), ended_at = now(), reason_code = 'agents.x', reason = 'r'",
 	} {
 		t.Run(name, func(t *testing.T) {

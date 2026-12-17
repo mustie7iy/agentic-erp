@@ -726,6 +726,7 @@ var operationRolesOidc = map[string][]string{
 	RemoveReportOperation:                                []string{},
 	RemoveUnitOfMeasureOperation:                         []string{},
 	RenameHierarchyNodeOperation:                         []string{},
+	RenewAgentRunOperation:                               []string{},
 	RenewContractOperation:                               []string{},
 	ReopenCloseTaskOperation:                             []string{},
 	ReopenYearCloseTaskOperation:                         []string{},

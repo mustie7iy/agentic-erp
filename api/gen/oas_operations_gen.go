@@ -680,6 +680,7 @@ const (
 	RemoveReportOperation                                OperationName = "RemoveReport"
 	RemoveUnitOfMeasureOperation                         OperationName = "RemoveUnitOfMeasure"
 	RenameHierarchyNodeOperation                         OperationName = "RenameHierarchyNode"
+	RenewAgentRunOperation                               OperationName = "RenewAgentRun"
 	RenewContractOperation                               OperationName = "RenewContract"
 	ReopenCloseTaskOperation                             OperationName = "ReopenCloseTask"
 	ReopenYearCloseTaskOperation                         OperationName = "ReopenYearCloseTask"

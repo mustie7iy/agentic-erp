@@ -99,7 +99,7 @@ func agentsEndpoints(cfg Config) (*agents.Endpoints, error) {
 		return nil, err
 	}
 	return &agents.Endpoints{Pages: cfg.Pages, Countries: tenancy.Countries, Certifications: certifications(cfg), Askable: askable,
-		RunsPerDay: cfg.AgentRunsPerDay, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
+		RunsPerDay: cfg.AgentRunsPerDay, RunLease: cfg.AgentRunLease, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
 		Requesters: identity.Actors{}, Companies: tenancy.Directory{}}, nil
 }
 

@@ -4245,10 +4245,15 @@ type Invoker interface {
 	//
 	// The runner that claimed a run and could not start the agent's session for it ends the run `failed`
 	// with why, at the version read (`If-Match`), and its Operation with the problem
-	// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
-	// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
-	// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
-	// retry with the same `Idempotency-Key` answers the run failed.
+	// `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost
+	// with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that
+	// claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with
+	// `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner
+	// can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's
+	// clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`,
+	// or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise
+	// settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as
+	// OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed.
 	//
 	// POST /v1/agent-runs/{id}:fail
 	FailAgentRun(ctx context.Context, request *AgentRunFail, params FailAgentRunParams) (FailAgentRunRes, error)
@@ -10696,6 +10701,19 @@ type Invoker interface {
 	//
 	// POST /v1/hierarchies/{id}/nodes/{node_id}:rename
 	RenameHierarchyNode(ctx context.Context, request *HierarchyNodeRename, params RenameHierarchyNodeParams) (RenameHierarchyNodeRes, error)
+	// RenewAgentRun invokes renewAgentRun operation.
+	//
+	// The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086
+	// S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the
+	// database's clock, and the run's version moves on. A run whose lease has passed but which nobody
+	// failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it
+	// (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`):
+	// a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the
+	// runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key`
+	// answers the renewal made.
+	//
+	// POST /v1/agent-runs/{id}:renew
+	RenewAgentRun(ctx context.Context, params RenewAgentRunParams) (RenewAgentRunRes, error)
 	// RenewContract invokes renewContract operation.
 	//
 	// Creates a draft successor of an `active` or `expired` contract (409 `procurement.invalid_status`
@@ -44968,10 +44986,15 @@ func (c *Client) sendExcludeBankStatementLine(ctx context.Context, request *Reas
 //
 // The runner that claimed a run and could not start the agent's session for it ends the run `failed`
 // with why, at the version read (`If-Match`), and its Operation with the problem
-// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
-// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
-// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
-// retry with the same `Idempotency-Key` answers the run failed.
+// `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost
+// with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that
+// claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with
+// `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner
+// can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's
+// clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`,
+// or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise
+// settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as
+// OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed.
 //
 // POST /v1/agent-runs/{id}:fail
 func (c *Client) FailAgentRun(ctx context.Context, request *AgentRunFail, params FailAgentRunParams) (FailAgentRunRes, error) {
@@ -135044,6 +135067,170 @@ func (c *Client) sendRenameHierarchyNode(ctx context.Context, request *Hierarchy
 
 	stage = "DecodeResponse"
 	result, err := decodeRenameHierarchyNodeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RenewAgentRun invokes renewAgentRun operation.
+//
+// The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086
+// S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the
+// database's clock, and the run's version moves on. A run whose lease has passed but which nobody
+// failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it
+// (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`):
+// a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the
+// runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key`
+// answers the renewal made.
+//
+// POST /v1/agent-runs/{id}:renew
+func (c *Client) RenewAgentRun(ctx context.Context, params RenewAgentRunParams) (RenewAgentRunRes, error) {
+	res, err := c.sendRenewAgentRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendRenewAgentRun(ctx context.Context, params RenewAgentRunParams) (res RenewAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("renewAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/agent-runs/{id}:renew"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RenewAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/agent-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":renew"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RenewAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRenewAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

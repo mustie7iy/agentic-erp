@@ -81,6 +81,8 @@ func NewWith(tb testing.TB, configure func(*app.Config)) *API {
 		StepUp: authn.StepUp{MaxAge: 5 * time.Minute, FactorOptional: true},
 		// Development's daily number of agent runs a person may ask for.
 		AgentRunsPerDay: 20,
+		// Development's lease of an agent's runner on a run it claimed.
+		AgentRunLease: 5 * time.Minute,
 	}
 	if configure != nil {
 		configure(&cfg)

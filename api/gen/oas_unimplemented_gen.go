@@ -4829,10 +4829,15 @@ func (UnimplementedHandler) ExcludeBankStatementLine(ctx context.Context, req *R
 //
 // The runner that claimed a run and could not start the agent's session for it ends the run `failed`
 // with why, at the version read (`If-Match`), and its Operation with the problem
-// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
-// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
-// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
-// retry with the same `Idempotency-Key` answers the run failed.
+// `agents.runner_failed` (ADR-0086 S2). A run whose runner's lease (`lease_until`) has passed was lost
+// with its runner (stopped, killed or cut off before it renewed, `renewAgentRun`): the agent that
+// claimed it, started again, fails it, `claimed` or `running`, and the run and its Operation end with
+// `agents.runner_lost` instead; a running run's session is ended `failed` with it, so the lost runner
+// can neither record in it nor end it any more (ADR-0086 S3). The lease is judged by the database's
+// clock. Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed`,
+// or `running` with its lease passed (409 `agents.run_not_claimed`): a running run is otherwise
+// settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as
+// OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed.
 //
 // POST /v1/agent-runs/{id}:fail
 func (UnimplementedHandler) FailAgentRun(ctx context.Context, req *AgentRunFail, params FailAgentRunParams) (r FailAgentRunRes, _ error) {
@@ -12699,6 +12704,22 @@ func (UnimplementedHandler) RemoveUnitOfMeasure(ctx context.Context, params Remo
 //
 // POST /v1/hierarchies/{id}/nodes/{node_id}:rename
 func (UnimplementedHandler) RenameHierarchyNode(ctx context.Context, req *HierarchyNodeRename, params RenameHierarchyNodeParams) (r RenameHierarchyNodeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RenewAgentRun implements renewAgentRun operation.
+//
+// The runner that claimed a run renews its lease while it holds the run, claimed or running (ADR-0086
+// S3): `lease_until` becomes the cell's lease length (`ERP_AGENT_RUN_LEASE`) from now, by the
+// database's clock, and the run's version moves on. A run whose lease has passed but which nobody
+// failed yet is renewed all the same: its runner was slow, not lost. Only the agent that claimed it
+// (403 `agents.not_your_run`), and only while it is claimed or running (409 `agents.run_not_claimed`):
+// a run that ended, its runner lost or its session ended, holds no lease. `If-Match` may be `*`: the
+// runner renews whatever version its own work made. Audited. A retry with the same `Idempotency-Key`
+// answers the renewal made.
+//
+// POST /v1/agent-runs/{id}:renew
+func (UnimplementedHandler) RenewAgentRun(ctx context.Context, params RenewAgentRunParams) (r RenewAgentRunRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

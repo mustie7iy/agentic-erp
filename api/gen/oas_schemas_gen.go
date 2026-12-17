@@ -2256,8 +2256,8 @@ type AgentRun struct {
 	// `queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it
 	// (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it
 	// (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the
-	// runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its
-	// requester no longer active, or a permission or a company the request needed no longer the
+	// runner could not start it or was lost (`failAgentRun`). A run the claim refuses is `refused` at
+	// once: its requester no longer active, or a permission or a company the request needed no longer the
 	// requester's (`reason_code`, `reason`); while the tenant's AI is off a run is not refused but waits
 	// `queued`, its runner's claim refused. Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
@@ -2283,6 +2283,10 @@ type AgentRun struct {
 	ClaimedByName OptString `json:"claimed_by_name"`
 	// When it was claimed.
 	ClaimedAt OptDateTime `json:"claimed_at"`
+	// While it is claimed or running, when its runner's hold on it ends unless the runner renews it
+	// (`renewAgentRun`), by the database's clock; once it has passed, the agent that claimed it may fail
+	// it as lost (`failAgentRun`, `agents.runner_lost`). Absent at any other time.
+	LeaseUntil OptDateTime `json:"lease_until"`
 	// The agent's session run for it (`GET /v1/agent-sessions/{id}`), once started: its recommendations
 	// (`listRecommendations?session_id=`) are the run's.
 	SessionID OptUUID `json:"session_id"`
@@ -2290,8 +2294,8 @@ type AgentRun struct {
 	EndedAt OptDateTime `json:"ended_at"`
 	// Why it failed or was refused: the problem's code (`identity.principal_blocked`,
 	// `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`,
-	// `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and
-	// preserve values not listed here; values may be added within /v1.
+	// `agents.session_refused`, `agents.runner_failed`, `agents.runner_lost`). Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
 	ReasonCode OptString `json:"reason_code"`
 	// Why it failed or was refused, for a person to read.
 	Reason OptString `json:"reason"`
@@ -2372,6 +2376,11 @@ func (s *AgentRun) GetClaimedByName() OptString {
 // GetClaimedAt returns the value of ClaimedAt.
 func (s *AgentRun) GetClaimedAt() OptDateTime {
 	return s.ClaimedAt
+}
+
+// GetLeaseUntil returns the value of LeaseUntil.
+func (s *AgentRun) GetLeaseUntil() OptDateTime {
+	return s.LeaseUntil
 }
 
 // GetSessionID returns the value of SessionID.
@@ -2472,6 +2481,11 @@ func (s *AgentRun) SetClaimedByName(val OptString) {
 // SetClaimedAt sets the value of ClaimedAt.
 func (s *AgentRun) SetClaimedAt(val OptDateTime) {
 	s.ClaimedAt = val
+}
+
+// SetLeaseUntil sets the value of LeaseUntil.
+func (s *AgentRun) SetLeaseUntil(val OptDateTime) {
+	s.LeaseUntil = val
 }
 
 // SetSessionID sets the value of SessionID.
@@ -21223,6 +21237,7 @@ func (s *CancelAgentRunOKHeaders) SetResponse(val AgentRun) {
 func (*CancelAgentRunOKHeaders) cancelAgentRunRes() {}
 func (*CancelAgentRunOKHeaders) claimAgentRunRes()  {}
 func (*CancelAgentRunOKHeaders) failAgentRunRes()   {}
+func (*CancelAgentRunOKHeaders) renewAgentRunRes()  {}
 
 type CancelAgentRunPreconditionFailed Problem
 
@@ -31892,6 +31907,7 @@ func (*ConflictHeaders) removeMetricWatcherRes()                         {}
 func (*ConflictHeaders) removeReportRes()                                {}
 func (*ConflictHeaders) removeUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) renameHierarchyNodeRes()                         {}
+func (*ConflictHeaders) renewAgentRunRes()                               {}
 func (*ConflictHeaders) renewContractRes()                               {}
 func (*ConflictHeaders) reopenCloseTaskRes()                             {}
 func (*ConflictHeaders) reopenYearCloseTaskRes()                         {}
@@ -122060,6 +122076,26 @@ type RenameHierarchyNodeUnprocessableEntity Problem
 
 func (*RenameHierarchyNodeUnprocessableEntity) renameHierarchyNodeRes() {}
 
+type RenewAgentRunBadRequest Problem
+
+func (*RenewAgentRunBadRequest) renewAgentRunRes() {}
+
+type RenewAgentRunForbidden Problem
+
+func (*RenewAgentRunForbidden) renewAgentRunRes() {}
+
+type RenewAgentRunNotFound Problem
+
+func (*RenewAgentRunNotFound) renewAgentRunRes() {}
+
+type RenewAgentRunPreconditionFailed Problem
+
+func (*RenewAgentRunPreconditionFailed) renewAgentRunRes() {}
+
+type RenewAgentRunPreconditionRequired Problem
+
+func (*RenewAgentRunPreconditionRequired) renewAgentRunRes() {}
+
 type RenewContractBadRequest Problem
 
 func (*RenewContractBadRequest) renewContractRes() {}
@@ -138221,6 +138257,7 @@ func (*ServiceUnavailableHeaders) releasePurchaseOrderRes()                  {}
 func (*ServiceUnavailableHeaders) releaseSupplierInvoiceRes()                {}
 func (*ServiceUnavailableHeaders) removeHierarchyNodeRes()                   {}
 func (*ServiceUnavailableHeaders) renameHierarchyNodeRes()                   {}
+func (*ServiceUnavailableHeaders) renewAgentRunRes()                         {}
 func (*ServiceUnavailableHeaders) renewContractRes()                         {}
 func (*ServiceUnavailableHeaders) reopenCloseTaskRes()                       {}
 func (*ServiceUnavailableHeaders) reopenYearCloseTaskRes()                   {}
@@ -147279,6 +147316,7 @@ func (*TooManyRequestsHeaders) removeMetricWatcherRes()                         
 func (*TooManyRequestsHeaders) removeReportRes()                                {}
 func (*TooManyRequestsHeaders) removeUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) renameHierarchyNodeRes()                         {}
+func (*TooManyRequestsHeaders) renewAgentRunRes()                               {}
 func (*TooManyRequestsHeaders) renewContractRes()                               {}
 func (*TooManyRequestsHeaders) reopenCloseTaskRes()                             {}
 func (*TooManyRequestsHeaders) reopenYearCloseTaskRes()                         {}
@@ -148371,6 +148409,7 @@ func (*UnauthorizedHeaders) removeMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) removeReportRes()                                {}
 func (*UnauthorizedHeaders) removeUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) renameHierarchyNodeRes()                         {}
+func (*UnauthorizedHeaders) renewAgentRunRes()                               {}
 func (*UnauthorizedHeaders) renewContractRes()                               {}
 func (*UnauthorizedHeaders) reopenCloseTaskRes()                             {}
 func (*UnauthorizedHeaders) reopenYearCloseTaskRes()                         {}

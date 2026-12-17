@@ -15,7 +15,7 @@ An operation without a screen is in one of four categories:
 
 | Module | Operations | With a screen | Machine | Operator | Later | Undecided |
 |---|---|---|---|---|---|---|
-| agents | 19 | 9 | 6 | 0 | 4 | 0 |
+| agents | 20 | 9 | 7 | 0 | 4 | 0 |
 | analytics | 27 | 27 | 0 | 0 | 0 | 0 |
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
 | audit | 6 | 1 | 0 | 0 | 0 | 5 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 788 | 559 | 22 | 5 | 22 | 180 |
+| **All** | 789 | 559 | 23 | 5 | 22 | 180 |
 
 ## agents
 
@@ -67,7 +67,7 @@ An operation without a screen is in one of four categories:
 | `getRecommendation` | Get a recommendation | `GET /recommendations/{id}` |
 | `decideRecommendation` | Decide a recommendation | `POST /invoices/{id}/recommendations/{rec}/decide` |
 
-### Without a screen (10)
+### Without a screen (11)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -75,8 +75,9 @@ An operation without a screen is in one of four categories:
 | `requestAgentRun` | Ask for an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
 | `getAgentRun` | Get an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
 | `cancelAgentRun` | Cancel an agent run | later | Planned with the screen on which a person asks an agent for a run and follows it (ADR-0086, S4). Tracker: Ask an agent (S4). |
-| `claimAgentRun` | Claim an agent run | machine | The agent's runner claims and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen. |
-| `failAgentRun` | Fail a claimed agent run | machine | The agent's runner claims and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen. |
+| `claimAgentRun` | Claim an agent run | machine | The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen. |
+| `failAgentRun` | Fail a claimed agent run | machine | The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen. |
+| `renewAgentRun` | Renew an agent run's lease | machine | The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen. |
 | `startAgentSession` | Start an agent session | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
 | `recordAgentToolCall` | Record a tool call | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
 | `endAgentSession` | End an agent session | machine | An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens. |
