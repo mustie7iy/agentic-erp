@@ -3916,6 +3916,17 @@ overrule:
   message is tied to its fieldset and marks no field invalid, so a
   decision sent without a choice is no refusal at a field in the watch's
   terms; its round trip is refused for a comment too long instead.
+- **Treasury (batch 127 `rtfin2`, 2026-12-16).** Five of its six forms
+  are round trips (`roundtrips_treasury_test.go`): on a statement's
+  lines, an agent's proposal rejected and another accepted, a line
+  excluded, then matched by hand to the incoming payments' clearing
+  account and posted. A line's forms have no id: the round trip sends
+  the first the page draws posted to the route, as the lines then stand.
+  A proposal's rejection reason is on its audit history, the other
+  reasons on the statement's page. The matching rules run again stays
+  on `notYet`: the fixture leaves no line a rule matches after the
+  import, so the run writes nothing a round trip could read back; its
+  round trip needs a payment that appears after the import.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August

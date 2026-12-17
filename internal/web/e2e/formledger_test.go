@@ -43,9 +43,11 @@ var formLedger = map[string]evidence{
 	"POST /asset-retirements/new":                          {accepted: "TestAssetRetJobsInTheBrowser", refused: "TestAssetRetJobsInTheBrowser"},
 	"POST /asset-retirements/{id}/reverse":                 {accepted: "TestAssetRetJobsInTheBrowser"},
 	"POST /bank/statements":                                {accepted: "TestRoundTripsOfAStatement", refused: "TestRoundTripsOfAStatement", trip: true},
-	"POST /bank/statements/{id}/accept":                    {accepted: "TestBankJobsInTheBrowser"},
-	"POST /bank/statements/{id}/post":                      {accepted: "TestBankJobsInTheBrowser"},
-	"POST /bank/statements/{id}/reject":                    {accepted: "TestBankJobsInTheBrowser", refused: "TestBankJobsInTheBrowser"},
+	"POST /bank/statements/{id}/accept":                    {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
+	"POST /bank/statements/{id}/exclude":                   {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
+	"POST /bank/statements/{id}/match":                     {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
+	"POST /bank/statements/{id}/post":                      {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
+	"POST /bank/statements/{id}/reject":                    {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
 	"POST /bank/statements/{id}/rules":                     {accepted: "TestLineSearchInTheBrowser"},
 	"POST /billing/new":                                    {accepted: "TestBillingJobsInTheBrowser"},
 	"POST /billing/{id}/cancel":                            {accepted: "TestBillingJobsInTheBrowser"},
@@ -217,7 +219,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 228
+const notYetMost = 223
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -235,11 +237,6 @@ var notYet = []string{
 	"POST /asset-retirements/{id}/reverse",
 	"POST /asset-transfers/new",
 	"POST /asset-transfers/{id}/reverse",
-	"POST /bank/statements/{id}/accept",
-	"POST /bank/statements/{id}/exclude",
-	"POST /bank/statements/{id}/match",
-	"POST /bank/statements/{id}/post",
-	"POST /bank/statements/{id}/reject",
 	"POST /bank/statements/{id}/rules",
 	"POST /billing/new",
 	"POST /billing/{id}/cancel",
