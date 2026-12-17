@@ -14186,7 +14186,7 @@
      },
      {
       "s": "T",
-      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver",
+      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18)",
       "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []

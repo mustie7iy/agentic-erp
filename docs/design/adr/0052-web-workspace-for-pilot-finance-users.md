@@ -3911,6 +3911,12 @@ overrule:
   the request's award reason and the contract's number on its page.
   Release, publish and a schedule line's call-off are buttons and waive
   the refusal.
+- **Selling round-tripped** (batch 127, lane rtops2): every form of
+  sales / selling (13 more), quotations, order entry, sales prices and
+  the sales orders' decisions. A service's delivery, which no list but
+  its order's page names, is listed on the order's deliveries table.
+  Accept, decline, the order made from a quotation, confirm and the
+  credit release are buttons and waive the refusal.
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
