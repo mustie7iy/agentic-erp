@@ -3971,6 +3971,20 @@ overrule:
   the post's form is drawn only on that answer, which `roundTrip` cannot
   open with a GET; their round trip needs the helper to start from a
   page a form's answer draws.
+- **Fixed assets (batch 128 `rtfin3`, 2026-12-17).** All 15 of its
+  forms are round trips (`roundtrips_assets_test.go`): an asset created,
+  changed and cancelled; part of a clearing line acquired onto an asset
+  and that acquisition reversed; an impairment posted; a retirement and
+  a transfer reversed and posted again; a depreciation run started; a
+  lease contract entered, corrected and activated; and a lease run
+  posted. An asset's cancellation, a lease's activation and the
+  depreciation run's start are buttons (the run's company, year and
+  period are the preview's filter, sent as hidden fields): their
+  refusals are waived. Decided by default: a reversal's reason is read
+  back on the document's audit history; a list that shows every status
+  is read filtered by the status the form sets, so it fails without the
+  write; the lease's lessor, typed by its supplier number, needs the
+  supplier read permission the stack's person is given for the test.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
