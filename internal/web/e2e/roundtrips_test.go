@@ -231,11 +231,12 @@ func TestRoundTripsOfAPurchase(t *testing.T) {
 		}
 		return fmt.Sprintf("requisitions=%d", n)
 	}
+	needed := daysFromNow(30) // never a fixed day: a need date in the past is refused
 	roundTrip(t, v, trip{route: "POST /purchasing/requisitions/new", page: r.newPath(), form: "requisition-form",
-		wrong: map[string]string{"needed_by": "2027-01-15", "pr_description": "Monitor stand", "pr_quantity": "two", "pr_unit": "EA", "pr_price": "50.00",
+		wrong: map[string]string{"needed_by": needed, "pr_description": "Monitor stand", "pr_quantity": "two", "pr_unit": "EA", "pr_price": "50.00",
 			"pr_account": "520000"}, field: "pr_quantity", right: map[string]string{"pr_quantity": "2"},
 		read: stands, want: "requisitions=1", done: "Monitor stand",
-		list: "/purchasing/requisitions", shown: []string{"Monitor stand"}, listed: []string{"2027-01-15", "100.00 EUR"}})
+		list: "/purchasing/requisitions", shown: []string{"Monitor stand"}, listed: []string{needed, "100.00 EUR"}})
 }
 
 // TestRoundTripsOfAMaterial: a new material requested, refused first for
