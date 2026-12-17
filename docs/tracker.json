@@ -14234,16 +14234,16 @@
       "c": []
      },
      {
-      "s": "P",
-      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal). Sourcing done in batch 127 rtops2: the 10 forms of contracts (a new one, its release, its termination read back on its audit history, a scheduling agreement's call-off) and of requests for quotation (a new one, its publication, a quotation, its close, a cancellation, an award) (roundtrips_sourcing_test.go; 3 buttons waive their refusal); receiving (3) left",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "s": "D",
+      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal). Sourcing done in batch 127 rtops2: the 10 forms of contracts (a new one, its release, its termination read back on its audit history, a scheduling agreement's call-off) and of requests for quotation (a new one, its publication, a quotation, its close, a cancellation, an award) (roundtrips_sourcing_test.go; 3 buttons waive their refusal). Receiving done in batch 129 rtsales: its 3 forms, goods received, returned with a reason and the return reversed (roundtrips_receiving_test.go)",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · roundtrips_ordering_test.go · roundtrips_sourcing_test.go · roundtrips_receiving_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18)",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "s": "P",
+      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18). Done in batch 129 rtsales but the two e-invoice forms (16): billing created, posted and cancelled; customer invoices entered, posted and a credit memo reversed; dunning runs confirmed, cancelled and started; dispute cases closed and resolved by credit memo; a receipt applied, a payment reset and a credit on account applied; a customer requested and a credit limit asked for (roundtrips_invoicing_test.go; the dunning run's confirmation waives its refusal); e-invoice render and send left (2): no stack builds a UAE company that renders e-invoices or a provider's connector",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · roundtrips_selling_test.go · roundtrips_invoicing_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },

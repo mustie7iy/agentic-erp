@@ -4154,6 +4154,38 @@ overrule:
   labelled optional while its help says it is required once the company
   has shortfall reasons.
 
+- **Sales's invoicing, collections, receivables and master data (batch
+  129 `rtsales`, 2026-12-17).** 16 of their 18 forms are round trips
+  (`roundtrips_invoicing_test.go`): a delivered order billed, its billing
+  document posted and cancelled; a customer invoice entered without an
+  order, a draft posted and a posted credit memo reversed; a dunning run
+  confirmed, cancelled and a new one started; a dispute case closed as
+  rejected and another resolved by a credit memo for part of it; a
+  receipt applied to an invoice, a payment reset and a credit left on
+  account applied; a customer requested and a credit limit asked for. A
+  dunning run's confirmation is a button: its refusal is waived. Decided
+  by default: every date a trip types is the UTC day (the fixture
+  company's today), so the billing, posting, reversal and key dates fall
+  in the open period whatever day the suite runs, and a document dated
+  that day is asserted by the number its year's range gives it (2026's
+  from 100000, a later year's from 1000000); the collections stack's company gets the
+  number range of the entries credit memos post, which a case resolved
+  by credit memo needs; a credit limit asked for is listed on its
+  customer's page, which no list of limits shows. The two e-invoice
+  forms (render and send) stay on `notYet`: no stack of the suite builds
+  a company that renders UAE e-invoices (its address, trade licence and
+  the UAE pack's codes, object storage, the customer's TRN) or a
+  provider's connector to send one through.
+- **Purchasing's receiving (batch 129 `rtsales`, 2026-12-17).** Its 3
+  forms are round trips (`roundtrips_receiving_test.go`): goods received
+  against an order, some returned to the supplier with a reason, and the
+  return reversed; none is a button. Left as found (no security,
+  tenancy, money or data finding; listed for the digest): a return sent
+  with a reason of spaces alone is refused at the reason, but the field
+  shown again is empty rather than holding what was typed; the
+  reversal's page links the movement it reverses without naming its
+  number.
+
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 
 The product owner asked that the workspace and the API be provably in sync
