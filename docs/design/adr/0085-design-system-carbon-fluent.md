@@ -1734,7 +1734,12 @@ second factor within 5 minutes before a role grant, a block, an AI policy
 change, a binding or its removal (ADR-0031 As built: step-up), and the
 workspace keeps the form across that sign-in (ADR-0052 As built: step-up);
 the try-out's sign-in stand-in asks for the second factor on a page of its
-own (ADR-0031 As built: step-up, step 3).
+own (ADR-0031 As built: step-up, step 3). Since 2026-12-17 (product owner)
+the access forms that end a person's role or company access, grant or end
+a role's permission, and make or end a segregation-of-duties rule ask for
+it too, and keep the form the same way (ADR-0052 As built: step-up, six
+more forms); binding is kept apart from administering access by a rule
+the tenant makes (ADR-0031 As built: binding apart from access).
 
 Done with the full gate in guarded4 (As built (guarded4)): the batch's
 problem maps (`i18n.UserProblems`, `AccessRoleProblems`,

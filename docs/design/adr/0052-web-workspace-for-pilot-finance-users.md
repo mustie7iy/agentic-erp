@@ -415,7 +415,10 @@ application that releases payments is that case.
      where it carries one: since 2026-12-15 (product owner) the API asks
      for a sign-in with a second factor within its window before a role
      grant, a block, an AI policy change, a binding to an identity
-     provider or its removal (`x-step-up`, `identity.step_up_required`;
+     provider or its removal, and since 2026-12-17 before ending a role
+     assignment or a company access, granting a permission to a role or
+     ending one, and making or ending a segregation-of-duties rule
+     (`x-step-up`, `identity.step_up_required`;
      ADR-0031 As built), and refuses them with 403
      `identity.step_up_unprovable` where the provider can prove no factor.
      The API decides; `erp-web` only reacts (§7), keeping the form across
@@ -3736,6 +3739,26 @@ default for the product owner to overrule:
   handler tests sign in again through the stand-in issuer for each of the
   five forms. A workspace-made notice (a form moved meanwhile) carries no
   problem code, since the API returned none (step 2's review).
+
+## As built: step-up, six more forms (2026-12-17, product owner)
+
+The product owner put six more access changes behind the step-up
+(ADR-0031 As built: more access changes behind the step-up), and their
+forms react as the five above do, decided by default by that precedent:
+a person's role end (`/role-assignments/{id}/end`) and company end
+(`/company-access/{id}/end`), keeping the end date; a role's permission
+grant (`/roles/{id}/permissions/new`, the permission and dates) and its
+end (`/roles/{id}/permissions/{grant}/end`, the end date); a new
+segregation-of-duties rule (`/sod-rules/new`, its pair, description and
+dates); and a rule's end, its date kept on the rule's page
+(`/sod-rules/{id}`). Each draft seals the version the form was
+read at where the write takes `If-Match` (the four ends): changed
+meanwhile, the form is drawn as it is now, saying what was typed was not
+kept. A grant and a new rule have no version: they are drawn as typed.
+`TestStepUpUserForms` and `TestStepUpRoleForms` sign in again through the
+stand-in issuer for each; the browser suite's round trips of the six run
+on the step-up stack (`TestRoundTripsOfAccessBehindStepUp`), and
+`TestStepUpInTheBrowser` sends a new rule on a stale sign-in.
 
 ## As built: the crawl, every screen as every role (2026-12-16, product owner)
 

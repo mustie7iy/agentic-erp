@@ -35,7 +35,7 @@ func sodRuleFormPage(f SodRuleForm) templ.Component {
 	form := ds.Form{ID: "sodrule-form", Action: NewSodRulePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: sections, Errors: centerErrors(sections, f.Errors), Body: accessRoleSuggestions(f.Suggested),
 		Actions: formActions(i18n.SodRuleSave, "sodrule-save", i18n.SodRuleBack, SodRulesPath)}
-	return ds.FormPage{Header: header, Notice: accessRoleRefusal(f.Refusal), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "sodrule-kept", accessRoleRefusal(f.Refusal)), Form: form}
 }
 
 // SodRule is a segregation-of-duties rule's page (getSodRule): its two
@@ -64,7 +64,7 @@ func sodRuleDocument(rp SodRulePage) ds.DocumentPage {
 			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.SodRuleTitle), Href: SodRulesPath}, {Label: ds.M(i18n.SodRuleOne)}},
 			Title:      ds.M(i18n.SodRuleOne), Sub: ds.Raw(rp.A + " / " + rp.B),
 		},
-		Notice: doneOrRefused("sodrule-done", rp.Done, rp.Refusal),
+		Notice: keptNotice(rp.Kept, "sodrule-end-kept", doneOrRefused("sodrule-done", rp.Done, rp.Refusal)),
 		Body:   ds.Group(body...),
 	}
 	if rp.Audit != "" {

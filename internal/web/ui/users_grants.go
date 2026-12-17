@@ -89,7 +89,7 @@ func userEndFormPage(f UserEndForm) templ.Component {
 	header.Status = userGrantState(f.Grant.State)
 	header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(label), Value: userGrantName(f.Grant)}, {Label: ds.M(i18n.UserFrom), Value: ds.Date(f.Grant.From)},
 		{Label: ds.M(i18n.UserUntil), Value: userUntil(f.Grant)}}}
-	p := ds.DocumentPage{Header: header, Notice: orderEntryNotice(false, f.Refusal)}
+	p := ds.DocumentPage{Header: header, Notice: keptNotice(f.Kept, "user-end-kept", orderEntryNotice(false, f.Refusal))}
 	if f.Ended {
 		p.Body = ds.Message{ID: "user-ended", Title: ds.M(i18n.UserEndedTitle), Body: ds.M(i18n.UserEnded)}
 		return p

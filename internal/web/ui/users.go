@@ -194,9 +194,11 @@ type UserGrantForm struct {
 // grant: a person who may not manage access is Barred; otherwise the
 // grant (Ended when it has ended already: no form), the principal's name
 // and page, where it posts, the CSRF token, the grant's ETag, the form's
-// key, the day typed and what is wrong with it, and the API's refusal.
+// key, the day typed and what is wrong with it, whether it came back
+// filled in after a step-up sign-in (Kept), and the API's refusal.
 type UserEndForm struct {
 	Barred, Role, Ended     bool
+	Kept                    bool
 	Grant                   UserGrant
 	Person, Back            string
 	Action, CSRF, ETag, Key string

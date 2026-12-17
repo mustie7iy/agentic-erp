@@ -95,7 +95,7 @@ func accessRoleGrantPage(f AccessRoleGrantForm) templ.Component {
 	form := ds.Form{ID: "accessrole-grant-form", Action: RoleGrantPath(f.ID), CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: sections, Errors: centerErrors(sections, f.Errors), Body: accessRoleSuggestions(f.Suggested),
 		Actions: formActions(i18n.AccessRoleGrantSubmit, "accessrole-grant-save", i18n.AccessRoleBack, RolePath(f.ID))}
-	return ds.FormPage{Header: header, Notice: accessRoleRefusal(f.Refusal), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "accessrole-grant-kept", accessRoleRefusal(f.Refusal)), Form: form}
 }
 
 // accessRolePermField is a permission code's field, which offers the
@@ -142,5 +142,5 @@ func accessRoleEndPage(f AccessRoleEndForm) templ.Component {
 	form := ds.Form{ID: "accessrole-end-form", Action: RoleGrantEndPath(f.ID, f.Grant), CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),
 		Sections: sections, Errors: centerErrors(sections, f.Errors),
 		Actions: dangerActions(i18n.AccessRoleEndSubmit, "accessrole-end-save", i18n.AccessRoleBack, RolePath(f.ID))}
-	return ds.FormPage{Header: header, Notice: accessRoleRefusal(f.Refusal), Form: form}
+	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "accessrole-end-kept", accessRoleRefusal(f.Refusal)), Form: form}
 }
