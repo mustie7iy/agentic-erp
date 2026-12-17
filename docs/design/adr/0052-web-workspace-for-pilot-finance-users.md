@@ -3804,8 +3804,18 @@ overrule:
   of the navigation (round-tripped, sent both but not a round trip,
   accepted only, refused only, not yet), then route by route, and writes
   it to the file `ERP_FORM_LEDGER` names.
+- **Measured on 16 December** (273 forms): 11 round-tripped, 23 sent
+  both ways by the browser tests but not round trips, 121 accepted only,
+  none refused only, 118 not sent by any test of this suite. internal/web's
+  own tests send 240 of the forms accepted and 42 refused at a field
+  against the real API, and stub answers for the rarer ones; their seeds
+  are where the next lanes start. The rest are tracker leaves by module.
 - **Findings left as they are** (not security, tenancy, money or wrong
-  data; listed for the batch digest): none changed a screen.
+  data; listed for the batch digest, no screen changed): a bank statement
+  file that cannot be read in the format chosen is refused for the whole
+  form, with no field marked, where a missing file is marked at its
+  field; §10's "never a mocked API" for handler tests holds for the
+  ordinary answers, while the rarer ones are stubbed (`stubStack`).
 
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
