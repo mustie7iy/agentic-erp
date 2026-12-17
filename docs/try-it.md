@@ -422,6 +422,27 @@ the story):
 - Controls, access reviews, risks, retention and privacy
 - Asking the AI agents questions in plain words
 
+## Checking every screen as every person (the crawl)
+
+With the workspace open, type in another Terminal window:
+
+```
+scripts/try-it.sh crawl
+```
+
+It signs in as each of the story's people in turn, through the same
+sign-in page you use, and follows every link the workspace shows them,
+from the home page on, at most three of each kind of page. It only reads:
+it never sends a form, so the company's data stays as it is. It checks
+that no page fails, that no link or menu row leads to a missing page or to
+one the person may not use, that every page has a way on, that an empty
+list says it is empty, and that every form goes to a real page and carries
+its security field. It takes a few minutes; what it found is in
+`crawl.txt` in the try-out's folder, one line per finding (the page, the
+person, the kind, where it was seen), and the command fails when there is
+any. The tests run the same crawl on every change, with test data and one
+person per job (ADR-0052, the crawl).
+
 ## What is different from the real thing
 
 - **Signing in.** A real company signs in through its own sign-in service.

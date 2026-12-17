@@ -26,6 +26,7 @@
 #   scripts/try-it.sh stop      stop what start started
 #   scripts/try-it.sh status    whether it runs, and its addresses
 #   scripts/try-it.sh reset     stop, then drop the try-it databases
+#   scripts/try-it.sh crawl     crawl every screen as each of the story's people, read-only (docs/try-it.md)
 #   scripts/try-it.sh workspace TENANT   the walkthrough starts it once the story has ended (WALKTHROUGH_THEN)
 #
 #   DATABASE_URL    the PostgreSQL server (default make db-up's); its database part is replaced by TRY_IT_DB
@@ -470,14 +471,31 @@ reset() {
   echo "try-it: dropped databases $DB and $DIRDB"
 }
 
+# crawl runs the screens' crawl (internal/web/e2e's TestCrawlTryOut,
+# ADR-0052 As built 2026-12-16) against the running try-out: it signs in
+# through the sign-in stand-in as each person of people.json in turn and
+# follows every link the workspace shows them, GET alone, never sending a
+# form, so the story's data is left as it is. Its findings go to
+# $DIR/crawl.txt; it fails when there is one. The test runs with no
+# database of its own (DATABASE_URL empty: pgtest makes none).
+crawl() {
+  curl -sf "http://$WEB_ADMIN/livez" >/dev/null || die "the web workspace is not open: start the try-out and wait for its address"
+  [ -s "$DIR/people.json" ] || die "no people to sign in as yet: $DIR/people.json is missing"
+  echo "try-it: crawling $WEB_URL as each of the story's people; the findings go to $DIR/crawl.txt"
+  (cd "$ROOT" && DATABASE_URL='' ERP_CRAWL_URL="$WEB_URL" ERP_CRAWL_LOGIN="$LOGIN_CODE" ERP_CRAWL_PEOPLE="$DIR/people.json" \
+    ERP_CRAWL_CA="$DIR/web/tls.crt" ERP_CRAWL_REPORT="$DIR/crawl.txt" \
+    go test -count=1 -timeout 60m -run '^TestCrawlTryOut$' -v ./internal/web/e2e)
+}
+
 case "${1:-start}" in
   start) start ;;
   stop) stop ;;
   status) status ;;
   reset) reset ;;
+  crawl) crawl ;;
   workspace)
     [ $# -eq 2 ] || die "usage: scripts/try-it.sh workspace TENANT (the walkthrough starts it)"
     workspace "$2"
     ;;
-  *) die "usage: scripts/try-it.sh [start|stop|status|reset]" ;;
+  *) die "usage: scripts/try-it.sh [start|stop|status|reset|crawl]" ;;
 esac

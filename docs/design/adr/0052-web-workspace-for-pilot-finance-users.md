@@ -3737,6 +3737,75 @@ default for the product owner to overrule:
   five forms. A workspace-made notice (a form moved meanwhile) carries no
   problem code, since the API returned none (step 2's review).
 
+## As built: the crawl, every screen as every role (2026-12-16, product owner)
+
+The product owner asked (2026-12-16): "I want agent to run and conduct
+tests on each screen for each user. Screen must not end in dead end."
+Built as a test of §10's suite (`crawl`), decided by default for the
+product owner to overrule:
+
+- **What it does.** `TestCrawl` (`internal/web/e2e`) signs in over plain
+  HTTP, as a browser does (the login code's page, the provider, the
+  callback, the continue page), against the real API and PostgreSQL, and
+  follows every link of the workspace the person is shown from the home
+  page, the side navigation's, htmx's `hx-get` parts, frames' `src` and
+  redirects within the workspace (a 3xx's `Location`, htmx's
+  `HX-Redirect`) included, at most three addresses of each route pattern;
+  a redirect off the workspace (the provider, for a sign-in again) is
+  counted, not followed. It reads the HTML (the pages are
+  server-rendered: no browser is needed) and sends GETs alone, never a
+  form. About 30 seconds for the 24 people below (4 at once).
+- **Who.** No role template exists (ADR-0078 As built: a tenant's roles
+  are its own, ADR-0010), so the crawl signs in as the roles the story's
+  people hold: one person per job role of `scripts/walkthrough.sh`
+  (`job_roles`, product owner 2026-12-13, above), read from that file so
+  a role added there is crawled with no change; the administrator (every
+  permission and every role the configuration names); and a person with
+  no role and no company.
+- **The data.** A configured tenant (`fixture.NewWith`) with a
+  requisition, an order and its receipt, supplier invoices, a posted
+  payable, a parked entry, an entry template, a period close, centers and
+  hierarchies, an internal order, a customer with sales orders and a
+  billing document, a plant with stock, through the fixture's helpers the
+  suite already uses (the asset classes' configuration clashes with the
+  close's and GR/IR's, so assets have none). The report
+  (`ERP_CRAWL_REPORT`) names the lists that showed only an empty state:
+  73 routes as built, among them assets, leases, revenue recognition,
+  consolidation, tax, payment runs, receipts and receivables, collections
+  and dunning, quotations, contracts and requests for quotation,
+  planning, allocation and settlement, analytics, the closing cockpit,
+  the trial balance and open items, and the administration's lists. An
+  orphan only data would reach is on the known list with that said.
+- **What fails it** (each kind proved by `TestCrawlerFindsEachKind` on a
+  stand-in workspace showing one of each): a 5xx; a 404; another 4xx; a
+  link shown to the person that the workspace refuses them (403); a
+  navigation row shown that is refused or is no link; a page with no
+  navigation and no link on; a list whose frame holds neither rows nor
+  text (`ds.Table` draws its Empty there); a form, or a button's own
+  `formaction`, whose method and action are no route of `Screens`, or a
+  POST without the CSRF field; a page that sends a signed-in person to
+  sign in; a route without parameters that no person reaches by links
+  (an orphan); and an API operation a page calls that its route's
+  `Screens` entry does not list: the calls are recorded by the token's
+  subject at a second listener of the same API, so every
+  page the crawl reaches is held to its inventory (closing what
+  `inventoried` did for a few forms). `TestScreenRoutesAreInventoried`
+  (`internal/web`) holds every route `screenRoutes` registers to an entry
+  in `Screens`, from which the crawl, outside the package, reads them.
+- **Known findings shrink.** The findings in the screens as built
+  (`crawl_known_test.go`: route, person, kind, a line) are none about
+  security, tenancy, money or wrong data; the test fails on one not
+  listed and on a listed one that no longer occurs. Their tracker leaves
+  group them by kind (src po:2026-12-16).
+- **Against a running try-out.** `scripts/try-it.sh crawl`
+  (docs/try-it.md) runs `TestCrawlTryOut` against the try-out with the
+  story's data: it signs in through the sign-in stand-in as each of the
+  people in its people file, two at a time and a page each 250 ms (within
+  the API's 50 calls a second of a person, 04 §4.11), and writes every
+  finding to the try-out's `crawl.txt`; it has no known list and fails on
+  any finding. Without `ERP_CRAWL_URL` it is skipped. Its API calls are
+  not recorded (erp-web is a process of its own there).
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF
