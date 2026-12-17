@@ -46691,11 +46691,15 @@ paths:
       tags:
         - agents
       summary: Start an agent session
-      description: "Opens a session for the calling agent: its tool calls and recommendations are recorded under it. Only agents start sessions (403 `agents.not_an_agent`)."
+      description: "Opens a session for the calling agent: its tool calls and recommendations are recorded under it. Only agents start sessions (403 `agents.not_an_agent`). With `run_id`, the session is the run's (ADR-0086 S2): the run must be one the calling agent claimed and has not started (422 `request.reference_not_found` naming `run_id` otherwise); the run moves to `running` and names the session (`session_id`), the session names the run's Operation (`operation_id`), and the session's end settles the run (`endAgentSession`)."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
         - agents.not_an_agent
+        # agents.run_in_progress is the database's answer to a second run of an agent under way (agent_run_one_at_a_time),
+        # which TestProblemCodes lists for every operation that writes runs; starting a run's session moves it from claimed
+        # to running, both under way, so it cannot reach it.
+        - agents.run_in_progress
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -46772,13 +46776,23 @@ paths:
       tags:
         - agents
       summary: End an agent session
-      description: "Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored. Only the session's agent ends it. Requires status `running`."
+      description: "Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored. Only the session's agent ends it. Requires status `running`. A session run for an agent run settles the run in the same transaction (ADR-0086 S2): `completed` completes it and its Operation succeeds, its `result` naming the session and the number of recommendations made; `failed` or `refused` ends the run so, with `reason_code` `agents.session_failed` or `agents.session_refused`, and fails its Operation with that problem. The Operation's end is published as OperationCompleted, once: the session ends once."
       x-permission: agents.session.record
       x-autonomy: propose
       x-problem-codes:
         - agents.invalid_status
         - agents.not_your_session
+        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
+        # for every operation that writes runs; settling one ends it, so it cannot reach it.
+        - agents.run_in_progress
         - agents.session_ended
+        # agents.session_failed and .session_refused are the problems a run's Operation fails with when its session ends so
+        # (ADR-0086 S2); they are recorded on the Operation and the run, never answered to the request.
+        - agents.session_failed
+        - agents.session_refused
+        # Listed because TestProblemCodes reads operations' finish, which answers it for an operation already finished; a run's
+        # Operation runs while its session does, so ending the session is not expected to reach it.
+        - platform.operation_finished
         - request.version_mismatch
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -47111,7 +47125,7 @@ paths:
       tags:
         - agents
       summary: Ask for an agent run
-      description: "A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents' runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs the agent yet: the runner and its claim come in later slices, so a run stays queued until it is cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command (`erp agent <name>`), each with the parameters it declares, every value a string (422 `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422 `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds, free of any segregation-of-duties rule in force, every permission the operations the agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant: another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or service asks for a run."
+      description: "A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents' runner to take (`claimAgentRun`), which runs the agent with the agent's own token, never the person's, and settles the run when the agent's session ends; until then it may be cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command (`erp agent <name>`), each with the parameters it declares, every value a string (422 `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422 `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one it requires missing or a value not of its kind; a `company` that is not the code of a company the person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the person holds, free of any segregation-of-duties rule in force, every permission the operations the agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose detail names it. The claim checks again what was checked here, for the person who asked (`claimAgentRun`). A person asks for at most the cell's daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or service asks for a run."
       x-permission: agents.run.request
       x-agent: false
       x-problem-codes:
@@ -47194,6 +47208,11 @@ paths:
             description: "Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
             x-extensible-enum:
               - queued
+              - claimed
+              - running
+              - completed
+              - failed
+              - refused
               - cancelled
         - name: requested_by
           in: query
@@ -47278,6 +47297,132 @@ paths:
       responses:
         "200":
           description: "The run after cancelAgentRun."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/agent-runs/{id}:claim":
+    post:
+      operationId: claimAgentRun
+      tags:
+        - agents
+      summary: Claim an agent run
+      description: "The agents' runner, holding the agent's own token, claims a queued run of its agent at the version read (`If-Match`; it finds the oldest with `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or service is refused with 403 `agents.not_an_agent`, an agent of another type with 403 `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked, what asking checked: that they are still active, every permission asking needs still theirs to use, and each `company` still a company they may act in. One no longer met ends the run `refused`, its Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made."
+      x-permission: agents.session.record
+      x-autonomy: propose
+      x-problem-codes:
+        - agents.agent_not_askable
+        # agents.invalid_parameters is the problem a run refused at its claim for a company no longer the requester's ends
+        # with (`reason_code`); it is recorded on the run and its Operation, and the claim answers 200 with the refused run.
+        - agents.invalid_parameters
+        - agents.not_an_agent
+        - agents.not_the_agent
+        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
+        # for every operation that writes runs; a claim moves a queued run, already counted, so it cannot reach it.
+        - agents.run_in_progress
+        - agents.run_not_queued
+        # Listed because TestProblemCodes reads operations' finish and begin, which answer them for an operation no longer
+        # queued; a run is queued only while its Operation is (ADR-0086), so a claim is not expected to reach them.
+        - platform.operation_finished
+        - platform.operation_not_queued
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The run claimed, or refused at the claim."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/agent-runs/{id}:fail":
+    post:
+      operationId: failAgentRun
+      tags:
+        - agents
+      summary: Fail a claimed agent run
+      description: "The runner that claimed a run and could not start the agent's session for it ends the run `failed` with why, at the version read (`If-Match`), and its Operation with the problem `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`), and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers the run failed."
+      x-permission: agents.session.record
+      x-autonomy: propose
+      x-problem-codes:
+        - agents.not_your_run
+        # agents.run_in_progress is the database's answer to a second run of an agent under way, which TestProblemCodes lists
+        # for every operation that writes runs; failing one ends it, so it cannot reach it.
+        - agents.run_in_progress
+        - agents.run_not_claimed
+        # agents.runner_failed is the problem the run's Operation fails with (ADR-0086 S2); it is recorded, never answered.
+        - agents.runner_failed
+        # Listed because TestProblemCodes reads operations' finish, which answers it for an operation already finished; a
+        # claimed run's Operation is running, so failing the run is not expected to reach it.
+        - platform.operation_finished
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the run failed.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentRunFail"
+      responses:
+        "200":
+          description: "The run after failAgentRun."
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -48009,6 +48154,11 @@ components:
           $ref: "#/components/schemas/Money"
           description: Cost of the session, once ended.
           readOnly: true
+        operation_id:
+          type: string
+          format: uuid
+          description: "For a session run for an agent run a person asked for: the run's Operation, whose `resource` is the run (ADR-0086 S2)."
+          readOnly: true
         autonomy_level:
           type: integer
           format: int32
@@ -48059,6 +48209,10 @@ components:
           description: Model the agent runs on.
           minLength: 1
           maxLength: 100
+        run_id:
+          type: string
+          format: uuid
+          description: "The agent run the session is for, which the calling agent claimed (`claimAgentRun`); absent for a session no run asked for."
       additionalProperties: false
       examples:
         - purpose: Investigate held supplier invoices
@@ -48413,9 +48567,14 @@ components:
           readOnly: true
         status:
           type: string
-          description: "`queued` until the runner takes it (a later slice) or it is cancelled. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          description: "`queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its requester no longer active, the tenant's AI off, or a permission or a company the request needed no longer the requester's (`reason_code`, `reason`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
           x-extensible-enum:
             - queued
+            - claimed
+            - running
+            - completed
+            - failed
+            - refused
             - cancelled
           readOnly: true
         operation_id:
@@ -48452,6 +48611,36 @@ components:
           type: string
           format: date-time
           description: When it was cancelled.
+          readOnly: true
+        claimed_by:
+          type: string
+          format: uuid
+          description: "The agent principal that claimed it, once claimed."
+          readOnly: true
+        claimed_at:
+          type: string
+          format: date-time
+          description: When it was claimed.
+          readOnly: true
+        session_id:
+          type: string
+          format: uuid
+          description: "The agent's session run for it (`GET /v1/agent-sessions/{id}`), once started: its recommendations (`listRecommendations?session_id=`) are the run's."
+          readOnly: true
+        ended_at:
+          type: string
+          format: date-time
+          description: "When it completed, failed or was refused."
+          readOnly: true
+        reason_code:
+          type: string
+          description: "Why it failed or was refused: the problem's code (`identity.principal_blocked`, `agents.ai_disabled`, `identity.permission_missing`, `agents.invalid_parameters`, `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          maxLength: 100
+          readOnly: true
+        reason:
+          type: string
+          description: "Why it failed or was refused, for a person to read."
+          maxLength: 1000
           readOnly: true
         updated_at:
           type: string
@@ -48514,6 +48703,20 @@ components:
       additionalProperties: false
       examples:
         - agent: risk
+    AgentRunFail:
+      type: object
+      description: Why a claimed run failed.
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          description: "Why the runner could not run it, for the person who asked to read."
+          minLength: 1
+          maxLength: 1000
+      additionalProperties: false
+      examples:
+        - reason: "The model gateway did not answer."
     AgentRunPage:
       type: object
       description: One page of agent runs.

@@ -994,6 +994,26 @@ type Invoker interface {
 	//
 	// POST /v1/year-closes/{id}/tasks/{code}:check
 	CheckYearCloseTask(ctx context.Context, params CheckYearCloseTaskParams) (CheckYearCloseTaskRes, error)
+	// ClaimAgentRun invokes claimAgentRun operation.
+	//
+	// The agents' runner, holding the agent's own token, claims a queued run of its agent at the version
+	// read (`If-Match`; it finds the oldest with
+	// `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent
+	// principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or
+	// service is refused with 403 `agents.not_an_agent`, an agent of another type with 403
+	// `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order
+	// `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer
+	// queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or
+	// 409. The claim checks again, for the person who asked, what asking checked: that they are still
+	// active, every permission asking needs still theirs to use, and each `company` still a company they
+	// may act in. One no longer met ends the run `refused`, its Operation failed with the problem
+	// (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the
+	// tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits
+	// queued until it is on again or cancelled. Audited; the Operation's end is published as
+	// OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made.
+	//
+	// POST /v1/agent-runs/{id}:claim
+	ClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (ClaimAgentRunRes, error)
 	// ClearCustomerDownPayment invokes clearCustomerDownPayment operation.
 	//
 	// Clears the received down payment, whole or in part, against a posted invoice of its company and
@@ -4069,7 +4089,12 @@ type Invoker interface {
 	//
 	// Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it
 	// through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored.
-	// Only the session's agent ends it. Requires status `running`.
+	// Only the session's agent ends it. Requires status `running`. A session run for an agent run settles
+	// the run in the same transaction (ADR-0086 S2): `completed` completes it and its Operation succeeds,
+	// its `result` naming the session and the number of recommendations made; `failed` or `refused` ends
+	// the run so, with `reason_code` `agents.session_failed` or `agents.session_refused`, and fails its
+	// Operation with that problem. The Operation's end is published as OperationCompleted, once: the
+	// session ends once.
 	//
 	// POST /v1/agent-sessions/{id}:end
 	EndAgentSession(ctx context.Context, request *AgentSessionEnd, params EndAgentSessionParams) (EndAgentSessionRes, error)
@@ -4216,6 +4241,17 @@ type Invoker interface {
 	//
 	// POST /v1/bank-statements/{id}/lines/{line_no}:exclude
 	ExcludeBankStatementLine(ctx context.Context, request *ReasonInput, params ExcludeBankStatementLineParams) (ExcludeBankStatementLineRes, error)
+	// FailAgentRun invokes failAgentRun operation.
+	//
+	// The runner that claimed a run and could not start the agent's session for it ends the run `failed`
+	// with why, at the version read (`If-Match`), and its Operation with the problem
+	// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
+	// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
+	// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
+	// retry with the same `Idempotency-Key` answers the run failed.
+	//
+	// POST /v1/agent-runs/{id}:fail
+	FailAgentRun(ctx context.Context, request *AgentRunFail, params FailAgentRunParams) (FailAgentRunRes, error)
 	// FetchEInvoices invokes fetchEInvoices operation.
 	//
 	// Fetches, now, the documents the tenant's accredited e-invoicing provider holds for the companies of
@@ -10725,24 +10761,26 @@ type Invoker interface {
 	//
 	// A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
 	// written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
-	// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
-	// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
-	// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
-	// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+	// runner to take (`claimAgentRun`), which runs the agent with the agent's own token, never the
+	// person's, and settles the run when the agent's session ends; until then it may be cancelled
+	// (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command
+	// (`erp agent <name>`), each with the parameters it declares, every value a string (422
 	// `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 	// `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
-	// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
-	// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
-	// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
-	// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
-	// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
-	// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
-	// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
-	// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-	// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
-	// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
-	// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
-	// service asks for a run.
+	// it requires missing or a value not of its kind; a `company` that is not the code of a company the
+	// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
+	// person holds, free of any segregation-of-duties rule in force, every permission the operations the
+	// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
+	// each), derived from the agent's own declaration: one lacking any is refused with 403
+	// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
+	// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
+	// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
+	// detail names it. The claim checks again what was checked here, for the person who asked
+	// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
+	// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
+	// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
+	// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
+	// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
 	//
 	// POST /v1/agent-runs
 	RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error)
@@ -11741,7 +11779,11 @@ type Invoker interface {
 	// StartAgentSession invokes startAgentSession operation.
 	//
 	// Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
-	// Only agents start sessions (403 `agents.not_an_agent`).
+	// Only agents start sessions (403 `agents.not_an_agent`). With `run_id`, the session is the run's
+	// (ADR-0086 S2): the run must be one the calling agent claimed and has not started (422
+	// `request.reference_not_found` naming `run_id` otherwise); the run moves to `running` and names the
+	// session (`session_id`), the session names the run's Operation (`operation_id`), and the session's
+	// end settles the run (`endAgentSession`).
 	//
 	// POST /v1/agent-sessions
 	StartAgentSession(ctx context.Context, request *AgentSessionStart, params StartAgentSessionParams) (StartAgentSessionRes, error)
@@ -22197,6 +22239,177 @@ func (c *Client) sendCheckYearCloseTask(ctx context.Context, params CheckYearClo
 
 	stage = "DecodeResponse"
 	result, err := decodeCheckYearCloseTaskResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ClaimAgentRun invokes claimAgentRun operation.
+//
+// The agents' runner, holding the agent's own token, claims a queued run of its agent at the version
+// read (`If-Match`; it finds the oldest with
+// `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent
+// principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or
+// service is refused with 403 `agents.not_an_agent`, an agent of another type with 403
+// `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order
+// `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer
+// queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or
+// 409. The claim checks again, for the person who asked, what asking checked: that they are still
+// active, every permission asking needs still theirs to use, and each `company` still a company they
+// may act in. One no longer met ends the run `refused`, its Operation failed with the problem
+// (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the
+// tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits
+// queued until it is on again or cancelled. Audited; the Operation's end is published as
+// OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made.
+//
+// POST /v1/agent-runs/{id}:claim
+func (c *Client) ClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (ClaimAgentRunRes, error) {
+	res, err := c.sendClaimAgentRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (res ClaimAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("claimAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/agent-runs/{id}:claim"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ClaimAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/agent-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":claim"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ClaimAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeClaimAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -42901,7 +43114,12 @@ func (c *Client) sendEnableConnector(ctx context.Context, params EnableConnector
 //
 // Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it
 // through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored.
-// Only the session's agent ends it. Requires status `running`.
+// Only the session's agent ends it. Requires status `running`. A session run for an agent run settles
+// the run in the same transaction (ADR-0086 S2): `completed` completes it and its Operation succeeds,
+// its `result` naming the session and the number of recommendations made; `failed` or `refused` ends
+// the run so, with `reason_code` `agents.session_failed` or `agents.session_refused`, and fails its
+// Operation with that problem. The Operation's end is published as OperationCompleted, once: the
+// session ends once.
 //
 // POST /v1/agent-sessions/{id}:end
 func (c *Client) EndAgentSession(ctx context.Context, request *AgentSessionEnd, params EndAgentSessionParams) (EndAgentSessionRes, error) {
@@ -44739,6 +44957,171 @@ func (c *Client) sendExcludeBankStatementLine(ctx context.Context, request *Reas
 
 	stage = "DecodeResponse"
 	result, err := decodeExcludeBankStatementLineResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// FailAgentRun invokes failAgentRun operation.
+//
+// The runner that claimed a run and could not start the agent's session for it ends the run `failed`
+// with why, at the version read (`If-Match`), and its Operation with the problem
+// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
+// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
+// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
+// retry with the same `Idempotency-Key` answers the run failed.
+//
+// POST /v1/agent-runs/{id}:fail
+func (c *Client) FailAgentRun(ctx context.Context, request *AgentRunFail, params FailAgentRunParams) (FailAgentRunRes, error) {
+	res, err := c.sendFailAgentRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendFailAgentRun(ctx context.Context, request *AgentRunFail, params FailAgentRunParams) (res FailAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("failAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/agent-runs/{id}:fail"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, FailAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/agent-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":fail"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeFailAgentRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, FailAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeFailAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -135541,24 +135924,26 @@ func (c *Client) sendReportBankFileStatus(ctx context.Context, request *BankStat
 //
 // A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
 // written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
-// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
-// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
-// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
-// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+// runner to take (`claimAgentRun`), which runs the agent with the agent's own token, never the
+// person's, and settles the run when the agent's session ends; until then it may be cancelled
+// (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command
+// (`erp agent <name>`), each with the parameters it declares, every value a string (422
 // `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 // `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
-// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
-// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
-// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
-// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
-// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
-// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
-// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
-// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
-// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
-// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
-// service asks for a run.
+// it requires missing or a value not of its kind; a `company` that is not the code of a company the
+// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
+// person holds, free of any segregation-of-duties rule in force, every permission the operations the
+// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
+// each), derived from the agent's own declaration: one lacking any is refused with 403
+// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
+// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
+// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
+// detail names it. The claim checks again what was checked here, for the person who asked
+// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
+// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
+// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
+// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
+// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
 //
 // POST /v1/agent-runs
 func (c *Client) RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error) {
@@ -142773,7 +143158,11 @@ func (c *Client) sendSnoozeMetricWatcher(ctx context.Context, request *MetricWat
 // StartAgentSession invokes startAgentSession operation.
 //
 // Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
-// Only agents start sessions (403 `agents.not_an_agent`).
+// Only agents start sessions (403 `agents.not_an_agent`). With `run_id`, the session is the run's
+// (ADR-0086 S2): the run must be one the calling agent claimed and has not started (422
+// `request.reference_not_found` naming `run_id` otherwise); the run moves to `running` and names the
+// session (`session_id`), the session names the run's Operation (`operation_id`), and the session's
+// end settles the run (`endAgentSession`).
 //
 // POST /v1/agent-sessions
 func (c *Client) StartAgentSession(ctx context.Context, request *AgentSessionStart, params StartAgentSessionParams) (StartAgentSessionRes, error) {

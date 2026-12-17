@@ -2253,8 +2253,13 @@ type AgentRun struct {
 	Agent string `json:"agent"`
 	// The parameters it was asked with.
 	Parameters AgentRunParameters `json:"parameters"`
-	// `queued` until the runner takes it (a later slice) or it is cancelled. Open enumeration: clients
-	// must accept and preserve values not listed here; values may be added within /v1.
+	// `queued` until its agent's runner claims it (`claimAgentRun`) or the person who asked cancels it
+	// (`cancelled`); `claimed` once claimed, `running` once the runner started the agent's session for it
+	// (`session_id`); then `completed`, `failed` or `refused` as that session ended, or `failed` when the
+	// runner could not start it (`failAgentRun`). A run the claim refuses is `refused` at once: its
+	// requester no longer active, the tenant's AI off, or a permission or a company the request needed no
+	// longer the requester's (`reason_code`, `reason`). Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// The run's Operation (`GET /v1/operations/{id}`).
 	OperationID uuid.UUID `json:"operation_id"`
@@ -2270,6 +2275,22 @@ type AgentRun struct {
 	CancelledByName OptString `json:"cancelled_by_name"`
 	// When it was cancelled.
 	CancelledAt OptDateTime `json:"cancelled_at"`
+	// The agent principal that claimed it, once claimed.
+	ClaimedBy OptUUID `json:"claimed_by"`
+	// When it was claimed.
+	ClaimedAt OptDateTime `json:"claimed_at"`
+	// The agent's session run for it (`GET /v1/agent-sessions/{id}`), once started: its recommendations
+	// (`listRecommendations?session_id=`) are the run's.
+	SessionID OptUUID `json:"session_id"`
+	// When it completed, failed or was refused.
+	EndedAt OptDateTime `json:"ended_at"`
+	// Why it failed or was refused: the problem's code (`identity.principal_blocked`,
+	// `agents.ai_disabled`, `identity.permission_missing`, `agents.invalid_parameters`,
+	// `agents.session_failed`, `agents.session_refused`, `agents.runner_failed`). Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	ReasonCode OptString `json:"reason_code"`
+	// Why it failed or was refused, for a person to read.
+	Reason OptString `json:"reason"`
 	// Time of the last change.
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -2332,6 +2353,36 @@ func (s *AgentRun) GetCancelledByName() OptString {
 // GetCancelledAt returns the value of CancelledAt.
 func (s *AgentRun) GetCancelledAt() OptDateTime {
 	return s.CancelledAt
+}
+
+// GetClaimedBy returns the value of ClaimedBy.
+func (s *AgentRun) GetClaimedBy() OptUUID {
+	return s.ClaimedBy
+}
+
+// GetClaimedAt returns the value of ClaimedAt.
+func (s *AgentRun) GetClaimedAt() OptDateTime {
+	return s.ClaimedAt
+}
+
+// GetSessionID returns the value of SessionID.
+func (s *AgentRun) GetSessionID() OptUUID {
+	return s.SessionID
+}
+
+// GetEndedAt returns the value of EndedAt.
+func (s *AgentRun) GetEndedAt() OptDateTime {
+	return s.EndedAt
+}
+
+// GetReasonCode returns the value of ReasonCode.
+func (s *AgentRun) GetReasonCode() OptString {
+	return s.ReasonCode
+}
+
+// GetReason returns the value of Reason.
+func (s *AgentRun) GetReason() OptString {
+	return s.Reason
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
@@ -2399,9 +2450,56 @@ func (s *AgentRun) SetCancelledAt(val OptDateTime) {
 	s.CancelledAt = val
 }
 
+// SetClaimedBy sets the value of ClaimedBy.
+func (s *AgentRun) SetClaimedBy(val OptUUID) {
+	s.ClaimedBy = val
+}
+
+// SetClaimedAt sets the value of ClaimedAt.
+func (s *AgentRun) SetClaimedAt(val OptDateTime) {
+	s.ClaimedAt = val
+}
+
+// SetSessionID sets the value of SessionID.
+func (s *AgentRun) SetSessionID(val OptUUID) {
+	s.SessionID = val
+}
+
+// SetEndedAt sets the value of EndedAt.
+func (s *AgentRun) SetEndedAt(val OptDateTime) {
+	s.EndedAt = val
+}
+
+// SetReasonCode sets the value of ReasonCode.
+func (s *AgentRun) SetReasonCode(val OptString) {
+	s.ReasonCode = val
+}
+
+// SetReason sets the value of Reason.
+func (s *AgentRun) SetReason(val OptString) {
+	s.Reason = val
+}
+
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *AgentRun) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
+}
+
+// Why a claimed run failed.
+// Ref: #/components/schemas/AgentRunFail
+type AgentRunFail struct {
+	// Why the runner could not run it, for the person who asked to read.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *AgentRunFail) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *AgentRunFail) SetReason(val string) {
+	s.Reason = val
 }
 
 // AgentRunHeaders wraps AgentRun with response headers.
@@ -2532,6 +2630,9 @@ type AgentSession struct {
 	OutputTokens int64 `json:"output_tokens"`
 	// Cost of the session, once ended.
 	Cost OptMoney `json:"cost"`
+	// For a session run for an agent run a person asked for: the run's Operation, whose `resource` is the
+	// run (ADR-0086 S2).
+	OperationID OptUUID `json:"operation_id"`
 	// On the response that starts the session: the agent's autonomy level then (ADR-0036). An agent offers
 	// its model only the operations its level performs (GET and `x-autonomy: read` at every level,
 	// `x-autonomy: propose` from level 1, other writes from level 2); the API refuses the others with 403
@@ -2588,6 +2689,11 @@ func (s *AgentSession) GetOutputTokens() int64 {
 // GetCost returns the value of Cost.
 func (s *AgentSession) GetCost() OptMoney {
 	return s.Cost
+}
+
+// GetOperationID returns the value of OperationID.
+func (s *AgentSession) GetOperationID() OptUUID {
+	return s.OperationID
 }
 
 // GetAutonomyLevel returns the value of AutonomyLevel.
@@ -2653,6 +2759,11 @@ func (s *AgentSession) SetOutputTokens(val int64) {
 // SetCost sets the value of Cost.
 func (s *AgentSession) SetCost(val OptMoney) {
 	s.Cost = val
+}
+
+// SetOperationID sets the value of OperationID.
+func (s *AgentSession) SetOperationID(val OptUUID) {
+	s.OperationID = val
 }
 
 // SetAutonomyLevel sets the value of AutonomyLevel.
@@ -2817,6 +2928,9 @@ type AgentSessionStart struct {
 	Purpose string `json:"purpose"`
 	// Model the agent runs on.
 	Model string `json:"model"`
+	// The agent run the session is for, which the calling agent claimed (`claimAgentRun`); absent for a
+	// session no run asked for.
+	RunID OptUUID `json:"run_id"`
 }
 
 // GetPurpose returns the value of Purpose.
@@ -2829,6 +2943,11 @@ func (s *AgentSessionStart) GetModel() string {
 	return s.Model
 }
 
+// GetRunID returns the value of RunID.
+func (s *AgentSessionStart) GetRunID() OptUUID {
+	return s.RunID
+}
+
 // SetPurpose sets the value of Purpose.
 func (s *AgentSessionStart) SetPurpose(val string) {
 	s.Purpose = val
@@ -2837,6 +2956,11 @@ func (s *AgentSessionStart) SetPurpose(val string) {
 // SetModel sets the value of Model.
 func (s *AgentSessionStart) SetModel(val string) {
 	s.Model = val
+}
+
+// SetRunID sets the value of RunID.
+func (s *AgentSessionStart) SetRunID(val OptUUID) {
+	s.RunID = val
 }
 
 // One tool call of an agent session: the API operation it called, its input and a summary of the
@@ -21083,6 +21207,8 @@ func (s *CancelAgentRunOKHeaders) SetResponse(val AgentRun) {
 }
 
 func (*CancelAgentRunOKHeaders) cancelAgentRunRes() {}
+func (*CancelAgentRunOKHeaders) claimAgentRunRes()  {}
+func (*CancelAgentRunOKHeaders) failAgentRunRes()   {}
 
 type CancelAgentRunPreconditionFailed Problem
 
@@ -27234,6 +27360,30 @@ type CheckYearCloseTaskUnprocessableEntity Problem
 
 func (*CheckYearCloseTaskUnprocessableEntity) checkYearCloseTaskRes() {}
 
+type ClaimAgentRunBadRequest Problem
+
+func (*ClaimAgentRunBadRequest) claimAgentRunRes() {}
+
+type ClaimAgentRunForbidden Problem
+
+func (*ClaimAgentRunForbidden) claimAgentRunRes() {}
+
+type ClaimAgentRunNotFound Problem
+
+func (*ClaimAgentRunNotFound) claimAgentRunRes() {}
+
+type ClaimAgentRunPreconditionFailed Problem
+
+func (*ClaimAgentRunPreconditionFailed) claimAgentRunRes() {}
+
+type ClaimAgentRunPreconditionRequired Problem
+
+func (*ClaimAgentRunPreconditionRequired) claimAgentRunRes() {}
+
+type ClaimAgentRunUnprocessableEntity Problem
+
+func (*ClaimAgentRunUnprocessableEntity) claimAgentRunRes() {}
+
 type ClearCustomerDownPaymentBadRequest Problem
 
 func (*ClearCustomerDownPaymentBadRequest) clearCustomerDownPaymentRes() {}
@@ -31415,6 +31565,7 @@ func (*ConflictHeaders) changeQuotationRes()                             {}
 func (*ConflictHeaders) changeSalesOrderRes()                            {}
 func (*ConflictHeaders) checkCloseTaskRes()                              {}
 func (*ConflictHeaders) checkYearCloseTaskRes()                          {}
+func (*ConflictHeaders) claimAgentRunRes()                               {}
 func (*ConflictHeaders) clearCustomerDownPaymentRes()                    {}
 func (*ConflictHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*ConflictHeaders) closeDisputeCaseRes()                            {}
@@ -31556,6 +31707,7 @@ func (*ConflictHeaders) enterIntercompanySupplierInvoiceRes()            {}
 func (*ConflictHeaders) enterPhysicalInventoryCountRes()                 {}
 func (*ConflictHeaders) evaluateMetricWatcherRes()                       {}
 func (*ConflictHeaders) excludeBankStatementLineRes()                    {}
+func (*ConflictHeaders) failAgentRunRes()                                {}
 func (*ConflictHeaders) fetchEInvoicesRes()                              {}
 func (*ConflictHeaders) fileTaxReturnRes()                               {}
 func (*ConflictHeaders) finalizeConsolidationRunRes()                    {}
@@ -58340,6 +58492,30 @@ func (s *Extensions) init() Extensions {
 	}
 	return m
 }
+
+type FailAgentRunBadRequest Problem
+
+func (*FailAgentRunBadRequest) failAgentRunRes() {}
+
+type FailAgentRunForbidden Problem
+
+func (*FailAgentRunForbidden) failAgentRunRes() {}
+
+type FailAgentRunNotFound Problem
+
+func (*FailAgentRunNotFound) failAgentRunRes() {}
+
+type FailAgentRunPreconditionFailed Problem
+
+func (*FailAgentRunPreconditionFailed) failAgentRunRes() {}
+
+type FailAgentRunPreconditionRequired Problem
+
+func (*FailAgentRunPreconditionRequired) failAgentRunRes() {}
+
+type FailAgentRunUnprocessableEntity Problem
+
+func (*FailAgentRunUnprocessableEntity) failAgentRunRes() {}
 
 // A check task whose check failed when a sign-off ran it again (`closing.checks_failing`), with what
 // it found; nothing was recorded on the task.
@@ -137877,6 +138053,7 @@ func (*ServiceUnavailableHeaders) captureSalesOrderRes()                     {}
 func (*ServiceUnavailableHeaders) captureSupplierInvoiceRes()                {}
 func (*ServiceUnavailableHeaders) checkCloseTaskRes()                        {}
 func (*ServiceUnavailableHeaders) checkYearCloseTaskRes()                    {}
+func (*ServiceUnavailableHeaders) claimAgentRunRes()                         {}
 func (*ServiceUnavailableHeaders) clearCustomerDownPaymentRes()              {}
 func (*ServiceUnavailableHeaders) clearSupplierInvoiceDownPaymentsRes()      {}
 func (*ServiceUnavailableHeaders) closeFiscalPeriodRes()                     {}
@@ -137957,6 +138134,7 @@ func (*ServiceUnavailableHeaders) endSodRuleRes()                            {}
 func (*ServiceUnavailableHeaders) enterIntercompanySupplierInvoiceRes()      {}
 func (*ServiceUnavailableHeaders) evaluateMetricWatcherRes()                 {}
 func (*ServiceUnavailableHeaders) excludeBankStatementLineRes()              {}
+func (*ServiceUnavailableHeaders) failAgentRunRes()                          {}
 func (*ServiceUnavailableHeaders) fetchEInvoicesRes()                        {}
 func (*ServiceUnavailableHeaders) fileTaxReturnRes()                         {}
 func (*ServiceUnavailableHeaders) generateTaxAuditFileRes()                  {}
@@ -146468,6 +146646,7 @@ func (*TooManyRequestsHeaders) changeQuotationRes()                             
 func (*TooManyRequestsHeaders) changeSalesOrderRes()                            {}
 func (*TooManyRequestsHeaders) checkCloseTaskRes()                              {}
 func (*TooManyRequestsHeaders) checkYearCloseTaskRes()                          {}
+func (*TooManyRequestsHeaders) claimAgentRunRes()                               {}
 func (*TooManyRequestsHeaders) clearCustomerDownPaymentRes()                    {}
 func (*TooManyRequestsHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*TooManyRequestsHeaders) closeDisputeCaseRes()                            {}
@@ -146612,6 +146791,7 @@ func (*TooManyRequestsHeaders) enterIntercompanySupplierInvoiceRes()            
 func (*TooManyRequestsHeaders) enterPhysicalInventoryCountRes()                 {}
 func (*TooManyRequestsHeaders) evaluateMetricWatcherRes()                       {}
 func (*TooManyRequestsHeaders) excludeBankStatementLineRes()                    {}
+func (*TooManyRequestsHeaders) failAgentRunRes()                                {}
 func (*TooManyRequestsHeaders) fetchEInvoicesRes()                              {}
 func (*TooManyRequestsHeaders) fileTaxReturnRes()                               {}
 func (*TooManyRequestsHeaders) finalizeConsolidationRunRes()                    {}
@@ -147558,6 +147738,7 @@ func (*UnauthorizedHeaders) changeQuotationRes()                             {}
 func (*UnauthorizedHeaders) changeSalesOrderRes()                            {}
 func (*UnauthorizedHeaders) checkCloseTaskRes()                              {}
 func (*UnauthorizedHeaders) checkYearCloseTaskRes()                          {}
+func (*UnauthorizedHeaders) claimAgentRunRes()                               {}
 func (*UnauthorizedHeaders) clearCustomerDownPaymentRes()                    {}
 func (*UnauthorizedHeaders) clearSupplierInvoiceDownPaymentsRes()            {}
 func (*UnauthorizedHeaders) closeDisputeCaseRes()                            {}
@@ -147702,6 +147883,7 @@ func (*UnauthorizedHeaders) enterIntercompanySupplierInvoiceRes()            {}
 func (*UnauthorizedHeaders) enterPhysicalInventoryCountRes()                 {}
 func (*UnauthorizedHeaders) evaluateMetricWatcherRes()                       {}
 func (*UnauthorizedHeaders) excludeBankStatementLineRes()                    {}
+func (*UnauthorizedHeaders) failAgentRunRes()                                {}
 func (*UnauthorizedHeaders) fetchEInvoicesRes()                              {}
 func (*UnauthorizedHeaders) fileTaxReturnRes()                               {}
 func (*UnauthorizedHeaders) finalizeConsolidationRunRes()                    {}

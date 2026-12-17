@@ -11940,6 +11940,215 @@ func (s *Server) handleCheckYearCloseTaskRequest(args [2]string, argsEscaped boo
 	}
 }
 
+// handleClaimAgentRunRequest handles claimAgentRun operation.
+//
+// The agents' runner, holding the agent's own token, claims a queued run of its agent at the version
+// read (`If-Match`; it finds the oldest with
+// `listAgentRuns?agent=<name>&status=queued&order_by=requested_at`), ADR-0086 S2. Only an agent
+// principal whose type is the run's agent's (`agent_profile.agent_type`) claims it: a person or
+// service is refused with 403 `agents.not_an_agent`, an agent of another type with 403
+// `agents.not_the_agent`. The run is held under its lock, then its Operation's, the order
+// `cancelAgentRun` keeps, and moves to `claimed` with its Operation to `running`. A run no longer
+// queued is 409 `agents.run_not_queued`; two claims at once claim it once, the other answered 412 or
+// 409. The claim checks again, for the person who asked, what asking checked: that they are still
+// active, every permission asking needs still theirs to use, and each `company` still a company they
+// may act in. One no longer met ends the run `refused`, its Operation failed with the problem
+// (`reason_code`, `reason`), and the refused run is the answer: the runner does not run it. While the
+// tenant's AI is off every request of an agent is refused (403 `agents.ai_disabled`), so the run waits
+// queued until it is on again or cancelled. Audited; the Operation's end is published as
+// OperationCompleted. A retry with the same `Idempotency-Key` answers the claim made.
+//
+// POST /v1/agent-runs/{id}:claim
+func (s *Server) handleClaimAgentRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("claimAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/agent-runs/{id}:claim"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ClaimAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ClaimAgentRunOperation,
+			ID:   "claimAgentRun",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ClaimAgentRunOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeClaimAgentRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ClaimAgentRunRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ClaimAgentRunOperation,
+			OperationSummary: "Claim an agent run",
+			OperationID:      "claimAgentRun",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ClaimAgentRunParams
+			Response = ClaimAgentRunRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackClaimAgentRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ClaimAgentRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ClaimAgentRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeClaimAgentRunResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleClearCustomerDownPaymentRequest handles clearCustomerDownPayment operation.
 //
 // Clears the received down payment, whole or in part, against a posted invoice of its company and
@@ -41210,7 +41419,12 @@ func (s *Server) handleEnableConnectorRequest(args [1]string, argsEscaped bool, 
 //
 // Ends a running session with its outcome. Its tokens and cost are those of the model calls made in it
 // through the model gateway (api/model.yaml, ADR-0036); tokens and cost in the request are ignored.
-// Only the session's agent ends it. Requires status `running`.
+// Only the session's agent ends it. Requires status `running`. A session run for an agent run settles
+// the run in the same transaction (ADR-0086 S2): `completed` completes it and its Operation succeeds,
+// its `result` naming the session and the number of recommendations made; `failed` or `refused` ends
+// the run so, with `reason_code` `agents.session_failed` or `agents.session_refused`, and fails its
+// Operation with that problem. The Operation's end is published as OperationCompleted, once: the
+// session ends once.
 //
 // POST /v1/agent-sessions/{id}:end
 func (s *Server) handleEndAgentSessionRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -43533,6 +43747,221 @@ func (s *Server) handleExcludeBankStatementLineRequest(args [2]string, argsEscap
 	}
 
 	if err := encodeExcludeBankStatementLineResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleFailAgentRunRequest handles failAgentRun operation.
+//
+// The runner that claimed a run and could not start the agent's session for it ends the run `failed`
+// with why, at the version read (`If-Match`), and its Operation with the problem
+// `agents.runner_failed` (ADR-0086 S2). Only the agent that claimed it (403 `agents.not_your_run`),
+// and only while it is `claimed` (409 `agents.run_not_claimed`): a running run is settled by ending
+// its session (`endAgentSession`). Audited; the Operation's end is published as OperationCompleted. A
+// retry with the same `Idempotency-Key` answers the run failed.
+//
+// POST /v1/agent-runs/{id}:fail
+func (s *Server) handleFailAgentRunRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("failAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/agent-runs/{id}:fail"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), FailAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: FailAgentRunOperation,
+			ID:   "failAgentRun",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, FailAgentRunOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeFailAgentRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeFailAgentRunRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response FailAgentRunRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    FailAgentRunOperation,
+			OperationSummary: "Fail a claimed agent run",
+			OperationID:      "failAgentRun",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *AgentRunFail
+			Params   = FailAgentRunParams
+			Response = FailAgentRunRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackFailAgentRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.FailAgentRun(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.FailAgentRun(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeFailAgentRunResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -143280,24 +143709,26 @@ func (s *Server) handleReportBankFileStatusRequest(args [1]string, argsEscaped b
 //
 // A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
 // written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
-// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
-// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
-// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
-// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+// runner to take (`claimAgentRun`), which runs the agent with the agent's own token, never the
+// person's, and settles the run when the agent's session ends; until then it may be cancelled
+// (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of their command
+// (`erp agent <name>`), each with the parameters it declares, every value a string (422
 // `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 // `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
-// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
-// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
-// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
-// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
-// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
-// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
-// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
-// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
-// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
-// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
-// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
-// service asks for a run.
+// it requires missing or a value not of its kind; a `company` that is not the code of a company the
+// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
+// person holds, free of any segregation-of-duties rule in force, every permission the operations the
+// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
+// each), derived from the agent's own declaration: one lacking any is refused with 403
+// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
+// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
+// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
+// detail names it. The claim checks again what was checked here, for the person who asked
+// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
+// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
+// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
+// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
+// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
 //
 // POST /v1/agent-runs
 func (s *Server) handleRequestAgentRunRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -152415,7 +152846,11 @@ func (s *Server) handleSnoozeMetricWatcherRequest(args [1]string, argsEscaped bo
 // handleStartAgentSessionRequest handles startAgentSession operation.
 //
 // Opens a session for the calling agent: its tool calls and recommendations are recorded under it.
-// Only agents start sessions (403 `agents.not_an_agent`).
+// Only agents start sessions (403 `agents.not_an_agent`). With `run_id`, the session is the run's
+// (ADR-0086 S2): the run must be one the calling agent claimed and has not started (422
+// `request.reference_not_found` naming `run_id` otherwise); the run moves to `running` and names the
+// session (`session_id`), the session names the run's Operation (`operation_id`), and the session's
+// end settles the run (`endAgentSession`).
 //
 // POST /v1/agent-sessions
 func (s *Server) handleStartAgentSessionRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

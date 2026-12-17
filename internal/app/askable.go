@@ -16,9 +16,11 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/creditagent"
 	"github.com/mustie7iy/agentic-erp/internal/demandagent"
 	"github.com/mustie7iy/agentic-erp/internal/enablementagent"
+	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/integrationagent"
 	"github.com/mustie7iy/agentic-erp/internal/operations"
 	"github.com/mustie7iy/agentic-erp/internal/planningagent"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/replenishmentagent"
 	"github.com/mustie7iy/agentic-erp/internal/riskagent"
 	"github.com/mustie7iy/agentic-erp/internal/savingsagent"
@@ -40,7 +42,7 @@ import (
 // and the support and enablement agents' replies, which recommend
 // nothing (support-ask, enablement-help).
 func Askable() (agents.Catalog, error) {
-	company := agents.Param{Name: "company", Kind: agents.Code, Required: true}
+	company := agents.Param{Name: "company", Kind: agents.Company, Required: true}
 	return agents.NewCatalog(api.MustOperations(),
 		agents.Askable{Name: "invoices", Type: agent.Type, Reads: agent.Reads},
 		agents.Askable{Name: "credit-score", Type: creditagent.Type, Reads: creditagent.Reads,
@@ -84,6 +86,13 @@ func (agentRuns) Cancel(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+func (agentRuns) Begin(ctx context.Context, id uuid.UUID) error { return operations.Begin(ctx, id) }
+
+func (agentRuns) Fail(ctx context.Context, id uuid.UUID, p *problem.Problem) error {
+	_, err := operations.Fail(ctx, id, p)
+	return err
+}
+
 // askableAgents builds the allow-list; a list the contract does not
 // match stops the API's construction rather than refusing every request.
 var askableAgents = Askable
@@ -96,7 +105,8 @@ func agentsEndpoints(cfg Config) (*agents.Endpoints, error) {
 		return nil, err
 	}
 	return &agents.Endpoints{Pages: cfg.Pages, Countries: tenancy.Countries, Certifications: certifications(cfg), Askable: askable,
-		RunsPerDay: cfg.AgentRunsPerDay, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}}, nil
+		RunsPerDay: cfg.AgentRunsPerDay, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
+		Requesters: identity.Actors{}, Companies: tenancy.Directory{}}, nil
 }
 
 var _ agents.Runs = agentRuns{}

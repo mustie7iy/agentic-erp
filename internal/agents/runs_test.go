@@ -26,11 +26,11 @@ import (
 const runs = "/v1/agent-runs"
 
 // askable is the allow-list as the server has it.
-func askable(t *testing.T) agents.Catalog {
-	t.Helper()
+func askable(tb testing.TB) agents.Catalog {
+	tb.Helper()
 	c, err := app.Askable()
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return c
 }
@@ -40,16 +40,28 @@ var base = []string{"agents.run.request", "agents.session.read", "platform.opera
 
 // asker is a person who may ask for the agent's runs (agents.run.request
 // and every permission its reads need), read runs and their operations,
-// and cancel operations, with extra permissions; the tenant's agent.
+// and cancel operations, with extra permissions, and act in every company,
+// company 3000 among them; the tenant's agent.
 func asker(t *testing.T, agent string, extra ...string) (apitest.Client, apitest.Client) {
 	t.Helper()
 	perms := slices.Concat(base, askable(t)[agent].Requires(), extra)
 	slices.Sort(perms)
 	ten := pgtest.NewTenant(t, slices.Compact(perms)...)
+	company(t, ten, "3000")
+	ten.AllCompanies(t, ten.Human)
 	person := apitest.Client{T: t, API: apitest.New(t), Tenant: ten, As: ten.Human}
 	machine := person
 	machine.As = ten.Agent
 	return person, machine
+}
+
+// company adds a legal entity with the code to the tenant.
+func company(tb testing.TB, ten pgtest.Tenant, code string) uuid.UUID {
+	tb.Helper()
+	id := uuid.Must(uuid.NewV7())
+	pgtest.Exec(tb, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
+		VALUES ($1, $2, $3, 'Company ' || $3, 'DE', 'EUR', gen_random_uuid(), 'active', $4, $4)`, ten.ID, id, code, ten.Human.ID)
+	return id
 }
 
 // colleague is another person of the tenant holding the same role.
@@ -285,6 +297,18 @@ func (runOperations) Start(ctx context.Context, resource string, request any) (g
 
 func (runOperations) Cancel(ctx context.Context, id uuid.UUID) error {
 	_, err := operations.Cancel(ctx, id)
+	return err
+}
+
+func (runOperations) Begin(ctx context.Context, id uuid.UUID) error { return operations.Begin(ctx, id) }
+
+func (runOperations) Succeed(ctx context.Context, id uuid.UUID, resource string, result any) error {
+	_, err := operations.Succeed(ctx, id, resource, result)
+	return err
+}
+
+func (runOperations) Fail(ctx context.Context, id uuid.UUID, p *problem.Problem) error {
+	_, err := operations.Fail(ctx, id, p)
 	return err
 }
 

@@ -291,7 +291,7 @@ func TestDatabaseFailures(t *testing.T) {
 	no := func(int32) error { return json.Unmarshal([]byte("x"), new(any)) }
 	for name, call := range map[string]func(ctx context.Context) error{
 		"end mismatch": func(ctx context.Context) error {
-			_, err := agents.EndSession(ctx, session, no, agents.Usage{})
+			_, err := agents.EndSession(ctx, session, no, agents.Usage{}, nil)
 			return err
 		},
 		"decide mismatch": func(ctx context.Context) error { _, err := agents.Decide(ctx, recID, no, "accepted", ""); return err },
@@ -300,7 +300,7 @@ func TestDatabaseFailures(t *testing.T) {
 			return err
 		},
 		"end unknown": func(ctx context.Context) error {
-			_, err := agents.EndSession(ctx, uuid.New(), no, agents.Usage{})
+			_, err := agents.EndSession(ctx, uuid.New(), no, agents.Usage{}, nil)
 			return err
 		},
 		"sessions order": func(ctx context.Context) error {

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -64,6 +65,28 @@ type Endpoints struct {
 	Runs Runs
 	// People names who asked for and cancelled runs.
 	People People
+	// AgentKind reads a claiming agent's type (identity.AgentKind): only
+	// an agent of the run's agent's type claims it.
+	AgentKind AgentKind
+	// Requesters refuses a run whose requester is no longer active
+	// (identity.Actors, PO 2026-11-03).
+	Requesters Requesters
+	// Companies finds the legal entity a run's company names
+	// (tenancy.Directory).
+	Companies Companies
+}
+
+// Requesters says whether the person who asked for deferred work may
+// still act: an error naming why not (403 identity.principal_blocked),
+// nil when they may.
+type Requesters interface {
+	MayAct(ctx context.Context, tx pgx.Tx, id uuid.UUID) error
+}
+
+// Companies finds a legal entity by its company code, whatever the
+// caller's company access, which the run applies (the tenancy context's).
+type Companies interface {
+	LegalEntityByCode(ctx context.Context, code string) (id uuid.UUID, status string, ok bool, err error)
 }
 
 // People names principals from the identity context's directory, which
@@ -88,6 +111,9 @@ type Session struct {
 	EndedAt      *time.Time
 	Version      int32
 	UpdatedAt    time.Time
+	// OperationID is the Operation of the agent run the session was
+	// started for (ADR-0086 S2), whose resource is the run.
+	OperationID *uuid.UUID
 	// AutonomyLevel is the agent's level when the session started, on the
 	// response that starts it only: the agent offers its model the tools
 	// of that level (ADR-0036).
@@ -95,13 +121,13 @@ type Session struct {
 }
 
 const sessionSelect = `SELECT s.id, s.agent_id, s.purpose, s.model, s.status, s.input_tokens, s.output_tokens, s.cost, s.cost_currency, c.exponent,
-		s.started_at, s.ended_at, s.version, s.updated_at
+		s.started_at, s.ended_at, s.version, s.updated_at, s.operation_id
 	FROM agents.session s JOIN ref.currency c ON c.code = s.cost_currency`
 
 func scanSession(row pgx.Row) (Session, error) {
 	var s Session
 	err := row.Scan(&s.ID, &s.AgentID, &s.Purpose, &s.Model, &s.Status, &s.InputTokens, &s.OutputTokens, &s.Cost, &s.Currency, &s.Exponent,
-		&s.StartedAt, &s.EndedAt, &s.Version, &s.UpdatedAt)
+		&s.StartedAt, &s.EndedAt, &s.Version, &s.UpdatedAt, &s.OperationID)
 	return s, errs.Wrapf(err, "scan agent session")
 }
 
@@ -155,8 +181,10 @@ func (Sessions) Running(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-// StartSession opens a running session for the calling agent.
-func StartSession(ctx context.Context, purpose, model string) (Session, error) {
+// StartSession opens a running session for the calling agent; for run, a
+// run it claimed and has not started, which moves to running naming the
+// session, the session naming the run's Operation (ADR-0086 S2).
+func StartSession(ctx context.Context, purpose, model string, run *uuid.UUID) (Session, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Session{}, err
@@ -164,10 +192,23 @@ func StartSession(ctx context.Context, purpose, model string) (Session, error) {
 	if p.Kind != reqctx.KindAgent {
 		return Session{}, problem.Forbidden("agents.not_an_agent", "Only agents start agent sessions.")
 	}
+	var r Run
+	var op *uuid.UUID
+	if run != nil {
+		if r, err = startedFor(ctx, tx, p, *run); err != nil {
+			return Session{}, err
+		}
+		op = &r.OperationID
+	}
 	id := uuid.Must(uuid.NewV7())
-	if _, err := tx.Exec(ctx, `INSERT INTO agents.session (tenant_id, id, agent_id, purpose, model, status, cost_currency)
-		VALUES ($1, $2, $3, $4, $5, 'running', 'USD')`, p.TenantID, id, p.ID, purpose, model); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO agents.session (tenant_id, id, agent_id, purpose, model, status, cost_currency, operation_id)
+		VALUES ($1, $2, $3, $4, $5, 'running', 'USD', $6)`, p.TenantID, id, p.ID, purpose, model, op); err != nil {
 		return Session{}, fmt.Errorf("agents: insert session %s: %w", id, err)
+	}
+	if run != nil {
+		if err := startRun(ctx, tx, p, r, id); err != nil {
+			return Session{}, err
+		}
 	}
 	s, err := getSession(ctx, tx, id, false)
 	if err != nil {
@@ -179,7 +220,7 @@ func StartSession(ctx context.Context, purpose, model string) (Session, error) {
 	}
 	s.AutonomyLevel = &level
 	return s, audit.Add(ctx, audit.Entry{Action: "agents.session.start", ObjectType: "agents.session", ObjectID: id, Outcome: "succeeded",
-		Detail: map[string]any{"purpose": purpose, "model": model}})
+		Detail: map[string]any{"purpose": purpose, "model": model, "run_id": run}})
 }
 
 // Usage is how a session ended. Its tokens and cost are not the
@@ -189,8 +230,9 @@ type Usage struct {
 	Status string
 }
 
-// EndSession ends the caller's running session.
-func EndSession(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, u Usage) (Session, error) {
+// EndSession ends the caller's running session and settles the run it
+// was started for, if any, with its Operation (ADR-0086 S2).
+func EndSession(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, u Usage, runs Runs) (Session, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Session{}, err
@@ -211,6 +253,9 @@ func EndSession(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, u 
 	}
 	ended, err := getSession(ctx, tx, id, false)
 	if err != nil {
+		return Session{}, err
+	}
+	if err := settleRun(ctx, tx, p, ended, runs); err != nil {
 		return Session{}, err
 	}
 	return ended, audit.Add(ctx, audit.Entry{Action: "agents.session.end", ObjectType: "agents.session", ObjectID: id, Outcome: "succeeded",
@@ -366,7 +411,13 @@ func Decide(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, outcom
 	if err != nil {
 		return Recommendation{}, err
 	}
-	return decided, record(ctx, "agents.recommendation.decide", id, map[string]any{"outcome": outcome, "comment": comment},
+	detail := map[string]any{"outcome": outcome, "comment": comment}
+	asked, err := askedBy(ctx, tx, r.SessionID)
+	if err != nil {
+		return Recommendation{}, err
+	}
+	maps.Copy(detail, asked)
+	return decided, record(ctx, "agents.recommendation.decide", id, detail,
 		event(decided, "recommendation_decided", map[string]any{"outcome": outcome, "decided_by": p.ID}))
 }
 
@@ -389,6 +440,9 @@ func sessionToAPI(s Session) gen.AgentSession {
 	}
 	if s.AutonomyLevel != nil {
 		out.AutonomyLevel.SetTo(*s.AutonomyLevel)
+	}
+	if s.OperationID != nil {
+		out.OperationID.SetTo(*s.OperationID)
 	}
 	return out
 }
@@ -416,7 +470,7 @@ func recommendationToAPI(r Recommendation) gen.Recommendation {
 
 // StartAgentSession implements POST /v1/agent-sessions.
 func (e *Endpoints) StartAgentSession(ctx context.Context, req *gen.AgentSessionStart, _ gen.StartAgentSessionParams) (gen.StartAgentSessionRes, error) {
-	s, err := StartSession(ctx, req.Purpose, req.Model)
+	s, err := StartSession(ctx, req.Purpose, req.Model, apitypes.Ptr[uuid.UUID](req.RunID))
 	if err != nil {
 		return nil, err
 	}
@@ -463,7 +517,7 @@ func (e *Endpoints) ListAgentSessions(ctx context.Context, params gen.ListAgentS
 
 // EndAgentSession implements POST /v1/agent-sessions/{id}:end.
 func (e *Endpoints) EndAgentSession(ctx context.Context, req *gen.AgentSessionEnd, params gen.EndAgentSessionParams) (gen.EndAgentSessionRes, error) {
-	s, err := EndSession(ctx, params.ID, etag.IfMatch(params.IfMatch), Usage{Status: req.Status})
+	s, err := EndSession(ctx, params.ID, etag.IfMatch(params.IfMatch), Usage{Status: req.Status}, e.Runs)
 	if err != nil {
 		return nil, err
 	}
