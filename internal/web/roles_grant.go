@@ -18,8 +18,10 @@ import (
 // unless a later day is typed; and a grant's end (endRolePermission at the
 // grant's ETag, which getRolePermission gives): the day from which the
 // role no longer grants it, today or later, which every holder of the
-// role loses from that day, so its button is the dangerous kind. Nothing
-// is deleted: the access history stays as it was (ADR-0010). The API
+// role loses from that day, so its button is the dangerous kind. Both ask
+// for a step-up (product owner 2026-12-17): the form is kept across the
+// sign-in and drawn again on its own page, never sent (formRefusal).
+// Nothing is deleted: the access history stays as it was (ADR-0010). The API
 // refuses a code it does not hold, a backdated grant, one that overlaps
 // another of the same code, an approval permission while an agent holds
 // the role, and an end in the past or later than the one set: each is
@@ -63,7 +65,9 @@ func (s *Server) accessRoleGrantMay(w http.ResponseWriter, r *http.Request, p *p
 	})
 }
 
-// accessRoleGrantNew is the form of a new grant of the role.
+// accessRoleGrantNew is the form of a new grant of the role, filled in as
+// the person typed it before a step-up sign-in came between, if it did
+// (keptDraft).
 func (s *Server) accessRoleGrantNew(w http.ResponseWriter, r *http.Request, p *person) {
 	id, _, ok := s.accessRoleIDs(w, r, false)
 	if !ok {
@@ -77,20 +81,27 @@ func (s *Server) accessRoleGrantNew(w http.ResponseWriter, r *http.Request, p *p
 	if !ok {
 		return
 	}
-	s.showAccessRoleGrant(w, r, p, m, http.StatusOK, role, uuid.NewString(), supplierDraft{values: map[string]string{}})
+	d, kept := supplierDraft{values: map[string]string{}}, false
+	if k, ok := s.keptDraft(w, r, p); ok && k.Form == draftRoleGrant {
+		d.values, kept = k.Fields, true
+	}
+	s.showAccessRoleGrant(w, r, p, m, http.StatusOK, role, uuid.NewString(), d, kept)
 }
 
 // showAccessRoleGrant renders the grant's form of the role with status,
-// holding what was typed and the key it is sent with.
-func (s *Server) showAccessRoleGrant(w http.ResponseWriter, r *http.Request, p *person, m me, status int, role gen.Role, key string, d supplierDraft) {
-	f := ui.AccessRoleGrantForm{ID: role.ID.String(), Code: role.Code, Name: role.Name, CSRF: p.CSRF, Key: key,
+// holding what was typed and the key it is sent with, kept when it came
+// back after a step-up sign-in.
+func (s *Server) showAccessRoleGrant(w http.ResponseWriter, r *http.Request, p *person, m me, status int, role gen.Role, key string, d supplierDraft,
+	kept bool) {
+	f := ui.AccessRoleGrantForm{ID: role.ID.String(), Code: role.Code, Name: role.Name, CSRF: p.CSRF, Key: key, Kept: kept,
 		Suggested: accessRoleSuggested(role.PermissionCodes), Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	s.render(w, r, status, ui.AccessRoleGrantPage(s.page(i18n.AccessRoleGrantTitle, ui.RolesPath, p, m), f))
 }
 
 // accessRoleGrantSend grants the role the permission: done, the person
 // goes to the role's page, which lists it; not valid or refused, the form
-// says why and keeps what was typed.
+// says why and keeps what was typed; a step-up asked keeps it across the
+// sign-in, back on the form (formRefusal).
 func (s *Server) accessRoleGrantSend(w http.ResponseWriter, r *http.Request, p *person) {
 	id, _, ok := s.accessRoleIDs(w, r, false)
 	if !ok {
@@ -111,7 +122,7 @@ func (s *Server) accessRoleGrantSend(w http.ResponseWriter, r *http.Request, p *
 	d := readPartnerDraft(r.PostForm, accessRoleGrantFields)
 	d.check()
 	if !d.valid() {
-		s.showAccessRoleGrant(w, r, p, m, http.StatusUnprocessableEntity, role, key, d)
+		s.showAccessRoleGrant(w, r, p, m, http.StatusUnprocessableEntity, role, key, d, false)
 		return
 	}
 	v := d.values
@@ -121,10 +132,11 @@ func (s *Server) accessRoleGrantSend(w http.ResponseWriter, r *http.Request, p *
 		http.Redirect(w, r, ui.RolePath(id.String())+"?"+ui.FieldAccessRoleDone+"=granted", http.StatusSeeOther)
 		return
 	}
-	if prob, show := s.refusal(w, r, p, "grantRolePermission", res, err); show {
+	kept := formDraft{Path: ui.RoleGrantPath(id.String()), Form: draftRoleGrant, Fields: v}
+	if prob, show := s.formRefusal(w, r, p, "grantRolePermission", res, err, kept); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.AccessRoleProblems, i18n.AccessRoleGrantRefused, prob, m)
-		s.showAccessRoleGrant(w, r, p, m, int(prob.Status), role, keptOrNew(""), d)
+		s.showAccessRoleGrant(w, r, p, m, int(prob.Status), role, keptOrNew(""), d, false)
 	}
 }
 
@@ -161,7 +173,9 @@ func (s *Server) readAccessRoleGrant(w http.ResponseWriter, r *http.Request, p *
 
 // accessRoleEndForm is the form that ends one of the role's grants; its
 // day starts on the first the API takes: today, or the day after the
-// grant starts when that is later.
+// grant starts when that is later. A day typed before a step-up sign-in
+// came between is drawn again when the grant did not change meanwhile
+// (keptAt); otherwise the form is drawn as the grant is now, saying so.
 func (s *Server) accessRoleEndForm(w http.ResponseWriter, r *http.Request, p *person) {
 	id, grant, ok := s.accessRoleIDs(w, r, true)
 	if !ok {
@@ -180,21 +194,32 @@ func (s *Server) accessRoleEndForm(w http.ResponseWriter, r *http.Request, p *pe
 		day = first
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldValidTo: day.Format(time.DateOnly)}}
-	s.showAccessRoleEnd(w, r, p, m, http.StatusOK, role, g, tag, uuid.NewString(), d)
+	kept := false
+	if k, ok := s.keptDraft(w, r, p); ok && k.Form == draftRoleGrantEnd {
+		if k.keptAt(tag) {
+			d.values, kept = k.Fields, true
+		} else {
+			d.refusal = movedMeanwhile(i18n.AccessRoleEndRefused)
+		}
+	}
+	s.showAccessRoleEnd(w, r, p, m, http.StatusOK, role, g, tag, uuid.NewString(), d, kept)
 }
 
 // showAccessRoleEnd renders the grant's end with status, at the grant's
-// ETag as just read, holding the day typed and the key it is sent with.
+// ETag as just read, holding the day typed and the key it is sent with,
+// kept when it came back after a step-up sign-in.
 func (s *Server) showAccessRoleEnd(w http.ResponseWriter, r *http.Request, p *person, m me, status int, role gen.Role, g gen.RolePermission, tag,
-	key string, d supplierDraft) {
-	f := ui.AccessRoleEndForm{ID: role.ID.String(), Code: role.Code, Name: role.Name, Grant: g.ID.String(), Permission: g.PermissionCode,
+	key string, d supplierDraft, kept bool) {
+	f := ui.AccessRoleEndForm{Kept: kept, ID: role.ID.String(), Code: role.Code, Name: role.Name, Grant: g.ID.String(), Permission: g.PermissionCode,
 		From: g.ValidFrom, To: g.ValidTo.Or(time.Time{}), CSRF: p.CSRF, ETag: tag, Key: key, Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	s.render(w, r, status, ui.AccessRoleEndPage(s.page(i18n.AccessRoleEndTitle, ui.RolesPath, p, m), f))
 }
 
 // accessRoleEndSend ends the grant on the day typed, at the ETag the form
 // was drawn with: done, the person goes to the role's page; not valid or
-// refused, the form says why, drawn again at the grant's ETag as read now.
+// refused, the form says why, drawn again at the grant's ETag as read now;
+// a step-up asked keeps the day across the sign-in with the ETag it was
+// typed at, back on the form (formRefusal).
 func (s *Server) accessRoleEndSend(w http.ResponseWriter, r *http.Request, p *person) {
 	id, grant, ok := s.accessRoleIDs(w, r, true)
 	if !ok {
@@ -215,7 +240,7 @@ func (s *Server) accessRoleEndSend(w http.ResponseWriter, r *http.Request, p *pe
 	d := readPartnerDraft(r.PostForm, accessRoleEndFields)
 	d.check()
 	if !d.valid() {
-		s.showAccessRoleEnd(w, r, p, m, http.StatusUnprocessableEntity, role, g, tag, key, d)
+		s.showAccessRoleEnd(w, r, p, m, http.StatusUnprocessableEntity, role, g, tag, key, d, false)
 		return
 	}
 	res, err := s.API.EndRolePermission(r.Context(), &gen.EndInput{ValidTo: dayOf(d.values[ui.FieldValidTo]).Value},
@@ -224,9 +249,10 @@ func (s *Server) accessRoleEndSend(w http.ResponseWriter, r *http.Request, p *pe
 		http.Redirect(w, r, ui.RolePath(id.String())+"?"+ui.FieldAccessRoleDone+"=ended", http.StatusSeeOther)
 		return
 	}
-	if prob, show := s.refusal(w, r, p, "endRolePermission", res, err); show {
+	kept := formDraft{Path: ui.RoleGrantEndPath(id.String(), grant.String()), Form: draftRoleGrantEnd, Version: ifMatch, Fields: d.values}
+	if prob, show := s.formRefusal(w, r, p, "endRolePermission", res, err, kept); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.AccessRoleProblems, i18n.AccessRoleEndRefused, prob, m)
-		s.showAccessRoleEnd(w, r, p, m, int(prob.Status), role, g, tag, keptOrNew(""), d)
+		s.showAccessRoleEnd(w, r, p, m, int(prob.Status), role, g, tag, keptOrNew(""), d, false)
 	}
 }

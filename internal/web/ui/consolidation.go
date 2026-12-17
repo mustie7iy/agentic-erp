@@ -149,6 +149,10 @@ type ConsolRunHeader struct {
 	SupersededBy  string // the later final run's page; "" for none
 	Supersedes    string // the run it superseded, its page; "" for none
 	Tab           string // the page's part: ConsolCompanies, …, ProfitAndLoss
+	// Statements is whether the run has statements to read: a computed,
+	// final or superseded run's (getConsolidatedStatement answers 409 for
+	// any other), so its tabs lead to them only then.
+	Statements bool
 }
 
 // ConsolMember is a company of a run: the parent or a subsidiary, with
@@ -381,4 +385,5 @@ type ConsolStatementPage struct {
 	Reserve    []ConsolReserve
 	OpeningRun string // the run the reserve opens from, its page; "" for none
 	Refusal    *Refusal
+	NotYet     bool // the run has no statements in its status (Header.Statements)
 }

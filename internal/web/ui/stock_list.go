@@ -104,7 +104,11 @@ func stockTable(l StockList) ds.Table {
 	for _, r := range l.Rows {
 		cells := []templ.Component{ds.Code(r.Material), ds.Data(r.Description), stockPlace(r.Plant), stockPlace(r.Location), code(r.Company)}
 		cells = append(cells, stockQuantityCells(r.Stock)...)
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, ds.Actions{{Label: ds.M(i18n.StockMovements), Href: r.Movements}})})
+		var actions ds.Actions // none for a person the movements' list would refuse the material to
+		if r.Movements != "" {
+			actions = ds.Actions{{Label: ds.M(i18n.StockMovements), Href: r.Movements}}
+		}
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: append(cells, actions)})
 	}
 	return t
 }

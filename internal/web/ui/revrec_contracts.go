@@ -189,6 +189,9 @@ func revRecNewPage(f RevRecNewForm) templ.Component {
 	case f.Missing:
 		return ds.DocumentPage{Header: header, Notice: ds.Message{Tone: ds.Warning, ID: "revrec-missing", Title: ds.M(i18n.RevRecMissingTitle),
 			Body: ds.M(i18n.RevRecMissing)}}
+	case f.Pending:
+		return ds.DocumentPage{Header: header, Notice: ds.Message{ID: "revrec-pending", Title: ds.M(i18n.RevRecPendingTitle), Body: ds.M(i18n.RevRecPending),
+			Actions: ds.Button{Label: ds.M(i18n.RevRecBackOrder), Href: f.OrderPath}}}
 	}
 	if f.Number != "" {
 		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.RevRecOrderCol), Value: codeLink(f.Number, f.OrderPath)},

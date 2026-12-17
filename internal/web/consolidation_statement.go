@@ -19,7 +19,15 @@ import (
 // none of them, changes no sign and rounds nothing; a total the API does
 // not give is not shown.
 
-// consolidationStatement is a consolidated statement of a run.
+// consolHasStatements reports whether a run in the status has statements
+// to read: getConsolidatedStatement reads a computed, final or superseded
+// run's and refuses any other's (409 consolidation.run_not_computed).
+func consolHasStatements(status string) bool {
+	return status == "computed" || status == "final" || status == "superseded"
+}
+
+// consolidationStatement is a consolidated statement of a run; for a run
+// with none yet, a page that says so.
 func (s *Server) consolidationStatement(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	statement := r.PathValue("statement")
@@ -37,6 +45,13 @@ func (s *Server) consolidationStatement(w http.ResponseWriter, r *http.Request, 
 	}
 	q := r.URL.Query()
 	sp := ui.ConsolStatementPage{Header: consolHeader(run, statement), Statement: statement, Currency: run.GroupCurrency}
+	if !sp.Header.Statements {
+		// Queued, running, failed or discarded: no statement yet, which is
+		// the run's state and no error (the crawl's findings: a 409).
+		sp.NotYet = true
+		s.render(w, r, http.StatusOK, ui.ConsolidationStatement(s.page(i18n.ConsolRunTitle, ui.ConsolidationPath, p, m), sp))
+		return
+	}
 	params := gen.GetConsolidatedStatementParams{ID: id, Statement: statement, PageSize: gen.NewOptInt32(consolStatementSize)}
 	setString(&params.PageToken, q.Get("page"))
 	status := http.StatusOK

@@ -19,7 +19,7 @@ var kindsSite = map[string]struct {
 		<span class="erp-sidenav-item erp-sidenav-item--soon">Soon</span></nav><main>
 		<a href="/invoices">500</a> <a href="/no/such/page">404</a> <a href="/journal">dead end</a> <a href="/payments">empty</a>
 		<a href="/bank">forms</a> <a href="/suppliers">refused</a> <a href="/close">signs out</a> <a href="/reports">400</a>
-		<a href="/cash">calls</a> <a href="/journal/new">ways on</a> <a href="#main">here</a></main></body></html>`},
+		<a href="/cash">calls</a> <a href="/journal/new">ways on</a> <a href="/templates">leads on</a> <a href="/disputes">loops</a> <a href="#main">here</a></main></body></html>`},
 	"/journal/new": {200, `<html><body><nav class="erp-sidenav"><a href="/">Home</a></nav>
 		<div hx-get="/payments/0192/progress" hx-trigger="load"></div> <div hx-get="/bank/statements/0192" hx-trigger="load"></div>
 		<iframe src="/invoices/0192/document"></iframe>
@@ -39,13 +39,21 @@ var kindsSite = map[string]struct {
 
 // TestCrawlerFindsEachKind: the crawl finds each kind of finding it
 // names, on a stand-in workspace that shows one of each, so a check that
-// stopped finding its kind fails here and not silently in TestCrawl.
+// stopped finding its kind fails here and not silently in TestCrawl; a
+// route that leads on by a redirect to a page that answers is reached.
 func TestCrawlerFindsEachKind(t *testing.T) {
 	var mu sync.Mutex
 	var pending []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/close" {
+		switch r.URL.Path {
+		case "/close":
 			http.Redirect(w, r, "/login?return=/close", http.StatusSeeOther)
+			return
+		case "/templates": // a route that leads on to a page that answers: reached, no orphan
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		case "/disputes": // a loop, cut at the hop limit on no page: not reached
+			http.Redirect(w, r, "/disputes", http.StatusSeeOther)
 			return
 		}
 		switch r.URL.Path {
@@ -97,6 +105,7 @@ func TestCrawlerFindsEachKind(t *testing.T) {
 		{Route: "nav Soon", Kind: kindNav}, {Route: "GET /payments/{id}", Kind: kindNotFound},
 		{Route: "GET /bank/statements/{id}", Kind: kindSignedOut}, {Route: "GET /invoices/{id}/document", Kind: kindServer},
 		{Route: "POST /journal/nowhere", Kind: kindForm}, {Route: "GET /cash", Kind: kindCalls}, {Route: "GET /close", Kind: kindSignedOut},
+		{Route: "GET /disputes", Kind: kindOrphan}, {Route: "GET /disputes", Kind: kindStatus},
 	} {
 		want.Actor = "tester"
 		if want.Kind == kindOrphan {
@@ -105,5 +114,8 @@ func TestCrawlerFindsEachKind(t *testing.T) {
 		if _, ok := all[want.key()]; !ok {
 			t.Errorf("got no finding %s, want one", want.key())
 		}
+	}
+	if f, ok := all[finding{Route: "GET /templates", Actor: "everyone", Kind: kindOrphan}.key()]; ok {
+		t.Errorf("a route reached through its redirect: got %s, want it reached", f.literal())
 	}
 }

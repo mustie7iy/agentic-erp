@@ -94,9 +94,11 @@ func TestRoundTripsOfOrderDecisions(t *testing.T) {
 	s := newOrders(t)
 	v := visiting(t, s.stack)
 	small, large := ordersPath+"/"+s.small, ordersPath+"/"+s.large
-	// A fresh tenant's orders are numbered from PO100000 as newOrders
-	// makes them: the received one, then small (PO100001), then large
-	// (PO100002); the lists are checked for the order's own number.
+	// The lists are checked for the order's own number, as the API gave it
+	// (documentNumber): an order dated today is numbered in today's fiscal
+	// year's range.
+	smallNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/purchase-orders/"+s.small)
+	largeNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/purchase-orders/"+s.large)
 	status := func(path string) func(t *testing.T) string {
 		return func(t *testing.T) string {
 			t.Helper()
@@ -105,10 +107,10 @@ func TestRoundTripsOfOrderDecisions(t *testing.T) {
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/release", page: small, form: "po-release",
 		read: status(small), want: "status=released", done: "The order is released.", shown: []string{"Released"}, list: ordersPath + "?status=released",
-		listed: []string{"PO100001"}})
+		listed: []string{smallNumber}})
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/close", page: small, form: "po-close",
 		read: status(small), want: "status=closed", done: "The order is closed.", shown: []string{"Closed"}, list: ordersPath + "?status=closed",
-		listed: []string{"PO100001"}})
+		listed: []string{smallNumber}})
 
 	waits := func(t *testing.T) string {
 		t.Helper()
@@ -117,10 +119,10 @@ func TestRoundTripsOfOrderDecisions(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/release", page: large, form: "po-release",
 		read: waits, want: "status=pending_approval requests=pending", done: "The order waits for the approval of its release.",
 		shown: []string{"Waiting for approval", "Open the approval request"}, list: ordersPath + "?status=pending_approval",
-		listed: []string{"PO100002"}})
+		listed: []string{largeNumber}})
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/cancel", page: large, form: "po-cancel",
 		read: waits, want: "status=cancelled requests=cancelled", done: "The order is cancelled.", shown: []string{"Cancelled"}, list: ordersPath + "?status=cancelled",
-		listed: []string{"PO100002"}})
+		listed: []string{largeNumber}})
 }
 
 // TestRoundTripsOfOrderChanges: a drafted change's toner lowered (an edit

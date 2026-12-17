@@ -52,28 +52,52 @@ const (
 // their verbs, ui.Verb…). A company's grant asks no step-up today; its
 // form keeps a draft like the role's, ready for when the product owner
 // marks createCompanyAccess, and meanwhile for a multi-factor challenge.
+// The ends of a role's or a company's grant, a role's permission granted
+// or ended, and a segregation-of-duties rule made or ended ask one since
+// the product owner's 2026-12-17.
 const (
-	draftUserRole    = "user-role"
-	draftUserCompany = "user-company"
-	draftUserBlock   = "user-block"
-	draftUserUnbind  = "user-unbind"
-	draftUserBind    = "user-bind"
-	draftAIPolicy    = "ai-policy"
+	draftUserRole       = "user-role"
+	draftUserCompany    = "user-company"
+	draftUserRoleEnd    = "user-role-end"
+	draftUserCompanyEnd = "user-company-end"
+	draftUserBlock      = "user-block"
+	draftUserUnbind     = "user-unbind"
+	draftUserBind       = "user-bind"
+	draftAIPolicy       = "ai-policy"
+	draftRoleGrant      = "role-grant"
+	draftRoleGrantEnd   = "role-grant-end"
+	draftSodRule        = "sod-rule"
+	draftSodRuleEnd     = "sod-rule-end"
 )
 
 // draftFields are the fields each form's draft keeps, by form: what the
 // person typed or chose, nothing the page supplies. The AI policy's
 // confirmation of a widening is not kept: the person confirms again.
 var draftFields = map[string][]string{
-	ui.VerbApprove:   {ui.FieldComment},
-	ui.VerbReject:    {ui.FieldComment},
-	ui.VerbWithdraw:  {ui.FieldComment},
-	draftUserRole:    {ui.FieldUserRole, ui.FieldUserFrom, ui.FieldUserTo},
-	draftUserCompany: {ui.FieldCompany, ui.FieldUserFrom, ui.FieldUserTo},
-	draftUserBlock:   {ui.FieldUserReason},
-	draftUserUnbind:  {ui.FieldUserReason},
-	draftUserBind:    {ui.FieldUserProvider, ui.FieldUserBindSubject},
-	draftAIPolicy:    slices.DeleteFunc(slices.Clone(agentAdminFormFields), func(f string) bool { return f == ui.FieldAgentAdminConfirm }),
+	ui.VerbApprove:      {ui.FieldComment},
+	ui.VerbReject:       {ui.FieldComment},
+	ui.VerbWithdraw:     {ui.FieldComment},
+	draftUserRole:       {ui.FieldUserRole, ui.FieldUserFrom, ui.FieldUserTo},
+	draftUserCompany:    {ui.FieldCompany, ui.FieldUserFrom, ui.FieldUserTo},
+	draftUserRoleEnd:    {ui.FieldUserTo},
+	draftUserCompanyEnd: {ui.FieldUserTo},
+	draftUserBlock:      {ui.FieldUserReason},
+	draftUserUnbind:     {ui.FieldUserReason},
+	draftUserBind:       {ui.FieldUserProvider, ui.FieldUserBindSubject},
+	draftAIPolicy:       slices.DeleteFunc(slices.Clone(agentAdminFormFields), func(f string) bool { return f == ui.FieldAgentAdminConfirm }),
+	draftRoleGrant:      fieldNames(accessRoleGrantFields),
+	draftRoleGrantEnd:   fieldNames(accessRoleEndFields),
+	draftSodRule:        fieldNames(sodRuleFields),
+	draftSodRuleEnd:     fieldNames(accessRoleEndFields),
+}
+
+// fieldNames are the names of a form's fields.
+func fieldNames(fields []supplierField) []string {
+	names := make([]string, 0, len(fields))
+	for _, f := range fields {
+		names = append(names, f.name)
+	}
+	return names
 }
 
 // draftAAD binds a sealed draft to its cookies, its tenant and its person.

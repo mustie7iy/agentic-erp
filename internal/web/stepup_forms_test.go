@@ -4,9 +4,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
 // stepUpForm is a form of access administration whose write the API may
@@ -126,7 +131,7 @@ func checkMovedMeanwhile(t *testing.T, b *browser, f stepUpForm, drawn url.Value
 		t.Error("moved meanwhile: got a problem code the API never returned, want none")
 	}
 	again := agentAdminValues(formTo(p, f.action))
-	for _, name := range []string{"reason", "subject", "monthly_cap"} {
+	for _, name := range []string{"reason", "subject", "monthly_cap", "valid_to"} {
 		if typed := f.typed.Get(name); typed != "" && again.Get(name) == typed {
 			t.Errorf("moved meanwhile: %s got %q, want what was typed not kept", name, typed)
 		}
@@ -149,10 +154,11 @@ func sameTyped(drawn, typed url.Values) bool {
 	return true
 }
 
-// TestStepUpUserForms: a role grant, a block, a binding and a binding's
-// removal the API answers with the step-up challenge come back filled in
-// on their own pages after the sign-in (the role grant's, not its
-// parent's, which is no page), never sent by themselves.
+// TestStepUpUserForms: a role grant, a block, a binding, a binding's
+// removal and the end of a role's or a company's grant the API answers
+// with the step-up challenge come back filled in on their own pages after
+// the sign-in (the role grant's, not its parent's, which is no page),
+// never sent by themselves.
 func TestStepUpUserForms(t *testing.T) {
 	t.Parallel()
 	for name, form := range map[string]func(us *userStub) stepUpForm{
@@ -174,17 +180,130 @@ func TestStepUpUserForms(t *testing.T) {
 			page := "/users/" + us.person.String()
 			return stepUpForm{page: page, action: page + "/unbind", typed: url.Values{"reason": {"Joins next month"}, "if_match": {`"3"`}}}
 		},
+		"role's end": func(us *userStub) stepUpForm {
+			page := "/role-assignments/" + us.grant.String() + "/end"
+			return stepUpForm{page: page, action: page, typed: url.Values{"valid_to": {"2099-06-30"}, "if_match": {`"g"`}}}
+		},
+		"company's end": func(us *userStub) stepUpForm {
+			page := "/company-access/" + us.access.String() + "/end"
+			return stepUpForm{page: page, action: page, typed: url.Values{"valid_to": {"2099-06-30"}, "if_match": {`"a"`}}}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			us, b, token := newUserStub(t)
 			f := form(us)
-			op := map[string]string{"role grant": "createRoleAssignment", "block": "block", "binding": "bind", "binding's removal": "unbind"}[name]
+			op := map[string]string{"role grant": "createRoleAssignment", "block": "block", "binding": "bind", "binding's removal": "unbind",
+				"role's end": "endRole", "company's end": "endCompany"}[name]
 			f.answerWith = func(h http.HandlerFunc) { us.answerWith(op, h) }
 			f.writes = us.writes.Load
-			if name != "role grant" {
+			switch name {
+			case "role grant":
+			case "role's end":
+				f.move = func() { us.set("GET /v1/role-assignments/", userTagged(t, us.roleGrant(), `"4"`)) }
+			case "company's end":
+				f.move = func() { us.set("GET /v1/company-access/", userTagged(t, us.companyGrant(), `"4"`)) }
+			default:
 				f.move = func() { us.set("GET /v1/principals/", userTagged(t, us.principals()[us.person.String()], `"4"`)) }
 			}
+			checkStepUpForm(t, b, token, f)
+		})
+	}
+}
+
+// roleStepUp is the roles' stub (accessRoleStubs) whose writes are
+// counted and answered as a test sets them (nil: as the stub does).
+type roleStepUp struct {
+	id     accessRoleStubIDs
+	st     *stubbed
+	writes atomic.Int32
+	mu     sync.Mutex
+	answer http.HandlerFunc
+}
+
+// newRoleStepUp is the roles' stub behind a signed-in browser who may
+// manage access, and its CSRF token.
+func newRoleStepUp(t *testing.T) (*roleStepUp, *browser, string) {
+	t.Helper()
+	rs := &roleStepUp{id: newAccessRoleStubIDs()}
+	rs.st = accessRoleStubs(t, rs.id, permReadAccess, permManageAccess)
+	for key, h := range rs.st.routes {
+		if !strings.HasPrefix(key, "POST ") {
+			continue
+		}
+		rs.st.routes[key] = func(w http.ResponseWriter, r *http.Request) {
+			rs.writes.Add(1)
+			rs.mu.Lock()
+			a := rs.answer
+			rs.mu.Unlock()
+			if a != nil {
+				a(w, r)
+				return
+			}
+			h(w, r)
+		}
+	}
+	_, b, token := stubStack(t, rs.st)
+	return rs, b, token
+}
+
+// answerWith sets the answer of every write.
+func (rs *roleStepUp) answerWith(h http.HandlerFunc) {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	rs.answer = h
+}
+
+// set replaces a route's answer.
+func (rs *roleStepUp) set(route string, h http.HandlerFunc) {
+	rs.st.mu.Lock()
+	defer rs.st.mu.Unlock()
+	rs.st.routes[route] = h
+}
+
+// TestStepUpRoleForms: a permission granted to a role or ended, and a
+// segregation-of-duties rule made or ended, that the API answers with the
+// step-up challenge come back filled in on their own pages after the
+// sign-in (an end on the rule's page), never sent by themselves; an end
+// whose grant or rule changed meanwhile is drawn as it is now.
+func TestStepUpRoleForms(t *testing.T) {
+	t.Parallel()
+	for name, form := range map[string]func(t *testing.T, rs *roleStepUp) stepUpForm{
+		"permission's grant": func(_ *testing.T, rs *roleStepUp) stepUpForm {
+			page := ui.RoleGrantPath(rs.id.role.String())
+			return stepUpForm{page: page, action: page, typed: url.Values{"permission_code": {"payables.invoice.hold"}, "valid_from": {"2099-01-01"},
+				"valid_to": {"2099-12-31"}}}
+		},
+		"permission's end": func(t *testing.T, rs *roleStepUp) stepUpForm {
+			t.Helper()
+			page := ui.RoleGrantEndPath(rs.id.role.String(), rs.id.grant.String())
+			f := stepUpForm{page: page, action: page, typed: url.Values{"valid_to": {"2099-06-30"}, "if_match": {`"g"`}}}
+			f.move = func() {
+				rs.set("GET /v1/roles/"+rs.id.role.String()+"/permissions/", accessRoleTagged(t, accessRoleGrantJSON(rs.id, stubDay), `"4"`))
+			}
+			return f
+		},
+		"rule": func(_ *testing.T, _ *roleStepUp) stepUpForm {
+			return stepUpForm{page: ui.NewSodRulePath, action: ui.NewSodRulePath, typed: url.Values{"permission_a": {"payables.invoice.post"},
+				"permission_b": {"payments.run.release"}, "description": {"Who posts <b>does not</b> pay"}, "valid_from": {"2099-01-01"}}}
+		},
+		"rule's end": func(t *testing.T, rs *roleStepUp) stepUpForm {
+			t.Helper()
+			f := stepUpForm{page: ui.SodRulePath(rs.id.rule.String()), action: ui.SodRuleEndPath(rs.id.rule.String()),
+				typed: url.Values{"valid_to": {"2099-06-30"}, "if_match": {`"s"`}}}
+			f.move = func() {
+				open := *accessRoleSodJSON(rs.id)
+				open.ValidTo, open.EndedAt, open.EndedBy = gen.OptDate{}, gen.OptDateTime{}, gen.OptUUID{}
+				rs.set("GET /v1/sod-rules/", accessRoleTagged(t, &open, `"4"`))
+			}
+			return f
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rs, b, token := newRoleStepUp(t)
+			f := form(t, rs)
+			f.answerWith, f.writes = rs.answerWith, rs.writes.Load
 			checkStepUpForm(t, b, token, f)
 		})
 	}

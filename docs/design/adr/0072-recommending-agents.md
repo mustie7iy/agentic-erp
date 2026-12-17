@@ -5,7 +5,8 @@
 the one pattern every agent slice of `docs/design/plan-breadth-week3.md`
 (Lane D, and Lane A's last three) is built to, and the first of them,
 T105a; every other agent slice records its agent under "As built". The
-defaults taken are listed at the end for the product owner's digest.
+defaults taken are listed at the end for the product owner's digest. Amended by
+ADR-0086 (a person asks for a run through a queue of runs, 2026-12-17).
 
 ## Context
 
@@ -70,7 +71,8 @@ rest, the same way for every agent:
 An agent's package imports `apitools`, `llm` and `recommend`
 (`internal/layout`), and a library package where its check needs one
 (the regulatory agent `config`, for the configuration's paths, T107a);
-nothing imports it but `cmd/erp`.
+nothing imports it but `cmd/erp` and, for its declarations alone (the
+allow-list of agents a person may ask for), `internal/app` (ADR-0086).
 
 ### 2. Reads through the API, with the agent's own token
 
@@ -196,7 +198,8 @@ agent anyway (403 `identity.agent_not_allowed`).
   owner, 2026-11-12, security posture), and its walkthrough step shows the
   grant.
 - Agents are started by a person; none runs on a schedule (plan default
-  14).
+  14). A person may also ask for a run through the API, which queues it
+  for an operator-run runner (amended by ADR-0086).
 
 ### 7. The agents
 

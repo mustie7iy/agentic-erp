@@ -54,10 +54,10 @@ func tomorrow() string { return daysFromNow(1) }
 func daysFromNow(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format(time.DateOnly) }
 
 // TestRoundTripsOfPeople: a new person (a create), an agent's name
-// changed (an edit at its version), a company granted to the agent (a
-// grant refused first for a period that ends before it starts), and the
-// agent's company access and the person's role ended from tomorrow (each
-// refused first for a day in the past).
+// changed (an edit at its version), and a company granted to the agent (a
+// grant refused first for a period that ends before it starts). The ends
+// of a company access and of a role ask for a step-up
+// (TestRoundTripsOfAccessBehindStepUp).
 func TestRoundTripsOfPeople(t *testing.T) {
 	endToEnd(t)
 	s := newAccessPeople(t)
@@ -112,28 +112,12 @@ func TestRoundTripsOfPeople(t *testing.T) {
 		read:  companies, want: from + " to " + to, done: "The company was granted.",
 		shown: []string{"Acme Corp US", from, to, "Acme GmbH"}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
 
-	ended := func(path string) func(t *testing.T) string {
-		return func(t *testing.T) string {
-			t.Helper()
-			return apiFields(t, s.stack, s.ten.Human, path, "valid_to")
-		}
-	}
-	day := tomorrow()
-	roundTrip(t, v, trip{route: "POST /company-access/{id}/end", page: "/company-access/" + s.access + "/end", form: "user-end-form",
-		wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
-		read: ended("/v1/company-access/" + s.access), want: "valid_to=" + day, done: "The company access's end was set.",
-		shown: []string{"Acme GmbH", day}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
-
-	roundTrip(t, v, trip{route: "POST /role-assignments/{id}/end", page: "/role-assignments/" + s.assignment + "/end", form: "user-end-form",
-		wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
-		read: ended("/v1/role-assignments/" + s.assignment), want: "valid_to=" + day, done: "The role's end was set.",
-		shown: []string{"Risk viewer", day}, list: "/users", listed: []string{"Pia Person"}})
 }
 
 // TestRoundTripsOfRoles: a new role (a create, refused first for a code
-// of a shape the contract refuses), its name changed (an edit at its
-// version), one of its grants ended and a segregation-of-duties rule
-// ended, each from tomorrow (refused first without the day).
+// of a shape the contract refuses) and its name changed (an edit at its
+// version). A role's permissions and the segregation-of-duties rules ask
+// for a step-up (TestRoundTripsOfAccessBehindStepUp).
 func TestRoundTripsOfRoles(t *testing.T) {
 	endToEnd(t)
 	s := newAccessRoles(t)
@@ -165,28 +149,112 @@ func TestRoundTripsOfRoles(t *testing.T) {
 		read:  texts, want: "name=Payables lead version=2", done: "The name and description were saved.",
 		shown: []string{"Payables lead", "Posts and checks invoices"}, list: "/roles", listed: []string{"Payables lead"}})
 
+}
+
+// accessBehindStepUp is a stepped-up stack (steppedUpAfter) whose tenant
+// also has, made through the API: an agent with company 2000 open-ended,
+// a role Z_VIEWER (Risk viewer) granting grc.risk.read, held by a person,
+// and a segregation-of-duties rule.
+type accessBehindStepUp struct {
+	steppedUp
+	access, assignment, role, grant, rule string
+}
+
+func newAccessBehindStepUp(t *testing.T) accessBehindStepUp {
+	t.Helper()
+	var d accessBehindStepUp
+	d.steppedUp = steppedUpAfter(t, func(f fixture.Env) {
+		agent, _ := f.Must(201, "POST", "/v1/principals", `{"kind": "agent", "display_name": "Clerk bot", "agent_profile": {"autonomy_level": 0,
+			"model": "erp-default", "description": "Matches invoices"}}`, "")
+		access, _ := f.Must(201, "POST", "/v1/company-access", fmt.Sprintf(`{"principal_id": %q, "legal_entity_id": %q}`, agent["id"], f.DE), "")
+		person, _ := f.Must(201, "POST", "/v1/principals", `{"kind": "human", "display_name": "Pia Person", "external_subject": "pia-person"}`, "")
+		role, _ := f.Must(201, "POST", "/v1/roles", `{"code": "Z_VIEWER", "name": "Risk viewer"}`, "")
+		grant, _ := f.Must(201, "POST", "/v1/roles/"+role["id"].(string)+"/permissions", `{"permission_code": "grc.risk.read"}`, "")
+		assignment, _ := f.Must(201, "POST", "/v1/role-assignments", fmt.Sprintf(`{"principal_id": %q, "role_id": %q}`, person["id"], role["id"]), "")
+		rule, _ := f.Must(201, "POST", "/v1/sod-rules", `{"permission_a": "records.archive.run", "permission_b": "records.legal_hold.manage",
+			"description": "Who archives records does not hold them"}`, "")
+		d.access, d.assignment, d.role = access["id"].(string), assignment["id"].(string), role["id"].(string)
+		d.grant, d.rule = grant["id"].(string), rule["id"].(string)
+	})
+	return d
+}
+
+// TestRoundTripsOfAccessBehindStepUp: the forms of access the API guards
+// with a fresh sign-in with a second factor since the product owner's
+// 2026-12-17 (ADR-0031 As built: step-up): an agent's company access and
+// a person's role ended from tomorrow (each refused first for a day in
+// the past), a permission granted to a role (refused first for a code the
+// API does not hold) and one ended (refused first without the day), and
+// a segregation-of-duties rule made (refused first for a code the API
+// does not hold) and one ended. Each is sent right by a person signed in
+// plainly, who is sent to sign in again and back to the form, kept and
+// unsent, and sends it again.
+func TestRoundTripsOfAccessBehindStepUp(t *testing.T) {
+	endToEnd(t)
+	s := newAccessBehindStepUp(t)
 	day := tomorrow()
-	grantEnd := func(t *testing.T) string {
-		t.Helper()
-		var out []string
-		for _, g := range apiItems(t, s.stack, s.ten.Human, "/v1"+role+"/permissions") {
-			out = append(out, fmt.Sprintf("%v until %v", g["permission_code"], g["valid_to"]))
+	ended := func(path string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, s.ten.Human, path, "valid_to")
 		}
-		return strings.Join(out, ",")
 	}
-	roundTrip(t, v, trip{route: "POST /roles/{id}/permissions/{grant}/end", page: role + "/permissions/" + s.grant + "/end", form: "accessrole-end-form",
-		wrong: map[string]string{"valid_to": ""}, field: "valid_to", right: map[string]string{"valid_to": day},
-		read: grantEnd, want: "grc.risk.read until " + day, done: "The grant was ended.",
-		shown: []string{"grc.risk.read"}, list: "/roles", listed: []string{"Payables lead"}})
+	// A person of their own for each, signed in plainly: a step-up stays
+	// fresh for five minutes.
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /company-access/{id}/end", page: "/company-access/" + s.access + "/end",
+		form: "user-end-form", wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
+		stepUp: true, read: ended("/v1/company-access/" + s.access), want: "valid_to=" + day, done: "The company access's end was set.",
+		shown: []string{"Acme GmbH", day}, list: "/users?kind=agent&status=all", listed: []string{"Clerk bot"}})
+
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /role-assignments/{id}/end", page: "/role-assignments/" + s.assignment + "/end",
+		form: "user-end-form", wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
+		stepUp: true, read: ended("/v1/role-assignments/" + s.assignment), want: "valid_to=" + day, done: "The role's end was set.",
+		shown: []string{"Risk viewer", day}, list: "/users", listed: []string{"Pia Person"}})
+
+	role := "/roles/" + s.role
+	grants := func(code string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			var out []string
+			for _, g := range apiItems(t, s.stack, s.ten.Human, "/v1"+role+"/permissions") {
+				if code == "" || g["permission_code"] == code {
+					out = append(out, fmt.Sprintf("%v until %v", g["permission_code"], g["valid_to"]))
+				}
+			}
+			return strings.Join(out, ",")
+		}
+	}
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /roles/{id}/permissions/new", page: role + "/permissions/new", form: "accessrole-grant-form",
+		wrong: map[string]string{"permission_code": "no.such.permission"}, field: "permission_code",
+		right: map[string]string{"permission_code": "payables.invoice.read"}, stepUp: true,
+		read: grants(""), want: "grc.risk.read until <nil>,payables.invoice.read until <nil>", done: "payables.invoice.read",
+		list: "/roles", detail: role, shown: []string{"Risk viewer"}})
+
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /roles/{id}/permissions/{grant}/end", page: role + "/permissions/" + s.grant + "/end",
+		form: "accessrole-end-form", wrong: map[string]string{"valid_to": ""}, field: "valid_to", right: map[string]string{"valid_to": day},
+		stepUp: true, read: grants("grc.risk.read"), want: "grc.risk.read until " + day, done: "The grant was ended.",
+		shown: []string{"grc.risk.read"}, list: "/roles", listed: []string{"Risk viewer"}})
+
+	rules := func(t *testing.T) string {
+		t.Helper()
+		n := 0
+		for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/sod-rules") {
+			if r["description"] == "Who posts invoices does not release payments" {
+				n++
+			}
+		}
+		return fmt.Sprintf("rules=%d", n)
+	}
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /sod-rules/new", page: "/sod-rules/new", form: "sodrule-form",
+		wrong: map[string]string{"permission_a": "no.such.permission", "permission_b": "payments.run.release", "description": "Who posts invoices does not release payments"},
+		field: "permission_a", right: map[string]string{"permission_a": "payables.invoice.post"}, stepUp: true,
+		read: rules, want: "rules=1", done: "Who posts invoices does not release payments",
+		list: "/sod-rules", shown: []string{"payables.invoice.post", "payments.run.release"}})
 
 	rule := "/sod-rules/" + s.rule
-	ruleEnd := func(t *testing.T) string {
-		t.Helper()
-		return apiFields(t, s.stack, s.ten.Human, "/v1"+rule, "valid_to")
-	}
-	roundTrip(t, v, trip{route: "POST /sod-rules/{id}/end", page: rule, form: "sodrule-end",
-		wrong: map[string]string{"valid_to": ""}, field: "valid_to", right: map[string]string{"valid_to": day},
-		read: ruleEnd, want: "valid_to=" + day, done: "The rule was ended.",
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /sod-rules/{id}/end", page: rule, form: "sodrule-end",
+		wrong: map[string]string{"valid_to": ""}, field: "valid_to", right: map[string]string{"valid_to": day}, stepUp: true,
+		read: ended("/v1" + rule), want: "valid_to=" + day, done: "The rule was ended.",
 		shown: []string{"records.archive.run"}, list: "/sod-rules", listed: []string{"records.archive.run"}})
 }
 

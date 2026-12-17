@@ -7,13 +7,15 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // movements is the stack of a configured tenant whose approver keeps
 // stock in company 2000 (batch 120): plant P100 with its storage location
 // P100S, where the material "Bolt M8" holds its opening stock of 100 EA,
-// entered as the document opening.
+// entered as the document opening. An initial entry and its reversal
+// name their reasons, FOUND and WRONG (roundtrips_stock_test.go).
 type movements struct {
 	stack
 	number, opening string
@@ -21,7 +23,12 @@ type movements struct {
 
 func newMovements(t *testing.T) movements {
 	t.Helper()
-	f := fixture.NewWith(t, nil, fixture.Inventory, append([]string{"tenancy.org.read", "inventory.stock.read", "ledger.entry.read",
+	f := fixture.NewWith(t, nil, func(c *config.Config) {
+		fixture.Inventory(c)
+		c.Inventory.MovementTypes = append(c.Inventory.MovementTypes,
+			config.MovementTypeReasons{MovementType: "561", Reasons: []config.MovementReason{{Code: "FOUND", Description: "Found in stock"}}},
+			config.MovementTypeReasons{MovementType: "562", Reasons: []config.MovementReason{{Code: "WRONG", Description: "Entered by mistake"}}})
+	}, append([]string{"tenancy.org.read", "inventory.stock.read", "ledger.entry.read",
 		"ledger.cost_center.read"}, fixture.InventoryPermissions...)...)
 	plant, location := f.Plant(t, f.DE, "P100")
 	var s movements

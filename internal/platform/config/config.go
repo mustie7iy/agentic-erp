@@ -99,6 +99,12 @@ type Config struct {
 	// development alone allows: a fresh sign-in alone then passes where the
 	// provider can prove no second factor.
 	StepUp authn.StepUp
+	// AgentRunsPerDay is how many agent runs a person may ask for in a
+	// UTC day (ADR-0086, product owner 2026-12-17):
+	// ERP_AGENT_RUNS_PER_DAY, 1 to 1000, required in production, where
+	// the number is the operator's to state, and 20 by default in
+	// development.
+	AgentRunsPerDay int
 	// Secrets resolves references (env:, file:, vault:) for the settings that
 	// carry secrets and for connectors' secret_ref.
 	Secrets secrets.Resolver
@@ -277,6 +283,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.Environment = l.getenv("ERP_ENV")
 	l.walkthrough(&c)
 	l.stepUp(&c)
+	l.agentRuns(&c)
 	l.errs = append(l.errs, checkEnvironment(c)...)
 	return c, errors.Join(l.errs...)
 }
@@ -610,6 +617,33 @@ func (l *loader) stepUp(c *Config) {
 		c.StepUp.FactorOptional = true
 	default:
 		l.errs = append(l.errs, fmt.Errorf("ERP_STEP_UP_SECOND_FACTOR %q must be required or optional (development only)", factor))
+	}
+}
+
+// Bounds and development default of ERP_AGENT_RUNS_PER_DAY.
+const (
+	maxAgentRunsPerDay = 1000
+	devAgentRunsPerDay = 20
+)
+
+// agentRuns reads the daily number of agent runs a person may ask for.
+// Production states it: the product owner has not set the number, so no
+// default stands in for his decision there. Without a known ERP_ENV,
+// which fails startup on its own, it reads nothing.
+func (l *loader) agentRuns(c *Config) {
+	if CheckEnvironment(c.Environment) != nil {
+		return
+	}
+	raw := l.getenv("ERP_AGENT_RUNS_PER_DAY")
+	switch n, err := strconv.Atoi(raw); {
+	case raw == "" && c.Environment == Production:
+		l.errs = append(l.errs, errors.New("ERP_AGENT_RUNS_PER_DAY is required with ERP_ENV=production: how many agent runs a person may ask for in a UTC day, 1 to 1000"))
+	case raw == "":
+		c.AgentRunsPerDay = devAgentRunsPerDay
+	case err != nil || n < 1 || n > maxAgentRunsPerDay:
+		l.errs = append(l.errs, errors.New("ERP_AGENT_RUNS_PER_DAY must be a whole number from 1 to 1000"))
+	default:
+		c.AgentRunsPerDay = n
 	}
 }
 

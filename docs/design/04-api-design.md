@@ -978,7 +978,10 @@ resume.
   applies the rule once it knows the principal is a person.
 - Operations marked `x-step-up: true` (granting a role, blocking a
   principal, changing the AI policy, binding a person to an identity
-  provider or removing the binding; product owner 2026-12-15) need a
+  provider or removing the binding; product owner 2026-12-15; and ending
+  a role assignment or a company access, granting a permission to a role
+  or ending one, creating or ending a segregation-of-duties rule; product
+  owner 2026-12-17) need a
   recent sign-in with a second factor, whether or not the tenant requires
   multi-factor of every request (ADR-0031 As built). The token's
   `auth_time` must be within the deployment's step-up window
@@ -1177,6 +1180,17 @@ operations marked `x-autonomy: propose`, 2 any write its permissions allow
 operations marked `x-autonomy: read`, which change no business data.
 `startAgentSession` answers with the agent's `autonomy_level`, and an agent
 offers its model only the tools of that level (ADR-0036).
+A person asks for a run of a recommending agent with `requestAgentRun`
+(`agents.run.request`, `x-agent: false`; ADR-0086): an agent of the
+allow-list, its plain parameters, and every permission the agent's tools
+read with, else 403 `identity.permission_missing` naming them; 202 with
+the run's Operation, which no process of the cell runs: an operator-run
+runner claims it. One run of an agent is queued at a time (409
+`agents.run_in_progress`), a person asks for at most the cell's daily
+number (429 `agents.run_limit_reached`), and none while the tenant's AI is
+off. `getAgentRun` and `listAgentRuns` read runs; `cancelAgentRun`
+cancels a queued run and its Operation, by the person who asked, at its
+version; `cancelOperation` refuses an agent run's Operation.
 A proposal that a person takes up as it stands is a domain operation of
 its own, as a change request or a draft is: the reconciliation agent
 (ADR-0047, T49g) proposes for a bank statement line in its session

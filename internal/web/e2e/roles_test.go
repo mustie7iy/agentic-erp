@@ -74,7 +74,11 @@ func TestAccessRolesInPseudoLocalesInTheBrowser(t *testing.T) {
 // role from the list and grant it a permission, typed, and are told on
 // the role's page that it was granted; at a phone's width, in French,
 // they make a segregation-of-duties rule and are told on its page that
-// it was made. Neither touches the signed-in person's own access.
+// it was made. Neither touches the signed-in person's own access. Both
+// writes ask for a step-up since 2026-12-17; they pass here because the
+// stack's sign-in is minutes old and its provider proves no factor under
+// the tests' optional rule, so the step-up's own round trips are
+// TestRoundTripsOfAccessBehindStepUp's and TestStepUpInTheBrowser's.
 func TestAccessRoleJobsInTheBrowser(t *testing.T) {
 	s := newAccessRoles(t)
 	src := axe(t)

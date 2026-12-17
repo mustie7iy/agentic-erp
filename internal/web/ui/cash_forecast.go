@@ -148,9 +148,16 @@ func forecastChart(c ForecastCurrency, from time.Time) ds.SignedChart {
 	return chart
 }
 
+// forecastEmpty is a currency's table with no flow: a currency with an
+// opening balance and nothing expected up to the date chosen, said with
+// what to change (the crawl's empty lists).
+func forecastEmpty(title i18n.Key) ds.Empty {
+	return ds.Empty{Icon: "wallet", Title: ds.M(title), Body: ds.M(i18n.CashForecastEmptyBody)}
+}
+
 // forecastPeriodsTable is a currency by period; a row leads to its flows.
 func forecastPeriodsTable(c ForecastCurrency) ds.Table {
-	t := ds.Table{Caption: ds.M(i18n.CashPeriodsTitle, c.Currency), Density: "compact",
+	t := ds.Table{Caption: ds.M(i18n.CashPeriodsTitle, c.Currency), Density: "compact", Empty: forecastEmpty(i18n.CashPeriodsEmpty),
 		Columns: []ds.Column{reportCol(i18n.CashPeriod), reportCol(i18n.CashPeriodEnd), reportCol(i18n.CashGrain), reportNum(i18n.CashNet),
 			reportNum(i18n.CashClosing)}}
 	for _, p := range c.Periods {
@@ -179,7 +186,7 @@ func forecastBlockedAmount(b ForecastBlocked) templ.Component {
 
 // forecastItemsTable is a currency by liquidity item; a row leads to its flows.
 func forecastItemsTable(c ForecastCurrency) ds.Table {
-	t := ds.Table{Caption: ds.M(i18n.CashItemsTitle, c.Currency), Density: "compact",
+	t := ds.Table{Caption: ds.M(i18n.CashItemsTitle, c.Currency), Density: "compact", Empty: forecastEmpty(i18n.CashItemsEmpty),
 		Columns: []ds.Column{reportCol(i18n.CashItem), reportCol(i18n.CashItemName), reportNum(i18n.CashLevel), reportNum(i18n.CashTotal),
 			reportNum(i18n.CashTileBeyond)}}
 	for _, it := range c.Items {

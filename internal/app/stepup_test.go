@@ -115,9 +115,41 @@ func (s stepUpStack) etag(t *testing.T, path string) string {
 	return h.Get("ETag")
 }
 
-// TestStepUpOperations: granting a role, blocking a principal, changing
-// the AI policy, and binding a person to the identity provider or removing
-// the binding are refused to a person whose sign-in is stale
+// ended is what the step-up operations of 2026-12-17 end or create, made
+// with a fresh sign-in: a role assignment, a company access, a role's
+// permission and a segregation-of-duties rule to end.
+type ended struct {
+	assignment, access, permission, sodRule string
+}
+
+// endable makes the grants and the rule TestStepUpOperations ends, on the
+// role role, each with a fresh sign-in with a second factor.
+func (s stepUpStack) endable(t *testing.T, role string) ended {
+	t.Helper()
+	le := uuid.Must(uuid.NewV7())
+	pgtest.Exec(t, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
+		VALUES ($1, $2, 'DE01', 'Muster GmbH', 'DE', 'EUR', gen_random_uuid(), 'active', $3, $3)`, s.ten.ID, le, s.ten.Human.ID)
+	made := func(path, body string) string {
+		t.Helper()
+		code, out, _ := s.call("POST", path, body, "", 0, "pwd", "mfa")
+		if code != http.StatusCreated {
+			t.Fatalf("POST %s: got %d %v, want 201", path, code, out)
+		}
+		return out["id"].(string)
+	}
+	return ended{
+		assignment: made("/v1/role-assignments", `{"principal_id": "`+s.ten.Agent.ID.String()+`", "role_id": "`+role+`"}`),
+		access:     made("/v1/company-access", `{"principal_id": "`+s.ten.Agent.ID.String()+`", "legal_entity_id": "`+le.String()+`"}`),
+		permission: made("/v1/roles/"+role+"/permissions", `{"permission_code": "payables.invoice.post"}`),
+		sodRule:    made("/v1/sod-rules", `{"permission_a": "payables.invoice.hold", "permission_b": "payments.run.propose", "description": "Held by one, proposed by another"}`),
+	}
+}
+
+// TestStepUpOperations: granting a role or ending a role assignment,
+// ending a company access, granting a permission to a role or ending one,
+// creating or ending a segregation-of-duties rule, blocking a principal,
+// changing the AI policy, and binding a person to the identity provider or
+// removing the binding are refused to a person whose sign-in is stale
 // or shows no second factor, with the RFC 9470 challenge, changing
 // nothing and auditing nothing; a fresh sign-in with a second factor
 // succeeds, and the change's audit entry records how the person signed in.
@@ -128,6 +160,8 @@ func TestStepUpOperations(t *testing.T) {
 		t.Fatalf("role: got %v, want one made", role)
 	}
 	bea, provider := s.bindable(t)
+	e := s.endable(t, role["id"].(string))
+	end := `{"valid_to": "` + time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) + `"}`
 	ops := []struct {
 		name, method, path, body, ifMatch string
 		want                              int
@@ -142,6 +176,17 @@ func TestStepUpOperations(t *testing.T) {
 			"identity.principal.bind"},
 		{"unbindPrincipal", "POST", "/v1/principals/" + bea + ":unbind", `{"reason": "Left the company"}`, "/v1/principals/" + bea, 200,
 			"identity.principal.unbind"},
+		{"endRoleAssignment", "POST", "/v1/role-assignments/" + e.assignment + ":end", end, "/v1/role-assignments/" + e.assignment, 200,
+			"identity.role_assignment.end"},
+		{"endCompanyAccess", "POST", "/v1/company-access/" + e.access + ":end", end, "/v1/company-access/" + e.access, 200,
+			"identity.company_access.end"},
+		{"grantRolePermission", "POST", "/v1/roles/" + role["id"].(string) + "/permissions", `{"permission_code": "payables.invoice.hold"}`, "", 201,
+			"identity.role_permission.grant"},
+		{"endRolePermission", "POST", "/v1/roles/" + role["id"].(string) + "/permissions/" + e.permission + ":end", end,
+			"/v1/roles/" + role["id"].(string) + "/permissions/" + e.permission, 200, "identity.role_permission.end"},
+		{"createSodRule", "POST", "/v1/sod-rules", `{"permission_a": "payables.invoice.post", "permission_b": "payments.run.release", "description": "Posted by one, released by another"}`,
+			"", 201, "identity.sod_rule.create"},
+		{"endSodRule", "POST", "/v1/sod-rules/" + e.sodRule + ":end", end, "/v1/sod-rules/" + e.sodRule, 200, "identity.sod_rule.end"},
 	}
 	for _, op := range ops {
 		t.Run(op.name, func(t *testing.T) {

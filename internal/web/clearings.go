@@ -104,6 +104,9 @@ func (s *Server) clearingList(w http.ResponseWriter, r *http.Request, p *person)
 	ctx, q := r.Context(), r.URL.Query()
 	companies := s.companies(ctx, m)
 	l := ui.ClearingList{Companies: companyOptions(companies, q.Get(ui.FieldCompany))}
+	if mayLedgerReports(m) {
+		l.OpenItems = ui.OpenItemsPath
+	}
 	if m.may(permPostClearings) {
 		l.New = ui.NewClearingFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
 	}

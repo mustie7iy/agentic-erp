@@ -283,7 +283,16 @@ func TestRevRecNewStubbed(t *testing.T) {
 	if alone := b.get(ui.NewRevenueContractFor(x.bare.String())); strings.Contains(alone.body, "SO9") {
 		t.Error("without the order's read: got the order read")
 	}
+	// A reader at an order with no contract yet: a state of the order, said
+	// with the way back to it, not a refusal (the crawl's refused-link).
 	st.routes["GET /v1/me"] = answer(200, meJSON(permRevRecRead))
+	pending := b.get(ui.NewRevenueContractFor(x.bare.String()))
+	status(t, "a reader, no contract yet", pending, http.StatusOK)
+	holds(t, "a reader, no contract yet", pending.page(t).mainText(), "No revenue contract yet", "creates a confirmed order's revenue contract by itself")
+	if !links(pending.page(t))[ui.SalesOrderPath(x.bare.String())] {
+		t.Errorf("a reader, no contract yet: got the links %v, want the order's page", links(pending.page(t)))
+	}
+	st.routes["GET /v1/revenue-contracts"] = answer(403, problemJSON(403, "identity.permission_missing"))
 	barred := b.get(ui.NewRevenueContractFor(x.bare.String()))
 	status(t, "barred", barred, http.StatusForbidden)
 	holds(t, "barred", barred.page(t).mainText(), "You may not create or change revenue contracts.")

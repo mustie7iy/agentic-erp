@@ -6,45 +6,25 @@ package e2e
 // money or wrong data shown. Fixing one removes its line: TestCrawl fails
 // on a line that no longer occurs and on a finding that has none, so the
 // list only shrinks. Each group is a tracker leaf under the web workspace
-// (src po:2026-12-16).
+// (src po:2026-12-16). Batch 128's crawlfix fixed the navigation rows,
+// the refused link, the 4xx answers and the empty lists, and two orphans
+// (29 lines to 12); what is left are screens offered only with data the
+// crawl's tenant does not have, or behind a query the crawl does not send
+// (it follows links alone), each line saying which.
 var knownFindings = []finding{
-	// A navigation row shown by a permission the screen's own read does
-	// not take: the person follows it to a refusal.
-	{"GET /center-balances", "configuration_architect", "nav-nowhere", "row shown by ledger.cost_center.read; the page refuses the role"},
-	{"GET /purchasing/spend", "finance_director", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "financial_analyst", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "inventory_accountant", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "pricing_analyst", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "process_analyst", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "purchasing_manager", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-	{"GET /purchasing/spend", "treasurer", "nav-nowhere", "row shown by analytics.query.run; the page refuses the role"},
-
-	// A link on a page that fails for the person it is shown to.
-	{"GET /revenue-contracts/new", "finance_director", "refused-link", "a sales order's link to a new revenue contract, refused to the role"},
-	{"GET /stock", "finance_director", "4xx", "422 from a valuation's link by material: the role holds no materials.material.read"},
-	{"GET /stock-movements", "finance_director", "4xx", "422 from the stock's link by material: the role holds no materials.material.read"},
-
-	// A list with no rows whose frame says nothing.
-	{"GET /cash/forecast", "administrator", "empty-list", "a company's forecast: an empty table frame, no empty-state text"},
-	{"GET /cash/forecast", "finance_director", "empty-list", "a company's forecast: an empty table frame, no empty-state text"},
-	{"GET /cash/forecast", "treasurer", "empty-list", "a company's forecast: an empty table frame, no empty-state text"},
-	{"GET /cash/forecast", "treasury_manager", "empty-list", "a company's forecast: an empty table frame, no empty-state text"},
-
 	// A screen without parameters that no person reaches by a link in the
-	// crawl's data: a page with no link to it, or one linked only from
-	// rows the crawl's tenant does not have.
-	{"GET /analytics/documents", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /analytics/forecast", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /asset-acquisitions/new", "everyone", "orphan", "no link reaches it in the crawl's data (no asset class)"},
-	{"GET /asset-history-sheet.csv", "everyone", "orphan", "no link reaches it in the crawl's data (no asset class)"},
-	{"GET /asset-impairments/new", "everyone", "orphan", "no link reaches it in the crawl's data (no asset class)"},
-	{"GET /asset-order-expenses", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /receipts/new", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /receivables/aging.csv", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/gr-ir.csv", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/ledger-reconciliation.csv", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/ledger-reconciliation/entries", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/open-items.csv", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/trial-balance.csv", "everyone", "orphan", "no link reaches it in the crawl's data"},
-	{"GET /reports/trial-balance/entries", "everyone", "orphan", "no link reaches it in the crawl's data"},
+	// crawl's data: linked only from rows, or from a report or a query
+	// whose answer the crawl's tenant does not give.
+	{"GET /analytics/documents", "everyone", "orphan", "linked from a row of the explorer's answer; the crawl asks no query"},
+	{"GET /asset-acquisitions/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
+	{"GET /asset-history-sheet.csv", "everyone", "orphan", "offered with a sheet shown; the crawl's tenant has no asset class"},
+	{"GET /asset-impairments/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
+	{"GET /receipts/new", "everyone", "orphan", "linked from an unapplied receipt's row; the crawl's tenant has none"},
+	{"GET /receivables/aging.csv", "everyone", "orphan", "offered with an aging that has items; the crawl's tenant has no open receivable"},
+	{"GET /reports/gr-ir.csv", "everyone", "orphan", "offered with a report that has rows; the crawl's tenant's is empty"},
+	{"GET /reports/ledger-reconciliation.csv", "everyone", "orphan", "offered for a company that keeps two ledgers; the crawl's tenant's keeps one"},
+	{"GET /reports/ledger-reconciliation/entries", "everyone", "orphan", "linked from a difference's row; the crawl's tenant's company keeps one ledger"},
+	{"GET /reports/open-items.csv", "everyone", "orphan", "offered with a report that has rows; the crawl's tenant's is empty"},
+	{"GET /reports/trial-balance.csv", "everyone", "orphan", "offered with a report that has rows; the crawl's tenant's is empty"},
+	{"GET /reports/trial-balance/entries", "everyone", "orphan", "linked from a balance's row; the crawl's tenant's trial balance is empty"},
 }

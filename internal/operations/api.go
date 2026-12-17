@@ -25,6 +25,11 @@ type Endpoints struct {
 	// so a cancellation the engine does not get is caught up with there.
 	Workflows workflow.Client
 	Log       *slog.Logger
+	// CancelledWith names, by kind, the operation that cancels an
+	// operation together with the resource it works on (an agent run's,
+	// cancelAgentRun, ADR-0086): cancelOperation refuses those, which
+	// would leave the resource waiting on a cancelled operation.
+	CancelledWith map[string]string
 }
 
 // GetOperation implements GET /v1/operations/{id}.
@@ -99,6 +104,10 @@ func (e *Endpoints) CancelOperation(ctx context.Context, params gen.CancelOperat
 	}
 	if err := etag.Check(params.IfMatch, o.Version); err != nil {
 		return nil, err
+	}
+	if with, ok := e.CancelledWith[o.Kind]; ok {
+		return nil, problem.Conflict("platform.operation_not_cancellable", "An operation of kind "+o.Kind+" is cancelled with "+with+
+			", which cancels what it works on with it.")
 	}
 	updated, err := cancel(ctx, tx, p, o)
 	if err != nil {

@@ -26,7 +26,9 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request, p *person) {
 	status := http.StatusOK
 	switch {
 	case a.metric == "":
-		e.Hint = i18n.ExploreChoose
+		// The forecast is a page of its own, with its own choice of metric:
+		// offered before a query too (the crawl's orphan).
+		e.Hint, e.Forecast = i18n.ExploreChoose, ui.ExploreForecastPath
 	case bad != "":
 		status = http.StatusUnprocessableEntity
 	default:

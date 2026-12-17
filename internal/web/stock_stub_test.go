@@ -248,7 +248,8 @@ func TestStockStubbed(t *testing.T) {
 }
 
 // TestStockStubbedPermissions: a person who may not read materials is
-// told so when they type one, and no row leads to a material's page; one
+// told so when they type one, and no row leads to a material's page nor
+// to its movements, whose list finds the material by its number; one
 // who may not list org units is offered no plant; the plant's locations
 // that could not be read are not offered.
 func TestStockStubbedPermissions(t *testing.T) {
@@ -260,8 +261,8 @@ func TestStockStubbedPermissions(t *testing.T) {
 	for _, path := range []string{"/stock", "/stock/batches", "/stock/serial-numbers", "/stock/batches/" + ss.batch.String(),
 		"/stock/serial-numbers/" + ss.serial.String()} {
 		p := b.get(path).page(t)
-		if strings.Contains(p.raw, `href="/materials/`) {
-			t.Errorf("%s: got a material's page offered, want none without materials.material.read", path)
+		if strings.Contains(p.raw, `href="/materials/`) || strings.Contains(p.raw, `href="/stock-movements?material=`) {
+			t.Errorf("%s: got a material's page or movements offered, want none without materials.material.read", path)
 		}
 		if strings.Contains(p.raw, `name="plant_id"`) {
 			t.Errorf("%s: got the plants offered, want none without tenancy.org.read", path)

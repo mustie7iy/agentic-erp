@@ -18,11 +18,16 @@ func ConsolidationStatement(s Shell, sp ConsolStatementPage) templ.Component {
 }
 
 // consolStatementDocument fills the document: the API's refusal in the
-// statement's place.
+// statement's place, or, for a run with no statements in its status,
+// that they come once it is computed.
 func consolStatementDocument(sp ConsolStatementPage) ds.DocumentPage {
 	p := ds.DocumentPage{Header: consolRunHeader(sp.Header)}
-	if sp.Refusal != nil {
+	switch {
+	case sp.Refusal != nil:
 		p.Notice = RefusalMessage(*sp.Refusal)
+		return p
+	case sp.NotYet:
+		p.Notice = ds.Message{ID: "consol-stmt-not-yet", Title: ds.M(i18n.ConsolStmtNotYetTitle), Body: ds.M(i18n.ConsolStmtNotYet)}
 		return p
 	}
 	if sp.Header.Stale {

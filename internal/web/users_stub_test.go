@@ -65,13 +65,11 @@ func newUserStub(t *testing.T) (*userStub, *browser, string) {
 	us.perms.Store(userPerms)
 	us.down.Store("")
 	principals := us.principals()
-	jan, past, later := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	grant := gen.RoleAssignment{ID: us.grant, ValidFrom: jan, CreatedAt: userAt, CreatedBy: us.person, PrincipalID: us.person, RoleID: us.role}
+	jan, past := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	grant := *us.roleGrant()
 	ended := gen.RoleAssignment{ID: us.ended, ValidFrom: jan, ValidTo: gen.NewOptDate(past), CreatedAt: userAt, CreatedBy: us.person,
 		PrincipalID: us.person, RoleID: uuid.New()}
-	access := gen.CompanyAccess{ID: us.access, ValidFrom: later, CreatedAt: userAt, CreatedBy: us.person, PrincipalID: us.person,
-		LegalEntityID: us.company}
+	access := *us.companyGrant()
 	role := func(id uuid.UUID, code, status string) gen.Role {
 		return gen.Role{ID: id, Version: 1, CreatedAt: userAt, CreatedBy: id, UpdatedAt: userAt, Code: code, Name: "Role " + code, Status: status,
 			PermissionCodes: []string{}}
@@ -153,6 +151,18 @@ func (us *userStub) principals() map[string]*gen.Principal {
 			AgentType: gen.NewOptString("ap_exceptions"), Model: "erp-default", Description: "Matches invoices",
 			MonthlyBudget: gen.NewOptMoney(gen.Money{Amount: "500.00", Currency: "EUR"})})}
 	return map[string]*gen.Principal{us.person.String(): &person, us.agent.String(): &agent}
+}
+
+// roleGrant is the person's role ACC from 2026-01-01, open-ended;
+// companyGrant their company 2000 from 2099-01-01.
+func (us *userStub) roleGrant() *gen.RoleAssignment {
+	return &gen.RoleAssignment{ID: us.grant, ValidFrom: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), CreatedAt: userAt, CreatedBy: us.person,
+		PrincipalID: us.person, RoleID: us.role}
+}
+
+func (us *userStub) companyGrant() *gen.CompanyAccess {
+	return &gen.CompanyAccess{ID: us.access, ValidFrom: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), CreatedAt: userAt, CreatedBy: us.person,
+		PrincipalID: us.person, LegalEntityID: us.company}
 }
 
 // set replaces a route's answer.

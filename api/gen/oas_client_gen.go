@@ -505,6 +505,18 @@ type Invoker interface {
 	//
 	// POST /v1/contracts/{id}/schedule-lines/{line_no}:callOff
 	CallOffScheduleLine(ctx context.Context, params CallOffScheduleLineParams) (CallOffScheduleLineRes, error)
+	// CancelAgentRun invokes cancelAgentRun operation.
+	//
+	// The person who asked for a queued run cancels it, at the version read (`If-Match`): the run and its
+	// Operation are cancelled together, and another run of the agent may then be asked for. Another person
+	// is refused with 403 `agents.not_your_run`; a run no longer queued with 409
+	// `agents.run_not_cancellable`. The run's Operation is cancelled only this way: `cancelOperation`
+	// refuses it with 409 `platform.operation_not_cancellable`. Allowed while the tenant's AI is off.
+	// Audited, and the Operation's completion published as OperationCompleted. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/agent-runs/{id}:cancel
+	CancelAgentRun(ctx context.Context, params CancelAgentRunParams) (CancelAgentRunRes, error)
 	// CancelApprovalRequest invokes cancelApprovalRequest operation.
 	//
 	// Withdraws a pending request. Only the requester may cancel, with a comment; agents and services may
@@ -4419,6 +4431,12 @@ type Invoker interface {
 	//
 	// GET /v1/accrual-proposals/{id}
 	GetAccrualProposal(ctx context.Context, params GetAccrualProposalParams) (GetAccrualProposalRes, error)
+	// GetAgentRun invokes getAgentRun operation.
+	//
+	// Returns one run a person asked for.
+	//
+	// GET /v1/agent-runs/{id}
+	GetAgentRun(ctx context.Context, params GetAgentRunParams) (GetAgentRunRes, error)
 	// GetAgentSession invokes getAgentSession operation.
 	//
 	// Returns one agent session.
@@ -6956,6 +6974,12 @@ type Invoker interface {
 	//
 	// GET /v1/accrual-proposals
 	ListAccrualProposals(ctx context.Context, params ListAccrualProposalsParams) (ListAccrualProposalsRes, error)
+	// ListAgentRuns invokes listAgentRuns operation.
+	//
+	// The runs people asked for, newest first, whoever asked. Sortable by: `requested_at`.
+	//
+	// GET /v1/agent-runs
+	ListAgentRuns(ctx context.Context, params ListAgentRunsParams) (ListAgentRunsRes, error)
 	// ListAgentSessions invokes listAgentSessions operation.
 	//
 	// Agent sessions, newest first. Sortable by: `started_at`.
@@ -10697,6 +10721,31 @@ type Invoker interface {
 	//
 	// POST /v1/bank-files/{id}:report
 	ReportBankFileStatus(ctx context.Context, request *BankStatusReport, params ReportBankFileStatusParams) (ReportBankFileStatusRes, error)
+	// RequestAgentRun invokes requestAgentRun operation.
+	//
+	// A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
+	// written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
+	// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
+	// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
+	// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
+	// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+	// `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
+	// `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
+	// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
+	// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
+	// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
+	// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
+	// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
+	// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
+	// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
+	// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
+	// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
+	// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
+	// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
+	// service asks for a run.
+	//
+	// POST /v1/agent-runs
+	RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error)
 	// RequestBankAccountChange invokes requestBankAccountChange operation.
 	//
 	// Opens a pending partner change of kind `bank_change` that adds an account. The account exists only
@@ -17534,6 +17583,169 @@ func (c *Client) sendCallOffScheduleLine(ctx context.Context, params CallOffSche
 
 	stage = "DecodeResponse"
 	result, err := decodeCallOffScheduleLineResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelAgentRun invokes cancelAgentRun operation.
+//
+// The person who asked for a queued run cancels it, at the version read (`If-Match`): the run and its
+// Operation are cancelled together, and another run of the agent may then be asked for. Another person
+// is refused with 403 `agents.not_your_run`; a run no longer queued with 409
+// `agents.run_not_cancellable`. The run's Operation is cancelled only this way: `cancelOperation`
+// refuses it with 409 `platform.operation_not_cancellable`. Allowed while the tenant's AI is off.
+// Audited, and the Operation's completion published as OperationCompleted. Human-only
+// (`x-agent: false`).
+//
+// POST /v1/agent-runs/{id}:cancel
+func (c *Client) CancelAgentRun(ctx context.Context, params CancelAgentRunParams) (CancelAgentRunRes, error) {
+	res, err := c.sendCancelAgentRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendCancelAgentRun(ctx context.Context, params CancelAgentRunParams) (res CancelAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/agent-runs/{id}:cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/agent-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CancelAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -45696,6 +45908,137 @@ func (c *Client) sendGetAccrualProposal(ctx context.Context, params GetAccrualPr
 
 	stage = "DecodeResponse"
 	result, err := decodeGetAccrualProposalResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetAgentRun invokes getAgentRun operation.
+//
+// Returns one run a person asked for.
+//
+// GET /v1/agent-runs/{id}
+func (c *Client) GetAgentRun(ctx context.Context, params GetAgentRunParams) (GetAgentRunRes, error) {
+	res, err := c.sendGetAgentRun(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetAgentRun(ctx context.Context, params GetAgentRunParams) (res GetAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getAgentRun"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/agent-runs/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/agent-runs/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -74388,6 +74731,242 @@ func (c *Client) sendListAccrualProposals(ctx context.Context, params ListAccrua
 
 	stage = "DecodeResponse"
 	result, err := decodeListAccrualProposalsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListAgentRuns invokes listAgentRuns operation.
+//
+// The runs people asked for, newest first, whoever asked. Sortable by: `requested_at`.
+//
+// GET /v1/agent-runs
+func (c *Client) ListAgentRuns(ctx context.Context, params ListAgentRunsParams) (ListAgentRunsRes, error) {
+	res, err := c.sendListAgentRuns(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListAgentRuns(ctx context.Context, params ListAgentRunsParams) (res ListAgentRunsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listAgentRuns"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/agent-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListAgentRunsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/agent-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "agent" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "agent",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Agent.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "requested_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "requested_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.RequestedBy.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "include" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "include",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Include.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListAgentRunsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListAgentRunsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -134951,6 +135530,155 @@ func (c *Client) sendReportBankFileStatus(ctx context.Context, request *BankStat
 
 	stage = "DecodeResponse"
 	result, err := decodeReportBankFileStatusResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RequestAgentRun invokes requestAgentRun operation.
+//
+// A person asks for a run of a named recommending agent with its parameters (ADR-0086): the run is
+// written `queued` with its Operation (kind `agents.run`, its `resource` the run) for the agents'
+// runner to take, which runs the agent with the agent's own token, never the person's. Nothing runs
+// the agent yet: the runner and its claim come in later slices, so a run stays queued until it is
+// cancelled (`cancelAgentRun`). Only the agents of the allow-list may be asked for, by the name of
+// their command (`erp agent <name>`), each with the parameters it declares, every value a string (422
+// `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
+// `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
+// it requires missing or a value not of its kind). Besides `agents.run.request`, the person holds,
+// free of any segregation-of-duties rule in force, every permission the operations the agent's tools
+// read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of each), derived
+// from the agent's own declaration: one lacking any is refused with 403 `identity.permission_missing`,
+// whose detail names all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run
+// is refused with 403 `agents.ai_disabled`. One run of an agent is queued at a time in a tenant:
+// another is 409 `agents.run_in_progress`, whose detail names it. A person asks for at most the cell's
+// daily number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for,
+// cancelled ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the
+// seconds left of the UTC day. The run records who asked (`requested_by`, `requested_by_name`).
+// Audited (the parameters' names, not their values). Human-only (`x-agent: false`): no agent or
+// service asks for a run.
+//
+// POST /v1/agent-runs
+func (c *Client) RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error) {
+	res, err := c.sendRequestAgentRun(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (res RequestAgentRunRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("requestAgentRun"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/agent-runs"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RequestAgentRunOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/agent-runs"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRequestAgentRunRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RequestAgentRunOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRequestAgentRunResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

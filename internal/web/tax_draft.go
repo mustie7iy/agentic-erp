@@ -35,6 +35,10 @@ type preparation struct {
 	refusal *ui.Refusal
 }
 
+// codeTaxPeriodNotEnded is getTaxReturnDraft's refusal of a period that
+// has not ended on the registrant's date.
+const codeTaxPeriodNotEnded = "tax.period_not_ended"
+
 // taxDraft is a draft return's page.
 func (s *Server) taxDraft(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
@@ -69,6 +73,11 @@ func (s *Server) showDraft(w http.ResponseWriter, r *http.Request, p *person, m 
 		case !show:
 		case prob.Status == http.StatusNotFound:
 			s.notFound(w, r)
+		case prob.Code == codeTaxPeriodNotEnded:
+			// The period under way: its draft comes once it has ended, which
+			// is its state and no error (the crawl's findings: a 409).
+			dp.NotEnded = true
+			s.renderDraft(w, r, p, m, status, http.StatusOK, dp)
 		default:
 			dp.Refusal = explainIn(i18n.TaxProblems, i18n.TaxDraftRefusedTitle, prob, m)
 			s.renderDraft(w, r, p, m, status, int(prob.Status), dp)

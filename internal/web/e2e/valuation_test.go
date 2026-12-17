@@ -8,13 +8,15 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // valuations is the stack of a configured tenant whose approver values
 // materials: plant P100 of company 2000, the moving-priced material
 // Bracket valued there with 10 EA of opening stock, and the approved
-// material Hinge kept at the plant and not valued yet.
+// material Hinge kept at the plant and not valued yet. The company holds
+// a second valuation class, 3100, for a class changed (roundtrips_stock_test.go).
 type valuations struct {
 	stack
 	f                       fixture.Env
@@ -23,7 +25,12 @@ type valuations struct {
 
 func newValuations(t *testing.T) valuations {
 	t.Helper()
-	f := fixture.NewWith(t, nil, fixture.Inventory, slices.Concat([]string{"tenancy.org.read", "inventory.stock.read", "ledger.entry.read"},
+	f := fixture.NewWith(t, nil, func(c *config.Config) {
+		fixture.Inventory(c)
+		co := c.Company("2000")
+		co.AccountDetermination.Inventory = append(co.AccountDetermination.Inventory,
+			config.InventoryAccounts{ValuationClass: "3100", Stock: "150000", InitialEntry: "391000", Revaluation: "541000"})
+	}, slices.Concat([]string{"tenancy.org.read", "inventory.stock.read", "ledger.entry.read"},
 		fixture.InventoryPermissions)...)
 	plant, location := f.Plant(t, f.DE, "P100")
 	material, _ := f.Stock(t, f.DE, plant, location, fixture.StockItem{Description: "Bracket", Unit: "EA", Group: "BRACKETS", Control: "moving_average",

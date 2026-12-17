@@ -48,43 +48,29 @@ func apiFields(t *testing.T, s stack, who pgtest.Actor, path string, names ...st
 	return strings.Join(parts, " ")
 }
 
-// TestRoundTripsOfAccess: an administrator's forms of access, a
-// separation-of-duties rule (a create) and a permission granted to a role
-// (a create under its parent), each sent with a permission no catalogue
-// holds and then with one it holds.
-func TestRoundTripsOfAccess(t *testing.T) {
-	endToEnd(t)
-	s := newAccessRoles(t)
-	v := visiting(t, s.stack)
-	rules := func(t *testing.T) string {
-		t.Helper()
-		n := 0
-		for _, r := range apiItems(t, s.stack, s.ten.Human, "/v1/sod-rules") {
-			if r["description"] == "Who posts invoices does not release payments" {
-				n++
-			}
-		}
-		return fmt.Sprintf("rules=%d", n)
+// documentNumber is the number the API gave the document at path, or
+// fails. A round trip never names a number the calendar decides: a
+// document dated today takes its number from the range of today's
+// fiscal year, which starts elsewhere once the year turns (ADR-0052 As
+// built 2026-12-17).
+func documentNumber(t *testing.T, s stack, who pgtest.Actor, path string) string {
+	t.Helper()
+	code, body := apiRead(t, s, who, path)
+	n, _ := body["document_number"].(string) // checked below with the status
+	if code != http.StatusOK || n == "" {
+		t.Fatalf("GET %s: got %d %v, want 200 and the document's number", path, code, body)
 	}
-	roundTrip(t, v, trip{route: "POST /sod-rules/new", page: "/sod-rules/new", form: "sodrule-form",
-		wrong: map[string]string{"permission_a": "no.such.permission", "permission_b": "payments.run.release", "description": "Who posts invoices does not release payments"},
-		field: "permission_a", right: map[string]string{"permission_a": "payables.invoice.post"},
-		read: rules, want: "rules=1", done: "Who posts invoices does not release payments",
-		list: "/sod-rules", shown: []string{"payables.invoice.post", "payments.run.release"}})
+	return n
+}
 
-	grants := func(t *testing.T) string {
-		t.Helper()
-		var codes []string
-		for _, g := range apiItems(t, s.stack, s.ten.Human, "/v1/roles/"+s.role+"/permissions") {
-			codes = append(codes, fmt.Sprint(g["permission_code"]))
-		}
-		return strings.Join(codes, ",")
+// withoutNumber is what a held function answers of a document without
+// its number, the answer's first word: the number of a document a form
+// makes is read once the form is accepted (documentNumber).
+func withoutNumber(held string) string {
+	if _, rest, found := strings.Cut(held, " "); found {
+		return rest
 	}
-	roundTrip(t, v, trip{route: "POST /roles/{id}/permissions/new", page: "/roles/" + s.role + "/permissions/new", form: "accessrole-grant-form",
-		wrong: map[string]string{"permission_code": "no.such.permission"}, field: "permission_code",
-		right: map[string]string{"permission_code": "payables.invoice.read"},
-		read:  grants, want: "grc.risk.read,payables.invoice.read", done: "payables.invoice.read",
-		list: "/roles", detail: "/roles/" + s.role, shown: []string{"Payables clerk"}})
+	return held // a status the read answered instead, kept for the failure
 }
 
 // TestRoundTripsOfASupplier: a supplier blocked from its page, an action

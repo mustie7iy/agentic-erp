@@ -74,6 +74,11 @@ server:
   # ERP_STEP_UP_MAX_AGE: how recent a person's sign-in with a second
   # factor must be for the operations marked x-step-up, 1m to 15m.
   stepUpMaxAge: 5m
+  # ERP_AGENT_RUNS_PER_DAY: how many agent runs a person may ask for in a
+  # UTC day, 1 to 1000 (ADR-0086). Required by erp-server in production;
+  # the product owner has not set the number, so it is left for the
+  # operator to state.
+  agentRunsPerDay: ""
   # OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: the cell's collector (the
   # opentelemetry-collector add-on's erp-tracing Service, T54g), which
   # samples the spans and sends them to X-Ray.

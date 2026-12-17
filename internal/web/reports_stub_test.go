@@ -256,6 +256,28 @@ func TestReportsStubbed(t *testing.T) {
 	holds(t, "the index, its banks unread", b.get("/reports").page(t).mainText(), "The house banks could not be listed.")
 }
 
+// TestReportsWithoutCompanies: a person who may read entries but not the
+// companies (the story's external auditor) has no company to choose a
+// ledger report by, so none is offered: not on the reports' index, not
+// from the clearings; the audit history still is (the crawl's 400s).
+func TestReportsWithoutCompanies(t *testing.T) {
+	t.Parallel()
+	_, b, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
+		"GET /v1/me":        answer(200, meJSON(permReadEntries, permReadAudit, permReadAccounts)),
+		"GET /v1/clearings": answer(200, `{"items":[]}`),
+	}})
+	index := b.get("/reports").page(t)
+	holds(t, "the auditor's index", index.mainText(), "Audit history")
+	clearings := b.get("/clearings").page(t)
+	for name, p := range map[string]page{"the index": index, "the clearings": clearings} {
+		for _, report := range []string{"/reports/trial-balance", "/reports/open-items", "/reports/gr-ir", "/reports/ledger-reconciliation"} {
+			if links(p)[report] {
+				t.Errorf("%s: got %s offered, want no ledger report without the companies' read", name, report)
+			}
+		}
+	}
+}
+
 // linksNextPage checks that the page links to the report's next page, by the
 // API's token.
 func linksNextPage(t *testing.T, what string, p page, token string) {

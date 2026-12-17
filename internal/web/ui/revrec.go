@@ -195,14 +195,15 @@ type RevRecContractDoc struct {
 // revenue contract: the order as read (its number, customer, status and
 // net value, when the person may read it), the form, what the API refused
 // of the order's read or of the creation, Missing when the address names
-// no order and Barred for a person who may not create contracts.
+// no order, Barred for a person who may not create contracts and Pending
+// for one who may read them when the order has none yet.
 type RevRecNewForm struct {
 	Order, OrderPath, Number string
 	Customer                 PartyName
 	Status                   Label
 	Net                      *Money
 	CSRF, Key                string
-	Missing, Barred          bool
+	Missing, Barred, Pending bool
 	Refusal, OrderRefusal    *Refusal
 }
 

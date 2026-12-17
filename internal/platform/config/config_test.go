@@ -525,6 +525,39 @@ func TestStepUp(t *testing.T) {
 	})
 }
 
+// TestAgentRunsPerDay: the daily number of agent runs a person may ask
+// for (ADR-0086) is 20 in development unless set, 1 to 1000 when set; an
+// unknown environment reads none (production's refusal is
+// TestProductionFailsClosed's).
+func TestAgentRunsPerDay(t *testing.T) {
+	cases := []struct {
+		name, raw, env string
+		want           int
+		wantErr        string
+	}{
+		{"development's default", "", "development", 20, ""},
+		{"set", "5", "development", 5, ""},
+		{"the most", "1000", "production", 1000, ""},
+		{"none", "0", "development", 0, "ERP_AGENT_RUNS_PER_DAY must be a whole number from 1 to 1000"},
+		{"too many", "1001", "development", 0, "ERP_AGENT_RUNS_PER_DAY must be a whole number from 1 to 1000"},
+		{"not a number", "twenty", "development", 0, "ERP_AGENT_RUNS_PER_DAY must be a whole number from 1 to 1000"},
+		{"an unknown environment", "", "staging", 0, "ERP_ENV"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := valid()
+			m["ERP_AGENT_RUNS_PER_DAY"], m["ERP_ENV"] = c.raw, c.env
+			got, err := Load(env(m))
+			if got.AgentRunsPerDay != c.want {
+				t.Errorf("runs per day: got %d, want %d", got.AgentRunsPerDay, c.want)
+			}
+			if c.wantErr != "" {
+				pgtest.CheckErr(t, err, c.wantErr)
+			}
+		})
+	}
+}
+
 func TestRotationPolicyAndPublicURL(t *testing.T) {
 	m := valid()
 	c := mustLoad(t, m)
@@ -673,7 +706,7 @@ func TestProductionFailsClosed(t *testing.T) {
 	prod := func(set map[string]string) map[string]string {
 		m := map[string]string{"ERP_ENV": "production", "ERP_OBJECT_S3_ENDPOINT": "https://s3.example.com", "ERP_OBJECT_S3_BUCKET": "erp",
 			"ERP_OIDC_ISSUERS": "", "ERP_OPERATOR_ISSUERS": operators, "DATABASE_URL": verified, "ERP_AT_REST": statement, "ERP_TRUST_DOMAIN": "erp.example",
-			"ERP_STEP_UP_MAX_AGE": "5m"}
+			"ERP_STEP_UP_MAX_AGE": "5m", "ERP_AGENT_RUNS_PER_DAY": "20"}
 		maps.Copy(m, identity) // listeners serve TLS as the cell's certificate
 		for k, v := range set {
 			m[k] = v
@@ -711,6 +744,8 @@ func TestProductionFailsClosed(t *testing.T) {
 		{"production step-up without a second factor", prod(map[string]string{"ERP_STEP_UP_SECOND_FACTOR": "optional"}),
 			[]string{"ERP_STEP_UP_SECOND_FACTOR=optional must not be set with ERP_ENV=production"}},
 		{"production step-up with a second factor", prod(map[string]string{"ERP_STEP_UP_SECOND_FACTOR": "required"}), nil},
+		{"production without a daily number of agent runs", prod(map[string]string{"ERP_AGENT_RUNS_PER_DAY": ""}),
+			[]string{"ERP_AGENT_RUNS_PER_DAY is required with ERP_ENV=production"}},
 		{"development step-up without a second factor", map[string]string{"ERP_ENV": "development", "ERP_STEP_UP_SECOND_FACTOR": "optional"}, nil},
 		{"production with an object directory", prod(map[string]string{"ERP_OBJECT_S3_ENDPOINT": "", "ERP_OBJECT_S3_BUCKET": "", "ERP_OBJECT_DIR": t.TempDir()}), []string{objectDirRefused}},
 		{"production without an encryption statement", prod(map[string]string{"ERP_AT_REST": ""}), []string{atRestRequired}},

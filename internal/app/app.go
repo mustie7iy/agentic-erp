@@ -216,6 +216,9 @@ type Config struct {
 	// be for the operations marked x-step-up (ERP_STEP_UP_*; ADR-0031 As
 	// built); the zero rule refuses them.
 	StepUp authn.StepUp
+	// AgentRunsPerDay is how many agent runs a person may ask for in a
+	// UTC day (ERP_AGENT_RUNS_PER_DAY, ADR-0086); 0 refuses every request.
+	AgentRunsPerDay int
 	// RefuseEBICS refuses bank_ebics connectors until EBICS is certified
 	// with a bank (production, ADR-0038).
 	RefuseEBICS bool
@@ -298,8 +301,14 @@ func New(cfg Config) (http.Handler, error) {
 	sessions := &identity.Sessions{Pool: cfg.Pool, AppRole: cfg.AppRole, Now: cfg.Now}
 	selling, crediting := salesAndCredit(cfg)
 	queries := analyticsEndpoints(cfg, loopback).Init()
+	asking, err := agentsEndpoints(cfg)
+	if err != nil {
+		return nil, err
+	}
+	// An agent run's Operation is cancelled with its run (ADR-0086).
+	ops := &operations.Endpoints{Pages: cfg.Pages, Workflows: cfg.Workflows, Log: cfg.Log, CancelledWith: map[string]string{agents.RunKind: "cancelAgentRun"}}
 	h := handler{
-		operationsAPI: &operations.Endpoints{Pages: cfg.Pages, Workflows: cfg.Workflows, Log: cfg.Log},
+		operationsAPI: ops,
 		tenancyAPI:    &tenancy.Endpoints{Pages: cfg.Pages, Days: configuration.Settings{}, Now: cfg.Now},
 		identityAPI:   &identity.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Certifications: certifications(cfg), Sessions: sessions},
 		configAPI:     &configuration.Endpoints{Pages: cfg.Pages, Dependencies: Configuration(cfg)},
@@ -314,7 +323,7 @@ func New(cfg Config) (http.Handler, error) {
 		paymentsAPI:    Payments(cfg),
 		auditAPI:       Audit(cfg),
 		integrationAPI: Integration(cfg),
-		agentsAPI:      &agents.Endpoints{Pages: cfg.Pages, Countries: tenancy.Countries, Certifications: certifications(cfg)},
+		agentsAPI:      asking,
 		analyticsAPI:   queries,
 		reportsAPI:     Reports(cfg, queries),
 		watchersAPI:    Watchers(cfg, queries),

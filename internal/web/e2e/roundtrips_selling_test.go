@@ -55,18 +55,18 @@ func TestRoundTripsOfQuotations(t *testing.T) {
 	endToEnd(t)
 	s := newQuoteDesk(t)
 	v := visiting(t, s.stack)
-	// A fresh tenant's quotations are numbered from QT100000 as
-	// newQuoteDesk makes them: the open one, then the accepted one
-	// (QT100001), then the one the form makes (QT100002); the order made
-	// from the accepted one is the tenant's first (SO100000). Lists are
-	// checked for the number.
+	// The numbers are the API's: a quotation dated today is numbered in
+	// today's fiscal year's range (documentNumber). The one the form makes
+	// is read once it is made, and its list checked for it.
+	openNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/quotations/"+s.open.String())
+	acceptedNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/quotations/"+s.accepted.String())
 	known := map[string]bool{s.open.String(): true, s.accepted.String(): true}
 	made := func(t *testing.T) string {
 		t.Helper()
 		var out []string
 		for _, q := range apiItems(t, s.stack, s.ten.Human, "/v1/quotations?page_size=100") {
 			if id := fmt.Sprint(q["id"]); !known[id] {
-				out = append(out, quotationHeld(t, s, id))
+				out = append(out, withoutNumber(quotationHeld(t, s, id)))
 			}
 		}
 		return strings.Join(out, ",")
@@ -77,8 +77,8 @@ func TestRoundTripsOfQuotations(t *testing.T) {
 		wrong: map[string]string{"customer": "BP70000001", "currency": "EUR", "valid_until": until, "item_key": "HINGE-S4", "item_description": "Steel hinge S4",
 			"item_quantity": "60", "item_unit": "EA", "item_unit_price": "four", "item_account": "400000"},
 		field: "item_unit_price", right: map[string]string{"item_unit_price": "4.20"},
-		read: made, want: "QT100002 open r1 BP70000001 EUR until " + until + ": HINGE-S4 Steel hinge S4 60 EA at 4.20", done: "The quotation was made.",
-		shown: []string{"BP70000001", "HINGE-S4", "Steel hinge S4", "252.00", "400000", until}, list: "/quotations?status=open", listed: []string{"QT100002", until}})
+		read: made, want: "open r1 BP70000001 EUR until " + until + ": HINGE-S4 Steel hinge S4 60 EA at 4.20", done: "The quotation was made.",
+		shown: []string{"BP70000001", "HINGE-S4", "Steel hinge S4", "252.00", "400000", until}, list: "/quotations?status=open", listed: []string{until}})
 
 	var created string
 	for _, q := range apiItems(t, s.stack, s.ten.Human, "/v1/quotations?page_size=100") {
@@ -89,6 +89,8 @@ func TestRoundTripsOfQuotations(t *testing.T) {
 	if created == "" {
 		t.Fatal("quotations: got none made by the form")
 	}
+	createdNumber := documentNumber(t, s.stack, s.ten.Human, "/v1/quotations/"+created)
+	shows(t, v.get("/quotations?status=open"), createdNumber)
 	open, accepted := "/quotations/"+s.open.String(), "/quotations/"+s.accepted.String()
 	openUntil := strings.TrimPrefix(apiFields(t, s.stack, s.ten.Human, "/v1/quotations/"+s.open.String(), "valid_until"), "valid_until=")
 	held := func(id string) func(t *testing.T) string {
@@ -97,27 +99,38 @@ func TestRoundTripsOfQuotations(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /quotations/{id}/revise", page: open + "/revise", form: "quotation-form", press: "quotation-send-button",
 		wrong: map[string]string{"comment": "The customer asks for 180 brackets.", "revised_quantity_1": "lots"}, field: "revised_quantity_1",
 		right: map[string]string{"revised_quantity_1": "180"},
-		read:  held(s.open.String()), want: "QT100000 open r3 BP70000001 EUR until " + openUntil + ": " + brackets("180"), done: "The quotation was revised",
+		read:  held(s.open.String()), want: openNumber + " open r3 BP70000001 EUR until " + openUntil + ": " + brackets("180"), done: "The quotation was revised",
 		detail: open, shown: []string{"The customer asks for 180 brackets.", "2,487.53"},
-		list: "/quotations?status=open", listed: []string{"QT100000", "2,487.53"}})
+		list: "/quotations?status=open", listed: []string{openNumber, "2,487.53"}})
 	roundTrip(t, v, trip{route: "POST /quotations/{id}/accept", page: open, form: "quotation-accept",
-		read: held(s.open.String()), want: "QT100000 accepted r3 BP70000001 EUR until " + openUntil + ": " + brackets("180"),
-		done: "The customer's acceptance was recorded.", shown: []string{"Accepted"}, list: "/quotations?status=accepted", listed: []string{"QT100000"}})
+		read: held(s.open.String()), want: openNumber + " accepted r3 BP70000001 EUR until " + openUntil + ": " + brackets("180"),
+		done: "The customer's acceptance was recorded.", shown: []string{"Accepted"}, list: "/quotations?status=accepted", listed: []string{openNumber}})
 	roundTrip(t, v, trip{route: "POST /quotations/{id}/decline", page: "/quotations/" + created, form: "quotation-decline",
-		read: held(created), want: "QT100002 rejected r1 BP70000001 EUR until " + until + ": HINGE-S4 Steel hinge S4 60 EA at 4.20",
-		done: "The customer's decline was recorded.", shown: []string{"Declined"}, list: "/quotations?status=rejected", listed: []string{"QT100002"}})
+		read: held(created), want: createdNumber + " rejected r1 BP70000001 EUR until " + until + ": HINGE-S4 Steel hinge S4 60 EA at 4.20",
+		done: "The customer's decline was recorded.", shown: []string{"Declined"}, list: "/quotations?status=rejected", listed: []string{createdNumber}})
 
+	// The order made from the accepted quotation is the tenant's only one;
+	// its number is read once it is made.
 	orders := func(t *testing.T) string {
 		t.Helper()
 		var out []string
 		for _, o := range apiItems(t, s.stack, s.ten.Human, "/v1/sales-orders?page_size=100") {
-			out = append(out, fmt.Sprintf("%v %v %v %v %v", o["document_number"], o["status"], o["quotation_number"], o["customer_number"], o["net_amount"]))
+			out = append(out, fmt.Sprintf("%v %v %v %v", o["status"], o["quotation_number"], o["customer_number"], o["net_amount"]))
 		}
 		return strings.Join(out, ",")
 	}
+	// The order's number, read once it is made, is checked on the
+	// quotation's page and the list below.
 	roundTrip(t, v, trip{route: "POST /quotations/{id}/order", page: accepted, form: "quotation-order",
-		read: orders, want: "SO100000 draft QT100001 BP70000001 map[amount:1737.53 currency:EUR]", done: "QT100001", detail: accepted,
-		shown: []string{"SO100000"}, list: "/sales-orders?status=draft", listed: []string{"SO100000"}})
+		read: orders, want: "draft " + acceptedNumber + " BP70000001 map[amount:1737.53 currency:EUR]", done: acceptedNumber, detail: accepted,
+		list: "/sales-orders?status=draft"})
+	ordered := apiItems(t, s.stack, s.ten.Human, "/v1/sales-orders?page_size=100")
+	if len(ordered) != 1 {
+		t.Fatalf("sales orders: got %d, want the one made from %s", len(ordered), acceptedNumber)
+	}
+	order := fmt.Sprint(ordered[0]["document_number"])
+	shows(t, v.get(accepted), order)
+	shows(t, v.get("/sales-orders?status=draft"), order)
 }
 
 // salesOrderHeld is the order as the API holds it: its number, status,
@@ -158,33 +171,43 @@ func TestRoundTripsOfOrderEntry(t *testing.T) {
 		var out []string
 		for _, o := range apiItems(t, s.stack, s.ten.Human, "/v1/sales-orders?page_size=100") {
 			if id := fmt.Sprint(o["id"]); id != s.order {
-				out = append(out, salesOrderHeld(t, s.stack, id))
+				out = append(out, withoutNumber(salesOrderHeld(t, s.stack, id)))
 			}
 		}
 		return strings.Join(out, ",")
 	}
-	// The fixture's order is SO100000; the form's is SO100001.
+	// The numbers are the API's: an order dated today is numbered in
+	// today's fiscal year's range (documentNumber); the form's is read once
+	// it is made, and the list checked for it.
+	fixtures := documentNumber(t, s.stack, s.ten.Human, "/v1/sales-orders/"+s.order)
 	roundTrip(t, v, trip{route: "POST /sales-orders/new", page: newSalesOrder + "?legal_entity_id=" + s.f.DE.String(), form: "orderentry",
 		press: "orderentry-stay",
 		wrong: map[string]string{"customer": "BP70000001", "item_key": "SERVICE", "item_description": "Workshop day", "item_quantity": "three",
 			"item_unit": "EA", "item_account": "400000"},
 		field: "item_quantity", right: map[string]string{"item_quantity": "3"},
-		read: made, want: "SO100001 draft none v1 BP70000001 EUR: SERVICE Workshop day 3 EA at 90.00 on 400000, delivered 0 net 270.00 cancelled for <nil>", done: "The order was saved.",
-		shown: []string{"270.00"}, list: "/sales-orders?status=draft", listed: []string{"SO100001"}})
+		read: made, want: "draft none v1 BP70000001 EUR: SERVICE Workshop day 3 EA at 90.00 on 400000, delivered 0 net 270.00 cancelled for <nil>", done: "The order was saved.",
+		shown: []string{"270.00"}, list: "/sales-orders?status=draft", listed: []string{"270.00"}})
 	// The order's form shows what was typed in its fields; its page shows
 	// it as text.
+	var created []string
 	for _, o := range apiItems(t, s.stack, s.ten.Human, "/v1/sales-orders?page_size=100") {
-		if o["document_number"] == "SO100001" {
-			shows(t, v.get(fmt.Sprint("/sales-orders/", o["id"])), "BP70000001", "SERVICE", "Workshop day", "270.00")
+		if id := fmt.Sprint(o["id"]); id != s.order {
+			created = append(created, id)
 		}
 	}
+	if len(created) != 1 {
+		t.Fatalf("sales orders made by the form: got %v, want one", created)
+	}
+	number := documentNumber(t, s.stack, s.ten.Human, "/v1/sales-orders/"+created[0])
+	shows(t, v.get("/sales-orders/"+created[0]), number, "BP70000001", "SERVICE", "Workshop day", "270.00")
+	shows(t, v.get("/sales-orders?status=draft"), number)
 
 	page := "/sales-orders/" + s.order
 	roundTrip(t, v, trip{route: "POST /sales-orders/{id}/edit", page: s.editPath(), form: "orderentry", press: "orderentry-stay",
 		wrong: map[string]string{"item_quantity": "seven"}, field: "item_quantity", right: map[string]string{"item_quantity": "7"},
 		read: func(t *testing.T) string { t.Helper(); return salesOrderHeld(t, s.stack, s.order) },
-		want: "SO100000 draft none v2 BP70000001 EUR: SERVICE Consulting 7 EA at 90.00 on 400000, delivered 0 net 630.00 cancelled for <nil>",
-		done: "The order was saved.", detail: page, shown: []string{"630.00"}, list: "/sales-orders?status=draft", listed: []string{"SO100000", "630.00"}})
+		want: fixtures + " draft none v2 BP70000001 EUR: SERVICE Consulting 7 EA at 90.00 on 400000, delivered 0 net 630.00 cancelled for <nil>",
+		done: "The order was saved.", detail: page, shown: []string{"630.00"}, list: "/sales-orders?status=draft", listed: []string{fixtures, "630.00"}})
 
 	prices := func(t *testing.T) string {
 		t.Helper()

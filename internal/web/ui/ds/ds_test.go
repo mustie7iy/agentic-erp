@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -242,7 +243,8 @@ func TestIcons(t *testing.T) {
 }
 
 // TestNavFor: before sign-in the public rows alone; signed in, the rows
-// one of whose permissions the person holds, and those that ask for none.
+// one of whose permissions the person holds, and those that ask for none,
+// when the person holds each of a row's All too.
 func TestNavFor(t *testing.T) {
 	paths := func(rows []NavRow) string {
 		var out []string
@@ -255,14 +257,19 @@ func TestNavFor(t *testing.T) {
 		may  func(string) bool
 		want string
 	}{
-		"signed out":     {nil, "nav.home nav.status"},
-		"no permission":  {func(string) bool { return false }, "nav.home module.sales nav.status"},
-		"second of two":  {func(p string) bool { return p == "ledger.entry.read" }, "nav.home nav.bank module.sales nav.status"},
-		"all":            {func(string) bool { return true }, "nav.home nav.invoices nav.bank cash.nav module.sales nav.status"},
-		"invoices alone": {func(p string) bool { return p == "payables.invoice.read" }, "nav.home nav.invoices module.sales nav.status"},
+		"signed out":      {nil, "nav.home nav.status"},
+		"no permission":   {func(string) bool { return false }, "nav.home module.sales nav.status"},
+		"second of two":   {func(p string) bool { return p == "ledger.entry.read" }, "nav.home nav.bank module.sales nav.status"},
+		"all":             {func(string) bool { return true }, "nav.home nav.invoices nav.bank cash.nav spend.nav module.sales nav.status"},
+		"invoices alone":  {func(p string) bool { return p == "payables.invoice.read" }, "nav.home nav.invoices module.sales nav.status"},
+		"one of all":      {func(p string) bool { return p != "procurement.order.read" }, "nav.home nav.invoices nav.bank cash.nav module.sales nav.status"},
+		"all without any": {func(p string) bool { return p != "analytics.query.run" }, "nav.home nav.invoices nav.bank cash.nav module.sales nav.status"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := paths(NavFor(navTable, tc.may)); got != tc.want {
+			// A row of the analytics: one of Any and each of All.
+			table := slices.Insert(slices.Clone(navTable), 4, NavRow{Module: i18n.ModuleFinance, Path: "/spend", Label: i18n.SpendNav, Icon: "data-pie",
+				Any: []string{"analytics.query.run"}, All: []string{"payables.invoice.read", "procurement.order.read"}})
+			if got := paths(NavFor(table, tc.may)); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})

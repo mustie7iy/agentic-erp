@@ -164,14 +164,19 @@ func (s *Server) stockOverview(w http.ResponseWriter, r *http.Request, p *person
 }
 
 // stockRows are a page of stock as the overview shows it; a material
-// leads to its page for a person who may read materials.
+// leads to its page, and its movements to theirs, for a person who may
+// read materials: the movements' list finds the material by its number,
+// which takes that read (a 422 otherwise, the crawl's findings).
 func stockRows(items []gen.Stock, m me) []ui.StockRow {
 	out := make([]ui.StockRow, 0, len(items))
 	for _, st := range items {
-		out = append(out, ui.StockRow{Material: st.MaterialNumber, Description: st.MaterialDescription, Path: stockMaterialPath(st.MaterialID, m),
+		row := ui.StockRow{Material: st.MaterialNumber, Description: st.MaterialDescription, Path: stockMaterialPath(st.MaterialID, m),
 			Plant: ui.StockPlace{Code: st.PlantCode, Name: st.PlantName}, Location: ui.StockPlace{Code: st.StorageLocationCode, Name: st.StorageLocationName},
-			Company: st.CompanyCode, Stock: stockQuantities(st.Quantity, st.QualityInspectionQuantity, st.BlockedQuantity),
-			Movements: ui.MovementsFor(st.MaterialNumber, st.PlantID.String())})
+			Company: st.CompanyCode, Stock: stockQuantities(st.Quantity, st.QualityInspectionQuantity, st.BlockedQuantity)}
+		if m.may(permReadMaterials) {
+			row.Movements = ui.MovementsFor(st.MaterialNumber, st.PlantID.String())
+		}
+		out = append(out, row)
 	}
 	return out
 }

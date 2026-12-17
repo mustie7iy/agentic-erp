@@ -63,6 +63,7 @@ type ClearingList struct {
 	Rows      []ClearingRow
 	More      string
 	New       string
+	OpenItems string // the open items' report, "" for a person it is not offered to
 	Refusal   *Refusal
 	Invalid   bool
 }

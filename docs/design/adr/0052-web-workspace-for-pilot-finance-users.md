@@ -415,7 +415,10 @@ application that releases payments is that case.
      where it carries one: since 2026-12-15 (product owner) the API asks
      for a sign-in with a second factor within its window before a role
      grant, a block, an AI policy change, a binding to an identity
-     provider or its removal (`x-step-up`, `identity.step_up_required`;
+     provider or its removal, and since 2026-12-17 before ending a role
+     assignment or a company access, granting a permission to a role or
+     ending one, and making or ending a segregation-of-duties rule
+     (`x-step-up`, `identity.step_up_required`;
      ADR-0031 As built), and refuses them with 403
      `identity.step_up_unprovable` where the provider can prove no factor.
      The API decides; `erp-web` only reacts (§7), keeping the form across
@@ -3737,6 +3740,26 @@ default for the product owner to overrule:
   five forms. A workspace-made notice (a form moved meanwhile) carries no
   problem code, since the API returned none (step 2's review).
 
+## As built: step-up, six more forms (2026-12-17, product owner)
+
+The product owner put six more access changes behind the step-up
+(ADR-0031 As built: more access changes behind the step-up), and their
+forms react as the five above do, decided by default by that precedent:
+a person's role end (`/role-assignments/{id}/end`) and company end
+(`/company-access/{id}/end`), keeping the end date; a role's permission
+grant (`/roles/{id}/permissions/new`, the permission and dates) and its
+end (`/roles/{id}/permissions/{grant}/end`, the end date); a new
+segregation-of-duties rule (`/sod-rules/new`, its pair, description and
+dates); and a rule's end, its date kept on the rule's page
+(`/sod-rules/{id}`). Each draft seals the version the form was
+read at where the write takes `If-Match` (the four ends): changed
+meanwhile, the form is drawn as it is now, saying what was typed was not
+kept. A grant and a new rule have no version: they are drawn as typed.
+`TestStepUpUserForms` and `TestStepUpRoleForms` sign in again through the
+stand-in issuer for each; the browser suite's round trips of the six run
+on the step-up stack (`TestRoundTripsOfAccessBehindStepUp`), and
+`TestStepUpInTheBrowser` sends a new rule on a stale sign-in.
+
 ## As built: the crawl, every screen as every role (2026-12-16, product owner)
 
 The product owner asked (2026-12-16): "I want agent to run and conduct
@@ -3805,6 +3828,68 @@ product owner to overrule:
   finding to the try-out's `crawl.txt`; it has no known list and fails on
   any finding. Without `ERP_CRAWL_URL` it is skipped. Its API calls are
   not recorded (erp-web is a process of its own there).
+- **Its findings fixed (batch 128, crawlfix, 2026-12-17).** The known
+  list went from 29 lines to 12, and the try-out's findings of 17 Dec
+  (34 from the story's 30 people) were fixed in the screens where they
+  had a cause there; decided by default for the product owner to
+  overrule:
+  - *A navigation row needs what its page needs.* A row was shown by one
+    permission, the x-permission of its list's operation, while the API
+    refuses that read without its `x-also-permissions` too, and the
+    spend's analytics queries without the reads behind their datasets.
+    A row (`ds.NavRow`) now names those in `All`, each of which the person
+    must hold besides one of `Any`; `TestNavigationNeedsWhatThePageNeeds`
+    holds every row's `All` to exactly the `x-also-permissions` of the
+    operations its page calls by its permission, and the spend's to the
+    analytics' own `Source.Permissions` of the spend's metrics. Eleven
+    rows needed it (`ledger.entry.read` for the closes, the asset clearing
+    account's items, consolidation, settlement and allocation runs,
+    plan/actual, the center balances and the margin;
+    `sales.billing.read` for profitability) besides the spend, which only
+    a person reading invoices, orders, contracts, cost centers, accounts,
+    suppliers and companies now sees (in the story's team: the buyer, the
+    controller and the administrator).
+  - *A state is a page, not an error.* A reader of revenue contracts at a
+    sales order with none yet is told it comes by itself after the
+    confirmation, with the way back to the order (was 403); a
+    consolidation run that is queued, running, failed or discarded
+    offers no statement, and a statement's address for it says they come
+    once it is computed (was 409); a tax registration's period that has
+    not ended shows that on its draft's page (was 409
+    `tax.period_not_ended`; the API still decides it, and its other
+    refusals stay errors).
+  - *A link is offered only where it works.* The stock's and the
+    movements' lists by a material's number (from a valuation, a stock
+    row, a material plan) need the materials' read to find it, so only
+    such a person is offered them (was 422); a metric alert leads to its
+    watcher only for the watcher's creator, since another person's is
+    not found to anyone else (was 404); the ledger's reports and an
+    account's period totals are chosen by company, so they are offered
+    only to a person who may read entries and companies (the story's
+    external auditor holds the journal and the audit trail but not the
+    companies, and got 400). This last is the narrower reading of what
+    an auditor may see, listed for the product owner: the auditor keeps
+    the journal and the audit history; giving the role
+    `tenancy.org.read` would show them the reports.
+  - *Empty lists and orphans.* A cash forecast's currency with no flow
+    says why its periods and liquidity items are empty and what to
+    change. The forecast is offered from the explorer before a query,
+    and the asset order expenses from the asset history sheet before a
+    company is chosen, each a page of its own filters. The twelve orphans
+    left are offered only with data the crawl's tenant does not have (an
+    asset, an unapplied receipt, a report with rows, a company with two
+    ledgers) or from an explorer's answer; each line on the known list
+    says which (the crawl has no allow list: a seeded world would take
+    them off).
+  - *The crawl itself.* A route that leads on by a redirect within the
+    workspace to a page that answers is counted as reached, as that page
+    is: on the try-out the sales order's link to the new revenue contract
+    always led to the contract the API had created, and was reported an
+    orphan. A chain still redirecting after five hops (a loop) ends on no
+    page: it is a 4xx-kind finding, and none of its routes is reached
+    through it (before, it passed silently). No kind is checked less
+    (`TestCrawlerFindsEachKind` proves a redirecting route reached and a
+    loop found).
 
 
 ## As built: every form's round trip, the ledger (2026-12-16, product owner)
@@ -3952,6 +4037,168 @@ overrule:
   on `notYet`: the fixture leaves no line a rule matches after the
   import, so the run writes nothing a round trip could read back; its
   round trip needs a payment that appears after the import.
+- **Close (batch 128 `rtfin3`, 2026-12-17).** 17 of its 19 forms are
+  round trips (`roundtrips_close_test.go`): a revaluation run cancelled;
+  a period closed, opened again, locked and its unlock asked for, which
+  waits for the controller; an agent's accrual proposal rejected; a close
+  started, its manual task done with a note and reopened, its check run
+  and the close signed off with a note; a year close started, its task
+  done and reopened, its check run and the year signed off; and a year
+  carried forward. A period's close, open and lock and a task's check
+  are buttons: their refusals are waived. Decided by default: the reasons
+  no page shows (a revaluation's cancellation, a period's unlock, an
+  accrual's rejection, a task's reopening) are read back on the
+  document's audit history; a year close whose company separates the
+  sign-off from the preparation is signed off by someone who did none of
+  its tasks, its regular periods locked first through the API. The
+  revaluation's preview and its post stay on `notYet`: the preview is
+  answered on its own page (200, nothing written), not a redirect, and
+  the post's form is drawn only on that answer, which `roundTrip` cannot
+  open with a GET; their round trip needs the helper to start from a
+  page a form's answer draws.
+- **Fixed assets (batch 128 `rtfin3`, 2026-12-17).** All 15 of its
+  forms are round trips (`roundtrips_assets_test.go`): an asset created,
+  changed and cancelled; part of a clearing line acquired onto an asset
+  and that acquisition reversed; an impairment posted; a retirement and
+  a transfer reversed and posted again; a depreciation run started; a
+  lease contract entered, corrected and activated; and a lease run
+  posted. An asset's cancellation, a lease's activation and the
+  depreciation run's start are buttons (the run's company, year and
+  period are the preview's filter, sent as hidden fields): their
+  refusals are waived. Decided by default: a reversal's and a lease
+  correction's reason are read back on the document's audit history; the
+  lists of assets, retirements, transfers, reversed acquisitions and
+  leases are read filtered by the status the form sets, the others show
+  a value only the write puts there, so each fails without the write;
+  the lease run's year is typed, never left to the company's today; the
+  lease's lessor, typed by its supplier number, needs the
+  supplier read permission the stack's person is given for the test.
+- **Controlling master data (batch 128 `rtctl`, 2026-12-17).** All 19
+  forms of cost and profit centers, segments and hierarchies are round
+  trips (`roundtrips_controlling_test.go`, with the two pattern trips of
+  a cost center's creation and texts): a cost center's new validity, its
+  locks and its move to a profit center and category; a profit center
+  requested, its texts changed, its new validity, lock, move to another
+  segment and assignment to a further company; a segment created and
+  renamed; a hierarchy created, and on the standard one a node added,
+  renamed, moved and removed and a cost center placed. None is a button:
+  every request carries a reason, so none waives its refusal. Decided by
+  default: a request opens a center change that waits for a controller
+  (ADR-0050 §11), so it is read back through the API as the change
+  waiting on its center or hierarchy (kind, reason and what it asks
+  for), its reason on the center's page (a hierarchy's request: the
+  change's page, where it lands) and on the center changes' list
+  filtered to that center or hierarchy, and what it asks for (a date
+  typed, a node) on the change's own page; what is written at once (a
+  new profit center, waiting as itself, its texts, a segment, a
+  hierarchy) is read back as the object itself; the person signed in is a
+  controller who requests and never approves, and each center gets one
+  request (the API holds one change waiting per center). Left as found
+  (no security, tenancy, money or data finding; listed for the digest):
+  the API writes a move's profit center and segment as an object of the
+  id (`profit_center: {id}`, `segment: {id}`) where a create writes
+  `profit_center_id`, so the change's page shows them as raw JSON under
+  the field's own name rather than by code, and an assignment's
+  companies as a list of ids; a profit center requested with a code
+  another has is refused, 409, above the form with no field marked.
+- **Controlling's internal orders (batch 128 `rtctl`, 2026-12-17).** All
+  11 forms of the group are round trips (`roundtrips_controlling_test.go`):
+  an order created; its budget set, supplemented and part of it
+  transferred to another order; its settlement rule set; an order
+  released and one closed; an order settled up to a period and that
+  settlement reversed; a company's settlement run started from its
+  preview and a run carried out asked to reverse. The release, the
+  close, a settlement's reversal, the run's start (its company, year and
+  period are the preview's filter, sent as hidden fields) and the run's
+  reversal are buttons: their refusals are waived. Decided by default: an
+  order's budget and its changes are listed on the order's own page,
+  which no list of orders shows, so that page is the budget forms' list;
+  a run's start and its reversal are read queued, as the API leaves
+  them for the workflow, never carried out by the test.
+- **Stock and planning (batch 129 `rtstock`, 2026-12-17).** All 28 of
+  its not-yet forms are round trips, group by group: the stock master's
+  (`roundtrips_stock_test.go`: a material changed, which waits for
+  approval, a new one similar to another confirmed no duplicate, a
+  material valued at a plant, its valuation class and another's price
+  changed), counting's (a count document made, its open item counted,
+  another sent for a recount, a document's differences posted), the
+  warehouse's (an initial entry posted with its reason and text, a
+  document reversed with the reversal's own reason), shipping's
+  (`roundtrips_shipping_test.go`: a delivery made, picked, issued in
+  part, the part reversed, issued whole, the issue reversed, another
+  cancelled, one released from its trade compliance block, closed short
+  and its receipt confirmed) and planning's
+  (`roundtrips_planning_test.go`: a material plan made and changed, a
+  run started with the S&OP plan's demand, a review started, its
+  consensus changed, a draft submitted, fixed at once, and another
+  fixed). The confirmation, a count's posting, a delivery's goods issue,
+  its reversal, a partial issue's reversal, the release and an S&OP
+  plan's submission and fixing are buttons: their refusals are waived.
+  Decided by default: the stacks gain what a form needs and nothing
+  else, through the configuration and the API: a second valuation class
+  (a class changed while the material has no stock), the reasons of an
+  initial entry and its reversal and a shortfall reason (a reason typed
+  is read back), the person's permission to release a trade compliance
+  block, and a trade compliance service screening the plant (a row of
+  `integration.connector`, as shipping's tests write it, so a delivery
+  made after it is pending); a receipt's day is the goods issue's day as
+  the API answers it, the company's today, never the UTC day. Left as
+  found (no security, tenancy, money or data finding; listed for the
+  digest): the recount form's two buttons carry no id, so its round
+  trip sends the form without pressing either, which the screen takes as
+  a recount on the document, the first button's; a partial goods
+  issue's quantity is shown nowhere on the delivery's page (its row
+  names the issue's document and cost, the items' table what the
+  delivery still holds), so the trip reads it through the API and checks
+  the page for the issue's document; a closure's shortfall reason is
+  labelled optional while its help says it is required once the company
+  has shortfall reasons.
+- **No number or date the calendar decides (lane `yearnum`,
+  2026-12-17, review:batch128).** A round trip never names a number or a
+  date that the calendar decides: a document dated today is numbered in
+  the range of today's fiscal year, which the fixture starts at 1000000
+  in any year after 2026 (`fixture.Years`), so the numbers of
+  quotations, sales and purchase orders, contracts, requests for
+  quotation and lease contracts are read from the API
+  (`documentNumber`), the one a form makes once it is made, and a day
+  compared with today comes from `daysFromNow`. A fixed 2026 date stays
+  where it is already before today and lies in the setup's own 2026
+  periods, which `fixture.NewWith` opens whatever the year, and no rule
+  measures its distance from today: every comparison with today keeps
+  its outcome once the year turns. Each case judged so is listed in the
+  lane's report.
+
+- **Sales's invoicing, collections, receivables and master data (batch
+  129 `rtsales`, 2026-12-17).** 16 of their 18 forms are round trips
+  (`roundtrips_invoicing_test.go`): a delivered order billed, its billing
+  document posted and cancelled; a customer invoice entered without an
+  order, a draft posted and a posted credit memo reversed; a dunning run
+  confirmed, cancelled and a new one started; a dispute case closed as
+  rejected and another resolved by a credit memo for part of it; a
+  receipt applied to an invoice, a payment reset and a credit left on
+  account applied; a customer requested and a credit limit asked for. A
+  dunning run's confirmation is a button: its refusal is waived. Decided
+  by default: every date a trip types is the UTC day (the fixture
+  company's today), so the billing, posting, reversal and key dates fall
+  in the open period whatever day the suite runs, and a document dated
+  that day is asserted by the number its year's range gives it (2026's
+  from 100000, a later year's from 1000000); the collections stack's company gets the
+  number range of the entries credit memos post, which a case resolved
+  by credit memo needs; a credit limit asked for is listed on its
+  customer's page, which no list of limits shows. The two e-invoice
+  forms (render and send) stay on `notYet`: no stack of the suite builds
+  a company that renders UAE e-invoices (its address, trade licence and
+  the UAE pack's codes, object storage, the customer's TRN) or a
+  provider's connector to send one through.
+- **Purchasing's receiving (batch 129 `rtsales`, 2026-12-17).** Its 3
+  forms are round trips (`roundtrips_receiving_test.go`): goods received
+  against an order, some returned to the supplier with a reason, and the
+  return reversed; none is a button. Left as found (no security,
+  tenancy, money or data finding; listed for the digest): a return sent
+  with a reason of spaces alone is refused at the reason, but the field
+  shown again is empty rather than holding what was typed; the
+  reversal's page links the movement it reverses without naming its
+  number.
 
 ## As built: screen coverage of the API, both ways (2026-12-16, product owner)
 

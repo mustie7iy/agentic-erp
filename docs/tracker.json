@@ -9568,6 +9568,34 @@
       "r": "internal/reconagent ErrOtherLine · internal/agent on recommend.Agent · delivery/configagent ErrNotCreated · delivery/testagent ErrOtherChange, ErrSecondCapture · TestReviewHeldToTheLine · TestReviewHeldToTheInvoice · TestHandleOwnChangesOnly · TestReviewHeldToTheChange · ADR-0072 as built (hardening 2)",
       "src": "review:batch76",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Ask an agent (S1): a person asks for a run of a recommending agent with plain parameters through the public API, which queues it with its Operation; the run is read, listed and cancelled by the person who asked; asking needs agents.run.request and every permission the agent's tools read with, and is refused while the tenant's AI is off, while a run of the agent is queued, and beyond the cell's daily number per person",
+      "r": "ADR-0086 · api/openapi.yaml requestAgentRun, getAgentRun, listAgentRuns, cancelAgentRun · db/migrations/000587_agent_runs · internal/agents runs.go, catalog.go · internal/app askable.go (the allow-list) · ERP_AGENT_RUNS_PER_DAY · walkthrough step 174",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S2): a run is claimed and settled: claimed and running under the run's lock then its Operation's, finished with the recommendation it made or failed with why; the status check and the one-at-a-time index widened to claimed and running; a requester deactivated since asking refused at the claim; a parameter naming a company checked against the requester's company access; whether a segregation-of-duties rule applies to asking",
+      "r": "ADR-0086 §S2 notes",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S3): the runner, erp agent serve, an operator-run process outside erp-web that claims queued runs and runs each agent under its own principal",
+      "r": "ADR-0086 · ADR-0052 (no agent loop in erp-web)",
+      "src": "po:2026-12-17",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "Ask an agent (S4): the screen on which a person asks for a run, follows it and reads the recommendation it made",
+      "r": "ADR-0086 · internal/web/unscreened.go requestAgentRun, getAgentRun, listAgentRuns, cancelAgentRun",
+      "src": "po:2026-12-17",
+      "c": []
      }
     ]
    },
@@ -9977,30 +10005,37 @@
         "c": []
        },
        {
-        "s": "T",
-        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Show each row by the permission its page's read needs, or let the page answer the person",
-        "r": "internal/web/ui/nav.go · internal/web/e2e/crawl_known_test.go (nav-nowhere)",
+        "s": "D",
+        "t": "Navigation rows shown by a permission the screen's own read does not take, so the person follows the row to a refusal (the crawl's nav-nowhere findings): Purchasing's spend analysis, shown by analytics.query.run, refused to seven of the team's roles; the center balances, shown by ledger.cost_center.read, refused to the solution architect. Fixed at the cause (batch 128, crawlfix): a navigation row names in All what its page's read needs besides its own permission, and is shown only to a person who holds each: the contract's x-also-permissions of the operations its page calls by its permission (ledger.entry.read for the closes, the asset clearing account's items, consolidation, settlement and allocation runs, plan/actual, the center balances and the margin; sales.billing.read for profitability), and for the spend the reads behind its analytics queries (the spend lines' datasets, the organisation and the names); held by TestNavigationNeedsWhatThePageNeeds to the contract and to the analytics' Source.Permissions",
+        "r": "internal/web/ui/ds/shell.go NavRow.All, NavFor · internal/web/ui/nav.go · internal/web/nav_needs_test.go (TestNavigationNeedsWhatThePageNeeds) · ui TestNavFor · TestCrawl · ADR-0052 As built (the crawl)",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Fixed (batch 128, crawlfix): a reader of revenue contracts at an order with none yet is told it is still to come, with the way back to the order (200, no refusal); the links to the stock and the movements by a material's number (from a valuation, a stock row and a material plan) are offered only to a person who may read materials",
+        "r": "internal/web/revrec_new.go · ui/revrec_contracts.go · internal/web/stock.go, valuation_document.go, mrp_plans.go · ui/stock_list.go · TestRevRecNewStubbed · TestStockStubbedPermissions · TestValuationStubbed · TestMrpPlansStubbed · TestCrawl",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step. Fixed (batch 128, crawlfix): a currency's periods and liquidity items with no flow say so and what to change (a later date, every flow, the blocked items counted)",
+        "r": "internal/web/ui/cash_forecast.go forecastEmpty · ui TestCash · TestCrawl",
         "src": "po:2026-12-16",
         "c": []
        },
        {
         "s": "T",
-        "t": "Links on a page that fail for the person shown them (the crawl's refused-link and 4xx findings): a sales order's link to a new revenue contract shown to a role that may not write one; the stock's and a valuation's links by material number answer 422 to a role without materials.material.read. Show a link only to a person whose permissions its page needs, or link by id",
-        "r": "internal/web/ui/salesorders_order.go · internal/web/stock.go, valuation.go · internal/web/e2e/crawl_known_test.go (refused-link, 4xx)",
-        "src": "po:2026-12-16",
-        "c": []
-       },
-       {
-        "s": "T",
-        "t": "Lists whose frame says nothing when they have no rows (the crawl's empty-list findings): a company's cash forecast with no forecast draws an empty table frame without the empty state's text and next step",
-        "r": "internal/web/cash_forecast.go · internal/web/e2e/crawl_known_test.go (empty-list)",
-        "src": "po:2026-12-16",
-        "c": []
-       },
-       {
-        "s": "T",
-        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown",
+        "t": "Screens without parameters that no person reaches by a link in the crawl's data (the crawl's orphan findings, 14): the explorer's documents and forecast, the asset acquisition and impairment forms, the asset history sheet's download, the asset order expenses, a new incoming payment, the aging's, GR/IR's, open items', trial balance's and ledger reconciliation's downloads and the drill-downs to their entries. Link each from the page a person starts it from, or seed the crawl's data so the link it already has is shown. Batch 128 (crawlfix) linked two (the forecast from the explorer before a query, the order expenses from the asset history sheet before a company is chosen); the twelve left are offered only with data the crawl's tenant does not have (an asset, an unapplied receipt, a report with rows, two ledgers) or from an explorer's answer, each said on its line: they wait for the crawl's data, not the screens",
         "r": "internal/web/e2e/crawl_known_test.go (orphan) · crawl_world_test.go seedCrawl",
+        "src": "po:2026-12-16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "The try-out's crawl findings of 17 Dec (34, from the story's 30 people) beyond the test world's, fixed in the screens (batch 128, crawlfix): a consolidation run with no statements in its status (queued, running, failed, discarded) offers none, and a statement's address for it says they come once it is computed (was 409); a tax registration's period that has not ended on the company's date shows that on its draft's page with 200 (was 409 tax.period_not_ended; other refusals unchanged); the ledger's reports (trial balance, open items, GR/IR, ledger reconciliation) and an account's period totals are offered only to a person who may read entries and companies, since each is chosen by company (the external auditor holds no tenancy.org.read and got 400: the narrower reading, for the product owner); a metric alert leads to its watcher only for the watcher's creator (another person's is not found to them, was 404); the crawl counts a route that leads on by a redirect to a page that answers as reached (the sales order's link to its revenue contract was an orphan on the try-out)",
+        "r": "internal/web/consolidation_statement.go · ui/consolidation_run.go · internal/web/tax_draft.go · ui/tax_return.go · internal/web/reports.go mayLedgerReports · clearings.go · accounts.go · metrics_alerts.go · internal/web/e2e/crawl_test.go visit · TestConsolidationStatementsStubbed · TestTaxRefused · TestReportsWithoutCompanies · TestAccountsRefusedAndInvalid · TestMetricAlertsStubbed · TestCrawlerFindsEachKind · ADR-0052 As built (the crawl)",
         "src": "po:2026-12-16",
         "c": []
        }
@@ -10893,6 +10928,20 @@
         "t": "Step-up, step 3 (the try-out and its evidence): the try-out's provider registered with the amr value mfa, its sign-in stand-in asking the person to confirm the second factor on a page of its own when max_age or acr_values are asked and then issuing a fresh auth_time and amr pwd, mfa; scripts/try-it.sh's ERP_STEP_UP_SECOND_FACTOR=optional removed, so the try-out runs the production rule; a browser test of a role grant and an AI policy change across the step-up, which found that a plain form's redirect to the provider broke the page's form-action, now answered with the continue page; erp eval's live run mints the administrator's token again once it is 30 seconds old; the try-out's tour shows the step-up",
         "r": "internal/platform/authn/authntest/server.go (AskSecondFactor) · signinstub (TestPicker, checkStepUp) · scripts/try-it.sh register · internal/web/home.go signInAgain · internal/eval live.go (liveTenant.Admin), run.go (setUp) · TestStepUpInTheBrowser · TestAdminSignsInAgain · docs/try-it.md stop 16 · ADR-0031 As built (step-up, step 3) · ADR-0052 As built (step-up)",
         "src": "po:2026-12-15",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Step-up, more access changes (stepup2): ending a role assignment (endRoleAssignment), ending a company access (endCompanyAccess), granting a permission to a role and ending one (grantRolePermission, endRolePermission), and creating and ending a segregation-of-duties rule (createSodRule, endSodRule) marked x-step-up (each x-agent: false with 401 and 403 declared already: nothing in breaking-accepted.txt); their six web forms keep the draft across the sign-in, drawn as they now stand when changed meanwhile; the browser suite's round trips of the six on the step-up stack and the browser test sends a new rule on a stale sign-in; the walkthrough's step 172 has each refused on a stale sign-in and made on a fresh one",
+        "r": "api/openapi.yaml x-step-up · api/operations_test.go stepUpOperations · TestStepUpOperations · internal/web approval_draft.go draftFields, users_grants.go, roles_grant.go, roles_sod.go, ui keptNotice · TestStepUpUserForms, TestStepUpRoleForms · e2e TestRoundTripsOfAccessBehindStepUp, TestStepUpInTheBrowser (stepUpRuleInTheBrowser), formledger_test.go · walkthrough step 172 (step_up_changes, step_up_twice), api's re-mint list · ADR-0031 As built (more access changes behind the step-up) · ADR-0052 As built (step-up, six more forms) · ADR-0085 As built · 04-api-design §4.9 · docs/try-it.md stop 16",
+        "src": "po:2026-12-17",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Segregation of duties between binding a person to the identity provider (identity.principal.bind) and administering access (identity.access.manage): made by the tenant as every rule is (createSodRule), none seeded for a new tenant whose first administrator holds every permission; the story makes it in step 173: refused naming Ada while tenant_admin holds both, tenant_admin's binding ended from tomorrow and the rule in force from then, binding given to Ivan Identity's identity_binder role, giving him tenant_admin as well refused naming him, and Ivan binding Noor, a new person",
+        "r": "walkthrough step 173 (step_bind_sod) · ADR-0031 As built (binding apart from access) · docs/try-it.md stop 16",
+        "src": "po:2026-12-17",
         "c": []
        },
        {
@@ -14172,36 +14221,36 @@
      },
      {
       "s": "P",
-      "t": "Form round trips, finance (C1): the not-yet forms of ledger, payables, treasury, close, fixed assets, revenue and reporting (85, of which 8 sent both ways and 48 accepted only by the browser tests), each a roundTrip with its refusal at a field or a waiver with its reason; notYet and notYetMost lowered with each. Ledger done (batch 127 rtfin, 16): a company created, changed, activated, blocked and unblocked, an exchange rate, a journal entry parked typed and from a file, a parked entry's lines from a file, posted, cancelled, its approval request withdrawn, a posted entry reversed, open items cleared, an entry parked from a template and a template retired; four buttons' refusals waived (activate, unblock, post, retire); a round trip presses the button the person clicks (its name, value and formaction sent). Payables done (batch 127 rtfin2, 18): a supplier requested and its unblocking requested, an invoice captured from its document, changed, matched, held, released, posted, reversed and cancelled, down payments cleared against it, an agent's recommendation decided, a payment run proposed, its proposal cancelled, a run rejected, released and its second approval asked for again, a bank file sent; four buttons' refusals waived (an invoice's match, a proposal's cancellation, a run's submit, a bank file's transmit); reasons and comments no page shows are read back on the audit history. Treasury done but one (batch 127 rtfin2, 5): a statement line's agent proposal rejected and another accepted, a line excluded, matched by hand to the incoming payments' clearing account and posted; the rules' run again stays on notYet: newBank leaves no line a rule matches after the import, so the run writes nothing a round trip could read back. Left: treasury's rules run, close, fixed assets, revenue and reporting (46)",
-      "r": "internal/web/e2e/formledger_test.go (notYet, waived) · roundtrip_test.go roundTrip (press) · formclient_test.go press · roundtrips_ledger_test.go · roundtrips_payables_test.go · roundtrips_treasury_test.go · ADR-0052 As built (every form's round trip)",
-      "src": "po:2026-12-16",
-      "c": []
-     },
-     {
-      "s": "T",
-      "t": "Form round trips, controlling (C1): the not-yet forms of cost and profit centers, hierarchies, planning, internal orders, settlement, allocations and analytics (53, of which 3 sent both ways and 14 accepted only), as roundTrip with refusal or waiver",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "t": "Form round trips, finance (C1): the not-yet forms of ledger, payables, treasury, close, fixed assets, revenue and reporting (85, of which 8 sent both ways and 48 accepted only by the browser tests), each a roundTrip with its refusal at a field or a waiver with its reason; notYet and notYetMost lowered with each. Ledger done (batch 127 rtfin, 16): a company created, changed, activated, blocked and unblocked, an exchange rate, a journal entry parked typed and from a file, a parked entry's lines from a file, posted, cancelled, its approval request withdrawn, a posted entry reversed, open items cleared, an entry parked from a template and a template retired; four buttons' refusals waived (activate, unblock, post, retire); a round trip presses the button the person clicks (its name, value and formaction sent). Payables done (batch 127 rtfin2, 18): a supplier requested and its unblocking requested, an invoice captured from its document, changed, matched, held, released, posted, reversed and cancelled, down payments cleared against it, an agent's recommendation decided, a payment run proposed, its proposal cancelled, a run rejected, released and its second approval asked for again, a bank file sent; four buttons' refusals waived (an invoice's match, a proposal's cancellation, a run's submit, a bank file's transmit); reasons and comments no page shows are read back on the audit history. Treasury done but one (batch 127 rtfin2, 5): a statement line's agent proposal rejected and another accepted, a line excluded, matched by hand to the incoming payments' clearing account and posted; the rules' run again stays on notYet: newBank leaves no line a rule matches after the import, so the run writes nothing a round trip could read back. Close done but two (batch 128 rtfin3, 17): March's revaluation cancelled; a period closed, opened, locked and its unlock asked for; an agent's accrual proposal rejected; a close started, its manual task done and reopened, its check run and the close signed off; a year close started, its task done and reopened, its check run and the year signed off; a year carried forward; five buttons' refusals waived (a period's close, open and lock, a close's and a year close's check); reasons no page shows are read back on the audit history. The revaluation's preview and its post stay on notYet: the preview is answered on its own page (200, nothing written) and the post's form is drawn only on that answer, which roundTrip cannot open with a GET. Fixed assets done (batch 128 rtfin3, 15): an asset created, changed and cancelled; an acquisition from a clearing line posted and reversed; an impairment posted; a retirement and a transfer posted and reversed; a depreciation run started; a lease contract entered, corrected and activated; a lease run posted; three buttons' refusals waived (an asset's cancellation, a lease's activation, the depreciation run's start, whose company, year and period come from the preview's filter). Left: treasury's rules run, the revaluation's preview and post, revenue and reporting (14)",
+      "r": "internal/web/e2e/formledger_test.go (notYet, waived) · roundtrip_test.go roundTrip (press) · formclient_test.go press · roundtrips_ledger_test.go · roundtrips_payables_test.go · roundtrips_treasury_test.go · roundtrips_close_test.go · roundtrips_assets_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },
      {
       "s": "P",
-      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal). Sourcing done in batch 127 rtops2: the 10 forms of contracts (a new one, its release, its termination read back on its audit history, a scheduling agreement's call-off) and of requests for quotation (a new one, its publication, a quotation, its close, a cancellation, an award) (roundtrips_sourcing_test.go; 3 buttons waive their refusal); receiving (3) left",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "t": "Form round trips, controlling (C1): the not-yet forms of cost and profit centers, hierarchies, planning, internal orders, settlement, allocations and analytics (53, of which 3 sent both ways and 14 accepted only), as roundTrip with refusal or waiver. Master data done (batch 128 rtctl, 17 more, all 19 of the group): a cost center's new validity, locks and move to a profit center and category; a profit center requested, its texts changed, its new validity, lock, move to another segment and assignment to a further company; a segment created and renamed; a hierarchy created, and on the standard one a node added, renamed, moved and removed and a cost center placed; no button, so no waiver; each request read back through the API as the center change waiting on its center or hierarchy, its reason on the center's page (a hierarchy's: the change's page) and the filtered changes' list, what it asks for on the change's page; what is written at once (a profit center waiting as itself, texts, segments, a hierarchy) read back as itself. Internal orders done (batch 128 rtctl, 11): an order created, its budget set, supplemented and transferred, its settlement rule set, an order released and one closed, an order settled and the settlement reversed, a settlement run started from its preview and a run's reversal asked for; five buttons' refusals waived (release, close, a settlement's reversal, the run's start, whose company, year and period come from the preview's filter, and the run's reversal). Left: planning, allocations and analytics",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · roundtrips_controlling_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18)",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "s": "D",
+      "t": "Form round trips, purchasing (C2): requisitions, RFQs, contracts, orders, their changes and goods receipts (25, of which 3 sent both ways and 19 accepted only), as roundTrip with refusal or waiver. Ordering done in batch 127 rtops: the 12 forms of orders, their changes and requisitions (roundtrips_ordering_test.go; 7 buttons waive their refusal). Sourcing done in batch 127 rtops2: the 10 forms of contracts (a new one, its release, its termination read back on its audit history, a scheduling agreement's call-off) and of requests for quotation (a new one, its publication, a quotation, its close, a cancellation, an award) (roundtrips_sourcing_test.go; 3 buttons waive their refusal). Receiving done in batch 129 rtsales: its 3 forms, goods received, returned with a reason and the return reversed (roundtrips_receiving_test.go)",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · roundtrips_ordering_test.go · roundtrips_sourcing_test.go · roundtrips_receiving_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },
      {
-      "s": "T",
-      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver",
-      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · ADR-0052 As built (every form's round trip)",
+      "s": "P",
+      "t": "Form round trips, sales (C2): customers, quotations, sales orders, billing, customer invoices and receipts, receivables and collections (31, of which 2 sent both ways and 16 accepted only), as roundTrip with refusal or waiver. Selling done in batch 127 rtops2: the 13 forms of quotations (a new one, its revision, acceptance, decline and order), order entry (a new order, its change, a sales price) and sales orders (confirm, delivery, credit release and rejection, cancel) (roundtrips_selling_test.go; 5 buttons waive their refusal); customers, invoicing, receivables and collections left (18). Done in batch 129 rtsales but the two e-invoice forms (16): billing created, posted and cancelled; customer invoices entered, posted and a credit memo reversed; dunning runs confirmed, cancelled and started; dispute cases closed and resolved by credit memo; a receipt applied, a payment reset and a credit on account applied; a customer requested and a credit limit asked for (roundtrips_invoicing_test.go; the dunning run's confirmation waives its refusal); e-invoice render and send left (2): no stack builds a UAE company that renders e-invoices or a provider's connector",
+      "r": "internal/web/e2e/formledger_test.go (notYet) · roundtrip_test.go roundTrip · roundtrips_selling_test.go · roundtrips_invoicing_test.go · ADR-0052 As built (every form's round trip)",
+      "src": "po:2026-12-16",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Form round trips, stock and planning (C2): materials, movements, counts, valuation, outbound deliveries, MRP and S&OP (28, of which 5 sent both ways and 12 accepted only), as roundTrip with refusal or waiver. Done in batch 129 rtstock, all 28 by group: the stock master's 5 (a material changed, a new one confirmed no duplicate, a valuation made, its class and its price changed), counting's 4 (a count document made, counted, sent for a recount, its differences posted), the warehouse's 2 (a movement posted with its reason and text, a document reversed with the reversal's reason), shipping's 10 (a delivery made, picked, issued in part, the part reversed, issued, reversed, cancelled, released from its trade compliance block, closed short, its receipt confirmed) and planning's 7 (a material plan made and changed, a run started, an S&OP review started, its consensus changed, a draft submitted and another fixed); 8 buttons waive their refusal",
+      "r": "internal/web/e2e/formledger_test.go (notYet, waived) · roundtrip_test.go roundTrip · roundtrips_stock_test.go · roundtrips_shipping_test.go · roundtrips_planning_test.go · ADR-0052 As built (every form's round trip)",
       "src": "po:2026-12-16",
       "c": []
      },

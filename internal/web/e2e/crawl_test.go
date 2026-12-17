@@ -188,9 +188,14 @@ func (c *crawler) route(u *url.URL) string {
 // visit follows one link, its redirects within the workspace too (a
 // 3xx's Location, or htmx's HX-Redirect on a 2xx), and checks the page
 // it ends on. A redirect off the workspace (to the provider, for a
-// sign-in again) ends the visit, counted in offSite.
+// sign-in again) ends the visit, counted in offSite. A route that led on
+// by a redirect to a page that answered is reached as that page is: the
+// link to it works (a sales order's link to its revenue contract, which
+// leads to the contract once there is one, was an orphan on the
+// try-out, 2026-12-17).
 func (c *crawler) visit(ctx context.Context, v visit) {
 	u := v.u
+	var via []*url.URL
 	for hop := 0; ; hop++ {
 		c.pages++
 		res, body, err := fetch(ctx, c.hc, u, v.fragment)
@@ -203,8 +208,16 @@ func (c *crawler) visit(ctx context.Context, v visit) {
 		if res.StatusCode >= 300 && res.StatusCode < 400 {
 			location = res.Header.Get("Location")
 		}
-		if location == "" || res.StatusCode >= 400 || hop == 5 {
-			c.check(v, u, res, body)
+		if location == "" || res.StatusCode >= 400 || hop == maxHops {
+			// A chain cut at the hop limit still redirecting ends on no
+			// page: its routes are not reached through it.
+			if c.check(v, u, res, body) && location == "" {
+				for _, earlier := range via {
+					if p := c.routes.match(http.MethodGet, earlier); p != "" {
+						c.reached[p] = true
+					}
+				}
+			}
 			return
 		}
 		next, err := u.Parse(location)
@@ -217,6 +230,7 @@ func (c *crawler) visit(ctx context.Context, v visit) {
 			return
 		}
 		// htmx loads an HX-Redirect's target as a whole page.
+		via = append(via, u)
 		u, v.fragment = next, v.fragment && res.Header.Get("HX-Redirect") == ""
 	}
 }
@@ -244,27 +258,34 @@ func (c *crawler) inventory(u *url.URL) {
 	}
 }
 
+// maxHops is how many redirects a visit follows before it checks where
+// it is.
+const maxHops = 5
+
 // check checks the answer at u to the link v: its status, then, for a
-// page, what it shows.
-func (c *crawler) check(v visit, u *url.URL, res answer, body []byte) {
+// page, what it shows. It reports whether the page answered (reached).
+func (c *crawler) check(v visit, u *url.URL, res answer, body []byte) bool {
 	route := c.route(u)
 	note := "from " + v.from
 	switch s := res.StatusCode; {
 	case s >= 500:
 		c.add(route, kindServer, fmt.Sprintf("%d %s", s, note))
-		return
+		return false
 	case s == http.StatusNotFound:
 		c.add(route, kindNotFound, note)
-		return
+		return false
 	case s == http.StatusForbidden && v.nav:
 		c.add(route, kindNav, "refused, "+note)
-		return
+		return false
 	case s == http.StatusForbidden:
 		c.add(route, kindRefused, note)
-		return
+		return false
 	case s >= 400:
 		c.add(route, kindStatus, fmt.Sprintf("%d %s", s, note))
-		return
+		return false
+	case s >= 300: // a redirect with no way on, or a loop cut at the hop limit: on no page
+		c.add(route, kindStatus, fmt.Sprintf("%d, still redirecting, %s", s, note))
+		return false
 	}
 	if p := c.routes.match(http.MethodGet, u); p != "" {
 		c.reached[p] = true
@@ -272,6 +293,7 @@ func (c *crawler) check(v visit, u *url.URL, res answer, body []byte) {
 	if mt, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mt == "text/html" {
 		c.page(v, u, route, body)
 	}
+	return true
 }
 
 // answer is a response's status and headers; fetch has read its body.
