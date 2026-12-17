@@ -69,9 +69,14 @@ func signedOff(t *testing.T, s stack, who pgtest.Actor, path string) string {
 // (refused without one), which waits for the controller.
 func TestRoundTripsOfPeriods(t *testing.T) {
 	endToEnd(t)
-	s := newClosing(t, true)
+	// Without the fixture's January, whose unlock waits, so that March's
+	// unlock is the only one the periods' list shows.
+	s := newClosing(t, false)
 	s.f.Tenant.Grant(t, "audit.event.read", s.accountant)
 	v := visiting(t, s.stack)
+	posted := apiSend(t, s.stack, s.accountant, http.StatusCreated, "/v1/revaluation-runs",
+		fmt.Sprintf(`{"legal_entity_id": %q, "key_date": "2026-03-31"}`, s.f.DE), "")
+	s.run = uuid.MustParse(fmt.Sprint(posted["id"]))
 	run := "/close/revaluation/" + s.run.String()
 	roundTrip(t, v, trip{route: "POST /close/revaluation/{id}/cancel", page: run, form: run + "/cancel",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Rates of the 31st corrected by the bank"},
@@ -80,7 +85,7 @@ func TestRoundTripsOfPeriods(t *testing.T) {
 			return apiFields(t, s.stack, s.accountant, "/v1/revaluation-runs/"+s.run.String(), "status")
 		}, want: "status=cancelled", done: "The revaluation is cancelled: its entries are reversed.",
 		detail: auditOf(s.run), shown: []string{"Rates of the 31st corrected by the bank"},
-		list: "/close/revaluation?legal_entity_id=" + s.f.DE.String(), listed: []string{"2026-03-31"}})
+		list: "/close/revaluation?legal_entity_id=" + s.f.DE.String(), listed: []string{"2026-03-31", "Cancelled"}})
 
 	march := s.period(t, 3)
 	page, api := periodPage(march), "/v1/fiscal-periods/"+march.String()
@@ -111,7 +116,8 @@ func TestRoundTripsOfPeriods(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /close/periods/{id}/unlock", page: page, form: "period-unlock",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Stock count adjustment found after the lock"},
 		read: asked, want: "status=locked,period_unlock pending", done: "The unlock is asked for. It waits for the controller's approval.",
-		detail: auditOf(march), shown: []string{"Stock count adjustment found after the lock"}, list: periods, listed: []string{"Period 3 of 2026"}})
+		detail: auditOf(march), shown: []string{"Stock count adjustment found after the lock"}, list: periods,
+		listed: []string{"Period 3 of 2026", "Unlock requested"}})
 }
 
 // TestRoundTripsOfTheCloseCockpit: the agent's accrual proposal on
@@ -170,6 +176,9 @@ func TestRoundTripsOfTheCloseCockpit(t *testing.T) {
 			feb = fmt.Sprint(c["id"])
 		}
 	}
+	if feb == "" {
+		t.Fatal("no close of February after its start")
+	}
 	febPage, febAPI := "/closing/"+feb, "/v1/period-closes/"+feb
 	roundTrip(t, v, trip{route: "POST /closing/{id}/complete", page: febPage + "?task=AP_CUTOFF", form: febPage + "/complete",
 		wrong: map[string]string{"comment": strings.Repeat("x", 2001)}, field: "comment", right: map[string]string{"comment": "February's invoices all in by the 3rd"},
@@ -179,7 +188,8 @@ func TestRoundTripsOfTheCloseCockpit(t *testing.T) {
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "A late credit note from the courier"},
 		read: task(febAPI, "AP_CUTOFF"), want: "AP_CUTOFF=open note=<nil> passed=<nil>", done: "The task is open again.",
 		detail: auditOf(uuid.MustParse(feb)), shown: []string{"A late credit note from the courier"},
-		list: "/closing/tasks?" + url.Values{"assignee": {"all"}, "status": {"open"}}.Encode(), listed: []string{"Period 2 of 2026"}})
+		list:   "/closing/tasks?" + url.Values{"assignee": {"all"}, "status": {"open"}}.Encode(),
+		listed: []string{"Period 2 of 2026", "Supplier invoices of the period entered"}})
 
 	for _, l := range []string{"0L", "2L"} {
 		var period uuid.UUID
@@ -285,5 +295,4 @@ func TestRoundTripsOfTheYearEnd(t *testing.T) {
 		wrong: map[string]string{"comment": strings.Repeat("x", 2001)}, field: "comment", right: map[string]string{"comment": "2026 agreed with the auditors"},
 		read: signed, want: "signed_off,2026 agreed with the auditors", done: "The year close is signed off.",
 		shown: []string{"2026 agreed with the auditors"}, list: "/year-end?status=signed_off", listed: []string{"2026-12-31"}})
-
 }
