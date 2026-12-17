@@ -47,7 +47,11 @@ func newAccessPeople(t *testing.T) accessPeople {
 }
 
 // tomorrow is the UTC day after today, as a date field takes it.
-func tomorrow() string { return time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) }
+func tomorrow() string { return daysFromNow(1) }
+
+// daysFromNow is the UTC day n days after today, as a date field takes it
+// (the API's day of access is the UTC day).
+func daysFromNow(n int) string { return time.Now().UTC().AddDate(0, 0, n).Format(time.DateOnly) }
 
 // TestRoundTripsOfPeople: a new person (a create), an agent's name
 // changed (an edit at its version), a company granted to the agent (a
@@ -91,13 +95,22 @@ func TestRoundTripsOfPeople(t *testing.T) {
 
 	companies := func(t *testing.T) string {
 		t.Helper()
-		return fmt.Sprintf("companies=%d", len(apiItems(t, s.stack, s.ten.Human, "/v1/company-access?principal_id="+s.agent)))
+		var out []string
+		for _, g := range apiItems(t, s.stack, s.ten.Human, "/v1/company-access?principal_id="+s.agent) {
+			if g["legal_entity_id"] == s.us {
+				out = append(out, fmt.Sprintf("%v to %v", g["valid_from"], g["valid_to"]))
+			}
+		}
+		return strings.Join(out, ",")
 	}
+	// A grant may not start before today (identity.backdated_grant): its
+	// days are counted from today.
+	from, to := daysFromNow(30), daysFromNow(365)
 	roundTrip(t, v, trip{route: "POST /users/{id}/companies/new", page: agent + "/companies/new", form: "user-grant-form",
-		wrong: map[string]string{"legal_entity_id": s.us, "valid_from": "2027-02-01", "valid_to": "2027-01-01"}, field: "valid_to",
-		right: map[string]string{"valid_to": "2027-12-31"},
-		read:  companies, want: "companies=2", done: "The company was granted.",
-		shown: []string{"Acme Corp US", "Acme GmbH"}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
+		wrong: map[string]string{"legal_entity_id": s.us, "valid_from": from, "valid_to": daysFromNow(29)}, field: "valid_to",
+		right: map[string]string{"valid_to": to},
+		read:  companies, want: from + " to " + to, done: "The company was granted.",
+		shown: []string{"Acme Corp US", from, to, "Acme GmbH"}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
 
 	ended := func(path string) func(t *testing.T) string {
 		return func(t *testing.T) string {
@@ -109,12 +122,12 @@ func TestRoundTripsOfPeople(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /company-access/{id}/end", page: "/company-access/" + s.access + "/end", form: "user-end-form",
 		wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
 		read: ended("/v1/company-access/" + s.access), want: "valid_to=" + day, done: "The company access's end was set.",
-		shown: []string{"Acme GmbH"}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
+		shown: []string{"Acme GmbH", day}, list: "/users?kind=agent&status=all", listed: []string{"Matching bot"}})
 
 	roundTrip(t, v, trip{route: "POST /role-assignments/{id}/end", page: "/role-assignments/" + s.assignment + "/end", form: "user-end-form",
 		wrong: map[string]string{"valid_to": "2020-01-01"}, field: "valid_to", right: map[string]string{"valid_to": day},
 		read: ended("/v1/role-assignments/" + s.assignment), want: "valid_to=" + day, done: "The role's end was set.",
-		shown: []string{"Risk viewer"}, list: "/users", listed: []string{"Pia Person"}})
+		shown: []string{"Risk viewer", day}, list: "/users", listed: []string{"Pia Person"}})
 }
 
 // TestRoundTripsOfRoles: a new role (a create, refused first for a code
@@ -216,9 +229,16 @@ func TestRoundTripsOfSignInBehindStepUp(t *testing.T) {
 func newSteppedUpBinder(t *testing.T) steppedUp {
 	t.Helper()
 	s := steppedUpWith(t, "identity.principal.bind")
-	pgtest.Exec(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
-		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3)`, s.ten.ID, s.is.URL, s.ten.Human.ID)
+	registerProvider(t, s.ten, s.is.URL, s.ten.Human)
 	return s
+}
+
+// registerProvider registers the tenant's identity provider at issuer, as
+// the control plane registers it, by the principal by.
+func registerProvider(t *testing.T, ten pgtest.Tenant, issuer string, by pgtest.Actor) {
+	t.Helper()
+	pgtest.Exec(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
+		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3)`, ten.ID, issuer, by.ID)
 }
 
 // providerOption is the value of the first provider the binding's form

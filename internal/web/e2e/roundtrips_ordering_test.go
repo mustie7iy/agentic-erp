@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,17 +36,21 @@ func orderItems(t *testing.T, s stack, path string) string {
 	return fmt.Sprintf("%v v%v: %s", body["status"], body["version"], strings.Join(items, ", "))
 }
 
-// pendingFor is how many approval requests of the object id wait, read
-// through the API as who.
-func pendingFor(t *testing.T, s stack, who pgtest.Actor, id string) int {
+// requestsFor are the statuses of the approval requests of the object
+// id, read through the API as who, "none" when it has none.
+func requestsFor(t *testing.T, s stack, who pgtest.Actor, id string) string {
 	t.Helper()
-	n := 0
-	for _, a := range apiItems(t, s, who, "/v1/approval-requests?status=pending") {
+	var out []string
+	for _, a := range apiItems(t, s, who, "/v1/approval-requests?page_size=100") {
 		if strings.HasSuffix(fmt.Sprint(a["object_resource"]), id) {
-			n++
+			out = append(out, fmt.Sprint(a["status"]))
 		}
 	}
-	return n
+	if len(out) == 0 {
+		return "none"
+	}
+	slices.Sort(out)
+	return strings.Join(out, ",")
 }
 
 // TestRoundTripsOfPurchaseOrders: a new order (a create with a line,
@@ -89,6 +94,9 @@ func TestRoundTripsOfOrderDecisions(t *testing.T) {
 	s := newOrders(t)
 	v := visiting(t, s.stack)
 	small, large := ordersPath+"/"+s.small, ordersPath+"/"+s.large
+	// A fresh tenant's orders are numbered from PO100000 as newOrders
+	// makes them: the received one, then small (PO100001), then large
+	// (PO100002); the lists are checked for the order's own number.
 	status := func(path string) func(t *testing.T) string {
 		return func(t *testing.T) string {
 			t.Helper()
@@ -100,19 +108,19 @@ func TestRoundTripsOfOrderDecisions(t *testing.T) {
 		listed: []string{"PO100001"}})
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/close", page: small, form: "po-close",
 		read: status(small), want: "status=closed", done: "The order is closed.", shown: []string{"Closed"}, list: ordersPath + "?status=closed",
-		listed: []string{"Closed"}})
+		listed: []string{"PO100001"}})
 
 	waits := func(t *testing.T) string {
 		t.Helper()
-		return fmt.Sprintf("%s requests=%d", status(large)(t), pendingFor(t, s.stack, s.ten.Human, s.large))
+		return fmt.Sprintf("%s requests=%s", status(large)(t), requestsFor(t, s.stack, s.ten.Human, s.large))
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/release", page: large, form: "po-release",
-		read: waits, want: "status=pending_approval requests=1", done: "The order waits for the approval of its release.",
+		read: waits, want: "status=pending_approval requests=pending", done: "The order waits for the approval of its release.",
 		shown: []string{"Waiting for approval", "Open the approval request"}, list: ordersPath + "?status=pending_approval",
-		listed: []string{"Waiting for approval"}})
+		listed: []string{"PO100002"}})
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/cancel", page: large, form: "po-cancel",
-		read: waits, want: "status=cancelled requests=0", done: "The order is cancelled.", shown: []string{"Cancelled"}, list: ordersPath + "?status=cancelled",
-		listed: []string{"Cancelled"}})
+		read: waits, want: "status=cancelled requests=cancelled", done: "The order is cancelled.", shown: []string{"Cancelled"}, list: ordersPath + "?status=cancelled",
+		listed: []string{"PO100002"}})
 }
 
 // TestRoundTripsOfOrderChanges: a drafted change's toner lowered (an edit
@@ -126,11 +134,11 @@ func TestRoundTripsOfOrderChanges(t *testing.T) {
 	page := orderChangesPage(s.drafted) + "/" + s.draft
 	drafted := func(t *testing.T) string {
 		t.Helper()
-		return apiFields(t, s.stack, s.ten.Human, "/v1/purchase-orders/"+s.drafted+"/changes/"+s.draft, "status", "version")
+		return orderItems(t, s.stack, "/v1/purchase-orders/"+s.drafted+"/changes/"+s.draft)
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/changes/{change}/edit", page: page + "/edit", form: "pochange-form",
 		wrong: map[string]string{"item_quantity#2": "0"}, field: "item_quantity", right: map[string]string{"item_quantity#2": "3"},
-		read: drafted, want: "status=draft version=2", done: "The change is saved.",
+		read: drafted, want: "draft v2: Paper 10 EA at 12.00, Toner 3 KG at 3.00", done: "The change is saved.",
 		shown: []string{"Less toner this quarter"}, list: orderChangesPage(s.drafted), listed: []string{"Less toner this quarter"}})
 	order := func(t *testing.T) string { t.Helper(); return orderItems(t, s.stack, "/v1/purchase-orders/"+s.drafted) }
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/changes/{change}/submit", page: page, form: "pochange-submit",
@@ -181,17 +189,17 @@ func TestRoundTripsOfRequisitionDecisions(t *testing.T) {
 			qty, _ := m["quantity"].(map[string]any)
 			q = append(q, fmt.Sprintf("%v %v", qty["value"], qty["unit"]))
 		}
-		return fmt.Sprintf("%v v%v %s requests=%d", body["status"], body["version"], strings.Join(q, ","),
-			pendingFor(t, s.stack, s.f.Approver, s.draft.String()))
+		return fmt.Sprintf("%v v%v %s requests=%s", body["status"], body["version"], strings.Join(q, ","),
+			requestsFor(t, s.stack, s.f.Approver, s.draft.String()))
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/requisitions/{id}/edit", page: draft + "/edit", form: "requisition-form",
 		wrong: map[string]string{"pr_quantity": "four"}, field: "pr_quantity", right: map[string]string{"pr_quantity": "4"},
-		read: held, want: "draft v2 4 EA requests=0", done: "The requisition is changed.",
+		read: held, want: "draft v2 4 EA requests=none", done: "The requisition is changed.",
 		shown: []string{"Monitor", "600.00"}, list: "/purchasing/requisitions?status=draft", listed: []string{"600.00"}})
 	roundTrip(t, v, trip{route: "POST /purchasing/requisitions/{id}/submit", page: draft, form: "requisition-submit",
-		read: held, want: "pending_approval v3 4 EA requests=1", done: "The requisition is submitted",
+		read: held, want: "pending_approval v3 4 EA requests=pending", done: "The requisition is submitted",
 		shown: []string{"Monitor"}, list: "/purchasing/requisitions?status=pending_approval", listed: []string{"600.00"}})
 	roundTrip(t, v, trip{route: "POST /purchasing/requisitions/{id}/cancel", page: draft, form: "requisition-cancel",
-		read: held, want: "cancelled v4 4 EA requests=0", done: "The requisition is cancelled.",
+		read: held, want: "cancelled v4 4 EA requests=cancelled", done: "The requisition is cancelled.",
 		shown: []string{"Monitor"}, list: "/purchasing/requisitions?status=cancelled", listed: []string{"600.00"}})
 }

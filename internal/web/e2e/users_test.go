@@ -9,7 +9,6 @@ import (
 	"github.com/chromedp/chromedp"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
-	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // users is the stack of a configured tenant whose approver may manage
@@ -120,8 +119,7 @@ func TestUserBindingInTheBrowser(t *testing.T) {
 	person, _ := f.Must(201, "POST", "/v1/principals", `{"kind": "human", "display_name": "Bea Binder", "external_subject": "bea-browser"}`, "")
 	u := stackFor(t, f.Tenant, f.Approver)
 	// The tenant's provider, as the control plane registers it.
-	pgtest.Exec(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
-		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3)`, f.Tenant.ID, u.is.URL, f.Approver.ID)
+	registerProvider(t, f.Tenant, u.is.URL, f.Approver)
 	path := "/users/" + person["id"].(string)
 	src := axe(t)
 	browserCtx := browse(t)
