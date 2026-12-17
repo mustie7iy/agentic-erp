@@ -24,6 +24,9 @@ type rfqs struct {
 	dearer        string // the dollar quotation's id, ranked second
 }
 
+// publishedDue is the published request's due date.
+const publishedDue = "2099-12-31"
+
 func newRfqs(t *testing.T) rfqs {
 	t.Helper()
 	return newRfqsWith(t, nil)
@@ -44,10 +47,10 @@ func newRfqsWith(t *testing.T, more func(s *rfqs)) rfqs {
 	s.first, s.second = number(f.Supplier.String()), number(f.Vendor.String())
 	f.Must(201, "POST", "/v1/exchange-rates", `{"rate_type":"average","from_currency":"USD","to_currency":"EUR","valid_from":"2026-01-01","rate":"0.92","source":"ECB"}`, "")
 	account := f.Account(t, "2000", "520000")
-	made, tag := f.Must(201, "POST", "/v1/rfqs", fmt.Sprintf(`{"legal_entity_id": %q, "currency": "EUR", "due_date": "2099-12-31", "supplier_ids": [%q, %q],
+	made, tag := f.Must(201, "POST", "/v1/rfqs", fmt.Sprintf(`{"legal_entity_id": %q, "currency": "EUR", "due_date": %q, "supplier_ids": [%q, %q],
 		"items": [{"material_key": "CHAIR-ERGO-01", "description": "Office chairs, ergonomic", "quantity": {"value": "40", "unit": "EA"}, "account_id": %q,
 		"delivery_date": "2099-12-31"}, {"material_key": "DESK-01", "description": "Desks, height-adjustable", "quantity": {"value": "10", "unit": "EA"}, "account_id": %q}]}`,
-		f.DE, f.Supplier, f.Vendor, account, account), "")
+		f.DE, publishedDue, f.Supplier, f.Vendor, account, account), "")
 	s.published = made["id"].(string)
 	f.Must(200, "POST", "/v1/rfqs/"+s.published+":publish", "", tag)
 	quote := func(supplier fmt.Stringer, reference, currency, chairs, desks string) string {
