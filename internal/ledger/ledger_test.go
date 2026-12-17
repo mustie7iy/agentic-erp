@@ -95,8 +95,8 @@ func setup(tb testing.TB) env {
 	return setupWith(tb, nil)
 }
 
-// setupWith is setup with the configuration document extended so, the
-// periods of every fiscal year it has a number range for opened.
+// setupWith is setup with the configuration document changed by extend,
+// opening the periods of every fiscal year it has a number range for.
 func setupWith(tb testing.TB, extend func(*config.Config)) env {
 	tb.Helper()
 	ten := pgtest.NewTenant(tb, perms...)

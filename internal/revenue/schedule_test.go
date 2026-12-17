@@ -3,6 +3,7 @@ package revenue_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/revenue"
@@ -19,6 +21,10 @@ import (
 // endpointsAt are the context's endpoints with the clock at noon UTC of
 // the day (YYYY-MM-DD): company 2000 sets no time zone, so that is its
 // date today.
+// afterCalendar is the first day after the fiscal years the fixture sets
+// up (fixture.Years): 2027-01-01 in 2026, 2028-01-01 once 2027 is set up.
+func afterCalendar() string { return fmt.Sprintf("%d-01-01", slices.Max(fixture.Years())+1) }
+
 func endpointsAt(t *testing.T, day string) *revenue.Endpoints {
 	t.Helper()
 	pages, err := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
@@ -331,8 +337,8 @@ func TestScheduleRefusals(t *testing.T) {
 		e.Must(404, "GET", contracts+"/"+uuid.NewString()+"/schedule", "", "")
 	})
 	outside := []struct{ name, change, want string }{
-		{"a service period that leaves the calendar", overTime(2, "2025-07-01", "2026-06-30", "1200.00"), // 2025: never set up (fixture.Years)
-			"Obligation 2 (Support for the fiscal year): a day of its service period, 2025-07-01, lies in no fiscal year set up for company 2000"},
+		{"a service period that leaves the calendar", overTime(2, "2026-07-01", "2030-06-30", "1200.00"),
+			"Obligation 2 (Support for the fiscal year): a day of its service period, " + afterCalendar() + ", lies in no fiscal year set up for company 2000"},
 		{"a day it is satisfied on outside the calendar", satisfiedOn(1, "2025-12-31"),
 			"Obligation 1 (Machined bracket M8): the day it is satisfied on, 2025-12-31, lies in no fiscal year set up for company 2000"},
 	}

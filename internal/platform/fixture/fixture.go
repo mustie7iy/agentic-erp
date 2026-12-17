@@ -144,10 +144,9 @@ func SetRange(doc *config.Config, n config.NumberRange) {
 func yearRanges(company string, y int) []config.NumberRange {
 	var out []config.NumberRange
 	for dt, prefix := range DocumentTypes {
-		first := FirstNumber(dt, y)
-		last := first + 899999 // 999999 in 2026, 1999999 after
+		first, last := FirstNumber(dt, y), int64(999999)
 		if first != 100000 {
-			last = first + 999999
+			last = 1999999
 		}
 		if config.NumberedPerTenant(dt) { // unique in the tenant: each company's numbers apart (ADR-0082 §6)
 			prefix += company + "-"

@@ -20,14 +20,8 @@ import (
 
 const returnsOrders = "/v1/returns-orders"
 
-// docNo is the nth number of document type dt, with its prefix, that
-// company 2000 issues today: drawn from the range of the fiscal year of
-// its day today, UTC's (fixture.FirstNumber), so RO1000000 for the first
-// returns order from 2027.
-func docNo(prefix, dt string, n int) string { return fixture.NumberToday(prefix, dt, n) }
-
 // ro and cr are the nth returns order's and credit memo request's numbers
-// (docNo), space separated when more than one.
+// (fixture.NumberToday), space separated when more than one.
 func ro(n ...int) string { return nos("RO", "returns_order", n) }
 
 func cr(n ...int) string { return nos("CR", "credit_memo_request", n) }
@@ -35,7 +29,7 @@ func cr(n ...int) string { return nos("CR", "credit_memo_request", n) }
 func nos(prefix, dt string, n []int) string {
 	out := make([]string, len(n))
 	for i, k := range n {
-		out[i] = docNo(prefix, dt, k)
+		out[i] = fixture.NumberToday(prefix, dt, k)
 	}
 	return strings.Join(out, " ")
 }

@@ -1,7 +1,6 @@
 package procurement_test
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -31,10 +30,7 @@ func TestContractNumberTimeZone(t *testing.T) {
 		t.Run(c.zone, func(t *testing.T) {
 			f := fixture.NewWith(t, nil, func(doc *config.Config) {
 				doc.Company("2000").TimeZone = c.zone
-				doc.NumberRanges = slices.DeleteFunc(doc.NumberRanges, func(n config.NumberRange) bool {
-					return n.Company == "2000" && n.DocumentType == "contract" && n.FiscalYear == 2027 // the fixture's own from 2027 (fixture.Years)
-				})
-				doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "contract", FiscalYear: 2027, Prefix: "CU",
+				fixture.SetRange(doc, config.NumberRange{Company: "2000", DocumentType: "contract", FiscalYear: 2027, Prefix: "CU",
 					First: 100000, Last: 999999})
 			}, perms...)
 			f.API = apitest.NewWith(t, func(cfg *app.Config) { cfg.Now = func() time.Time { return c.at } })
