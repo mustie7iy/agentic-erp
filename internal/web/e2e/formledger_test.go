@@ -18,9 +18,12 @@ package e2e
 // message at its field, what was typed kept and nothing written). A row
 // that is not a round trip records what a test of the suite already
 // shows, which the ledger counts but does not take for a round trip.
+// answered: the form is accepted with its result on a page of its own
+// (200), drawn from the API's answer, rather than sent on (303): a run or
+// an evaluation, which keeps no page to come back to.
 type evidence struct {
 	accepted, refused string
-	trip              bool
+	trip, answered    bool
 }
 
 // waiver is a side of a form that cannot exist, and why: a form with
@@ -140,7 +143,8 @@ var formLedger = map[string]evidence{
 	"POST /journal/parked/{id}/lines":                             {accepted: "TestRoundTripsOfTheJournal", refused: "TestRoundTripsOfTheJournal", trip: true},
 	"POST /journal/parked/{id}/post":                              {accepted: "TestRoundTripsOfTheJournal", trip: true},
 	"POST /journal/parked/{id}/withdraw":                          {accepted: "TestRoundTripsOfTheJournal", refused: "TestRoundTripsOfTheJournal", trip: true},
-	"POST /key-figures/{id}/post":                                 {accepted: "TestAllocJobsInTheBrowser"},
+	"POST /key-figures/new":                                       {accepted: "TestRoundTripsOfKeyFigures", refused: "TestRoundTripsOfKeyFigures", trip: true},
+	"POST /key-figures/{id}/post":                                 {accepted: "TestRoundTripsOfKeyFigures", refused: "TestRoundTripsOfKeyFigures", trip: true},
 	"POST /lease-runs/new":                                        {accepted: "TestRoundTripsOfLeases", refused: "TestRoundTripsOfLeases", trip: true},
 	"POST /leases/new":                                            {accepted: "TestRoundTripsOfLeases", refused: "TestRoundTripsOfLeases", trip: true},
 	"POST /leases/{id}/activate":                                  {accepted: "TestRoundTripsOfLeases", trip: true},
@@ -148,8 +152,13 @@ var formLedger = map[string]evidence{
 	"POST /material-changes/{id}/confirm-not-duplicate":           {accepted: "TestRoundTripsOfMaterials", trip: true},
 	"POST /materials/new":                                         {accepted: "TestRoundTripsOfAMaterial", refused: "TestRoundTripsOfAMaterial", trip: true},
 	"POST /materials/{id}/edit":                                   {accepted: "TestRoundTripsOfMaterials", refused: "TestRoundTripsOfMaterials", trip: true},
-	"POST /metric-alerts/{id}/acknowledge":                        {accepted: "TestMetricJobsInTheBrowser"},
-	"POST /metric-watchers/new":                                   {accepted: "TestMetricJobsInTheBrowser", refused: "TestMetricJobsInTheBrowser"},
+	"POST /metric-alerts/{id}/acknowledge":                        {accepted: "TestRoundTripsOfMetricWatchers", trip: true},
+	"POST /metric-watchers/new":                                   {accepted: "TestRoundTripsOfMetricWatchers", refused: "TestRoundTripsOfMetricWatchers", trip: true},
+	"POST /metric-watchers/{id}/evaluate":                         {accepted: "TestRoundTripsOfMetricWatchers", trip: true, answered: true},
+	"POST /metric-watchers/{id}/pause":                            {accepted: "TestRoundTripsOfMetricWatchers", trip: true},
+	"POST /metric-watchers/{id}/remove":                           {accepted: "TestRoundTripsOfMetricWatchers", trip: true},
+	"POST /metric-watchers/{id}/resume":                           {accepted: "TestRoundTripsOfMetricWatchers", trip: true},
+	"POST /metric-watchers/{id}/snooze":                           {accepted: "TestRoundTripsOfMetricWatchers", refused: "TestRoundTripsOfMetricWatchers", trip: true},
 	"POST /org-units/new":                                         {accepted: "TestOrgUnitJobsInTheBrowser"},
 	"POST /org-units/{id}/block":                                  {accepted: "TestOrgUnitJobsInTheBrowser"},
 	"POST /outbound-deliveries/new":                               {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
@@ -234,7 +243,13 @@ var formLedger = map[string]evidence{
 	"POST /sales-orders/{id}/reject-credit":                       {accepted: "TestRoundTripsOfSalesOrders", refused: "TestRoundTripsOfSalesOrders", trip: true},
 	"POST /sales-orders/{id}/release-credit":                      {accepted: "TestRoundTripsOfSalesOrders", trip: true},
 	"POST /sales-prices/new":                                      {accepted: "TestRoundTripsOfOrderEntry", refused: "TestRoundTripsOfOrderEntry", trip: true},
-	"POST /saved-reports/new":                                     {accepted: "TestSavedRepJobsInTheBrowser"},
+	"POST /saved-reports/new":                                     {accepted: "TestRoundTripsOfSavedReports", refused: "TestRoundTripsOfSavedReports", trip: true},
+	"POST /saved-reports/{id}/remove":                             {accepted: "TestRoundTripsOfSavedReports", trip: true},
+	"POST /saved-reports/{id}/run":                                {accepted: "TestRoundTripsOfSavedReports", trip: true, answered: true},
+	"POST /saved-reports/{id}/schedule":                           {accepted: "TestRoundTripsOfSavedReports", refused: "TestRoundTripsOfSavedReports", trip: true},
+	"POST /saved-reports/{id}/shares/new":                         {accepted: "TestRoundTripsOfSavedReports", refused: "TestRoundTripsOfSavedReports", trip: true},
+	"POST /saved-reports/{id}/shares/{share}/end":                 {accepted: "TestRoundTripsOfSavedReports", trip: true},
+	"POST /saved-reports/{id}/unschedule":                         {accepted: "TestRoundTripsOfSavedReports", trip: true},
 	"POST /segments/new":                                          {accepted: "TestRoundTripsOfSegments", refused: "TestRoundTripsOfSegments", trip: true},
 	"POST /segments/{id}/edit":                                    {accepted: "TestRoundTripsOfSegments", refused: "TestRoundTripsOfSegments", trip: true},
 	"POST /settlement-runs/new":                                   {accepted: "TestRoundTripsOfSettlements", trip: true},
@@ -288,6 +303,11 @@ var waived = map[string]waiver{
 	"POST /journal/parked/{id}/post":                              {refused: "a button: nothing typed"},
 	"POST /leases/{id}/activate":                                  {refused: "a button: nothing typed"},
 	"POST /material-changes/{id}/confirm-not-duplicate":           {refused: "a button: nothing typed"},
+	"POST /metric-alerts/{id}/acknowledge":                        {refused: "a button: nothing typed"},
+	"POST /metric-watchers/{id}/evaluate":                         {refused: "a button: nothing typed"},
+	"POST /metric-watchers/{id}/pause":                            {refused: "a button: nothing typed"},
+	"POST /metric-watchers/{id}/remove":                           {refused: "a button: nothing typed"},
+	"POST /metric-watchers/{id}/resume":                           {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/goods-issue":                  {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/release":                      {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/reverse":                      {refused: "a button: nothing typed"},
@@ -312,6 +332,10 @@ var waived = map[string]waiver{
 	"POST /quotations/{id}/order":                                 {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /sales-orders/{id}/confirm":                             {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /sales-orders/{id}/release-credit":                      {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /saved-reports/{id}/remove":                             {refused: "a button: nothing typed"},
+	"POST /saved-reports/{id}/run":                                {refused: "a button: nothing typed"},
+	"POST /saved-reports/{id}/shares/{share}/end":                 {refused: "a button: nothing typed"},
+	"POST /saved-reports/{id}/unschedule":                         {refused: "a button: nothing typed"},
 	"POST /settlement-runs/new":                                   {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
 	"POST /settlement-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
 	"POST /templates/{id}/retire":                                 {refused: "a button: nothing typed"},
@@ -320,7 +344,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 69
+const notYetMost = 53
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -349,15 +373,6 @@ var notYet = []string{
 	"POST /consolidation/{id}/finalize",
 	"POST /customer-invoices/{id}/e-invoice",
 	"POST /customer-invoices/{id}/e-invoice/send",
-	"POST /key-figures/new",
-	"POST /key-figures/{id}/post",
-	"POST /metric-alerts/{id}/acknowledge",
-	"POST /metric-watchers/new",
-	"POST /metric-watchers/{id}/evaluate",
-	"POST /metric-watchers/{id}/pause",
-	"POST /metric-watchers/{id}/remove",
-	"POST /metric-watchers/{id}/resume",
-	"POST /metric-watchers/{id}/snooze",
 	"POST /org-units/new",
 	"POST /org-units/{id}/activate",
 	"POST /org-units/{id}/block",
@@ -374,13 +389,6 @@ var notYet = []string{
 	"POST /revenue-contracts/{id}/activate",
 	"POST /revenue-contracts/{id}/edit",
 	"POST /revenue-runs/new",
-	"POST /saved-reports/new",
-	"POST /saved-reports/{id}/remove",
-	"POST /saved-reports/{id}/run",
-	"POST /saved-reports/{id}/schedule",
-	"POST /saved-reports/{id}/shares/new",
-	"POST /saved-reports/{id}/shares/{share}/end",
-	"POST /saved-reports/{id}/unschedule",
 	"POST /tax/registrations/{id}/prepare",
 	"POST /tax/returns/{id}/file",
 	"POST /tax/returns/{id}/withdraw",

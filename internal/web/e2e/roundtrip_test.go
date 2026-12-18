@@ -46,11 +46,16 @@ type trip struct {
 	// the form's write, which keeps the form and sends nothing (ADR-0052 As
 	// built: step-up); the person signs in and sends it again.
 	stepUp bool
-	done   string   // what the page the person is sent on to says
-	detail string   // the detail page that shows the result; "": the page the person is sent on to
-	shown  []string // what the detail page shows of it
-	list   string   // the list page that shows the result
-	listed []string // what the list shows of it; nil: shown
+	// answered: the form is answered with its result on a page of its own
+	// (200), drawn from the API's answer, rather than sending the person on
+	// to the result: a run or an evaluation, whose answer is not kept as a
+	// page to come back to.
+	answered bool
+	done     string   // what the page the person is sent on to (or answered with) says
+	detail   string   // the detail page that shows the result; "": the page the person is sent on to
+	shown    []string // what the detail page shows of it
+	list     string   // the list page that shows the result
+	listed   []string // what the list shows of it; nil: shown
 }
 
 // roundTrip runs tr as the person v and notes it for the form ledger,
@@ -60,6 +65,8 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	test, _, _ := strings.Cut(t.Name(), "/")
 	if ev := formLedger[tr.route]; !ev.trip || (ev.accepted != test && ev.refused != test) {
 		t.Fatalf("form ledger: no round trip of %s names %s; add it to the ledger (formledger_test.go)", tr.route, test)
+	} else if ev.answered != tr.answered {
+		t.Fatalf("form ledger: %s's row says answered %v, its round trip %v", tr.route, ev.answered, tr.answered)
 	}
 	v = v.in(t)
 	at := &attempts{tr: tr, before: tr.read(t)}
@@ -75,10 +82,15 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	if tr.stepUp != at.challenged {
 		t.Errorf("%s: asked for a step-up %v, want %v", tr.route, at.challenged, tr.stepUp)
 	}
-	if r.status != http.StatusSeeOther {
+	landed := r
+	switch {
+	case tr.answered && r.status != http.StatusOK:
+		t.Fatalf("%s: got %d to %q, want 200 and the result on the page (%s)", tr.route, r.status, r.location(), mainText(r))
+	case !tr.answered && r.status != http.StatusSeeOther:
 		t.Fatalf("%s: got %d to %q, want 303 on to the result (%s)", tr.route, r.status, r.location(), mainText(r))
+	case !tr.answered:
+		landed = v.follow(r)
 	}
-	landed := v.follow(r)
 	shows(t, landed, tr.done)
 	detail := landed
 	if tr.detail != "" {
