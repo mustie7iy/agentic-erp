@@ -108,3 +108,60 @@ func TestRoundTripsOfPlanVersions(t *testing.T) {
 		read: locked, want: "code=BUD1 locked=false", done: "The version was unlocked.", shown: []string{"Open"},
 		list: "/plan-categories?code=BUD1", listed: []string{"BUD1", "Open"}})
 }
+
+// allocYear is the fiscal year newAllocations posts and runs in: a year
+// of data, never today's.
+const allocYear = "2026"
+
+// TestRoundTripsOfAllocations: the fixture's run of cycle SHARED
+// reversed (a button), so that cost center 1000's November costs are its
+// own again; cycle OFFICE created to distribute them to 2000 (refused
+// first for a percentage above 100); and OFFICE run for November
+// (refused first for a period the year does not have).
+func TestRoundTripsOfAllocations(t *testing.T) {
+	endToEnd(t)
+	a := newAllocations(t)
+	v := visiting(t, a.stack)
+	who := a.ten.Human
+	run := "/allocation-runs/" + a.run
+	roundTrip(t, v, trip{route: "POST /allocation-runs/{id}/reverse", page: run, form: "alloc-reverse",
+		read: func(t *testing.T) string {
+			t.Helper()
+			_, body := apiRead(t, a.stack, who, "/v1"+run)
+			return fmt.Sprintf("reversed=%v", body["reversed_at"] != nil)
+		}, want: "reversed=true", done: "The run was reversed.", shown: []string{"SHARED"},
+		list: "/allocation-runs?reversed=true", listed: []string{"SHARED", "900.00"}})
+
+	cycles := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, c := range apiItems(t, a.stack, who, "/v1/allocation-cycles?code=OFFICE") {
+			out = append(out, fmt.Sprintf("%v %v %v %v", c["code"], c["name"], c["kind"], c["sender_cost_center_code"]))
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /allocation-cycles/new", page: "/allocation-cycles/new?legal_entity_id=" + a.company, form: "alloc-cycle-form",
+		wrong: map[string]string{"code": "OFFICE", "name": "Office services", "sender": "1000", "receiver#1": "2000", "percentage#1": "150"},
+		field: "percentage", right: map[string]string{"percentage#1": "100"},
+		read: cycles, want: "OFFICE Office services distribution 1000", done: "The cycle was created.",
+		shown: []string{"OFFICE", "Office services"}, list: "/allocation-cycles"})
+	items := apiItems(t, a.stack, who, "/v1/allocation-cycles?code=OFFICE")
+	if len(items) != 1 {
+		t.Fatalf("got %d cycles OFFICE, want 1", len(items))
+	}
+	office := fmt.Sprint(items[0]["id"])
+	runs := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, a.stack, who, "/v1/allocation-runs") {
+			if r["allocation_cycle_id"] == office {
+				out = append(out, fmt.Sprintf("%v/%v reversed=%v", r["fiscal_year"], r["fiscal_period"], r["reversed_at"] != nil))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /allocation-cycles/{id}/run", page: "/allocation-cycles/" + office + "/run", form: "alloc-run",
+		wrong: map[string]string{"fiscal_year": allocYear, "period": "17"}, field: "period", right: map[string]string{"period": "11"},
+		read: runs, want: allocYear + "/11 reversed=false", done: "The cycle was run and its entry posted.",
+		shown: []string{"OFFICE", "900.00"}, list: "/allocation-runs", listed: []string{"OFFICE", "SHARED"}})
+}

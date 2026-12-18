@@ -35,8 +35,9 @@ var formLedger = map[string]evidence{
 	"POST /agent-runs/new":                                        {accepted: "TestRoundTripsOfAnAgentRun", refused: "TestRoundTripsOfAnAgentRun", trip: true},
 	"POST /agent-runs/{id}/cancel":                                {accepted: "TestRoundTripsOfAnAgentRun", trip: true},
 	"POST /ai-policy/edit":                                        {accepted: "TestRoundTripsBehindStepUp", refused: "TestRoundTripsBehindStepUp", trip: true},
-	"POST /allocation-cycles/{id}/run":                            {accepted: "TestAllocJobsInTheBrowser"},
-	"POST /allocation-runs/{id}/reverse":                          {accepted: "TestAllocJobsInTheBrowser"},
+	"POST /allocation-cycles/new":                                 {accepted: "TestRoundTripsOfAllocations", refused: "TestRoundTripsOfAllocations", trip: true},
+	"POST /allocation-cycles/{id}/run":                            {accepted: "TestRoundTripsOfAllocations", refused: "TestRoundTripsOfAllocations", trip: true},
+	"POST /allocation-runs/{id}/reverse":                          {accepted: "TestRoundTripsOfAllocations", trip: true},
 	"POST /approvals/{id}/approve":                                {accepted: "TestApprovalsInTheBrowser"},
 	"POST /approvals/{id}/cancel":                                 {accepted: "TestWithdrawInTheBrowser", refused: "TestWithdrawInTheBrowser"},
 	"POST /approvals/{id}/reject":                                 {accepted: "TestApprovalsInTheBrowser", refused: "TestApprovalsInTheBrowser"},
@@ -275,6 +276,7 @@ var formLedger = map[string]evidence{
 // waived are the sides that cannot exist, by route.
 var waived = map[string]waiver{
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
+	"POST /allocation-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/close":                              {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/lock":                               {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/open":                               {refused: "a button: nothing typed"},
@@ -326,13 +328,10 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 63
+const notYetMost = 60
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
-	"POST /allocation-cycles/new",
-	"POST /allocation-cycles/{id}/run",
-	"POST /allocation-runs/{id}/reverse",
 	"POST /approvals/{id}/approve",
 	"POST /approvals/{id}/cancel",
 	"POST /approvals/{id}/reject",
