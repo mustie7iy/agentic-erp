@@ -117,7 +117,9 @@ func TestQuotasAreEnforcedAndReported(t *testing.T) {
 		t.Fatalf("buckets after the second sweep: %d", n)
 	}
 	// With the tenant quota off only principals are limited; the real clock works too.
-	l = &Limiter{Principal: Quota{Rate: 1000, Burst: 1}}
+	// One token an hour: no pause between the two requests, however slow the
+	// runner, gives the token back (at 1000/s a 1 ms pause did, on GitHub).
+	l = &Limiter{Principal: Quota{Rate: 1.0 / 3600, Burst: 1}}
 	expect(t, "principal only, first", serve(l, ten, "x"), 204, nil)
 	expect(t, "principal only, second", serve(l, ten, "x"), 429, nil)
 }

@@ -156,13 +156,18 @@ func TestDeadline(t *testing.T) {
 	t.Run("none set", func(t *testing.T) {
 		// The header's deadline is far shorter than the read below waits, so
 		// a deadline left in place ends it long before the timer: wide
-		// margins, for loaded runners.
-		conn := serve(t, loopback, 10*time.Millisecond, header(0x20, 0, nil))
-		conn.RemoteAddr()                                                                 // reads the header
-		time.AfterFunc(500*time.Millisecond, func() { _ = conn.SetDeadline(time.Now()) }) // ends the read below
+		// margins, for loaded runners. The header's deadline is armed just
+		// before the header, already buffered, is read: a pause longer than
+		// it between the two would fail the header, so it is not a few
+		// milliseconds either. The clock starts before the timer is armed, so
+		// a pause between the two can only lengthen what is measured: with
+		// the deadline lifted the read lasts at least the timer's second.
+		conn := serve(t, loopback, 200*time.Millisecond, header(0x20, 0, nil))
+		conn.RemoteAddr() // reads the header
 		start := time.Now()
+		time.AfterFunc(time.Second, func() { _ = conn.SetDeadline(time.Now()) }) // ends the read below
 		_, err := conn.Read(make([]byte, 1))
-		if elapsed := time.Since(start); elapsed < 250*time.Millisecond {
+		if elapsed := time.Since(start); elapsed < 500*time.Millisecond {
 			t.Errorf("read: ended after %v with %v, want the header's deadline lifted", elapsed, err)
 		}
 	})
