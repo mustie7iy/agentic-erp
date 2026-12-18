@@ -53,26 +53,43 @@ func (s *Server) agentRunRoutes(route func(string, http.HandlerFunc)) {
 
 // agentRunScreens are the operations each of the lane's routes calls, by
 // its pattern; operations.go's Screens takes them in. A refused request
-// whose agent already has a run queued looks that run up, to link it.
+// whose agent already has a run queued looks that run up, to link it. A
+// run's page reads the recommendations of the run's session (ADR-0086
+// S2) when it has one.
 var agentRunScreens = map[string][]Operation{
 	"GET /agent-runs":              {opMe, opAgentRuns},
 	"GET /agent-runs/new":          {opMe},
 	"POST /agent-runs/new":         {opAgentRunAsk, opMe, opAgentRuns},
-	"GET /agent-runs/{id}":         {opMe, opAgentRun},
-	"POST /agent-runs/{id}/cancel": {opAgentRunCancel, opMe, opAgentRun},
+	"GET /agent-runs/{id}":         {opMe, opAgentRun, opAgentAdminRecs},
+	"POST /agent-runs/{id}/cancel": {opAgentRunCancel, opMe, opAgentRun, opAgentAdminRecs},
 }
 
 // agentRunPageSize is how many runs a page of the list shows.
 const agentRunPageSize = 25
 
 // The runs' status tabs in order, every status first (the list's
-// default), the statuses the workspace has words for, and the notices of
-// what was just done.
+// default), then a run's life as ADR-0086 S2 gives it; the statuses the
+// workspace has words for, and the notices of what was just done.
 var (
-	agentRunViews    = []string{"", "queued", "cancelled"}
-	agentRunStatuses = map[string]i18n.Key{"queued": i18n.AgentRunStatusQueued, "cancelled": i18n.AgentRunStatusCancelled}
-	agentRunDone     = map[string]i18n.Key{"asked": i18n.AgentRunDoneAsked, "cancelled": i18n.AgentRunDoneCancelled}
+	agentRunViews    = []string{"", "queued", "claimed", "running", "completed", "failed", "refused", "cancelled"}
+	agentRunStatuses = map[string]i18n.Key{"queued": i18n.AgentRunStatusQueued, "claimed": i18n.AgentRunStatusClaimed,
+		"running": i18n.AgentRunStatusRunning, "completed": i18n.AgentRunStatusCompleted, "failed": i18n.AgentRunStatusFailed,
+		"refused": i18n.AgentRunStatusRefused, "cancelled": i18n.AgentRunStatusCancelled}
+	agentRunDone = map[string]i18n.Key{"asked": i18n.AgentRunDoneAsked, "cancelled": i18n.AgentRunDoneCancelled}
 )
+
+// agentRunReasons are the words of why a run failed or was refused, by
+// the API's reason_code (an open enumeration): a code without words here
+// is said by the API's own reason alone.
+var agentRunReasons = map[string]i18n.Key{
+	"agents.runner_lost":          i18n.AgentRunReasonLost,
+	"agents.runner_failed":        i18n.AgentRunReasonRunnerFailed,
+	"agents.session_failed":       i18n.AgentRunReasonSessionFailed,
+	"agents.session_refused":      i18n.AgentRunReasonSessionRefused,
+	"identity.principal_blocked":  i18n.AgentRunReasonBlocked,
+	"identity.permission_missing": i18n.AgentRunReasonMissing,
+	"agents.invalid_parameters":   i18n.AgentRunReasonInvalid,
+}
 
 // agentRunKind is what a parameter's value is, as the API holds it to
 // (agents.ParamKind, ADR-0086 §3).

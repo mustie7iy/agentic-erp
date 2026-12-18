@@ -4295,8 +4295,23 @@ to overrule:
   day's number reached with when to ask again from `Retry-After` (a 429
   the screen answers itself; any other 429 fails the page as before).
 - **Not built, the API's to add**: an operation listing the askable
-  agents; a run naming its session and recommendation (S2); a requester
-  without `agents.session.read` cannot read the run asked for.
+  agents; a requester without `agents.session.read` cannot read the run
+  asked for. (A run naming its session, S2, is shown since S4b, below.)
+- **Past the queue (S4b, lane runpage, 2026-12-18).** The run's statuses
+  in words and tones: queued "Queued" and claimed "Picked up" (info),
+  running "Running" (info), completed "Completed" (success), failed
+  "Failed" (danger), refused "Refused" (warning), cancelled "Cancelled";
+  the list's tabs in that order after "All", and a "Picked up by" column
+  ("Waiting for a runner" for a queued run). A queued run's card is
+  "Waiting for a runner" and says no runner has picked it up yet and that
+  one is an operators' process. A run's page then shows, in this order,
+  "Why the run failed" / "Why the run was refused" (the code's words, the
+  code, and "What was reported", the API's `reason`), "What the agent
+  recommended" (the session's first page of recommendations, each linked
+  to its page, and all of them linked), and "Who is running it" (the
+  agent, "Picked up", "Held until" or "Hold passed" with a line on what it
+  means, the agent's session linked to its page), then what was asked and
+  the record with "Ended". ADR-0086's S4b notes give the reads.
 
 ## As built: the company a screen opens on (2026-12-18, review:batch131)
 
