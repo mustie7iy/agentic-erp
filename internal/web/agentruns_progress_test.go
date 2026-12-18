@@ -15,8 +15,8 @@ import (
 // one picked up and held, one running whose hold passed, one completed
 // with a recommendation, one lost whose recommendations the person may
 // not read, one refused for a reason the workspace has no words for by
-// an agent no longer known, and one whose session failed with nothing
-// said. Their pages by name, and the runner's id and name.
+// an agent no longer known, one whose session failed with nothing
+// said, and one in a status the workspace has no words for. Their pages by name, and the runner's id and name.
 type agentRunsPast struct {
 	pages  map[string]string
 	runner uuid.UUID
@@ -59,6 +59,7 @@ func addAgentRunProgress(t *testing.T, as *agentRunStub) agentRunsPast {
 		v.ClaimedBy, v.ClaimedByName, v.ClaimedAt = gen.OptUUID{}, gen.OptString{}, gen.OptDateTime{}
 		v.EndedAt, v.ReasonCode = gen.NewOptDateTime(at), gen.NewOptString("agents.another_code")
 	})
+	run("unknown status", "paused", func(v *gen.AgentRun) {})
 	as.st.routes = as.routes(t)
 	page := answerOf(t, &gen.RecommendationPage{Items: []gen.Recommendation{{ID: uuid.New(), Version: 1, SessionID: uuid.New(), AgentID: pr.runner,
 		ObjectType: "supplier_invoice", ObjectID: uuid.New(), Kind: "release_hold", Content: "Release the hold: the price list says so.",
@@ -100,6 +101,7 @@ func TestAgentRunProgressStubbed(t *testing.T) {
 			"Unknown"}},
 		"session failed": {pr.pages["session failed"], http.StatusOK, []string{"The agent's session failed", "agents.session_failed"}},
 		"no words":       {pr.pages["no words"], http.StatusOK, []string{"agents.another_code"}},
+		"unknown status": {pr.pages["unknown status"], http.StatusOK, []string{"paused"}},
 	})
 	if p := b.get(pr.pages["refused"]).page(t); strings.Contains(p.raw, "What was reported") {
 		t.Error("refused: got the API's words twice, want them once, in the workspace's place")
