@@ -119,6 +119,9 @@ if [ "$(cat "$tools/.gitleaks.version" 2>/dev/null || true)" != "$GITLEAKS_MODUL
   echo "$GITLEAKS_MODULE" >"$tools/.gitleaks.version"
 fi
 export PATH="$tools:$PATH"
+# temporal/'s analysers, built with its Go 1.27, which each-module.sh runs
+# there (scripts/ci-tools.sh, ADR-0035).
+export MODULE_TOOLS="$tools"
 git fetch -q origin main
 base="$(git merge-base origin/main HEAD)"
 # The classes GitHub's jobs and workflows are skipped by, for this tree as
@@ -310,7 +313,7 @@ else
   when deploy helm ./scripts/helm-checks.sh
   when deploy mirror ./scripts/test-mirror-images.sh
   when deploy nats ./scripts/nats-checks.sh
-  when deploy temporal env GOLANGCI=golangci-lint ./scripts/temporal-checks.sh
+  when deploy temporal env GOLANGCI="$tools/temporal/golangci-lint" ./scripts/temporal-checks.sh
   when promotion promotion bash -c './scripts/test-promotion-checks.sh && ./scripts/test-promotion-approvals.sh && ./scripts/test-rollback-drill.sh && ./scripts/test-restore-drill.sh'
 fi
 

@@ -108,7 +108,9 @@ esac
 fetch git-cliff "$v" "https://github.com/orhun/git-cliff/releases/download/v$v/git-cliff-$v-$triple.tar.gz" "git-cliff-$v/git-cliff" ci.yml GIT_CLIFF 512
 
 # The Go-built tools, as deploy.yml installs them, but those
-# scripts/ci-tools.sh pins (golangci-lint): its stamp and version are its own.
+# scripts/ci-tools.sh pins (golangci-lint, the temporal job's, which
+# ci-tools.sh builds into its temporal/ directory): its stamp and version
+# are its own, and the version must be one ci-tools.sh pins.
 for module in $(grep -o 'go install [^ ]*@v[^ ]*' .github/workflows/deploy.yml | awk '{print $3}' | sort -u); do
   name="$(basename "${module%@*}")"
   if grep -q "^$name " scripts/ci-tools.sh; then
