@@ -391,3 +391,32 @@ func TestRoundTripsOfRevenueContracts(t *testing.T) {
 		read: runs, want: "2026/5,2026/6", done: "The run is posted.", shown: []string{"2026"},
 		list: "/revenue-runs", listed: []string{"2026"}})
 }
+
+// TestRoundTripsOfARevaluation: March's revaluation previewed and posted
+// from the preview (a button: the preview's company, ledger and key
+// date), which the preview's answer alone draws.
+func TestRoundTripsOfARevaluation(t *testing.T) {
+	endToEnd(t)
+	s := newClosing(t, false)
+	v := visiting(t, s.stack)
+	revaluation := "/close/revaluation?legal_entity_id=" + s.f.DE.String()
+	previewed := func(t *testing.T, v *visitor) reply {
+		t.Helper()
+		f := formOf(t, v.get(revaluation), "/close/revaluation/preview")
+		f.set(t, "key_date", "2026-03-31")
+		r := f.submit(v, nil)
+		shows(t, r, "What the revaluation would value", "(10.00) EUR")
+		return r
+	}
+	runs := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, s.accountant, "/v1/revaluation-runs?legal_entity_id="+s.f.DE.String()) {
+			out = append(out, fmt.Sprintf("%v %v items=%v", r["key_date"], r["status"], r["item_count"]))
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /close/revaluation/post", page: "/close/revaluation/preview", reach: previewed, form: "/close/revaluation/post",
+		read: runs, want: "2026-03-31 posted items=1", done: "The revaluation is posted.", shown: []string{"2026-03-31", "Posted", "(10.00) EUR"},
+		list: revaluation, listed: []string{"2026-03-31", "Posted"}})
+}

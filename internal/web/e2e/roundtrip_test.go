@@ -24,6 +24,10 @@ import (
 type trip struct {
 	route string // the POST route the form is sent to, as routes.go registers it
 	page  string // the page that draws the form
+	// reach is how the person comes to the form when no page they open
+	// draws it: the answer of another form they send (a preview's, which
+	// draws the post of what it shows); nil: page is opened.
+	reach func(t *testing.T, v *visitor) reply
 	form  string // the form's id, or its action's path for a form without one
 	// press is the id of the submit button the person clicks, which sends
 	// its own name and value, to its own formaction when it names one; ""
@@ -63,7 +67,11 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	}
 	v = v.in(t)
 	at := &attempts{tr: tr, before: tr.read(t)}
-	f := tr.formOf(t, v.get(tr.page))
+	drawn := tr.reach
+	if drawn == nil {
+		drawn = func(_ *testing.T, v *visitor) reply { return v.get(tr.page) }
+	}
+	f := tr.formOf(t, drawn(t, v))
 	if route := routeOfAction(t, f); route != tr.route {
 		t.Fatalf("form %s is sent to %s, want %s", tr.form, route, tr.route)
 	}

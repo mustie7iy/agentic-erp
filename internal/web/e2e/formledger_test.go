@@ -66,7 +66,7 @@ var formLedger = map[string]evidence{
 	"POST /close/periods/{id}/lock":                               {accepted: "TestRoundTripsOfPeriods", trip: true},
 	"POST /close/periods/{id}/open":                               {accepted: "TestRoundTripsOfPeriods", trip: true},
 	"POST /close/periods/{id}/unlock":                             {accepted: "TestRoundTripsOfPeriods", refused: "TestRoundTripsOfPeriods", trip: true},
-	"POST /close/revaluation/post":                                {accepted: "TestCloseJobsInTheBrowser"},
+	"POST /close/revaluation/post":                                {accepted: "TestRoundTripsOfARevaluation", trip: true},
 	"POST /close/revaluation/{id}/cancel":                         {accepted: "TestRoundTripsOfPeriods", refused: "TestRoundTripsOfPeriods", trip: true},
 	"POST /closing/start":                                         {accepted: "TestRoundTripsOfTheCloseCockpit", refused: "TestRoundTripsOfTheCloseCockpit", trip: true},
 	"POST /closing/{id}/check":                                    {accepted: "TestRoundTripsOfTheCloseCockpit", trip: true},
@@ -282,6 +282,7 @@ var waived = map[string]waiver{
 	"POST /close/periods/{id}/close":                              {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/lock":                               {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/open":                               {refused: "a button: nothing typed"},
+	"POST /close/revaluation/post":                                {refused: "a button: nothing typed"},
 	"POST /closing/{id}/check":                                    {refused: "a button: nothing typed"},
 	"POST /companies/{id}/activate":                               {refused: "a button: nothing typed"},
 	"POST /companies/{id}/unblock":                                {refused: "a button: nothing typed"},
@@ -335,7 +336,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 49
+const notYetMost = 48
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -349,7 +350,6 @@ var notYet = []string{
 	"POST /change-requests/{id}/simulate",
 	"POST /change-requests/{id}/submit",
 	"POST /change-requests/{id}/withdraw",
-	"POST /close/revaluation/post",
 	"POST /close/revaluation/preview",
 	"POST /connectors/new",
 	"POST /connectors/{id}/disable",
