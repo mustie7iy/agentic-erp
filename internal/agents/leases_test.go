@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/agents"
@@ -18,6 +19,8 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/tenancy"
 )
 
@@ -228,6 +231,78 @@ func TestAgentRunLostAtOnce(t *testing.T) {
 	}
 	if n := count(t, person.Tenant, `SELECT count(*) FROM agents.run WHERE tenant_id = $1 AND status IN ('claimed', 'running')`); n != 0 {
 		t.Errorf("runs left held: got %d, want 0", n)
+	}
+}
+
+// beforeRunLock runs meanwhile (another request's work) once, just before
+// the transaction first reads a run under its lock: the interleaving a
+// concurrent request gets by luck, made certain.
+type beforeRunLock struct {
+	pgx.Tx
+	meanwhile func()
+	ran       *int
+}
+
+func (b beforeRunLock) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if *b.ran == 0 && strings.Contains(sql, "FROM agents.run WHERE id = $1 FOR UPDATE") {
+		*b.ran++
+		b.meanwhile()
+	}
+	return b.Tx.QueryRow(ctx, sql, args...)
+}
+
+// TestAgentRunChangedWhileFailed: a run that changes between the failure's
+// first read and its lock is refused as a version mismatch (412), even
+// at any version (*), and left as the other request left it: a claimed
+// run whose session starts meanwhile, and a lost running run (its
+// session's lock already held) whose slow runner renews the lease
+// meanwhile.
+func TestAgentRunChangedWhileFailed(t *testing.T) {
+	pages, _ := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
+	h := &agents.Endpoints{Pages: pages, Askable: askable(t), RunsPerDay: 1000, Runs: runOperations{}, People: app.LedgerPeople{},
+		AgentKind: identity.AgentKind, Requesters: identity.Actors{}, Companies: tenancy.Directory{}, RunLease: time.Minute}
+	start := func(machine apitest.Client, id string) {
+		machine.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "p", "model": "m", "run_id": "`+id+`"}`, "")
+	}
+	renew := func(machine apitest.Client, id string) { machine.Must(200, "POST", runs+"/"+id+":renew", "", "*") }
+	for _, tc := range []struct {
+		name      string
+		running   bool
+		meanwhile func(machine apitest.Client, id string)
+	}{
+		{name: "claimed, its session started", meanwhile: start},
+		{name: "lost while running, its lease renewed", running: true, meanwhile: renew},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			person, machine := claimer(t, "risk", "risk")
+			path, _ := requested(t, person, `{"agent": "risk"}`)
+			id := strings.TrimPrefix(path, runs+"/")
+			machine.Must(200, "POST", path+":claim", "", `"1"`)
+			if tc.running {
+				start(machine, id)
+				lapse(t, person)
+			}
+			ran := 0
+			err := apitest.InRequest(t, person.Tenant, machine.As, func(ctx context.Context) error {
+				tx, _ := reqctx.TxFrom(ctx) // InRequest always sets it
+				ctx = reqctx.WithTx(ctx, beforeRunLock{Tx: tx, meanwhile: func() { tc.meanwhile(machine, id) }, ran: &ran})
+				_, err := h.FailAgentRun(ctx, &gen.AgentRunFail{Reason: "Lost."}, gen.FailAgentRunParams{ID: uuid.MustParse(id), IfMatch: "*"})
+				return err
+			})
+			if ran != 1 {
+				t.Fatalf("the other request's work before the lock: ran %d times, want 1", ran)
+			}
+			if p := problem.From(err); p.Status != 412 || p.Code != "request.version_mismatch" {
+				t.Errorf("the failure: got %d %s (%v), want 412 request.version_mismatch", p.Status, p.Code, err)
+			}
+			got := status(t, person, path, agents.Running)
+			if got["reason_code"] != nil {
+				t.Errorf("the run's reason: got %v, want none", got["reason_code"])
+			}
+			if got["lease_passed"] != false {
+				t.Errorf("the run's lease passed: got %v, want false (held, as the other request left it)", got["lease_passed"])
+			}
+		})
 	}
 }
 

@@ -282,6 +282,12 @@ func TestAgentRunsAtOnce(t *testing.T) {
 	if fmt.Sprint(got) != "[202 409]" {
 		t.Errorf("statuses: got %v, want one 202 and one 409", got)
 	}
+}
+
+// TestAgentRunConstraintMapped: the insert meeting a queued run of the
+// agent (agent_run_one_at_a_time), which only two requests at once reach,
+// is the same problem as finding it queued; checked here without a race.
+func TestAgentRunConstraintMapped(t *testing.T) {
 	if p := problem.From(&pgconn.PgError{Code: "23505", ConstraintName: "agent_run_one_at_a_time"}); p.Status != 409 || p.Code != "agents.run_in_progress" {
 		t.Errorf("the constraint: got %d %s, want 409 agents.run_in_progress", p.Status, p.Code)
 	}
