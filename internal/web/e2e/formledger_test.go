@@ -223,10 +223,10 @@ var formLedger = map[string]evidence{
 	"POST /receipts/new":                                          {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
 	"POST /receipts/{id}/apply":                                   {accepted: "TestRoundTripsOfAnIncomingPaymentOnAccount", refused: "TestRoundTripsOfAnIncomingPaymentOnAccount", trip: true},
 	"POST /receipts/{id}/reset":                                   {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
-	"POST /revenue-contracts/new":                                 {accepted: "TestRevRecJobsInTheBrowser"},
-	"POST /revenue-contracts/{id}/activate":                       {accepted: "TestRevRecJobsInTheBrowser"},
-	"POST /revenue-contracts/{id}/edit":                           {accepted: "TestRevRecJobsInTheBrowser"},
-	"POST /revenue-runs/new":                                      {accepted: "TestRevRecJobsInTheBrowser", refused: "TestRevRecJobsInTheBrowser"},
+	"POST /revenue-contracts/new":                                 {accepted: "TestRoundTripsOfRevenueContracts", trip: true},
+	"POST /revenue-contracts/{id}/activate":                       {accepted: "TestRoundTripsOfRevenueContracts", trip: true},
+	"POST /revenue-contracts/{id}/edit":                           {accepted: "TestRoundTripsOfRevenueContracts", refused: "TestRoundTripsOfRevenueContracts", trip: true},
+	"POST /revenue-runs/new":                                      {accepted: "TestRoundTripsOfRevenueContracts", refused: "TestRoundTripsOfRevenueContracts", trip: true},
 	"POST /role-assignments/{id}/end":                             {accepted: "TestRoundTripsOfAccessBehindStepUp", refused: "TestRoundTripsOfAccessBehindStepUp", trip: true},
 	"POST /roles/new":                                             {accepted: "TestRoundTripsOfRoles", refused: "TestRoundTripsOfRoles", trip: true},
 	"POST /roles/{id}/edit":                                       {accepted: "TestRoundTripsOfRoles", refused: "TestRoundTripsOfRoles", trip: true},
@@ -322,6 +322,8 @@ var waived = map[string]waiver{
 	"POST /quotations/{id}/accept":                                {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /quotations/{id}/decline":                               {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /quotations/{id}/order":                                 {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /revenue-contracts/new":                                 {refused: "a button: nothing typed"},
+	"POST /revenue-contracts/{id}/activate":                       {refused: "a button: nothing typed"},
 	"POST /sales-orders/{id}/confirm":                             {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /sales-orders/{id}/release-credit":                      {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /settlement-runs/new":                                   {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
@@ -333,7 +335,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 53
+const notYetMost = 49
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -370,10 +372,6 @@ var notYet = []string{
 	"POST /org-units/{id}/edit",
 	"POST /org-units/{id}/unblock",
 	"POST /regression-suites/new",
-	"POST /revenue-contracts/new",
-	"POST /revenue-contracts/{id}/activate",
-	"POST /revenue-contracts/{id}/edit",
-	"POST /revenue-runs/new",
 	"POST /saved-reports/new",
 	"POST /saved-reports/{id}/remove",
 	"POST /saved-reports/{id}/run",

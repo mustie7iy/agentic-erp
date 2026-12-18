@@ -315,3 +315,79 @@ func TestRoundTripsOfTaxReturns(t *testing.T) {
 		want: "status=filed filing=CRA-0420-00042 " + filedOn, done: "The return is recorded as filed.",
 		shown: []string{"Filed", "CRA-0420-00042", filedOn}, list: s.registrationPage(), listed: []string{"2026-01-01", "Filed", "Withdrawn"}})
 }
+
+// obligationsOf is what the API holds of the revenue contract's
+// obligations: each "no timing from-to price", in their order, with the
+// contract's status.
+func obligationsOf(t *testing.T, s stack, who pgtest.Actor, contract string) string {
+	t.Helper()
+	code, body := apiRead(t, s, who, "/v1/revenue-contracts/"+contract)
+	if code != http.StatusOK {
+		return fmt.Sprintf("status=%d", code)
+	}
+	out := []string{fmt.Sprint(body["status"])}
+	obligations, _ := body["obligations"].([]any) // a contract without obligations holds none
+	for _, raw := range obligations {
+		o, _ := raw.(map[string]any)                               // an obligation is an object
+		price, _ := o["standalone_selling_price"].(map[string]any) // shows <nil> without one
+		out = append(out, fmt.Sprintf("%v %v %v-%v %v", o["obligation_no"], o["timing"], o["service_from"], o["service_to"], price["amount"]))
+	}
+	return strings.Join(out, ",")
+}
+
+// TestRoundTripsOfRevenueContracts: the third order's revenue contract
+// created (a button: the order is the page's), its first obligation set
+// over 2026 (refused first for a price that is no amount) and the
+// contract activated (a button); then recognition run for June (refused
+// first for a period that is no number).
+func TestRoundTripsOfRevenueContracts(t *testing.T) {
+	endToEnd(t)
+	s := newRecognizing(t)
+	v := visiting(t, s.stack)
+	who := s.ten.Human
+	contracts := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, c := range apiItems(t, s.stack, who, "/v1/revenue-contracts?sales_order_id="+s.bare.String()) {
+			out = append(out, fmt.Sprintf("%v %v", c["status"], c["sales_order_number"]))
+		}
+		return strings.Join(out, ",")
+	}
+	number := documentNumber(t, s.stack, who, "/v1/sales-orders/"+s.bare.String())
+	roundTrip(t, v, trip{route: "POST /revenue-contracts/new", page: "/revenue-contracts/new?order=" + s.bare.String(), form: "revrec-new",
+		read: contracts, want: "draft " + number, done: "The revenue contract is created, as a draft.",
+		shown: []string{number, "Draft"}, list: "/revenue-contracts?status=draft", listed: []string{number}})
+	items := apiItems(t, s.stack, who, "/v1/revenue-contracts?sales_order_id="+s.bare.String())
+	if len(items) != 1 {
+		t.Fatalf("got %d contracts of the order, want 1", len(items))
+	}
+	contract := fmt.Sprint(items[0]["id"])
+	page := "/revenue-contracts/" + contract
+	held := func(t *testing.T) string {
+		t.Helper()
+		return obligationsOf(t, s.stack, who, contract)
+	}
+	roundTrip(t, v, trip{route: "POST /revenue-contracts/{id}/edit", page: page + "/edit", form: "revrec-edit-form",
+		wrong: map[string]string{"timing_1": "over_time", "service_from_1": "2026-01-01", "service_to_1": "2026-12-31", "price_1": "lots"},
+		field: "price_1", right: map[string]string{"price_1": "900.00"},
+		read: held, want: "draft,1 over_time 2026-01-01-2026-12-31 900.00,2 point_in_time <nil>-<nil> 300.00", done: "The obligations are saved.",
+		detail: page, shown: []string{"Over time", "900.00"}, list: "/revenue-contracts?status=draft", listed: []string{number}})
+	roundTrip(t, v, trip{route: "POST /revenue-contracts/{id}/activate", page: page, form: "revrec-activate",
+		read: held, want: "active,1 over_time 2026-01-01-2026-12-31 900.00,2 point_in_time <nil>-<nil> 300.00",
+		done: "The contract is active: its transaction price is allocated.", shown: []string{"Active"},
+		list: "/revenue-contracts?status=active", listed: []string{number}})
+
+	runs := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, who, "/v1/revenue-recognition-runs") {
+			out = append(out, fmt.Sprintf("%v/%v", r["fiscal_year"], r["fiscal_period"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /revenue-runs/new", page: "/revenue-runs/new?legal_entity_id=" + s.f.DE.String(), form: "revrec-run-form",
+		wrong: map[string]string{"fiscal_year": "2026", "period": "June"}, field: "period", right: map[string]string{"period": "6"},
+		read: runs, want: "2026/5,2026/6", done: "The run is posted.", shown: []string{"2026"},
+		list: "/revenue-runs", listed: []string{"2026"}})
+}
