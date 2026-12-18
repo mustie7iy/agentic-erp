@@ -89,7 +89,23 @@
 # PR #206 (run 49049610436) and was stopped at 1804 s on that run's first
 # attempt. At 1800 its three runs are planned in four parts of some 22
 # minutes, 33 on a runner 1.45 times slower, inside go test's 45.
-1800 internal/web/e2e
+# Refreshed 2026-12-18 (batch 131): the four parts' three runs added up to
+# 8025 s on PR #228 (run 50199710482), 8093 s on main's run 50208866599,
+# 8885 s on PR #229's first run 50234349910 (2405, 2504, 2142 and 1834)
+# and at least 8674 s on its second, 50261851635, whose part 4/4 was
+# stopped by go test's 45 minutes at 2704 s with no test hung (1834 to
+# 1878 s on the other three runs: a slow runner). All four ran the same
+# 293 test functions, 206 of the form ledger's forms round-tripped
+# (formledger_test.go). The largest, 8885, is 2962 s a run. The suite is
+# planned at 3954, that figure times 275/206: the 69 forms still on the
+# ledger's notYet get round trips this month, each like the 206 before
+# it, so its time is scaled by the forms (an upper bound: its tests that
+# are not round trips do not grow). Its three runs are planned in eight
+# parts: some 1111 s each today and 1483 s, under SPLIT's 25 minutes,
+# when notYet is empty, about 36 minutes then on a runner 1.45 times
+# slower, inside go test's 45. Measure it again from a runner's log once
+# notYet is empty, and replace the projection with that figure.
+3954 internal/web/e2e
 1069 internal/web
 789 internal/inventory
 611 internal/ledger

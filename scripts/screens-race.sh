@@ -26,6 +26,14 @@
 # against 1739 to past 1804 s on the 13th; a third part leaves room for
 # the screens still to come.
 #
+# Five parts since 2026-12-18 (batch 131): a race run of the suite took up
+# to 2962 s on a runner by then (the race shards' parts, scripts/
+# ci-shard-weights.txt), so a third was some 990 s, 1430 on a slow runner,
+# and the weights plan it at 3954 s a run once the form ledger's 69 forms
+# still to come have their round trips. In five parts that is some 790 s
+# a part, 1150 on a runner 1.45 times slower, inside go test's 30 minutes
+# with room for a part dealt more than its share.
+#
 # The parts are computed, never listed: rest is the whole less the other
 # two packages, so a new package under internal/web lands in it without
 # anyone naming it, and a new test of the browser suite lands in one of its
@@ -73,7 +81,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="${SCREENS_RACE_ROOT:-$(dirname "$here")}"
 go="${SCREENS_RACE_GO:-go}"
 export LC_ALL=C # ci-shards.sh's sort order, which the lists below are compared in
-E2E_PARTS=3
+E2E_PARTS=5
 e2e_dir=internal/web/e2e
 parts=()
 for ((i = 1; i <= E2E_PARTS; i++)); do parts+=("e2e-$i"); done
