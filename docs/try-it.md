@@ -357,9 +357,12 @@ are the exact requests sent; you can skip them. To watch it live instead,
 start with `TRY_IT_PAUSE=tour make try-it`: it then waits for **Enter** at
 each of these steps.
 
-1. **Step 1, a company brought over from SAP.** SAP does not say the time
-   zone, so the first draft is refused; with it, the company is set up and
-   its people get their roles.
+1. **Step 1, a company brought over from SAP.** Maple kept last year's
+   books in SAP and goes live on 1 January of this year. SAP does not say
+   the time zone, so the first draft is refused; with it, the company is
+   set up and its people get their roles. Step 3 then migrates last year's
+   books, and the material master and stock at go-live in a run of this
+   year.
 2. **Step 4, a purchase.** Ben cannot approve his own request, Priya does;
    a price above the approved one needs a release; the chairs arrive.
 3. **Step 5, an invoice exception.** The same invoice sent twice under two

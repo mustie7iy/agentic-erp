@@ -60,9 +60,10 @@
 # unique in the database (ADR-0015 As built, tenant names): a run on a
 # database an earlier run left "Maple pilot" in names its tenants with
 # the run's time after them (RUN_TAG). The mock SAP extract is
-# the same on every run (fixed seed, January to September of this year);
-# the pilot's documents are dated today, the pilot company's date in its
-# time zone (scripts/walkthrough/dates.sh).
+# the same on every run (fixed seed, January to September of last year,
+# PREV, so always in the past: Maple goes live on 1 January of this year,
+# step 3); the pilot's documents are dated today, the pilot company's
+# date in its time zone (scripts/walkthrough/dates.sh).
 #
 # Needs bash 5 or later, as GitHub's runners have: macOS's
 # /bin/bash 3.2 runs a lone command in $(...) without the ERR trap, so a
@@ -6615,36 +6616,32 @@ step_year_end() {
   passed
 }
 
-# year_end_setup has Ada set up PREV through a change request: a journal
-# number range of the company for it, which creates its periods, closed,
-# in every ledger the company keeps (ADR-0045); Carla opens period 12.
+# year_end_setup shows PREV set up since step 1: the configuration
+# numbered SAP's year beside the go-live year (go_live_ranges), which
+# created PREV's periods in every ledger the company keeps (ADR-0045),
+# and step 3 opened its regular ones for the migration. December must be
+# open in each ledger for the year's last business and its revaluation:
+# from January to June a return filed in step 11 for a quarter of PREV
+# locked it in the leading ledger, which is unlocked as T32 has it
+# (period_open); the year's sign-off locks it again (year_end_sign_off).
 year_end_setup() {
-  as ada
-  say "Maple's books of $PREV were kept in SAP and its balances migrated (step 3); the auditors' adjustments to $PREV"
-  say "are entered here. Ada sets $PREV up: a journal number range of $CC for it, a change request like any other."
-  api 200 '"active configuration version \(.items[0].number)"' listConfigVersions -p is_active=true
-  local base cr
-  base=$(field '.items[0].number')
-  jq "{title: \"Fiscal year $PREV\", rationale: \"The year-end close of $PREV (ADR-0060)\", base_version: $base,
-    proposed: (.items[0].document | .number_ranges += [.number_ranges[] | select(.company == \"$CC\" and .document_type == \"journal_sa\" and .fiscal_year == $YEAR)
-      | .fiscal_year = $PREV])}" "$WORK/last.json" >"$WORK/prev-year.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @prev-year.json
-  cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "the change" "$(field '[.items[].path] | join(" ")')" "number_ranges[$CC/journal_sa/$PREV]"
-  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "status after activation" "$(field .status)" active
   as carla
-  say "$PREV's periods exist now in each ledger, closed. Carla opens period 12, December, in each, for the year's"
-  say "last business and its revaluation:"
+  say "Maple's books of $PREV were kept in SAP and migrated into $PREV's periods (step 3), which the configuration"
+  say "numbering $PREV created in step 1 in each ledger; the auditors' adjustments to $PREV are entered here."
   QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p page_size=100
-  expect "$PREV's periods in 0L and 2L, 12 regular and 4 special each" \
-    "$(field '"\([.items[] | select(.is_special | not)] | length) \([.items[] | select(.is_special)] | length) \([.items[].status] | unique | join(" "))"')" "24 8 closed"
-  local p
-  for p in $(field '.items[] | select(.period == 12) | "\(.id)/\(.version)"'); do
-    api 200 '"  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+  expect "$PREV's periods in 0L and 2L, 12 regular and 4 special each, the special ones closed" \
+    "$(field '"\([.items[] | select(.is_special | not)] | length) \([.items[] | select(.is_special)] | length) \([.items[] | select(.is_special) | .status] | unique | join(" "))"')" \
+    "24 8 closed"
+  say "Carla makes sure December is open in each ledger, for the year's last business and its revaluation:"
+  QUIET=1 api 200 '' listLedgers
+  local ledger
+  for ledger in $(field '.items[] | "\(.code)=\(.id)"'); do
+    period_open "${ledger#*=}" "$PREV" 12 "December's last business and the year-end revaluation of $PREV" >/dev/null
   done
+  as carla
+  api 200 '.items[] | select(.period == 12) | "  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' \
+    listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p page_size=100
+  expect "December of $PREV in each ledger" "$(field '[.items[] | select(.period == 12) | .status] | join(" ")')" "open open"
 }
 
 # year_end_business posts PREV's last business in December, in every
@@ -6685,7 +6682,8 @@ year_end_revaluation() {
   QUIET=1 api 200 '' listLedgers
   local ledger code run first
   say "Carla revalues the foreign-currency balances at $PREV-12-31 in each ledger: USD 2,000.00 booked at 1.36 is"
-  say "worth 1.38, a gain of CAD 40.00, and its reset is dated $YEAR-01-01."
+  say "worth 1.38, a gain of CAD 40.00, and its reset is dated $YEAR-01-01. SAP's balances in USD migrated into $PREV"
+  say "are revalued too: its USD bank account and the supplier's USD invoice still open at the year's end."
   for ledger in $(field '.items[] | "\(.code)=\(.id)"'); do
     code=${ledger%%=*}
     first=$(reset_period_open "${ledger#*=}")
@@ -6696,34 +6694,55 @@ year_end_revaluation() {
     expect "$code's run" "$(field .status)" posted
     expect "$code's revaluation of the RBC USD account" \
       "$(jq -r --arg a "$(account 1030)" '.items[] | select(.account_id == $a) | "\(.direction) \(.difference_lc.amount)"' "$WORK/last.json")" "gain 40.00"
+    expect "$code's revaluation of SAP's USD bank account and open USD payable" \
+      "$(jq -r --arg b "$(account 102000)" --arg p "$(account 211000)" '[.items[] | select(.account_id == $b or .account_id == $p)
+        | "\(.direction) \(.difference_lc.amount)"] | sort | join(", ")' "$WORK/last.json")" "gain 12.00, loss -30.00"
     if [ -n "$first" ]; then relock_period "$first"; fi
     printf '%s\t%s revaluation of %s\n' "$run" "$code" "$PREV" >>"$WORK/names"
   done
 }
 
 # reset_period_open LEDGER makes sure the ledger's period 1 of this year is
-# open for a revaluation's reset entry, and prints its id/version when it
-# had to be unlocked and opened (to lock it again after), nothing when it
-# was open. A locked one is unlocked as T32 has it: Tom asks, Carla, the
-# controller, approves, and Tom opens it.
+# open for a revaluation's reset entry (period_open), and prints its id
+# when it had to be unlocked (to lock it again after), nothing when it
+# was open.
 reset_period_open() {
-  local ledger=$1 period status request
-  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "ledger_id=$ledger" -p page_size=100
-  period=$(field '.items[] | select(.period == 1) | .id')
-  status=$(field '.items[] | select(.period == 1) | .status')
+  period_open "$1" "$YEAR" 1 "The reset of $PREV's year-end revaluation is dated $YEAR-01-01"
+}
+
+# period_open LEDGER YEAR PERIOD REASON makes sure the ledger's regular
+# period is open, and prints its id when it had to be unlocked, nothing
+# otherwise: an open one is left as it is, a closed one Carla opens, and a
+# locked one, which a return filed for its quarter locked (step 11), is
+# unlocked as T32 has it: Tom asks, giving REASON, Carla, the controller,
+# approves, and Tom opens it. Which it is depends on the day the story
+# runs (tax_first), never on a branch of its own.
+period_open() {
+  local ledger=$1 year=$2 n=$3 reason=$4 period status request
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$year" -p "ledger_id=$ledger" -p page_size=100
+  period=$(field ".items[] | select(.period == $n and (.is_special | not)) | .id")
+  status=$(field ".items[] | select(.period == $n and (.is_special | not)) | .status")
   case "$status" in
   open) return 0 ;;
+  closed)
+    {
+      as carla
+      QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
+      api 200 '"  period \(.fiscal_year)/\(.period): \(.status)"' openFiscalPeriod -p "id=$period" -if-match "$ETAG"
+    } >&2
+    return 0
+    ;;
   locked) ;;
-  *) fail "period $YEAR/1 of ledger $ledger is $status, neither open nor locked" ;;
+  *) fail "period $year/$n of ledger $ledger is $status, neither open, closed nor locked" ;;
   esac
   {
     as tom
-    say "Period $YEAR/1 is locked by the return filed for its quarter; Tom asks for it to be unlocked for the reset entry:"
+    say "Period $year/$n is locked by the return filed for its quarter; Tom asks for it to be unlocked: $reason."
     QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
     api 200 '"  period \(.fiscal_year)/\(.period): \(.status), unlock request \(.unlock_request_id[0:8])…"' unlockFiscalPeriod -p "id=$period" -if-match "$ETAG" \
-      -body "{\"reason\": \"The reset of $PREV's year-end revaluation is dated $YEAR-01-01\"}"
+      -body "{\"reason\": \"$reason\"}"
     request=$(field .unlock_request_id)
-    approve carla "$request" "For the year-end revaluation's reset only"
+    approve carla "$request" "Agreed: $reason"
     as tom
     QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
     api 200 '"  period \(.fiscal_year)/\(.period): \(.status)"' openFiscalPeriod -p "id=$period" -if-match "$ETAG"

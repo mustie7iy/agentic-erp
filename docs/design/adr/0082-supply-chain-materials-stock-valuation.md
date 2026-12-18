@@ -1487,6 +1487,24 @@ references are `integration.external_ref`'s.
   project stock), the stock over OData (batches: S2f5; serial numbers:
   S2g4), and
   topping a taken-over stock up to SAP's in a later run.
+- **The walkthrough's two-run go-live** (walkyear, review:batch128; no rule
+  changed). The story's SAP history is the year before the run's
+  (`PREV`), so that it lies in the past on every day of the year, and
+  Maple goes live on 1 January of the run's year. Its books of `PREV` load
+  in runs of `PREV` from an extract without the material master and the
+  stock (MARA, MAKT, MARM, MARC, MARD, MBEW, MCH1, MCHA, MCHB, EQUI, EQBS),
+  as the refusal above requires; the material master and stock SAP holds
+  at the cutover load in a run of the run's year, whose initial entries
+  fall in it, on an extract of SAP's master data without `PREV`'s
+  documents (journal, orders, receipts and invoices: a run of a later
+  year compares the open GR/IR positions and invoiced quantities of the
+  extract's orders with its own year's journal alone). The material master
+  goes with the stock, as a material held back for its stock (the laser
+  distance meter, S2g4) would otherwise load without it in `PREV`. That
+  run reconciles the stock (`Stock`, `Stock value total`, `Stock
+  accounts`, `Batch stock`, `Serial numbers`); a second run of the year
+  takes none of it over again (S2f5, S2g4). Walkthrough step 3,
+  `cutover_extract` and `golive_migration`.
 
 ### S2c (2026-11-19)
 

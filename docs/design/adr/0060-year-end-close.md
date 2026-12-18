@@ -1223,3 +1223,20 @@ on unless set false), a person who completed one of the year close's tasks
 as they stand is refused (409 `closing.signer_is_preparer`, naming them),
 before the checks run again. Walkthrough: step 42's `year_end_sign_off`,
 signed off by Fiona after Carla prepared the year close.
+
+**The walkthrough's `PREV` since walkyear** (review:batch128; no rule
+changed). The story's SAP history is now the year before the run's, so
+that it lies in the past on every day of the year: the configuration of
+step 1 numbers `PREV` beside the go-live year, which creates `PREV`'s
+periods, and step 3 migrates SAP's books into them (ADR-0082 As built S2p,
+the two-run go-live). Step 42's `year_end_setup` therefore no longer sets
+`PREV` up through a change request: it checks that `PREV`'s 12 regular and
+4 special periods exist in each ledger and makes December open in each,
+unlocking it as T32 has it where a return filed in step 11 for a quarter of
+`PREV` locked it in the leading ledger (from January to June). `PREV` now
+holds SAP's migrated entries beside the year's last business, so the
+year-end revaluation at `PREV`'s last day also revalues SAP's open items in
+USD and its USD bank account, with their resets on the first day of the
+run's year, and the carry-forward, archiving and retention of `PREV` count
+SAP's entries too; the checks read those figures from the API. "No other
+step posts into `PREV`" above no longer holds for step 3.
