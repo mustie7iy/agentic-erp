@@ -17,7 +17,6 @@ var knownFindings = []finding{
 	// whose answer the crawl's tenant does not give.
 	{"GET /analytics/documents", "everyone", "orphan", "linked from a row of the explorer's answer; the crawl asks no query"},
 	{"GET /asset-acquisitions/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
-	{"GET /asset-history-sheet.csv", "everyone", "orphan", "offered with a sheet shown; the crawl's tenant has no asset class"},
 	{"GET /asset-impairments/new", "everyone", "orphan", "linked from a fixed asset's page; the crawl's tenant has no asset (no asset class)"},
 	{"GET /receipts/new", "everyone", "orphan", "linked from an unapplied receipt's row; the crawl's tenant has none"},
 	{"GET /receivables/aging.csv", "everyone", "orphan", "offered with an aging that has items; the crawl's tenant has no open receivable"},
