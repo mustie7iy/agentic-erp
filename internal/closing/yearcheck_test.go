@@ -30,7 +30,7 @@ func withYearChecks(doc *config.Config) {
 	de := doc.Company("2000")
 	de.ChartOfAccounts = append(de.ChartOfAccounts, config.Account{Number: "330000", Name: "Retained earnings", Type: config.Equity})
 	de.YearEnd.RetainedEarningsAccount = "330000"
-	doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_sa", FiscalYear: 2027, First: 100000, Last: 999999})
+	fixture.SetRange(doc, config.NumberRange{Company: "2000", DocumentType: "journal_sa", FiscalYear: 2027, First: 100000, Last: 999999})
 	doc.Close.YearTasks = []config.CloseTask{
 		{Code: "ADJUSTED", Name: "Auditors' adjustments entered", Kind: config.CloseManual, DueDay: 10},
 		{Code: "NO_PARKED", Name: "No entry of the year left parked", Kind: config.CloseCheck, Check: "no_parked_entries", DueDay: 10,

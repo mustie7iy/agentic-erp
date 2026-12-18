@@ -63,7 +63,7 @@ func TestPlanningRunLotSizing(t *testing.T) {
 	}
 	id := plans + "/" + plan["id"].(string)
 	first := e.run(t)
-	if got := lotLine(t, first, e.bracket); got != "fixed 280 4 PR100000" {
+	if got := lotLine(t, first, e.bracket); got != "fixed 280 4 "+pr(0) {
 		t.Errorf("the fixed lot's line: got %s, want four lots of 70 proposed", got)
 	}
 	if got := e.items(t, first, e.bracket); got != "70 EA, 70 EA, 70 EA, 70 EA" {
@@ -84,13 +84,13 @@ func TestPlanningRunLotSizing(t *testing.T) {
 		t.Errorf("the change's audit: got %s, want the lot sizing after (%s) and the fixed lot before", detail, want)
 	}
 	second := e.run(t)
-	if got := lotLine(t, second, e.bracket); got != "replenish_to_maximum 400 3 PR100001" {
+	if got := lotLine(t, second, e.bracket); got != "replenish_to_maximum 400 3 "+pr(1) {
 		t.Errorf("the rerun's line: got %s, want 400 EA in three lots", got)
 	}
 	if got := e.items(t, second, e.bracket); got != "150 EA, 150 EA, 100 EA" {
 		t.Errorf("the rerun's requisition: got %s, want lots of 150, 150 and 100 EA", got)
 	}
-	if got := e.proposals(t); fmt.Sprint(got) != "map[PR100000:replaced PR100001:open]" {
+	if got := e.proposals(t); fmt.Sprint(got) != "map["+pr(0)+":replaced "+pr(1)+":open]" {
 		t.Errorf("the proposals: got %v, want the fixed lots replaced", got)
 	}
 	e.Must(200, "PATCH", id, `{"lot_size": "fixed", "fixed_lot_size": "1", "maximum_stock_level": null, "minimum_lot_size": null, "maximum_lot_size": null,
@@ -100,7 +100,7 @@ func TestPlanningRunLotSizing(t *testing.T) {
 	if got := fmt.Sprint(failed["status"], " ", errObj["code"]); got != "failed mrp.too_many_lots" {
 		t.Errorf("a fixed lot of 1 EA: got %s, want the run failed with mrp.too_many_lots", got)
 	}
-	if got := e.proposals(t); fmt.Sprint(got) != "map[PR100000:replaced PR100001:open]" {
+	if got := e.proposals(t); fmt.Sprint(got) != "map["+pr(0)+":replaced "+pr(1)+":open]" {
 		t.Errorf("the failed run's proposals: got %v, want nothing proposed or cancelled", got)
 	}
 }

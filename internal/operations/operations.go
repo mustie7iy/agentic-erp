@@ -311,6 +311,31 @@ func IsCancelled(ctx context.Context, id uuid.UUID, lock bool) (bool, error) {
 	return o.Status == Cancelled, err
 }
 
+// Begin moves a queued operation to running in the request's transaction,
+// under its row lock: for the context whose resource the operation works
+// on as that work is taken (an agent run claimed by its runner, ADR-0086
+// S2), which holds its own row first. One no longer queued is 409
+// platform.operation_not_queued and changes nothing.
+func Begin(ctx context.Context, id uuid.UUID) error {
+	tx, p, err := request(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE platform.operation SET status = 'running', version = version + 1, updated_by = $2
+		WHERE id = $1 AND status = 'queued'`, id, p.ID)
+	if err != nil {
+		return fmt.Errorf("operations: begin operation %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		o, err := get(ctx, tx, id, false)
+		if err != nil {
+			return err
+		}
+		return problem.Conflict("platform.operation_not_queued", "The operation is "+o.Status+"; only a queued operation begins.")
+	}
+	return nil
+}
+
 // Report records the progress of a queued or running operation. One that
 // has finished is left alone: progress reported late, by a worker still
 // busy after a cancellation, never brings it back to running.

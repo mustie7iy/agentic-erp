@@ -127,7 +127,7 @@ func TestProposalChangedDuringTheRun(t *testing.T) {
 		name, body, path, status, line string
 	}{
 		{"raised", `{"items": [%s]}`, "", "taken_over", "0 200 100 0 -"},
-		{"cancelled", "", ":cancel", "closed", "0 200 0 50 PR100001"},
+		{"cancelled", "", ":cancel", "closed", "0 200 0 50 " + pr(1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := setup(t)
@@ -147,7 +147,7 @@ func TestProposalChangedDuringTheRun(t *testing.T) {
 			if err := apitest.Committed(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error { return h.PlanRun(ctx, in.RunID) }); err != nil {
 				t.Fatal(err)
 			}
-			if got := e.proposals(t)["PR100000"]; got != c.status {
+			if got := e.proposals(t)[pr(0)]; got != c.status {
 				t.Errorf("the first proposal: got %s, want %s", got, c.status)
 			}
 			r, _ := e.Must(200, "GET", runs+"/"+in.RunID.String(), "", "")

@@ -89,10 +89,10 @@ func TestCreditMemoRequestForReturns(t *testing.T) {
 	if loc := rec.Header().Get("Location"); loc != creditRequests+"/"+id {
 		t.Errorf("Location: got %q, want %s/%s", loc, creditRequests, id)
 	}
-	fields(t, got, map[string]any{"document_number": "CR100000", "status": "open", "version": float64(1), "legal_entity_id": e.DE.String(),
+	fields(t, got, map[string]any{"document_number": cr(0), "status": "open", "version": float64(1), "legal_entity_id": e.DE.String(),
 		"company_code": "2000", "customer_id": e.customer.String(), "customer_number": "BP70000001", "customer_name": "Northwind Traders",
 		"billing_document_id": doc, "billing_document_number": billing["document_number"], "sales_order_id": order,
-		"sales_order_number": sold["document_number"], "returns_order_id": returns, "returns_order_number": "RO100000", "request_date": today,
+		"sales_order_number": sold["document_number"], "returns_order_id": returns, "returns_order_number": ro(0), "request_date": today,
 		"reason": nil, "currency": "EUR", "created_by": e.Tenant.Human.ID.String()})
 	if c := credits(t, got); c != "1: 1 EA = 3.33 EUR, 2: 1 KG = 2.50 EUR" {
 		t.Errorf("items: got %s, want 1: 1 EA = 3.33 EUR, 2: 1 KG = 2.50 EUR", c)
@@ -120,10 +120,10 @@ func TestCreditMemoRequestForReturns(t *testing.T) {
 		if n := e.audits(t, "sales.credit_memo_request.create", id); n != 1 {
 			t.Errorf("audit records: got %d, want 1", n)
 		}
-		want := map[string]any{"credit_memo_request_id": id, "document_number": "CR100000", "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
+		want := map[string]any{"credit_memo_request_id": id, "document_number": cr(0), "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
 			"customer_id": e.customer.String(), "customer_number": "BP70000001", "billing_document_id": doc,
 			"billing_document_number": billing["document_number"], "sales_order_id": order, "sales_order_number": sold["document_number"],
-			"returns_order_id": returns, "returns_order_number": "RO100000", "request_date": today,
+			"returns_order_id": returns, "returns_order_number": ro(0), "request_date": today,
 			"net_amount": map[string]any{"amount": "5.83", "currency": "EUR"}, "status": "open", "status_before": nil, "version": float64(1)}
 		if a, b := mustJSON(t, e.events(t, "credit_memo_request_changed", "credit_memo_request_id", id)), mustJSON(t, []map[string]any{want}); a != b {
 			t.Errorf("CreditMemoRequestChanged: got %s, want %s", a, b)
@@ -402,15 +402,15 @@ func TestCreditMemoRequestsListed(t *testing.T) {
 		return strings.Join(out, " "), token
 	}
 	for _, c := range []struct{ name, query, want string }{
-		{"by date", "", "CR100000 CR100001 CR100002"},
-		{"by number, the latest first", "order_by=document_number%20desc", "CR100002 CR100001 CR100000"},
+		{"by date", "", cr(0, 1, 2)},
+		{"by number, the latest first", "order_by=document_number%20desc", cr(2, 1, 0)},
 		{"another company's", "legal_entity_id=" + e.US.String(), ""},
-		{"a customer's", "customer_id=" + other.String(), "CR100002"},
-		{"a billing document's", "billing_document_id=" + doc, "CR100000 CR100001"},
-		{"a sales order's", "sales_order_id=" + order, "CR100000 CR100001"},
-		{"a returns order's", "returns_order_id=" + returns, "CR100000"},
-		{"the approved", "status=approved", "CR100001"},
-		{"by its number", "document_number=CR100002", "CR100002"},
+		{"a customer's", "customer_id=" + other.String(), cr(2)},
+		{"a billing document's", "billing_document_id=" + doc, cr(0, 1)},
+		{"a sales order's", "sales_order_id=" + order, cr(0, 1)},
+		{"a returns order's", "returns_order_id=" + returns, cr(0)},
+		{"the approved", "status=approved", cr(1)},
+		{"by its number", "document_number=" + cr(2), cr(2)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got, _ := numbers(t, c.query); got != c.want {
@@ -422,8 +422,8 @@ func TestCreditMemoRequestsListed(t *testing.T) {
 		for _, order := range []string{"", "&order_by=document_number"} {
 			page, token := numbers(t, "page_size=2"+order)
 			rest, last := numbers(t, "page_size=2"+order+"&page_token="+token)
-			if got := page + " " + rest; got != "CR100000 CR100001 CR100002" || last != "" {
-				t.Errorf("the two pages (%s): got %s and token %q, want CR100000 CR100001 CR100002 and none", order, got, last)
+			if got := page + " " + rest; got != cr(0, 1, 2) || last != "" {
+				t.Errorf("the two pages (%s): got %s and token %q, want %s and none", order, got, last, cr(0, 1, 2))
 			}
 		}
 	})

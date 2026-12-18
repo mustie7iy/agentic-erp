@@ -95,6 +95,7 @@ func TestAllocJobsInTheBrowser(t *testing.T) {
 			chromedp.WaitVisible(chromedp.CSS("#alloc-run-open")),
 			chromedp.Click(chromedp.CSS("#alloc-run-open")),
 			chromedp.WaitVisible(chromedp.CSS("#alloc-run-period")),
+			chromedp.SetValue(chromedp.CSS("#alloc-run-year"), "2026"), // the form offers the company's year today, 2027's from January
 			chromedp.SendKeys(chromedp.CSS("#alloc-run-period"), "11"),
 			chromedp.Evaluate[chromedp.Void](`document.querySelector('#alloc-run-button').scrollIntoView({block: "center"})`),
 			chromedp.Click(chromedp.CSS("#alloc-run-button")),
@@ -126,6 +127,7 @@ func TestAllocJobsInTheBrowser(t *testing.T) {
 	if err := chromedp.Do(phone,
 		chromedp.Navigate(a.url+"/key-figures/"+a.key+"/post"),
 		chromedp.WaitVisible(chromedp.CSS("#alloc-post-form")),
+		chromedp.SetValue(chromedp.CSS("#alloc-post-year"), "2026"),
 		chromedp.SendKeys(chromedp.CSS("#alloc-post-period"), "11"),
 		chromedp.SendKeys(chromedp.CSS("#line-1-cost_center"), "2000"),
 		chromedp.SendKeys(chromedp.CSS("#line-1-value"), "2,5"),

@@ -314,7 +314,8 @@ func (s *proposalScenario) everyStatementFails(t *testing.T, pool *database.Pool
 func (s *proposalScenario) clock(t *testing.T) {
 	e, a := s.e.in(t), s.a
 	a.Timeout = time.Minute
-	a.Now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) } // later than any request's own entry
+	later := time.Now().Add(time.Hour).UTC().Truncate(time.Microsecond) // later than any request's own entry, on any day the test runs
+	a.Now = func() time.Time { return later }
 	if err := a.Propose(context.Background(), workflows.ProposeInput{TenantID: e.Tenant.ID, RunID: uuid.New()}); err != nil {
 		t.Fatalf("unknown run: %v", err)
 	}

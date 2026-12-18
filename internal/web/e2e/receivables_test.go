@@ -84,8 +84,11 @@ func TestReceivablesInPseudoLocalesInTheBrowser(t *testing.T) {
 
 // TestReceivablesJobsInTheBrowser: the collector's job as they do it, each
 // state checked by axe, at a phone's and a desktop's width: from the aging
-// on a key date to the overdue customer's statement by its row, and from
-// the statement's open invoice to its entry.
+// on a key date to the overdue customer's statement by its row, the
+// statement's period chosen as the aging's year to its key date, and from
+// the statement's open invoice to its entry. The statement opens on the
+// year of the company's today, which holds no line from 2027 on: the
+// invoices are 2026's, so the period is typed.
 func TestReceivablesJobsInTheBrowser(t *testing.T) {
 	s := newReceivables(t)
 	src := axe(t)
@@ -102,6 +105,11 @@ func TestReceivablesJobsInTheBrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitForText(t, ctx, "/receivables/statement?", "Open at the period's end")
+		if err := chromedp.Do(ctx, chromedp.SetValue(chromedp.CSS("#statement-from"), "2026-01-01"),
+			chromedp.SetValue(chromedp.CSS("#statement-to"), "2026-12-10"), chromedp.Submit(chromedp.CSS("#statement-to"))); err != nil {
+			t.Fatal(err)
+		}
+		waitForText(t, ctx, "&to=2026-12-10", "Open at the period's end")
 		audit(t, ctx, src, "en", "ltr", width)
 		if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS(`a[href^="/journal/entries/"]`))); err != nil {
 			t.Fatal(err)

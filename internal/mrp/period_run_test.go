@@ -69,10 +69,10 @@ func TestPlanningRunPeriodLots(t *testing.T) {
 		t.Errorf("the plan: got %s, want weekly lots rounded to 10 EA", got)
 	}
 	r := e.run(t)
-	if got := line(t, r, e.bracket); got != "205 200 0 55 PR100000" {
+	if got := line(t, r, e.bracket); got != "205 200 0 55 "+pr(0) {
 		t.Errorf("the line: got %s, want a demand of 205 against 200 in stock, 55 short", got)
 	}
-	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 PR100000 first_requirement" {
+	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 "+pr(0)+" first_requirement" {
 		t.Errorf("the line's lots: got %s, want 60 in two weekly lots dated by their first requirement dates", got)
 	}
 	if got, want := schedule(t, r, e.bracket), "30@"+week+" 30@"+fortnight; got != want {
@@ -86,7 +86,7 @@ func TestPlanningRunPeriodLots(t *testing.T) {
 	}
 	e.Must(200, "PATCH", plans+"/"+plan["id"].(string), `{"lot_size": "lot_for_lot", "rounding_value": null}`, tag)
 	again := e.run(t)
-	if got := lotLine(t, again, e.bracket) + " " + schedule(t, again, e.bracket); got != "lot_for_lot 55 1 PR100001 -" {
+	if got := lotLine(t, again, e.bracket) + " " + schedule(t, again, e.bracket); got != "lot_for_lot 55 1 "+pr(1)+" -" {
 		t.Errorf("lot for lot: got %s, want the shortage in one lot, no schedule", got)
 	}
 	if got, _ := e.requisition(t, rows(t, again, "lines")[0]["requisition_id"].(string)); !strings.Contains(got, " "+today.Format(time.DateOnly)+" ") {
@@ -145,7 +145,7 @@ func TestPlanningRunPeriodLotsAtStart(t *testing.T) {
 	if got, want := schedule(t, r, e.bracket), "30@"+monday(week).Format(time.DateOnly)+" 30@"+monday(fortnight).Format(time.DateOnly); got != want {
 		t.Errorf("the schedule: got %s, want the two lots on their weeks' Mondays (%s)", got, starts)
 	}
-	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 PR100000 period_start" {
+	if got := lotLine(t, r, e.bracket) + " " + lotDate(t, r, e.bracket); got != "weekly 60 2 "+pr(0)+" period_start" {
 		t.Errorf("the line: got %s, want 60 in two weekly lots dated at the period's start", got)
 	}
 	if got, _ := e.requisition(t, rows(t, r, "lines")[0]["requisition_id"].(string)); !strings.Contains(got, " "+monday(week).Format(time.DateOnly)+" ") {

@@ -43,6 +43,10 @@ const (
 	// Text is 1 to 200 characters on one line: a value an agent matches
 	// exactly (a control's process), never prose for its prompt.
 	Text
+	// Company is a company's code, a Code that must name a legal entity
+	// the person asking may act in, when they ask and when the run is
+	// claimed (ADR-0086 S2).
+	Company
 )
 
 // Param is a parameter an agent takes.

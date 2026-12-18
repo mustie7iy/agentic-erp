@@ -83,8 +83,8 @@ func TestSopReview(t *testing.T) {
 	e.confirmed(t, "2 BOX")
 	e.ordered(t, "PO1", "released", "30")
 	run := e.run(t) // 109 in stock, 30 on order, 40 demanded: 151 proposed up to 250
-	if got := line(t, run, e.bracket); got != "40 109 30 151 PR100000" {
-		t.Fatalf("the run: got %s, want 40 109 30 151 PR100000", got)
+	if got := line(t, run, e.bracket); got != "40 109 30 151 "+pr(0) {
+		t.Fatalf("the run: got %s, want 40 109 30 151 "+pr(0), got)
 	}
 	p, tag := e.review(t, 2)
 	m1, m2, d1, d2 := months(t, p)

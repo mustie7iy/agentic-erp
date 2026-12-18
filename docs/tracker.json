@@ -9577,9 +9577,9 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "Ask an agent (S2): a run is claimed and settled: claimed and running under the run's lock then its Operation's, finished with the recommendation it made or failed with why; the status check and the one-at-a-time index widened to claimed and running; a requester deactivated since asking refused at the claim; a parameter naming a company checked against the requester's company access; whether a segregation-of-duties rule applies to asking",
-      "r": "ADR-0086 §S2 notes",
+      "r": "ADR-0086 As built S2 · api/openapi.yaml claimAgentRun, failAgentRun, startAgentSession run_id, AgentSession operation_id · db/migrations/000588_agent_run_claims · internal/agents claims.go · operations.Begin · walkthrough step 174 (step_ask_agent: claimed, started, completed; refused at the claim; failed by the runner)",
       "src": "po:2026-12-17",
       "c": []
      },

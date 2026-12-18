@@ -13,11 +13,26 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/sales"
 )
 
 const returnsOrders = "/v1/returns-orders"
+
+// ro and cr are the nth returns order's and credit memo request's numbers
+// (fixture.NumberToday), space separated when more than one.
+func ro(n ...int) string { return nos("RO", "returns_order", n) }
+
+func cr(n ...int) string { return nos("CR", "credit_memo_request", n) }
+
+func nos(prefix, dt string, n []int) string {
+	out := make([]string, len(n))
+	for i, k := range n {
+		out[i] = fixture.NumberToday(prefix, dt, k)
+	}
+	return strings.Join(out, " ")
+}
 
 // postedOrder is billedOrder with the billing document posted as a
 // customer invoice: what a returns order is for.
@@ -85,7 +100,7 @@ func TestReturnsOrderCreatedAndConfirmed(t *testing.T) {
 	if tag := rec.Header().Get("ETag"); tag != `"1"` {
 		t.Errorf("ETag: got %s, want \"1\"", tag)
 	}
-	fields(t, got, map[string]any{"document_number": "RO100000", "status": "draft", "version": float64(1), "legal_entity_id": e.DE.String(),
+	fields(t, got, map[string]any{"document_number": ro(0), "status": "draft", "version": float64(1), "legal_entity_id": e.DE.String(),
 		"company_code": "2000", "customer_id": e.customer.String(), "customer_number": "BP70000001", "customer_name": "Northwind Traders",
 		"billing_document_id": doc, "billing_document_number": billing["document_number"], "sales_order_id": order,
 		"sales_order_number": sold["document_number"], "returns_date": today, "reason": "wrong_item", "reason_text": "M10 was ordered",
@@ -126,7 +141,7 @@ func TestReturnsOrderCreatedAndConfirmed(t *testing.T) {
 		}
 	})
 	event := func(status string, before any, version float64) map[string]any {
-		return map[string]any{"returns_order_id": id, "document_number": "RO100000", "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
+		return map[string]any{"returns_order_id": id, "document_number": ro(0), "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
 			"customer_id": e.customer.String(), "customer_number": "BP70000001", "billing_document_id": doc,
 			"billing_document_number": billing["document_number"], "sales_order_id": order, "sales_order_number": sold["document_number"],
 			"returns_date": today, "reason": "wrong_item", "status": status, "status_before": before, "version": version}
@@ -142,7 +157,7 @@ func TestReturnsOrderCreatedAndConfirmed(t *testing.T) {
 	})
 	t.Run("confirmed once", func(t *testing.T) {
 		confirmed, tag := e.In(t).Must(200, "POST", returnsOrders+"/"+id+":confirm", "", `"1"`)
-		fields(t, confirmed, map[string]any{"status": "confirmed", "version": float64(2), "document_number": "RO100000"})
+		fields(t, confirmed, map[string]any{"status": "confirmed", "version": float64(2), "document_number": ro(0)})
 		if tag != `"2"` {
 			t.Errorf("ETag: got %s, want \"2\"", tag)
 		}
@@ -478,16 +493,16 @@ func TestReturnsOrdersListed(t *testing.T) {
 		return strings.Join(out, " "), token
 	}
 	for _, c := range []struct{ name, query, want string }{
-		{"by date, then in the order they were created", "", "RO100000 RO100001 RO100002"},
-		{"by number, the latest first", "order_by=document_number%20desc", "RO100002 RO100001 RO100000"},
-		{"a company's", "legal_entity_id=" + e.DE.String(), "RO100000 RO100001 RO100002"},
+		{"by date, then in the order they were created", "", ro(0, 1, 2)},
+		{"by number, the latest first", "order_by=document_number%20desc", ro(2, 1, 0)},
+		{"a company's", "legal_entity_id=" + e.DE.String(), ro(0, 1, 2)},
 		{"another company's", "legal_entity_id=" + e.US.String(), ""},
-		{"a customer's", "customer_id=" + other.String(), "RO100002"},
-		{"a billing document's", "billing_document_id=" + doc, "RO100000 RO100001"},
-		{"a sales order's", "sales_order_id=" + order, "RO100000 RO100001"},
-		{"the drafts", "status=draft", "RO100001"},
-		{"the confirmed", "status=confirmed", "RO100000 RO100002"},
-		{"by its number", "document_number=RO100001", "RO100001"},
+		{"a customer's", "customer_id=" + other.String(), ro(2)},
+		{"a billing document's", "billing_document_id=" + doc, ro(0, 1)},
+		{"a sales order's", "sales_order_id=" + order, ro(0, 1)},
+		{"the drafts", "status=draft", ro(1)},
+		{"the confirmed", "status=confirmed", ro(0, 2)},
+		{"by its number", "document_number=" + ro(1), ro(1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got, _ := numbers(t, c.query); got != c.want {
@@ -503,8 +518,8 @@ func TestReturnsOrdersListed(t *testing.T) {
 				t.Fatalf("first page (%s): got no next_page_token, want one", order)
 			}
 			rest, last := numbers(t, "page_size=2"+order+"&page_token="+token)
-			if got := page + " " + rest; got != "RO100000 RO100001 RO100002" {
-				t.Errorf("the two pages (%s): got %s, want RO100000 RO100001 RO100002", order, got)
+			if got := page + " " + rest; got != ro(0, 1, 2) {
+				t.Errorf("the two pages (%s): got %s, want %s", order, got, ro(0, 1, 2))
 			}
 			if last != "" {
 				t.Errorf("the last page's next_page_token (%s): got %q, want none", order, last)

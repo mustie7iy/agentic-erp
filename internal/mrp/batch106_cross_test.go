@@ -26,7 +26,7 @@ func TestPlanningRunInspectionStockWithPlannedDelivery(t *testing.T) {
 	e.deliverIn(t, 3)
 	e.confirmedOn(t, "50", day(7))
 	r := e.run(t)
-	if got := line(t, r, e.bracket); got != "50 0 0 50 PR100000" {
+	if got := line(t, r, e.bracket); got != "50 0 0 50 "+pr(0) {
 		t.Errorf("all in quality inspection: got %s, want no stock and 50 short", got)
 	}
 	if got, want := dating(t, r, e.bracket), "3 "+day(0)+" 50"; got != want {

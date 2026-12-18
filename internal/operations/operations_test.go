@@ -432,6 +432,45 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+// TestBegin: the context whose resource an operation works on moves it
+// from queued to running as the work is taken (an agent run's claim,
+// ADR-0086 S2); one no longer queued is a conflict that changes nothing,
+// an unknown one not found, and a dead transaction fails it.
+func TestBegin(t *testing.T) {
+	ten := pgtest.NewTenant(t, perms...)
+	o := start(t, ten, "test.taken")
+	begin := func(id uuid.UUID) error {
+		return inRequest(t, ten, ten.Agent, false, func(ctx context.Context) error { return operations.Begin(ctx, id) })
+	}
+	if err := begin(o.ID); err != nil {
+		t.Fatalf("begin: got %v, want none", err)
+	}
+	var status, by string
+	pgtest.Scan(t, `SELECT status, updated_by::text FROM platform.operation WHERE id = $1`, []any{o.ID}, &status, &by)
+	if status != operations.Running || by != ten.Agent.ID.String() {
+		t.Errorf("begun: got %s by %s, want running by the agent", status, by)
+	}
+	if err := begin(o.ID); problem.From(err).Code != "platform.operation_not_queued" {
+		t.Errorf("begun twice: got %v, want platform.operation_not_queued", err)
+	}
+	if err := begin(uuid.New()); problem.From(err).Code != "request.not_found" {
+		t.Errorf("an unknown operation: got %v, want request.not_found", err)
+	}
+	if err := operations.Begin(context.Background(), o.ID); err == nil {
+		t.Error("outside a request: got no error, want one")
+	}
+	pool := pgtest.Pool(t)
+	tx, err := pool.Begin(context.Background(), database.Scope{Role: "erp_app", TenantID: ten.ID})
+	if err != nil {
+		t.Fatalf("begin a transaction: %v", err)
+	}
+	tx.Rollback(context.Background())
+	dead := reqctx.WithPrincipal(reqctx.WithTx(context.Background(), tx), reqctx.Principal{ID: ten.Agent.ID, Kind: "agent", TenantID: ten.ID})
+	if err := operations.Begin(dead, o.ID); err == nil {
+		t.Error("begin on a dead transaction: got no error, want one")
+	}
+}
+
 func TestDatabaseFailures(t *testing.T) {
 	ten := pgtest.NewTenant(t, perms...)
 	pages, _ := pagination.NewCodec([]byte(strings.Repeat("p", 32)))

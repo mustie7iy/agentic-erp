@@ -52,9 +52,28 @@ var ApprovalPermissions = []string{"workflow.request.read", "workflow.request.de
 	"credit.limit.approve", "inventory.difference.approve"}
 
 // Years are the fiscal years the fixture sets up: 2026, which tests date
-// documents in, and the current year, which numbers documents dated today.
-func Years() []int {
-	if y := time.Now().Year(); y != 2026 {
+// documents in, and the year of today in every time zone, which numbers
+// documents dated today (yearsAt).
+func Years() []int { return yearsAt(time.Now()) }
+
+// aheadOfUTC is the most a time zone's day runs ahead of UTC's (UTC+14,
+// Pacific/Kiritimati).
+const aheadOfUTC = 14 * time.Hour
+
+// yearsAt are Years at instant now. The product dates a document today
+// by its company's day in the company's time zone (config.DocumentDay),
+// UTC's for the fixture's own companies, never by the machine's local
+// time: a run west of UTC on the evening of 31 December is already in the
+// new year by UTC's day while the local year is not. The year is taken
+// from the instant in the zone furthest ahead, so a company in any zone
+// whose day has reached a new year finds its ranges, from 10:00 UTC on 31
+// December; a company still in 2026 numbers from 2026's ranges, which are
+// always set up. At a later year's turn (2027 into 2028) a company in a
+// zone behind the furthest one finds no range of the ending year until
+// its own day turns too; that is left, as Years stays two years at most:
+// a later year's ranges all start at the same number (yearRanges).
+func yearsAt(now time.Time) []int {
+	if y := now.UTC().Add(aheadOfUTC).Year(); y != 2026 {
 		return []int{2026, y}
 	}
 	return []int{2026}
@@ -87,6 +106,35 @@ func Document(tb testing.TB) *config.Config {
 	return c
 }
 
+// FirstNumber is the first number of the fixture's range of document
+// type dt in fiscal year y (yearRanges): 100000 in 2026, and 1000000 in a
+// later year but for a type numbered per year. A test that reads the
+// number of a document dated today (its company's day, UTC's for the
+// fixture's companies) takes it from the year of that day.
+func FirstNumber(dt string, y int) int64 {
+	if y != 2026 && !config.NumberedPerYear(dt) {
+		return 1000000
+	}
+	return 100000
+}
+
+// NumberToday is the (n+1)th number, after prefix, of document type dt
+// that a fixture company issues dated today: from the range of the fiscal
+// year of UTC's day, its companies' (FirstNumber), so 100000 + n in 2026
+// and 1000000 + n from 2027 for a type not numbered per year.
+func NumberToday(prefix, dt string, n int) string {
+	return fmt.Sprintf("%s%d", prefix, FirstNumber(dt, time.Now().UTC().Year())+int64(n))
+}
+
+// SetRange puts number range n in the document in place of the one it
+// has of n's company, document type and fiscal year, if any: a test's
+// own range of 2027 replaces the fixture's, which it has from the year's
+// turn (Years), as a document may not hold two (config's duplicate rule),
+// so the test runs alike before and after the turn.
+func SetRange(doc *config.Config, n config.NumberRange) {
+	doc.NumberRanges = append(slices.DeleteFunc(doc.NumberRanges, func(r config.NumberRange) bool { return r.Key() == n.Key() }), n)
+}
+
 // yearRanges are a company's number ranges for every document type in fiscal
 // year y: 100000 to 999999 in 2026, and above them in a later year but
 // for journal entries, whose numbers are per fiscal year, as a range may
@@ -96,9 +144,9 @@ func Document(tb testing.TB) *config.Config {
 func yearRanges(company string, y int) []config.NumberRange {
 	var out []config.NumberRange
 	for dt, prefix := range DocumentTypes {
-		first, last := int64(100000), int64(999999)
-		if y != 2026 && !config.NumberedPerYear(dt) {
-			first, last = 1000000, 1999999
+		first, last := FirstNumber(dt, y), int64(999999)
+		if first != 100000 {
+			last = 1999999
 		}
 		if config.NumberedPerTenant(dt) { // unique in the tenant: each company's numbers apart (ADR-0082 §6)
 			prefix += company + "-"

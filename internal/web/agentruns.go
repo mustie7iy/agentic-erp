@@ -87,6 +87,9 @@ const (
 	runCount
 	runCodes
 	runText
+	// runOfCompany is a company's code: a code the API also holds to the
+	// companies the person asking may act in (ADR-0086 S2).
+	runOfCompany
 )
 
 // agentRunParam is a parameter an agent takes: its name, its kind,
@@ -109,7 +112,7 @@ type askable struct {
 
 // The parameters several agents share.
 var (
-	runCompany = agentRunParam{name: "company", kind: runCode, required: true, help: i18n.AgentRunHelpCompany}
+	runCompany = agentRunParam{name: "company", kind: runOfCompany, required: true, help: i18n.AgentRunHelpCompany}
 	runPeriodP = agentRunParam{name: "period", kind: runPeriod, required: true}
 )
 
@@ -167,14 +170,15 @@ var agentRunKinds = map[agentRunKind]struct {
 	field         string
 	help, invalid i18n.Key
 }{
-	runCode:   {ui.AgentRunCode, i18n.AgentRunHelpCodeKind, i18n.AgentRunInvalidCode},
-	runID:     {ui.AgentRunCode, i18n.AgentRunHelpIDKind, i18n.AgentRunInvalidID},
-	runDate:   {ui.AgentRunDate, "", i18n.AgentRunInvalidDate},
-	runPeriod: {ui.AgentRunDate, "", i18n.AgentRunInvalidPeriod},
-	runYear:   {ui.AgentRunNumber, i18n.AgentRunHelpYear, i18n.AgentRunInvalidYear},
-	runCount:  {ui.AgentRunNumber, i18n.AgentRunHelpCount, i18n.AgentRunInvalidCount},
-	runCodes:  {ui.AgentRunCodes, i18n.AgentRunHelpCodesKind, i18n.AgentRunInvalidCodes},
-	runText:   {ui.AgentRunText, i18n.AgentRunHelpText, i18n.AgentRunInvalidText},
+	runCode:      {ui.AgentRunCode, i18n.AgentRunHelpCodeKind, i18n.AgentRunInvalidCode},
+	runID:        {ui.AgentRunCode, i18n.AgentRunHelpIDKind, i18n.AgentRunInvalidID},
+	runDate:      {ui.AgentRunDate, "", i18n.AgentRunInvalidDate},
+	runPeriod:    {ui.AgentRunDate, "", i18n.AgentRunInvalidPeriod},
+	runYear:      {ui.AgentRunNumber, i18n.AgentRunHelpYear, i18n.AgentRunInvalidYear},
+	runCount:     {ui.AgentRunNumber, i18n.AgentRunHelpCount, i18n.AgentRunInvalidCount},
+	runCodes:     {ui.AgentRunCodes, i18n.AgentRunHelpCodesKind, i18n.AgentRunInvalidCodes},
+	runText:      {ui.AgentRunText, i18n.AgentRunHelpText, i18n.AgentRunInvalidText},
+	runOfCompany: {ui.AgentRunCode, i18n.AgentRunHelpCodeKind, i18n.AgentRunInvalidCode},
 }
 
 // askableNamed is the agent of the list by its command's name.

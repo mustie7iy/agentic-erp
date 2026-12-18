@@ -165,7 +165,7 @@ func shiftedYears(doc *config.Config) {
 	doc.Company("2000").FiscalYearStartMonth = 4
 	for dt := range fixture.DocumentTypes {
 		if config.NumberedPerYear(dt) {
-			doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: dt, FiscalYear: 2027, First: 100000, Last: 999999})
+			fixture.SetRange(doc, config.NumberRange{Company: "2000", DocumentType: dt, FiscalYear: 2027, First: 100000, Last: 999999})
 		}
 	}
 }

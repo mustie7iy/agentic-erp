@@ -20,7 +20,7 @@ import (
 // local one: at the local day's rate, 0.9, 11,111.12 USD is 10,000.008 EUR,
 // over company 2000's 10,000.00 tier, two approval steps; at the UTC day's,
 // 0.8, it would be 8,888.90 EUR, one step. In Toronto the number is drawn
-// from 2026's range: 2027 has none (fixture.Years), so a UTC date fails.
+// from 2026's range: 2027 has none before the year turns (fixture.Years).
 func TestRequisitionDateTimeZone(t *testing.T) {
 	for _, c := range []struct {
 		zone  string

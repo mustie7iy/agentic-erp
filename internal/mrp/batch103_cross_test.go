@@ -52,8 +52,8 @@ func TestPlanningRunUnderDeliveryTolerance(t *testing.T) {
 	pgtest.Unguarded(t, `UPDATE procurement.purchase_order_item SET under_delivery_pct = 5 WHERE tenant_id = $1 AND purchase_order_id = $2`, e.Tenant.ID, po1)
 	e.movedOn(t, po1, "101", "96")
 	for _, c := range []struct{ name, move, want string }{
-		{"delivered completely within the tolerance", "", "300 200 0 100 PR100000"},
-		{"a return taking it below the tolerance", "10", "300 200 14 86 PR100001"},
+		{"delivered completely within the tolerance", "", "300 200 0 100 " + pr(0)},
+		{"a return taking it below the tolerance", "10", "300 200 14 86 " + pr(1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.move != "" {
@@ -66,7 +66,7 @@ func TestPlanningRunUnderDeliveryTolerance(t *testing.T) {
 	}
 	po2 := e.orderedBy(t, "PO2", "released", "50", day(3))
 	e.movedOn(t, po2, "101", "49")
-	if got := line(t, e.run(t), e.bracket); got != "300 200 15 85 PR100002" {
+	if got := line(t, e.run(t), e.bracket); got != "300 200 15 85 "+pr(2) {
 		t.Errorf("an item without a tolerance: got %s, want its rest of 1 counted beside PO1's 14", got)
 	}
 }
