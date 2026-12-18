@@ -94,7 +94,7 @@ func TestAgentRunPages(t *testing.T) {
 	inventoried(t, "POST /agent-runs/new", rec.take())
 	runPath := strings.TrimSuffix(asked.location(), "?done=asked")
 	run := b.get(asked.location())
-	holds(t, "the run", run.page(t).mainText(), "The run is asked for.", "Bid comparison", rfq, "Queued", "Waiting for the agents")
+	holds(t, "the run", run.page(t).mainText(), "The run is asked for.", "Bid comparison", rfq, "Queued", "Waiting for a runner")
 	inventoried(t, "GET /agent-runs/{id}", rec.take())
 	form.Set("idempotency_key", uuid.NewString())
 	again := b.do(http.MethodPost, ui.NewAgentRunPath, form)

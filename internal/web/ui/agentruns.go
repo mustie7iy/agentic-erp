@@ -59,7 +59,8 @@ const (
 
 // AgentRunRow is a run as the list shows it: the agent (Raw its command's
 // name; Key its words where the workspace knows it), its parameters as
-// "name value" pairs, its status, who asked and when.
+// "name value" pairs, its status, who asked and when, the agent that
+// picked it up (nil while none has) and whether it still waits for one.
 type AgentRunRow struct {
 	Path       string
 	Agent      Label
@@ -67,6 +68,8 @@ type AgentRunRow struct {
 	Status     Label
 	By         Name
 	Asked      time.Time
+	Runner     *Name
+	Waiting    bool
 }
 
 // AgentRunList is the runs' list: its status tabs, the filters as chosen
@@ -99,13 +102,42 @@ type AgentRunAction struct {
 	Action, CSRF, ETag, Key string
 }
 
+// AgentRunLease is a picked-up run's hold by its runner: until when, and
+// whether that has passed by the API's clock.
+type AgentRunLease struct {
+	Until  time.Time
+	Passed bool
+}
+
+// AgentRunReason is why a run failed or was refused: the words of its
+// code where the workspace has them (Key), the API's code and its own
+// text, and whether it was refused rather than failed.
+type AgentRunReason struct {
+	Key        i18n.Key
+	Code, Text string
+	Refused    bool
+}
+
 // AgentRunPage is a run's page: the agent and what it does, the status
 // (Queued while it waits for the runner), its parameters, who asked and
 // when, who cancelled and when (nil while not), its last change and its
 // Operation's id; what was just done, the API's refusal of it, the way to
 // cancel or why there is none, the agent's other runs and the audit
-// history's address.
+// history's address. Once picked up: the agent that did (Runner) and when,
+// its hold (nil while it holds none), the session's id and page, when the
+// run ended and why it failed or was refused (nil otherwise); with a
+// session, its recommendations and the way to all of them, or the API's
+// refusal in their place.
 type AgentRunPage struct {
+	Runner               *Name
+	Claimed, Ended       *time.Time
+	Lease                *AgentRunLease
+	Session, SessionPath string
+	Reason               *AgentRunReason
+	Recs                 []AgentAdminRecRow
+	RecsRefusal          *Refusal
+	RecsAll              string
+
 	ID, Operation, AgentRuns, Audit string
 	Agent                           Label
 	Lead                            i18n.Key

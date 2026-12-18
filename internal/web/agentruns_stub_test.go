@@ -29,6 +29,13 @@ type agentRunStub struct {
 	me, other            uuid.UUID
 	queued, cancelled    gen.AgentRun
 	queuedPage, theirRun string
+	// more are runs past the queue a test adds (agentruns_progress_test.go).
+	more []gen.AgentRun
+}
+
+// runs are every run the stub holds.
+func (as *agentRunStub) runs() []gen.AgentRun {
+	return append([]gen.AgentRun{as.queued, as.cancelled}, as.more...)
 }
 
 // agentRunPerms are the permissions of a person who may read runs and
@@ -63,9 +70,9 @@ func (as *agentRunStub) routes(t *testing.T) map[string]http.HandlerFunc {
 				"legal_entity_ids":[],"permissions":[%s],"barred_permissions":[],"autonomy_level":null}`, as.me, uuid.NewString(),
 				quoted(as.perms.Load().([]string))))(w, r)
 		},
-		"GET /v1/agent-runs": answerOf(t, &gen.AgentRunPage{Items: []gen.AgentRun{as.queued, as.cancelled}, NextPageToken: gen.NewOptString("n2")}),
+		"GET /v1/agent-runs": answerOf(t, &gen.AgentRunPage{Items: as.runs(), NextPageToken: gen.NewOptString("n2")}),
 		"GET /v1/agent-runs/": func(w http.ResponseWriter, r *http.Request) {
-			for _, v := range []gen.AgentRun{as.queued, as.cancelled} {
+			for _, v := range as.runs() {
 				if strings.HasSuffix(r.URL.Path, v.ID.String()) {
 					w.Header().Set("ETag", fmt.Sprintf(`"%d"`, v.Version))
 					answerOf(t, &v)(w, r)
@@ -142,7 +149,7 @@ func TestAgentRunsStubbed(t *testing.T) {
 		"bad agent":   {"/agent-runs?agent=x", http.StatusBadRequest, nil},
 		"bad by":      {"/agent-runs?requested_by=x", http.StatusBadRequest, nil},
 		"unfiltered":  {"/agent-runs", http.StatusOK, nil},
-		"not a value": {"/agent-runs?status=running", http.StatusBadRequest, nil},
+		"not a value": {"/agent-runs?status=lost", http.StatusBadRequest, nil},
 	})
 	for key, value := range map[string]string{"page_token": "n1", "status": "queued", "agent": "bid-compare", "requested_by": as.me.String()} {
 		if !as.queried(key, value) {
@@ -170,7 +177,7 @@ func TestAgentRunsStubbed(t *testing.T) {
 func TestAgentRunStubbed(t *testing.T) {
 	as, b := newAgentRunStub(t)
 	checkCostPlanPages(t, b, map[string]costPlanCheck{
-		"queued": {as.queuedPage + "?done=asked", http.StatusOK, []string{"Bid comparison", "Request for quotation", "0192", "z", "Waiting for the agents",
+		"queued": {as.queuedPage + "?done=asked", http.StatusOK, []string{"Bid comparison", "Request for quotation", "0192", "z", "Waiting for a runner",
 			"The run is asked for.", `action="` + as.queuedPage + `/cancel"`, `value="&#34;1&#34;"`, `href="/agent-runs?agent=bid-compare"`}},
 		"cancelled": {as.theirRun, http.StatusOK, []string{"new-agent", "Otto Other", "Only a queued run is cancelled.", "The agent takes no parameters."}},
 		"not found": {"/agent-runs/" + uuid.NewString(), http.StatusNotFound, nil},
