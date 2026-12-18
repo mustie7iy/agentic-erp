@@ -48,7 +48,8 @@ func agentRunsPage(l AgentRunList) ds.ListPage {
 
 // agentRunTones are the tones of the statuses the workspace knows; any
 // other status the API adds is shown by its word, neutral.
-var agentRunTones = map[string]string{"queued": ds.Info, "cancelled": ds.Neutral}
+var agentRunTones = map[string]string{"queued": ds.Info, "claimed": ds.Info, "running": ds.Info, "completed": ds.Success,
+	"failed": ds.Danger, "refused": ds.Warning, "cancelled": ds.Neutral}
 
 // agentRunStatus is a run's status in its words.
 func agentRunStatus(l Label) ds.Tag {
@@ -62,8 +63,9 @@ func agentRunStatus(l Label) ds.Tag {
 // agentRunsTable is a page of runs; empty, it says how one is asked for.
 func agentRunsTable(l AgentRunList) ds.Table {
 	t := ds.Table{
-		Caption:    ds.M(i18n.AgentRunsTitle),
-		Columns:    columns([]i18n.Key{i18n.AgentRunAsked, i18n.AgentRunAgent, i18n.AgentRunParams, i18n.AgentRunStatus, i18n.AgentRunAskedBy}),
+		Caption: ds.M(i18n.AgentRunsTitle),
+		Columns: columns([]i18n.Key{i18n.AgentRunAsked, i18n.AgentRunAgent, i18n.AgentRunParams, i18n.AgentRunStatus, i18n.AgentRunAskedBy,
+			i18n.AgentRunPickedUpBy}),
 		Empty:      ds.Empty{Icon: "send", Title: ds.M(i18n.AgentRunsEmpty), Body: ds.M(i18n.AgentRunsEmptyHint)},
 		Pagination: ds.Pagination{Next: l.More},
 	}
@@ -73,9 +75,21 @@ func agentRunsTable(l AgentRunList) ds.Table {
 			params = ds.Excerpt(r.Parameters)
 		}
 		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.DateTime(r.Asked), labelMsg(r.Agent), params, agentRunStatus(r.Status),
-			principal(r.By)}})
+			principal(r.By), agentRunPickedUp(r)}})
 	}
 	return t
+}
+
+// agentRunPickedUp is the agent that picked a run up, that a queued run
+// still waits for one, or the dash for a run nobody will pick up.
+func agentRunPickedUp(r AgentRunRow) templ.Component {
+	switch {
+	case r.Runner != nil:
+		return agentAdminName(*r.Runner)
+	case r.Waiting:
+		return ds.Note{Body: ds.M(i18n.AgentRunWaitingShort), Muted: true}
+	}
+	return none
 }
 
 // AgentRunDocument is one run on the document template: its cancellation
@@ -104,13 +118,30 @@ func agentRunDocument(d AgentRunPage) ds.DocumentPage {
 	return p
 }
 
-// agentRunCards are the page's sections.
+// agentRunCards are the page's sections: what may be done, then where
+// the run stands (waiting for a runner, why it ended without a result,
+// what it recommended, who runs it), then what was asked and the record.
 func agentRunCards(d AgentRunPage) []templ.Component {
 	cards := []templ.Component{agentRunActions(d)}
 	if d.Queued {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunWaitingTitle), Body: ds.Note{Body: ds.M(i18n.AgentRunWaiting)},
 			Foot: ds.Link{Label: ds.M(i18n.AgentRunRefresh), Href: AgentRunPath(d.ID), Standalone: true}})
 	}
+	if d.Reason != nil {
+		cards = append(cards, agentRunReason(*d.Reason))
+	}
+	if d.Session != "" {
+		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunRecsTitle), Body: agentRunRecs(d)})
+	}
+	if d.Runner != nil {
+		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunRunnerTitle), Body: ds.Facts{Rows: true, Items: agentRunRunnerFacts(d)}})
+	}
+	return append(cards, agentRunAskedCards(d)...)
+}
+
+// agentRunAskedCards are what was asked and the run's record.
+func agentRunAskedCards(d AgentRunPage) []templ.Component {
+	var cards []templ.Component
 	asked := []templ.Component{}
 	if d.Lead != "" {
 		asked = append(asked, ds.Note{Body: ds.M(d.Lead), Muted: true})
@@ -119,6 +150,9 @@ func agentRunCards(d AgentRunPage) []templ.Component {
 	cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunAskedTitle), Body: ds.Group(asked...),
 		Foot: ds.Link{Label: ds.M(i18n.AgentRunOthers), Href: d.AgentRuns, Standalone: true}})
 	record := []ds.Fact{{Label: ds.M(i18n.AgentRunOperation), Value: ds.Code(d.Operation)}, {Label: ds.M(i18n.AgentRunUpdated), Value: ds.DateTime(d.Updated)}}
+	if d.Ended != nil {
+		record = append(record, ds.Fact{Label: ds.M(i18n.AgentRunEndedAt), Value: ds.DateTime(*d.Ended)})
+	}
 	if d.Cancelled != nil {
 		record = append(record, ds.Fact{Label: ds.M(i18n.AgentRunCancelledBy), Value: principal(d.CancelledBy)},
 			ds.Fact{Label: ds.M(i18n.AgentRunCancelledAt), Value: ds.DateTime(*d.Cancelled)})
@@ -151,6 +185,58 @@ func agentRunParams(params []AgentRunParam) templ.Component {
 	facts := ds.Facts{Rows: true}
 	for _, p := range params {
 		facts.Items = append(facts.Items, ds.Fact{Label: labelMsg(p.Label), Value: ds.Data(p.Value)})
+	}
+	return facts
+}
+
+// agentRunReason is why the run failed or was refused: in the
+// workspace's words for its code, else in the API's own, with the code
+// and the API's words (what the runner or the agent said) beneath.
+func agentRunReason(r AgentRunReason) ds.Card {
+	title := i18n.AgentRunFailedTitle
+	if r.Refused {
+		title = i18n.AgentRunRefusedTitle
+	}
+	facts := ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.AgentRunReasonCode), Value: ds.Code(r.Code)}}}
+	var body []templ.Component
+	switch {
+	case r.Key != "":
+		body = append(body, ds.Note{Body: ds.M(r.Key)})
+		if r.Text != "" {
+			facts.Items = append(facts.Items, ds.Fact{Label: ds.M(i18n.AgentRunReasonText), Value: ds.Data(r.Text)})
+		}
+	case r.Text != "":
+		body = append(body, ds.Note{Body: ds.Data(r.Text)})
+	}
+	return ds.Card{Title: ds.M(title), Body: ds.Group(append(body, facts)...)}
+}
+
+// agentRunRecs are the recommendations the run's session made with the way
+// to all of them, or the API's refusal in their place.
+func agentRunRecs(d AgentRunPage) templ.Component {
+	if d.RecsRefusal != nil {
+		return RefusalMessage(*d.RecsRefusal)
+	}
+	return ds.Group(agentAdminRecTable(AgentAdminRecList{Rows: d.Recs}), ds.Link{Label: ds.M(i18n.AgentAdminRecsAll), Href: d.RecsAll})
+}
+
+// agentRunRunnerFacts are who picked the run up and when, its hold on the
+// run in plain words, and its session with the way to its page.
+func agentRunRunnerFacts(d AgentRunPage) []ds.Fact {
+	facts := []ds.Fact{{Label: ds.M(i18n.AgentRunPickedUpBy), Value: agentAdminName(*d.Runner)}}
+	if d.Claimed != nil {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunPickedUpAt), Value: ds.DateTime(*d.Claimed)})
+	}
+	switch l := d.Lease; {
+	case l != nil && l.Passed:
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunLeaseLapsed), Value: ds.Group(ds.DateTime(l.Until),
+			ds.Note{Body: ds.M(i18n.AgentRunLeaseLapsedHint), Muted: true})})
+	case l != nil:
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunLeaseHeld), Value: ds.Group(ds.DateTime(l.Until),
+			ds.Note{Body: ds.M(i18n.AgentRunLeaseHeldHint), Muted: true})})
+	}
+	if d.Session != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunSession), Value: ds.Link{Label: ds.Raw(d.Session), Href: d.SessionPath, Code: true}})
 	}
 	return facts
 }

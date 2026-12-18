@@ -9591,7 +9591,7 @@
       "c": []
      },
      {
-      "s": "P",
+      "s": "D",
       "t": "Ask an agent (S4): the screen on which a person asks for a run, follows it and reads the recommendation it made",
       "r": "ADR-0086 §7 · ADR-0052 As built: ask an agent",
       "src": "po:2026-12-17",
@@ -9604,9 +9604,9 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "Ask an agent (S4b): the run's page leads to the session and the recommendation the run made, once S2 names them on the run",
-        "r": "ADR-0086 §7 · waits for S2",
+        "r": "ADR-0086 §7, S4b notes · ADR-0052 As built: ask an agent · internal/web agentruns_pages.go · internal/web/ui agentruns_views.go · e2e TestAgentRunsPickedUpInTheBrowser",
         "src": "po:2026-12-17",
         "c": []
        }

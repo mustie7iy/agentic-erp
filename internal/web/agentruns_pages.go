@@ -65,8 +65,9 @@ func (s *Server) agentRunList(w http.ResponseWriter, r *http.Request, p *person)
 }
 
 // agentRunRows are a page of runs as the list shows them: each with its
-// parameters as "name=value" by name, and who asked as the API names
-// them (people alone ask for runs).
+// parameters as "name=value" by name, who asked as the API names them
+// (people alone ask for runs), and the agent that picked it up as the run
+// itself names it (claimed_by_name), so the list reads nothing per row.
 func agentRunRows(items []gen.AgentRun) []ui.AgentRunRow {
 	out := make([]ui.AgentRunRow, 0, len(items))
 	for _, v := range items {
@@ -75,7 +76,8 @@ func agentRunRows(items []gen.AgentRun) []ui.AgentRunRow {
 			pairs = append(pairs, name+"="+v.Parameters[name])
 		}
 		out = append(out, ui.AgentRunRow{Path: ui.AgentRunPath(v.ID.String()), Agent: agentRunAgent(v.Agent), Parameters: strings.Join(pairs, ", "),
-			Status: labelOf(agentRunStatuses, v.Status), By: ui.Name{Text: v.RequestedByName}, Asked: v.RequestedAt})
+			Status: labelOf(agentRunStatuses, v.Status), By: ui.Name{Text: v.RequestedByName}, Asked: v.RequestedAt,
+			Runner: agentRunRunner(v), Waiting: v.Status == "queued"})
 	}
 	return out
 }
@@ -115,6 +117,10 @@ func (s *Server) showAgentRun(w http.ResponseWriter, r *http.Request, p *person,
 	for _, name := range slices.Sorted(maps.Keys(v.Parameters)) {
 		d.Params = append(d.Params, ui.AgentRunParam{Label: ui.Label{Key: agentRunParamLabels[name], Raw: name}, Value: v.Parameters[name]})
 	}
+	agentRunProgress(v, &d)
+	if sid, ok := v.SessionID.Get(); ok && !s.agentRunRecs(w, r, p, m, v, sid, &d) {
+		return
+	}
 	switch {
 	case !d.Queued:
 		d.Why = i18n.AgentRunNotQueued
@@ -127,6 +133,56 @@ func (s *Server) showAgentRun(w http.ResponseWriter, r *http.Request, p *person,
 			Key: uuid.NewString()}
 	}
 	s.render(w, r, status, ui.AgentRunDocument(s.page(i18n.AgentRunTitle, ui.AgentRunsPath, p, m), d))
+}
+
+// agentRunRunner is the agent that picked the run up, as the run names
+// it; nil while none has.
+func agentRunRunner(v gen.AgentRun) *ui.Name {
+	if !v.ClaimedBy.IsSet() {
+		return nil
+	}
+	return &ui.Name{Text: v.ClaimedByName.Or(""), Agent: true}
+}
+
+// agentRunProgress is where the run stands past the queue, as the run
+// says it (ADR-0086 S2, S3): the agent that picked it up and when, its
+// hold on the run (the lease, judged passed by the API's clock, never the
+// workspace's), the session it runs in, when it ended, and why it failed
+// or was refused, in words where the workspace has them for the code.
+func agentRunProgress(v gen.AgentRun, d *ui.AgentRunPage) {
+	d.Runner, d.Claimed, d.Ended = agentRunRunner(v), instantOf(v.ClaimedAt), instantOf(v.EndedAt)
+	if until, ok := v.LeaseUntil.Get(); ok {
+		d.Lease = &ui.AgentRunLease{Until: until, Passed: v.LeasePassed.Or(false)}
+	}
+	if sid, ok := v.SessionID.Get(); ok {
+		d.Session, d.SessionPath = sid.String(), ui.AgentSessionPath(sid.String())
+	}
+	if code, ok := v.ReasonCode.Get(); ok {
+		d.Reason = &ui.AgentRunReason{Key: agentRunReasons[code], Code: code, Text: v.Reason.Or(""), Refused: v.Status == "refused"}
+	}
+}
+
+// agentRunRecs reads the first page of the recommendations the run's
+// session made, each named by the agent that picked the run up, whose
+// session it is, so no name is read; refused, the refusal takes their
+// place on the page. ok is false when the answer is already written (the
+// API down).
+func (s *Server) agentRunRecs(w http.ResponseWriter, r *http.Request, p *person, m me, v gen.AgentRun, sid uuid.UUID, d *ui.AgentRunPage) bool {
+	d.RecsAll = ui.RecommendationsFor(url.Values{ui.FieldAgentAdminSession: {sid.String()}, ui.FieldAgentAdminOutcome: {ui.AgentAdminAll}})
+	res, err := s.API.ListRecommendations(r.Context(), gen.ListRecommendationsParams{SessionID: gen.NewOptUUID(sid),
+		PageSize: gen.NewOptInt32(agentAdminPageSize)})
+	page, ok := res.(*gen.RecommendationPage)
+	if !ok {
+		d.RecsRefusal, ok = s.inPlace(w, r, p, m, i18n.AgentAdminProblems, "listRecommendations", res, err, i18n.AgentRunRecsRefused,
+			"agentrun-recs-refusal")
+		return ok
+	}
+	names := map[uuid.UUID]ui.Name{}
+	if runner := agentRunRunner(v); runner != nil {
+		names[v.ClaimedBy.Value] = *runner
+	}
+	d.Recs = agentAdminRecRows(page.Items, names)
+	return true
 }
 
 // agentRunCancel cancels the run (cancelAgentRun) at the version the page

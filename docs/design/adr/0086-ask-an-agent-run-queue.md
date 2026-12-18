@@ -119,8 +119,9 @@ as `erp agent` does today. It is out of S1; built in S3 (As built S3).
 The web workspace's **Agent runs** and **Ask an agent** pages (batch 129,
 ADR-0052 "As built: ask an agent") call the four operations of §1 and
 nothing else: no polling, a queued run's page offers to show it again.
-Reading the recommendation a run made waits for S2, which names it on the
-run.
+Since S4b a run's page also reads the recommendations of the run's session
+(`listRecommendations?session_id=`), as S2 named it on the run (S4b notes
+below).
 
 ## Consequences
 
@@ -373,3 +374,42 @@ every environment, its renewal a third of the way, audited, `If-Match: *`;
 lease passed) and ending the lost run's session; the `invoices` agent
 taken off the allow-list; 6's exit on an
 ended token; 7's deployment left to the operator.
+
+## S4b notes (the run's page past the queue, lane runpage)
+
+A screens-only step on the run's fields S2 and S3 added; no operation,
+contract, session or sign-in change. Decided by default (ADR-0052 "As
+built: ask an agent" lists the wording):
+
+1. **Reads.** The page reads the run (`getAgentRun`) and, once the run
+   names a session, the first page of that session's recommendations
+   (`listRecommendations?session_id=`), both under `agents.session.read`.
+   The agent that picked the run up is named by the run itself
+   (`claimed_by_name`), on the page and in each recommendation's row, so no
+   principal's name is read; the list shows it from the list's own items,
+   with no call per row. The session is not read: its page in the
+   workspace (`/agent-sessions/{id}`) is linked by its id.
+2. **Order.** What may be done first, then where the run stands: a queued
+   run "waiting for a runner"; why a run failed or was refused; what the
+   agent recommended; who is running it (the agent, when it picked the run
+   up, its hold, its session); then what was asked and the record (with
+   when it ended).
+3. **The lease in plain words.** "Held until …" while `lease_passed` is
+   false, "Hold passed …" with what follows (the next runner of the agent
+   ends the run as lost) once it is true, judged by the API's clock, never
+   the workspace's.
+4. **Why it ended.** Each `reason_code` the contract names has the
+   workspace's words; the code and the API's `reason` (what the runner or
+   the agent said) are shown beneath. A code the workspace does not know is
+   said by the API's `reason` alone, with the code.
+5. **Refused reads.** Recommendations the API refuses (a 4xx) are said in
+   their place, the page still shown; the API down fails the page, as every
+   page's read does.
+6. **The list** gains the statuses of a run's life as tabs (in lifecycle
+   order) and a "Picked up by" column: the agent's name, "Waiting for a
+   runner" for a queued run, else the dash.
+
+Not shown, as it would need a change outside the screens: the session's own
+status and costs on the run's page (one more read, `getAgentSession`, the
+session's page shows them); the run's recommendations beyond the first page
+are behind the link to the recommendations' list filtered to the session.
