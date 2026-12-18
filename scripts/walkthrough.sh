@@ -24429,11 +24429,14 @@ screens_counts() {
 # submitted; she saves Maple's revenue by month this year as a report of
 # her own, run every day, and watches the year's revenue in CAD above nine
 # tenths of it, rounded down to the hundred, as Ben watches the spend, so
-# evaluated it raises an alert, which stays open. A watcher is its
+# evaluated it raises an alert, which stays open. The watcher is filtered
+# to this year: a watcher judges the latest year with a figure, and in
+# December the next year already has one, 0.00, from entries dated the
+# first of January (a revaluation's reset and a reversal). A watcher is its
 # creator's alone (ADR-0077 §1), so the administrator's lists show her own;
 # its alert is listed to whoever may read the metric, Carla too.
 screens_admin() {
-  local base q spec figure value
+  local base q spec figure value watcher alert
   as ada
   say "Ada drafts a configuration change, a material group for the safety equipment Ben buys, and leaves it for Mira"
   say "to check the name before she submits it:"
@@ -24455,11 +24458,17 @@ screens_admin() {
   figure=$(field "[.rows[] | select((.[0].value | tostring) == \"$YEAR\" and .[1].currency == \"CAD\") | .[1].value][0] // \"\"")
   [ -n "$figure" ] && [ "$figure" != null ] || fail "no revenue in CAD this year: the story's sales are not there"
   value=$(amount $(($(cents "$figure") * 9 / 10 / 10000 * 10000)))
-  say "Maple's revenue this year is $figure CAD. Ada watches the year's revenue in CAD above $value, and evaluates it:"
+  say "Maple's revenue this year is $figure CAD. Ada watches $YEAR's revenue in CAD above $value, and evaluates it:"
   api 201 '"watcher \(.name): \(.metric) \(.condition.kind) \(.condition.value) \(.condition.currency) by \(.grain), \(.status)"' createMetricWatcher \
-    -body "{\"name\": \"Revenue this year above $value\", \"metric\": \"revenue\", \"company\": \"$CC\", \"grain\": \"year\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"CAD\"}}"
-  api 200 '"period \(.fiscal_year), raised \(.raised)"' evaluateMetricWatcher -p "id=$(field .id)" -if-match "$ETAG"
+    -body "{\"name\": \"Revenue $YEAR above $value\", \"metric\": \"revenue\", \"company\": \"$CC\", \"grain\": \"year\", \"filters\": [{\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}],
+      \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"CAD\"}}"
+  watcher=$(field .id)
+  api 200 '"period \(.fiscal_year), raised \(.raised)"' evaluateMetricWatcher -p "id=$watcher" -if-match "$ETAG"
   expect "the year judged, an alert raised" "$(field '"\(.fiscal_year) \(.raised) \(.alert.status)"')" "$YEAR true open"
+  alert=$(field .alert.id)
+  as carla
+  QUIET=1 api 200 '' listMetricAlerts -p status=open
+  expect "Ada's alert among Carla's open ones" "$(field "[.items[] | select(.id == \"$alert\") | .watcher_id] | join(\" \")")" "$watcher"
 }
 
 # screens_sales is step_screens_data's sales, last, so its orders are the

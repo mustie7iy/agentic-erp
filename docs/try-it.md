@@ -275,14 +275,16 @@ person sees only their own.
 
 Sign in as **Carla Controller**: **Alerts** lists two alerts on Ben's
 watchers, one she acknowledged during the story and this year's, still
-open, and one on Ada's watcher of this year's revenue, open too. Under **Controlling**, choose Maple Industries Canada: **Plan
-comparison** by profit center compares this month's revenue of the
-Montreal and Toronto offices in the budget (PLAN) and the forecast (FC),
-and by cost center and on accounts the story's other plan lines;
-**Plan against actual**, **Center balances**, **Plan lines** and
-**Profitability** show the year's figures. **Saved reports** has her revenue reports, one shared with Vera
-Viewer. Process maps are **Pia Process Analyst**'s: the purchase-to-pay
-process drawn from the story's orders, receipts, invoices and payments.
+open, and one on Ada's watcher of this year's revenue, open too. Under
+**Controlling**, choose Maple Industries Canada: **Plan comparison** by
+profit center compares this month's revenue of the Montreal and Toronto
+offices in the budget (PLAN) and the forecast (FC), and by cost center
+and on accounts the story's other plan lines; **Plan against actual**,
+**Center balances**, **Plan lines** and **Profitability** show the
+year's figures. **Saved reports** has her revenue reports, one shared
+with Vera Viewer. Process maps are **Pia Process Analyst**'s: the
+purchase-to-pay process drawn from the story's orders, receipts,
+invoices and payments.
 
 ### 16. Administration, as Ada Admin
 
