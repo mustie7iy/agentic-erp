@@ -244,7 +244,8 @@ Decided by default, since the decision left them open:
   go test's 45 minutes at 2704 s with no test hung, the four parts' three
   runs adding up to 8025 to 8885 s (2962 s a run) on PR #228, PR #229 and
   main. The weight is that figure scaled by the form ledger (275 forms
-  over the 206 round-tripped, 3954 s), so the eight parts stay under the
+  over the 206 round-tripped, 3954 s, the projection for those forms
+  only), so the eight parts stay under the
   25 minutes SPLIT allows while the 69 forms still to come get their
   round trips this month; no limit was raised.
 - The comparison behind the classes lists both names of a renamed file:
