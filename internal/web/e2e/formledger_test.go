@@ -168,8 +168,12 @@ var formLedger = map[string]evidence{
 	"POST /payments/{id}/release":                                 {accepted: "TestRoundTripsOfPaymentRuns", refused: "TestRoundTripsOfPaymentRuns", trip: true},
 	"POST /payments/{id}/submit":                                  {accepted: "TestRoundTripsOfAPaymentProposal", trip: true},
 	"POST /payments/{id}/transmit":                                {accepted: "TestRoundTripsOfPaymentRuns", trip: true},
-	"POST /plan-categories/{id}/lock":                             {accepted: "TestCostPlanJobsInTheBrowser"},
-	"POST /plan-lines/new":                                        {accepted: "TestCostPlanJobsInTheBrowser", refused: "TestCostPlanJobsInTheBrowser"},
+	"POST /plan-categories/new":                                   {accepted: "TestRoundTripsOfPlanVersions", refused: "TestRoundTripsOfPlanVersions", trip: true},
+	"POST /plan-categories/{id}/copy":                             {accepted: "TestRoundTripsOfPlanVersions", refused: "TestRoundTripsOfPlanVersions", trip: true},
+	"POST /plan-categories/{id}/lock":                             {accepted: "TestRoundTripsOfPlanVersions", trip: true},
+	"POST /plan-categories/{id}/unlock":                           {accepted: "TestRoundTripsOfPlanVersions", trip: true},
+	"POST /plan-lines/new":                                        {accepted: "TestRoundTripsOfPlanVersions", refused: "TestRoundTripsOfPlanVersions", trip: true},
+	"POST /plan-lines/upload":                                     {accepted: "TestRoundTripsOfPlanVersions", refused: "TestRoundTripsOfPlanVersions", trip: true},
 	"POST /planning/plans/new":                                    {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
 	"POST /planning/plans/{id}/edit":                              {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
 	"POST /planning/runs/new":                                     {accepted: "TestRoundTripsOfMaterialPlans", refused: "TestRoundTripsOfMaterialPlans", trip: true},
@@ -295,6 +299,8 @@ var waived = map[string]waiver{
 	"POST /payments/{id}/cancel":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/submit":                                  {refused: "a button: nothing typed"},
 	"POST /payments/{id}/transmit":                                {refused: "a button: nothing typed"},
+	"POST /plan-categories/{id}/lock":                             {refused: "a button: nothing typed"},
+	"POST /plan-categories/{id}/unlock":                           {refused: "a button: nothing typed"},
 	"POST /planning/sop/{id}/fix":                                 {refused: "a button: nothing typed"},
 	"POST /planning/sop/{id}/submit":                              {refused: "a button: nothing typed"},
 	"POST /purchasing/contracts/{id}/call-off":                    {refused: "a button: its form holds nothing a person types, so no wrong input"},
@@ -320,7 +326,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 69
+const notYetMost = 63
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -363,12 +369,6 @@ var notYet = []string{
 	"POST /org-units/{id}/block",
 	"POST /org-units/{id}/edit",
 	"POST /org-units/{id}/unblock",
-	"POST /plan-categories/new",
-	"POST /plan-categories/{id}/copy",
-	"POST /plan-categories/{id}/lock",
-	"POST /plan-categories/{id}/unlock",
-	"POST /plan-lines/new",
-	"POST /plan-lines/upload",
 	"POST /regression-suites/new",
 	"POST /revenue-contracts/new",
 	"POST /revenue-contracts/{id}/activate",
