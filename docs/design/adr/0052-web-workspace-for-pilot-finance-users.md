@@ -4298,6 +4298,50 @@ to overrule:
   agents; a run naming its session and recommendation (S2); a requester
   without `agents.session.read` cannot read the run asked for.
 
+## As built: the company a screen opens on (2026-12-18, review:batch131)
+
+The try-out's crawl as Ada found the reports of Controlling, receivables,
+the GR/IR and open items, the credit blocks and the cost plans opening on
+Acme Corp US, the first company by name, a shell with little data, rather
+than on Maple Industries Canada, where she works and the story's data is.
+Nothing the workspace reads names a person's own company: a person who may
+act in all companies has no `legal_entity_ids` in `getCurrentPrincipal`
+(one scoped to some already sees only those in `listLegalEntities`), and
+the session holds no company. A screens-only step of batch 131
+(`defaults`), decided by default for the product owner to overrule:
+
+- **One helper, `defaultCompany`** (`internal/web/company_default.go`),
+  for every screen that defaults a company (the reports, the lists and the
+  new-document forms that used `askedOrFirst` or `firstCompany`): the
+  company the address or form names; else the company the page the person
+  came from named in its address (the Referer, which the workspace's
+  `Referrer-Policy: same-origin` sends between its own pages alone; a
+  Referer from another host is ignored), when it is one of the companies
+  the API listed for the person; else the first by name, as before. It is
+  SAP's memory of the last company code entered (its SET/GET parameter
+  BUK), within what the address carries: once the person chooses Maple,
+  the next screen reached by a link or the navigation opens on Maple too.
+  A company the person may not see is never taken from the Referer; the
+  address's own company is judged by the API, as before.
+- **The plant of `/counts/due`** (`defaultPlant`): the plant the page
+  before named, else the first plant of the company it named, else the
+  first plant, as before.
+- **The asset history sheet and its order expenses** default as every
+  other report (they defaulted only the only company); the CSV still
+  needs its company in its address, which the page's link carries.
+- **The account statement's links** from an invoice, a customer's page
+  (the company the page shows) and the collection worklist (its company)
+  carry the company.
+- **The forecast flows** default to the company's local currency.
+- **Not done, outside the screens:** a cold start (no page before, as
+  after signing in) still opens on the first company by name. A person's
+  own default company needs either a contract change (a default company
+  on the principal or a person's parameters, as SAP's user parameters
+  keep it) or a remembered company in a cookie or the session, which is
+  the session's and the security posture's to decide. `/counts/due`
+  opening on a plant with stock (P100 rather than SAP's 3100, both
+  Maple's) would need a read per plant.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF
