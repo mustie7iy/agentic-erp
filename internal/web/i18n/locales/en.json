@@ -9032,8 +9032,6 @@
   "agentrun.open_queued": "Open the queued run",
   "agentrun.open_policy": "Open the AI policy",
   "agentrun.required": "Enter this: the agent needs it.",
-  "agentrun.agent.invoices": "Supplier invoice exceptions",
-  "agentrun.lead.invoices": "Reviews the supplier invoices held in exception and recommends how to resolve each.",
   "agentrun.agent.credit_score": "Credit limit review",
   "agentrun.lead.credit_score": "Reviews a customer's exposure, payments and dunning, and recommends raising, lowering or keeping their credit limit.",
   "agentrun.agent.collections": "Collections worklist",

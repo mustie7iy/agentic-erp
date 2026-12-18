@@ -2697,6 +2697,10 @@ type RenameHierarchyNodeRes interface {
 	renameHierarchyNodeRes()
 }
 
+type RenewAgentRunRes interface {
+	renewAgentRunRes()
+}
+
 type RenewContractRes interface {
 	renewContractRes()
 }

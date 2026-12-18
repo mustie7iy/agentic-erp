@@ -339,7 +339,7 @@ Sign in as **Ada Admin** and open **Administration**.
   after the story shows here at its real cost.
   **Agent runs** lists the runs people asked agents for, newest first,
   and **Ask an agent** (there, for a person whose role may request agent
-  runs) asks one of the seventeen recommending agents for a run with its
+  runs) asks one of the sixteen recommending agents for a run with its
   parameters as plain fields. The run waits, queued, for the agents'
   runner, which the try-out does not run yet, so it stays queued; the
   person who asked may cancel it on its page.
@@ -525,6 +525,19 @@ an hour; a new one (the admin address is the API's port plus 10,
 -tenant $(cat tokens/support-agent.tenant) -subject support-agent >
 tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
 The other outside systems stay stand-ins.
+
+**Asking an agent and running its runner.** A person may ask for a run of
+a recommending agent through the API (`erp call requestAgentRun`, ADR-0086;
+the screen comes later); nothing runs it until the agent's runner, an
+operator's process holding the agent's own pass, claims it. To run the
+risk agent's runner from the try-out's `work` folder:
+`ERP_AGENT_TOKEN=$(cat tokens/risk-agent) ERP_API_URL=http://127.0.0.1:39180 ../bin/erp agent serve`.
+It claims the oldest run asked for of its agent, runs the agent as
+`erp agent risk` does, and the run ends with the agent's session; it says
+what it does on the terminal and stops with Ctrl-C after the run in hand.
+In live mode each run it takes is a real, paid call. Its pass lasts an hour
+like the others: when it ends the runner stops and says so; mint a new one
+as above and start it again.
 
 **What is sent.** Only what a call needs: Maple's fictional data that the
 document or the agent's tools bring in, and what you type or upload. The

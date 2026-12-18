@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -340,7 +341,7 @@ func TestAgentRunClaimedAtOnce(t *testing.T) {
 	if n := count(t, person.Tenant, `SELECT count(*) FROM agents.run WHERE tenant_id = $1 AND status = 'claimed'`); n != 1 {
 		t.Errorf("claimed runs: got %d, want 1", n)
 	}
-	pgtest.Exec(t, `UPDATE agents.run SET status = 'failed', ended_at = now(), reason_code = 'agents.x', reason = 'r', version = version + 1
+	pgtest.Exec(t, `UPDATE agents.run SET status = 'failed', ended_at = now(), reason_code = 'agents.x', reason = 'r', lease_until = NULL, version = version + 1
 		WHERE tenant_id = $1 AND status = 'claimed'`, person.Tenant.ID)
 	path, _ = requested(t, person, `{"agent": "risk"}`)
 	got := at(claim, func() int {
@@ -361,7 +362,7 @@ func TestAgentRunClaimDatabaseFailures(t *testing.T) {
 	person, machine := claimer(t, "credit-score", "credit_scoring")
 	pages, _ := pagination.NewCodec([]byte(strings.Repeat("p", 32)))
 	h := &agents.Endpoints{Pages: pages, Askable: askable(t), RunsPerDay: 1000, Runs: runOperations{}, People: app.LedgerPeople{},
-		AgentKind: identity.AgentKind, Requesters: identity.Actors{}, Companies: tenancy.Directory{}}
+		AgentKind: identity.AgentKind, Requesters: identity.Actors{}, Companies: tenancy.Directory{}, RunLease: time.Minute}
 	body := `{"agent": "credit-score", "parameters": {"company": "3000", "customer": "` + uuid.NewString() + `"}}`
 	path, _ := requested(t, person, body)
 	id := uuid.MustParse(strings.TrimPrefix(path, runs+"/"))

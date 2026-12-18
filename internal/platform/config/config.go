@@ -105,6 +105,12 @@ type Config struct {
 	// the number is the operator's to state, and 20 by default in
 	// development.
 	AgentRunsPerDay int
+	// AgentRunLease is how long an agent's runner holds a run it claimed
+	// without renewing it (ADR-0086 S3): ERP_AGENT_RUN_LEASE, 10s to 1h,
+	// 5m by default in every environment (a liveness setting, neither
+	// security nor money); once it has passed, the agent that claimed the
+	// run may fail it as lost.
+	AgentRunLease time.Duration
 	// Secrets resolves references (env:, file:, vault:) for the settings that
 	// carry secrets and for connectors' secret_ref.
 	Secrets secrets.Resolver
@@ -284,6 +290,7 @@ func Load(getenv func(string) string) (Config, error) {
 	l.walkthrough(&c)
 	l.stepUp(&c)
 	l.agentRuns(&c)
+	l.agentRunLease(&c)
 	l.errs = append(l.errs, checkEnvironment(c)...)
 	return c, errors.Join(l.errs...)
 }
@@ -645,6 +652,30 @@ func (l *loader) agentRuns(c *Config) {
 	default:
 		c.AgentRunsPerDay = n
 	}
+}
+
+// Bounds and default of ERP_AGENT_RUN_LEASE.
+const (
+	minAgentRunLease     = 10 * time.Second
+	maxAgentRunLease     = time.Hour
+	defaultAgentRunLease = 5 * time.Minute
+)
+
+// agentRunLease reads how long a runner holds an agent run without
+// renewing it: long enough that a runner renewing a third of the way
+// through never loses a run it holds, short enough that a lost one frees
+// its agent soon.
+func (l *loader) agentRunLease(c *Config) {
+	raw := l.getenv("ERP_AGENT_RUN_LEASE")
+	if raw == "" {
+		c.AgentRunLease = defaultAgentRunLease
+		return
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d >= minAgentRunLease && d <= maxAgentRunLease {
+		c.AgentRunLease = d
+		return
+	}
+	l.errs = append(l.errs, errors.New("ERP_AGENT_RUN_LEASE must be a duration from 10s to 1h"))
 }
 
 // temporal reads the workflow engine (ADR-0012) and the approvals'

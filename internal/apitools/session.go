@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
@@ -22,9 +23,49 @@ type Session struct {
 	client *Client
 }
 
-// StartSession opens a session for the client's agent.
+// RunBinding is the agent run a person asked for that an agent's code runs for
+// (ADR-0086 S3): the session StartSession opens under a context bound to
+// it (ForRun) is the run's, named by run_id, so its end settles the run.
+// A run has one session: a second start under it is refused here.
+type RunBinding struct {
+	ID      string
+	mu      sync.Mutex
+	session string
+}
+
+type runKey struct{}
+
+// ForRun binds the sessions started under the returned context to the
+// run id: the agent's own code runs unchanged, as erp agent runs it.
+func ForRun(ctx context.Context, id string) (context.Context, *RunBinding) {
+	r := &RunBinding{ID: id}
+	return context.WithValue(ctx, runKey{}, r), r
+}
+
+// Session is the session started for the run, empty before one is.
+func (r *RunBinding) Session() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.session
+}
+
+// ErrSecondSession refuses a second session for one run.
+var ErrSecondSession = errors.New("apitools: a run's agent starts one session")
+
+// StartSession opens a session for the client's agent; under a context
+// bound to a run (ForRun), the run's.
 func StartSession(ctx context.Context, client *Client, purpose, model string) (*Session, error) {
-	resp, err := client.Do(ctx, http.MethodPost, "/v1/agent-sessions", nil, map[string]string{"purpose": purpose, "model": model}, "")
+	body := map[string]string{"purpose": purpose, "model": model}
+	run, _ := ctx.Value(runKey{}).(*RunBinding) // nil when no run is bound
+	if run != nil {
+		run.mu.Lock()
+		defer run.mu.Unlock()
+		if run.session != "" {
+			return nil, fmt.Errorf("%w: run %s started session %s", ErrSecondSession, run.ID, run.session)
+		}
+		body["run_id"] = run.ID
+	}
+	resp, err := client.Do(ctx, http.MethodPost, "/v1/agent-sessions", nil, body, "")
 	if err != nil {
 		return nil, err
 	}
@@ -34,6 +75,9 @@ func StartSession(ctx context.Context, client *Client, purpose, model string) (*
 	}
 	if err := resp.Decode(&s); err != nil {
 		return nil, fmt.Errorf("apitools: start session: %w", err)
+	}
+	if run != nil {
+		run.session = s.ID
 	}
 	return &Session{ID: s.ID, Level: s.Level, client: client}, nil
 }

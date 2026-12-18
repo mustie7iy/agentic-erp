@@ -14,6 +14,7 @@
 //	erp capture -legal-entity ID -file F   capture an invoice document (large ones through an upload)
 //	erp capture -order -legal-entity ID -file F -account ID   capture a customer's purchase order into a draft sales order
 //	erp mcp                        the API as MCP tools for an agent host, over stdin and stdout
+//	erp agent serve [-every 5s]     the agents' runner: runs the runs people ask for (ADR-0086)
 //	erp agent invoices|config|migration|test|reconcile|cash-variance|credit-score|access-roles|access-sod|access-review|bid-compare|regulatory-notice|regulatory-draft|support-ask|support-diagnose|support-fix|collections|integration-monitor|savings|control-monitor|risk|plan|enablement-docs|enablement-help|replenish|count-plan|demand-forecast|repost
 //	erp metrics | query | ask | report
 //	erp gen-mock-sap | config generate | config validate
@@ -157,6 +158,7 @@ the API (ERP_API_URL, ERP_TOKEN):
   report         rerun a saved report on current data
 
 agents (ERP_AGENT_TOKEN; models through the cell's gateway, ERP_AGENT_MODEL an alias):
+  agent serve [-every 5s]   the agents' runner (operators): runs the runs people ask for, one at a time (ADR-0086)
   agent invoices | config | migration | test | reconcile -statement ID | close-accruals -close ID
                  | close-variances -close ID [-basis B]
                  | cash-variance -company CODE -period FROM..TO [-lag 7]

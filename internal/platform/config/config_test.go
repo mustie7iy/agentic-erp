@@ -525,6 +525,37 @@ func TestStepUp(t *testing.T) {
 	})
 }
 
+// TestAgentRunLease: an agent runner's lease (ADR-0086 S3) is 5m in every
+// environment unless set, 10s to 1h when set.
+func TestAgentRunLease(t *testing.T) {
+	cases := []struct {
+		name, raw, env string
+		want           time.Duration
+		wantErr        string
+	}{
+		{"the default", "", "production", 5 * time.Minute, ""},
+		{"set", "20s", "development", 20 * time.Second, ""},
+		{"the shortest", "10s", "development", 10 * time.Second, ""},
+		{"the longest", "1h", "development", time.Hour, ""},
+		{"too short", "9s", "development", 0, "ERP_AGENT_RUN_LEASE must be a duration from 10s to 1h"},
+		{"too long", "61m", "development", 0, "ERP_AGENT_RUN_LEASE must be a duration from 10s to 1h"},
+		{"not a duration", "five", "development", 0, "ERP_AGENT_RUN_LEASE must be a duration from 10s to 1h"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := valid()
+			m["ERP_AGENT_RUN_LEASE"], m["ERP_ENV"] = c.raw, c.env
+			got, err := Load(env(m))
+			if got.AgentRunLease != c.want {
+				t.Errorf("lease: got %v, want %v", got.AgentRunLease, c.want)
+			}
+			if c.wantErr != "" {
+				pgtest.CheckErr(t, err, c.wantErr)
+			}
+		})
+	}
+}
+
 // TestAgentRunsPerDay: the daily number of agent runs a person may ask
 // for (ADR-0086) is 20 in development unless set, 1 to 1000 when set; an
 // unknown environment reads none (production's refusal is

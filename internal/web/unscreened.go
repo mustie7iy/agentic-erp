@@ -56,7 +56,7 @@ const (
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
 	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
-	rAgentRunner     = "The agent's runner claims and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
+	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
 	uAudit         = "No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain."
@@ -102,6 +102,7 @@ var unscreened = map[string]noScreen{
 	"createRecommendation": {catMachine, rAgentOwn, ""},
 	"claimAgentRun":        {catMachine, rAgentRunner, ""},
 	"failAgentRun":         {catMachine, rAgentRunner, ""},
+	"renewAgentRun":        {catMachine, rAgentRunner, ""},
 	// audit
 	"verifyAuditChain":           {catUndecided, uAudit, ""},
 	"createAuditEvidenceExport":  {catUndecided, uAudit, ""},

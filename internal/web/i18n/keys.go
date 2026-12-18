@@ -9282,8 +9282,6 @@ const (
 	AgentRunOpenQueued            Key = "agentrun.open_queued"
 	AgentRunOpenPolicy            Key = "agentrun.open_policy"
 	AgentRunRequired              Key = "agentrun.required"
-	AgentRunAgentInvoices         Key = "agentrun.agent.invoices"
-	AgentRunLeadInvoices          Key = "agentrun.lead.invoices"
 	AgentRunAgentLimit            Key = "agentrun.agent.credit_score"
 	AgentRunLeadLimit             Key = "agentrun.lead.credit_score"
 	AgentRunAgentCollections      Key = "agentrun.agent.collections"

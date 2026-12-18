@@ -124,7 +124,6 @@ var (
 // person looks for them: finance, purchasing, stock, controlling, access,
 // controls and risks, support and integration.
 var askableAgents = []askable{
-	{"invoices", i18n.AgentRunAgentInvoices, i18n.AgentRunLeadInvoices, nil},
 	{"credit-score", i18n.AgentRunAgentLimit, i18n.AgentRunLeadLimit, []agentRunParam{runCompany,
 		{name: "customer", kind: runID, required: true, help: i18n.AgentRunHelpCustomer}}},
 	{"collections", i18n.AgentRunAgentCollections, i18n.AgentRunLeadCollections, []agentRunParam{runCompany,

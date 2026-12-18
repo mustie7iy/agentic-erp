@@ -82,16 +82,21 @@ type Run struct {
 	Reason      *string
 	Version     int32
 	UpdatedAt   time.Time
+	// LeaseUntil is when the runner's hold on a claimed or running run
+	// ends unless renewed (ADR-0086 S3); Lost says it has passed, by the
+	// database's clock when the run was read.
+	LeaseUntil *time.Time
+	Lost       bool
 }
 
 const runSelect = `SELECT id, agent, parameters, status, operation_id, requested_by, requested_at, cancelled_by, cancelled_at, claimed_by, claimed_at,
-		session_id, ended_at, reason_code, reason, version, updated_at
+		session_id, ended_at, reason_code, reason, version, updated_at, lease_until, coalesce(lease_until < now(), false)
 	FROM agents.run`
 
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.Agent, &r.Parameters, &r.Status, &r.OperationID, &r.RequestedBy, &r.RequestedAt, &r.CancelledBy, &r.CancelledAt,
-		&r.ClaimedBy, &r.ClaimedAt, &r.SessionID, &r.EndedAt, &r.ReasonCode, &r.Reason, &r.Version, &r.UpdatedAt)
+		&r.ClaimedBy, &r.ClaimedAt, &r.SessionID, &r.EndedAt, &r.ReasonCode, &r.Reason, &r.Version, &r.UpdatedAt, &r.LeaseUntil, &r.Lost)
 	return r, errs.Wrapf(err, "scan agent run")
 }
 
@@ -326,6 +331,10 @@ func claimed(out *gen.AgentRun, r Run, names map[uuid.UUID]string) {
 		out.ClaimedBy.SetTo(*r.ClaimedBy)
 		out.ClaimedByName.SetTo(names[*r.ClaimedBy])
 		out.ClaimedAt.SetTo(*r.ClaimedAt)
+	}
+	if r.LeaseUntil != nil {
+		out.LeaseUntil.SetTo(*r.LeaseUntil)
+		out.LeasePassed.SetTo(r.Lost)
 	}
 	if r.SessionID != nil {
 		out.SessionID.SetTo(*r.SessionID)

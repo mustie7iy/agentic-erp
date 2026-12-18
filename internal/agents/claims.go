@@ -26,8 +26,8 @@ import (
 
 // ClaimRun claims a queued run for the calling agent, which must be an
 // agent of the type of the run's agent, at the version read, under the
-// run's lock then its Operation's (ADR-0086 S2): the run is claimed and
-// its Operation running. What asking checked is checked again for the
+// run's lock then its Operation's (ADR-0086 S2): the run is claimed, held
+// under the runner's lease (S3), and its Operation running. What asking checked is checked again for the
 // person who asked (refusal); a check that no longer passes refuses the
 // run, which ends refused with why, its Operation failed, and is the
 // answer. Two claims at once claim it once: the other finds it at another
@@ -63,8 +63,8 @@ func (e *Endpoints) ClaimRun(ctx context.Context, id uuid.UUID, ifMatch func(int
 	if err := e.Runs.Begin(ctx, r.OperationID); err != nil {
 		return Run{}, fmt.Errorf("agents: begin the operation of run %s: %w", r.ID, err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = 'claimed', claimed_by = $2, claimed_at = now(), version = version + 1, updated_by = $2
-		WHERE id = $1 AND status = 'queued'`, r.ID, p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = 'claimed', claimed_by = $2, claimed_at = now(), lease_until = now() + $3 * interval '1 millisecond',
+		version = version + 1, updated_by = $2 WHERE id = $1 AND status = 'queued'`, r.ID, p.ID, e.RunLease.Milliseconds()); err != nil {
 		return Run{}, fmt.Errorf("agents: claim run %s: %w", r.ID, err)
 	}
 	return e.audited(ctx, tx, r, "agents.run.claim", map[string]any{"agent": r.Agent, "operation_id": r.OperationID})
@@ -143,8 +143,12 @@ func (e *Endpoints) audited(ctx context.Context, tx pgx.Tx, r Run, action string
 
 // FailRun ends a claimed run the runner could not start, failed with why,
 // at the version read, and its Operation with it (agents.runner_failed);
-// only the agent that claimed it does. A running run is settled by its
-// session's end. Audited.
+// only the agent that claimed it does (mayFail). A run whose runner's lease has
+// passed was lost with its runner: the agent that claimed it, started
+// again, or another agent of its type (mayFail), fails it claimed or running, with agents.runner_lost, a running
+// run's session ended failed with it so that the lost runner can no
+// longer record in it or end it (ADR-0086 S3). A running run whose lease
+// holds is settled by its session's end. Audited.
 func (e *Endpoints) FailRun(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Run, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -153,29 +157,124 @@ func (e *Endpoints) FailRun(ctx context.Context, id uuid.UUID, ifMatch func(int3
 	if err := problem.RequireText("reason", reason); err != nil {
 		return Run{}, err
 	}
+	r, err := heldToFail(ctx, tx, id)
+	if err != nil {
+		return Run{}, err
+	}
+	if err := e.mayFail(ctx, tx, p, r); err != nil {
+		return Run{}, err
+	}
+	if err := ifMatch(r.Version); err != nil {
+		return Run{}, err
+	}
+	why, err := failure(r, reason)
+	if err != nil {
+		return Run{}, err
+	}
+	if r.Status == Running {
+		if err := endSession(ctx, tx, *r.SessionID, SessionFailed, map[string]any{"status": SessionFailed, "reason_code": why.Code}); err != nil {
+			return Run{}, err
+		}
+	}
+	if err := e.Runs.Fail(ctx, r.OperationID, why); err != nil {
+		return Run{}, fmt.Errorf("agents: fail the operation of run %s: %w", id, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = 'failed', ended_at = now(), reason_code = $2, reason = $3, lease_until = NULL,
+		version = version + 1, updated_by = $4 WHERE id = $1 AND status = $5`, id, why.Code, reason, p.ID, r.Status); err != nil {
+		return Run{}, fmt.Errorf("agents: fail run %s: %w", id, err)
+	}
+	return e.audited(ctx, tx, r, "agents.run.fail", map[string]any{"agent": r.Agent, "operation_id": r.OperationID, "reason_code": why.Code})
+}
+
+// mayFail refuses a caller other than the agent that claimed the run
+// (403 agents.not_your_run), except, once the run's lease has passed, an
+// agent of the type that may claim the run's agent (ClaimRun's check): the
+// claimant's principal may be gone (deactivated, replaced), and nothing
+// else would free the agent's one run at a time. A person never fails a
+// run this way (ADR-0086 As built S3).
+func (e *Endpoints) mayFail(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Run) error {
+	if r.ClaimedBy == nil || *r.ClaimedBy == p.ID {
+		return nil
+	}
+	notYours := problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run fails it, or, once its lease has passed, an agent of its type.")
+	if !r.Lost {
+		return notYours
+	}
+	a, err := e.Askable.agent(r.Agent)
+	if err != nil {
+		return notYours // an agent no longer askable: its claimant alone
+	}
+	return e.theAgent(ctx, tx, p, a)
+}
+
+// heldToFail is the run under its lock, and a running run's session under
+// its own before it: a session's end takes the session's lock before the
+// run's, so failing a running run takes them in that order too. A run
+// that changed between the first read and the lock (its session started
+// or ended meanwhile) is refused as a version mismatch: read it again.
+func heldToFail(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Run, error) {
+	read, err := getRun(ctx, tx, id, false)
+	if err != nil {
+		return Run{}, err
+	}
+	if read.Status == Running {
+		if _, err := getSession(ctx, tx, *read.SessionID, true); err != nil {
+			return Run{}, err
+		}
+	}
+	r, err := getRun(ctx, tx, id, true)
+	if err != nil {
+		return Run{}, err
+	}
+	if r.Version != read.Version {
+		return Run{}, problem.PreconditionFailed("The run changed while it was read; read it again and retry.")
+	}
+	return r, nil
+}
+
+// failure is why a run is failed: its runner lost (agents.runner_lost)
+// once its lease has passed, else, while it is claimed, its runner unable
+// to start it (agents.runner_failed); a running run whose lease holds, or
+// a run in any other state, is not failed this way (409
+// agents.run_not_claimed).
+func failure(r Run, reason string) (*problem.Problem, error) {
+	switch {
+	case (r.Status == Claimed || r.Status == Running) && r.Lost:
+		return problem.Unprocessable("agents.runner_lost", reason), nil
+	case r.Status == Claimed:
+		return problem.Unprocessable("agents.runner_failed", reason), nil
+	}
+	return nil, problem.Conflict("agents.run_not_claimed", "The run is "+r.Status+"; only a claimed run whose session has not started, or a run whose "+
+		"runner's lease has passed, is failed this way: a running run is settled by ending its session (endAgentSession).")
+}
+
+// RenewRun renews the lease of a run the calling agent claimed, claimed or
+// running, to the cell's lease length from now (ADR-0086 S3), at the
+// version read or any (*). A run whose lease has passed but which nobody
+// failed is renewed: its runner was slow, not lost. Audited.
+func (e *Endpoints) RenewRun(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Run, error) {
+	tx, p, err := reqctx.Request(ctx)
+	if err != nil {
+		return Run{}, err
+	}
 	r, err := getRun(ctx, tx, id, true)
 	if err != nil {
 		return Run{}, err
 	}
 	if r.ClaimedBy != nil && *r.ClaimedBy != p.ID {
-		return Run{}, problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run fails it.")
+		return Run{}, problem.Forbidden("agents.not_your_run", "Only the agent that claimed a run renews its lease.")
 	}
 	if err := ifMatch(r.Version); err != nil {
 		return Run{}, err
 	}
-	if r.Status != Claimed {
-		return Run{}, problem.Conflict("agents.run_not_claimed", "The run is "+r.Status+"; only a claimed run whose session has not started is failed "+
-			"this way: a running run is settled by ending its session (endAgentSession).")
+	if r.Status != Claimed && r.Status != Running {
+		return Run{}, problem.Conflict("agents.run_not_claimed", "The run is "+r.Status+"; only a claimed or running run holds a lease to renew.")
 	}
-	why := problem.Unprocessable("agents.runner_failed", reason)
-	if err := e.Runs.Fail(ctx, r.OperationID, why); err != nil {
-		return Run{}, fmt.Errorf("agents: fail the operation of run %s: %w", id, err)
+	if _, err := tx.Exec(ctx, `UPDATE agents.run SET lease_until = now() + $2 * interval '1 millisecond', version = version + 1, updated_by = $3
+		WHERE id = $1 AND status IN ('claimed', 'running')`, id, e.RunLease.Milliseconds(), p.ID); err != nil {
+		return Run{}, fmt.Errorf("agents: renew the lease of run %s: %w", id, err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = 'failed', ended_at = now(), reason_code = $2, reason = $3, version = version + 1,
-		updated_by = $4 WHERE id = $1 AND status = 'claimed'`, id, why.Code, reason, p.ID); err != nil {
-		return Run{}, fmt.Errorf("agents: fail run %s: %w", id, err)
-	}
-	return e.audited(ctx, tx, r, "agents.run.fail", map[string]any{"agent": r.Agent, "operation_id": r.OperationID})
+	return e.audited(ctx, tx, r, "agents.run.renew", map[string]any{"agent": r.Agent, "operation_id": r.OperationID})
 }
 
 // startedFor is the run a session is started for: one the calling agent
@@ -233,8 +332,8 @@ func settleRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, s Session, ru
 	if err != nil {
 		return fmt.Errorf("agents: end the operation of run %s: %w", r.ID, err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = $2, ended_at = now(), reason_code = $3, reason = $4, version = version + 1, updated_by = $5
-		WHERE id = $1`, r.ID, s.Status, code, reason, p.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE agents.run SET status = $2, ended_at = now(), reason_code = $3, reason = $4, lease_until = NULL, version = version + 1,
+		updated_by = $5 WHERE id = $1`, r.ID, s.Status, code, reason, p.ID); err != nil {
 		return fmt.Errorf("agents: settle run %s: %w", r.ID, err)
 	}
 	return audit.Add(ctx, audit.Entry{Action: "agents.run.end", ObjectType: "agents.run", ObjectID: r.ID, Outcome: "succeeded",
@@ -269,6 +368,15 @@ func (e *Endpoints) ClaimAgentRun(ctx context.Context, params gen.ClaimAgentRunP
 // FailAgentRun implements POST /v1/agent-runs/{id}:fail.
 func (e *Endpoints) FailAgentRun(ctx context.Context, req *gen.AgentRunFail, params gen.FailAgentRunParams) (gen.FailAgentRunRes, error) {
 	r, err := e.FailRun(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return e.answer(ctx, r)
+}
+
+// RenewAgentRun implements POST /v1/agent-runs/{id}:renew.
+func (e *Endpoints) RenewAgentRun(ctx context.Context, params gen.RenewAgentRunParams) (gen.RenewAgentRunRes, error) {
+	r, err := e.RenewRun(ctx, params.ID, etag.IfMatch(params.IfMatch))
 	if err != nil {
 		return nil, err
 	}

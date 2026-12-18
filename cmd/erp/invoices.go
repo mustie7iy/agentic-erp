@@ -272,7 +272,7 @@ func agentInvoices(ctx context.Context) error {
 }
 
 // agentUsage names the delivery agents.
-const agentUsage = "agent invoices | config | migration | test | reconcile | close-accruals | close-variances | cash-variance | tax-draft | credit-score | access-roles | access-sod | access-review | bid-compare | regulatory-notice | regulatory-draft | support-ask | support-diagnose | support-fix | collections | integration-monitor | savings | control-monitor | risk | plan | enablement-docs | enablement-help | replenish | count-plan | demand-forecast | repost"
+const agentUsage = "agent serve | invoices | config | migration | test | reconcile | close-accruals | close-variances | cash-variance | tax-draft | credit-score | access-roles | access-sod | access-review | bid-compare | regulatory-notice | regulatory-draft | support-ask | support-diagnose | support-fix | collections | integration-monitor | savings | control-monitor | risk | plan | enablement-docs | enablement-help | replenish | count-plan | demand-forecast | repost"
 
 // agents are the delivery agents but invoices, by their command's name,
 // each run with the arguments after it.
@@ -314,8 +314,11 @@ func agentCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errors.New(agentUsage)
 	}
-	if args[0] == "invoices" {
+	switch args[0] {
+	case "invoices":
 		return agentInvoices(ctx)
+	case "serve":
+		return agentServe(ctx, args[1:])
 	}
 	if run, ok := agents[args[0]]; ok {
 		return run(ctx, args[1:])

@@ -9032,8 +9032,6 @@
   "agentrun.open_queued": "Ouvrir l'exécution en file d'attente",
   "agentrun.open_policy": "Ouvrir la politique d'IA",
   "agentrun.required": "Saisissez cette valeur : l'agent en a besoin.",
-  "agentrun.agent.invoices": "Exceptions de factures fournisseurs",
-  "agentrun.lead.invoices": "Examine les factures fournisseurs en exception et recommande comment régler chacune.",
   "agentrun.agent.credit_score": "Révision de limite de crédit",
   "agentrun.lead.credit_score": "Examine l'exposition, les paiements et les relances d'un client, et recommande d'augmenter, de réduire ou de garder sa limite de crédit.",
   "agentrun.agent.collections": "Liste de travail du recouvrement",
