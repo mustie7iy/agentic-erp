@@ -2,8 +2,10 @@ package e2e
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,17 +21,33 @@ import (
 // on the detail page and through the API. A form that is a button alone
 // has its refusal waived (formledger_test.go's waived).
 
-// TestRoundTripsOfWebhooks: a webhook's texts changed (refused first for
-// an endpoint that is no HTTPS address), pinged, paused, resumed, its
-// deliveries replayed (refused first for a day that is no date), one
-// delivery queued again and the webhook deleted. Its making and the
-// rotation of its key answer with the key on the POST's own page, never
-// a redirect, and are not round trips (notYet).
+// TestRoundTripsOfWebhooks: a webhook made (refused first for an
+// endpoint that is no HTTPS address), its texts changed (refused the same
+// way), pinged, paused, resumed, its deliveries replayed (refused first
+// for a day that is no date), one delivery queued again, its signing key
+// rotated and the webhook deleted. The making and the rotation answer
+// with the key on the POST's own page, never a redirect, drawn once
+// (answered).
 func TestRoundTripsOfWebhooks(t *testing.T) {
 	endToEnd(t)
 	s := newHooks(t)
 	v := visiting(t, s.stack)
 	sub := "/webhooks/" + s.sub
+	hooks := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, h := range apiItems(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions") {
+			out = append(out, fmt.Sprintf("%v=%v", h["description"], h["status"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /webhooks/new", page: "/webhooks/new", form: "hook-form",
+		wrong: map[string]string{"url": "http://93.184.216.34/payroll", "description": "Payroll feed", "event_type": "ledger.*"}, field: "url",
+		right: map[string]string{"url": "https://93.184.216.34/payroll"},
+		read:  hooks, want: "Payroll feed=active,Supplier portal=active", answered: true, answer: signingKeyOnce, done: "Webhook made",
+		shown: []string{"https://93.184.216.34/payroll", "Copy the signing key now"}, list: "/webhooks", listed: []string{"Payroll feed"}})
+
 	held := func(t *testing.T) string {
 		t.Helper()
 		return apiFields(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions/"+s.sub, "description", "status", "version")
@@ -56,13 +74,16 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 		read: held, want: "description=Ledger feed status=active version=4", done: "The webhook was resumed.",
 		shown: []string{"Ledger feed"}, list: "/webhooks", listed: []string{"Ledger feed", "Active"}})
 
-	event := deliveredEvent(t, s)
+	// The delivery and the replay's day come from one instant: a replay
+	// from today would find nothing of a delivery made before midnight.
+	at := time.Now().UTC()
+	event := deliveredEvent(t, s, at)
 	replayed := func(t *testing.T) string {
 		t.Helper()
 		return apiFields(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions/"+s.sub+"/deliveries/"+event, "status", "attempts", "version")
 	}
 	roundTrip(t, v, trip{route: "POST /webhooks/{id}/replay", page: sub, form: "hook-replay",
-		wrong: map[string]string{"since": "yesterday"}, field: "since", right: map[string]string{"since": daysFromNow(0)},
+		wrong: map[string]string{"since": "yesterday"}, field: "since", right: map[string]string{"since": at.Format(time.DateOnly)},
 		read: replayed, want: "status=pending attempts=0 version=2", done: "1 deliveries were queued again.",
 		shown: []string{"Ledger feed"}, list: "/webhooks", listed: []string{"Ledger feed"}})
 
@@ -75,22 +96,50 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 		read: attempts, want: "status=pending version=2", done: "The delivery was queued again.",
 		shown: []string{"ping"}, list: sub, listed: []string{"Ledger feed"}})
 
+	rotated := func(t *testing.T) string {
+		t.Helper()
+		_, body := apiRead(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions/"+s.sub)
+		_, previous := body["previous_secret_expires_at"]
+		return fmt.Sprintf("version=%v previous_key_signs=%v secret_shown=%v", body["version"], previous, body["secret"] != nil)
+	}
+	roundTrip(t, v, trip{route: "POST /webhooks/{id}/rotate", page: sub, form: "hook-rotate",
+		read: rotated, want: "version=5 previous_key_signs=true secret_shown=false", answered: true, answer: signingKeyOnce,
+		done: "Signing key rotated", shown: []string{"Previous key signs until"}, list: "/webhooks", listed: []string{"Ledger feed"}})
+
 	roundTrip(t, v, trip{route: "POST /webhooks/{id}/delete", page: sub, form: "hook-delete",
-		read: held, want: "description=Ledger feed status=deleted version=5", done: "The webhook was deleted.",
+		read: held, want: "description=Ledger feed status=deleted version=6", done: "The webhook was deleted.",
 		shown: []string{"Ledger feed"}, list: "/webhooks?status=deleted", listed: []string{"Ledger feed"}})
 }
 
 // deliveredEvent is a delivery of an organisational unit's event to the
-// webhook, delivered once at the endpoint today, as the fan-out and the
-// dispatcher record one (the stack runs neither): a delivery a replay
-// queues again, which a ping's is not.
-func deliveredEvent(t *testing.T, s hookData) string {
+// webhook, which occurred and was delivered once at the endpoint at at, as
+// the fan-out and the dispatcher record one (the stack runs neither): a
+// delivery a replay queues again, which a ping's is not.
+func deliveredEvent(t *testing.T, s hookData, at time.Time) string {
 	t.Helper()
 	id, event := uuid.NewString(), uuid.NewString()
 	pgtest.Exec(t, `INSERT INTO integration.webhook_delivery (tenant_id, id, subscription_id, event_id, type, subject, occurred_at, body,
-		status, attempts, last_status, delivered_at) VALUES ($1, $2, $3, $4, 'com.example.erp.tenancy.org_unit_created.v1', $4, now(), '{}',
-		'delivered', 1, 200, now())`, s.ten.ID, id, s.sub, event)
+		status, attempts, last_status, delivered_at) VALUES ($1, $2, $3, $4, 'com.example.erp.tenancy.org_unit_created.v1', $4, $5, '{}',
+		'delivered', 1, 200, $5)`, s.ten.ID, id, s.sub, event, at)
 	return id
+}
+
+// signingKeyOnce checks the page a webhook's making or rotation answers
+// with: its signing key, whsec_ and more, in the field drawn to copy it,
+// and nowhere else on the page.
+func signingKeyOnce(t *testing.T, r reply) {
+	t.Helper()
+	field := byID(r.doc, "hook-signing-key")
+	if field == nil {
+		t.Fatalf("%s: got no signing key field (%s)", r.url.Path, mainText(r))
+	}
+	key := attrValue(field, "value")
+	if !strings.HasPrefix(key, "whsec_") || len(key) <= len("whsec_") {
+		t.Fatalf("%s: got signing key %q, want whsec_ and the key", r.url.Path, key)
+	}
+	if n := strings.Count(r.body, key); n != 1 {
+		t.Errorf("%s: the signing key is on the page %d times, want once", r.url.Path, n)
+	}
 }
 
 // TestRoundTripsOfConnectors: a bank's SFTP connector made (refused

@@ -19,8 +19,10 @@ package e2e
 // that is not a round trip records what a test of the suite already
 // shows, which the ledger counts but does not take for a round trip.
 // answered: the form is accepted with its result on a page of its own
-// (200), drawn from the API's answer, rather than sent on (303): a run or
-// an evaluation, which keeps no page to come back to.
+// (200), drawn from the API's answer, rather than sent on (303): a run,
+// an evaluation or a webhook's signing key, which keeps no page to come
+// back to. Only a round trip's row may say so (rowProblems): the watch
+// takes any 200 for accepted there.
 type evidence struct {
 	accepted, refused string
 	trip, answered    bool
@@ -292,6 +294,7 @@ var formLedger = map[string]evidence{
 	"POST /valuations/new":                                        {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
 	"POST /valuations/{id}/class":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
 	"POST /valuations/{id}/price":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
+	"POST /webhooks/new":                                          {accepted: "TestRoundTripsOfWebhooks", refused: "TestRoundTripsOfWebhooks", trip: true, answered: true},
 	"POST /webhooks/{id}/delete":                                  {accepted: "TestRoundTripsOfWebhooks", trip: true},
 	"POST /webhooks/{id}/deliveries/{delivery}/redeliver":         {accepted: "TestRoundTripsOfWebhooks", trip: true},
 	"POST /webhooks/{id}/edit":                                    {accepted: "TestRoundTripsOfWebhooks", refused: "TestRoundTripsOfWebhooks", trip: true},
@@ -299,6 +302,7 @@ var formLedger = map[string]evidence{
 	"POST /webhooks/{id}/ping":                                    {accepted: "TestRoundTripsOfWebhooks", trip: true},
 	"POST /webhooks/{id}/replay":                                  {accepted: "TestRoundTripsOfWebhooks", refused: "TestRoundTripsOfWebhooks", trip: true},
 	"POST /webhooks/{id}/resume":                                  {accepted: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/rotate":                                  {accepted: "TestRoundTripsOfWebhooks", trip: true, answered: true},
 	"POST /year-end/start":                                        {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/check":                                   {accepted: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/complete":                                {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
@@ -383,18 +387,17 @@ var waived = map[string]waiver{
 	"POST /webhooks/{id}/pause":                                   {refused: "a button: nothing typed"},
 	"POST /webhooks/{id}/ping":                                    {refused: "a button: nothing typed"},
 	"POST /webhooks/{id}/resume":                                  {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/rotate":                                  {refused: "a button: nothing typed"},
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 5
+const notYetMost = 3
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
 	"POST /close/revaluation/preview",
 	"POST /customer-invoices/{id}/e-invoice",
 	"POST /customer-invoices/{id}/e-invoice/send",
-	"POST /webhooks/new",
-	"POST /webhooks/{id}/rotate",
 }
