@@ -54,7 +54,7 @@ var formLedger = map[string]evidence{
 	"POST /bank/statements/{id}/match":                            {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
 	"POST /bank/statements/{id}/post":                             {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
 	"POST /bank/statements/{id}/reject":                           {accepted: "TestRoundTripsOfAStatementsLines", refused: "TestRoundTripsOfAStatementsLines", trip: true},
-	"POST /bank/statements/{id}/rules":                            {accepted: "TestLineSearchInTheBrowser"},
+	"POST /bank/statements/{id}/rules":                            {accepted: "TestRoundTripsOfTheMatchingRules", trip: true},
 	"POST /billing/new":                                           {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
 	"POST /billing/{id}/cancel":                                   {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
 	"POST /billing/{id}/post":                                     {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
@@ -279,6 +279,7 @@ var formLedger = map[string]evidence{
 var waived = map[string]waiver{
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
 	"POST /allocation-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
+	"POST /bank/statements/{id}/rules":                            {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/close":                              {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/lock":                               {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/open":                               {refused: "a button: nothing typed"},
@@ -336,14 +337,13 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 48
+const notYetMost = 47
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
 	"POST /approvals/{id}/approve",
 	"POST /approvals/{id}/cancel",
 	"POST /approvals/{id}/reject",
-	"POST /bank/statements/{id}/rules",
 	"POST /change-requests/new",
 	"POST /change-requests/{id}/activate",
 	"POST /change-requests/{id}/edit",

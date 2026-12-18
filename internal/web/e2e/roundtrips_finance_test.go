@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -419,4 +420,42 @@ func TestRoundTripsOfARevaluation(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /close/revaluation/post", page: "/close/revaluation/preview", reach: previewed, form: "/close/revaluation/post",
 		read: runs, want: "2026-03-31 posted items=1", done: "The revaluation is posted.", shown: []string{"2026-03-31", "Posted", "(10.00) EUR"},
 		list: revaluation, listed: []string{"2026-03-31", "Posted"}})
+}
+
+// TestRoundTripsOfTheMatchingRules: the statement's matching rules run
+// again from its page (a button) once the company's configuration posts
+// miscellaneous items (NMSC) too: line 3, which no rule decided at the
+// import, is posted by its transaction code; lines 4 and 5, which hold
+// the agent's proposals, are left as they were.
+func TestRoundTripsOfTheMatchingRules(t *testing.T) {
+	endToEnd(t)
+	b := newBank(t, false)
+	v := visiting(t, b.stack)
+	rules := strings.Replace(fixture.BankRules, `"posting_rules": [`,
+		`"posting_rules": [{"transaction_code": "NMSC", "description": "Miscellaneous bank items", "account": "520000"}, `, 1)
+	pgtest.Exec(t, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, jsonb_set(v.document, '{companies,1,bank_statements}', $2::jsonb), v.hash, 'rollback',
+			v.number, v.activated_by
+		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
+		b.f.Tenant.ID, rules)
+	pgtest.Exec(t, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, b.f.Tenant.ID)
+	page := statementPage(b.statement)
+	lines := func(t *testing.T) string {
+		t.Helper()
+		_, body := apiRead(t, b.stack, b.ten.Human, "/v1/bank-statements/"+b.statement.String())
+		raw, _ := body["lines"].([]any) // a statement without lines holds none
+		out := make([]string, 0, len(raw))
+		for _, it := range raw {
+			l, _ := it.(map[string]any) // a line is an object
+			out = append(out, fmt.Sprintf("%v=%v", l["line_no"], l["status"]))
+		}
+		return strings.Join(out, ",")
+	}
+	before := lines(t)
+	if !strings.Contains(before, "3=unmatched") {
+		t.Fatalf("line 3 before the rules ran again: got %s, want unmatched", before)
+	}
+	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/rules", page: page, form: page + "/rules",
+		read: lines, want: strings.Replace(before, "3=unmatched", "3=posted", 1), done: "The matching rules ran again",
+		shown: []string{"S1"}, list: "/bank", listed: []string{"S1"}})
 }
