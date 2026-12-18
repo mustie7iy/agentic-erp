@@ -24427,10 +24427,13 @@ screens_counts() {
 # Ada's own: she drafts a configuration change, a material group for
 # safety equipment, and leaves it for Mira to check before it is
 # submitted; she saves Maple's revenue by month this year as a report of
-# her own, run every day, and watches the revenue for a swing of more than
-# half from one month to the next (not evaluated, so it raises nothing).
+# her own, run every day, and watches the year's revenue in CAD above nine
+# tenths of it, rounded down to the hundred, as Ben watches the spend, so
+# evaluated it raises an alert, which stays open. A watcher is its
+# creator's alone (ADR-0077 §1), so the administrator's lists show her own;
+# its alert is listed to whoever may read the metric, Carla too.
 screens_admin() {
-  local base q spec
+  local base q spec figure value
   as ada
   say "Ada drafts a configuration change, a material group for the safety equipment Ben buys, and leaves it for Mira"
   say "to check the name before she submits it:"
@@ -24440,17 +24443,23 @@ screens_admin() {
     proposed: (.items[0].document | .materials.material_groups += [{code: \"SAFETY\", name: \"Safety equipment\"}])}" "$WORK/last.json" >"$WORK/safety_group.json"
   api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @safety_group.json
   expect "the drafted change" "$(field .status)" draft
-  say "She saves Maple's revenue by month this year as a report of her own, run every day, and watches the revenue for"
-  say "a swing of more than half from one month to the next:"
+  say "She saves Maple's revenue by month this year as a report of her own, run every day:"
   q="{\"revenue\": {\"measures\": [\"revenue\"], \"by\": [\"fiscal_month\"], \"where\": [{\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"company\", \"op\": \"in\", \"values\": [\"$CC\"]}], \"order_by\": \"fiscal_month\"}}"
   spec="{\"title\": \"Revenue by month\", \"question\": \"What did Maple earn each month this year?\", \"tables\": [{\"title\": \"Revenue by month, $YEAR\", \"query_id\": \"revenue\"}]}"
   api 201 '"report \(.title), \(.status), owned by \(.owner_name)"' createReport -body "{\"spec\": $spec, \"queries\": $q}"
   api 200 '"report \(.title): \(.schedule.frequency), dated in company \(.schedule.company)"' \
     scheduleReport -p "id=$(field .id)" -if-match "$ETAG" -body "{\"frequency\": \"daily\", \"company\": \"$CC\"}"
   expect "Ada's report" "$(field '"\(.owner_name) \(.schedule.frequency)"')" "$(cat "$WORK/tokens/ada.name") daily"
-  api 201 '"watcher \(.name): \(.metric) \(.condition.kind) by more than \(.condition.percent)% by \(.grain), \(.status)"' createMetricWatcher \
-    -body "{\"name\": \"Revenue swings month on month\", \"metric\": \"revenue\", \"company\": \"$CC\", \"grain\": \"month\", \"condition\": {\"kind\": \"change\", \"percent\": \"50\"}}"
-  expect "Ada's watcher" "$(field .status)" active
+  # Revenue is in the company's currency, the ledger's, which each figure names.
+  QUIET=1 api 200 '' runAnalyticsQuery -body "{\"measures\": [\"revenue\"], \"by\": [\"fiscal_year\"], \"companies\": [\"$CC\"]}"
+  figure=$(field "[.rows[] | select((.[0].value | tostring) == \"$YEAR\" and .[1].currency == \"CAD\") | .[1].value][0] // \"\"")
+  [ -n "$figure" ] && [ "$figure" != null ] || fail "no revenue in CAD this year: the story's sales are not there"
+  value=$(amount $(($(cents "$figure") * 9 / 10 / 10000 * 10000)))
+  say "Maple's revenue this year is $figure CAD. Ada watches the year's revenue in CAD above $value, and evaluates it:"
+  api 201 '"watcher \(.name): \(.metric) \(.condition.kind) \(.condition.value) \(.condition.currency) by \(.grain), \(.status)"' createMetricWatcher \
+    -body "{\"name\": \"Revenue this year above $value\", \"metric\": \"revenue\", \"company\": \"$CC\", \"grain\": \"year\", \"condition\": {\"kind\": \"above\", \"value\": \"$value\", \"currency\": \"CAD\"}}"
+  api 200 '"period \(.fiscal_year), raised \(.raised)"' evaluateMetricWatcher -p "id=$(field .id)" -if-match "$ETAG"
+  expect "the year judged, an alert raised" "$(field '"\(.fiscal_year) \(.raised) \(.alert.status)"')" "$YEAR true open"
 }
 
 # screens_sales is step_screens_data's sales, last, so its orders are the

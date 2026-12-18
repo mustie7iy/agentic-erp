@@ -275,7 +275,7 @@ person sees only their own.
 
 Sign in as **Carla Controller**: **Alerts** lists two alerts on Ben's
 watchers, one she acknowledged during the story and this year's, still
-open. Under **Controlling**, choose Maple Industries Canada: **Plan
+open, and one on Ada's watcher of this year's revenue, open too. Under **Controlling**, choose Maple Industries Canada: **Plan
 comparison** by profit center compares this month's revenue of the
 Montreal and Toronto offices in the budget (PLAN) and the forecast (FC),
 and by cost center and on accounts the story's other plan lines;
@@ -331,8 +331,10 @@ Sign in as **Ada Admin** and open **Administration**.
   equipment Ada drafted at the end and has not submitted (it is
   based on the configuration version active then, and the close
   activated newer ones after it: its activation would be refused as
-  stale, so edit it onto the active version, its base and the proposed
-  configuration, before submitting it); nearly all the
+  stale; before submitting it, edit it onto the active version: its
+  base set to that version and its proposed configuration taken from it
+  with the safety group added again, since changing the base alone would
+  undo what the close activated); nearly all the
   others approved and active, one waiting for approval and a few
   withdrawn; open one to see its changes, its evidence and who
   approved it. **Regression suites**, **Configuration versions** and
@@ -368,8 +370,8 @@ Sign in as **Ada Admin** and open **Administration**.
   the person who made them, so Ada keeps her own: **Saved reports** has
   her revenue by month this year, run every day (**Report runs** lists
   its runs, the first a minute or so after it was scheduled), and
-  **Metric watchers** her watcher on revenue swinging by more than half
-  from one month to the next.
+  **Metric watchers** her watcher on this year's revenue above nine
+  tenths of what it was, which raised an alert, open on its page.
 
 ## Part 2: the story in the terminal
 
