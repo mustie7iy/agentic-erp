@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -328,14 +329,27 @@ func TestDeprRunSheetStubbed(t *testing.T) {
 		status(t, name, b.get(ui.AssetHistorySheetPath+path), http.StatusBadRequest)
 	}
 
-	two := `{"items":[` + masterEntityJSON(x.company, "2000", "active") + `,` + masterEntityJSON(uuid.New(), "1000", "active") + `]}`
+	first := uuid.New()
+	two := `{"items":[` + masterEntityJSON(x.company, "2000", "active") + `,` + masterEntityJSON(first, "1000", "active") + `]}`
 	st.routes["GET /v1/legal-entities"] = answer(200, two)
-	choose := b.get(ui.AssetHistorySheetPath).page(t)
-	holds(t, "two companies", choose.mainText(), "Choose a company to see its report.")
-	if !links(choose)[ui.AssetOrderExpensesPath] {
-		t.Errorf("two companies: got the links %v, want the order expenses offered before a company is chosen", links(choose))
+	var asked []string
+	sheetRoute := st.routes["GET /v1/asset-history-sheet"]
+	st.routes["GET /v1/asset-history-sheet"] = func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("legal_entity_id"))
+		sheetRoute(w, r)
 	}
-	holds(t, "two companies' expenses", b.get(ui.AssetOrderExpensesPath).page(t).mainText(), "Choose a company to see its report.")
+	b.get(ui.AssetHistorySheetPath).page(t)
+	b.get(ui.AssetHistorySheetPath, "Referer", b.s.public+ui.AssetOrderExpensesFor(url.Values{ui.FieldCompany: {x.company.String()}}))
+	if want := []string{first.String(), x.company.String()}; !slices.Equal(asked, want) {
+		t.Errorf("two companies, none in the address: got the sheets of %v, want the first by name's, then the page before's %v", asked, want)
+	}
+	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[]}`)
+	choose := b.get(ui.AssetHistorySheetPath).page(t)
+	holds(t, "no company", choose.mainText(), "Choose a company to see its report.")
+	if !links(choose)[ui.AssetOrderExpensesPath] {
+		t.Errorf("no company: got the links %v, want the order expenses offered before a company is chosen", links(choose))
+	}
+	holds(t, "no company's expenses", b.get(ui.AssetOrderExpensesPath).page(t).mainText(), "Choose a company to see its report.")
 
 	expenses := b.get(ui.AssetOrderExpensesFor(url.Values{ui.FieldCompany: {x.company.String()}, ui.FieldYear: {"2026"}}))
 	status(t, "the order expenses", expenses, http.StatusOK)

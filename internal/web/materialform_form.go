@@ -47,7 +47,7 @@ func (s *Server) materialFormShell(p *person, m me, edit bool) ui.Shell {
 }
 
 // materialFormNew is the form of a new material, of the company the
-// address names (else the first).
+// address names (else the default, defaultCompany).
 func (s *Server) materialFormNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.materialFormMay(w, r, p, false)
 	if !ok {
@@ -65,7 +65,7 @@ func (s *Server) materialFormNew(w http.ResponseWriter, r *http.Request, p *pers
 func (s *Server) showMaterialNew(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t materialTyped) {
 	ctx := r.Context()
 	options := companyOptions(s.companies(ctx, m), t.v[ui.FieldCompany])
-	t.v[ui.FieldCompany] = askedOrFirst(t.v[ui.FieldCompany], options)
+	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // uuid.Nil when there is none: no plants are read
 	f := t.view(ui.NewMaterialPath, p, s.materialFormLists(ctx, m, company))
 	f.Companies, f.Back = options, ui.MaterialsPath

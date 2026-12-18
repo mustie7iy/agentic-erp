@@ -109,7 +109,7 @@ func TestCustomersStubbed(t *testing.T) {
 		}
 	})
 	for _, want := range []string{"/sales-orders?customer_id=" + id.String(), "/customer-invoices?customer_id=" + id.String(),
-		ui.ReceivablesStatementFor(id.String()), ui.CustomerCreditLimitPath(id.String()), ui.CustomerIn(id.String(), second.String()),
+		ui.ReceivablesStatementFor(id.String(), first.String()), ui.CustomerCreditLimitPath(id.String()), ui.CustomerIn(id.String(), second.String()),
 		ui.CustomerCreditLimitIn(id.String(), first.String()), customerPath(id) + "?limits_page=l2", customerPath(id) + "?sales_page=s2"} {
 		if !links[want] {
 			t.Errorf("link %q: not on the customer's page", want)

@@ -198,7 +198,7 @@ func (s *Server) showCostPlan(w http.ResponseWriter, r *http.Request, p *person,
 	cp := ui.CostPlanPage{ID: v.ID.String(), Code: v.Code, Name: v.Name, Locked: v.Locked, Updated: v.UpdatedAt, Done: costPlanDone[q.Get("done")],
 		Refusal: refused}
 	costPlanForms(&cp, v, p, m, tag)
-	sc := s.costPlanScope(ctx, m, q)
+	sc := s.costPlanScope(ctx, m, q, recentCompany(r))
 	cp.Filters, cp.Links = sc.filters, costPlanPageLinks(v, m, sc.company, sc.filters.Year)
 	switch {
 	case sc.company == "":

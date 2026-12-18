@@ -87,7 +87,7 @@ func (s *Server) openItems(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	op := ui.OpenItemsPage{}
-	iq, valid := s.itemQuery(ctx, m, q, &op)
+	iq, valid := s.itemQuery(ctx, m, q, recentCompany(r), &op)
 	if m.may(permPostClearings) {
 		op.Clear = ui.NewClearingFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})
 	}
@@ -129,12 +129,12 @@ func filterErrors(f ui.ItemFilters) bool {
 // the supplier looked up by its number. valid is false when the company
 // or an account named while the chart is unread are no ids; a filter that
 // is wrong is its field's error.
-func (s *Server) itemQuery(ctx context.Context, m me, q url.Values, op *ui.OpenItemsPage) (itemQuery, bool) {
+func (s *Server) itemQuery(ctx context.Context, m me, q url.Values, recent string, op *ui.OpenItemsPage) (itemQuery, bool) {
 	f := ui.ItemFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), Supplier: strings.TrimSpace(q.Get(ui.FieldSupplier)),
 		Suppliers: m.may(permReadSuppliers), PostingTo: q.Get(ui.FieldPostingDateTo), DueTo: q.Get(ui.FieldDueDateTo), KeyDate: q.Get(ui.FieldKeyDate),
 		AgingDays: strings.TrimSpace(q.Get(ui.FieldAgingDays))}
 	var iq itemQuery
-	id, err := uuid.Parse(askedOrFirst(q.Get(ui.FieldCompany), f.Companies))
+	id, err := uuid.Parse(defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies))
 	valid := err == nil
 	iq.company = id
 	asked := q.Get(ui.FieldAccount)
@@ -310,7 +310,7 @@ func (s *Server) grirReport(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	gp := ui.GRIRPage{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), All: q.Get(ui.FieldAllGRIR) != ""}
-	company, err := uuid.Parse(askedOrFirst(q.Get(ui.FieldCompany), gp.Companies))
+	company, err := uuid.Parse(defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), gp.Companies))
 	status := http.StatusOK
 	if err != nil {
 		gp.Invalid, status = true, http.StatusBadRequest

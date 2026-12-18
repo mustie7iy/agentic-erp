@@ -70,7 +70,7 @@ type contractTyped struct {
 }
 
 // newContract is the form, fresh: a contract in the company its address
-// names, else the first, with empty items.
+// names, else the default (defaultCompany), with empty items.
 func (s *Server) newContract(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -97,7 +97,7 @@ func (s *Server) showContractForm(w http.ResponseWriter, r *http.Request, p *per
 		Suppliers: s.supplierSuggestions(ctx, m), LinesError: t.itemsErr, CanAdd: len(t.items) < maxContractItems, CSRF: p.CSRF, Key: uuid.NewString(),
 		Refusal: refused}
 	if t.chart == nil {
-		if company, err := uuid.Parse(askedOrFirst(t.values[ui.FieldCompany], f.Companies)); err == nil {
+		if company, err := uuid.Parse(defaultCompany(t.values[ui.FieldCompany], recentCompany(r), f.Companies)); err == nil {
 			ch := s.chartOf(ctx, m, company)
 			t.chart = &ch
 		}

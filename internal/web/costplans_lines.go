@@ -26,7 +26,7 @@ func (s *Server) costPlanLineList(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	sc := s.costPlanScope(ctx, m, q)
+	sc := s.costPlanScope(ctx, m, q, recentCompany(r))
 	versions := s.costPlanVersions(ctx, m)
 	l := ui.CostPlanLines{Done: costPlanDone[q.Get("done")], Filters: sc.filters}
 	l.Filters.Versions = costPlanOptions(versions, q.Get(ui.FieldPlanVersion), "")

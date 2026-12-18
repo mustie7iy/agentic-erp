@@ -35,7 +35,7 @@ func (s *Server) orderFormMay(w http.ResponseWriter, r *http.Request, p *person,
 }
 
 // orderFormNew is the form of a new order, of the company the address
-// names (else the first), prefilled from the requisition it names.
+// names (else the default, defaultCompany), prefilled from the requisition it names.
 func (s *Server) orderFormNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.orderFormMay(w, r, p, i18n.POFormNew)
 	if !ok {
@@ -155,7 +155,7 @@ func (s *Server) showOrderForm(w http.ResponseWriter, r *http.Request, p *person
 		names[id] = e.Name
 	}
 	options := companyOptions(names, t.v[ui.FieldCompany])
-	t.v[ui.FieldCompany] = askedOrFirst(t.v[ui.FieldCompany], options)
+	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	s.fillOrder(ctx, m, &t, entities)
 	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // uuid.Nil when none: its chart is then empty
 	if ch == nil {

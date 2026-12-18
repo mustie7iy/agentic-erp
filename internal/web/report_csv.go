@@ -119,7 +119,7 @@ func (s *Server) trialBalanceCSV(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	var f ui.LedgerFilters
-	lq, valid := parseLedgerQuery(r.URL.Query(), &f, s.yearOfCompany(r.Context(), m))
+	lq, valid := parseLedgerQuery(r.URL.Query(), recentCompany(r), &f, s.yearOfCompany(r.Context(), m))
 	back := ui.ReportFor(ui.TrialBalancePath, r.URL.Query())
 	if !valid || f.YearError != "" || f.PeriodError != "" {
 		s.downloadInvalid(w, r, p, m, i18n.TrialBalanceTitle, back)
@@ -158,7 +158,7 @@ func (s *Server) openItemsCSV(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	var op ui.OpenItemsPage
 	q := r.URL.Query()
-	iq, valid := s.itemQuery(r.Context(), m, q, &op)
+	iq, valid := s.itemQuery(r.Context(), m, q, recentCompany(r), &op)
 	back := ui.ReportFor(ui.OpenItemsPath, q)
 	if !valid || filterErrors(op.Filters) {
 		s.downloadInvalid(w, r, p, m, i18n.OpenItemsTitle, back)

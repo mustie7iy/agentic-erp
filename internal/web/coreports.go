@@ -124,17 +124,17 @@ type coQuery struct {
 }
 
 // coReportQuery reads a report's query into the page's filters: the
-// companies (the first until chosen), the year and the periods, then the
-// page's own filters. valid is false when the address names an id that is
+// companies (the default, defaultCompany, until chosen), the year and the
+// periods, then the page's own filters. valid is false when the address names an id that is
 // none; a year, a period, an account or a customer that is wrong is its
 // field's error. Without a company to show, the query's company is
 // uuid.Nil.
-func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, sp coSpec, f *ui.CoReportFilters) (coQuery, bool) {
+func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent string, sp coSpec, f *ui.CoReportFilters) (coQuery, bool) {
 	*f = ui.CoReportFilters{Action: sp.path, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), Year: q.Get(ui.FieldYear),
 		From: q.Get(ui.FieldPeriodFrom), To: q.Get(ui.FieldPeriodTo), Kind: sp.kind, Accounts: sp.accounts,
 		Account: strings.TrimSpace(q.Get(ui.FieldCoReportAccount)), Customers: sp.customers, Customer: strings.TrimSpace(q.Get(ui.FieldCoReportCustomer))}
 	var cq coQuery
-	asked := askedOrFirst(q.Get(ui.FieldCompany), f.Companies)
+	asked := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
 	if asked == "" {
 		return cq, true
 	}
@@ -396,7 +396,7 @@ func (s *Server) coReportRun(w http.ResponseWriter, r *http.Request, p *person, 
 		return m, 0, false
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	cq, valid := s.coReportQuery(ctx, m, q, run.spec, f)
+	cq, valid := s.coReportQuery(ctx, m, q, recentCompany(r), run.spec, f)
 	status, ask := coReportReady(valid, cq, run.spec, *f, st)
 	if !ask {
 		return m, status, true

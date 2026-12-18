@@ -120,7 +120,7 @@ func (s *Server) salesPriceMay(w http.ResponseWriter, r *http.Request, p *person
 }
 
 // salesPriceNew is the form of a new price, of the company the address
-// names (else the first).
+// names (else the default, defaultCompany).
 func (s *Server) salesPriceNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.salesPriceMay(w, r, p)
 	if !ok {
@@ -169,7 +169,7 @@ func (s *Server) showSalesPrice(w http.ResponseWriter, r *http.Request, p *perso
 	ctx := r.Context()
 	entities := s.entities(ctx, m)
 	options := orderEntryCompanies(entities, t.v[ui.FieldCompany])
-	t.v[ui.FieldCompany] = askedOrFirst(t.v[ui.FieldCompany], options)
+	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	if filled := orderEntryFill(t.v, t.filledFor, entities); filled != t.filledFor {
 		t.filledFor = filled
 		if t.v[ui.FieldOrderEntryFrom] == "" {

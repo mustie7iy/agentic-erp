@@ -339,7 +339,7 @@ func (s *Server) requisitionBarred(w http.ResponseWriter, r *http.Request, p *pe
 }
 
 // newRequisition is the form of a new requisition, in the company the
-// address names (else the first), its currency the company's.
+// address names (else the default, defaultCompany), its currency the company's.
 func (s *Server) newRequisition(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok || s.requisitionBarred(w, r, p, m, i18n.RequisitionNewTitle) {
@@ -364,7 +364,7 @@ func (s *Server) showNewRequisition(w http.ResponseWriter, r *http.Request, p *p
 		}
 	}
 	options := companyOptions(names, t.company)
-	t.company = askedOrFirst(t.company, options)
+	t.company = defaultCompany(t.company, recentCompany(r), options)
 	company, _ := uuid.Parse(t.company) // uuid.Nil when none: its chart is then empty
 	if fresh {
 		t.currency = entities[company].LocalCurrency

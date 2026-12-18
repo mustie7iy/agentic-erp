@@ -60,7 +60,8 @@ func (s *Server) costPlanUploadMay(w http.ResponseWriter, r *http.Request, p *pe
 }
 
 // costPlanUploadNew is the form, fresh: of the company and version the
-// address names (else the first company), in its year today.
+// address names (else the default company, defaultCompany), in its year
+// today.
 func (s *Server) costPlanUploadNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.costPlanUploadMay(w, r, p)
 	if !ok {
@@ -79,7 +80,7 @@ func (s *Server) showCostPlanUpload(w http.ResponseWriter, r *http.Request, p *p
 	f := ui.CostPlanUploadForm{CSRF: p.CSRF, Key: keptOrNew(t.sentKey), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
 		Companies: companyOptions(s.companies(ctx, m), t.company), Errors: t.errs, Again: t.sent && t.errs[ui.FieldFile] == (ui.FormSaid{}),
 		Refusal: t.refusal, Rows: t.rows, Year: t.year}
-	if company := askedOrFirst(t.company, f.Companies); f.Year == "" && company != "" {
+	if company := defaultCompany(t.company, recentCompany(r), f.Companies); f.Year == "" && company != "" {
 		f.Year = s.year(ctx, m, company)
 	}
 	s.render(w, r, status, ui.CostPlanUploadPage(s.page(i18n.CostPlanUploadTitle, ui.PlanLinesPath, p, m), f))

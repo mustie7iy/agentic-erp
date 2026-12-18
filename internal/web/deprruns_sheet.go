@@ -22,7 +22,8 @@ import (
 
 // deprRunSheetQuery is a sheet's or a report's company and year from the
 // address, with the sheet's ledger, rows and class; the company's year
-// today until one is typed, and the only company until one is chosen.
+// today until one is typed, and the default company (defaultCompany)
+// until one is chosen.
 type deprRunSheetQuery struct {
 	company      uuid.UUID
 	ledger       gen.OptUUID
@@ -34,10 +35,10 @@ type deprRunSheetQuery struct {
 // deprRunSheetFilters reads a report's filters from the address into f:
 // what is wrong with them is said on f; ok is false then, or when no
 // company is chosen yet (nothing is read).
-func (s *Server) deprRunSheetFilters(ctx context.Context, m me, q url.Values, f *ui.DeprRunSheetFilters) (deprRunSheetQuery, bool) {
+func (s *Server) deprRunSheetFilters(ctx context.Context, m me, q url.Values, recent string, f *ui.DeprRunSheetFilters) (deprRunSheetQuery, bool) {
 	companies := s.companies(ctx, m)
-	f.Company = datedCompany(q.Get(ui.FieldCompany), companyOptions(companies, ""))
-	f.Companies = companyOptions(companies, f.Company)
+	f.Companies = companyOptions(companies, q.Get(ui.FieldCompany))
+	f.Company = defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
 	f.Ledger, f.Class = q.Get(ui.FieldLedger), strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldDeprRunClass)))
 	f.GroupBy, f.Year = q.Get(ui.FieldDeprRunGroup), strings.TrimSpace(q.Get(ui.FieldYear))
 	if f.GroupBy != "asset" {
@@ -92,7 +93,7 @@ func (s *Server) deprRunSheet(w http.ResponseWriter, r *http.Request, p *person)
 	ctx, q := r.Context(), r.URL.Query()
 	var v ui.DeprRunSheet
 	v.Filters.Ledgers = ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))
-	sq, asked := s.deprRunSheetFilters(ctx, m, q, &v.Filters)
+	sq, asked := s.deprRunSheetFilters(ctx, m, q, recentCompany(r), &v.Filters)
 	v.Expenses = ui.AssetOrderExpensesPath
 	status := http.StatusOK
 	if v.Filters.CompanyError != "" || v.Filters.YearError != "" {
@@ -213,7 +214,7 @@ func (s *Server) deprRunExpenses(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	v := ui.DeprRunExpenses{Sheet: ui.AssetHistorySheetFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}, ui.FieldYear: {q.Get(ui.FieldYear)}})}
-	sq, asked := s.deprRunSheetFilters(ctx, m, q, &v.Filters)
+	sq, asked := s.deprRunSheetFilters(ctx, m, q, recentCompany(r), &v.Filters)
 	status := http.StatusOK
 	if v.Filters.CompanyError != "" || v.Filters.YearError != "" {
 		status = http.StatusBadRequest

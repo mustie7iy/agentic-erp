@@ -222,7 +222,7 @@ func (t *quotationTyped) fail(field string, k i18n.Key) {
 }
 
 // newQuotation is the form of a new quotation, of the company the query
-// names (else the first), its currency the company's and valid for thirty
+// names (else the default, defaultCompany), its currency the company's and valid for thirty
 // days from the company's date today.
 func (s *Server) newQuotation(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -249,7 +249,7 @@ func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *pe
 		names[id] = e.Name
 	}
 	companies := companyOptions(names, t.company)
-	t.company = askedOrFirst(t.company, companies)
+	t.company = defaultCompany(t.company, recentCompany(r), companies)
 	f := ui.QuotationForm{Action: ui.NewQuotationPath, CSRF: p.CSRF, Key: uuid.NewString(), Back: ui.QuotationsPath, Companies: companies,
 		Customer: t.customer, Currency: t.currency, ValidUntil: t.validUntil, Errors: t.errs, Lines: linesView(t.lines), LinesError: t.linesErr,
 		Refusal: t.refusal, Customers: s.customerOptions(ctx, m)}

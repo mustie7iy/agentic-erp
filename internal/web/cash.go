@@ -53,16 +53,18 @@ var cashScreens = map[string][]Operation{
 }
 
 // cashCompany is the company a cash page is of: the one its address
-// names, else the first the person sees, with the filter's choices; the
-// state says that there is none to show, or that the address names none.
-func (s *Server) cashCompany(ctx context.Context, m me, q url.Values) ([]ui.Option, uuid.UUID, ui.CashState) {
-	options := companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))
-	asked := askedOrFirst(q.Get(ui.FieldCompany), options)
+// names, else the default (defaultCompany), with the filter's choices
+// and its local currency ("" when the person may not see it); the state
+// says that there is none to show, or that the address names none.
+func (s *Server) cashCompany(ctx context.Context, m me, q url.Values, recent string) ([]ui.Option, uuid.UUID, ui.CashState, string) {
+	entities := s.entities(ctx, m)
+	options := companyOptions(companyNames(entities), q.Get(ui.FieldCompany))
+	asked := defaultCompany(q.Get(ui.FieldCompany), recent, options)
 	if asked == "" {
-		return options, uuid.Nil, ui.CashState{NoCompany: true}
+		return options, uuid.Nil, ui.CashState{NoCompany: true}, ""
 	}
 	id, err := uuid.Parse(asked)
-	return options, id, ui.CashState{Invalid: err != nil}
+	return options, id, ui.CashState{Invalid: err != nil}, entities[id].LocalCurrency
 }
 
 // cashTabs are the cash screens' tabs for the company: the current one,
@@ -113,7 +115,7 @@ func (s *Server) cashPosition(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	options, company, st := s.cashCompany(ctx, m, q)
+	options, company, st, _ := s.cashCompany(ctx, m, q, recentCompany(r))
 	days, valid := daysParam(q.Get(ui.FieldDays))
 	st.Invalid = st.Invalid || !valid
 	cp := ui.CashPage{Tabs: cashTabs(m, company, ui.CashPath), Companies: options, Days: days, CashState: st}

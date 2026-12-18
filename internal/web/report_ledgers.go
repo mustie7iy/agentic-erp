@@ -60,13 +60,13 @@ func (lq ledgerQuery) values() url.Values {
 }
 
 // parseLedgerQuery reads a ledger report's query into its filters (whose
-// options are the companies and ledgers to choose from, the first company
+// options are the companies and ledgers to choose from, the default company
 // and the leading ledger chosen until the query names others, this year
 // by the company's date (year) until it names one): valid is false when
 // the company, the ledgers or the page are not what an address of the
 // report holds; a year or period that is none is its filter's error.
-func parseLedgerQuery(q url.Values, f *ui.LedgerFilters, year func(company string) string) (ledgerQuery, bool) {
-	company, ledger := askedOrFirst(q.Get(ui.FieldCompany), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+func parseLedgerQuery(q url.Values, recent string, f *ui.LedgerFilters, year func(company string) string) (ledgerQuery, bool) {
+	company, ledger := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	var lq ledgerQuery
 	id, err := uuid.Parse(company)
 	valid := err == nil
@@ -93,7 +93,7 @@ func parseLedgerQuery(q url.Values, f *ui.LedgerFilters, year func(company strin
 
 // trialBalance is a company's trial balance: a page of its totals per
 // account, period and transaction currency in the ledger and year (the
-// first company, the leading ledger and this year until chosen).
+// default company, the leading ledger and this year until chosen).
 func (s *Server) trialBalance(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -102,7 +102,7 @@ func (s *Server) trialBalance(w http.ResponseWriter, r *http.Request, p *person)
 	ctx, q := r.Context(), r.URL.Query()
 	tp := ui.TrialBalancePage{Filters: ui.LedgerFilters{Action: ui.TrialBalancePath, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
 		Ledgers: ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))}}
-	lq, valid := parseLedgerQuery(q, &tp.Filters, s.yearOfCompany(ctx, m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &tp.Filters, s.yearOfCompany(ctx, m))
 	status := http.StatusOK
 	switch {
 	case !valid:
@@ -166,7 +166,7 @@ func (s *Server) ledgerRecon(w http.ResponseWriter, r *http.Request, p *person) 
 	ctx, q := r.Context(), r.URL.Query()
 	companies, ledgers := s.companies(ctx, m), s.ledgers(ctx, m)
 	lp := ui.LedgerReconPage{Filters: ui.LedgerFilters{Action: ui.LedgerReconPath, Companies: companyOptions(companies, q.Get(ui.FieldCompany))}}
-	kept := keptBy(ledgers, askedOrFirst(q.Get(ui.FieldCompany), lp.Filters.Companies))
+	kept := keptBy(ledgers, defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), lp.Filters.Companies))
 	ledger, compare, found := compared(kept, chosenLedger(kept, q.Get(ui.FieldLedger)))
 	switch {
 	case found:
@@ -177,7 +177,7 @@ func (s *Server) ledgerRecon(w http.ResponseWriter, r *http.Request, p *person) 
 	case ledgers == nil:
 		lp.Unknown = true
 	}
-	lq, valid := parseLedgerQuery(q, &lp.Filters, s.yearOfCompany(ctx, m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &lp.Filters, s.yearOfCompany(ctx, m))
 	status := http.StatusOK
 	switch {
 	case !valid:
@@ -300,7 +300,7 @@ func (s *Server) reconEntries(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	var f ui.LedgerFilters
-	lq, valid := parseLedgerQuery(q, &f, s.yearOfCompany(ctx, m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &f, s.yearOfCompany(ctx, m))
 	account, err := uuid.Parse(q.Get(ui.FieldAccount))
 	ep := ui.ReconEntriesPage{Currency: q.Get(ui.FieldCurrency), Back: ui.ReportFor(ui.LedgerReconPath, without(without(q, ui.FieldAccount), ui.FieldCurrency))}
 	if !valid || err != nil || lq.compare == uuid.Nil || lq.compare == lq.ledger || f.YearError != "" || f.PeriodError != "" ||
