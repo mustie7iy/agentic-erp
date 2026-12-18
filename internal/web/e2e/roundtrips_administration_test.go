@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -133,4 +134,128 @@ func TestRoundTripsOfConnectors(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /connectors/{id}/enable", page: sap, form: "conn-enable",
 		read: held, want: "name=S4 production status=active settings=map[base_url:https://s4.example.com client:100 page_size:200] version=4",
 		done: "The connector is enabled.", shown: []string{"S4 production"}, list: "/connectors", listed: []string{"S4 production", "Active"}})
+}
+
+// changeRequests is newChangeReqs' stack whose approver may also
+// activate a change: a draft on the active version proposing nothing yet
+// and an empty regression suite.
+type changeRequests struct {
+	stack
+	draft string
+}
+
+func newChangeRequests(t *testing.T) changeRequests {
+	t.Helper()
+	f := fixture.NewWith(t, nil, nil, "tenancy.org.read", "config.change.read", "config.change.propose", "config.change.activate",
+		"config.version.read", "config.regression.manage", "platform.operation.read")
+	approver := f.Client
+	approver.As = f.Approver
+	versions, _ := approver.Must(200, "GET", "/v1/config-versions?is_active=true&page_size=1", "", "")
+	base := versions["items"].([]any)[0].(map[string]any)["number"]
+	draft, _ := approver.Must(201, "POST", "/v1/change-requests",
+		fmt.Sprintf(`{"title": "Review the approval limits", "rationale": "Year-end review", "base_version": %v, "proposed": {}}`, base), "")
+	return changeRequests{stack: stackFor(t, f.Tenant, f.Approver), draft: draft["id"].(string)}
+}
+
+// TestRoundTripsOfChangeRequests: a change request proposed from the
+// active configuration (refused first without its title) that renames
+// an account, a cosmetic change needing no approval, submitted and
+// activated; and a draft's texts changed (refused first without its
+// title), simulated and withdrawn (refused first without the reason).
+func TestRoundTripsOfChangeRequests(t *testing.T) {
+	endToEnd(t)
+	s := newChangeRequests(t)
+	v := visiting(t, s.stack)
+	who := s.ten.Human
+	titled := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, c := range apiItems(t, s.stack, who, "/v1/change-requests?page_size=100") {
+			if c["title"] == "Rename the bank account" {
+				out = append(out, fmt.Sprintf("%v %v", c["status"], c["id"]))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	var active string
+	for _, fl := range formOf(t, v.get("/change-requests/new"), "changereq-form").fields {
+		if fl.name == "proposed" {
+			active = fl.value
+		}
+	}
+	proposed := strings.Replace(active, `"name": "Bank - Operating"`, `"name": "Bank - Operating USD"`, 1)
+	if proposed == active {
+		t.Fatal("the active configuration names no account Bank - Operating")
+	}
+	created := func(t *testing.T) string {
+		t.Helper()
+		status, _, _ := strings.Cut(titled(t), " ")
+		return status
+	}
+	roundTrip(t, v, trip{route: "POST /change-requests/new", page: "/change-requests/new", form: "changereq-form",
+		wrong: map[string]string{"title": "", "rationale": "The bank's own name", "proposed": proposed}, field: "title",
+		right: map[string]string{"title": "Rename the bank account"},
+		read:  created, want: "draft", done: "The draft was created.",
+		shown: []string{"Rename the bank account", "Bank - Operating USD"}, list: "/change-requests", listed: []string{"Rename the bank account"}})
+
+	_, id, _ := strings.Cut(titled(t), " ")
+	request := "/change-requests/" + id
+	state := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, s.stack, who, "/v1"+request, "status", "version")
+	}
+	roundTrip(t, v, trip{route: "POST /change-requests/{id}/submit", page: request, form: "changereq-submit",
+		read: state, want: "status=approved version=2", done: "The request was submitted.",
+		shown: []string{"Rename the bank account"}, list: "/change-requests?status=approved", listed: []string{"Rename the bank account"}})
+
+	roundTrip(t, v, trip{route: "POST /change-requests/{id}/activate", page: request, form: "changereq-activate",
+		read: state, want: "status=active version=3", done: "The configuration was activated for every company.",
+		shown: []string{"Rename the bank account"}, list: "/change-requests?status=active", listed: []string{"Rename the bank account"}})
+
+	draft := "/change-requests/" + s.draft
+	texts := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, s.stack, who, "/v1"+draft, "title", "rationale", "status", "version")
+	}
+	roundTrip(t, v, trip{route: "POST /change-requests/{id}/edit", page: draft + "/edit", form: "changereq-form",
+		wrong: map[string]string{"title": "", "rationale": "Second pass"}, field: "title", right: map[string]string{"title": "Review the limits"},
+		read: texts, want: "title=Review the limits rationale=Second pass status=draft version=2", done: "The draft was saved.",
+		shown: []string{"Review the limits", "Second pass"}, list: "/change-requests", listed: []string{"Review the limits"}})
+
+	simulations := func(t *testing.T) string {
+		t.Helper()
+		return fmt.Sprintf("simulations=%d", len(apiItems(t, s.stack, who, "/v1/operations?kind=config.simulate")))
+	}
+	roundTrip(t, v, trip{route: "POST /change-requests/{id}/simulate", page: draft, form: "changereq-simulate",
+		read: simulations, want: "simulations=1", done: "The simulation is running",
+		detail: draft, shown: []string{"Review the limits"}, list: "/change-requests", listed: []string{"Review the limits"}})
+
+	roundTrip(t, v, trip{route: "POST /change-requests/{id}/withdraw", page: draft, form: "changereq-withdraw",
+		wrong: map[string]string{"reason": ""}, field: "reason", right: map[string]string{"reason": "Not needed this year"},
+		read: texts, want: "title=Review the limits rationale=Second pass status=withdrawn version=3", done: "The request was withdrawn.",
+		shown: []string{"Review the limits"}, list: "/change-requests?status=withdrawn", listed: []string{"Review the limits"}})
+}
+
+// TestRoundTripsOfRegressionSuites: a regression suite captured under
+// the active configuration (refused first for a window that is no
+// number).
+func TestRoundTripsOfRegressionSuites(t *testing.T) {
+	endToEnd(t)
+	s := newChangeRequests(t)
+	v := visiting(t, s.stack)
+	suites := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, it := range apiItems(t, s.stack, s.ten.Human, "/v1/regression-suites") {
+			if it["name"] == "Before the year end" {
+				out = append(out, fmt.Sprintf("%v %v", it["window_days"], it["case_count"]))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /regression-suites/new", page: "/regression-suites/new", form: "changereq-suite-form",
+		wrong: map[string]string{"name": "Before the year end", "window_days": "a month", "allow_empty": "true"}, field: "window_days",
+		right: map[string]string{"window_days": "30"},
+		read:  suites, want: "30 0", done: "The suite was captured under the active configuration.",
+		shown: []string{"Before the year end"}, list: "/regression-suites", listed: []string{"Before the year end"}})
 }

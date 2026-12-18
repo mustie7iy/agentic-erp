@@ -58,8 +58,12 @@ var formLedger = map[string]evidence{
 	"POST /billing/{id}/cancel":                                   {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
 	"POST /billing/{id}/post":                                     {accepted: "TestRoundTripsOfBilling", refused: "TestRoundTripsOfBilling", trip: true},
 	"POST /carry-forwards/run":                                    {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
-	"POST /change-requests/new":                                   {accepted: "TestChangeReqJobsInTheBrowser"},
-	"POST /change-requests/{id}/simulate":                         {accepted: "TestChangeReqJobsInTheBrowser"},
+	"POST /change-requests/new":                                   {accepted: "TestRoundTripsOfChangeRequests", refused: "TestRoundTripsOfChangeRequests", trip: true},
+	"POST /change-requests/{id}/activate":                         {accepted: "TestRoundTripsOfChangeRequests", trip: true},
+	"POST /change-requests/{id}/edit":                             {accepted: "TestRoundTripsOfChangeRequests", refused: "TestRoundTripsOfChangeRequests", trip: true},
+	"POST /change-requests/{id}/simulate":                         {accepted: "TestRoundTripsOfChangeRequests", trip: true},
+	"POST /change-requests/{id}/submit":                           {accepted: "TestRoundTripsOfChangeRequests", trip: true},
+	"POST /change-requests/{id}/withdraw":                         {accepted: "TestRoundTripsOfChangeRequests", refused: "TestRoundTripsOfChangeRequests", trip: true},
 	"POST /clearings/new":                                         {accepted: "TestRoundTripsOfClearings", refused: "TestRoundTripsOfClearings", trip: true},
 	"POST /close/periods/{id}/close":                              {accepted: "TestRoundTripsOfPeriods", trip: true},
 	"POST /close/periods/{id}/lock":                               {accepted: "TestRoundTripsOfPeriods", trip: true},
@@ -219,6 +223,7 @@ var formLedger = map[string]evidence{
 	"POST /receipts/new":                                          {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
 	"POST /receipts/{id}/apply":                                   {accepted: "TestRoundTripsOfAnIncomingPaymentOnAccount", refused: "TestRoundTripsOfAnIncomingPaymentOnAccount", trip: true},
 	"POST /receipts/{id}/reset":                                   {accepted: "TestRoundTripsOfIncomingPayments", refused: "TestRoundTripsOfIncomingPayments", trip: true},
+	"POST /regression-suites/new":                                 {accepted: "TestRoundTripsOfRegressionSuites", refused: "TestRoundTripsOfRegressionSuites", trip: true},
 	"POST /revenue-contracts/new":                                 {accepted: "TestRevRecJobsInTheBrowser"},
 	"POST /revenue-contracts/{id}/activate":                       {accepted: "TestRevRecJobsInTheBrowser"},
 	"POST /revenue-contracts/{id}/edit":                           {accepted: "TestRevRecJobsInTheBrowser"},
@@ -279,6 +284,9 @@ var formLedger = map[string]evidence{
 // waived are the sides that cannot exist, by route.
 var waived = map[string]waiver{
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
+	"POST /change-requests/{id}/activate":                         {refused: "a button: nothing typed"},
+	"POST /change-requests/{id}/simulate":                         {refused: "a button: nothing typed"},
+	"POST /change-requests/{id}/submit":                           {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/close":                              {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/lock":                               {refused: "a button: nothing typed"},
 	"POST /close/periods/{id}/open":                               {refused: "a button: nothing typed"},
@@ -334,7 +342,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 58
+const notYetMost = 51
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -345,12 +353,6 @@ var notYet = []string{
 	"POST /approvals/{id}/cancel",
 	"POST /approvals/{id}/reject",
 	"POST /bank/statements/{id}/rules",
-	"POST /change-requests/new",
-	"POST /change-requests/{id}/activate",
-	"POST /change-requests/{id}/edit",
-	"POST /change-requests/{id}/simulate",
-	"POST /change-requests/{id}/submit",
-	"POST /change-requests/{id}/withdraw",
 	"POST /close/revaluation/post",
 	"POST /close/revaluation/preview",
 	"POST /consolidation/new",
@@ -379,7 +381,6 @@ var notYet = []string{
 	"POST /plan-categories/{id}/unlock",
 	"POST /plan-lines/new",
 	"POST /plan-lines/upload",
-	"POST /regression-suites/new",
 	"POST /revenue-contracts/new",
 	"POST /revenue-contracts/{id}/activate",
 	"POST /revenue-contracts/{id}/edit",
