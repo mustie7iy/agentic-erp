@@ -209,8 +209,11 @@ func TestCashPlain(t *testing.T) {
 	if got := st.asked("legal_entity_id"); got.Has("grain") || got.Has("to") || got.Has("min_certainty") || got.Has("include_blocked") {
 		t.Errorf("the forecast's call: got %v, want the company alone", got)
 	}
-	fl := b.get("/cash/forecast/flows?currency=AED").page(t)
+	fl := b.get("/cash/forecast/flows").page(t)
 	holds(t, "no flows", fl.mainText(), "0 flows", "No flow in this selection.")
+	if got := st.asked("currency").Get("currency"); got != "AED" {
+		t.Errorf("the flows' currency with none in the address: got %q, want the company's AED", got)
+	}
 	if strings.Contains(fl.mainText(), "Total of the shares counted") {
 		t.Errorf("no flows: got a total in %q", fl.mainText())
 	}
@@ -219,11 +222,11 @@ func TestCashPlain(t *testing.T) {
 // TestCashRefused: a filter the workspace cannot read is said without
 // asking the API; the API's refusal is said by its code in the page, the
 // filters kept; a person who sees no company is told so; without a
-// currency the flows' page offers its form.
+// currency, in a company the person does not see (whose currency the
+// workspace cannot tell), the flows' page offers its form.
 func TestCashRefused(t *testing.T) {
 	t.Parallel()
 	company := uuid.New()
-	c := company.String()
 	forbidden, unknown := answer(403, problemJSON(403, "identity.permission_missing")), answer(422, problemJSON(422, "cash.unknown_currency"))
 	invalid := answer(422, problemJSON(422, "request.validation_failed"))
 	for name, tc := range map[string]struct {
@@ -243,7 +246,7 @@ func TestCashRefused(t *testing.T) {
 		"forecast: no date":         {"", nil, "/cash/forecast?grain=week&to=31.01.2027", 422, "Enter a date as year-month-day, for example 2026-03-10.", false},
 		"forecast: refused":         {"GET /v1/liquidity-forecast", invalid, "/cash/forecast?grain=week", 422, "The forecast could not be shown A filter is not valid.", true},
 		"forecast: no company":      {"GET /v1/legal-entities", forbidden, "/cash/forecast", 200, "No company to show", false},
-		"flows: no currency":        {"", nil, "/cash/forecast/flows?legal_entity_id=" + c, 200, "Choose a currency", false},
+		"flows: no currency":        {"", nil, "/cash/forecast/flows?legal_entity_id=" + uuid.NewString(), 200, "Choose a currency", false},
 		"flows: no currency code":   {"", nil, "/cash/forecast/flows?currency=dirham", 422, "Enter a currency as three capital letters, for example AED.", false},
 		"flows: no date":            {"", nil, "/cash/forecast/flows?currency=AED&from=x", 422, "Enter a date as year-month-day, for example 2026-03-10.", false},
 		"flows: no end date":        {"", nil, "/cash/forecast/flows?currency=AED&to=x", 422, "Enter a date as year-month-day, for example 2026-03-10.", false},

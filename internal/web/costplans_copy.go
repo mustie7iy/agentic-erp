@@ -90,7 +90,7 @@ func (s *Server) showCostPlanCopy(w http.ResponseWriter, r *http.Request, p *per
 		Errors: t.errs, Refusal: t.refusal, Replace: t.replace,
 		Targets: costPlanOptions(s.costPlanVersions(ctx, m), t.values[ui.FieldCostPlanTarget], id.String())}
 	f.Companies = companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany])
-	t.values[ui.FieldCompany] = askedOrFirst(t.values[ui.FieldCompany], f.Companies)
+	t.values[ui.FieldCompany] = defaultCompany(t.values[ui.FieldCompany], recentCompany(r), f.Companies)
 	if t.values[ui.FieldYear] == "" && t.values[ui.FieldCompany] != "" {
 		t.values[ui.FieldYear] = s.year(ctx, m, t.values[ui.FieldCompany])
 	}

@@ -85,7 +85,7 @@ func arInvoicePage(inv gen.CustomerInvoice, m me) ui.ArInvoicePage {
 		Due: optionalDay(inv.NetDueDate), Term: inv.PaymentTermCode.Or(""), Net: moneyOf(inv.NetAmount), Tax: moneyOf(inv.TaxAmount),
 		Gross: moneyOf(inv.GrossAmount), Reference: inv.ReferenceInvoiceNumber.Or(""), Source: inv.SourceDocumentNumber.Or(""),
 		Entry: inv.JournalEntryNumber.Or(""), Reversal: inv.ReversalEntryNumber.Or(""), ReversalDate: optionalDay(inv.ReversalPostingDate),
-		ReversalReason: inv.ReversalReason.Or(""), Audit: auditLink(m, inv.ID), Statement: ui.ReceivablesStatementFor(inv.CustomerID.String())}
+		ReversalReason: inv.ReversalReason.Or(""), Audit: auditLink(m, inv.ID), Statement: ui.ReceivablesStatementFor(inv.CustomerID.String(), inv.LegalEntityID.String())}
 	for _, it := range inv.Items {
 		ip.Items = append(ip.Items, ui.ArInvoiceItem{No: it.ItemNo, Description: it.Description.Or(""), Account: codeName(it.AccountNumber, it.AccountName),
 			TaxCode: it.TaxCode.Or(""), Region: it.TaxJurisdiction.Or(""), CostCenter: it.CostCenterCode.Or(""), ProfitCenter: it.ProfitCenterCode.Or(""),

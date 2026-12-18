@@ -178,7 +178,7 @@ func costPlanLineRows(items []gen.PlanLine, versions map[uuid.UUID]string) []ui.
 }
 
 // costPlanScope is the company and year a page plans or lists in: the
-// company the address names, else the first the person may see, and the
+// company the address names, else the default (defaultCompany), and the
 // year typed, else the company's year today. company is "" when there
 // is none to choose, id the company's id once it is one; the filters
 // say what is wrong with either.
@@ -189,9 +189,9 @@ type costPlanScope struct {
 	year    int32
 }
 
-func (s *Server) costPlanScope(ctx context.Context, m me, q url.Values) costPlanScope {
+func (s *Server) costPlanScope(ctx context.Context, m me, q url.Values, recent string) costPlanScope {
 	f := ui.CostPlanFilters{Errors: map[string]i18n.Key{}, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
-	sc := costPlanScope{company: askedOrFirst(q.Get(ui.FieldCompany), f.Companies)}
+	sc := costPlanScope{company: defaultCompanyIn(q, recent, f.Companies)}
 	f.Year = strings.TrimSpace(q.Get(ui.FieldYear))
 	if f.Year == "" && sc.company != "" {
 		f.Year = s.year(ctx, m, sc.company)

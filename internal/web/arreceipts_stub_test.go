@@ -105,7 +105,7 @@ func TestArReceiptListsStubbed(t *testing.T) {
 	if !linked(up, apply) || !linked(up, statementPath(statement)) {
 		t.Errorf("the receipt: got no link to the form %q or to its statement", apply)
 	}
-	if want := "/receipts/unapplied?page=u2"; nextPageOf(up, 0) != want {
+	if want := "/receipts/unapplied?legal_entity_id=" + company.String() + "&page=u2"; nextPageOf(up, 0) != want {
 		t.Errorf("next page: got %q, want %q", nextPageOf(up, 0), want)
 	}
 

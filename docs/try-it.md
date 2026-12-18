@@ -108,7 +108,12 @@ Reports.
 
 Most screens list every company at once; pick **Maple Industries
 Canada** in the **Company** filter and click **Apply the filters** to see
-the story's main company alone.
+the story's main company alone. Screens that show one company at a time
+(the reports, receivables' aging, incoming payments not yet applied,
+credit blocks, center balances, plan against actual, plan comparison,
+plan lines, profitability) open on the first company by name, Acme Corp
+US, which has little in it: choose **Maple Industries Canada** there
+first.
 
 ### 3. Approvals inbox
 
@@ -192,8 +197,11 @@ request; Priya can.
 The Sales screens arrive with the workspace's next update. Sign in as
 **Sally Sales**, who sells. **Quotations** has open quotations and one
 accepted; **Sales orders** the orders, one of them blocked for credit
-(**Credit blocks** lists it); an order's page shows what was delivered and
-billed, and its outbound deliveries and goods issues. **Billing** lists
+(**Credit blocks** lists it, for Maple Industries Canada); an order's page
+shows what was delivered and billed, and its outbound deliveries and goods
+issues. The two newest are Northwind's: one blocked for credit, and before
+it a draft of 40 brackets, changed from 30 when they called back, whose
+**Changes** show the change. **Billing** lists
 the billing documents, posted ones with their customer invoices.
 
 Then sign in as **Ruth Receivables**, who looks after credit and chases
@@ -214,7 +222,9 @@ average price, batch-managed and serial-numbered ones, and an installation
 service), their stock, goods movements, physical inventory counts and
 outbound deliveries with their goods issues. **Wade Warehouse** works the
 warehouse, **Ines Inventory** counts, and **Mira Materials** keeps the
-material master.
+material master. **Counts due** has the M10 washers at the Toronto
+plant's main store, given their counting indicator at the end of the story
+and never counted there.
 
 **This month stays open in Maple.** The story closes and signs off
 today's month for Maple Industries Canada, as a real close does, then
@@ -265,9 +275,16 @@ person sees only their own.
 
 Sign in as **Carla Controller**: **Alerts** lists two alerts on Ben's
 watchers, one she acknowledged during the story and this year's, still
-open. **Saved reports** has her revenue reports, one shared with Vera
-Viewer. Process maps are **Pia Process Analyst**'s: the purchase-to-pay
-process drawn from the story's orders, receipts, invoices and payments.
+open, and one on Ada's watcher of this year's revenue, open too. Under
+**Controlling**, choose Maple Industries Canada: **Plan comparison** by
+profit center compares this month's revenue of the Montreal and Toronto
+offices in the budget (PLAN) and the forecast (FC), and by cost center
+and on accounts the story's other plan lines; **Plan against actual**,
+**Center balances**, **Plan lines** and **Profitability** show the
+year's figures. **Saved reports** has her revenue reports, one shared
+with Vera Viewer. Process maps are **Pia Process Analyst**'s: the
+purchase-to-pay process drawn from the story's orders, receipts,
+invoices and payments.
 
 ### 16. Administration, as Ada Admin
 
@@ -312,8 +329,16 @@ Sign in as **Ada Admin** and open **Administration**.
   Finance. **Number ranges** shows how each company numbers its
   documents.
 - **Configuration**: **Change requests** lists every configuration change
-  of the story, nearly all approved and active, one waiting for approval
-  and a few withdrawn; open one to see its changes, its evidence and who
+  of the story by status: under **Draft**, the material group for safety
+  equipment Ada drafted at the end and has not submitted (it is
+  based on the configuration version active then, and the close
+  activated newer ones after it: its activation would be refused as
+  stale; before submitting it, edit it onto the active version: its
+  base set to that version and its proposed configuration taken from it
+  with the safety group added again, since changing the base alone would
+  undo what the close activated); nearly all the
+  others approved and active, one waiting for approval and a few
+  withdrawn; open one to see its changes, its evidence and who
   approved it. **Regression suites**, **Configuration versions** and
   **Country packs** are the replays, versions and countries' rules behind
   them.
@@ -343,6 +368,12 @@ Sign in as **Ada Admin** and open **Administration**.
   parameters as plain fields. The run waits, queued, for the agents'
   runner, which the try-out does not run yet, so it stays queued; the
   person who asked may cancel it on its page.
+- **Ada's own analytics**: saved reports and metric watchers belong to
+  the person who made them, so Ada keeps her own: **Saved reports** has
+  her revenue by month this year, run every day (**Report runs** lists
+  its runs, the first a minute or so after it was scheduled), and
+  **Metric watchers** her watcher on this year's revenue above nine
+  tenths of what it was, which raised an alert, open on its page.
 
 ## Part 2: the story in the terminal
 
@@ -382,7 +413,10 @@ each of these steps.
     waiting for approval, an order part received with a change drafted,
     invoices overdue today, a dispute left open, a receipt left to apply,
     a lease drafted, a report scheduled, an alert left open, a webhook
-    paused and a monthly cap on AI spending.
+    paused and a monthly cap on AI spending; then revenue planned by
+    profit center, a count due, a configuration change drafted, Ada's own
+    report and watcher, a sales order changed and an order blocked for
+    credit. None of it posts.
 11. **The final step, the close.** The checklist, the checks the system
     runs, Carla refused as the preparer and Fiona's sign-off; then this month is unlocked again for
     the try-out and the previous month closed and locked.

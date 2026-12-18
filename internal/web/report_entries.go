@@ -24,7 +24,7 @@ func (s *Server) accountEntries(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	var f ui.LedgerFilters
-	lq, valid := parseLedgerQuery(q, &f, s.yearOfCompany(ctx, m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &f, s.yearOfCompany(ctx, m))
 	account, err := uuid.Parse(q.Get(ui.FieldAccount))
 	ap := ui.AccountEntriesPage{Back: ui.ReportFor(ui.TrialBalancePath, without(q, ui.FieldAccount)), Year: f.Year, Period: f.Period}
 	if !valid || err != nil || f.YearError != "" || f.PeriodError != "" {

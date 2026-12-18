@@ -21,7 +21,7 @@ import (
 // never who.
 
 // exploreProcessMap is the process map's page: the company the address
-// names, else the first the person may read; the period it names, else
+// names, else the default (defaultCompany); the period it names, else
 // the company's year to its date today.
 func (s *Server) exploreProcessMap(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -37,7 +37,7 @@ func (s *Server) exploreProcessMap(w http.ResponseWriter, r *http.Request, p *pe
 		}
 		e.Companies = companyOptions(names, q.Get(ui.FieldCompany))
 	}
-	company := askedOrFirst(q.Get(ui.FieldCompany), e.Companies)
+	company := defaultCompanyIn(q, recentCompany(r), e.Companies)
 	if e.From == "" && e.To == "" && company != "" {
 		day, known := s.companyDay(ctx, m, company)
 		if !known {

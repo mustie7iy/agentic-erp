@@ -37,7 +37,7 @@ func (s *Server) ledgerReconCSV(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	q := r.URL.Query()
 	var f ui.LedgerFilters
-	lq, valid := parseLedgerQuery(q, &f, s.yearOfCompany(r.Context(), m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &f, s.yearOfCompany(r.Context(), m))
 	back := ui.ReportFor(ui.LedgerReconPath, q)
 	if !valid || lq.compare == uuid.Nil || lq.compare == lq.ledger || f.YearError != "" || f.PeriodError != "" {
 		s.downloadInvalid(w, r, p, m, i18n.LedgerReconTitle, back)

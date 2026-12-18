@@ -69,6 +69,7 @@ func DisputesFor(q url.Values) string { return listPath(DisputesPath, q) }
 // customers with the next page's path, and why there are none.
 type CollectionWorklist struct {
 	Companies    []Option // nil: the companies could not be listed
+	Company      string   // the company the worklist is of, its statements' too
 	KeyDate      string
 	Collector    string
 	KeyDateError i18n.Key

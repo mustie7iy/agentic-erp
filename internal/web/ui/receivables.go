@@ -27,11 +27,16 @@ const (
 	ReceivablesCustomer      = "customer"
 )
 
-// ReceivablesStatementFor is the account statement of a customer: the
-// customer's page, the aging's row and the collection worklist link to it.
-// The company and the dates are the page's own filters.
-func ReceivablesStatementFor(customer string) string {
-	return ReceivablesStatementPath + "?" + url.Values{ReceivablesCustomer: {customer}}.Encode()
+// ReceivablesStatementFor is the account statement of a customer in a
+// company: the customer's page, the invoice's and the collection worklist
+// link to it, each with the company it shows ("" leaves the statement's
+// default company). The dates are the page's own filters.
+func ReceivablesStatementFor(customer, company string) string {
+	q := url.Values{ReceivablesCustomer: {customer}}
+	if company != "" {
+		q.Set(FieldCompany, company)
+	}
+	return ReceivablesStatementPath + "?" + q.Encode()
 }
 
 // The aging's filters besides FieldCompany, FieldKeyDate and

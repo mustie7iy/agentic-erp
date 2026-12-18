@@ -128,7 +128,7 @@ func (s *Server) collectionWorklist(w http.ResponseWriter, r *http.Request, p *p
 	q := r.URL.Query()
 	companies := s.companies(r.Context(), m)
 	company := chosenCompany(q.Get(ui.FieldCompany), companies)
-	v := ui.CollectionWorklist{Companies: companyOptions(companies, company), KeyDate: strings.TrimSpace(q.Get(ui.FieldKeyDate)),
+	v := ui.CollectionWorklist{Companies: companyOptions(companies, company), Company: company, KeyDate: strings.TrimSpace(q.Get(ui.FieldKeyDate)),
 		Collector: q.Get(ui.FieldCollector), Statements: m.may(permReadReceivables)}
 	if v.KeyDate == "" && company != "" {
 		v.KeyDate = s.today(r.Context(), m, company)

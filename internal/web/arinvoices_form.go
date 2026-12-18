@@ -100,7 +100,7 @@ func (s *Server) showArInvoiceForm(w http.ResponseWriter, r *http.Request, p *pe
 	f := ui.ArInvoiceForm{Action: ui.NewArInvoicePath, CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(names, t.company),
 		Kinds: arInvoiceKindList, Kind: t.kind, Customer: t.customer, Reference: t.reference, Date: t.date, Posting: t.posting, Currency: t.currency,
 		Term: t.term, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxArLines, Refusal: refused}
-	if company, err := uuid.Parse(askedOrFirst(t.company, f.Companies)); err == nil {
+	if company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies)); err == nil {
 		if fresh && f.Currency == "" {
 			f.Currency = entities[company].LocalCurrency
 		}

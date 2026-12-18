@@ -41,7 +41,7 @@ func (s *Server) orderEntryMay(w http.ResponseWriter, r *http.Request, p *person
 }
 
 // orderEntryNew is the form of a new order, of the company the address
-// names (else the first), with empty lines.
+// names (else the default, defaultCompany), with empty lines.
 func (s *Server) orderEntryNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.orderEntryMay(w, r, p, false)
 	if !ok {
@@ -59,7 +59,7 @@ func (s *Server) showOrderEntry(w http.ResponseWriter, r *http.Request, p *perso
 	ctx := r.Context()
 	entities := s.entities(ctx, m)
 	options := orderEntryCompanies(entities, t.v[ui.FieldCompany])
-	t.v[ui.FieldCompany] = askedOrFirst(t.v[ui.FieldCompany], options)
+	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // uuid.Nil when none: its chart is then empty
 	t.filledFor = orderEntryFill(t.v, t.filledFor, entities)
 	if ch == nil {
