@@ -11,19 +11,17 @@ import (
 
 // creditBlocks is a company's credit block worklist
 // (getCreditBlockWorklist): the API's is a company's, so the page shows
-// the company chosen, else the first by name; without the companies to
-// choose from it says so and reads nothing more.
+// the company chosen, else the default (defaultCompany); without the
+// companies to choose from it says so and reads nothing more.
 func (s *Server) creditBlocks(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	chosen := q.Get(ui.FieldCompany)
 	l := ui.CreditBlockList{Customer: q.Get(ui.FieldSalesCustomer)}
-	if l.Companies = companyOptions(s.companies(r.Context(), m), chosen); len(l.Companies) > 0 && chosen == "" {
-		chosen = firstCompany(l.Companies)
-	}
+	l.Companies = companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany))
+	chosen := defaultCompanyIn(q, recentCompany(r), l.Companies)
 	params := gen.GetCreditBlockWorklistParams{PageSize: gen.NewOptInt32(salesOrderPageSize)}
 	company, companyOK := idParam(chosen)
 	customer, customerOK := idParam(l.Customer)
@@ -42,13 +40,6 @@ func (s *Server) creditBlocks(w http.ResponseWriter, r *http.Request, p *person)
 		}
 	}
 	s.render(w, r, status, ui.CreditBlocks(s.page(i18n.SalesOrderBlocksTitle, ui.CreditBlocksPath, p, m), l))
-}
-
-// firstCompany marks the first company, by name, chosen, and is its id:
-// the worklist of a person who chose none.
-func firstCompany(companies []ui.Option) string {
-	companies[0].Selected = true
-	return companies[0].Value
 }
 
 // creditBlockPage reads a page of the worklist into l and is the page's

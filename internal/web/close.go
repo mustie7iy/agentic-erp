@@ -44,7 +44,8 @@ func periodsOf(company, ledger uuid.UUID, year int32) string {
 }
 
 // periods is the periods' list: of the company, ledger and year the query
-// names, else of the first company, the leading ledger and this year.
+// names, else of the default company (defaultCompany), the leading
+// ledger and this year.
 func (s *Server) periods(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -54,7 +55,7 @@ func (s *Server) periods(w http.ResponseWriter, r *http.Request, p *person) {
 	companies, ledgers := s.companies(r.Context(), m), s.ledgers(r.Context(), m)
 	f := ui.PeriodFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Ledgers: ledgerOptions(ledgers, q.Get(ui.FieldLedger)),
 		Year: q.Get(ui.FieldYear)}
-	company, ledger := askedOrFirst(q.Get(ui.FieldCompany), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+	company, ledger := defaultCompanyIn(q, recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	if f.Year == "" {
 		f.Year = s.year(r.Context(), m, company)
 	}

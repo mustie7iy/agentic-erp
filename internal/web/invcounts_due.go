@@ -14,13 +14,14 @@ import (
 // The counts due of a plant (listCycleCountsDue; batch 120, lane
 // invcounts): the materials with a cycle counting indicator whose count
 // at a storage location is due, never counted first. The API reads one
-// plant's at a time, so the page shows the plant chosen, or the first
-// the person may choose. Once a storage location is chosen, the page's
-// materials there lead to a new count document of them, where the
+// plant's at a time, so the page shows the plant chosen, or the default
+// plant (defaultPlant: the one, or a plant of the company, the page the
+// person came from named, else the first the person may choose). Once a
+// storage location is chosen, the page's materials there lead to a new count document of them, where the
 // person may leave some out before it is created.
 
 // invCountDue is the counts due of the plant the address names, or of
-// the first plant.
+// the default plant.
 func (s *Server) invCountDue(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -29,8 +30,8 @@ func (s *Server) invCountDue(w http.ResponseWriter, r *http.Request, p *person) 
 	ctx, q := r.Context(), r.URL.Query()
 	units := s.invCountUnitsOf(ctx, m)
 	d := ui.InvCountDue{Plant: q.Get(ui.FieldPlant), Location: q.Get(ui.FieldInvCountLocation)}
-	if d.Plant == "" && len(units.plants) > 0 {
-		d.Plant = units.plants[0].ID.String()
+	if d.Plant == "" {
+		d.Plant = defaultPlant(r, units.plants)
 	}
 	d.Plants, d.Locations = units.plantOptions(d.Plant), units.locationOptions(d.Plant, d.Location)
 	shell := s.page(i18n.InvCountDueTitle, ui.CountsDuePath, p, m)

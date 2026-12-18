@@ -118,7 +118,7 @@ func TestAccountsStubbed(t *testing.T) {
 		"Period 3 of 2026 EUR 1,284,330.00 EUR 0.00 EUR 4,716,701.93 EUR 0.00 EUR")
 	entries := "/reports/trial-balance/entries?" + url.Values{"legal_entity_id": {company.String()}, "ledger_id": {ledger.String()}, "fiscal_year": {"2026"},
 		"period": {"3"}, "account_id": {account.String()}}.Encode()
-	masterLinked(t, "the account", p, entries, accountPath(account)+"?page=b2")
+	masterLinked(t, "the account", p, entries, accountPath(account)+"?legal_entity_id="+company.String()+"&page=b2")
 	asked = st.queries[len(st.queries)-1]
 	for k, want := range map[string]string{"account_id": account.String(), "legal_entity_id": company.String(), "ledger_id": ledger.String(), "fiscal_year": "2026",
 		"order_by": "fiscal_period"} {

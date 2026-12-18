@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"strings"
@@ -69,7 +70,7 @@ func (s *Server) cashForecast(w http.ResponseWriter, r *http.Request, p *person)
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	options, company, st := s.cashCompany(ctx, m, q)
+	options, company, st, _ := s.cashCompany(ctx, m, q, recentCompany(r))
 	fq := forecastQuery{company: company, certainty: q.Get(ui.FieldCertainty), blocked: q.Get(ui.FieldBlocked) == "true"}
 	fp := ui.ForecastPage{Tabs: cashTabs(m, company, ui.CashForecastPath), CashState: st, Filters: ui.ForecastFilters{Companies: options,
 		Grain: q.Get(ui.FieldGrain), To: strings.TrimSpace(q.Get(ui.FieldTo)), Certainty: fq.certainty, Blocked: fq.blocked}}
@@ -152,7 +153,8 @@ func forecastItem(it gen.LiquidityForecastItem, currency, last string, fq foreca
 }
 
 // cashFlows are the flows of one currency behind a forecast's period or
-// liquidity item, a page at a time; without a currency, the form that
+// liquidity item, a page at a time; without a currency, the company's
+// local currency's, else (a company the person may not see) the form that
 // names one.
 func (s *Server) cashFlows(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -160,13 +162,17 @@ func (s *Server) cashFlows(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	options, company, st := s.cashCompany(ctx, m, q)
+	options, company, st, local := s.cashCompany(ctx, m, q, recentCompany(r))
 	fq := forecastQuery{company: company, certainty: q.Get(ui.FieldCertainty), blocked: q.Get(ui.FieldBlocked) == "true"}
 	fp := ui.ForecastFlowsPage{CashState: st, Forecast: ui.CashForecastPath, Filters: ui.ForecastFlowFilters{Companies: options,
-		Currency: strings.TrimSpace(q.Get(ui.FieldCurrency)), From: strings.TrimSpace(q.Get(ui.FieldFrom)), To: strings.TrimSpace(q.Get(ui.FieldTo)),
+		Currency: cmp.Or(strings.TrimSpace(q.Get(ui.FieldCurrency)), local), From: strings.TrimSpace(q.Get(ui.FieldFrom)), To: strings.TrimSpace(q.Get(ui.FieldTo)),
 		Item: strings.TrimSpace(q.Get(ui.FieldItem)), Unclassified: q.Get(ui.FieldUnclassified) == "true", Certainty: fq.certainty, Blocked: fq.blocked}}
 	if company != uuid.Nil {
 		fp.Forecast = ui.CashFor(ui.CashForecastPath, fq.values(nil))
+	}
+	if q.Get(ui.FieldCurrency) == "" && local != "" {
+		// The next page's link carries the currency shown (defaultCompanyIn).
+		q.Set(ui.FieldCurrency, local)
 	}
 	params := flowParams(&fp.Filters, fq, q.Get("page"))
 	status := cashStatus(st)

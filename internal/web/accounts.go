@@ -220,7 +220,7 @@ func (s *Server) accountBalances(w http.ResponseWriter, r *http.Request, p *pers
 	ctx, q := r.Context(), r.URL.Query()
 	b := &ui.AccountBalances{Filters: ui.LedgerFilters{Action: accountPath(account), Companies: companyOptions(companies, q.Get(ui.FieldCompany)),
 		Ledgers: ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))}}
-	lq, valid := parseLedgerQuery(q, &b.Filters, s.yearOfCompany(ctx, m))
+	lq, valid := parseLedgerQuery(q, recentCompany(r), &b.Filters, s.yearOfCompany(ctx, m))
 	switch {
 	case !valid:
 		b.Invalid = true

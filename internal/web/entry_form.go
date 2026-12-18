@@ -309,7 +309,7 @@ func refusedFields(prob gen.Problem, list string, n int) map[int][]refusedField 
 }
 
 // newEntry is the form of a new entry, of the company the query names
-// (else the first), its currency and dates filled in for the company
+// (else the default, defaultCompany), its currency and dates filled in for the company
 // only when the query names it or it is the only one (datedCompany).
 func (s *Server) newEntry(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -350,7 +350,7 @@ func (s *Server) showNewEntry(w http.ResponseWriter, r *http.Request, p *person,
 	if fill == fillDated {
 		target = datedCompany(t.company, options)
 	}
-	t.company = askedOrFirst(t.company, options)
+	t.company = defaultCompany(t.company, recentCompany(r), options)
 	if fill != fillNone {
 		s.fill(ctx, m, &t, target, entities)
 	}

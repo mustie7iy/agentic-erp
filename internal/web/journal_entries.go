@@ -40,8 +40,8 @@ var (
 )
 
 // journalEntries is the journal: the entries of the company, ledger and
-// filters the query names, else of the first company and the leading
-// ledger.
+// filters the query names, else of the default company (defaultCompany)
+// and the leading ledger.
 func (s *Server) journalEntries(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -51,7 +51,7 @@ func (s *Server) journalEntries(w http.ResponseWriter, r *http.Request, p *perso
 	companies, ledgers := s.companies(ctx, m), s.ledgers(ctx, m)
 	f := ui.EntryFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Ledgers: ledgerOptions(ledgers, q.Get(ui.FieldLedger)),
 		Number: q.Get(ui.FieldDocumentNumber), From: q.Get(ui.FieldPostingDateFrom), To: q.Get(ui.FieldPostingDateTo)}
-	company, ledger := askedOrFirst(q.Get(ui.FieldCompany), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+	company, ledger := defaultCompanyIn(q, recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	l := ui.EntryList{}
 	params, valid := entryParams(q, company, ledger, &f)
 	if id, err := uuid.Parse(company); err == nil {

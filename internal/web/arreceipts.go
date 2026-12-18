@@ -128,8 +128,8 @@ func (s *Server) arReceiptList(w http.ResponseWriter, r *http.Request, p *person
 	s.render(w, r, status, ui.ArReceipts(s.page(i18n.ArReceiptTitle, ui.ArReceiptsPath, p, m), l))
 }
 
-// arUnappliedList is a company's receipts not yet applied (the first
-// company until another is chosen), the latest first, each with the way
+// arUnappliedList is a company's receipts not yet applied (the default
+// company, defaultCompany, until another is chosen), the latest first, each with the way
 // to apply it for a person who may.
 func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -139,7 +139,7 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.ArUnappliedList{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
 	status := http.StatusOK
-	company, err := uuid.Parse(askedOrFirst(q.Get(ui.FieldCompany), l.Companies))
+	company, err := uuid.Parse(defaultCompanyIn(q, recentCompany(r), l.Companies))
 	if err != nil {
 		l.Invalid, status = true, http.StatusBadRequest
 	} else {

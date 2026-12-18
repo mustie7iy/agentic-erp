@@ -54,7 +54,7 @@ func (aq agingQuery) params(size int32, token, format string) gen.GetReceivables
 	return params
 }
 
-// receivablesAging is the aging: the company's (the first until chosen) on
+// receivablesAging is the aging: the company's (the default until chosen) on
 // the key date (the company's today until chosen), a page of its rows.
 func (s *Server) receivablesAging(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -63,7 +63,7 @@ func (s *Server) receivablesAging(w http.ResponseWriter, r *http.Request, p *per
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	ap := ui.ReceivableAgingPage{}
-	aq, valid := s.receivableAgingQuery(ctx, m, q, &ap.Filters)
+	aq, valid := s.receivableAgingQuery(ctx, m, q, recentCompany(r), &ap.Filters)
 	status := http.StatusOK
 	switch {
 	case !valid:
@@ -96,12 +96,12 @@ func (s *Server) receivablesAging(w http.ResponseWriter, r *http.Request, p *per
 // no id or a choice none the API offers; a date or buckets that are wrong
 // are their field's error. Without a company to show, the query's company
 // is uuid.Nil.
-func (s *Server) receivableAgingQuery(ctx context.Context, m me, q url.Values, f *ui.ReceivableAgingFilters) (agingQuery, bool) {
+func (s *Server) receivableAgingQuery(ctx context.Context, m me, q url.Values, recent string, f *ui.ReceivableAgingFilters) (agingQuery, bool) {
 	*f = ui.ReceivableAgingFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), KeyDate: q.Get(ui.FieldKeyDate),
 		AgingDays: strings.TrimSpace(q.Get(ui.FieldAgingDays)), OpenOn: q.Get(ui.FieldOpenOn), Basis: q.Get(ui.FieldAgingBasis), GroupBy: q.Get(ui.FieldGroupBy)}
 	aq := agingQuery{openOn: f.OpenOn, basis: f.Basis, groupBy: f.GroupBy}
 	valid := offered(ui.ReceivableOpenOn, f.OpenOn) && offered(ui.ReceivableBases, f.Basis) && offered(ui.ReceivableGroupBys, f.GroupBy)
-	asked := askedOrFirst(q.Get(ui.FieldCompany), f.Companies)
+	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
 		return aq, valid
 	}

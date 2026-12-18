@@ -48,7 +48,7 @@ func (s *Server) customerStatement(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	sp := ui.ReceivableStatementPage{}
-	sq, valid := s.receivableStatementQuery(ctx, m, q, &sp.Filters)
+	sq, valid := s.receivableStatementQuery(ctx, m, q, recentCompany(r), &sp.Filters)
 	f := &sp.Filters
 	status := http.StatusOK
 	switch {
@@ -91,11 +91,11 @@ func (s *Server) customerStatement(w http.ResponseWriter, r *http.Request, p *pe
 // the first of that year until chosen. valid is false when the company is
 // no id; a customer or a date that is wrong is its field's error. Without a
 // company to show, the query's company is uuid.Nil.
-func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Values, f *ui.ReceivableStatementFilters) (statementQuery, bool) {
+func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Values, recent string, f *ui.ReceivableStatementFilters) (statementQuery, bool) {
 	*f = ui.ReceivableStatementFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
 		Customer: strings.TrimSpace(q.Get(ui.ReceivablesCustomer)), From: q.Get(ui.FieldFrom), To: q.Get(ui.FieldTo)}
 	var sq statementQuery
-	asked := askedOrFirst(q.Get(ui.FieldCompany), f.Companies)
+	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
 		return sq, true
 	}

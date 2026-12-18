@@ -68,7 +68,7 @@ func (s *Server) showRevaluation(w http.ResponseWriter, r *http.Request, p *pers
 	ctx := r.Context()
 	companies, ledgers := s.companies(ctx, m), s.ledgers(ctx, m)
 	options := companyOptions(companies, rv.company)
-	company := askedOrFirst(rv.company, options)
+	company := defaultCompany(rv.company, recentCompany(r), options)
 	rp := ui.RevaluationPage{Refusal: rv.refusal}
 	if m.may(permReadEntries) && len(options) > 0 {
 		rp.Form = &ui.RevaluationForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: options, Ledgers: ledgerOptions(ledgers, rv.ledger),

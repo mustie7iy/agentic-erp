@@ -68,7 +68,7 @@ func (s *Server) showClearingForm(w http.ResponseWriter, r *http.Request, p *per
 	}
 	f := ui.ClearingForm{Companies: companyOptions(s.companies(ctx, m), t.company), Partner: t.partner, CSRF: p.CSRF, Key: uuid.NewString(),
 		Page: t.page, Date: t.date, DateError: t.dateErr, ChooseError: t.chooseErr, Refusal: refused}
-	iq, partner, valid := s.clearingQuery(ctx, m, t, &f)
+	iq, partner, valid := s.clearingQuery(ctx, m, t, recentCompany(r), &f)
 	switch {
 	case !valid:
 		f.Invalid, status = true, max(status, http.StatusBadRequest)
@@ -88,16 +88,16 @@ func (s *Server) showClearingForm(w http.ResponseWriter, r *http.Request, p *per
 }
 
 // clearingQuery reads what the items are listed by into the form: the
-// company (the first until chosen), the company's supplier and customer
+// company (the default, defaultCompany, until chosen), the company's supplier and customer
 // reconciliation accounts to choose from (every one until chosen; an
 // account the company does not hold, every one), and the partner looked
 // up by its number, with its number and name. valid is false when the
 // company or the account is no id; a partner that cannot be told is its
 // field's error.
-func (s *Server) clearingQuery(ctx context.Context, m me, t clearingSent, f *ui.ClearingForm) (itemQuery, string, bool) {
+func (s *Server) clearingQuery(ctx context.Context, m me, t clearingSent, recent string, f *ui.ClearingForm) (itemQuery, string, bool) {
 	var iq itemQuery
 	var err error
-	if iq.company, err = uuid.Parse(askedOrFirst(t.company, f.Companies)); err != nil {
+	if iq.company, err = uuid.Parse(defaultCompany(t.company, recent, f.Companies)); err != nil {
 		return iq, "", false
 	}
 	f.Company = iq.company.String()

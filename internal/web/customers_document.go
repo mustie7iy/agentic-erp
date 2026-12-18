@@ -52,7 +52,7 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request, p *person) {
 		SalesShown: m.may(permReadSalesData)}
 	current := shownCompany(bp, q.Get(ui.FieldCompany))
 	cp.Companies = customerCompanies(bp, companies, current, m)
-	customerLinks(&cp, id, m)
+	customerLinks(&cp, id, current, m)
 	if cp.CreditShown && !s.customerCredit(w, r, p, m, id, current, q, &cp) {
 		return
 	}
@@ -134,16 +134,20 @@ func customerCompanies(bp gen.BusinessPartner, companies map[uuid.UUID]string, c
 
 // customerLinks are the ways to the customer's documents the person may
 // read (advisory: the pages behind them decide), each narrowed to the
-// customer: its orders, its invoices, its account statement, and the form
-// of its credit limit.
-func customerLinks(cp *ui.CustomerPage, id uuid.UUID, m me) {
+// customer: its orders, its invoices, its account statement in the company
+// the page shows, and the form of its credit limit.
+func customerLinks(cp *ui.CustomerPage, id, company uuid.UUID, m me) {
 	customer := url.Values{ui.CustomerFilter: {id.String()}}
 	if m.may(permReadSalesOrders) {
 		cp.Orders = ui.SalesOrdersPath + "?" + customer.Encode()
 	}
 	if m.may(permReadReceivables) {
 		cp.Invoices = ui.ArInvoicesPath + "?" + customer.Encode()
-		cp.Statement = ui.ReceivablesStatementFor(id.String())
+		statement := ""
+		if company != uuid.Nil {
+			statement = company.String()
+		}
+		cp.Statement = ui.ReceivablesStatementFor(id.String(), statement)
 	}
 	if m.may(permWriteCredit) {
 		cp.NewLimit = ui.CustomerCreditLimitPath(id.String())

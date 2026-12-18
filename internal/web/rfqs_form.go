@@ -204,7 +204,7 @@ func (s *Server) showRfqForm(w http.ResponseWriter, r *http.Request, p *person, 
 	f := ui.RfqForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(ctx, m), t.company), Requisition: t.requisition,
 		Currency: t.currency, Due: t.due, Suppliers: t.suppliers, Wrong: t.wrong, CanAdd: len(t.lines) < maxRfqLines, Errors: t.errs, Refusal: refused}
 	if t.requisition == "" {
-		if company, err := uuid.Parse(askedOrFirst(t.company, f.Companies)); err == nil {
+		if company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies)); err == nil {
 			f.Accounts = s.chartOf(ctx, m, company).options()
 		}
 		for _, l := range t.lines {
