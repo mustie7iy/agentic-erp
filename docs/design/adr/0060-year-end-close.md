@@ -1239,4 +1239,6 @@ year-end revaluation at `PREV`'s last day also revalues SAP's open items in
 USD and its USD bank account, with their resets on the first day of the
 run's year, and the carry-forward, archiving and retention of `PREV` count
 SAP's entries too; the checks read those figures from the API. "No other
-step posts into `PREV`" above no longer holds for step 3.
+step posts into `PREV`" above no longer holds: step 3 migrates into it,
+and from January to June step 11 closes `PREV`'s periods of the quarters
+its returns cover, whose filing locks them in the leading ledger.

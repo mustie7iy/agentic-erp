@@ -1182,7 +1182,7 @@ go_live_ranges() {
   say "as the generator does for each year before its latest; journal entries are numbered per fiscal year."
   expect "the draft's number ranges, of SAP's year alone" "$(sed -n 's/^    fiscal_year: //p' "$WORK/config.yaml" | sort -u | paste -sd' ' -)" "$PREV"
   local drafted
-  drafted=$(grep -c '^    fiscal_year: ' "$WORK/config.yaml")
+  drafted=$(grep -c '^    fiscal_year: ' "$WORK/config.yaml" || true)
   awk -v prev="$PREV" -v year="$YEAR" '
     # block prints the range in lines b[1..k] for fiscal year y: the
     # year in its prefix when y is PREV and its type is not a journal.
@@ -1275,6 +1275,12 @@ step_migrate() {
   for y in "$PREV" "$YEAR"; do
     QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$y" -p page_size=100
     cp "$WORK/last.json" "$WORK/periods.json"
+    if [ "$y" = "$PREV" ]; then
+      # Numbering a year creates its periods closed (ADR-0045); nothing
+      # touches SAP's year before the migration.
+      expect "the regular periods of $PREV as the configuration created them" \
+        "$(jq -r '[.items[] | select(.is_special | not) | .status] | unique | join(" ")' "$WORK/periods.json")" closed
+    fi
     for p in $(jq -r '.items[] | select(.status == "closed" and (.is_special | not)) | "\(.id)/\(.version)"' "$WORK/periods.json"); do
       QUIET=1 api 200 '' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
     done
@@ -2367,6 +2373,9 @@ golive_migration() {
     'Serial numbers' 'Serial numbers: serial numbers with differences'; do
     grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
   done
+  expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
+    "$(grep -E '^[0-9]+ +(Trial balance: accounts with differences|Total debits posted) ' "$WORK/golive.out" | awk '{ $1 = ""; print }' | tr -s ' ' | paste -sd, -)" \
+    " Trial balance: accounts with differences 0 0 PASS, Total debits posted 0.00 CAD 0.00 CAD PASS"
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
     "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
@@ -2377,6 +2386,7 @@ golive_migration() {
   "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive2.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/golive2.out"; fail "the second run of $YEAR did not reconcile"; }
   grep -E '^(Migration run|Loaded)|Stock|Batch stock|Serial numbers' "$WORK/golive2.out" | sed 's/^/     /'
+  expect "what the second run of $YEAR loaded" "$(grep '^Loaded' "$WORK/golive2.out" || true)" 'Loaded: {}'
   if grep -qE '"(material_valuations|initial_entries)"' "$WORK/golive2.out"; then fail "the second run of $YEAR took stock over again"; fi
   if grep -q '"batch_stocks"' "$WORK/golive2.out"; then fail "the second run of $YEAR took batch stock over again"; fi
   if grep -q '"serial_numbers"' "$WORK/golive2.out"; then fail "the second run of $YEAR took serial numbers over again"; fi
