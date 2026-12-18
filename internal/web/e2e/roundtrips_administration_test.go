@@ -259,3 +259,56 @@ func TestRoundTripsOfRegressionSuites(t *testing.T) {
 		read:  suites, want: "30 0", done: "The suite was captured under the active configuration.",
 		shown: []string{"Before the year end"}, list: "/regression-suites", listed: []string{"Before the year end"}})
 }
+
+// TestRoundTripsOfOrgUnits: a new plant of company 2000 (a create refused
+// first without its name), its name changed (an edit at the version
+// read, refused first without one), and the decisions its status allows
+// in turn: activated and unblocked (buttons), blocked (with the reason it
+// needs).
+func TestRoundTripsOfOrgUnits(t *testing.T) {
+	endToEnd(t)
+	o := newOrgUnits(t)
+	v := visiting(t, o.stack)
+	byCode := func(t *testing.T) map[string]any {
+		t.Helper()
+		for _, u := range apiItems(t, o.stack, o.ten.Human, "/v1/org-units?page_size=100") {
+			if u["code"] == "P200" {
+				return u
+			}
+		}
+		return nil
+	}
+	created := func(t *testing.T) string {
+		t.Helper()
+		u := byCode(t)
+		if u == nil {
+			return "none"
+		}
+		return fmt.Sprintf("%v %v %v", u["kind"], u["name"], u["status"])
+	}
+	roundTrip(t, v, trip{route: "POST /org-units/new", page: "/org-units/new", form: "orgunit-new",
+		wrong: map[string]string{"legal_entity_id": o.company, "kind": "plant", "code": "P200", "name": ""}, field: "name",
+		right: map[string]string{"name": "Harbour plant"},
+		read:  created, want: "plant Harbour plant inactive", done: "The org unit is created, inactive.",
+		shown: []string{"P200", "Harbour plant"}, list: "/org-units", listed: []string{"P200", "Harbour plant"}})
+
+	unit := "/org-units/" + fmt.Sprint(byCode(t)["id"])
+	held := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, o.stack, o.ten.Human, "/v1"+unit, "name", "status", "version")
+	}
+	roundTrip(t, v, trip{route: "POST /org-units/{id}/edit", page: unit + "/edit", form: "orgunit-form",
+		wrong: map[string]string{"name": ""}, field: "name", right: map[string]string{"name": "Harbour plant Hamburg"},
+		read: held, want: "name=Harbour plant Hamburg status=inactive version=2", done: "The org unit is changed.",
+		shown: []string{"Harbour plant Hamburg"}, list: "/org-units", listed: []string{"Harbour plant Hamburg"}})
+	roundTrip(t, v, trip{route: "POST /org-units/{id}/activate", page: unit, form: "orgunit-activate",
+		read: held, want: "name=Harbour plant Hamburg status=active version=3", done: "The org unit is active.",
+		shown: []string{"Harbour plant Hamburg"}, list: "/org-units?status=active", listed: []string{"Harbour plant Hamburg"}})
+	roundTrip(t, v, trip{route: "POST /org-units/{id}/block", page: unit, form: "orgunit-block",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Flood damage"},
+		read: held, want: "name=Harbour plant Hamburg status=blocked version=4", done: "The org unit is blocked.",
+		shown: []string{"Harbour plant Hamburg"}, list: "/org-units?status=blocked", listed: []string{"Harbour plant Hamburg"}})
+	roundTrip(t, v, trip{route: "POST /org-units/{id}/unblock", page: unit, form: "orgunit-unblock",
+		read: held, want: "name=Harbour plant Hamburg status=active version=5", done: "The org unit is unblocked.",
+		shown: []string{"Harbour plant Hamburg"}, list: "/org-units?status=active", listed: []string{"Harbour plant Hamburg"}})
+}

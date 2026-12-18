@@ -156,8 +156,11 @@ var formLedger = map[string]evidence{
 	"POST /materials/{id}/edit":                                   {accepted: "TestRoundTripsOfMaterials", refused: "TestRoundTripsOfMaterials", trip: true},
 	"POST /metric-alerts/{id}/acknowledge":                        {accepted: "TestMetricJobsInTheBrowser"},
 	"POST /metric-watchers/new":                                   {accepted: "TestMetricJobsInTheBrowser", refused: "TestMetricJobsInTheBrowser"},
-	"POST /org-units/new":                                         {accepted: "TestOrgUnitJobsInTheBrowser"},
-	"POST /org-units/{id}/block":                                  {accepted: "TestOrgUnitJobsInTheBrowser"},
+	"POST /org-units/new":                                         {accepted: "TestRoundTripsOfOrgUnits", refused: "TestRoundTripsOfOrgUnits", trip: true},
+	"POST /org-units/{id}/activate":                               {accepted: "TestRoundTripsOfOrgUnits", trip: true},
+	"POST /org-units/{id}/block":                                  {accepted: "TestRoundTripsOfOrgUnits", refused: "TestRoundTripsOfOrgUnits", trip: true},
+	"POST /org-units/{id}/edit":                                   {accepted: "TestRoundTripsOfOrgUnits", refused: "TestRoundTripsOfOrgUnits", trip: true},
+	"POST /org-units/{id}/unblock":                                {accepted: "TestRoundTripsOfOrgUnits", trip: true},
 	"POST /outbound-deliveries/new":                               {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
 	"POST /outbound-deliveries/{id}/cancel":                       {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
 	"POST /outbound-deliveries/{id}/close-short":                  {accepted: "TestRoundTripsOfOutboundDecisions", refused: "TestRoundTripsOfOutboundDecisions", trip: true},
@@ -305,6 +308,8 @@ var waived = map[string]waiver{
 	"POST /journal/parked/{id}/post":                              {refused: "a button: nothing typed"},
 	"POST /leases/{id}/activate":                                  {refused: "a button: nothing typed"},
 	"POST /material-changes/{id}/confirm-not-duplicate":           {refused: "a button: nothing typed"},
+	"POST /org-units/{id}/activate":                               {refused: "a button: nothing typed"},
+	"POST /org-units/{id}/unblock":                                {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/goods-issue":                  {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/release":                      {refused: "a button: nothing typed"},
 	"POST /outbound-deliveries/{id}/reverse":                      {refused: "a button: nothing typed"},
@@ -342,7 +347,7 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 51
+const notYetMost = 46
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -370,11 +375,6 @@ var notYet = []string{
 	"POST /metric-watchers/{id}/remove",
 	"POST /metric-watchers/{id}/resume",
 	"POST /metric-watchers/{id}/snooze",
-	"POST /org-units/new",
-	"POST /org-units/{id}/activate",
-	"POST /org-units/{id}/block",
-	"POST /org-units/{id}/edit",
-	"POST /org-units/{id}/unblock",
 	"POST /plan-categories/new",
 	"POST /plan-categories/{id}/copy",
 	"POST /plan-categories/{id}/lock",
