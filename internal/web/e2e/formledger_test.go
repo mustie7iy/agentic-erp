@@ -260,7 +260,13 @@ var formLedger = map[string]evidence{
 	"POST /valuations/new":                                        {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
 	"POST /valuations/{id}/class":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
 	"POST /valuations/{id}/price":                                 {accepted: "TestRoundTripsOfValuations", refused: "TestRoundTripsOfValuations", trip: true},
-	"POST /webhooks/{id}/ping":                                    {accepted: "TestHookJobsInTheBrowser"},
+	"POST /webhooks/{id}/delete":                                  {accepted: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/deliveries/{delivery}/redeliver":         {accepted: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/edit":                                    {accepted: "TestRoundTripsOfWebhooks", refused: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/pause":                                   {accepted: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/ping":                                    {accepted: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/replay":                                  {accepted: "TestRoundTripsOfWebhooks", refused: "TestRoundTripsOfWebhooks", trip: true},
+	"POST /webhooks/{id}/resume":                                  {accepted: "TestRoundTripsOfWebhooks", trip: true},
 	"POST /year-end/start":                                        {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/check":                                   {accepted: "TestRoundTripsOfTheYearEnd", trip: true},
 	"POST /year-end/{id}/complete":                                {accepted: "TestRoundTripsOfTheYearEnd", refused: "TestRoundTripsOfTheYearEnd", trip: true},
@@ -315,12 +321,17 @@ var waived = map[string]waiver{
 	"POST /settlement-runs/new":                                   {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
 	"POST /settlement-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
 	"POST /templates/{id}/retire":                                 {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/delete":                                  {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/deliveries/{delivery}/redeliver":         {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/pause":                                   {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/ping":                                    {refused: "a button: nothing typed"},
+	"POST /webhooks/{id}/resume":                                  {refused: "a button: nothing typed"},
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 69
+const notYetMost = 62
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -385,12 +396,5 @@ var notYet = []string{
 	"POST /tax/returns/{id}/file",
 	"POST /tax/returns/{id}/withdraw",
 	"POST /webhooks/new",
-	"POST /webhooks/{id}/delete",
-	"POST /webhooks/{id}/deliveries/{delivery}/redeliver",
-	"POST /webhooks/{id}/edit",
-	"POST /webhooks/{id}/pause",
-	"POST /webhooks/{id}/ping",
-	"POST /webhooks/{id}/replay",
-	"POST /webhooks/{id}/resume",
 	"POST /webhooks/{id}/rotate",
 }
