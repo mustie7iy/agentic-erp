@@ -17,6 +17,10 @@ import (
 
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
+
+	// The tests' in-memory store (engineYAML). Only the test binary
+	// registers SQLite: the engine's own runs on PostgreSQL alone (main.go).
+	_ "go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite"
 )
 
 const (
