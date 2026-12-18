@@ -23948,10 +23948,16 @@ control() {
 # Anna saves and schedules a report of her own; Ben watches the year's
 # spend, which raises an alert open for Carla; Sam subscribes group
 # reporting to the closes' sign-offs, paused until it has its secret; Ada
-# caps the tenant's model spending (product owner 2026-12-15). It runs
-# before the close, which locks today's period.
+# caps the tenant's model spending (product owner 2026-12-15). For the
+# pages the administrator found empty (product owner 2026-12-17): Carla
+# plans revenue by profit center in the budget and the forecast; Ines
+# gives the M10 washers a cycle counting indicator, so they are due; Ada drafts
+# a configuration change, and saves, schedules and watches figures of her
+# own; Sally drafts an order and changes it, and an order over Northwind's
+# credit is blocked for Ruth. None of it posts. It runs before the close,
+# which locks today's period.
 step_screens_data() {
-  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material; a lease drafted; a report scheduled; an alert open; a webhook paused; a monthly cap on AI spending"
+  heading "Step 170 — Work in progress for the screens: a requisition waiting for approval; an order part received, its change drafted; invoices overdue today, one disputed, the other dunned; a receipt waiting to be applied; a service material; a lease drafted; a report scheduled; an alert open; a webhook paused; a monthly cap on AI spending; revenue planned by profit center; a count due; a configuration change drafted; the administrator's own report and watcher; a sales order changed; an order blocked for credit"
   screens_purchasing
   screens_receivables
   screens_service
@@ -23959,6 +23965,10 @@ step_screens_data() {
   screens_analytics
   screens_webhook
   screens_ai_policy
+  screens_controlling
+  screens_counts
+  screens_admin
+  screens_sales
   passed
 }
 
@@ -24354,6 +24364,132 @@ screens_ai_policy() {
   expect "the AI policy" "$(field '"\(.active) \(.monthly_cap.amount) \(.monthly_cap.currency) \(.documents_to_models) \(.allowed_models | length)"')" "true $cap USD true 0"
   api 200 '"usage of \(.month): \(.calls) calls, \(.cost.amount) \(.cost.currency) of a cap of \(.monthly_cap.amount) \(.monthly_cap.currency)"' getAiUsage
   expect "the cap beside the usage" "$(field .monthly_cap.amount)" "$cap"
+}
+
+# screens_controlling is step_screens_data's plan by profit center: Carla
+# plans this month's revenue of the Montreal and Toronto offices in the
+# budget (PLAN) and, a tenth higher, in the forecast (FC), as one batch of
+# each version. A batch of profit centers replaces only their plan, so
+# step 79's lines by cost center and without a center stay as they are.
+screens_controlling() {
+  local month revenue plan fc mtl tor
+  month=$((10#${TODAY:5:2}))
+  as carla
+  accounts
+  revenue=$(account 4000)
+  QUIET=1 api 200 '' listPlanCategories -p page_size=100
+  plan=$(field '.items[] | select(.code == "PLAN") | .id') fc=$(field '.items[] | select(.code == "FC") | .id')
+  [ -n "$plan" ] && [ -n "$fc" ] || fail "step 79's plan categories PLAN and FC are not there"
+  QUIET=1 api 200 '' listProfitCenters -p code=PC-MTL
+  mtl=$(field '.items[0].id')
+  QUIET=1 api 200 '' listProfitCenters -p code=PC-TOR
+  tor=$(field '.items[0].id')
+  say "Carla plans this month's revenue of the two offices by profit center: in the budget, Montreal 3,000.00 and"
+  say "Toronto 2,000.00 CAD; in the forecast a tenth more. Each version's batch replaces the profit centers' plan alone:"
+  screens_plan_batch "$plan" "$revenue" "$month" "$mtl" -3000.00 "$tor" -2000.00
+  screens_plan_batch "$fc" "$revenue" "$month" "$mtl" -3300.00 "$tor" -2200.00
+  api 200 '(.items[] | "  \(.profit_center_code) \(.account_number) period \(.fiscal_period): PLAN \(.amount.amount), FC \(.compare_amount.amount), difference \(.difference.amount) \(.difference.currency)")' \
+    listProfitCenterPlanComparison -p "plan_category_id=$plan" -p "compare_plan_category_id=$fc" -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=200
+  expect "the offices compared" "$(field '[.items[] | "\(.profit_center_code) \(.amount.amount) \(.compare_amount.amount) \(.difference.amount)"] | sort | join("; ")')" \
+    "PC-MTL -3000.00 -3300.00 -300.00; PC-TOR -2000.00 -2200.00 -200.00"
+}
+
+# screens_plan_batch CATEGORY ACCOUNT MONTH PC1 AMOUNT1 PC2 AMOUNT2 writes
+# one version's revenue plan of the two profit centers, replacing nothing
+# else.
+screens_plan_batch() {
+  api 200 '"plan batch \(.batch_key): \(.line_count) lines written, \(.replaced_count) replaced"' applyPlanBatch \
+    -body "{\"plan_category_id\": \"$1\", \"legal_entity_id\": \"$LE\", \"fiscal_year\": $YEAR, \"batch_key\": \"offices-$YEAR\", \"lines\": [
+      {\"profit_center_id\": \"$4\", \"account_id\": \"$2\", \"fiscal_period\": $3, \"amount\": {\"amount\": \"$5\", \"currency\": \"CAD\"}},
+      {\"profit_center_id\": \"$6\", \"account_id\": \"$2\", \"fiscal_period\": $3, \"amount\": {\"amount\": \"$7\", \"currency\": \"CAD\"}}]}"
+  expect "the offices' lines, nothing replaced" "$(field '"\(.line_count) \(.replaced_count)"')" "2 0"
+}
+
+# screens_counts is step_screens_data's count due: Ines gives the M10
+# washers in Toronto's main store, never counted there, cycle counting
+# indicator C, so they are due today; nobody counts them in the story.
+# The desk lamp, never counted either, is managed in batches, which cycle
+# counting refuses (inventory.batch_not_supported).
+screens_counts() {
+  local washer ind
+  as ines
+  QUIET=1 api 200 '' listMaterials -p "plant_id=$PLANT" -p page_size=200
+  washer=$(field '.items[] | select(.description == "Washer M10") | .id')
+  [ -n "$washer" ] || fail "the M10 washers are not at the Toronto plant"
+  QUIET=1 api 200 '' listCycleCountIndicators -p "plant_id=$PLANT"
+  ind=$(field '.items[] | select(.code == "C") | .id')
+  say "Ines gives the M10 washers, never counted in Toronto's main store, indicator C: they are due there today:"
+  api 201 '"\(.material_number) \(.material_description) at \(.plant_code): indicator \(.indicator_code), every \(.interval_days) days"' \
+    createCycleCountMaterial -body "{\"material_id\": \"$washer\", \"indicator_id\": \"$ind\"}"
+  QUIET=1 api 200 '' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE" -p page_size=200
+  expect "the washers due" "$(field "[.items[] | select(.material_id == \"$washer\") | \"\(.indicator_code) \(.due_on // \"now\")\"] | join(\", \")")" "C now"
+}
+
+# screens_admin is step_screens_data's administration and analytics of
+# Ada's own: she drafts a configuration change, a material group for
+# safety equipment, and leaves it for Mira to check before it is
+# submitted; she saves Maple's revenue by month this year as a report of
+# her own, run every day, and watches the revenue for a swing of more than
+# half from one month to the next (not evaluated, so it raises nothing).
+screens_admin() {
+  local base q spec
+  as ada
+  say "Ada drafts a configuration change, a material group for the safety equipment Ben buys, and leaves it for Mira"
+  say "to check the name before she submits it:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Safety equipment\", rationale: \"Gloves and glasses bought for the shop floor\", base_version: $base,
+    proposed: (.items[0].document | .materials.material_groups += [{code: \"SAFETY\", name: \"Safety equipment\"}])}" "$WORK/last.json" >"$WORK/safety_group.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @safety_group.json
+  expect "the drafted change" "$(field .status)" draft
+  say "She saves Maple's revenue by month this year as a report of her own, run every day, and watches the revenue for"
+  say "a swing of more than half from one month to the next:"
+  q="{\"revenue\": {\"measures\": [\"revenue\"], \"by\": [\"fiscal_month\"], \"where\": [{\"dim\": \"fiscal_year\", \"op\": \"in\", \"values\": [\"$YEAR\"]}, {\"dim\": \"company\", \"op\": \"in\", \"values\": [\"$CC\"]}], \"order_by\": \"fiscal_month\"}}"
+  spec="{\"title\": \"Revenue by month\", \"question\": \"What did Maple earn each month this year?\", \"tables\": [{\"title\": \"Revenue by month, $YEAR\", \"query_id\": \"revenue\"}]}"
+  api 201 '"report \(.title), \(.status), owned by \(.owner_name)"' createReport -body "{\"spec\": $spec, \"queries\": $q}"
+  api 200 '"report \(.title): \(.schedule.frequency), dated in company \(.schedule.company)"' \
+    scheduleReport -p "id=$(field .id)" -if-match "$ETAG" -body "{\"frequency\": \"daily\", \"company\": \"$CC\"}"
+  expect "Ada's report" "$(field '"\(.owner_name) \(.schedule.frequency)"')" "$(cat "$WORK/tokens/ada.name") daily"
+  api 201 '"watcher \(.name): \(.metric) \(.condition.kind) by more than \(.condition.percent)% by \(.grain), \(.status)"' createMetricWatcher \
+    -body "{\"name\": \"Revenue swings month on month\", \"metric\": \"revenue\", \"company\": \"$CC\", \"grain\": \"month\", \"condition\": {\"kind\": \"change\", \"percent\": \"50\"}}"
+  expect "Ada's watcher" "$(field .status)" active
+}
+
+# screens_sales is step_screens_data's sales, last, so its orders are the
+# newest: Sally drafts Northwind's order of 30 brackets M10 and changes it
+# to 40 when they call back, the change kept, the order left a draft; then
+# an order of brackets above what Northwind's credit leaves available is
+# confirmed with a credit block and left in Ruth's worklist. Neither
+# posts, and a blocked order takes none of the credit room.
+screens_sales() {
+  local sales item order number available quantity
+  as sally
+  accounts
+  sales=$(account 4000)
+  item="{\"description\": \"Machined bracket M10\", \"quantity\": {\"value\": \"30\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"10.00\", \"currency\": \"CAD\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
+  say "Sally drafts Northwind's order of 30 brackets M10; they call back for 40, and she changes the draft:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [$item]}"
+  order=$(field .id)
+  api 200 '"sales order \(.document_number): \(.status), change \(.changes), net \(.net_amount.amount) \(.net_amount.currency)"' changeSalesOrder -p "id=$order" -if-match "$ETAG" \
+    -body '{"reason": "Northwind takes 40", "items": [{"item_no": 1, "quantity": {"value": "40", "unit": "EA"}}]}'
+  expect "the changed draft" "$(field '"\(.status) \(.changes) \(.net_amount.amount)"')" "draft 1 400.00"
+  as ruth
+  QUIET=1 api 200 '' getCreditExposure -p "legal_entity_id=$LE" -p "customer_id=$CUSTOMER"
+  available=$(field .available.amount)
+  # Brackets at 10.00 with 5% GST are 10.50 each: a hundred more than the
+  # room left, rounded down to the hundred.
+  quantity=$(( ($(cents "$available") > 0 ? $(cents "$available") / 1050 / 100 * 100 : 0) + 100 ))
+  as sally
+  say "Northwind orders $quantity brackets more, $(amount $((quantity * 1050))) CAD with GST, where its credit limit leaves $available CAD"
+  say "available: confirmed, the order is blocked for credit and waits in Ruth's worklist:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [${item/\"30\"/\"$quantity\"}]}"
+  order=$(field .id) number=$(field .document_number)
+  api 200 '"sales order \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), credit block \(.credit_block)"' \
+    confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  expect "the order over the credit" "$(field '"\(.status) \(.credit_block)"')" "confirmed blocked"
+  as ruth
+  QUIET=1 api 200 '' getCreditBlockWorklist -p "legal_entity_id=$LE" -p page_size=200
+  expect "the order in Ruth's worklist" "$(field "[.items[] | select(.document_number == \"$number\")] | length")" 1
 }
 
 # step_ask_agent is the product owner's ask-an-agent queue (2026-12-17;
