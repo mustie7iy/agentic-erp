@@ -48689,6 +48689,10 @@ components:
           format: date-time
           description: "While it is claimed or running, when its runner's hold on it ends unless the runner renews it (`renewAgentRun`), by the database's clock; once it has passed, the agent that claimed it may fail it as lost (`failAgentRun`, `agents.runner_lost`). Absent at any other time."
           readOnly: true
+        lease_passed:
+          type: boolean
+          description: "With `lease_until`: whether it has passed by the database's clock when the run was read, the clock `failAgentRun` judges a lost run by; a runner's own clock may differ. Absent when `lease_until` is."
+          readOnly: true
         session_id:
           type: string
           format: uuid

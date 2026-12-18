@@ -2287,6 +2287,9 @@ type AgentRun struct {
 	// (`renewAgentRun`), by the database's clock; once it has passed, the agent that claimed it may fail
 	// it as lost (`failAgentRun`, `agents.runner_lost`). Absent at any other time.
 	LeaseUntil OptDateTime `json:"lease_until"`
+	// With `lease_until`: whether it has passed by the database's clock when the run was read, the clock
+	// `failAgentRun` judges a lost run by; a runner's own clock may differ. Absent when `lease_until` is.
+	LeasePassed OptBool `json:"lease_passed"`
 	// The agent's session run for it (`GET /v1/agent-sessions/{id}`), once started: its recommendations
 	// (`listRecommendations?session_id=`) are the run's.
 	SessionID OptUUID `json:"session_id"`
@@ -2381,6 +2384,11 @@ func (s *AgentRun) GetClaimedAt() OptDateTime {
 // GetLeaseUntil returns the value of LeaseUntil.
 func (s *AgentRun) GetLeaseUntil() OptDateTime {
 	return s.LeaseUntil
+}
+
+// GetLeasePassed returns the value of LeasePassed.
+func (s *AgentRun) GetLeasePassed() OptBool {
+	return s.LeasePassed
 }
 
 // GetSessionID returns the value of SessionID.
@@ -2486,6 +2494,11 @@ func (s *AgentRun) SetClaimedAt(val OptDateTime) {
 // SetLeaseUntil sets the value of LeaseUntil.
 func (s *AgentRun) SetLeaseUntil(val OptDateTime) {
 	s.LeaseUntil = val
+}
+
+// SetLeasePassed sets the value of LeasePassed.
+func (s *AgentRun) SetLeasePassed(val OptBool) {
+	s.LeasePassed = val
 }
 
 // SetSessionID sets the value of SessionID.

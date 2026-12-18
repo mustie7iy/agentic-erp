@@ -310,9 +310,12 @@ a lost run (`agents.runner_lost`); the command line adds `erp agent serve`.
    before the run, the order a session's end takes; a run that changed
    between the first read and the lock (its session started or ended
    meanwhile) is 412. The runner, started again, fails its agents' runs
-   whose lease has passed by its own clock before it looks for queued ones
-   (a run of another type's agent, refused, marks that agent not its own); the server refuses one still held, so a skewed
-   clock fails nothing early. Two failures at once fail it once; a failure
+   whose lease had passed when it read them (`lease_passed`, judged by the
+   database's clock, never the runner's: a runner's clock ahead of the
+   database's once failed a run it judged lost as `agents.runner_failed`
+   in a race run of the walkthrough), at the version read, before it looks
+   for queued ones; a run renewed or started meanwhile is 412, and a run
+   of another type's agent, refused, marks that agent not its own. Two failures at once fail it once; a failure
    and the session's end at once settle it once.
    **Posture (the narrower of two):** only agents fail a lost run: the one
    that claimed it, or, once the lease has passed, an agent of its type,

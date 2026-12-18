@@ -53,6 +53,9 @@ func TestAgentRunLeaseRenewed(t *testing.T) {
 	if held := instant(t, run, "lease_until").Sub(instant(t, run, "claimed_at")); held != 5*time.Minute {
 		t.Errorf("the lease from the claim: got %v, want the cell's 5m", held)
 	}
+	if run["lease_passed"] != false {
+		t.Errorf("a lease just taken passed: got %v, want false", run["lease_passed"])
+	}
 	service := machine
 	service.As = person.Tenant.Service
 	service.Problem(403, "agents.not_your_run", "POST", path+":renew", "", `"2"`)
@@ -98,6 +101,9 @@ func TestAgentRunLostRunner(t *testing.T) {
 	path, op := requested(t, person, `{"agent": "risk"}`)
 	machine.Must(200, "POST", path+":claim", "", `"1"`)
 	lapse(t, person)
+	if passed := status(t, person, path, agents.Claimed)["lease_passed"]; passed != true {
+		t.Errorf("a lapsed lease passed, by the database's clock: got %v, want true", passed)
+	}
 	lost, _ := machine.Must(200, "POST", path+":fail", `{"reason": "Its runner stopped before it renewed the lease."}`, "*")
 	for field, want := range map[string]any{"status": agents.SessionFailed, "reason_code": "agents.runner_lost", "lease_until": nil} {
 		if lost[field] != want {

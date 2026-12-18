@@ -54,22 +54,19 @@ var (
 	beatWait  = backoff.Wait
 )
 
-// serveNow is this machine's clock, which judges the lease of a run it may fail
-// as lost before the server, by its own, does; tests set it.
-var serveNow = time.Now
-
 // queuedRun is a run as the runner reads it.
 type queuedRun struct {
-	ID         string            `json:"id"`
-	Version    int               `json:"version"`
-	Agent      string            `json:"agent"`
-	Parameters map[string]string `json:"parameters"`
-	Status     string            `json:"status"`
-	ClaimedBy  string            `json:"claimed_by"`
-	LeaseUntil *time.Time        `json:"lease_until"`
-	UpdatedAt  time.Time         `json:"updated_at"`
-	ReasonCode string            `json:"reason_code"`
-	Reason     string            `json:"reason"`
+	ID          string            `json:"id"`
+	Version     int               `json:"version"`
+	Agent       string            `json:"agent"`
+	Parameters  map[string]string `json:"parameters"`
+	Status      string            `json:"status"`
+	ClaimedBy   string            `json:"claimed_by"`
+	LeaseUntil  *time.Time        `json:"lease_until"`
+	LeasePassed bool              `json:"lease_passed"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	ReasonCode  string            `json:"reason_code"`
+	Reason      string            `json:"reason"`
 }
 
 // runner is erp agent serve's state: the agent's client and principal,
@@ -232,10 +229,12 @@ func runnable(name string) bool {
 	return known
 }
 
-// recover fails, as lost, the runs of its agents whose lease has passed by
-// this machine's clock: a runner of them stopped or cut off, or its
-// agent's principal replaced. The server judges the lease by its own
-// clock and refuses one still held, and a run of another type's agent.
+// recover fails, as lost, the runs of its agents whose lease had passed
+// when read, by the database's clock (lease_passed), the one the failure
+// is judged by, never this machine's: a runner of them stopped or cut off,
+// or its agent's principal replaced. Failed at the version read, a run
+// renewed or started meanwhile is refused (412) and left; a run of
+// another type's agent is refused too.
 func (r *runner) recover(ctx context.Context) error {
 	for _, status := range []string{"claimed", "running"} {
 		var page struct{ Items []queuedRun }
@@ -243,7 +242,7 @@ func (r *runner) recover(ctx context.Context) error {
 			return fmt.Errorf("%s runs: %w", status, err)
 		}
 		for _, q := range page.Items {
-			if r.notOurs[q.Agent] || !runnable(q.Agent) || q.LeaseUntil == nil || !q.LeaseUntil.Before(serveNow()) {
+			if r.notOurs[q.Agent] || !runnable(q.Agent) || !q.LeasePassed {
 				continue
 			}
 			reason := fmt.Sprintf("Its runner was lost: the lease it held ended at %s without being renewed.", q.LeaseUntil.UTC().Format(time.RFC3339))

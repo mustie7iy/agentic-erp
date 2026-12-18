@@ -334,6 +334,7 @@ func claimed(out *gen.AgentRun, r Run, names map[uuid.UUID]string) {
 	}
 	if r.LeaseUntil != nil {
 		out.LeaseUntil.SetTo(*r.LeaseUntil)
+		out.LeasePassed.SetTo(r.Lost)
 	}
 	if r.SessionID != nil {
 		out.SessionID.SetTo(*r.SessionID)

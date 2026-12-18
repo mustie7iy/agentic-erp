@@ -6518,6 +6518,12 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.LeasePassed.Set {
+			e.FieldStart("lease_passed")
+			s.LeasePassed.Encode(e)
+		}
+	}
+	{
 		if s.SessionID.Set {
 			e.FieldStart("session_id")
 			s.SessionID.Encode(e)
@@ -6547,7 +6553,7 @@ func (s *AgentRun) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfAgentRun = [21]string{
+var jsonFieldsNameOfAgentRun = [22]string{
 	0:  "id",
 	1:  "version",
 	2:  "agent",
@@ -6564,11 +6570,12 @@ var jsonFieldsNameOfAgentRun = [21]string{
 	13: "claimed_by_name",
 	14: "claimed_at",
 	15: "lease_until",
-	16: "session_id",
-	17: "ended_at",
-	18: "reason_code",
-	19: "reason",
-	20: "updated_at",
+	16: "lease_passed",
+	17: "session_id",
+	18: "ended_at",
+	19: "reason_code",
+	20: "reason",
+	21: "updated_at",
 }
 
 // Decode decodes AgentRun from json.
@@ -6756,6 +6763,16 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lease_until\"")
 			}
+		case "lease_passed":
+			if err := func() error {
+				s.LeasePassed.Reset()
+				if err := s.LeasePassed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"lease_passed\"")
+			}
 		case "session_id":
 			if err := func() error {
 				s.SessionID.Reset()
@@ -6797,7 +6814,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
 		case "updated_at":
-			requiredBitSet[2] |= 1 << 4
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -6820,7 +6837,7 @@ func (s *AgentRun) Decode(d *jx.Decoder) error {
 	for i, mask := range [3]uint8{
 		0b11111111,
 		0b00000001,
-		0b00010000,
+		0b00100000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

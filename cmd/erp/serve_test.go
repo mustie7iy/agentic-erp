@@ -127,8 +127,7 @@ func paced(t *testing.T, idle int) *[]time.Duration {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	serveNow = func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }
-	t.Cleanup(func() { serveWait, beatWait, serveNow = defaultWait, defaultWait, time.Now })
+	t.Cleanup(func() { serveWait, beatWait = defaultWait, defaultWait })
 	return &waits
 }
 
@@ -137,7 +136,7 @@ var defaultWait = serveWait
 // aRun is a run of the fake API's list or claim.
 func aRun(id, agent, status, extra string) string {
 	return `{"id": "` + id + `", "version": 2, "agent": "` + agent + `", "status": "` + status + `", "claimed_by": "` + runnerAgent + `", ` +
-		`"updated_at": "2026-12-17T10:00:00Z", "lease_until": "2026-12-17T10:05:00Z"` + extra + `}`
+		`"updated_at": "2026-12-17T10:00:00Z", "lease_until": "2026-12-17T10:05:00Z", "lease_passed": true` + extra + `}`
 }
 
 // TestAgentServeRunsARun: the runner fails its agent's run whose lease
@@ -155,7 +154,7 @@ func TestAgentServeRunsARun(t *testing.T) {
 	s := runnerAPI(t, sessionRoutes(routes{
 		claimedPath: {ok(`{"items": [` + aRun("lost", "risk", "claimed", "") + `, ` +
 			strings.Replace(aRun("theirs", "plan", "claimed", ""), runnerAgent, otherAgent, 1) + `, ` +
-			strings.Replace(aRun("held", "plan", "claimed", ""), "2026-12-17T10:05:00Z", "2999-01-01T00:00:00Z", 1) + `]}`)},
+			strings.Replace(aRun("held", "plan", "claimed", ""), `"lease_passed": true`, `"lease_passed": false`, 1) + `]}`)},
 		"POST /v1/agent-runs/lost:fail":   {ok(`{"id": "lost", "agent": "risk", "status": "failed", "reason_code": "agents.runner_lost", "reason": "Lost."}`)},
 		"POST /v1/agent-runs/theirs:fail": {reply{403, `{"code": "agents.not_the_agent", "detail": "Runs of agent plan are claimed by an agent of type planning."}`}},
 		queuedPath: {ok(`{"items": [{"id": "odd", "version": 1, "agent": "nope"}, {"id": "c1", "version": 1, "agent": "credit-score"},
