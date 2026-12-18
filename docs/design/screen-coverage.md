@@ -67,7 +67,7 @@ An operation without a screen is in one of four categories:
 | `getAiPolicy` | Get the tenant's AI policy | `GET /ai-policy`, `GET /ai-policy/edit`, `POST /ai-policy/edit` |
 | `updateAiPolicy` | Update the tenant's AI policy | `POST /ai-policy/edit` |
 | `getAiUsage` | Get the tenant's model usage in a month | `GET /ai-policy` |
-| `listRecommendations` | List recommendations | `GET /agent-sessions/{id}`, `GET /invoices/{id}`, `POST /invoices/{id}/cancel`, and 7 more |
+| `listRecommendations` | List recommendations | `GET /agent-runs/{id}`, `POST /agent-runs/{id}/cancel`, `GET /agent-sessions/{id}`, and 9 more |
 | `getRecommendation` | Get a recommendation | `GET /recommendations/{id}` |
 | `decideRecommendation` | Decide a recommendation | `POST /invoices/{id}/recommendations/{rec}/decide` |
 

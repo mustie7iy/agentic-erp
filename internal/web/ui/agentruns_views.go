@@ -229,8 +229,8 @@ func agentRunRunnerFacts(d AgentRunPage) []ds.Fact {
 	}
 	switch l := d.Lease; {
 	case l != nil && l.Passed:
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunLeasePassed), Value: ds.Group(ds.DateTime(l.Until),
-			ds.Note{Body: ds.M(i18n.AgentRunLeasePassedHint), Muted: true})})
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunLeaseLapsed), Value: ds.Group(ds.DateTime(l.Until),
+			ds.Note{Body: ds.M(i18n.AgentRunLeaseLapsedHint), Muted: true})})
 	case l != nil:
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.AgentRunLeaseHeld), Value: ds.Group(ds.DateTime(l.Until),
 			ds.Note{Body: ds.M(i18n.AgentRunLeaseHeldHint), Muted: true})})
