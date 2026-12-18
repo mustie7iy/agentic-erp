@@ -2,10 +2,13 @@ package e2e
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // The round trips of finance's planning, allocation, consolidation, tax,
@@ -226,4 +229,89 @@ func TestRoundTripsOfConsolidation(t *testing.T) {
 		wrong: map[string]string{"group_code": "ACME", "fiscal_year": "2026", "period": "13"}, field: "period", right: map[string]string{"period": "11"},
 		read: runs, want: "ACME 2026/11 discarded,ACME 2026/11 final,ACME 2026/11 queued", done: "The run is started.", shown: []string{"ACME", "Period 11 of 2026"},
 		list: "/consolidation?status=queued", listed: []string{"ACME", "Period 11 of 2026"}})
+}
+
+// approveThroughAPI approves the request pending on the object as each
+// approver in turn, through the API, until none is pending: what the
+// fixture's Approve does once the stack is built.
+func approveThroughAPI(t *testing.T, s stack, object string, approvers ...pgtest.Actor) {
+	t.Helper()
+	for _, a := range approvers {
+		pending := apiItems(t, s, a, "/v1/approval-requests?status=pending&object_id="+object)
+		if len(pending) == 0 {
+			return
+		}
+		apiSend(t, s, a, http.StatusOK, fmt.Sprintf("/v1/approval-requests/%v:approve", pending[0]["id"]), `{"comment": "Agreed with the ledger"}`,
+			fmt.Sprintf(`"%v"`, pending[0]["version"]))
+	}
+}
+
+// TestRoundTripsOfTaxReturns: the first quarter's return prepared from
+// its draft (a button: its period is the draft's, its kind a choice),
+// withdrawn with a reason (refused first without one), prepared again
+// and approved, and recorded as filed (refused first for a filing date
+// that is no date).
+func TestRoundTripsOfTaxReturns(t *testing.T) {
+	endToEnd(t)
+	s := newTaxing(t, false)
+	v := visiting(t, s.stack)
+	who := s.ten.Human
+	returns := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, who, "/v1/tax-registrations/"+s.registration.String()+"/returns") {
+			out = append(out, fmt.Sprintf("%v %v %v", r["period_start"], r["kind"], r["status"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	draft := s.registrationPage() + "/draft?period_start=2026-01-01"
+	prepare := "/tax/registrations/" + s.registration.String() + "/prepare"
+	roundTrip(t, v, trip{route: "POST /tax/registrations/{id}/prepare", page: draft, form: prepare,
+		read: returns, want: "2026-01-01 original prepared", done: "The return is prepared and waits for its approval.",
+		shown: []string{"GSTHST", "2026-03-31"}, list: s.registrationPage(), listed: []string{"2026-01-01", "Prepared"}})
+
+	latest := func(t *testing.T, status string) string {
+		t.Helper()
+		for _, r := range apiItems(t, s.stack, who, "/v1/tax-registrations/"+s.registration.String()+"/returns") {
+			if r["status"] == status {
+				return fmt.Sprint(r["id"])
+			}
+		}
+		t.Fatalf("no return %s", status)
+		return ""
+	}
+	first := latest(t, "prepared")
+	page := "/tax/returns/" + first
+	status := func(id string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, who, "/v1/tax-returns/"+id, "status")
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /tax/returns/{id}/withdraw", page: page, form: "tax-withdraw",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Sales of March posted late"},
+		read: status(first), want: "status=withdrawn", done: "The return is withdrawn.", shown: []string{"Withdrawn"},
+		list: s.registrationPage(), listed: []string{"2026-01-01", "Withdrawn"}})
+
+	// Prepared again from the draft, the period's items released, and
+	// approved by the tenant's approvers, so that it can be filed.
+	again := formOf(t, v.in(t).get(draft), prepare).submit(v, nil)
+	if again.status != http.StatusSeeOther {
+		t.Fatalf("the return prepared again: got %d, want 303 (%s)", again.status, mainText(again))
+	}
+	second := latest(t, "prepared")
+	approveThroughAPI(t, s.stack, second, s.f.Approver, s.f.Approver2)
+	filedOn := daysFromNow(-1) // the authority's date is never after today
+	roundTrip(t, v, trip{route: "POST /tax/returns/{id}/file", page: "/tax/returns/" + second, form: "tax-file",
+		wrong: map[string]string{"confirmation_number": "CRA-0420-00042", "filed_on": "last Monday"}, field: "filed_on",
+		right: map[string]string{"filed_on": filedOn},
+		read: func(t *testing.T) string {
+			t.Helper()
+			_, body := apiRead(t, s.stack, who, "/v1/tax-returns/"+second)
+			filing, _ := body["filing"].(map[string]any) // a return not filed has none
+			return fmt.Sprintf("status=%v filing=%v %v", body["status"], filing["confirmation_number"], filing["filed_on"])
+		},
+		want: "status=filed filing=CRA-0420-00042 " + filedOn, done: "The return is recorded as filed.",
+		shown: []string{"Filed", "CRA-0420-00042", filedOn}, list: s.registrationPage(), listed: []string{"2026-01-01", "Filed", "Withdrawn"}})
 }

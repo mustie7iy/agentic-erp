@@ -252,8 +252,9 @@ var formLedger = map[string]evidence{
 	"POST /suppliers/new":                                         {accepted: "TestRoundTripsOfSuppliers", refused: "TestRoundTripsOfSuppliers", trip: true},
 	"POST /suppliers/{id}/block":                                  {accepted: "TestRoundTripsOfASupplier", refused: "TestRoundTripsOfASupplier", trip: true},
 	"POST /suppliers/{id}/unblock":                                {accepted: "TestRoundTripsOfSuppliers", refused: "TestRoundTripsOfSuppliers", trip: true},
-	"POST /tax/registrations/{id}/prepare":                        {accepted: "TestTaxJobsInTheBrowser"},
-	"POST /tax/returns/{id}/file":                                 {accepted: "TestTaxJobsInTheBrowser"},
+	"POST /tax/registrations/{id}/prepare":                        {accepted: "TestRoundTripsOfTaxReturns", trip: true},
+	"POST /tax/returns/{id}/file":                                 {accepted: "TestRoundTripsOfTaxReturns", refused: "TestRoundTripsOfTaxReturns", trip: true},
+	"POST /tax/returns/{id}/withdraw":                             {accepted: "TestRoundTripsOfTaxReturns", refused: "TestRoundTripsOfTaxReturns", trip: true},
 	"POST /templates/{id}/park":                                   {accepted: "TestRoundTripsOfClearings", refused: "TestRoundTripsOfClearings", trip: true},
 	"POST /templates/{id}/retire":                                 {accepted: "TestRoundTripsOfClearings", trip: true},
 	"POST /users/new":                                             {accepted: "TestRoundTripsOfPeople", refused: "TestRoundTripsOfPeople", trip: true},
@@ -325,13 +326,14 @@ var waived = map[string]waiver{
 	"POST /sales-orders/{id}/release-credit":                      {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /settlement-runs/new":                                   {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
 	"POST /settlement-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
+	"POST /tax/registrations/{id}/prepare":                        {refused: "a button: nothing typed"},
 	"POST /templates/{id}/retire":                                 {refused: "a button: nothing typed"},
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 56
+const notYetMost = 53
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
@@ -379,9 +381,6 @@ var notYet = []string{
 	"POST /saved-reports/{id}/shares/new",
 	"POST /saved-reports/{id}/shares/{share}/end",
 	"POST /saved-reports/{id}/unschedule",
-	"POST /tax/registrations/{id}/prepare",
-	"POST /tax/returns/{id}/file",
-	"POST /tax/returns/{id}/withdraw",
 	"POST /webhooks/new",
 	"POST /webhooks/{id}/delete",
 	"POST /webhooks/{id}/deliveries/{delivery}/redeliver",
