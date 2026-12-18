@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -89,4 +90,47 @@ func deliveredEvent(t *testing.T, s hookData) string {
 		status, attempts, last_status, delivered_at) VALUES ($1, $2, $3, $4, 'com.example.erp.tenancy.org_unit_created.v1', $4, now(), '{}',
 		'delivered', 1, 200, now())`, s.ten.ID, id, s.sub, event)
 	return id
+}
+
+// TestRoundTripsOfConnectors: a bank's SFTP connector made (refused
+// first without its name), the SAP connector's page size changed (refused
+// first for a size that is no number), disabled for a reason (refused
+// first without one) and enabled again.
+func TestRoundTripsOfConnectors(t *testing.T) {
+	endToEnd(t)
+	c := newConnectors(t)
+	v := visiting(t, c.stack)
+	banks := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, it := range apiItems(t, c.stack, c.ten.Human, "/v1/connectors?kind=bank_sftp") {
+			out = append(out, fmt.Sprintf("%v %v %v", it["name"], it["status"], it["settings"]))
+		}
+		return strings.Join(out, ",")
+	}
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+	roundTrip(t, v, trip{route: "POST /connectors/new", page: "/connectors/new?kind=bank_sftp", form: "conn-form",
+		wrong: map[string]string{"name": "", "vault_ref": c.ref, "set_host": "sftp.bank.example.com", "set_user": "acme", "set_host_key": key,
+			"set_directory": "/outgoing"}, field: "name", right: map[string]string{"name": "House bank"},
+		read: banks, want: "House bank active map[directory:/outgoing host:sftp.bank.example.com host_key:" + key + " user:acme]",
+		done: "The connector is created and active.", shown: []string{"House bank", "sftp.bank.example.com"}, list: "/connectors", listed: []string{"House bank"}})
+
+	sap := "/connectors/" + c.sap
+	held := func(t *testing.T) string {
+		t.Helper()
+		return apiFields(t, c.stack, c.ten.Human, "/v1"+sap, "name", "status", "settings", "version")
+	}
+	roundTrip(t, v, trip{route: "POST /connectors/{id}/edit", page: sap + "/edit", form: "conn-form",
+		wrong: map[string]string{"name": "S4 production", "set_page_size": "lots"}, field: "set_page_size", right: map[string]string{"set_page_size": "200"},
+		read: held, want: "name=S4 production status=active settings=map[base_url:https://s4.example.com client:100 page_size:200] version=2",
+		done: "The connector is changed.", shown: []string{"S4 production"}, list: "/connectors"})
+
+	roundTrip(t, v, trip{route: "POST /connectors/{id}/disable", page: sap, form: "conn-disable",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Supplier change"},
+		read: held, want: "name=S4 production status=disabled settings=map[base_url:https://s4.example.com client:100 page_size:200] version=3",
+		done: "The connector is disabled.", shown: []string{"S4 production"}, list: "/connectors", listed: []string{"S4 production", "Disabled"}})
+
+	roundTrip(t, v, trip{route: "POST /connectors/{id}/enable", page: sap, form: "conn-enable",
+		read: held, want: "name=S4 production status=active settings=map[base_url:https://s4.example.com client:100 page_size:200] version=4",
+		done: "The connector is enabled.", shown: []string{"S4 production"}, list: "/connectors", listed: []string{"S4 production", "Active"}})
 }
