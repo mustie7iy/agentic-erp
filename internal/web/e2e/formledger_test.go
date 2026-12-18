@@ -37,9 +37,9 @@ var formLedger = map[string]evidence{
 	"POST /ai-policy/edit":                                        {accepted: "TestRoundTripsBehindStepUp", refused: "TestRoundTripsBehindStepUp", trip: true},
 	"POST /allocation-cycles/{id}/run":                            {accepted: "TestAllocJobsInTheBrowser"},
 	"POST /allocation-runs/{id}/reverse":                          {accepted: "TestAllocJobsInTheBrowser"},
-	"POST /approvals/{id}/approve":                                {accepted: "TestApprovalsInTheBrowser"},
-	"POST /approvals/{id}/cancel":                                 {accepted: "TestWithdrawInTheBrowser", refused: "TestWithdrawInTheBrowser"},
-	"POST /approvals/{id}/reject":                                 {accepted: "TestApprovalsInTheBrowser", refused: "TestApprovalsInTheBrowser"},
+	"POST /approvals/{id}/approve":                                {accepted: "TestRoundTripsOfApprovals", refused: "TestRoundTripsOfApprovals", trip: true},
+	"POST /approvals/{id}/cancel":                                 {accepted: "TestRoundTripsOfApprovals", refused: "TestRoundTripsOfApprovals", trip: true},
+	"POST /approvals/{id}/reject":                                 {accepted: "TestRoundTripsOfApprovals", refused: "TestRoundTripsOfApprovals", trip: true},
 	"POST /asset-acquisitions/new":                                {accepted: "TestRoundTripsOfAssetPostings", refused: "TestRoundTripsOfAssetPostings", trip: true},
 	"POST /asset-acquisitions/{id}/reverse":                       {accepted: "TestRoundTripsOfAssetPostings", refused: "TestRoundTripsOfAssetPostings", trip: true},
 	"POST /asset-impairments/new":                                 {accepted: "TestRoundTripsOfAssetPostings", refused: "TestRoundTripsOfAssetPostings", trip: true},
@@ -347,16 +347,13 @@ var waived = map[string]waiver{
 
 // notYetMost is how many routes notYet may hold: it only goes down, with
 // each route a round trip takes off the list.
-const notYetMost = 46
+const notYetMost = 43
 
 // notYet are the forms not round-tripped yet, sorted.
 var notYet = []string{
 	"POST /allocation-cycles/new",
 	"POST /allocation-cycles/{id}/run",
 	"POST /allocation-runs/{id}/reverse",
-	"POST /approvals/{id}/approve",
-	"POST /approvals/{id}/cancel",
-	"POST /approvals/{id}/reject",
 	"POST /bank/statements/{id}/rules",
 	"POST /close/revaluation/post",
 	"POST /close/revaluation/preview",

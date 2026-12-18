@@ -312,3 +312,45 @@ func TestRoundTripsOfOrgUnits(t *testing.T) {
 		read: held, want: "name=Harbour plant Hamburg status=active version=5", done: "The org unit is unblocked.",
 		shown: []string{"Harbour plant Hamburg"}, list: "/org-units?status=active", listed: []string{"Harbour plant Hamburg"}})
 }
+
+// TestRoundTripsOfApprovals: a requisition's request approved with a
+// comment (refused first for one longer than 2,000 characters), which
+// keeps it waiting for a further approval its policy asks for; a
+// partner change's rejected (refused first without the reason), each by
+// the approver from the request's page, and another partner change's
+// withdrawn by its requester (refused first without why).
+func TestRoundTripsOfApprovals(t *testing.T) {
+	endToEnd(t)
+	s := newApprovals(t)
+	decided := func(id uuid.UUID) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, s.f.Approver, "/v1/approval-requests/"+id.String(), "status", "version")
+		}
+	}
+	titleOf := func(id uuid.UUID) string {
+		return strings.TrimPrefix(apiFields(t, s.stack, s.f.Approver, "/v1/approval-requests/"+id.String(), "title"), "title=")
+	}
+	v := visiting(t, s.stack)
+	request := "/approvals/" + s.requisition.String()
+	title := titleOf(s.requisition)
+	roundTrip(t, v, trip{route: "POST /approvals/{id}/approve", page: request, form: request + "/approve",
+		wrong: map[string]string{"comment": strings.Repeat("Checked. ", 223)}, field: "comment", right: map[string]string{"comment": "Checked against the budget"},
+		read: decided(s.requisition), want: "status=pending version=2", done: "You approved the request.",
+		detail: request, shown: []string{title, "Checked against the budget"}, list: "/approvals?view=all&status=pending", listed: []string{title}})
+
+	partner := "/approvals/" + s.partner.String()
+	title = titleOf(s.partner)
+	roundTrip(t, v, trip{route: "POST /approvals/{id}/reject", page: partner, form: partner + "/reject",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Duplicate of an existing supplier"},
+		read: decided(s.partner), want: "status=rejected version=2", done: "You rejected the request.",
+		detail: partner, shown: []string{title, "Duplicate of an existing supplier"}, list: "/approvals?view=all&status=rejected", listed: []string{title}})
+
+	s.signInAs(s.requester)
+	mine := "/approvals/" + s.more[0].String()
+	title = titleOf(s.more[0])
+	roundTrip(t, visiting(t, s.stack), trip{route: "POST /approvals/{id}/cancel", page: mine, form: mine + "/cancel",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Bought through the framework contract"},
+		read: decided(s.more[0]), want: "status=cancelled version=2", done: "You withdrew your request.",
+		detail: mine, shown: []string{title}, list: "/approvals?view=mine&status=cancelled", listed: []string{title}})
+}
