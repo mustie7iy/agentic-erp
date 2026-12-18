@@ -330,7 +330,7 @@ var waived = map[string]waiver{
 	"POST /sales-orders/{id}/release-credit":                      {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /settlement-runs/new":                                   {refused: "a button: nothing typed (the run's company, year and period come from the preview's filter)"},
 	"POST /settlement-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
-	"POST /tax/registrations/{id}/prepare":                        {refused: "a button: nothing typed"},
+	"POST /tax/registrations/{id}/prepare":                        {refused: "nothing typed: the period is the draft's, the kind a choice of two; an amendment with nothing to amend is refused on the page, at no field"},
 	"POST /templates/{id}/retire":                                 {refused: "a button: nothing typed"},
 	"POST /year-end/{id}/check":                                   {refused: "a button: nothing typed"},
 }
