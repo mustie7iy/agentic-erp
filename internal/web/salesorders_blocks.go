@@ -21,7 +21,7 @@ func (s *Server) creditBlocks(w http.ResponseWriter, r *http.Request, p *person)
 	q := r.URL.Query()
 	l := ui.CreditBlockList{Customer: q.Get(ui.FieldSalesCustomer)}
 	l.Companies = companyOptions(s.companies(r.Context(), m), q.Get(ui.FieldCompany))
-	chosen := defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), l.Companies)
+	chosen := defaultCompanyIn(q, recentCompany(r), l.Companies)
 	params := gen.GetCreditBlockWorklistParams{PageSize: gen.NewOptInt32(salesOrderPageSize)}
 	company, companyOK := idParam(chosen)
 	customer, customerOK := idParam(l.Customer)

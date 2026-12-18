@@ -66,7 +66,7 @@ func (lq ledgerQuery) values() url.Values {
 // the company, the ledgers or the page are not what an address of the
 // report holds; a year or period that is none is its filter's error.
 func parseLedgerQuery(q url.Values, recent string, f *ui.LedgerFilters, year func(company string) string) (ledgerQuery, bool) {
-	company, ledger := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+	company, ledger := defaultCompanyIn(q, recent, f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	var lq ledgerQuery
 	id, err := uuid.Parse(company)
 	valid := err == nil
@@ -166,7 +166,7 @@ func (s *Server) ledgerRecon(w http.ResponseWriter, r *http.Request, p *person) 
 	ctx, q := r.Context(), r.URL.Query()
 	companies, ledgers := s.companies(ctx, m), s.ledgers(ctx, m)
 	lp := ui.LedgerReconPage{Filters: ui.LedgerFilters{Action: ui.LedgerReconPath, Companies: companyOptions(companies, q.Get(ui.FieldCompany))}}
-	kept := keptBy(ledgers, defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), lp.Filters.Companies))
+	kept := keptBy(ledgers, defaultCompanyIn(q, recentCompany(r), lp.Filters.Companies))
 	ledger, compare, found := compared(kept, chosenLedger(kept, q.Get(ui.FieldLedger)))
 	switch {
 	case found:

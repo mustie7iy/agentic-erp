@@ -59,7 +59,7 @@ var cashScreens = map[string][]Operation{
 func (s *Server) cashCompany(ctx context.Context, m me, q url.Values, recent string) ([]ui.Option, uuid.UUID, ui.CashState, string) {
 	entities := s.entities(ctx, m)
 	options := companyOptions(companyNames(entities), q.Get(ui.FieldCompany))
-	asked := defaultCompany(q.Get(ui.FieldCompany), recent, options)
+	asked := defaultCompanyIn(q, recent, options)
 	if asked == "" {
 		return options, uuid.Nil, ui.CashState{NoCompany: true}, ""
 	}

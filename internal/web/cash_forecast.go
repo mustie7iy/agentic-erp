@@ -170,6 +170,10 @@ func (s *Server) cashFlows(w http.ResponseWriter, r *http.Request, p *person) {
 	if company != uuid.Nil {
 		fp.Forecast = ui.CashFor(ui.CashForecastPath, fq.values(nil))
 	}
+	if q.Get(ui.FieldCurrency) == "" && local != "" {
+		// The next page's link carries the currency shown (defaultCompanyIn).
+		q.Set(ui.FieldCurrency, local)
+	}
 	params := flowParams(&fp.Filters, fq, q.Get("page"))
 	status := cashStatus(st)
 	switch f := fp.Filters; {

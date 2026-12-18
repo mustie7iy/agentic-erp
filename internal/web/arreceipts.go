@@ -139,7 +139,7 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.ArUnappliedList{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
 	status := http.StatusOK
-	company, err := uuid.Parse(defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), l.Companies))
+	company, err := uuid.Parse(defaultCompanyIn(q, recentCompany(r), l.Companies))
 	if err != nil {
 		l.Invalid, status = true, http.StatusBadRequest
 	} else {

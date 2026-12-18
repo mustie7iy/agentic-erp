@@ -134,7 +134,7 @@ func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent s
 		From: q.Get(ui.FieldPeriodFrom), To: q.Get(ui.FieldPeriodTo), Kind: sp.kind, Accounts: sp.accounts,
 		Account: strings.TrimSpace(q.Get(ui.FieldCoReportAccount)), Customers: sp.customers, Customer: strings.TrimSpace(q.Get(ui.FieldCoReportCustomer))}
 	var cq coQuery
-	asked := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
+	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
 		return cq, true
 	}

@@ -38,7 +38,7 @@ type deprRunSheetQuery struct {
 func (s *Server) deprRunSheetFilters(ctx context.Context, m me, q url.Values, recent string, f *ui.DeprRunSheetFilters) (deprRunSheetQuery, bool) {
 	companies := s.companies(ctx, m)
 	f.Companies = companyOptions(companies, q.Get(ui.FieldCompany))
-	f.Company = defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
+	f.Company = defaultCompanyIn(q, recent, f.Companies)
 	f.Ledger, f.Class = q.Get(ui.FieldLedger), strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldDeprRunClass)))
 	f.GroupBy, f.Year = q.Get(ui.FieldDeprRunGroup), strings.TrimSpace(q.Get(ui.FieldYear))
 	if f.GroupBy != "asset" {
@@ -213,8 +213,10 @@ func (s *Server) deprRunExpenses(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	v := ui.DeprRunExpenses{Sheet: ui.AssetHistorySheetFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}, ui.FieldYear: {q.Get(ui.FieldYear)}})}
+	var v ui.DeprRunExpenses
 	sq, asked := s.deprRunSheetFilters(ctx, m, q, recentCompany(r), &v.Filters)
+	// After the filters, which write a default company into q.
+	v.Sheet = ui.AssetHistorySheetFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}, ui.FieldYear: {q.Get(ui.FieldYear)}})
 	status := http.StatusOK
 	if v.Filters.CompanyError != "" || v.Filters.YearError != "" {
 		status = http.StatusBadRequest

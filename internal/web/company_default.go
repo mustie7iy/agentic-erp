@@ -65,6 +65,21 @@ func defaultCompany(asked, recent string, options []ui.Option) string {
 	return options[i].Value
 }
 
+// defaultCompanyIn is defaultCompany of the company the address's query q
+// names, the default written back into q: every link the page builds from
+// q (its next page, its tabs, its downloads) then carries the company it
+// shows. A link without it would be judged afresh, with another Referer:
+// a next page of another company's, under a page token the API binds to
+// the company it was given for.
+func defaultCompanyIn(q url.Values, recent string, options []ui.Option) string {
+	asked := q.Get(ui.FieldCompany)
+	company := defaultCompany(asked, recent, options)
+	if asked == "" && company != "" {
+		q.Set(ui.FieldCompany, company)
+	}
+	return company
+}
+
 // defaultPlant is the plant a screen of one plant is of when its address
 // names none: the plant the page before named, when it is one of the
 // plants the API listed for the person; else the first, in the API's

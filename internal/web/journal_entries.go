@@ -51,7 +51,7 @@ func (s *Server) journalEntries(w http.ResponseWriter, r *http.Request, p *perso
 	companies, ledgers := s.companies(ctx, m), s.ledgers(ctx, m)
 	f := ui.EntryFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Ledgers: ledgerOptions(ledgers, q.Get(ui.FieldLedger)),
 		Number: q.Get(ui.FieldDocumentNumber), From: q.Get(ui.FieldPostingDateFrom), To: q.Get(ui.FieldPostingDateTo)}
-	company, ledger := defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+	company, ledger := defaultCompanyIn(q, recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	l := ui.EntryList{}
 	params, valid := entryParams(q, company, ledger, &f)
 	if id, err := uuid.Parse(company); err == nil {

@@ -4321,7 +4321,15 @@ the session holds no company. A screens-only step of batch 131
   SAP's memory of the last company code entered (its SET/GET parameter
   BUK), within what the address carries: once the person chooses Maple,
   the next screen reached by a link or the navigation opens on Maple too.
-  A company the person may not see is never taken from the Referer; the
+  A page that defaulted its company writes it into the links it builds
+  from its address (`defaultCompanyIn`: its next page, its tabs, its
+  downloads; the forecast flows their currency too), so its next page is
+  of the company shown, under the page token the API gave for it. The
+  navigation's links carry no company, so the memory lasts one screen
+  reached from the navigation: a second hop through the navigation,
+  from a page whose own address names no company, goes back to the
+  first by name. A
+  company the person may not see is never taken from the Referer; the
   address's own company is judged by the API, as before.
 - **The plant of `/counts/due`** (`defaultPlant`): the plant the page
   before named, else the first plant of the company it named, else the

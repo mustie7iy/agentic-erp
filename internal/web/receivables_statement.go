@@ -95,7 +95,7 @@ func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Value
 	*f = ui.ReceivableStatementFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
 		Customer: strings.TrimSpace(q.Get(ui.ReceivablesCustomer)), From: q.Get(ui.FieldFrom), To: q.Get(ui.FieldTo)}
 	var sq statementQuery
-	asked := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
+	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
 		return sq, true
 	}

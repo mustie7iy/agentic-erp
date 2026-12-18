@@ -55,7 +55,7 @@ func (s *Server) periods(w http.ResponseWriter, r *http.Request, p *person) {
 	companies, ledgers := s.companies(r.Context(), m), s.ledgers(r.Context(), m)
 	f := ui.PeriodFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Ledgers: ledgerOptions(ledgers, q.Get(ui.FieldLedger)),
 		Year: q.Get(ui.FieldYear)}
-	company, ledger := defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
+	company, ledger := defaultCompanyIn(q, recentCompany(r), f.Companies), askedOrFirst(q.Get(ui.FieldLedger), f.Ledgers)
 	if f.Year == "" {
 		f.Year = s.year(r.Context(), m, company)
 	}

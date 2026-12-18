@@ -191,7 +191,7 @@ type costPlanScope struct {
 
 func (s *Server) costPlanScope(ctx context.Context, m me, q url.Values, recent string) costPlanScope {
 	f := ui.CostPlanFilters{Errors: map[string]i18n.Key{}, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany))}
-	sc := costPlanScope{company: defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)}
+	sc := costPlanScope{company: defaultCompanyIn(q, recent, f.Companies)}
 	f.Year = strings.TrimSpace(q.Get(ui.FieldYear))
 	if f.Year == "" && sc.company != "" {
 		f.Year = s.year(ctx, m, sc.company)

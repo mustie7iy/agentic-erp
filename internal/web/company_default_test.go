@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestRecentCompany(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		referer, want string
 	}{
@@ -23,6 +25,7 @@ func TestRecentCompany(t *testing.T) {
 		"an address that is none": {"http://example.com/%zz?legal_entity_id=le1", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := httptest.NewRequest("GET", "http://example.com/plan-actual", nil)
 			if tc.referer != "" {
 				r.Header.Set("Referer", tc.referer)
@@ -35,6 +38,7 @@ func TestRecentCompany(t *testing.T) {
 }
 
 func TestDefaultCompany(t *testing.T) {
+	t.Parallel()
 	options := func() []ui.Option {
 		return []ui.Option{{Value: "acme", Text: "Acme Corp US"}, {Value: "maple", Text: "Maple Industries Canada"}}
 	}
@@ -52,6 +56,7 @@ func TestDefaultCompany(t *testing.T) {
 		"the recent company, the first": {recent: "acme", options: options(), want: "acme", selected: 0},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if got := defaultCompany(tc.asked, tc.recent, tc.options); got != tc.want {
 				t.Errorf("defaultCompany: got %q, want %q", got, tc.want)
 			}
@@ -65,6 +70,7 @@ func TestDefaultCompany(t *testing.T) {
 }
 
 func TestDefaultPlant(t *testing.T) {
+	t.Parallel()
 	acme, maple := uuid.New(), uuid.New()
 	p3100, p100, a1 := uuid.New(), uuid.New(), uuid.New()
 	plants := []gen.OrgUnit{{ID: a1, LegalEntityID: acme}, {ID: p3100, LegalEntityID: maple}, {ID: p100, LegalEntityID: maple}}
@@ -81,6 +87,7 @@ func TestDefaultPlant(t *testing.T) {
 		"a company without plants":      {referer: "/x?legal_entity_id=" + uuid.NewString(), plants: plants, want: a1.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := httptest.NewRequest("GET", "http://example.com/counts/due", nil)
 			if tc.referer != "" {
 				r.Header.Set("Referer", "http://example.com"+tc.referer)
@@ -89,5 +96,31 @@ func TestDefaultPlant(t *testing.T) {
 				t.Errorf("defaultPlant: got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestDefaultCompanyCarried: a page that opens on the company the page
+// before named carries it, and the currency it defaulted, in its next
+// page's link, whose own Referer names no company: page 2 is of the
+// company page 1 showed, under the token the API gave for it.
+func TestDefaultCompanyCarried(t *testing.T) {
+	t.Parallel()
+	first, maple := uuid.New(), uuid.New()
+	st := cashStub(maple, uuid.New())
+	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+companyJSON(first, "1000", "Acme Corp US", "US", "USD")+`,`+
+		companyJSON(maple, "3000", "Maple Industries Canada", "CA", "CAD")+`]}`)
+	_, b, _ := stubStack(t, st)
+	fl := b.get("/cash/forecast/flows", "Referer", b.s.public+"/cash/forecast?legal_entity_id="+maple.String()).page(t)
+	asked := st.asked("currency")
+	for param, want := range map[string]string{"legal_entity_id": maple.String(), "currency": "CAD"} {
+		if got := asked.Get(param); got != want {
+			t.Errorf("the flows' call, %s: got %q, want %q", param, got, want)
+		}
+	}
+	next := nextPageOf(fl, 0)
+	for _, want := range []string{"legal_entity_id=" + maple.String(), "currency=CAD", "page=p2"} {
+		if !strings.Contains(next, want) {
+			t.Errorf("the next page's link: got %q, want %s in it", next, want)
+		}
 	}
 }

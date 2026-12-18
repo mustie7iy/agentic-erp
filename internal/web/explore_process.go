@@ -37,7 +37,7 @@ func (s *Server) exploreProcessMap(w http.ResponseWriter, r *http.Request, p *pe
 		}
 		e.Companies = companyOptions(names, q.Get(ui.FieldCompany))
 	}
-	company := defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), e.Companies)
+	company := defaultCompanyIn(q, recentCompany(r), e.Companies)
 	if e.From == "" && e.To == "" && company != "" {
 		day, known := s.companyDay(ctx, m, company)
 		if !known {

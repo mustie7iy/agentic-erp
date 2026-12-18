@@ -101,7 +101,7 @@ func (s *Server) receivableAgingQuery(ctx context.Context, m me, q url.Values, r
 		AgingDays: strings.TrimSpace(q.Get(ui.FieldAgingDays)), OpenOn: q.Get(ui.FieldOpenOn), Basis: q.Get(ui.FieldAgingBasis), GroupBy: q.Get(ui.FieldGroupBy)}
 	aq := agingQuery{openOn: f.OpenOn, basis: f.Basis, groupBy: f.GroupBy}
 	valid := offered(ui.ReceivableOpenOn, f.OpenOn) && offered(ui.ReceivableBases, f.Basis) && offered(ui.ReceivableGroupBys, f.GroupBy)
-	asked := defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies)
+	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
 		return aq, valid
 	}

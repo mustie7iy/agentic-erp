@@ -134,7 +134,7 @@ func (s *Server) itemQuery(ctx context.Context, m me, q url.Values, recent strin
 		Suppliers: m.may(permReadSuppliers), PostingTo: q.Get(ui.FieldPostingDateTo), DueTo: q.Get(ui.FieldDueDateTo), KeyDate: q.Get(ui.FieldKeyDate),
 		AgingDays: strings.TrimSpace(q.Get(ui.FieldAgingDays))}
 	var iq itemQuery
-	id, err := uuid.Parse(defaultCompany(q.Get(ui.FieldCompany), recent, f.Companies))
+	id, err := uuid.Parse(defaultCompanyIn(q, recent, f.Companies))
 	valid := err == nil
 	iq.company = id
 	asked := q.Get(ui.FieldAccount)
@@ -310,7 +310,7 @@ func (s *Server) grirReport(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	gp := ui.GRIRPage{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), All: q.Get(ui.FieldAllGRIR) != ""}
-	company, err := uuid.Parse(defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), gp.Companies))
+	company, err := uuid.Parse(defaultCompanyIn(q, recentCompany(r), gp.Companies))
 	status := http.StatusOK
 	if err != nil {
 		gp.Invalid, status = true, http.StatusBadRequest
