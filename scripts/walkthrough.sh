@@ -24411,11 +24411,9 @@ screens_plan_batch() {
 # The desk lamp, never counted either, is managed in batches, which cycle
 # counting refuses (inventory.batch_not_supported).
 screens_counts() {
-  local washer ind
+  local washer=${M10_WASHER:-} ind
+  [ -n "$washer" ] || fail "step 147's M10 washers are not there"
   as ines
-  QUIET=1 api 200 '' listMaterials -p "plant_id=$PLANT" -p page_size=200
-  washer=$(field '.items[] | select(.description == "Washer M10") | .id')
-  [ -n "$washer" ] || fail "the M10 washers are not at the Toronto plant"
   QUIET=1 api 200 '' listCycleCountIndicators -p "plant_id=$PLANT"
   ind=$(field '.items[] | select(.code == "C") | .id')
   say "Ines gives the M10 washers, never counted in Toronto's main store, indicator C: they are due there today:"

@@ -199,8 +199,9 @@ The Sales screens arrive with the workspace's next update. Sign in as
 accepted; **Sales orders** the orders, one of them blocked for credit
 (**Credit blocks** lists it, for Maple Industries Canada); an order's page
 shows what was delivered and billed, and its outbound deliveries and goods
-issues. The newest order is Northwind's draft of 40 brackets, changed from
-30 when they called back: its **Changes** show the change. **Billing** lists
+issues. The two newest are Northwind's: one blocked for credit, and before
+it a draft of 40 brackets, changed from 30 when they called back, whose
+**Changes** show the change. **Billing** lists
 the billing documents, posted ones with their customer invoices.
 
 Then sign in as **Ruth Receivables**, who looks after credit and chases
@@ -327,7 +328,11 @@ Sign in as **Ada Admin** and open **Administration**.
   documents.
 - **Configuration**: **Change requests** lists every configuration change
   of the story by status: under **Draft**, the material group for safety
-  equipment Ada drafted at the end and has not submitted; nearly all the
+  equipment Ada drafted at the end and has not submitted (it is
+  based on the configuration version active then, and the close
+  activated newer ones after it: its activation would be refused as
+  stale, so edit it onto the active version, its base and the proposed
+  configuration, before submitting it); nearly all the
   others approved and active, one waiting for approval and a few
   withdrawn; open one to see its changes, its evidence and who
   approved it. **Regression suites**, **Configuration versions** and
@@ -353,18 +358,18 @@ Sign in as **Ada Admin** and open **Administration**.
   cost is 0.00 USD, because the try-out's stand-in model is priced at
   nothing. With the real Claude API switched on (below), what you do
   after the story shows here at its real cost.
-- **Ada's own analytics**: saved reports and metric watchers belong to
-  the person who made them, so Ada keeps her own: **Saved reports** has
-  her revenue by month this year, run every day (**Report runs** lists
-  its runs, the first a minute or so after the story), and **Metric
-  watchers** her watcher on revenue swinging by more than half from one
-  month to the next.
   **Agent runs** lists the runs people asked agents for, newest first,
   and **Ask an agent** (there, for a person whose role may request agent
   runs) asks one of the seventeen recommending agents for a run with its
   parameters as plain fields. The run waits, queued, for the agents'
   runner, which the try-out does not run yet, so it stays queued; the
   person who asked may cancel it on its page.
+- **Ada's own analytics**: saved reports and metric watchers belong to
+  the person who made them, so Ada keeps her own: **Saved reports** has
+  her revenue by month this year, run every day (**Report runs** lists
+  its runs, the first a minute or so after it was scheduled), and
+  **Metric watchers** her watcher on revenue swinging by more than half
+  from one month to the next.
 
 ## Part 2: the story in the terminal
 
