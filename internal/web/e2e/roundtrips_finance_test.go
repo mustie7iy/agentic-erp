@@ -165,3 +165,65 @@ func TestRoundTripsOfAllocations(t *testing.T) {
 		read: runs, want: allocYear + "/11 reversed=false", done: "The cycle was run and its entry posted.",
 		shown: []string{"OFFICE", "900.00"}, list: "/allocation-runs", listed: []string{"OFFICE", "SHARED"}})
 }
+
+// TestRoundTripsOfConsolidation: November's open intercompany difference
+// accepted with its reason (refused first without one), the computed run
+// finalized and the failed one discarded (buttons), and the period's
+// next run started (refused first for a period that is not a regular
+// one).
+func TestRoundTripsOfConsolidation(t *testing.T) {
+	endToEnd(t)
+	s := newConsolidating(t, true)
+	v := visiting(t, s.stack)
+	who := s.ten.Human
+	run := "/consolidation/" + s.run.String()
+	api := "/v1/consolidation-runs/" + s.run.String()
+	differences := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, d := range apiItems(t, s.stack, who, api+"/differences") {
+			el, _ := d["elimination"].(map[string]any) // a difference without one shows <nil>
+			out = append(out, fmt.Sprintf("%v %v %v", el["code"], d["status"], d["reason"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	var open string
+	for _, d := range apiItems(t, s.stack, who, api+"/differences") {
+		if d["status"] == "open" {
+			open = fmt.Sprint(d["id"])
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /consolidation/{id}/differences/accept", page: run + "/differences?accept=" + open, form: "accept-difference",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Goods in transit at the period end"},
+		read: differences, want: "IC_BALANCES within_tolerance <nil>,IC_RESULTS accepted Goods in transit at the period end",
+		done: "The difference is accepted.", shown: []string{"Accepted"}, list: run + "/differences?status=accepted", listed: []string{"IC_RESULTS"}})
+
+	status := func(api string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			t.Helper()
+			return apiFields(t, s.stack, who, api, "status")
+		}
+	}
+	roundTrip(t, v, trip{route: "POST /consolidation/{id}/finalize", page: run, form: "run-finalize",
+		read: status(api), want: "status=final", done: "The run is final", shown: []string{"Final"},
+		list: "/consolidation?status=final", listed: []string{"ACME", "Period 11 of 2026"}})
+	failed := "/consolidation/" + s.failed.String()
+	roundTrip(t, v, trip{route: "POST /consolidation/{id}/discard", page: failed, form: "run-discard",
+		read: status("/v1/consolidation-runs/" + s.failed.String()), want: "status=discarded", done: "The run is discarded.", shown: []string{"Discarded"},
+		list: "/consolidation?status=discarded", listed: []string{"ACME", "Period 11 of 2026"}})
+
+	runs := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, r := range apiItems(t, s.stack, who, "/v1/consolidation-runs") {
+			out = append(out, fmt.Sprintf("%v %v/%v %v", r["group_code"], r["fiscal_year"], r["period"], r["status"]))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	roundTrip(t, v, trip{route: "POST /consolidation/new", page: "/consolidation", form: "/consolidation/new",
+		wrong: map[string]string{"group_code": "ACME", "fiscal_year": "2026", "period": "13"}, field: "period", right: map[string]string{"period": "11"},
+		read: runs, want: "ACME 2026/11 discarded,ACME 2026/11 final,ACME 2026/11 queued", done: "The run is started.", shown: []string{"ACME", "Period 11 of 2026"},
+		list: "/consolidation?status=queued", listed: []string{"ACME", "Period 11 of 2026"}})
+}
