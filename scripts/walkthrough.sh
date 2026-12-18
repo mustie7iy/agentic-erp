@@ -60,9 +60,10 @@
 # unique in the database (ADR-0015 As built, tenant names): a run on a
 # database an earlier run left "Maple pilot" in names its tenants with
 # the run's time after them (RUN_TAG). The mock SAP extract is
-# the same on every run (fixed seed, January to September of this year);
-# the pilot's documents are dated today, the pilot company's date in its
-# time zone (scripts/walkthrough/dates.sh).
+# the same on every run (fixed seed, January to September of last year,
+# PREV, so always in the past: Maple goes live on 1 January of this year,
+# step 3); the pilot's documents are dated today, the pilot company's
+# date in its time zone (scripts/walkthrough/dates.sh).
 #
 # Needs bash 5 or later, as GitHub's runners have: macOS's
 # /bin/bash 3.2 runs a lone command in $(...) without the ERR trap, so a
@@ -138,6 +139,7 @@ WMS_PID=''
 VAULT_PID=''
 SIGNIN_PID=''
 THEN_PID=''
+RUNNER_PID=''
 
 cleanup() {
   # A run stopped before its end (a check, a signal: TestWalkthrough's
@@ -147,6 +149,10 @@ cleanup() {
   if [ -n "$THEN_PID" ]; then
     kill "$THEN_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
     wait "$THEN_PID" 2>/dev/null || true # its exit status after a kill says nothing about the walkthrough
+  fi
+  if [ -n "$RUNNER_PID" ]; then
+    kill "$RUNNER_PID" 2>/dev/null || true # as the model stand-in
+    wait "$RUNNER_PID" 2>/dev/null || true # as the model stand-in
   fi
   if [ -n "$MODEL_PID" ]; then
     kill "$MODEL_PID" 2>/dev/null || true # it may have exited already: then there is nothing to stop
@@ -591,7 +597,9 @@ start() {
   # ERP_EVAL_CELL: the close agent's principal runs at level 1 before its
   # type is certified, as an evaluation cell raises its agents (ADR-0058
   # §12, ADR-0039); production refuses it.
-  export DATABASE_URL ERP_ENV=development ERP_DEV_ISSUER=true ERP_MIGRATE_ON_START=true ERP_EVAL_CELL=true
+  # ERP_AGENT_RUN_LEASE: an agent runner's lease of 15 seconds, so that
+  # step 174 shows a lost runner's run failed in seconds (ADR-0086 S3).
+  export DATABASE_URL ERP_ENV=development ERP_DEV_ISSUER=true ERP_MIGRATE_ON_START=true ERP_EVAL_CELL=true ERP_AGENT_RUN_LEASE=15s
   export ERP_HTTP_ADDR="$API_ADDR" ERP_ADMIN_ADDR="$ADMIN_ADDR"
   export ERP_API_URL="http://$API_ADDR" ERP_ADMIN_URL="http://$ADMIN_ADDR" ERP_CONTROL_URL="http://$ADMIN_ADDR"
   export ERP_EXTRACT_DIR="$WORK/data" ERP_OBJECT_DIR="$WORK/data/objects"
@@ -1001,13 +1009,18 @@ step_tenant() {
   say "company $CC in CAD, with Canadian suppliers and Canadian house bank accounts in CAD and USD (T72d)."
   # A fixed seed and month: the mock's documents are then the same every
   # run, whatever today is (its random draws depend on -through below 6).
-  show erp gen-mock-sap -out data/extract.json -year "$YEAR" -through 9 -seed 42
-  "$ERP" gen-mock-sap -out "$WORK/data/extract.json" -year "$YEAR" -through 9 -seed 42 >/dev/null || fail "gen-mock-sap failed"
+  # SAP's history is last year's, January to September, so every document
+  # in it is in the past whatever the day: the pilot goes live on 1
+  # January of this year, its cutover, with last year migrated (step 3)
+  # and closed in the ERP (step 42).
+  say "Maple goes live on 1 January $YEAR: SAP holds its books of $PREV, January to September in this extract."
+  show erp gen-mock-sap -out data/extract.json -year "$PREV" -through 9 -seed 42
+  "$ERP" gen-mock-sap -out "$WORK/data/extract.json" -year "$PREV" -through 9 -seed 42 >/dev/null || fail "gen-mock-sap failed"
   jq -r '.T001[] | "     SAP company \(.BUKRS) \(.BUTXT), \(.WAERS), \(.LAND1)"' "$WORK/data/extract.json"
   say "SAP's extract has no time zone for a company code, and the configuration requires one (product owner"
   say "2026-10-31): a draft without it names the company and key to set."
-  show erp config generate -source file:data/extract.json -company "$CC" -year "$YEAR" -out config.yaml
-  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$YEAR" -out "$WORK/config.yaml" >"$WORK/generate.out" 2>&1; then
+  show erp config generate -source file:data/extract.json -company "$CC" -year "$PREV" -out config.yaml
+  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$PREV" -out "$WORK/config.yaml" >"$WORK/generate.out" 2>&1; then
     fail "a draft without the company's time zone validated"
   fi
   grep -q "\[error\] companies\[$CC\]\.time_zone: time zone is required" "$WORK/generate.out" ||
@@ -1016,8 +1029,8 @@ step_tenant() {
   say "The company does business in Eastern Time: its business dates (today in its cash position) are in"
   say "America/Toronto, given as the draft is generated (T72n1)."
   say "The cutover date (-cutover) picks each account's cost element from SAP's CSKB slice valid then (A12(d))."
-  show erp config generate -source file:data/extract.json -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out config.yaml
-  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" \
+  show erp config generate -source file:data/extract.json -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out config.yaml
+  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" \
     -cutover "$YEAR-01-01" -out "$WORK/config.yaml" >"$WORK/generate.out" 2>&1; then
     fail "a draft with a USD house bank whose account is not revalued validated"
   fi
@@ -1045,8 +1058,8 @@ step_tenant() {
     | .T012K += [(.T012K[] | select(.BUKRS == $cc and .HBKID == "MUSD") | .HKTID = "00002" | .BANKN = "5012347" | .HKONT = "0000103000")]
     | .T042I |= map(if .ZBUKR == $cc and .HBKID == "MUSD" then .HKTID = "00002" | .UKONT = "0000103000" else . end)' \
     "$WORK/data/extract.json" >"$WORK/data/extract-accounts.json"
-  show erp config generate -source file:data/extract-accounts.json -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out config-accounts.yaml
-  if "$ERP" config generate -source "file:$WORK/data/extract-accounts.json" -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" \
+  show erp config generate -source file:data/extract-accounts.json -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out config-accounts.yaml
+  if "$ERP" config generate -source "file:$WORK/data/extract-accounts.json" -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" \
     -cutover "$YEAR-01-01" -out "$WORK/config-accounts.yaml" >"$WORK/generate-accounts.out" 2>&1; then
     fail "a draft with USD house banks whose accounts are not revalued validated"
   fi
@@ -1083,6 +1096,7 @@ step_tenant() {
       print "        - {account: \"211000\", adjustment: \"211099\", unrealised_gain: \"480000\", unrealised_loss: \"680000\"}" }' \
     "$WORK/config.yaml" >"$WORK/config.tmp"
   mv "$WORK/config.tmp" "$WORK/config.yaml"
+  go_live_ranges
   show erp config validate -file config.yaml
   "$ERP" config validate -file "$WORK/config.yaml" >"$WORK/validate.out" 2>&1 || { sed 's/^/     /' "$WORK/validate.out"; fail "the reviewed configuration does not validate"; }
   grep -q 'Validation: no findings' "$WORK/validate.out" || { sed 's/^/     /' "$WORK/validate.out"; fail "the reviewed configuration has findings"; }
@@ -1159,6 +1173,62 @@ default_assignments() {
   expect "the default to propose after the migration" "$(cat "$WORK/default_assignment")" "610000 3100"
 }
 
+# go_live_ranges has the reviewer add the go-live year's number ranges to
+# the draft of step 1. The draft numbers the years SAP's journal holds
+# (sapconfig numberRanges), PREV alone; the pilot posts from 1 January of
+# YEAR. Each of PREV's ranges is copied to YEAR, and PREV's ranges of the
+# documents numbered across fiscal years (all but journal entries,
+# config.NumberedPerYear) take the year in their prefix (SI<PREV>-), so
+# that no number repeats across the years (config.RangeRepeats): the form
+# the generator gives every year before its latest, so YEAR's ranges are
+# the plain ones SAP's numbers continue in, which the Canada pack applied
+# for YEAR keeps (step 2).
+go_live_ranges() {
+  say "The draft numbers the one year SAP's journal holds, $PREV. The reviewer adds the go-live year's ranges: each of"
+  say "$PREV's copied to $YEAR, and $PREV's ranges of documents numbered across years given the year in their prefix,"
+  say "as the generator does for each year before its latest; journal entries are numbered per fiscal year."
+  expect "the draft's number ranges, of SAP's year alone" "$(sed -n 's/^    fiscal_year: //p' "$WORK/config.yaml" | sort -u | paste -sd' ' -)" "$PREV"
+  local drafted
+  drafted=$(grep -c '^    fiscal_year: ' "$WORK/config.yaml" || true)
+  awk -v prev="$PREV" -v year="$YEAR" '
+    # block prints the range in lines b[1..k] for fiscal year y: the
+    # year in its prefix when y is PREV and its type is not a journal.
+    function block(y,   i, line, dated, done) {
+      dated = y == prev && dt !~ /^journal_/
+      for (i = 1; i <= k; i++) {
+        line = b[i]
+        if (line ~ /^    fiscal_year: /) line = "    fiscal_year: " y
+        if (dated && line ~ /^    prefix: /) { line = line prev "-"; done = 1 }
+        if (dated && !done && line ~ /^    first: /) { print "    prefix: \"" prev "-\""; done = 1 }
+        print line
+      }
+    }
+    function flush() { if (k > 0) { n++; for (i = 1; i <= k; i++) all[n, i] = b[i]; len[n] = k; type[n] = dt }; k = 0 }
+    function emit(   y, j, i) {
+      flush()
+      for (y = 0; y < 2; y++) for (j = 1; j <= n; j++) {
+        k = len[j]; dt = type[j]
+        for (i = 1; i <= k; i++) b[i] = all[j, i]
+        block(y == 0 ? prev : year)
+      }
+      n = 0; k = 0
+    }
+    /^number_ranges:$/ { print; in_ranges = 1; next }
+    in_ranges && /^[^ ]/ { emit(); in_ranges = 0 }
+    in_ranges && /^  - / { flush() }
+    in_ranges { b[++k] = $0; if ($0 ~ /^    document_type: /) dt = $2; next }
+    { print }
+    END { if (in_ranges) emit() }' "$WORK/config.yaml" >"$WORK/config.tmp"
+  mv "$WORK/config.tmp" "$WORK/config.yaml"
+  awk '/^  - / { t = ""; y = ""; p = "" } /^    document_type: / { t = $2 } /^    fiscal_year: / { y = $2 } /^    prefix: / { p = $2 }
+    /^    last: / && (t == "payment_run" || t == "journal_kz") { print "     " t " range of " y ": prefix " (p == "" ? "none" : p) }' "$WORK/config.yaml"
+  expect "the ranges of each year, the draft's of $PREV each" \
+    "$(sed -n 's/^    fiscal_year: //p' "$WORK/config.yaml" | sort | uniq -c | awk '{ print $2 " " $1 }' | paste -sd, -)" "$PREV $drafted,$YEAR $drafted"
+  expect "the payment run ranges' prefixes" \
+    "$(awk '/^  - / { t = ""; y = ""; p = "" } /^    document_type: / { t = $2 } /^    fiscal_year: / { y = $2 } /^    prefix: / { p = $2 } /^    last: / && t == "payment_run" { print y " " p }' "$WORK/config.yaml" | paste -sd, -)" \
+    "$PREV PY$PREV-,$YEAR PY"
+}
+
 # migrated_default_assignment proposes the default the draft of step 1
 # noted (T56h3), now that the run has loaded its cost center: a
 # posting-related change (tier 3), replayed and approved by the process
@@ -1180,7 +1250,11 @@ migrated_default_assignment() {
   cr=$(field .id)
   api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
   expect "the change's tier" "$(field .tier)" 3
-  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before the default cost center", "window_days": 366}'
+  # The suite holds SAP's invoices on orders of the last 366 days: those
+  # of $PREV's months up to a year before today, so none from October
+  # on, when the pilot has not invoiced yet either; an empty suite is
+  # recorded as such.
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before the default cost center", "window_days": 366, "allow_empty": true}'
   QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
   api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
   wait_op
@@ -1203,32 +1277,42 @@ step_migrate() {
   heading "Step 3 — The company's SAP data is migrated and reconciled"
   as ada
   migration_fit_gap
-  say "The periods of $YEAR are opened in both ledgers, for SAP's documents and the pilot's."
-  local p
-  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=100
-  cp "$WORK/last.json" "$WORK/periods.json"
-  for p in $(jq -r '.items[] | select(.status == "closed" and (.is_special | not)) | "\(.id)/\(.version)"' "$WORK/periods.json"); do
-    QUIET=1 api 200 '' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+  say "The periods of $PREV, for SAP's documents, and of $YEAR, the pilot's, are opened in both ledgers."
+  local p y
+  for y in "$PREV" "$YEAR"; do
+    QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$y" -p page_size=100
+    cp "$WORK/last.json" "$WORK/periods.json"
+    if [ "$y" = "$PREV" ]; then
+      # Numbering a year creates its periods closed (ADR-0045); nothing
+      # touches SAP's year before the migration.
+      expect "the regular periods of $PREV as the configuration created them" \
+        "$(jq -r '[.items[] | select(.is_special | not) | .status] | unique | join(" ")' "$WORK/periods.json")" closed
+    fi
+    for p in $(jq -r '.items[] | select(.status == "closed" and (.is_special | not)) | "\(.id)/\(.version)"' "$WORK/periods.json"); do
+      QUIET=1 api 200 '' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+    done
+    show erp call openFiscalPeriod -p "id=..." -if-match '"1"' "# $(jq '[.items[] | select(.status == "closed" and (.is_special | not))] | length' "$WORK/periods.json") periods of $y"
+    expect "the regular periods of $y in 0L and 2L" "$(jq '[.items[] | select(.is_special | not)] | length' "$WORK/periods.json")" 24
   done
-  show erp call openFiscalPeriod -p "id=..." -if-match '"1"' "# $(jq '[.items[] | select(.status == "closed" and (.is_special | not))] | length' "$WORK/periods.json") periods"
   api 201 '"connector \(.id): \(.kind), \(.name)"' createConnector -body '{"kind": "sap_file", "name": "SAP PRD", "settings": {"path": "extract.json"}}'
   local connector
   connector=$(field .id)
   migration_group_company
   parallel_run_extract
+  cutover_extract
   small_item_refused "$connector"
   customer_special_item_refused "$connector"
   yen_item_rehearsed "$connector"
   balances_by_partner_rehearsed "$connector"
   paid_next_year_rehearsed "$connector"
   say "A rehearsal first: load, reconcile and roll back."
-  show erp migrate -connector "$connector" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  "$ERP" migrate -connector "$connector" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/rehearsal.out" 2>&1 ||
+  show erp migrate -connector "$connector" -legal-entities "$LE" -year "$PREV" -rehearsal
+  "$ERP" migrate -connector "$connector" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/rehearsal.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/rehearsal.out"; fail "the rehearsal did not reconcile"; }
   grep -E '^Migration run' "$WORK/rehearsal.out" | sed 's/^/     /'
   say "Then the load itself, which fails unless the run reconciles:"
-  show erp migrate -connector "$connector" -legal-entities "$LE" -year "$YEAR"
-  "$ERP" migrate -connector "$connector" -legal-entities "$LE" -year "$YEAR" >"$WORK/migrate.out" 2>&1 ||
+  show erp migrate -connector "$connector" -legal-entities "$LE" -year "$PREV"
+  "$ERP" migrate -connector "$connector" -legal-entities "$LE" -year "$PREV" >"$WORK/migrate.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/migrate.out"; fail "the migration did not reconcile"; }
   sed 's/^/     /' "$WORK/migrate.out"
   grep -q ': reconciled$' "$WORK/migrate.out" || fail "the migration report does not say reconciled"
@@ -1243,17 +1327,20 @@ step_migrate() {
     'Cost centers' 'Cost centers: centers with differences' 'Profit centers' 'Profit centers: centers with differences' \
     'Cost center totals: centers with differences' 'Profit center totals: centers with differences' 'Segment totals: segments with differences' \
     'Plants' 'Plants: plants with differences' 'Storage locations' 'Storage locations: storage locations with differences' \
-    'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
-    'Stock accounts: accounts with differences' 'Customers' 'Customers: customers with differences' \
+    'Customers' 'Customers: customers with differences' \
     'Open receivables total' 'Open receivables: customers with differences' 'Open receivable items' \
     'Open receivable items: customers with differences' 'Open receivables in USD total' 'Open receivables in USD: customers with differences' \
-    'Batch stock' 'Batch stock: batches with differences' 'Serial numbers' 'Serial numbers: serial numbers with differences' \
     'Customers with payment terms NT30' 'Customers with payment terms NT45' 'Customers with payment terms NT14' 'Credit limits' \
     'Credit limits: customers with differences' 'Credit limits in CAD total' 'Dunning blocks' 'Dunning blocks: customers with differences'; do
     grep "$check" "$WORK/migrate.out" | grep -q 'PASS$' || fail "the reconciliation check '$check' did not pass"
   done
+  say "The run of $PREV compares no material and no stock: its extract holds neither, which the run of $YEAR takes over"
+  say "at go-live, below:"
+  expect "the material and stock checks of the run of $PREV" \
+    "$(grep -cE '^[0-9]+ +(Materials|Stock|Batch stock|Serial numbers)' "$WORK/migrate.out" || true)" 0
   migrated_customer_items
   delta_migration "$connector"
+  golive_migration "$connector"
   say "Each run names its connector by name beside its id, so a list of runs needs no call per run:"
   api 200 '.items[] | "migration run \(.mode)\(if .is_rehearsal then " rehearsal" else "" end) from \(.connector_name): \(.status)"' listMigrationRuns -p page_size=10
   expect "the connector the migration runs name" "$(field '[.items[].connector_name] | unique | join(" ")')" "SAP PRD"
@@ -1321,9 +1408,9 @@ step_migrate() {
 migration_fit_gap() {
   say "Before the load, the delivery consultant reads the fit-gap report of SAP's customizing (T104a): per object the"
   say "configuration generator read, whether the draft carried it over, carried it over with a note or left it out."
-  show erp config generate -source file:data/extract.json -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out draft.yaml -fit-gap fit-gap.json -fit-gap-format json
+  show erp config generate -source file:data/extract.json -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" -cutover "$YEAR-01-01" -out draft.yaml -fit-gap fit-gap.json -fit-gap-format json
   rm -f "$WORK/fit-gap.json"
-  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$YEAR" -time-zone "$CC=America/Toronto" \
+  if "$ERP" config generate -source "file:$WORK/data/extract.json" -company "$CC" -year "$PREV" -time-zone "$CC=America/Toronto" \
     -cutover "$YEAR-01-01" -out "$WORK/fit-gap-draft.yaml" -fit-gap "$WORK/fit-gap.json" -fit-gap-format json >"$WORK/fit-gap.out" 2>&1; then
     fail "the draft validated without the USD bank's account revalued"
   fi
@@ -1435,8 +1522,8 @@ balances_by_partner_rehearsed() {
     | "     ACDOCA \(.BELNR)/\(.DOCLN) \(.XBLNR): account \(.RACCT), \(.HSL) CAD, trading partner \(.RASSC)"' "$WORK/data/extract.json"
   say "A rehearsal in balances mode groups each account's balance by the trading partner its lines name, and the"
   say "reconciliation compares the balances per account and trading partner with SAP's:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -mode balances -rehearsal
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -mode balances -rehearsal >"$WORK/balances.out" 2>&1 ||
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -mode balances -rehearsal
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -mode balances -rehearsal >"$WORK/balances.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/balances.out"; fail "the rehearsal in balances mode did not reconcile"; }
   grep -E '^Migration run|by trading partner' "$WORK/balances.out" | sed 's/^/     /'
   grep -E "Account balances by trading partner total +$balance CAD +$balance CAD +PASS$" "$WORK/balances.out" >/dev/null ||
@@ -1495,7 +1582,7 @@ migrated_centers() {
     listProfitCenters -p status=active
   expect "the migrated profit centers" "$(field '[.items[] | select(.code | startswith("P3")) | .code] | sort | join(" ")')" "P3100 P3200"
   expect "P3200's lock from 1 October" "$(field '.items[] | select(.code == "P3200") | [.periods[] | "\(.valid_from) \(.locked)"] | join(", ")')" \
-    "2020-01-01 false, $YEAR-10-01 true"
+    "2020-01-01 false, $PREV-10-01 true"
   api 200 '.items[] | "cost center \(.code) \(.name), responsible \(.responsible): \(.status), \([.periods[] | "\(.valid_from)..\(.valid_to // "") \(.category)"] | join(", "))"' \
     listCostCenters -p "legal_entity_id=$LE"
   expect "the migrated cost centers" "$(field '[.items[] | .code] | sort | join(" ")')" "3100 3120 3200 3300"
@@ -1507,7 +1594,7 @@ migrated_centers() {
   QUIET=1 api 200 '' listProfitCenters -p code=P3200
   pc3200=$(field '.items[0].id')
   QUIET=1 api 200 '' getCostCenter -p "id=$cc3120"
-  expect "3120's profit center from 1 July" "$(field '.periods[1] | "\(.valid_from) \(.profit_center_id)"')" "$YEAR-07-01 $pc3200"
+  expect "3120's profit center from 1 July" "$(field '.periods[1] | "\(.valid_from) \(.profit_center_id)"')" "$PREV-07-01 $pc3200"
   say "Its creation is a center change applied by the run, with no approval request of its own:"
   api 200 '.items[] | "center change \(.kind): \(.status), approval request \(.workflow_request_id // "none"); \(.reason)"' \
     listCenterChanges -p "cost_center_id=$cc3120"
@@ -1585,7 +1672,7 @@ migrated_customer_credit() {
   api 200 '.items[] | "credit limit of \(.customer_name): \(.limit.amount) \(.limit.currency), \(.status), next review \(.next_review_on // "none")"' \
     listCreditLimits -p "legal_entity_id=$LE"
   expect "the migrated credit limits" "$(field '[.items[] | "\(.customer_name) \(.limit.amount) \(.status) \(.next_review_on // "-")"] | sort | join(", ")')" \
-    "Fundy Retail 1500.00 active $YEAR-12-31, Laurentian Paper 5000.00 active -, Élise Tremblay 2000.00 active -"
+    "Fundy Retail 1500.00 active $PREV-12-31, Laurentian Paper 5000.00 active -, Élise Tremblay 2000.00 active -"
   say "Each block holds until a person releases it, as SAP's does; Maple names no reason for SAP's keys, so SAP's key is"
   say "the reason, a warning each:"
   api 200 '.items[] | "dunning block of \(.customer_name): \(.reason), until \(.valid_to)"' listDunningBlocks -p status=active
@@ -1629,7 +1716,7 @@ migrated_materials() {
     "plant 3100 active, plant 3200 active, storage_location 0001 active, storage_location 0001 active, storage_location 0002 active, storage_location 0003 active"
   say "And SAP's material master as materials (MARA, MAKT, MARM, MARC, MARD), active at once and numbered from Maple's"
   say "material range; SAP's conversions are exact (MARM: one alternative unit is UMREZ / UMREN base units):"
-  jq -r '.MARM[] | select(.UMREZ != "1" or .UMREN != "1") | "     MARM \(.MATNR) \(.MEINH): \(.UMREZ)/\(.UMREN)"' "$WORK/data/extract.json"
+  jq -r '.MARM[] | select(.UMREZ != "1" or .UMREN != "1") | "     MARM \(.MATNR) \(.MEINH): \(.UMREZ)/\(.UMREN)"' "$WORK/data/cutover.json"
   api 200 '.items[] | "material \(.number) \(.description): \(.material_type), group \(.material_group), base unit \(.base_unit), \(.status); \([.plants[] | "plant \(.plant_code) (\([.storage_locations[].code] | join(", ")))"] | join(", "))\([.alternative_units[] | "; \(.unit) = \(.numerator)/\(.denominator)"] | join(""))"' \
     listMaterials -p page_size=50
   expect "the migrated materials" \
@@ -1650,12 +1737,14 @@ migrated_materials() {
   say "What the platform cannot hold is held back with its reason, a warning, and the rest loads: SAP's internal unit key"
   say "ST and the carton are no units of the platform's, and SAP lists four serial numbers for the laser distance meter's"
   say "five in stock (S2g4); the gasket SAP flags for deletion is not migrated:"
-  grep -E '\[warning\] (MARA|MAKT|MARC|MARD) ' "$WORK/migrate.out" | sed 's/^/     /'
-  expect "the materials held back" "$(grep -c '\[warning\] MARA .*: held back:' "$WORK/migrate.out" || true)" 3
+  grep -E '\[warning\] (MARA|MAKT|MARC|MARD) ' "$WORK/golive.out" | sed 's/^/     /'
+  expect "the materials held back" "$(grep -c '\[warning\] MARA .*: held back:' "$WORK/golive.out" || true)" 3
   expect "the laser distance meter held back for its serial numbers" \
-    "$(grep -c '\[warning\] MARA 000000000000500002: held back: its 4 serial numbers in stock at 3100/0002 (EQBS) are not its unrestricted stock 5 there (MARD LABST)' "$WORK/migrate.out" || true)" 1
-  expect "the materials flagged for deletion" "$(grep -c '\[warning\] MARA .*: flagged for deletion' "$WORK/migrate.out" || true)" 1
-  grep -E 'Plants|Storage locations|Materials' "$WORK/migrate.out" | sed 's/^/     /'
+    "$(grep -c '\[warning\] MARA 000000000000500002: held back: its 4 serial numbers in stock at 3100/0002 (EQBS) are not its unrestricted stock 5 there (MARD LABST)' "$WORK/golive.out" || true)" 1
+  expect "the materials flagged for deletion" "$(grep -c '\[warning\] MARA .*: flagged for deletion' "$WORK/golive.out" || true)" 1
+  say "The run of $PREV compared the plants and storage locations, the go-live run of $YEAR the materials:"
+  grep -E 'Plants|Storage locations' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -E 'Materials' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_stock is S2p (ADR-0082 As built S2p): the stock of the
@@ -1672,7 +1761,7 @@ migrated_stock() {
   say "SAP's stock came over at its value (MBEW, MARD; S2p): each material valued at its plant as SAP values it,"
   say "its unrestricted stock at the plant's storage locations posted as one initial entry (561) at SAP's value:"
   jq -r '.MBEW[] | "     MBEW \(.BWKEY) \(.MATNR): price control \(.VPRSV), \(if .VPRSV == "S" then .STPRS else .VERPR end) per \(.PEINH), class \(.BKLAS), stock \(.LBKUM) worth \(.SALK3)"' \
-    "$WORK/data/extract.json"
+    "$WORK/data/cutover.json"
   as ada
   local m bolt doc valued=()
   QUIET=1 api 200 '' listMaterials -p page_size=50
@@ -1698,9 +1787,9 @@ migrated_stock() {
   expect "the initial entry's amounts" "$(field '[.lines[].amount.amount] | sort | join(" ")')" "-180.00 -600.00 180.00 600.00"
   say "The washer and the laser distance meter are held back, so their stock is not taken over, a warning; the checks"
   say "compare the stock with SAP's:"
-  grep -E '\[warning\] MBEW ' "$WORK/migrate.out" | sed 's/^/     /'
-  expect "the stock not taken over" "$(grep -c '\[warning\] MBEW .*: the stock of .* is not taken over' "$WORK/migrate.out" || true)" 2
-  grep -E 'Stock' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -E '\[warning\] MBEW ' "$WORK/golive.out" | sed 's/^/     /'
+  expect "the stock not taken over" "$(grep -c '\[warning\] MBEW .*: the stock of .* is not taken over' "$WORK/golive.out" || true)" 2
+  grep -E 'Stock' "$WORK/golive.out" | sed 's/^/     /'
   migrated_batches
   migrated_serials
 }
@@ -1714,8 +1803,8 @@ migrated_stock() {
 migrated_batches() {
   say "The threadlocker is managed in batches in SAP (MARA, MARC XCHPF; S2f5), so it came over batch-managed and its stock"
   say "by batch (MCHB), each batch created with SAP's date of manufacture and expiry date (MCH1):"
-  jq -r '.MCH1[] | "     MCH1 \(.MATNR) batch \(.CHARG): made \(.HSDAT), to be used by \(.VFDAT)"' "$WORK/data/extract.json"
-  jq -r '.MCHB[] | "     MCHB \(.MATNR) \(.WERKS)/\(.LGORT) batch \(.CHARG): \(.CLABS)"' "$WORK/data/extract.json"
+  jq -r '.MCH1[] | "     MCH1 \(.MATNR) batch \(.CHARG): made \(.HSDAT), to be used by \(.VFDAT)"' "$WORK/data/cutover.json"
+  jq -r '.MCHB[] | "     MCHB \(.MATNR) \(.WERKS)/\(.LGORT) batch \(.CHARG): \(.CLABS)"' "$WORK/data/cutover.json"
   as ada
   local lock
   QUIET=1 api 200 '' listMaterials -p page_size=50
@@ -1732,7 +1821,7 @@ migrated_batches() {
   expect "the threadlocker's initial entry by batch" "$(field '[.items[0].lines[] | "\(.batch_number) \(.quantity.value) \(.amount.amount)"] | sort | join(", ")')" \
     "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
   say "The reconciliation compared each batch's stock at each storage location with SAP's:"
-  grep -E 'Batch stock' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -E 'Batch stock' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_serials is S2g4 (ADR-0082 As built S2g4): the multimeter,
@@ -1747,7 +1836,7 @@ migrated_serials() {
   say "The multimeter has a serial number profile in SAP (MARC SERNP; S2g4), so it came over serial-managed and each of"
   say "its units in stock by serial number (EQUI SERNR, EQBS plant and storage location):"
   jq -r '.EQUI as $e | .EQBS[] | . as $b | ($e[] | select(.EQUNR == $b.EQUNR)) as $u
-    | "     EQUI/EQBS \($u.MATNR) serial number \($u.SERNR): in stock at \($b.B_WERK)/\($b.B_LAGER)"' "$WORK/data/extract.json"
+    | "     EQUI/EQBS \($u.MATNR) serial number \($u.SERNR): in stock at \($b.B_WERK)/\($b.B_LAGER)"' "$WORK/data/cutover.json"
   as ada
   local meter first
   QUIET=1 api 200 '' listMaterials -p page_size=50
@@ -1763,7 +1852,7 @@ migrated_serials() {
     getSerialNumber -p "id=$first"
   expect "MM1001's history" "$(field '[.history[] | .movement_type] | join(" ")')" 561
   say "The reconciliation compared each unit and where it is with SAP's:"
-  grep -E 'Serial numbers' "$WORK/migrate.out" | sed 's/^/     /'
+  grep -E 'Serial numbers' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_line_centers shows SAP's account assignment on the migrated
@@ -1786,14 +1875,14 @@ migrated_line_centers() {
   cc3120=$(field '.items[] | select(.code == "3120") | .id')
   api 200 '[.items[].lines[] | select(.cost_center_code == "3120")] | first
     | "entry line \(.line_no): \(.amount.amount) \(.amount.currency), cost center \(.cost_center_code), profit center \(.profit_center_code), segment \(.segment_code)"' \
-    listJournalEntries -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "cost_center_id=$cc3120" -p page_size=10
+    listJournalEntries -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p "cost_center_id=$cc3120" -p page_size=10
   expect "a migrated line's centers" "$(field '[.items[].lines[] | select(.cost_center_code == "3120")] | first | "\(.profit_center_code) \(.segment_code)"')" \
     "P3100 SEG-CAN"
   say "The reconciliation compared the totals per cost center, profit center and segment with the center reports:"
   grep -E 'center totals|Segment totals' "$WORK/migrate.out" | sed 's/^/     /'
   sap=$(jq -r --arg cc "$CC" '[.ACDOCA[] | select(.RBUKRS == $cc and .RCNTR == "3100") | .HSL | tonumber * 100 | round] | add' "$WORK/data/extract.json")
   api 200 '"cost center report, 3100: \([.items[] | (.debit_lc.amount | tonumber) - (.credit_lc.amount | tonumber)] | add) \(.items[0].debit_lc.currency) over \(.items | length) rows"' \
-    listCostCenterBalances -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "cost_center_id=$cc3100" -p page_size=100
+    listCostCenterBalances -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p "cost_center_id=$cc3100" -p page_size=100
   platform=$(field '[.items[] | ((.debit_lc.amount | tonumber) - (.credit_lc.amount | tonumber)) * 100 | round] | add')
   expect "cost center 3100's total in cents, SAP's against the report's" "$platform" "$sap"
   as ada
@@ -1914,7 +2003,7 @@ migrated_customer_items() {
     listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$fundy"
   expect "Fundy Retail's open items" \
     "$(field '[.items[] | "\(.reference) \(.posting_date) \(.amount.amount) \(.amount.currency) \(.amount_lc.amount) due \(.payment_terms.net_due_date)"] | sort | join(", ")')" \
-    "FR-1001 ${YEAR}-06-10 1130.00 CAD 1130.00 due ${YEAR}-07-10, FR-USD-1 ${YEAR}-06-22 400.00 USD 540.00 due ${YEAR}-07-22"
+    "FR-1001 ${PREV}-06-10 1130.00 CAD 1130.00 due ${PREV}-07-10, FR-USD-1 ${PREV}-06-22 400.00 USD 540.00 due ${PREV}-07-22"
   say "FR-1001's terms ZB01 also grant 2% within 14 days, and SAP dunned Élise Tremblay's invoice at level 1: neither is"
   say "taken over (the platform's dunning runs give an item its level), and each is reported against its line:"
   grep -E '\[warning\] ACDOCA .*(cash discount|dunning level)' "$WORK/migrate.out" | cut -c1-200 | sed 's/^/   /'
@@ -1938,8 +2027,8 @@ customer_special_item_refused() {
   say "Suppose SAP's extract held a down payment Fundy Retail made, a special G/L item (UMSKZ A) on its account. A"
   say "customer's down payments, bills of exchange and guarantees are not migrated, so the quality gate refuses the run,"
   say "naming the line:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/special.out" 2>&1; then
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal
+  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/special.out" 2>&1; then
     sed 's/^/     /' "$WORK/special.out"
     fail "the run with a customer's special G/L item was not refused"
   fi
@@ -1965,7 +2054,7 @@ customer_special_item_refused() {
 parallel_run_extract() {
   local grir
   grir=$(jq -r --arg cc "$CC" '.T030[] | select(.BUKRS == $cc and .KTOSL == "WRX") | .KONTS' "$WORK/data/extract.json")
-  jq --arg cc "$CC" --arg a "$grir" --arg d "${YEAR}0625" '
+  jq --arg cc "$CC" --arg a "$grir" --arg d "${PREV}0625" '
     def value(v): if startswith("-") then "-" + v else v end;
     ([.ACDOCA[] | select(.RBUKRS == $cc and .RACCT == $a)] | first) as $g
     | ([.ACDOCA[] | select(.RBUKRS == $cc and .GJAHR == $g.GJAHR and .BELNR == $g.BELNR)]) as $doc
@@ -1993,7 +2082,7 @@ parallel_run_extract() {
 # run loads the items open; the delta run loads the payments and clears
 # them, so the later steps start from Maple's own customer documents.
 customer_payments_extract() {
-  jq --arg cc "$CC" --arg d "${YEAR}0628" --arg bank "$(jq -r '.T012K[] | select(.BUKRS == "'"$CC"'" and .HBKID == "MAIN") | .HKONT' "$WORK/data/delta.json")" \
+  jq --arg cc "$CC" --arg d "${PREV}0628" --arg bank "$(jq -r '.T012K[] | select(.BUKRS == "'"$CC"'" and .HBKID == "MAIN") | .HKONT' "$WORK/data/delta.json")" \
     --arg usdbank "$(jq -r '.T012K[] | select(.BUKRS == "'"$CC"'" and .HBKID == "MUSD") | .HKONT' "$WORK/data/delta.json")" '
     def cents: (if startswith("-") then -1 else 1 end) * (ltrimstr("-") | split(".") | (.[0] | tonumber) * 100 + (.[1] // "0" | tonumber));
     def plain: (if . < 0 then "-" else "" end) + ((fabs / 100 | floor | tostring) + "." + ((fabs % 100) | tostring | if length < 2 then "0" + . else . end));
@@ -2040,8 +2129,8 @@ small_item_refused() {
   jq -r --arg cc "$CC" '.ACDOCA[] | select(.RBUKRS == $cc and .BELNR == "0199999990")
     | "     ACDOCA \(.BELNR)/\(.DOCLN): account \(.RACCT)\(if .LIFNR != "" then ", vendor \(.LIFNR)" else "" end), \(.WSL) \(.RWCUR) (\(.HSL) CAD)"' \
     "$WORK/data/extract.json"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/small.out" 2>&1; then
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal
+  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/small.out" 2>&1; then
     sed 's/^/     /' "$WORK/small.out"
     fail "the run with a USD item of no CAD amount was not refused"
   fi
@@ -2075,8 +2164,8 @@ yen_item_rehearsed() {
       | "     ACDOCA \(.BELNR)/\(.DOCLN): account \(.RACCT)\(if .LIFNR != "" then ", vendor \(.LIFNR)" else "" end), WSL \(.WSL) \(.RWCUR), HSL \(.HSL) CAD")' \
     "$WORK/data/extract.json"
   say "The rehearsal converts the yen with the extract's TCURX, and the reconciliation agrees with SAP in yen:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/yen.out" 2>&1 ||
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/yen.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/yen.out"; fail "the rehearsal with a yen invoice did not reconcile"; }
   grep -E '^Migration run|Open items in JPY' "$WORK/yen.out" | sed 's/^/     /'
   grep -E 'Open items in JPY total +-100000 JPY +-100000 JPY +PASS$' "$WORK/yen.out" >/dev/null ||
@@ -2084,8 +2173,8 @@ yen_item_rehearsed() {
   jq 'del(.TCURX)' "$WORK/data/extract.json" >"$WORK/data/extract.yen.json" || fail "the yen extract without TCURX could not be made"
   mv "$WORK/data/extract.yen.json" "$WORK/data/extract.json"
   say "Without TCURX the run cannot tell what 1000.00 yen are, so the quality gate refuses it, naming the currency:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/yen.out" 2>&1; then
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal
+  if "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/yen.out" 2>&1; then
     sed 's/^/     /' "$WORK/yen.out"
     fail "the run with yen and no TCURX was not refused"
   fi
@@ -2108,9 +2197,9 @@ yen_item_rehearsed() {
 # payable items agree with SAP's at the year's end. The extract is put
 # back.
 paid_next_year_rehearsed() {
-  local next=$((YEAR + 1))
+  local next=$((PREV + 1))
   cp "$WORK/data/extract.json" "$WORK/data/extract.good.json"
-  jq --arg cc "$CC" --arg y "$YEAR" --arg n "$next" '
+  jq --arg cc "$CC" --arg y "$PREV" --arg n "$next" '
     def neg: if startswith("-") then .[1:] else "-" + . end;
     ([.ACDOCA[] | select(.RBUKRS == $cc and .GJAHR == $y and .BLART == "KZ")] | first) as $p
     | ([.ACDOCA[] | select(.RBUKRS == $cc and .GJAHR == $y and .BLART == "RE" and .LIFNR != "" and .AUGBL == ""
@@ -2128,10 +2217,10 @@ paid_next_year_rehearsed() {
   jq -r --arg cc "$CC" '.ACDOCA[] | select(.RBUKRS == $cc and (.AUGBL == "0199999970" or .BELNR == "0199999970"))
     | "     ACDOCA \(.GJAHR)/\(.BELNR)/\(.DOCLN) \(.BLART): account \(.RACCT)\(if .LIFNR != "" then ", vendor \(.LIFNR)" else "" end) \(.HSL) CAD\(if (.AUGBL // "") != "" then ", cleared by \(.AUGBL) of \(.AUGGJ) on \(.AUGDT)" else "" end)"' \
     "$WORK/data/extract.json"
-  say "A run of $YEAR reads its journal at the year's end: the invoice was open then, so it loads open, and the"
+  say "A run of $PREV reads its journal at the year's end: the invoice was open then, so it loads open, and the"
   say "payment is $next's run's, which clears it with the payment it loads. The rehearsal reconciles:"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" -rehearsal >"$WORK/nextyear.out" 2>&1 ||
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" -rehearsal >"$WORK/nextyear.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/nextyear.out"; fail "the rehearsal with an invoice paid next year did not reconcile"; }
   grep -E '^Migration run|Open payable items' "$WORK/nextyear.out" | sed 's/^/     /'
   local check
@@ -2162,7 +2251,7 @@ closed_order_extract() {
       | $o] | first // ""' "$WORK/data/delta.json")
   [ -n "$CLOSED" ] || fail "the extract has no order received and invoiced in full to value through GR/IR"
   CLOSED_PRICE=$(jq -r --arg o "$CLOSED" '.EKPO[] | select(.EBELN == $o) | .NETPR' "$WORK/data/delta.json")
-  jq --arg cc "$CC" --arg a "$1" --arg o "$CLOSED" --arg d "${YEAR}0625" '
+  jq --arg cc "$CC" --arg a "$1" --arg o "$CLOSED" --arg d "${PREV}0625" '
     def neg: if startswith("-") then .[1:] else "-" + . end;
     def grir: .RACCT = $a | del(.RCNTR, .PRCTR, .SEGMENT);
     def we(belnr; date): (.BELNR = belnr | .BLART = "WE" | .XBLNR = "" | .BUDAT = date)
@@ -2210,8 +2299,8 @@ delta_migration() {
   jq -r --arg cc "$CC" --arg p "$PAID_LATER" '.ACDOCA[] | select(.RBUKRS == $cc and .AUGBL == $p)
     | "     ACDOCA \(.BELNR)/\(.DOCLN) \(.BLART): vendor \(.LIFNR) \(.HSL), cleared by \(.AUGBL)"' "$WORK/data/delta.json"
   cp "$WORK/data/delta.json" "$WORK/data/extract.json"
-  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
-  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/delta.out" 2>&1 ||
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$PREV"
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$PREV" >"$WORK/delta.out" 2>&1 ||
     { sed 's/^/     /' "$WORK/delta.out"; fail "the delta migration did not reconcile"; }
   grep -E '^(Migration run|Loaded)|Open GR/IR|Open payable items' "$WORK/delta.out" | sed 's/^/     /'
   grep -q '"gr_ir_top_ups":2' "$WORK/delta.out" || fail "the delta run did not top up both GR/IR positions"
@@ -2230,19 +2319,89 @@ delta_migration() {
   QUIET=1 api 200 '' getReceivablesAging -p "legal_entity_id=$LE" -p "key_date=$TODAY"
   expect "the customers' open items after the delta run" "$(field '"\(.totals.item_count) \(.totals.amount.amount)"')" "0 0.00"
   if grep -q "order $CLOSED" "$WORK/delta.out"; then fail "the delta run warned about order $CLOSED instead of topping it up"; fi
-  say "The delta run takes no stock over again: the threadlocker's batches stay as the first run created them (S2f5):"
-  grep -E 'Batch stock' "$WORK/delta.out" | sed 's/^/     /'
-  if grep -q '"batch_stocks"' "$WORK/delta.out"; then fail "the delta run took batch stock over again"; fi
-  grep 'Batch stock: batches with differences' "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's batch stock check did not pass"
-  say "Nor the multimeter's units: each stays where the first run put it (S2g4):"
-  grep -E 'Serial numbers' "$WORK/delta.out" | sed 's/^/     /'
-  if grep -q '"serial_numbers"' "$WORK/delta.out"; then fail "the delta run took serial numbers over again"; fi
-  grep 'Serial numbers: serial numbers with differences' "$WORK/delta.out" | grep -q 'PASS$' || fail "the delta run's serial number check did not pass"
   say "Order $CLOSED's position, topped up by the delta run to SAP's, one unit received and not invoiced:"
   QUIET=1 api 200 '' listGrIrBalances -p "legal_entity_id=$LE"
   jq -r '.items[] | select(.migrated_quantity.value == "-1")
     | "     order \(.purchase_order_number) item \(.po_item_no): migrated \(.migrated_quantity.value), balance \(.balance.amount) \(.balance.currency)"' "$WORK/last.json"
   expect "the topped-up position of order $CLOSED" "$(jq -r '[.items[] | select(.migrated_quantity.value == "-1") | .balance.amount] | join(" ")' "$WORK/last.json")" "-$CLOSED_PRICE"
+}
+
+# cutover_extract sets SAP's material master and stock apart for the
+# go-live (ADR-0082 As built S2p): a run takes the stock over in an
+# initial entry dated the company's day at the run, and refuses one that
+# falls in another fiscal year than its own, so the runs of $PREV, SAP's
+# year, load its books from an extract without the material master and
+# stock (MARA, MAKT, MARM, MARC, MARD, MBEW, the batches of MCH1, MCHA and
+# MCHB, the units of EQUI and EQBS), and the run of $YEAR at the cutover
+# (golive_migration) takes them over from SAP's extract at the cutover:
+# the final delta's master data, material master and stock, without the
+# documents of $PREV (journal, orders, receipts and invoices), which the
+# runs of $PREV loaded and reconciled, and whose open GR/IR positions a
+# run of $YEAR would compare with its own year's journal alone. The
+# material master goes with the stock: a material
+# the run holds back for its stock (the laser distance meter, whose serial
+# numbers are not its stock) would otherwise load without it in $PREV.
+cutover_extract() {
+  jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
+    fail "SAP's extract at the cutover could not be made"
+  local f
+  for f in extract delta; do
+    jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
+      mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
+  done
+}
+
+# golive_migration is the go-live's run (ADR-0082 As built S2p): Maple
+# goes live on 1 January of $YEAR, so the material master and the stock
+# SAP holds at the cutover come over in a run of $YEAR, on SAP's extract
+# at the cutover (cutover_extract), its initial entries dated today, in
+# $YEAR. Its journal holds no document of $YEAR, the runs of $PREV loaded
+# them, so its trial balance is the take-over's alone, which the stock
+# controls reconcile. A second run of $YEAR on the same extract takes no
+# stock over again (S2f5, S2g4).
+golive_migration() {
+  say "The books of $PREV are in. Maple goes live on 1 January $YEAR: the material master and the stock SAP holds at the"
+  say "cutover come over in a run of $YEAR, whose initial entries are dated the run's day (a run of $PREV refuses stock,"
+  say "whose entry would fall in $YEAR; ADR-0082 S2p). Its extract is SAP's master data at the cutover, with the material"
+  say "master and the stock, and none of $PREV's documents, which the runs of $PREV loaded: its checks of the journal and"
+  say "the orders compare nothing, and its trial balance leaves the take-over out, which the stock checks reconcile:"
+  jq -r '"     MARA \(.MARA | length) materials, MBEW \(.MBEW | length) valuations, MCHB \(.MCHB | length) batch stocks, EQBS \(.EQBS | length) units in stock"' \
+    "$WORK/data/cutover.json"
+  cp "$WORK/data/cutover.json" "$WORK/data/extract.json"
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive.out" 2>&1 ||
+    { sed 's/^/     /' "$WORK/golive.out"; fail "the go-live run did not reconcile"; }
+  grep -E '^(Migration run|Loaded)' "$WORK/golive.out" | sed 's/^/     /'
+  grep -q ': reconciled$' "$WORK/golive.out" || fail "the go-live run's report does not say reconciled"
+  local check
+  for check in 'Trial balance: accounts with differences' 'Total debits posted' \
+    'Materials' 'Materials: materials with differences' 'Stock' 'Stock: valuations with differences' 'Stock value total' \
+    'Stock accounts: accounts with differences' 'Batch stock' 'Batch stock: batches with differences' \
+    'Serial numbers' 'Serial numbers: serial numbers with differences'; do
+    grep "$check" "$WORK/golive.out" | grep -q 'PASS$' || fail "the go-live run's check '$check' did not pass"
+  done
+  expect "the go-live run's journal, none of SAP's but the take-over it leaves out" \
+    "$(grep -E '^[0-9]+ +(Trial balance: accounts with differences|Total debits posted) ' "$WORK/golive.out" | awk '{ $1 = ""; print }' | tr -s ' ' | paste -sd, -)" \
+    " Trial balance: accounts with differences 0 0 PASS, Total debits posted 0.00 CAD 0.00 CAD PASS"
+  expect "what the go-live run took over" \
+    "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
+    "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
+  say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
+  say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
+  say "them (S2g4), and the stock checks still agree with SAP's:"
+  show erp migrate -connector "$1" -legal-entities "$LE" -year "$YEAR"
+  "$ERP" migrate -connector "$1" -legal-entities "$LE" -year "$YEAR" >"$WORK/golive2.out" 2>&1 ||
+    { sed 's/^/     /' "$WORK/golive2.out"; fail "the second run of $YEAR did not reconcile"; }
+  grep -E '^(Migration run|Loaded)|Stock|Batch stock|Serial numbers' "$WORK/golive2.out" | sed 's/^/     /'
+  expect "what the second run of $YEAR loaded" "$(grep '^Loaded' "$WORK/golive2.out" || true)" 'Loaded: {}'
+  if grep -qE '"(material_valuations|initial_entries)"' "$WORK/golive2.out"; then fail "the second run of $YEAR took stock over again"; fi
+  if grep -q '"batch_stocks"' "$WORK/golive2.out"; then fail "the second run of $YEAR took batch stock over again"; fi
+  if grep -q '"serial_numbers"' "$WORK/golive2.out"; then fail "the second run of $YEAR took serial numbers over again"; fi
+  for check in 'Stock: valuations with differences' 'Stock value total' 'Stock accounts: accounts with differences' \
+    'Batch stock: batches with differences' 'Serial numbers: serial numbers with differences'; do
+    grep "$check" "$WORK/golive2.out" | grep -q 'PASS$' || fail "the second run of $YEAR's check '$check' did not pass"
+  done
+  cp "$WORK/data/delta.json" "$WORK/data/extract.json"
 }
 
 # migrated_grir shows the GR/IR position SAP held open for an order item it
@@ -2306,7 +2465,7 @@ migrated_foreign_grir() {
   expect "the migrated order's currency" "$(field .currency)" USD
   accounts
   api 200 '.items[] | select(.currency == "USD" and .reference == "'"$ebeln"'") | "journal entry \(.document_number): \(.currency), \(.rate_tc_lc) \(.local_currency) per \(.currency), \([.lines[] | "\(.amount.amount) \(.amount.currency) = \(.amount_lc.amount) \(.amount_lc.currency)"] | join(" / "))"' \
-    listJournalEntries -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p source_context=integration -p "account_id=$(account "$(sed 's/^0*//' <<<"$grir")")" -p page_size=500
+    listJournalEntries -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p source_context=integration -p "account_id=$(account "$(sed 's/^0*//' <<<"$grir")")" -p page_size=500
   expect "the USD take-over's rate, SAP's" "$(field "[.items[] | select(.currency == \"USD\" and .reference == \"$ebeln\") | .rate_tc_lc] | join(\" \")")" 1.350000000000
 }
 
@@ -6474,36 +6633,32 @@ step_year_end() {
   passed
 }
 
-# year_end_setup has Ada set up PREV through a change request: a journal
-# number range of the company for it, which creates its periods, closed,
-# in every ledger the company keeps (ADR-0045); Carla opens period 12.
+# year_end_setup shows PREV set up since step 1: the configuration
+# numbered SAP's year beside the go-live year (go_live_ranges), which
+# created PREV's periods in every ledger the company keeps (ADR-0045),
+# and step 3 opened its regular ones for the migration. December must be
+# open in each ledger for the year's last business and its revaluation:
+# from January to June a return filed in step 11 for a quarter of PREV
+# locked it in the leading ledger, which is unlocked as T32 has it
+# (period_open); the year's sign-off locks it again (year_end_sign_off).
 year_end_setup() {
-  as ada
-  say "Maple's books of $PREV were kept in SAP and its balances migrated (step 3); the auditors' adjustments to $PREV"
-  say "are entered here. Ada sets $PREV up: a journal number range of $CC for it, a change request like any other."
-  api 200 '"active configuration version \(.items[0].number)"' listConfigVersions -p is_active=true
-  local base cr
-  base=$(field '.items[0].number')
-  jq "{title: \"Fiscal year $PREV\", rationale: \"The year-end close of $PREV (ADR-0060)\", base_version: $base,
-    proposed: (.items[0].document | .number_ranges += [.number_ranges[] | select(.company == \"$CC\" and .document_type == \"journal_sa\" and .fiscal_year == $YEAR)
-      | .fiscal_year = $PREV])}" "$WORK/last.json" >"$WORK/prev-year.json"
-  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @prev-year.json
-  cr=$(field .id)
-  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "the change" "$(field '[.items[].path] | join(" ")')" "number_ranges[$CC/journal_sa/$PREV]"
-  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
-  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
-  expect "status after activation" "$(field .status)" active
   as carla
-  say "$PREV's periods exist now in each ledger, closed. Carla opens period 12, December, in each, for the year's"
-  say "last business and its revaluation:"
+  say "Maple's books of $PREV were kept in SAP and migrated into $PREV's periods (step 3), which the configuration"
+  say "numbering $PREV created in step 1 in each ledger; the auditors' adjustments to $PREV are entered here."
   QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p page_size=100
-  expect "$PREV's periods in 0L and 2L, 12 regular and 4 special each" \
-    "$(field '"\([.items[] | select(.is_special | not)] | length) \([.items[] | select(.is_special)] | length) \([.items[].status] | unique | join(" "))"')" "24 8 closed"
-  local p
-  for p in $(field '.items[] | select(.period == 12) | "\(.id)/\(.version)"'); do
-    api 200 '"  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' openFiscalPeriod -p "id=${p%/*}" -if-match "\"${p#*/}\""
+  expect "$PREV's periods in 0L and 2L, 12 regular and 4 special each, the special ones closed" \
+    "$(field '"\([.items[] | select(.is_special | not)] | length) \([.items[] | select(.is_special)] | length) \([.items[] | select(.is_special) | .status] | unique | join(" "))"')" \
+    "24 8 closed"
+  say "Carla makes sure December is open in each ledger, for the year's last business and its revaluation:"
+  QUIET=1 api 200 '' listLedgers
+  local ledger
+  for ledger in $(field '.items[] | "\(.code)=\(.id)"'); do
+    period_open "${ledger#*=}" "$PREV" 12 "December's last business and the year-end revaluation of $PREV" >/dev/null
   done
+  as carla
+  api 200 '.items[] | select(.period == 12) | "  period \(.fiscal_year)/\(.period) of ledger \(.ledger_id[0:8])…: \(.status)"' \
+    listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$PREV" -p page_size=100
+  expect "December of $PREV in each ledger" "$(field '[.items[] | select(.period == 12) | .status] | join(" ")')" "open open"
 }
 
 # year_end_business posts PREV's last business in December, in every
@@ -6544,7 +6699,8 @@ year_end_revaluation() {
   QUIET=1 api 200 '' listLedgers
   local ledger code run first
   say "Carla revalues the foreign-currency balances at $PREV-12-31 in each ledger: USD 2,000.00 booked at 1.36 is"
-  say "worth 1.38, a gain of CAD 40.00, and its reset is dated $YEAR-01-01."
+  say "worth 1.38, a gain of CAD 40.00, and its reset is dated $YEAR-01-01. SAP's balances in USD migrated into $PREV"
+  say "are revalued too: its USD bank account and the supplier's USD invoice still open at the year's end."
   for ledger in $(field '.items[] | "\(.code)=\(.id)"'); do
     code=${ledger%%=*}
     first=$(reset_period_open "${ledger#*=}")
@@ -6555,34 +6711,55 @@ year_end_revaluation() {
     expect "$code's run" "$(field .status)" posted
     expect "$code's revaluation of the RBC USD account" \
       "$(jq -r --arg a "$(account 1030)" '.items[] | select(.account_id == $a) | "\(.direction) \(.difference_lc.amount)"' "$WORK/last.json")" "gain 40.00"
+    expect "$code's revaluation of SAP's USD bank account and open USD payable" \
+      "$(jq -r --arg b "$(account 102000)" --arg p "$(account 211000)" '[.items[] | select(.account_id == $b or .account_id == $p)
+        | "\(.direction) \(.difference_lc.amount)"] | sort | join(", ")' "$WORK/last.json")" "gain 12.00, loss -30.00"
     if [ -n "$first" ]; then relock_period "$first"; fi
     printf '%s\t%s revaluation of %s\n' "$run" "$code" "$PREV" >>"$WORK/names"
   done
 }
 
 # reset_period_open LEDGER makes sure the ledger's period 1 of this year is
-# open for a revaluation's reset entry, and prints its id/version when it
-# had to be unlocked and opened (to lock it again after), nothing when it
-# was open. A locked one is unlocked as T32 has it: Tom asks, Carla, the
-# controller, approves, and Tom opens it.
+# open for a revaluation's reset entry (period_open), and prints its id
+# when it had to be unlocked (to lock it again after), nothing when it
+# was open.
 reset_period_open() {
-  local ledger=$1 period status request
-  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "ledger_id=$ledger" -p page_size=100
-  period=$(field '.items[] | select(.period == 1) | .id')
-  status=$(field '.items[] | select(.period == 1) | .status')
+  period_open "$1" "$YEAR" 1 "The reset of $PREV's year-end revaluation is dated $YEAR-01-01"
+}
+
+# period_open LEDGER YEAR PERIOD REASON makes sure the ledger's regular
+# period is open, and prints its id when it had to be unlocked, nothing
+# otherwise: an open one is left as it is, a closed one Carla opens, and a
+# locked one, which a return filed for its quarter locked (step 11), is
+# unlocked as T32 has it: Tom asks, giving REASON, Carla, the controller,
+# approves, and Tom opens it. Which it is depends on the day the story
+# runs (tax_first), never on a branch of its own.
+period_open() {
+  local ledger=$1 year=$2 n=$3 reason=$4 period status request
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$year" -p "ledger_id=$ledger" -p page_size=100
+  period=$(field ".items[] | select(.period == $n and (.is_special | not)) | .id")
+  status=$(field ".items[] | select(.period == $n and (.is_special | not)) | .status")
   case "$status" in
   open) return 0 ;;
+  closed)
+    {
+      as carla
+      QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
+      api 200 '"  period \(.fiscal_year)/\(.period): \(.status)"' openFiscalPeriod -p "id=$period" -if-match "$ETAG"
+    } >&2
+    return 0
+    ;;
   locked) ;;
-  *) fail "period $YEAR/1 of ledger $ledger is $status, neither open nor locked" ;;
+  *) fail "period $year/$n of ledger $ledger is $status, neither open, closed nor locked" ;;
   esac
   {
     as tom
-    say "Period $YEAR/1 is locked by the return filed for its quarter; Tom asks for it to be unlocked for the reset entry:"
+    say "Period $year/$n is locked by the return filed for its quarter; Tom asks for it to be unlocked: $reason."
     QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
     api 200 '"  period \(.fiscal_year)/\(.period): \(.status), unlock request \(.unlock_request_id[0:8])…"' unlockFiscalPeriod -p "id=$period" -if-match "$ETAG" \
-      -body "{\"reason\": \"The reset of $PREV's year-end revaluation is dated $YEAR-01-01\"}"
+      -body "{\"reason\": \"$reason\"}"
     request=$(field .unlock_request_id)
-    approve carla "$request" "For the year-end revaluation's reset only"
+    approve carla "$request" "Agreed: $reason"
     as tom
     QUIET=1 api 200 '' getFiscalPeriod -p "id=$period"
     api 200 '"  period \(.fiscal_year)/\(.period): \(.status)"' openFiscalPeriod -p "id=$period" -if-match "$ETAG"
@@ -24201,7 +24378,7 @@ screens_ai_policy() {
 # start is failed by it with why. A company the asker may not act in is
 # refused when asked for.
 step_ask_agent() {
-  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled; then claimed by the agent's runner, run and settled, refused at the claim, and failed by its runner"
+  heading "Step 174 — Ask an agent: a run of the risk agent queued, read, refused twice and cancelled; then claimed by the agent's runner, run and settled, refused at the claim, and failed by its runner; then the runner, erp agent serve, fails a lost runner's run and runs the next asked for"
   local run op
   as ada
   say "Ada asks for a run of the risk agent (the allow-list's agents only read and take plain parameters);"
@@ -24238,6 +24415,8 @@ step_ask_agent() {
   ask_agent_settled
   ask_agent_refused
   ask_agent_failed
+  ask_agent_lost
+  ask_agent_served
   passed
 }
 
@@ -24357,6 +24536,91 @@ ask_agent_failed() {
   as ada
   api 200 '"operation \(.kind): \(.status), \(.error.code): \(.error.detail)"' getOperation -p "id=$op"
   expect "the Operation's error" "$(field .error.code)" agents.runner_failed
+}
+
+# ask_agent_lost: Ada asks for the risk agent; a runner claims the run and
+# is lost before it renews its lease (a process killed, a machine cut
+# off): the run holds its agent until the lease passes (ADR-0086 S3).
+ask_agent_lost() {
+  as ada
+  say "Ada asks again. A runner claims the run, holding it under a lease it is to renew (15 seconds here), and is lost"
+  say "before it renews it, as a process killed would be: the run is claimed, holding its agent, until the lease passes:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  LOST_OP=$(field .id)
+  LOST_RUN=$(field .resource)
+  LOST_RUN=${LOST_RUN##*/}
+  ask_agent_claim "$LOST_RUN"
+  expect "the lost run's status" "$(field .status)" claimed
+  [ -n "$(field '.lease_until // empty')" ] || fail "the claimed run holds no lease"
+}
+
+# ask_until RUN STATUS reads the run as Ada every half second, for at most
+# a minute, until it is STATUS: the runner works in its own process.
+ask_until() {
+  local i
+  for i in $(seq 1 120); do
+    QUIET=1 api 200 '' getAgentRun -p "id=$1"
+    [ "$(field .status)" = "$2" ] && return 0
+    kill -0 "$RUNNER_PID" 2>/dev/null || fail "erp agent serve exited ($(cat "$WORK/runner.log"))"
+    sleep 0.5
+  done
+  fail "run $1 is $(field .status) after a minute, not $2 ($(cat "$WORK/runner.log"))"
+}
+
+# ask_agent_served: the operator starts the risk agent's runner, erp agent
+# serve, with the agent's own token: it fails the lost run once its lease
+# has passed, then claims the run Ada asks for next, runs the risk agent
+# exactly as erp agent risk runs it, through the model stand-in, its
+# session the run's, and the session's end completes the run; Ada decides
+# the recommendation. The operator stops the runner (SIGTERM).
+ask_agent_served() {
+  local run op risk rec
+  as risk-agent
+  QUIET=1 api 200 '' listRisks -p status=open
+  risk=$(field '.items[] | select(.title == "Duplicate payments to suppliers") | .id')
+  [ -n "$risk" ] || fail "the risk of duplicate payments is not open"
+  say "The operator starts the risk agent's runner with the agent's own token. It looks for runs every second:"
+  show ERP_AGENT_TOKEN=… erp agent serve -every 1s
+  ERP_AGENT_TOKEN=$(cat "$WORK/tokens/risk-agent") "$ERP" agent serve -every 1s >"$WORK/runner.log" 2>&1 &
+  RUNNER_PID=$!
+  as ada
+  say "Once the lost runner's lease has passed, the runner fails its run as lost, with its Operation, freeing the agent:"
+  ask_until "$LOST_RUN" failed
+  api 200 '"run of \(.agent): \(.status), \(.reason_code): \(.reason)"' getAgentRun -p "id=$LOST_RUN"
+  expect "why the lost run failed" "$(field .reason_code)" agents.runner_lost
+  api 200 '"operation \(.kind): \(.status), \(.error.code)"' getOperation -p "id=$LOST_OP"
+  expect "the lost run's Operation" "$(field .error.code)" agents.runner_lost
+  jq -n --arg risk "$risk" '{vars: {session: "session id is ([0-9a-f-]{36})"},
+    turns: [{tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "risk", object_id: $risk, kind: "keep",
+      content: "Keep it as rated: nothing read since the last review changes how likely or how grave it is."}}},
+      {final: "Kept the risk of duplicate payments as rated."}]}' >"$WORK/model-script.json"
+  say "Ada asks for the risk agent once more. The runner claims the run, runs the risk agent as erp agent risk does, its"
+  say "session the run's (the model is the stand-in, answering from a script of turns), and the session's end completes"
+  say "the run and its Operation:"
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body '{"agent": "risk"}'
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  ask_until "$run" completed
+  rm -f "$WORK/model-script.json"
+  api 200 '"run of \(.agent): \(.status), claimed by \(.claimed_by_name), session \(.session_id)"' getAgentRun -p "id=$run"
+  expect "the run's claimant" "$(field .claimed_by_name)" "Risk agent"
+  api 200 '"recommendations of the run'"'"'s session: \(.items | length)", (.items[] | "  \(.kind) on \(.object_type): \(.content)")' \
+    listRecommendations -p "session_id=$(field .session_id)"
+  expect "the run's recommendations" "$(field '.items | length')" 1
+  rec=$(field '.items[0].id')
+  api 200 '"operation \(.kind): \(.status), \(.result.recommendations) recommendation"' getOperation -p "id=$op"
+  expect "the Operation's status" "$(field .status)" succeeded
+  say "The runner's log:"
+  sed 's/^/     /' "$WORK/runner.log"
+  say "Ada, who asked, accepts the recommendation:"
+  QUIET=1 api 200 '' getRecommendation -p "id=$rec"
+  api 200 '"recommendation \(.outcome)"' decideRecommendation -p "id=$rec" -if-match "$ETAG" -body '{"outcome": "accepted"}'
+  say "The operator stops the runner (SIGTERM); with no run in hand it stops at once:"
+  kill -TERM "$RUNNER_PID"
+  wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
+  RUNNER_PID=''
+  grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
 }
 
 # step_close is the financial close (ADR-0058), the story's last step: it

@@ -74,6 +74,10 @@ type Endpoints struct {
 	// Companies finds the legal entity a run's company names
 	// (tenancy.Directory).
 	Companies Companies
+	// RunLease is how long a runner holds a run it claimed without
+	// renewing it (ERP_AGENT_RUN_LEASE, ADR-0086 S3); once it has passed
+	// the agent that claimed the run may fail it as lost.
+	RunLease time.Duration
 }
 
 // Requesters says whether the person who asked for deferred work may
@@ -248,8 +252,8 @@ func EndSession(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, u 
 		return Session{}, problem.Unprocessable("agents.invalid_status", "A session ends completed, failed or refused.",
 			problem.FieldError{Field: "status", Code: "invalid", Message: "completed, failed or refused"})
 	}
-	if _, err := tx.Exec(ctx, `UPDATE agents.session SET status = $2, ended_at = now(), version = version + 1 WHERE id = $1`, id, u.Status); err != nil {
-		return Session{}, fmt.Errorf("agents: end session %s: %w", id, err)
+	if err := setEnded(ctx, tx, id, u.Status); err != nil {
+		return Session{}, err
 	}
 	ended, err := getSession(ctx, tx, id, false)
 	if err != nil {
@@ -260,6 +264,22 @@ func EndSession(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, u 
 	}
 	return ended, audit.Add(ctx, audit.Entry{Action: "agents.session.end", ObjectType: "agents.session", ObjectID: id, Outcome: "succeeded",
 		Detail: map[string]any{"status": u.Status, "input_tokens": ended.InputTokens, "output_tokens": ended.OutputTokens}})
+}
+
+// setEnded ends a running session with status.
+func setEnded(ctx context.Context, tx pgx.Tx, id uuid.UUID, status string) error {
+	_, err := tx.Exec(ctx, `UPDATE agents.session SET status = $2, ended_at = now(), version = version + 1 WHERE id = $1 AND status = 'running'`, id, status)
+	return errs.Wrapf(err, "agents: end session %s", id)
+}
+
+// endSession ends a running session, held under its lock, with status,
+// audited with detail: a lost runner's session ended as its run is failed
+// (ADR-0086 S3).
+func endSession(ctx context.Context, tx pgx.Tx, id uuid.UUID, status string, detail map[string]any) error {
+	if err := setEnded(ctx, tx, id, status); err != nil {
+		return err
+	}
+	return audit.Add(ctx, audit.Entry{Action: "agents.session.end", ObjectType: "agents.session", ObjectID: id, Outcome: "succeeded", Detail: detail})
 }
 
 // ToolCall is a row of agents.tool_call.

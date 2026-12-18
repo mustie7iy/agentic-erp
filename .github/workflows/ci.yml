@@ -464,20 +464,22 @@ jobs:
     # shares its runner's CPUs with another. The browser suite alone then
     # outgrew the 30 minutes too (cisplit2): stopped at 1804 s in its last
     # tests on PR #206 (run 49049610436, first attempt), 1739 s on the
-    # third; so its test functions are dealt to three parts, e2e-1 to
-    # e2e-3, each a go test with -run, no limit raised and no test left
-    # out. The parts are computed from go list and the suite's test files,
-    # so a new package lands in rest and a new browser test in one of the
-    # e2e parts without being named; each job first checks that the parts
-    # partition the whole, packages and browser tests, and that the matrix
-    # below names each of them, and a browser part asks the compiled suite
-    # for its tests before it runs its own.
+    # third; so its test functions are dealt to parts, each a go test with
+    # -run, no limit raised and no test left out: three, e2e-1 to e2e-3,
+    # and five since 2026-12-18 (batch 131, 2962 s a run, planned at 3954
+    # by the end of the month; screens-race.sh's header). The parts are
+    # computed from go list and the suite's test files, so a new package
+    # lands in rest and a new browser test in one of the e2e parts without
+    # being named; each job first checks that the parts partition the
+    # whole, packages and browser tests, and that the matrix below names
+    # each of them, and a browser part asks the compiled suite for its
+    # tests before it runs its own.
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.run != 'false' && needs.changes.outputs.screens == 'true'
     strategy:
       fail-fast: false # every part's failures in one run
       matrix:
-        part: [e2e-1, e2e-2, e2e-3, web, rest] # screens-race.sh check holds this line to its parts
+        part: [e2e-1, e2e-2, e2e-3, e2e-4, e2e-5, web, rest] # screens-race.sh check holds this line to its parts
     runs-on: ubuntu-latest
     # The screens job's limit: each go test names a hung package by its own
     # -timeout 30m first.
@@ -503,7 +505,7 @@ jobs:
         with:
           go-version-file: go.mod
           # No cache, as in the race jobs: the race build shares nothing
-          # with the screens job's plain one, and the three parts would
+          # with the screens job's plain one, and the parts would
           # each try to save theirs under the key the others restore.
           cache: false
       - name: Install the Temporal CLI

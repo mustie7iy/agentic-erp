@@ -1199,7 +1199,11 @@ are active, hold the permissions and may act in the company, and ends the
 run `refused` with why when not; it starts the agent's session for the
 run (`startAgentSession` with `run_id`), whose end settles the run and
 its Operation (`endAgentSession`), or fails a claimed run it could not
-start (`failAgentRun`).
+start (`failAgentRun`). The runner (`erp agent serve`, S3) holds a run
+under a lease it renews (`renewAgentRun`, `lease_until`,
+`ERP_AGENT_RUN_LEASE`); once the lease has passed, the agent that claimed
+the run, or another agent of its type, fails it, claimed or running, as lost (`agents.runner_lost`), a
+running run's session ended with it.
 A proposal that a person takes up as it stands is a domain operation of
 its own, as a change request or a draft is: the reconciliation agent
 (ADR-0047, T49g) proposes for a bank statement line in its session

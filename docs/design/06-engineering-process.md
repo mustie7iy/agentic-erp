@@ -339,11 +339,11 @@ larger or self-hosted ones:
     `screens-race` jobs run in place of `short`, `shards`, `race`,
     `coverage-shard`, `coverage` and `fuzz`. `screens`: format, vet, the
     whole-tree lint, the generated code, the build, the layout's tests,
-    the web coverage and the web budgets. `screens-race`, a matrix of five
+    the web coverage and the web budgets. `screens-race`, a matrix of seven
     jobs beside it: the web tests with the race detector (`go test -race
     -shuffle=on -count=1 -timeout 30m`, the browser suite on the runner's
     Chrome), one part per runner (`scripts/screens-race.sh`, review:batch120):
-    `internal/web/e2e` in three parts (`e2e-1` to `e2e-3`), `internal/web`
+    `internal/web/e2e` in five parts (`e2e-1` to `e2e-5`), `internal/web`
     alone, and every other package of `internal/web/...` with
     `cmd/erp-web` (`rest`). In one go test on one four-CPU runner the
     packages shared its CPUs, and on PR #200 the browser suite, 1040–1517 s
@@ -351,16 +351,20 @@ larger or self-hosted ones:
     (1305 s) and `internal/web/ui` (589 s) beside it. Alone it outgrew the
     30 minutes too (cisplit2, 2026-12-13): stopped at 1804 s on PR #206's
     first attempt, 1739 s on its third. So its test functions, sorted, are
-    dealt in turn to three parts (`ci-shards.sh tests … all`, the race
-    shards' dealing), each a go test with `-run`; no limit was raised and
-    no test left out. The parts are computed from `go list` and the
-    suite's test files, `rest` being the whole less the other two
-    packages, so a new package lands in it and a new browser test in a
-    browser part unnamed; each job first runs `screens-race.sh check` (the
-    parts partition the packages, the browser parts hold each of the
-    suite's test functions once, and the matrix names each part), and a
-    browser part asks the compiled suite for its tests (`go test -list`)
-    and fails when one is in no part, before it runs its own.
+    dealt in turn to parts (`ci-shards.sh tests … all`, the race shards'
+    dealing), each a go test with `-run`; no limit was raised and no test
+    left out. Three parts until 2026-12-18 (batch 131), five since: a race
+    run of the suite took up to 2962 s on a runner, and
+    `scripts/ci-shard-weights.txt` plans it at 3954 s once the form
+    ledger's 69 forms still to come have round trips, some 790 s a part.
+    The parts are computed from `go list` and the suite's test files,
+    `rest` being the whole less the other two packages, so a new package
+    lands in it and a new browser test in a browser part unnamed; each
+    job first runs `screens-race.sh check` (the parts partition the
+    packages, the browser parts hold each of the suite's test functions
+    once, and the matrix names each part), and a browser part asks the
+    compiled suite for its tests (`go test -list`) and fails when one is
+    in no part, before it runs its own.
     `scripts/test-screens-race.sh` tests both, and `scripts/ci-local.sh`
     runs it. Locally `make ci-local-screens`
     keeps one go test, on a machine with more cores. `ci-ok` requires
@@ -456,7 +460,14 @@ larger or self-hosted ones:
   `cmd/specjson`; `TestSpecJSON` holds it to `openapi.yaml`'s
   document), 40 ms a process where the YAML took 160: the walkthrough's
   6000 calls had spent two thirds of its time there (walkrace,
-  2026-12-07). 30 race shards on 2026-12-13 (cisplit2), when
+  2026-12-07). 34 race shards on 2026-12-18 (batch 131), when part 4/4
+  of `internal/web/e2e` was stopped by go test's 45 minutes at 2704 s on
+  PR #229 with no test hung: its four parts' three runs had added up to
+  8025 to 8885 s on PR #228, PR #229 and main (2962 s a run, not 1800),
+  and its weight is that figure scaled by the form ledger's 275 forms
+  over the 206 round-tripped (3954 s), as the other 69 get their round
+  trips this month; its three runs are now eight parts of some 1111 s,
+  1483 at that projection. 30 race shards on 2026-12-13 (cisplit2), when
   `internal/web/e2e`'s weight became a runner's 1800 s a run instead of
   the laptop's 607, some 40% of a runner's: its two parts had taken 2299 and
   2333 s for three runs on PR #207, and race (19) was cancelled at 60

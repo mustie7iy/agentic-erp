@@ -239,6 +239,15 @@ Decided by default, since the decision left them open:
   and a part first asks the compiled suite (`go test -list`) for any test
   no part holds; in the full suite's race shards its weight became a
   runner's (1800 s a run), which plans its three runs in four parts.
+  Since 2026-12-18 (batch 131) it is five parts in `screens-race` and
+  eight in the race shards: part 4/4 of PR #229's race (5) was stopped by
+  go test's 45 minutes at 2704 s with no test hung, the four parts' three
+  runs adding up to 8025 to 8885 s (2962 s a run) on PR #228, PR #229 and
+  main. The weight is that figure scaled by the form ledger (275 forms
+  over the 206 round-tripped, 3954 s, the projection for those forms
+  only), so the eight parts stay under the
+  25 minutes SPLIT allows while the 69 forms still to come get their
+  round trips this month; no limit was raised.
 - The comparison behind the classes lists both names of a renamed file:
   without that, code moved into a screen's path would have read as a
   screen, and code moved into `docs/` read as documentation alone, a gap

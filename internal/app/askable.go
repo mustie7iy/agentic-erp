@@ -7,7 +7,6 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/internal/accessagent"
-	"github.com/mustie7iy/agentic-erp/internal/agent"
 	"github.com/mustie7iy/agentic-erp/internal/agents"
 	"github.com/mustie7iy/agentic-erp/internal/bidagent"
 	"github.com/mustie7iy/agentic-erp/internal/collectionsagent"
@@ -39,11 +38,13 @@ import (
 // other contexts: reconcile, close-accruals, close-variances,
 // cash-variance, tax-draft); one that reads a file (regulatory-notice);
 // and the support and enablement agents' replies, which recommend
-// nothing (support-ask, enablement-help).
+// nothing (support-ask, enablement-help). The invoices agent is left out
+// too (ADR-0086 As built S3): it starts a session per held invoice, and a
+// run is settled by its one session's end, so a run of it would review the
+// first invoice alone and say it was done.
 func Askable() (agents.Catalog, error) {
 	company := agents.Param{Name: "company", Kind: agents.Company, Required: true}
 	return agents.NewCatalog(api.MustOperations(),
-		agents.Askable{Name: "invoices", Type: agent.Type, Reads: agent.Reads},
 		agents.Askable{Name: "credit-score", Type: creditagent.Type, Reads: creditagent.Reads,
 			Params: []agents.Param{company, {Name: "customer", Kind: agents.ID, Required: true}}},
 		agents.Askable{Name: "access-roles", Type: accessagent.Type, Reads: accessagent.Reads,
@@ -99,7 +100,7 @@ func agentsEndpoints(cfg Config) (*agents.Endpoints, error) {
 		return nil, err
 	}
 	return &agents.Endpoints{Pages: cfg.Pages, Countries: tenancy.Countries, Certifications: certifications(cfg), Askable: askable,
-		RunsPerDay: cfg.AgentRunsPerDay, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
+		RunsPerDay: cfg.AgentRunsPerDay, RunLease: cfg.AgentRunLease, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
 		Requesters: identity.Actors{}, Companies: tenancy.Directory{}}, nil
 }
 

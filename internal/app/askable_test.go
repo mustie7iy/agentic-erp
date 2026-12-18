@@ -16,8 +16,8 @@ func TestAskable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(c.Names()); got != 17 {
-		t.Errorf("askable agents: got %d, want 17", got)
+	if got := len(c.Names()); got != 16 {
+		t.Errorf("askable agents: got %d, want 16", got)
 	}
 	for _, name := range c.Names() {
 		if len(c[name].Requires()) == 0 {

@@ -219,6 +219,9 @@ type Config struct {
 	// AgentRunsPerDay is how many agent runs a person may ask for in a
 	// UTC day (ERP_AGENT_RUNS_PER_DAY, ADR-0086); 0 refuses every request.
 	AgentRunsPerDay int
+	// AgentRunLease is how long an agent's runner holds a run without
+	// renewing it (ERP_AGENT_RUN_LEASE, ADR-0086 S3).
+	AgentRunLease time.Duration
 	// RefuseEBICS refuses bank_ebics connectors until EBICS is certified
 	// with a bank (production, ADR-0038).
 	RefuseEBICS bool

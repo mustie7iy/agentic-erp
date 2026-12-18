@@ -4284,7 +4284,7 @@ to overrule:
   requester, still allowed to ask, cancels it at the version read.
 - **The allow-list is copied.** The API lists the askable agents for no
   client and the workspace may not import `internal/app` (§7), so
-  `internal/web/agentruns.go` holds the seventeen agents with their
+  `internal/web/agentruns.go` holds the sixteen agents (the invoices agent left the list with slice 3) with their
   parameters, and `TestAskableAgentsAreTheAPIs` holds it to
   `app.Askable()`. The API still judges every value.
 - **Every refusal said on the form**, with what was typed kept and a new
