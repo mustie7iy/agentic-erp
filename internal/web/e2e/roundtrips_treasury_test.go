@@ -13,9 +13,12 @@ import (
 // As built 2026-12-16: the form ledger): the reconciler's decisions on a
 // bank statement's lines, each form filled in as the statement's page
 // draws it, sent wrong once and then right, its result read on the
-// statement (or the audit history), on the list and through the API.
-// The lines' forms have no id: each is the first the page draws posted
-// to its path, as the lines stand when it is sent.
+// statement (or the audit history), on the house bank's reconciliation
+// report, whose rows are the lines as decided (the statements' list
+// shows only a statement's status, which a line's decision leaves as it
+// was), and through the API. The lines' forms have no id: each is the
+// first the page draws posted to its path, as the lines stand when it is
+// sent.
 
 // TestRoundTripsOfAStatementsLines: the agent's proposals decided, line
 // 4's rejected with its reason (refused without one) and line 5's
@@ -70,23 +73,23 @@ func TestRoundTripsOfAStatementsLines(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/reject", page: page, form: page + "/reject",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "The bank's own charge, not a correction"},
 		read: line(4, ""), want: "unmatched, agent rejected rejected", done: "The agent's proposal is rejected.",
-		detail: auditOf(uuid.MustParse(proposal)), shown: []string{"The bank's own charge, not a correction"}, list: "/bank", listed: []string{"S1"}})
+		detail: auditOf(uuid.MustParse(proposal)), shown: []string{"The bank's own charge, not a correction"}, list: b.report(), listed: []string{"4 2026-04-17 NMSC Not matched None Agent's last proposal: Rejected"}})
 	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/accept", page: page, form: page + "/accept",
 		wrong: map[string]string{"comment": strings.Repeat("x", 2001)}, field: "comment", right: map[string]string{"comment": "Checked against the charges schedule"},
 		read: line(5, "Checked against the charges schedule"), want: "excluded, agent rejected accepted, manual excluded typed=true <nil> <nil>", done: "The agent's proposal is accepted.",
-		detail: page, shown: []string{"Checked against the charges schedule"}, list: "/bank", listed: []string{"S1"}})
+		detail: page, shown: []string{"Checked against the charges schedule"}, list: b.report(), listed: []string{"5 2026-04-17 NMSC Excluded Matched by hand Agent's last proposal: Accepted"}})
 	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/exclude", page: page, form: page + "/exclude",
 		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "Reversed by the bank the next day"},
 		read: line(2, "Reversed by the bank the next day"), want: "excluded, manual excluded typed=true <nil> <nil>", done: "The line is excluded.",
-		detail: page, shown: []string{"Reversed by the bank the next day"}, list: "/bank", listed: []string{"S1"}})
+		detail: page, shown: []string{"Reversed by the bank the next day"}, list: b.report(), listed: []string{"2 2026-04-17 NTRF Excluded Matched by hand None 40.00 EUR"}})
 	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/match", page: page, form: page + "/match",
 		wrong: map[string]string{"target": "incoming", "comment": ""}, field: "comment", right: map[string]string{"comment": "Customer 4711's payment, its invoice not found"},
 		read: line(2, "Customer 4711"), want: "matched, manual rejected typed=false <nil> <nil>, manual matched typed=true <nil> <nil>", done: "The line is matched.",
-		detail: page, shown: []string{"Customer 4711's payment, its invoice not found"}, list: "/bank", listed: []string{"S1"}})
+		detail: page, shown: []string{"Customer 4711's payment, its invoice not found"}, list: b.report(), listed: []string{"2 2026-04-17 NTRF Matched Matched by hand None 40.00 EUR"}})
 	roundTrip(t, v, trip{route: "POST /bank/statements/{id}/post", page: page, form: page + "/post",
 		wrong: map[string]string{"date": "20.04.2026", "comment": "Booked when the customer confirmed"}, field: "date", right: map[string]string{"date": "2026-04-20"},
 		read: line(2, "Customer 4711"), want: "posted, manual rejected typed=false <nil> <nil>, manual matched typed=true 2026-04-20 Booked when the customer confirmed", done: "The line is posted.",
-		detail: page, shown: []string{"Booked when the customer confirmed", "2026-04-20"}, list: "/bank", listed: []string{"S1"}})
+		detail: page, shown: []string{"Booked when the customer confirmed", "2026-04-20"}, list: b.report(), listed: []string{"2 2026-04-17 NTRF Posted Matched by hand 2026-04-20 40.00 EUR"}})
 }
 
 // lineStatus is the status of the line of the number among a statement's
