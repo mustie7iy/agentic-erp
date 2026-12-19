@@ -761,7 +761,10 @@ vault_put() {
 # tax agent's, which tax_agent writes and removes, the forecast agent's,
 # which step 39 writes and removes, and the close agent's, which
 # close_accrual_agent and close_variance_agent write and remove);
-# otherwise with the text of model-answer.json, which step 18 writes.
+# otherwise, for an agent's request, from model-agents/, which the story
+# never writes: the try-out (scripts/try-it.sh) puts its canned agent
+# scripts there once the story has ended; otherwise with the text of
+# model-answer.json, which step 18 writes.
 model_stub() {
   local stub="$BIN/modelstub"
   if [ ! -x "$stub" ]; then
@@ -772,7 +775,8 @@ model_stub() {
     fail "something already listens on $MODEL_ADDR: set WALKTHROUGH_MODEL_ADDR"
   fi
   echo '{}' >"$WORK/model-answer.json"
-  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" >"$WORK/model.log" 2>&1 &
+  rm -rf "$WORK/model-agents" # a try-out's, from a work directory used again: the story never answers from them
+  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" -agents "$WORK/model-agents" >"$WORK/model.log" 2>&1 &
   MODEL_PID=$!
   export ERP_MODEL_API_KEY=walkthrough ERP_MODEL_ENDPOINT="http://$MODEL_ADDR"
 }

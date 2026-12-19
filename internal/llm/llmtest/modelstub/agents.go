@@ -1,0 +1,301 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// AgentScript is the try-out's canned answer of one recommending agent
+// (scripts/try-it/agents, docs/try-it.md): the request is the agent's when
+// its system prompt matches System, and each of its turns is played in a
+// session's order by the number of turns the session's messages already
+// hold, so two sessions at once never share a turn. Every value an answer
+// names (the session, the objects, the lines the agent's run computed) is
+// read from the request's prompt, never written in the script.
+type AgentScript struct {
+	// Agent names the agent, for the stand-in's errors.
+	Agent string `json:"agent"`
+	// System is a regular expression the request's system prompt matches.
+	System string `json:"system"`
+	// Vars are values read from the prompt: the first group of the
+	// expression's first match.
+	Vars map[string]string `json:"vars"`
+	// Lists are values read from the prompt: the first group of each
+	// match of the expression, one per line, in the prompt's order.
+	Lists map[string]string `json:"lists"`
+	// Turns are played in order; a turn whose calls all fall away is
+	// skipped.
+	Turns []AgentTurn `json:"turns"`
+}
+
+// AgentTurn is one model turn: its tool calls, or a final text.
+type AgentTurn struct {
+	Calls []Call `json:"calls,omitempty"`
+	Final string `json:"final,omitempty"`
+}
+
+// Call is a tool call of a turn: made when the prompt matches every
+// expression of When and none of Unless, and, with Each, once per match of
+// Each, whose named groups are values beside the script's.
+type Call struct {
+	When   []string        `json:"when,omitempty"`
+	Unless []string        `json:"unless,omitempty"`
+	Each   string          `json:"each,omitempty"`
+	Tool   string          `json:"tool"`
+	Input  json.RawMessage `json:"input"`
+}
+
+// message is what the stand-in reads of a Messages request: the system
+// prompt, a text or text blocks, and the messages, the first of them the
+// prompt.
+type message struct {
+	System   json.RawMessage `json:"system"`
+	Messages []struct {
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+	} `json:"messages"`
+}
+
+// texts is a content's text: a string, or the text of its text blocks.
+func texts(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(raw, &blocks) // neither a string nor blocks: no text, which no script's system matches
+	var out []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			out = append(out, b.Text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// load reads the agent scripts of dir, in the order of their names; a
+// directory that does not exist holds none.
+func load(dir string) ([]AgentScript, error) {
+	names, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, fmt.Errorf("the agent scripts: %w", err)
+	}
+	var scripts []AgentScript
+	for _, name := range names {
+		raw, err := os.ReadFile(name) // #nosec G304 -- the try-out names its own directory
+		if err != nil {
+			return nil, fmt.Errorf("read the agent script %s: %w", filepath.Base(name), err)
+		}
+		var s AgentScript
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, fmt.Errorf("the agent script %s is no script: %w", filepath.Base(name), err)
+		}
+		scripts = append(scripts, s)
+	}
+	return scripts, nil
+}
+
+// agentReply is the answer of the agent script whose system the request
+// matches, at the session's turn; ok is false when no script matches or
+// dir is empty.
+func agentReply(dir string, body []byte) (content []map[string]any, stop string, ok bool, err error) {
+	if dir == "" {
+		return nil, "", false, nil
+	}
+	var m message
+	if err := json.Unmarshal(body, &m); err != nil {
+		return nil, "", true, fmt.Errorf("the request's messages are not messages: %w", err)
+	}
+	scripts, err := load(dir)
+	if err != nil {
+		return nil, "", true, err
+	}
+	system := texts(m.System)
+	for _, s := range scripts {
+		re, err := regexp.Compile(s.System)
+		if err != nil {
+			return nil, "", true, fmt.Errorf("agent script %s: its system is no expression: %w", s.Agent, err)
+		}
+		if s.System != "" && re.MatchString(system) {
+			content, stop, err := s.play(m)
+			return content, stop, true, err
+		}
+	}
+	return nil, "", false, nil
+}
+
+// play is the script's turn for the session: the number of the model's
+// turns its messages hold, among the turns the prompt leaves.
+func (s AgentScript) play(m message) ([]map[string]any, string, error) {
+	prompt, played := "", 0
+	for i, msg := range m.Messages {
+		switch {
+		case i == 0:
+			prompt = texts(msg.Content)
+		case msg.Role == "assistant":
+			played++
+		}
+	}
+	values, err := s.values(prompt)
+	if err != nil {
+		return nil, "", err
+	}
+	var turns [][]map[string]any
+	for i, t := range s.Turns {
+		if t.Final != "" {
+			turns = append(turns, []map[string]any{{"type": "text", "text": t.Final}})
+			continue
+		}
+		calls, err := t.calls(prompt, values, len(turns)+1)
+		if err != nil {
+			return nil, "", fmt.Errorf("agent script %s, turn %d: %w", s.Agent, i+1, err)
+		}
+		if len(calls) > 0 {
+			turns = append(turns, calls)
+		}
+	}
+	if played >= len(turns) {
+		return nil, "", fmt.Errorf("agent script %s: its %d turns are played", s.Agent, len(turns))
+	}
+	if turns[played][0]["type"] == "text" {
+		return turns[played], "end_turn", nil
+	}
+	return turns[played], "tool_use", nil
+}
+
+// values are the script's vars and lists read from the prompt.
+func (s AgentScript) values(prompt string) (map[string]string, error) {
+	values := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(s.Vars)) {
+		re, err := regexp.Compile(s.Vars[name])
+		if err != nil {
+			return nil, fmt.Errorf("agent script %s: var %s is no expression: %w", s.Agent, name, err)
+		}
+		if found := re.FindStringSubmatch(prompt); len(found) > 1 {
+			values[name] = found[1]
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Lists)) {
+		re, err := regexp.Compile(s.Lists[name])
+		if err != nil {
+			return nil, fmt.Errorf("agent script %s: list %s is no expression: %w", s.Agent, name, err)
+		}
+		var items []string
+		for _, found := range re.FindAllStringSubmatch(prompt, -1) {
+			if len(found) > 1 {
+				items = append(items, found[1])
+			}
+		}
+		if len(items) > 0 {
+			values[name] = strings.Join(items, "\n")
+		}
+	}
+	return values, nil
+}
+
+// calls are the turn's tool calls the prompt leaves, each input filled,
+// numbered from the turn's number.
+func (t AgentTurn) calls(prompt string, values map[string]string, turn int) ([]map[string]any, error) {
+	var out []map[string]any
+	for _, c := range t.Calls {
+		applies, err := c.applies(prompt)
+		if err != nil {
+			return nil, err
+		}
+		if !applies {
+			continue
+		}
+		each, err := c.matches(prompt, values)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range each {
+			input, err := fillValues(string(c.Input), v)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, map[string]any{"type": "tool_use", "id": fmt.Sprintf("toolu_standin_%d_%d", turn, len(out)+1),
+				"name": c.Tool, "input": json.RawMessage(input)})
+		}
+	}
+	return out, nil
+}
+
+// applies says whether the prompt matches every When and no Unless.
+func (c Call) applies(prompt string) (bool, error) {
+	for _, cond := range []struct {
+		exprs []string
+		want  bool
+	}{{c.When, true}, {c.Unless, false}} {
+		for _, expr := range cond.exprs {
+			re, err := regexp.Compile(expr)
+			if err != nil {
+				return false, fmt.Errorf("%q is no expression: %w", expr, err)
+			}
+			if re.MatchString(prompt) != cond.want {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// matches are the values of each call: the script's alone without Each,
+// else beside them each match's named groups.
+func (c Call) matches(prompt string, values map[string]string) ([]map[string]string, error) {
+	if c.Each == "" {
+		return []map[string]string{values}, nil
+	}
+	re, err := regexp.Compile(c.Each)
+	if err != nil {
+		return nil, fmt.Errorf("each %q is no expression: %w", c.Each, err)
+	}
+	var out []map[string]string
+	for _, found := range re.FindAllStringSubmatch(prompt, -1) {
+		v := map[string]string{}
+		for k, x := range values {
+			v[k] = x
+		}
+		for i, name := range re.SubexpNames() {
+			if name != "" {
+				v[name] = found[i]
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// errNoValue refuses an input naming a value the prompt did not give.
+var errNoValue = errors.New("the prompt gives no value for")
+
+// fillValues replaces each {{name}} of input with its value, as JSON
+// string content. The input is a script's JSON, in which a {{name}} can
+// stand only inside a string, so the filled input is JSON too.
+func fillValues(input string, values map[string]string) (string, error) {
+	var missing error
+	out := placeholder.ReplaceAllStringFunc(input, func(m string) string {
+		name := placeholder.FindStringSubmatch(m)[1]
+		v, ok := values[name]
+		if !ok {
+			missing = fmt.Errorf("%w {{%s}}", errNoValue, name)
+			return m
+		}
+		quoted, _ := json.Marshal(v) // a string always encodes
+		return string(quoted[1 : len(quoted)-1])
+	})
+	if missing != nil {
+		return "", missing
+	}
+	return out, nil
+}

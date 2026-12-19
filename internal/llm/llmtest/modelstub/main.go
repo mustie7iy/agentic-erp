@@ -13,11 +13,19 @@
 //     walkthrough cannot know). A changed script starts again at its first
 //     turn; a call past its last turn is refused.
 //
+//   - otherwise, for a recommending agent's request, from the try-out's
+//     agent script (-agents, a directory of AgentScript files; agents.go)
+//     whose system matches the request's system prompt: the try-out
+//     (scripts/try-it.sh) writes the directory once the story has ended,
+//     so that a run a person asks for on the ask-an-agent screen ends with
+//     a canned recommendation, not a model's. Each session follows its own
+//     turns, counted from the messages it sent.
+//
 //   - otherwise with the text of one file (-answer), which the walkthrough
 //     writes as the document it uploads prints, so a capture's extraction
 //     is known.
 //
-//     modelstub -addr 127.0.0.1:18081 -answer extraction.json -script turns.json
+//     modelstub -addr 127.0.0.1:18081 -answer extraction.json -script turns.json -agents agents/
 package main
 
 import (
@@ -39,8 +47,9 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:18081", "where to listen")
 	answer := flag.String("answer", "", "the file whose text every message answers")
 	script := flag.String("script", "", "the file of turns that answer messages while it exists")
+	agents := flag.String("agents", "", "the directory of agent scripts that answer an agent's messages while it exists")
 	flag.Parse()
-	srv := &http.Server{Addr: *addr, Handler: handler(*answer, *script), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *addr, Handler: handler(*answer, *script, *agents), ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		fmt.Fprintln(os.Stderr, "modelstub:", err)
 		os.Exit(1)
@@ -104,32 +113,23 @@ func (p *player) turn(raw, body []byte) (*Turn, int, error) {
 // fill replaces each {{name}} of input with the first group of the var's
 // expression in the request body, as JSON string content.
 func fill(input string, vars map[string]string, body string) (string, error) {
-	var missing error
-	out := placeholder.ReplaceAllStringFunc(input, func(m string) string {
-		name := placeholder.FindStringSubmatch(m)[1]
+	values := map[string]string{}
+	for _, m := range placeholder.FindAllStringSubmatch(input, -1) {
+		name := m[1]
 		re, err := regexp.Compile(vars[name])
 		if vars[name] == "" || err != nil {
-			missing = fmt.Errorf("{{%s}} is no var of the script", name)
-			return m
+			return "", fmt.Errorf("{{%s}} is no var of the script", name)
 		}
 		found := re.FindStringSubmatch(body)
 		if len(found) < 2 {
-			missing = fmt.Errorf("{{%s}}: the request has nothing that %s matches", name, vars[name])
-			return m
+			return "", fmt.Errorf("{{%s}}: the request has nothing that %s matches", name, vars[name])
 		}
-		quoted, _ := json.Marshal(found[1]) // a string always encodes
-		return string(quoted[1 : len(quoted)-1])
-	})
-	if missing != nil {
-		return "", missing
+		values[name] = found[1]
 	}
-	if !json.Valid([]byte(out)) {
-		return "", errors.New("the filled input is not JSON")
-	}
-	return out, nil
+	return fillValues(input, values)
 }
 
-func handler(answer, script string) http.Handler {
+func handler(answer, script, agents string) http.Handler {
 	p := &player{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/messages", func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +144,7 @@ func handler(answer, script string) http.Handler {
 			http.Error(w, "modelstub: the request is not a message: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		content, stop, err := reply(p, answer, script, body)
+		content, stop, err := reply(p, answer, script, agents, body)
 		if err != nil {
 			http.Error(w, "modelstub: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -160,8 +160,9 @@ func handler(answer, script string) http.Handler {
 }
 
 // reply is the answer's content and stop reason: the script's next turn
-// while the script exists, else the answer file's text.
-func reply(p *player, answer, script string, body []byte) ([]map[string]any, string, error) {
+// while the script exists, else the turn of the agent script the request
+// is of, else the answer file's text.
+func reply(p *player, answer, script, agents string, body []byte) ([]map[string]any, string, error) {
 	var raw []byte
 	if script != "" {
 		var err error
@@ -178,6 +179,9 @@ func reply(p *player, answer, script string, body []byte) ([]map[string]any, str
 		return []map[string]any{{"type": "tool_use", "id": fmt.Sprintf("toolu_walkthrough_%d", n), "name": t.Tool, "input": t.Input}}, "tool_use", nil
 	case t != nil:
 		return []map[string]any{{"type": "text", "text": t.Final}}, "end_turn", nil
+	}
+	if content, stop, ok, err := agentReply(agents, body); ok {
+		return content, stop, err
 	}
 	text, err := os.ReadFile(answer) // #nosec G304 -- the walkthrough names its own file
 	if err != nil {

@@ -41,7 +41,7 @@ func TestScript(t *testing.T) {
 	dir := t.TempDir()
 	answer, script := filepath.Join(dir, "answer.json"), filepath.Join(dir, "turns.json")
 	write(t, answer, `{"invoice_number": "RE-1"}`)
-	srv := httptest.NewServer(handler(answer, script))
+	srv := httptest.NewServer(handler(answer, script, ""))
 	t.Cleanup(srv.Close)
 	msg := `{"model": "erp-close", "messages": [{"role": "user", "content": "Your session id is 0192a000-0000-7000-8000-000000000d01."}]}`
 	steps := []struct {

@@ -1,0 +1,29 @@
+{
+  "agent": "access-review",
+  "system": "^You prepare an access review for a reviewer",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\."
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "each": "Kind for (?P<principal>[0-9a-f-]{36}): (?P<kind>[a-z_]+)\\nLine for [0-9a-f-]{36}: (?P<line>[^\\n]*)",
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "principal",
+              "object_id": "{{principal}}",
+              "kind": "{{kind}}",
+              "content": "{{line}}\nThe kind and this first line are the ones the run computed from the roles held and the audit trail of the period; the try-out's model stand-in added no judgement of its own. The reviewer decides."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "The access review is prepared with the kinds the run computed: the try-out's canned answer, not a model's judgement. The reviewer decides each recommendation."
+    }
+  ]
+}

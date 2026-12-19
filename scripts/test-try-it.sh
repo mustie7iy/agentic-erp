@@ -9,7 +9,11 @@
 # without the key file nothing of live mode reaches the walkthrough, and
 # that with it erp-server is started again on the endpoint with the key's
 # file: reference, the real price recorded from today, and the key's text
-# in no output, log, file or environment of the try-out.
+# in no output, log, file or environment of the try-out. Last, the agents'
+# stand-in runners (scripts/try-it/runners.sh) with a stand-in erp: one
+# per scripted agent type, each with a pass of its own agent, started
+# again with a new pass when it stops or its pass is renewed, stopped by
+# the ids recorded and no other process, and none in live mode.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
@@ -117,7 +121,8 @@ fake_root() {
   cp "$root/scripts/try-it.sh" "$r/scripts/"
   cp "$root/scripts/lib/on-exit.sh" "$r/scripts/lib/"
   cp "$root/scripts/walkthrough/live.sh" "$r/scripts/walkthrough/"
-  cp "$root/scripts/try-it/model-prices.json" "$r/scripts/try-it/"
+  cp "$root/scripts/try-it/model-prices.json" "$root/scripts/try-it/runners.sh" "$r/scripts/try-it/"
+  cp -R "$root/scripts/try-it/agents" "$r/scripts/try-it/"
   cat >"$r/shim/docker" <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = ps ]; then echo fake-postgres; fi
@@ -235,6 +240,108 @@ check "the try-out marks itself live" test -s "$work/live/tryit/work/model.live"
 # try-out: its directory, what start printed, the walkthrough's and the
 # server's environments.
 check "the key's text is in no output, log, file or environment" bash -c '! grep -rqF -- "$1" "$2" "$3"' _ "$fake_key" "$work/live/tryit" "$out"
+
+# The agents' runners, with a stand-in erp: its token prints a numbered
+# pass of the subject; its agent serve records the pass and the API's
+# address and runs until TERM, but the integration agent's first, which
+# stops at once as on an ended pass's 401.
+runners_root() {
+  local d=$1
+  mkdir -p "$d/bin" "$d/work" "$d/out"
+  cat >"$d/bin/erp" <<'EOF2'
+#!/usr/bin/env bash
+out="$(dirname "$0")/../out"
+case "$1" in
+  token)
+    n=$(($(cat "$out/mints.${!#}" 2>/dev/null || echo 0) + 1))
+    echo "$n" >"$out/mints.${!#}"
+    echo "pass-$n-of-${!#}"
+    ;;
+  agent)
+    subject=${ERP_AGENT_TOKEN#pass-*-of-}
+    echo "$ERP_AGENT_TOKEN $ERP_API_URL" >>"$out/serve.$subject"
+    if [ "$subject" = integration-agent ] && [ "$(wc -l <"$out/serve.$subject")" -eq 1 ]; then
+      echo "the API refused the pass (401): start the runner again with a new pass"
+      exit 1
+    fi
+    sleep 600 &
+    trap 'kill $!; echo stopped >>"$out/stopped.$subject"; exit 0' TERM
+    wait
+    ;;
+esac
+EOF2
+  chmod +x "$d/bin/erp"
+}
+
+# runners DIR ENV... CMD runs the runners' CMD (start_runners T,
+# stop_runners) of the try-out in DIR, with ENV.
+runners() {
+  local d=$1
+  shift
+  env DIR="$d" ROOT="$root" API=127.0.0.1:1 ADMIN=127.0.0.1:2 "${@:1:$#-1}" bash -c 'die() { echo "try-it: $*" >&2; exit 1; }; . "$ROOT/scripts/try-it/runners.sh"; '"${!#}"
+}
+
+# eventually CONDITION... waits up to ten seconds for CONDITION.
+eventually() {
+  local i
+  for i in $(seq 1 100); do
+    if "$@"; then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
+alive() { kill -0 "$1" 2>/dev/null; }
+
+d="$work/runners"
+runners_root "$d"
+runners "$d" TRY_IT_RUNNER_RETRY=0.1 'start_runners 00000000-0000-4000-8000-000000000001' >"$d/out/start.log" 2>&1
+check "the agent scripts are where the stand-in reads them" bash -c '[ "$(ls "$1" | tr "\n" " ")" = "access-review.json access-roles.json access-sod.json count-plan.json integration-monitor.json risk.json " ]' _ "$d/work/model-agents"
+check "one runner per scripted agent type, its id recorded" bash -c '[ "$(cut -f3 "$1" | tr "\n" " ")" = "risk-agent access-agent integration-agent count-agent " ]' _ "$d/runners.pid"
+for subject in risk-agent access-agent count-agent; do
+  check "the $subject runner has a pass of its own agent and the API's address" eventually grep -qsx "pass-1-of-$subject http://127.0.0.1:1" "$d/out/serve.$subject"
+done
+check "a runner that stopped is started again with a new pass" eventually grep -qsx "pass-2-of-integration-agent http://127.0.0.1:1" "$d/out/serve.integration-agent"
+check "the try-out says which agents answer" grep -q "Agents answer on the stand-in" "$d/out/start.log"
+sleep 600 &
+decoy=$!
+mapfile -t keepers < <(cut -f1 "$d/runners.pid")
+runners "$d" stop_runners
+check "stop stops every runner it started" bash -c 'for p in "$@"; do ! kill -0 "$p" 2>/dev/null || exit 1; done' _ "${keepers[@]}"
+for subject in risk-agent access-agent integration-agent count-agent; do
+  check "the $subject runner is stopped (TERM), not left running" eventually test -s "$d/out/stopped.$subject"
+done
+check "stop stops no other process" alive "$decoy"
+check "stop forgets the runners" test ! -e "$d/runners.pid"
+check "no pass is in a runner's log" bash -c '! grep -rq "pass-" "$1"' _ "$d/runners"
+kill "$decoy"
+
+d="$work/renew"
+runners_root "$d"
+runners "$d" TRY_IT_RUNNER_RENEW=1 TRY_IT_RUNNER_RETRY=0.1 'start_runners 00000000-0000-4000-8000-000000000001' >/dev/null 2>&1
+check "a runner is started again with a new pass before its pass ends" eventually grep -qsx "pass-2-of-risk-agent http://127.0.0.1:1" "$d/out/serve.risk-agent"
+check "the runner whose pass is renewed is stopped first" eventually test -s "$d/out/stopped.risk-agent"
+check "the renewal is in the runner's log" grep -q "the pass is renewed before it ends" "$d/runners/risk-agent.log"
+runners "$d" stop_runners
+
+d="$work/stale"
+runners_root "$d"
+sleep 600 &
+reused=$!
+printf '%s\tMon Jan  1 00:00:00 2001\trisk-agent\n' "$reused" >"$d/runners.pid"
+runners "$d" stop_runners
+check "a recorded id another process has since is not stopped" alive "$reused"
+kill "$reused"
+
+d="$work/live-runners"
+runners_root "$d"
+runners "$d" WALKTHROUGH_MODEL_LIVE=https://api.example.com 'start_runners 00000000-0000-4000-8000-000000000001' >"$d/out/start.log" 2>&1
+check "live mode starts no runner" test ! -e "$d/runners.pid"
+check "live mode gives the stand-in no agent scripts" test ! -e "$d/work/model-agents"
+check "live mode says how to start a runner by hand and that it costs" grep -q "No agent runner is started in live mode" "$d/out/start.log"
+status=0
+runners "$d" TRY_IT_RUNNER_RENEW=soon 'start_runners T' >/dev/null 2>"$d/out/err" || status=$?
+check "a renewal that is no number is refused" bash -c '[ "$1" = 1 ] && grep -q "TRY_IT_RUNNER_RENEW must be" "$2"' _ "$status" "$d/out/err"
 
 finished
 exit "$failed"
