@@ -51,7 +51,6 @@ const (
 	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
 	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
-	rOperations      = "The support agent and API consumers list operations (ADR-0072); a screen shows the progress of the operation it started."
 	rMigration       = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
 	rSalesLater      = "Planned among the Sales screens left for later (batch 119)."
@@ -59,14 +58,12 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rMasterData      = "Planned with the master data and change request screens after go-live (T73k; the command line meanwhile)."
 
-	uAudit         = "No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain."
 	uCash          = "No screen yet, and no tracker leaf plans one: cash actuals, forecast snapshots and their export to treasury systems, the group forecast and the forecast variance with its comments." + gapOfADR
 	uMemo          = "No screen yet, and no tracker leaf plans one: cash memo records (expected receipts and payments) and the agent's proposed ones." + gapOfADR
 	uClose         = "No screen yet, and no tracker leaf plans one: the close calendar, assigning close tasks and variance comments." + gapOfADR
 	uCollections   = "No screen yet, and no tracker leaf plans one: collector assignments, contacts with customers, promises to pay, dunning blocks and a dispute case's change." + gapOfADR
 	uConsolidation = "No screen yet, and no tracker leaf plans one: the group chart of accounts and the consolidated asset history sheet."
 	uEInvoices     = "No screen yet, and no tracker leaf plans one: received e-invoices and their handling, transmission deadlines and an outgoing e-invoice's tax data."
-	uGRC           = "No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078)."
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
 	uTemplates     = "No screen yet, and no tracker leaf plans one: saving or changing a recurring entry's template (the templates' screens read and retire them)."
@@ -83,7 +80,7 @@ const (
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uCustomerDP    = "No screen yet, and no tracker leaf plans one: customer down payments." + gapOfADR
 	uReset         = "No screen yet, and no tracker leaf plans one: undoing an application of an incoming payment's credit." + gapOfADR
-	uRecords       = "No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079)."
+	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 	uMemoRequests  = "No screen yet, and no tracker leaf plans one: credit memo requests."
 	uSalesData     = "No screen yet, and no tracker leaf plans one: setting up or changing a customer's sales data."
 	uReturns       = "No screen yet, and no tracker leaf plans one: returns orders and their receipts."
@@ -103,12 +100,6 @@ var unscreened = map[string]noScreen{
 	"claimAgentRun":        {catMachine, rAgentRunner, ""},
 	"failAgentRun":         {catMachine, rAgentRunner, ""},
 	"renewAgentRun":        {catMachine, rAgentRunner, ""},
-	// audit
-	"verifyAuditChain":           {catUndecided, uAudit, ""},
-	"createAuditEvidenceExport":  {catUndecided, uAudit, ""},
-	"listAuditEvidenceExports":   {catUndecided, uAudit, ""},
-	"getAuditEvidenceExport":     {catUndecided, uAudit, ""},
-	"getAuditEvidenceExportFile": {catUndecided, uAudit, ""},
 	// cash
 	"listCashActualLines":                   {catUndecided, uCash, ""},
 	"getCashActuals":                        {catUndecided, uCash, ""},
@@ -242,8 +233,6 @@ var unscreened = map[string]noScreen{
 	"reportBankFileStatus":     {catUndecided, uBankFile, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
 	"acceptBankStatementGap":   {catUndecided, uGap, ""},
-	// platform
-	"listOperations": {catMachine, rOperations, ""},
 	// procurement
 	"listCatalogItems":               {catLater, rPurchasingLater, lPurchasing},
 	"createCatalogItem":              {catUndecided, uCatalogManage, ""},

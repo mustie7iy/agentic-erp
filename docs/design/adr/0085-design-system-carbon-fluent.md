@@ -1789,3 +1789,71 @@ is hidden without `grc.risk.write` and answered 403 with no form.
   warning tag, closed neutral; the nav row sits in a new Compliance group
   (`NavGroupCompliance`, icon warning) before Monitoring, which the
   controls' and records' lanes share.
+
+## As built (batch 135, lane oversight, 2026-12-19)
+
+The second wave's background jobs and audit evidence (oversight.go and
+its ui/, i18n and e2e files; no scaffold: the lane added its own rows
+to routes.go, the inventory, the navigation and the locale files). Two
+rows in the monitoring group: Background jobs (`/operations`, under
+`platform.operation.read`) and Audit evidence (`/audit-exports`, under
+`audit.evidence.export`).
+
+- **Background jobs**: the list (listOperations) by status tab and kind,
+  newest first, the kind in words over its code (one the workspace has
+  no words for by its code); a job's page (getOperation) with its
+  progress, who started it, its result member by member and the problem
+  that failed it. A queued or running job's page asks for its status
+  every 2 s (204 while it runs, the page again once it ends: never
+  slept on) and offers its cancellation (cancelOperation) to a holder
+  of `platform.operation.cancel`, sent with the ETag read when it is
+  sent, because a job's version moves with its progress. A check of
+  the audit chain shows its verdict: verified or not, the last number,
+  the events and anchors checked and the first number not verified.
+- **Audit evidence**: the exports' list (listAuditEvidenceExports) by
+  status and company; the form (createAuditEvidenceExport) of the
+  companies, chosen from those the person may see, the default company
+  ticked, and the company's previous calendar month; an export's page
+  (getAuditEvidenceExport), polled while queued, with what it holds, the
+  chain's check, and its files, the manifest first, each with its
+  SHA-256. A file (getAuditEvidenceExportFile) is downloaded as the API
+  answers it: `application/octet-stream`, `Cache-Control: no-store`,
+  the page's CSP, an attachment named by the export's id and the file's
+  name when the name is safe. The API's refusal
+  (`audit.client_addresses_withheld`, `audit.evidence_changed`,
+  `audit.evidence_not_completed`) is a page of its own with the way back.
+  The workspace shows every file and lets the API decide.
+- **Checking the chain** (verifyAuditChain) has a form of its own,
+  `/audit-exports/verify`, linked from the exports' list for a holder of
+  `audit.chain.verify`, with an optional first and last number, and
+  leads to the check's job.
+
+Where the contract differed from the plan: the check of the chain needs
+`audit.chain.verify`, not the export's permission, and runs at once
+(its 202 names a job already succeeded); listOperations, cancelOperation
+and verifyAuditChain are not x-agent:false (the exports are, and are
+human-only on the screens). `i18n.OversightProblems` is not yet in
+`operations_test.go`'s list (a guarded file): the batch's full-gate
+step adds it.
+
+The lane's defaults, for the product owner to overrule in January: both
+lists newest first, 25 to a page, every status first; the export form on
+the default company and the previous calendar month; the manifest first
+among the files; the note on client addresses informative only.
+
+## As built (batch 135, integration, 2026-12-19)
+
+The four lanes of the second wave merged into one Compliance group
+(`NavGroupCompliance`, one key and one label per language), placed after
+AI and agents and before Monitoring, so the service's status stays
+Administration's last row. Its order follows the officer's work from
+what could go wrong to what is kept: Risks, Controls, Control matrix,
+Retention, Legal holds, Archiving runs. The oversight lane's Background
+jobs and Audit evidence stay in Monitoring, before Status. The
+`grc.control.read` permission is one constant (`permGrcControlRead`,
+controls.go) for the controls' and the risks' screens. The records'
+lane (retention, legal holds, archiving runs, human-only writes,
+downloads never cached) and the controls' lane (the control library,
+its tests, sign-offs and matrix) recorded their pages in the tracker's
+leaves rather than here. Every GRC operation now has a screen, and the
+uGRC reason left the coverage map with them.

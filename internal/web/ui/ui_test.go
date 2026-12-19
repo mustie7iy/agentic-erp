@@ -176,7 +176,7 @@ func components() map[string]templ.Component {
 	}
 	// The Administration lanes of batch 135 (wave 2), each in its own
 	// test file.
-	for _, lane := range []func() map[string]templ.Component{grcControlComponents, riskComponents} {
+	for _, lane := range []func() map[string]templ.Component{grcControlComponents, riskComponents, oversightComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -1017,6 +1017,8 @@ func TestNavFor(t *testing.T) {
 		"agent sessions":  {"agents.session.read", "/ /agent-sessions /recommendations /agent-runs /health"},
 		"AI policy":       {"agents.ai_policy.read", "/ /ai-policy /health"},
 		"risks":           {"grc.risk.read", "/ /risks /health"},
+		"jobs":            {"platform.operation.read", "/ /operations /health"},
+		"audit evidence":  {"audit.evidence.export", "/ /audit-exports /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -1057,8 +1059,8 @@ func TestNavFor(t *testing.T) {
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
-		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health" +
-		" /risks /controls /control-matrix /retention /legal-holds /archiving-runs"
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy" +
+		" /risks /controls /control-matrix /retention /legal-holds /archiving-runs /operations /audit-exports /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

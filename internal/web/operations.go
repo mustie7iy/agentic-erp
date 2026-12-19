@@ -456,8 +456,10 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, grcControlScreens)
 	// And the runs people ask agents for (batch 129, agentruns.go).
 	maps.Copy(screens, agentRunScreens)
-	// And the Administration lanes of batch 135 (records.go, risks.go).
+	// And the Administration lanes of batch 135 (records.go, risks.go,
+	// oversight.go).
 	maps.Copy(screens, recordsScreens)
 	maps.Copy(screens, riskScreens)
+	maps.Copy(screens, oversightScreens)
 	return screens
 }()
