@@ -198,10 +198,6 @@ func TestCollectionsAsOthers(t *testing.T) {
 		got := outsider.get(p)
 		status(t, p, got, http.StatusForbidden)
 		holds(t, p, got.page(t).mainText(), "You do not have the permission this needs.")
-		for _, a := range got.page(t).navLinks() {
-			if h := attrOf(a, "href"); h == "/collections" || h == "/dunning" || h == "/disputes" {
-				t.Errorf("the outsider's navigation offers %s", h)
-			}
-		}
+		offersNone(t, "the outsider's "+p, got.page(t), "/collections", "/dunning", "/disputes")
 	}
 }

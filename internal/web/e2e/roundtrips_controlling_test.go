@@ -437,11 +437,43 @@ func TestRoundTripsOfSettlements(t *testing.T) {
 		wrong: map[string]string{"fiscal_year": "2026", "period": "17"}, field: "period", right: map[string]string{"period": "6"},
 		read: settlements, want: may + ",fiscal_period=6 amount=map[amount:7.00 currency:EUR] reversal_journal_entry_number=<nil>", done: "The order is settled",
 		shown: []string{"Period 6 of 2026", "7.00"}, list: order + "/settlements"})
+	// A reversal is told by the entry it reverses, not by its number,
+	// which depends on how many entries were posted before it: the number
+	// is read from the API once the form is accepted, then looked for on
+	// the page the person is sent on to and on the settlements' list.
+	reversals := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, it := range apiItems(t, s.stack, who, "/v1"+order+"/settlements") {
+			reversal := "<nil>"
+			if id, ok := it["reversal_journal_entry_id"].(string); ok {
+				_, e := apiRead(t, s.stack, who, "/v1/journal-entries/"+id)
+				reversal = fmt.Sprintf("reverses its entry=%v numbered=%v", e["reversal_of_id"] == it["journal_entry_id"],
+					e["document_number"] == it["reversal_journal_entry_number"])
+			}
+			out = append(out, fmt.Sprintf("fiscal_period=%v amount=%v reversal=%s", it["fiscal_period"], it["amount"], reversal))
+		}
+		slices.Sort(out)
+		return strings.Join(out, ",")
+	}
+	reversalShown := func(t *testing.T, r reply) {
+		t.Helper()
+		var number string
+		for _, it := range apiItems(t, s.stack, who, "/v1"+order+"/settlements") {
+			if n, ok := it["reversal_journal_entry_number"].(string); ok {
+				number = n
+			}
+		}
+		if number == "" {
+			t.Fatal("the reversed settlement: got no reversal entry's number from the API")
+		}
+		shows(t, r, number)
+		shows(t, v.in(t).get(order+"/settlements"), number)
+	}
 	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/settlements/{settlement}/reverse", page: order + "/settlements", form: "settle-reverse",
-		read: settlements, want: may + ",fiscal_period=6 amount=map[amount:7.00 currency:EUR] reversal_journal_entry_number=100005",
-		// The tenant's entries are numbered from 100000: the fixture's
-		// charges and the two settlements before it took 100000 to 100004.
-		done: "The settlement is reversed.", shown: []string{"100005"}, list: order + "/settlements"})
+		read: reversals, want: "fiscal_period=5 amount=map[amount:10.00 currency:EUR] reversal=<nil>," +
+			"fiscal_period=6 amount=map[amount:7.00 currency:EUR] reversal=reverses its entry=true numbered=true",
+		answer: reversalShown, done: "The settlement is reversed.", list: order + "/settlements"})
 	runs := func(t *testing.T) string {
 		t.Helper()
 		return apiList(t, s.stack, who, "/v1/internal-order-settlement-runs", "fiscal_period", "status")

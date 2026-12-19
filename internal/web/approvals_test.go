@@ -101,6 +101,23 @@ func (p page) navLinks() []*html.Node {
 	return out
 }
 
+// offersNone checks that the side navigation of a person's page has rows
+// and that none leads to any of hrefs. Without the first check a page
+// drawn with no navigation, or a lookup that no longer finds its rows,
+// would pass on nothing.
+func offersNone(t *testing.T, who string, p page, hrefs ...string) {
+	t.Helper()
+	rows := p.navLinks()
+	if len(rows) == 0 {
+		t.Errorf("%s: got no navigation rows, want at least one", who)
+	}
+	for _, a := range rows {
+		if h := attrOf(a, "href"); slices.Contains(hrefs, h) {
+			t.Errorf("%s: the navigation offers %s", who, h)
+		}
+	}
+}
+
 // text is an element's text, spaces collapsed.
 func text(n *html.Node) string {
 	var b strings.Builder
@@ -467,11 +484,7 @@ func TestNoPermission(t *testing.T) {
 	s, sd := approvalsStack(t)
 	b := s.as(sd.outsider)
 	home := b.get("/").page(t)
-	for _, a := range home.navLinks() {
-		if attrOf(a, "href") == "/approvals" {
-			t.Error("navigation: the inbox offered to a person who may not read approvals")
-		}
-	}
+	offersNone(t, "a person who may not read approvals", home, "/approvals")
 	for _, path := range []string{"/approvals", requestPath(sd.partner)} {
 		r := b.get(path)
 		status(t, path, r, http.StatusForbidden)

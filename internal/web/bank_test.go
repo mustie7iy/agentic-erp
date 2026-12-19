@@ -697,11 +697,7 @@ func TestBankAsOthers(t *testing.T) {
 	r := outsider.get("/bank")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The statements could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).navLinks() {
-		if attrOf(a, "href") == "/bank" {
-			t.Error("the outsider's navigation offers the bank")
-		}
-	}
+	offersNone(t, "the outsider's list", r.page(t), "/bank")
 	page := outsider.get(statementPath(d.statement))
 	status(t, "the outsider's statement", page, http.StatusForbidden)
 	holds(t, "the outsider's statement", page.page(t).mainText(), "You do not have the permission this needs.")

@@ -653,11 +653,7 @@ func TestInvoicesAsOthers(t *testing.T) {
 	status(t, "the viewer's hold", r, http.StatusForbidden)
 	holds(t, "the viewer's hold", r.page(t).mainText(), "You do not have the permission this needs.", "identity.permission_missing")
 	outsider := s.as(d.outsider)
-	for _, a := range outsider.get("/").page(t).navLinks() {
-		if attrOf(a, "href") == "/invoices" {
-			t.Error("navigation: the invoices offered to a person who may not read them")
-		}
-	}
+	offersNone(t, "a person who may not read the invoices", outsider.get("/").page(t), "/invoices")
 	for _, path := range []string{"/invoices", invoicePath(d.clean)} {
 		r := outsider.get(path)
 		status(t, path, r, http.StatusForbidden)
