@@ -6,6 +6,10 @@ and its staff buy, pay, bank, sell, chase customers, report and close the
 month. You then sign in to the web workspace in your browser as one of
 its people and look at the result.
 
+To present the product to others, module by module, with what to do
+live and which two people to use where one person may not do both
+steps, follow [the demonstration script](demo-script.md).
+
 ## Before you start (once)
 
 Someone on the team sets these up once on your Mac:
