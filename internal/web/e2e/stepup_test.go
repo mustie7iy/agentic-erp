@@ -70,8 +70,9 @@ func steppedUpAfter(t *testing.T, setup func(f fixture.Env), extra ...string) st
 }
 
 // TestStepUpInTheBrowser: a person whose sign-in is stale sends a role
-// grant, and, in a browser of their own, an AI policy change, and in a
-// third a segregation-of-duties rule (stepUpRuleInTheBrowser). Each time
+// grant, and, in a browser of their own, an AI policy change, in a third
+// a segregation-of-duties rule (stepUpRuleInTheBrowser) and in a fourth a
+// person's block (stepUpBlockInTheBrowser). Each time
 // the workspace sends them to sign in again; the sign-in service asks
 // them to confirm the second factor; they come back to the form's own
 // page, filled in as they typed it, saying the sign-in was confirmed, and
@@ -145,7 +146,8 @@ func TestStepUpInTheBrowser(t *testing.T) {
 		t.Errorf("AI policy changes once submitted: got %d, want 1", n)
 	}
 	rc := stepUpRuleInTheBrowser(t, s, src)
-	for _, e := range slices.Concat(dc.errors(), pc.errors(), rc.errors()) {
+	bc := stepUpBlockInTheBrowser(t, s, src)
+	for _, e := range slices.Concat(dc.errors(), pc.errors(), rc.errors(), bc.errors()) {
 		t.Errorf("browser: %s", e)
 	}
 }
@@ -185,6 +187,47 @@ func stepUpRuleInTheBrowser(t *testing.T, s steppedUp, src string) *console {
 		t.Errorf("rules once submitted: got %d, want 1", n)
 	}
 	return rc
+}
+
+// stepUpBlockInTheBrowser: a person blocked from their page, which asks
+// for a step-up (ADR-0031 As built: step-up), sent on a stale sign-in
+// comes back on the person's page with the reason kept after the second
+// factor is confirmed, not blocked until it is submitted again. Its
+// console is returned for the caller to read.
+func stepUpBlockInTheBrowser(t *testing.T, s steppedUp, src string) *console {
+	t.Helper()
+	ctx, bc := stepUpTab(t, s, 1280)
+	page := "/users/" + s.person
+	open := chromedp.Evaluate[chromedp.Void](`(() => {
+		const d = document.querySelector('#user-block').closest('details');
+		if (d) { d.open = true; }
+		document.querySelector('#user-block-button').scrollIntoView({block: "center"});
+	})()`)
+	if err := chromedp.Do(ctx,
+		chromedp.Navigate(s.url+page),
+		chromedp.WaitReady(chromedp.CSS("#user-block")),
+		open,
+		chromedp.SendKeys(chromedp.CSS("#user-reason"), "Left the company"),
+		chromedp.Click(chromedp.CSS("#user-block-button")),
+	); err != nil {
+		t.Fatal(err)
+	}
+	confirmSecondFactor(t, ctx, page)
+	if got, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector('#user-reason').value`)); err != nil || got != "Left the company" {
+		t.Errorf("the reason kept: got %q, %v, want what was typed", got, err)
+	}
+	if got := s.status(t); got != "active" {
+		t.Errorf("the person before they submit again: got %s, want active (never sent by itself)", got)
+	}
+	audit(t, ctx, src, "en", "ltr", 1280)
+	if err := chromedp.Do(ctx, open, chromedp.Click(chromedp.CSS("#user-block-button"))); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, ctx, "done=blocked", "The user was blocked.")
+	if got := s.status(t); got != "blocked" {
+		t.Errorf("the person once submitted: got %s, want blocked", got)
+	}
+	return bc
 }
 
 // stepUpTab is a tab at width of a browser of its own, signed in as the
@@ -228,6 +271,14 @@ func (s steppedUp) rules(t *testing.T) int {
 	var n int
 	pgtest.Scan(t, `SELECT count(*) FROM identity.sod_rule WHERE tenant_id = $1 AND description = 'Who posts does not pay'`, []any{s.ten.ID}, &n)
 	return n
+}
+
+// status is the person's status, read from the database as grants is.
+func (s steppedUp) status(t *testing.T) string {
+	t.Helper()
+	var st string
+	pgtest.Scan(t, `SELECT status FROM identity.principal WHERE tenant_id = $1 AND id = $2`, []any{s.ten.ID, s.person}, &st)
+	return st
 }
 
 // policies is how often the tenant's AI policy was changed (its version
