@@ -115,3 +115,44 @@ func TestUncertifiedRoute(t *testing.T) {
 		t.Errorf("the agents unread: got %v, want their error", err)
 	}
 }
+
+// TestCertified: the level a type is certified for is read on the model
+// the tenant's policy routes the alias to; a cell that runs evaluations
+// waives it, and a policy that cannot be read fails the check (ADR-0039).
+func TestCertified(t *testing.T) {
+	two := pgtest.Certify(t, "ap_exceptions", 2)
+	ten := pgtest.NewTenant(t)
+	pgtest.Route(t, ten.ID, "erp-default", two)
+	gate := agents.Certifications{Agents: identity.AutonomousAgents}
+	for name, c := range map[string]struct {
+		cert      agents.Certifications
+		wantLevel int16
+	}{
+		"on the model routed to": {gate, 2},
+		"on an evaluation cell":  {agents.Certifications{Waived: true}, autonomy.MaxLevel},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var level int16
+			var typeCertified bool
+			if err := inTenant(t, ten, func(ctx context.Context, tx pgx.Tx) (err error) {
+				level, typeCertified, err = c.cert.Certified(ctx, tx, "ap_exceptions", "erp-default")
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if level != c.wantLevel {
+				t.Errorf("level: got %d, want %d", level, c.wantLevel)
+			}
+			if !typeCertified {
+				t.Errorf("type certified: got %v, want true", typeCertified)
+			}
+		})
+	}
+	err := inTenant(t, ten, func(ctx context.Context, tx pgx.Tx) error {
+		_, _, err := gate.Certified(ctx, &pgtest.FailingTx{Tx: tx, FailAt: 1}, "ap_exceptions", "erp-default")
+		return err
+	})
+	if err == nil {
+		t.Error("the policy unread: got no error, want one")
+	}
+}
