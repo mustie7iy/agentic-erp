@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -31,11 +33,16 @@ var (
 )
 
 // grcControlSelect is a select of the choices, the one typed selected;
-// a field the form must have, with a first option that chooses none.
+// a field the form must have, with a first option that chooses none. A
+// value the choices do not hold (one the API added since) is offered as
+// it is, selected, so an edit keeps it.
 func grcControlSelect(id, name string, label i18n.Key, choices []GrcControlChoice, values map[string]string, errs map[string]i18n.Key) ds.Field {
 	opts := []ds.Option{{Label: ds.M(i18n.GrcControlChoose)}}
 	for _, c := range choices {
 		opts = append(opts, ds.Option{Value: c.Value, Label: ds.M(c.Label), Selected: values[name] == c.Value})
+	}
+	if v := values[name]; v != "" && !slices.ContainsFunc(choices, func(c GrcControlChoice) bool { return c.Value == v }) {
+		opts = append(opts, ds.Option{Value: v, Label: ds.Raw(v), Selected: true})
 	}
 	return centerSaid(values, errs, ds.Field{Kind: ds.SelectField, ID: id, Name: name, Label: ds.M(label), Required: true, Options: opts})
 }

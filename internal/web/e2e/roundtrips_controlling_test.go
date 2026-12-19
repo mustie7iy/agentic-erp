@@ -119,9 +119,9 @@ func TestRoundTripsOfCostCenterRequests(t *testing.T) {
 		right: map[string]string{"category": "ADMIN"},
 		read:  changesOf(c.sales), want: "move Sales joins PC1 map[category:ADMIN profit_center:map[id:" + c.profit + "] valid_from:" + moved + "]",
 		done: "Your request was sent for approval.", shown: []string{"Sales joins PC1"}, list: "/center-changes?cost_center_id=" + c.sales})
-	// The change's page names the move's profit center by its id alone
-	// (as the API writes it, an object of its id).
-	shows(t, v.get(pendingChange(t, c.stack, who, "/v1/center-changes?cost_center_id="+c.sales)), moved, "ADMIN", c.profit, "Sales joins PC1")
+	// The change's page names the move's profit center by its code and
+	// name, never the object of its id the API writes.
+	shows(t, v.get(pendingChange(t, c.stack, who, "/v1/center-changes?cost_center_id="+c.sales)), moved, "ADMIN", "Profit center PC1 PC 1", "Sales joins PC1")
 }
 
 // profitRequests is the stack of company 2000's profit centers PC10 of

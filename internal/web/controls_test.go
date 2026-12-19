@@ -83,12 +83,17 @@ func TestGrcControls(t *testing.T) {
 	matrix := get("GET /control-matrix", made.location(), "The link was made.", "Z-PAY-01", permGrcControlSignOff, "Holding")
 	var unlink string
 	for _, f := range matrix.all("form", "") {
-		if a := attrOf(f, "action"); strings.HasSuffix(a, "/remove") {
+		if a := attrOf(f, "action"); strings.Contains(a, "/remove") {
 			unlink = a
 		}
 	}
-	at = send("POST /controls/{id}/links/{link}/remove", matrix, unlink, nil, "unlinked")
-	get("GET /control-matrix", at, "The link was removed.")
+	removed := accessRoleSend(b, matrix.form(unlink), unlink, nil)
+	inventoried(t, "POST /controls/{id}/links/{link}/remove", rec.take())
+	if want := ui.GrcControlMatrixFor(url.Values{"process": {"Treasury"}, "done": {"unlinked"}}); removed.status != http.StatusSeeOther ||
+		removed.location() != want {
+		t.Fatalf("the link removed: got %d to %q, want 303 to %q, the matrix it was removed from", removed.status, removed.location(), want)
+	}
+	get("GET /control-matrix", removed.location(), "The link was removed.")
 
 	at = send("POST /controls/{id}/retire", get("GET /controls/{id}", ui.GrcControlPath(id)), ui.GrcControlRetirePath(id), nil, "retired")
 	get("GET /controls/{id}", at, "The control was retired.", "Retired")

@@ -255,15 +255,11 @@ body {
 .erp-shell-context:hover { background: var(--shell-hover); }
 .erp-shell-context small { color: var(--shell-text-secondary); font-size: 12px; }
 .erp-sidenav { inline-size: var(--shell-nav); background: var(--shell-layer); color: var(--shell-text); padding-block: var(--space-8); overflow-y: auto; border-inline-end: 1px solid var(--shell-border); }
-.erp-sidenav--rail { inline-size: var(--shell-rail); }
-.erp-sidenav--rail .erp-sidenav-item > span:not(.erp-tag), .erp-sidenav--rail > a:not(.erp-sidenav-close) > span, .erp-sidenav--rail .erp-sidenav-head, .erp-sidenav--rail .erp-sidenav-sub { display: none; }
 .erp-sidenav-head { padding: var(--space-16) var(--space-16) var(--space-4); font-size: 12px; line-height: 16px; color: var(--shell-text-secondary); }
 /* A row of the shell's navigation is a link without a class (navAttrs): .erp-sidenav > a, the close link apart. */
 .erp-sidenav-item, .erp-sidenav > a:not(.erp-sidenav-close) { display: flex; align-items: center; gap: var(--space-12); min-block-size: var(--control-md); padding-inline: 14px var(--space-12); color: var(--shell-text); text-decoration: none; border-inline-start: 3px solid transparent; }
 .erp-sidenav-item:hover, .erp-sidenav > a:not(.erp-sidenav-close):hover { background: var(--shell-hover); }
 .erp-sidenav-item[aria-current="page"], .erp-sidenav > a:not(.erp-sidenav-close)[aria-current="page"] { background: var(--shell-selected); border-inline-start-color: var(--shell-accent); font-weight: 600; }
-.erp-sidenav-item .erp-badge { margin-inline-start: auto; }
-.erp-sidenav-sub .erp-sidenav-item { padding-inline-start: 46px; min-block-size: var(--control-sm); }
 .erp-shell-main { min-inline-size: 0; padding: var(--space-24) var(--space-32); }
 
 /* ---------- Breadcrumb ---------- */

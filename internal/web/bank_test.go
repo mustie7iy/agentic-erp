@@ -612,6 +612,7 @@ func TestStatementUpload(t *testing.T) {
 		if kept[d.bank.String()] == "" || kept["mt940"] == "" {
 			t.Errorf("selected: got %v, want the bank and mt940", kept)
 		}
+		holds(t, "the file unreadable at its field", p.raw, `id="upload-file-error"`, `aria-invalid="true"`)
 	})
 	t.Run("a form that is not the page's", func(t *testing.T) {
 		var body bytes.Buffer

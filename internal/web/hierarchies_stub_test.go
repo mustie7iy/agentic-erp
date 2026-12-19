@@ -49,7 +49,13 @@ func hierChangeJSON(id hierIDs, status string) *gen.CenterChange {
 		CostCenterID: gen.NewOptUUID(id.cc), HierarchyID: gen.NewOptUUID(id.hier), Kind: "place", Reason: "Belongs with administration",
 		Status: status, WorkflowRequestID: gen.NewOptUUID(id.request), RequestedBy: id.me, Payload: gen.CenterChangePayload{
 			"node_id": jx.Raw(fmt.Sprintf("%q", id.admin)), "position": jx.Raw("3"), "lock_actual_cost": jx.Raw("true"), "parent_id": jx.Raw("null"),
-			"legal_entity_ids": jx.Raw(`["a","b"]`), "note": jx.Raw(`"kept"`)}}
+			"legal_entity_ids": jx.Raw(fmt.Sprintf(`[%q,"b"]`, id.company)), "note": jx.Raw(`"kept"`)}}
+}
+
+// hierProfitCenterJSON is the profit center PC1.
+func hierProfitCenterJSON(id hierIDs) *gen.ProfitCenter {
+	return &gen.ProfitCenter{ID: id.pc, Version: 1, CreatedAt: stubDay, UpdatedAt: stubDay, Code: "PC1", Name: "Region one",
+		Responsible: "J", Status: "active", LegalEntityIds: []uuid.UUID{}}
 }
 
 // hierStubs are the API's answers to the hierarchies' pages.
@@ -74,7 +80,7 @@ func hierStubs(t *testing.T, id hierIDs) *stubbed {
 		"GET /v1/cost-centers":    answerOf(t, &ccs),
 		"GET /v1/cost-centers/":   answerOf(t, &ccs.Items[0]),
 		"GET /v1/profit-centers":  answerOf(t, &pcs),
-		"GET /v1/profit-centers/": answerOf(t, &pcs.Items[0]),
+		"GET /v1/profit-centers/": answerOf(t, hierProfitCenterJSON(id)),
 		"GET /v1/center-changes":  answerOf(t, &changes),
 		"GET /v1/center-changes/": answerOf(t, hierChangeJSON(id, "pending")),
 		"GET /v1/principal-names": answer(200, fmt.Sprintf(`{"items":[{"id":%q,"display_name":"Avery Stone","kind":"human"}]}`, id.me)),
@@ -525,11 +531,26 @@ func TestCenterChangeStubbed(t *testing.T) {
 	p := b.get(path + "?done=requested").page(t)
 	holds(t, "the change", p.mainText(), "Center change", "Requested The change waits for a controller's approval", "Cost center 1000",
 		"Hierarchy STANDARD", "Node ADMIN Administration", "Locked for actual costs Yes", "Parent node None: out of the hierarchy", "Position 3",
-		`Companies ["a","b"]`, "note kept", "Belongs with administration", "Avery Stone")
+		"Companies "+id.company.String()+", b", "note kept", "Belongs with administration", "Avery Stone")
 	if !linksOf(p)[ui.ApprovalsPath+"/"+id.request.String()] {
 		t.Error("the change: no link to its approval request")
 	}
 	holds(t, "waiting", b.get(path).page(t).mainText(), "A controller decides this change in Approvals.")
+	segment := uuid.New()
+	moved := hierChangeJSON(id, "pending")
+	moved.Kind, moved.HierarchyID = "move", gen.OptUUID{}
+	moved.Payload = gen.CenterChangePayload{"profit_center": jx.Raw(fmt.Sprintf(`{"id":%q}`, id.pc)), "segment": jx.Raw(`{"id":null}`)}
+	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
+	holds(t, "a move", b.get(path).page(t).mainText(), "Profit center PC1 Region one", "Segment None")
+	moved.Payload = gen.CenterChangePayload{"segment": jx.Raw(fmt.Sprintf(`{"id":%q}`, segment)), "other": jx.Raw(`{"id":"x","more":1}`)}
+	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
+	holds(t, "a move to a segment", b.get(path).page(t).mainText(), "Segment "+segment.String(), `other {"id":"x","more":1}`)
+	st.routes["GET /v1/profit-centers/"] = hierUnavailable
+	moved.Payload = gen.CenterChangePayload{"profit_center": jx.Raw(fmt.Sprintf(`{"id":%q}`, id.pc))}
+	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
+	holds(t, "a move's profit center unread", b.get(path).page(t).mainText(), "Profit center "+id.pc.String())
+	holds(t, "logged", s.logs.String(), "getProfitCenter")
+	st.routes["GET /v1/profit-centers/"] = answerOf(t, hierProfitCenterJSON(id))
 	rejected := hierChangeJSON(id, "rejected")
 	rejected.CostCenterID, rejected.ProfitCenterID = gen.OptUUID{}, gen.NewOptUUID(id.pc)
 	st.routes["GET /v1/center-changes/"] = answerOf(t, rejected)

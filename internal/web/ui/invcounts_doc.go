@@ -179,8 +179,10 @@ func invCountRecountForm(f InvCountRecountForm) ds.Form {
 	}
 	form := ds.Form{ID: "invcount-recount", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),
 		Body: ds.Group(ds.Note{Body: ds.M(i18n.InvCountRecountHint)}, t),
-		Actions: ds.Group(ds.Button{Label: ds.M(i18n.InvCountRecountHere), Submit: true, Name: FieldOp, Value: InvCountRecountHere},
-			ds.Button{Label: ds.M(i18n.InvCountRecountNew), Submit: true, Name: FieldOp, Value: InvCountRecountDocument})}
+		Actions: ds.Group(ds.Button{Label: ds.M(i18n.InvCountRecountHere), Submit: true, Name: FieldOp, Value: InvCountRecountHere,
+			Attrs: templ.Attributes{"id": "invcount-recount-here"}},
+			ds.Button{Label: ds.M(i18n.InvCountRecountNew), Submit: true, Name: FieldOp, Value: InvCountRecountDocument,
+				Attrs: templ.Attributes{"id": "invcount-recount-new"}})}
 	if f.Error != "" {
 		form.Errors = &ds.Message{ID: "invcount-recount-error", Title: ds.M(f.Error)}
 	}

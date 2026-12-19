@@ -179,7 +179,7 @@ func TestRoundTripsOfCounts(t *testing.T) {
 		wrong: map[string]string{"quantity_2": "lots"}, field: "quantity_2", right: map[string]string{"quantity_2": "38"},
 		read: held, want: "counted, 1 Nut M8 19×1, 2 Washer 38×1", done: "The counts are entered.",
 		shown: []string{"38"}, list: "/counts", listed: []string{"P100S"}})
-	roundTrip(t, v, trip{route: "POST /counts/{id}/recount", page: s.document, form: "invcount-recount",
+	roundTrip(t, v, trip{route: "POST /counts/{id}/recount", page: s.document, form: "invcount-recount", press: "invcount-recount-here",
 		wrong: map[string]string{}, field: "item", right: map[string]string{"item": "1"},
 		read: held, want: "counting, 1 Nut M8 -×2, 2 Washer 38×1", done: "The items are open to be counted again.",
 		shown: []string{"Sent for a recount by"}, list: "/counts", listed: []string{"P100S"}})

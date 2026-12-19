@@ -484,3 +484,27 @@ func TestRiskChangeStubbed(t *testing.T) {
 	status(t, "gone", riskPost(b, token, edit, late), http.StatusNotFound)
 	status(t, "no If-Match", b.do(http.MethodPost, edit, url.Values{"csrf_token": {token}, "idempotency_key": {key}}), http.StatusBadRequest)
 }
+
+// TestRiskInstantsOwn: a residual rating or a closing whose instant the
+// API leaves out is shown without one, never with another field's (the
+// inherent rating's, the last change's); the rating form sends the kind
+// it shows, inherent until another is chosen.
+func TestRiskInstantsOwn(t *testing.T) {
+	t.Parallel()
+	k, b, _ := newRiskStub(t)
+	closed := k.risks[k.closed]
+	closed.UpdatedAt = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	closed.ClosedAt = gen.OptDateTime{}
+	closed.ResidualScore, closed.ResidualLikelihood, closed.ResidualImpact = gen.NewOptInt32(4), gen.NewOptInt32(1), gen.NewOptInt32(4)
+	closed.ResidualRatedByName = gen.NewOptString("Ben Buyer")
+	k.risks[k.closed] = closed
+	k.st.routes["GET /v1/risks/"] = k.read(t, answer(503, problemJSON(503, "platform.unavailable"))) // no ratings' instants
+	got := b.get("/risks/" + k.closed.String()).page(t).raw
+	for _, instant := range []string{"2026-11-20T09:00:00Z", "2026-11-25T09:00:00Z"} {
+		if n := strings.Count(got, `datetime="`+instant+`"`); n != 1 {
+			t.Errorf("the instant %s: got it %d times, want once (its own field alone)", instant, n)
+		}
+	}
+	open := b.get("/risks/" + k.open.String()).page(t).raw
+	holds(t, "the rating's kind", open, `<option selected value="inherent">`)
+}

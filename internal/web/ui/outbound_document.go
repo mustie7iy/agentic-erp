@@ -127,12 +127,13 @@ func outboundComplianceFacts(c OutboundCompliance) []ds.Fact {
 }
 
 // outboundPartials are the delivery's partial goods issues: each one's
-// date, material document, cost and reversal.
+// date, material document, what it issued of each item, cost and
+// reversal.
 func outboundPartials(partials []OutboundPartialIssue) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.OutboundPartialsTitle),
-		Columns: columns([]i18n.Key{i18n.LineNo, i18n.OutboundIssueDate, i18n.OutboundIssueDocument, i18n.OutboundCost, i18n.OutboundReversalDate,
-			i18n.OutboundReversalDocument}, i18n.OutboundCost),
+		Columns: columns([]i18n.Key{i18n.LineNo, i18n.OutboundIssueDate, i18n.OutboundIssueDocument, i18n.OutboundPartialIssued, i18n.OutboundCost,
+			i18n.OutboundReversalDate, i18n.OutboundReversalDocument}, i18n.OutboundCost),
 		Density: "compact",
 	}
 	for _, pi := range partials {
@@ -141,9 +142,25 @@ func outboundPartials(partials []OutboundPartialIssue) ds.Table {
 			date, doc = ds.Date(r.Date), codeLink(r.Document, r.Path)
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(pi.No), ds.Date(pi.Issue.Date), codeLink(pi.Issue.Document, pi.Issue.Path),
-			money(pi.Cost), date, doc}})
+			outboundIssued(pi.Items), money(pi.Cost), date, doc}})
 	}
 	return t
+}
+
+// outboundIssued is what a partial goods issue issued, item by item: the
+// item's number and the quantity in its unit, one after the other.
+func outboundIssued(items []OutboundIssued) templ.Component {
+	if len(items) == 0 {
+		return none
+	}
+	parts := make([]templ.Component, 0, 4*len(items))
+	for i, it := range items {
+		if i > 0 {
+			parts = append(parts, ds.Data("; "))
+		}
+		parts = append(parts, ds.M(i18n.OutboundPartialIssuedItem, strconv.FormatInt(int64(it.No), 10)), ds.Data(" "), quantity(it.Quantity, it.Unit))
+	}
+	return ds.Group(parts...)
 }
 
 // outboundProof is the customer's receipt: the day, who signed and who

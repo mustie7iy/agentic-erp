@@ -37,8 +37,8 @@ var grcControlMatrixTabs = []accessRoleTab{{"", i18n.GrcControlTabAll}, {"broken
 	{"holding", i18n.GrcControlStateHolding}, {"none", i18n.GrcControlStateNone}}
 
 // grcControlMaxRules is how many segregation-of-duties rules a link's
-// form offers.
-const grcControlMaxRules = 100
+// form offers: one page, the API's largest.
+const grcControlMaxRules = 500
 
 // grcControlMatrix is the control matrix as the address filters it.
 func (s *Server) grcControlMatrix(w http.ResponseWriter, r *http.Request, p *person) {
@@ -78,7 +78,7 @@ func (s *Server) showGrcControlMatrix(w http.ResponseWriter, r *http.Request, p 
 		mx.Refusal, status = explainIn(i18n.GrcControlProblems, i18n.GrcControlMatrixRefused, prob, m), int(prob.Status)
 	} else {
 		mx.AsOf, mx.Totals = got.AsOf, grcControlTotals(got.Totals)
-		mx.Rows = grcControlMatrixRows(got.Items, p.CSRF, m.may(permGrcControlWrite))
+		mx.Rows = grcControlMatrixRows(got.Items, p.CSRF, m.may(permGrcControlWrite), grcControlMatrixFilters(q))
 		mx.More = nextList(ui.GrcControlMatrixFor, without(q, ui.FieldGrcControlDone), got.NextPageToken)
 	}
 	s.render(w, r, status, ui.GrcControlMatrixPage(s.page(i18n.GrcControlMatrixTitle, ui.GrcControlMatrixPath, p, m), mx))
@@ -96,6 +96,19 @@ func grcControlMatrixParams(q url.Values) (gen.GetControlMatrixParams, bool) {
 	return params, len(process) <= 100 && len(framework) <= 200 && len(state) <= 20
 }
 
+// grcControlMatrixFilters are the query's filters and page alone, which a
+// removal carries on its address so that the matrix it redraws or goes
+// back to is the one the person was looking at.
+func grcControlMatrixFilters(q url.Values) url.Values {
+	out := url.Values{}
+	for _, k := range []string{ui.FieldGrcControlProcess, ui.FieldGrcControlFramework, ui.FieldGrcControlLinkState, ui.FieldPage} {
+		if v := q.Get(k); v != "" {
+			out.Set(k, v)
+		}
+	}
+	return out
+}
+
 // grcControlTotals are the matrix's totals as the page shows them.
 func grcControlTotals(t gen.ControlMatrixTotals) ui.GrcControlTotals {
 	return ui.GrcControlTotals{Controls: t.Controls, Holding: t.ControlsHolding, Broken: t.ControlsBroken, Unlinked: t.ControlsWithoutLinks,
@@ -103,8 +116,9 @@ func grcControlTotals(t gen.ControlMatrixTotals) ui.GrcControlTotals {
 }
 
 // grcControlMatrixRows are the matrix's controls as the page shows them,
-// each link with its removal for a person who may write the library.
-func grcControlMatrixRows(items []gen.ControlMatrixRow, csrf string, write bool) []ui.GrcControlMatrixRow {
+// each link with its removal for a person who may write the library, sent
+// with the matrix's filters.
+func grcControlMatrixRows(items []gen.ControlMatrixRow, csrf string, write bool, filters url.Values) []ui.GrcControlMatrixRow {
 	out := make([]ui.GrcControlMatrixRow, 0, len(items))
 	for _, it := range items {
 		c := it.Control
@@ -113,7 +127,7 @@ func grcControlMatrixRows(items []gen.ControlMatrixRow, csrf string, write bool)
 		for _, l := range it.Links {
 			link := grcControlLinkRow(l)
 			if write {
-				link.Remove = &ui.GrcControlAction{Action: ui.GrcControlUnlinkPath(c.ID.String(), l.ID.String()), CSRF: csrf,
+				link.Remove = &ui.GrcControlAction{Action: ui.GrcControlUnlinkFor(c.ID.String(), l.ID.String(), filters), CSRF: csrf,
 					ETag: etag.Format(l.Version), Key: uuid.NewString()}
 			}
 			row.Links = append(row.Links, link)
@@ -131,7 +145,7 @@ func grcControlLinkRow(l gen.ControlLink) ui.GrcControlLinkRow {
 	case l.PermissionCode.Set:
 		row.Target, row.Detail = l.PermissionCode.Value, l.PermissionDescription.Or("")
 	case l.SodRuleID.Set:
-		row.Target = l.SodRuleID.Value.String()
+		row.Target, row.Href = l.SodRuleID.Value.String(), ui.SodRulePath(l.SodRuleID.Value.String())
 		if rule, ok := l.SodRule.Get(); ok {
 			row.Target, row.Detail = rule.PermissionA+" / "+rule.PermissionB, rule.Description
 		}
@@ -146,7 +160,7 @@ func grcControlLinkRow(l gen.ControlLink) ui.GrcControlLinkRow {
 
 // grcControlUnlink removes the link at the version the matrix was drawn
 // with: done, the matrix says so; refused, the matrix is drawn again
-// with why.
+// with why; either way with the filters it was drawn with.
 func (s *Server) grcControlUnlink(w http.ResponseWriter, r *http.Request, p *person) {
 	id, ok := s.grcControlID(w, r)
 	if !ok {
@@ -165,13 +179,14 @@ func (s *Server) grcControlUnlink(w http.ResponseWriter, r *http.Request, p *per
 	if !ok {
 		return
 	}
+	filters := grcControlMatrixFilters(r.URL.Query())
 	res, err := s.API.RemoveControlLink(r.Context(), gen.RemoveControlLinkParams{ID: id, LinkID: link, IfMatch: ifMatch, IdempotencyKey: key})
 	if _, ok := res.(*gen.ControlLinkHeaders); ok {
-		http.Redirect(w, r, ui.GrcControlMatrixPath+"?"+ui.FieldGrcControlDone+"=unlinked", http.StatusSeeOther)
+		http.Redirect(w, r, ui.GrcControlMatrixFor(with(filters, ui.FieldGrcControlDone, "unlinked")), http.StatusSeeOther)
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "removeControlLink", res, err); show {
-		s.showGrcControlMatrix(w, r, p, m, url.Values{}, int(prob.Status), explainIn(i18n.GrcControlProblems, i18n.GrcControlUnlinkRefused, prob, m))
+		s.showGrcControlMatrix(w, r, p, m, filters, int(prob.Status), explainIn(i18n.GrcControlProblems, i18n.GrcControlUnlinkRefused, prob, m))
 	}
 }
 

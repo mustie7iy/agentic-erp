@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -75,7 +76,7 @@ func (s *Server) showRisk(w http.ResponseWriter, r *http.Request, p *person, m m
 	}
 	q := r.URL.Query()
 	rp := ui.RiskPage{Title: k.Title, Category: k.Category, Owner: k.OwnerName, Status: labelOf(riskStatuses, k.Status), Inherent: riskInherent(k),
-		Residual: riskResidual(k), CloseReason: k.CloseReason.Or(""), ClosedBy: k.ClosedByName.Or(""), ClosedAt: k.ClosedAt.Or(k.UpdatedAt),
+		Residual: riskResidual(k), CloseReason: k.CloseReason.Or(""), ClosedBy: k.ClosedByName.Or(""), ClosedAt: k.ClosedAt.Or(time.Time{}),
 		UpdatedAt: k.UpdatedAt, Done: riskDone[q.Get("done")], Refusal: refused}
 	for _, c := range k.Controls {
 		rp.Controls = append(rp.Controls, ui.RiskControlRow{Code: c.Code, Status: labelOf(riskControlStatuses, c.Status)})

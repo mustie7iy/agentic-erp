@@ -276,6 +276,10 @@ func TestAgentRunAskStubbed(t *testing.T) {
 	if key == "" || strings.Contains(body, `"max"`) {
 		t.Errorf("asked: got key %q and body %s, want a key and no max", key, body)
 	}
+	agentRunAsk(b, "access-sod", url.Values{"parameters.role": {"AP-CLERK"}, "parameters.add": {" payables.invoice.post , payments.run.release "}})
+	if body, _, _ := as.sent(); !strings.Contains(body, `"add":"payables.invoice.post,payments.run.release"`) {
+		t.Errorf("codes with spaces after their commas: got %s, want them sent without", body)
+	}
 	agentRunAsk(b, "risk", nil)
 	if body, _, _ := as.sent(); strings.Contains(body, "parameters") {
 		t.Errorf("no parameters: got %s, want none sent", body)

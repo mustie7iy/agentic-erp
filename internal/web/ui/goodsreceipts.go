@@ -143,6 +143,7 @@ type GRPage struct {
 	Order            string
 	Entry            string
 	ReversalOf       string
+	ReversalOfNumber string // the number of the movement it reverses, "" where it could not be read
 	MaterialDocument string
 	Items            []GRItem
 	Reverse          *GRReverseForm
