@@ -74,8 +74,8 @@ func TestRoundTripsOfPurchaseOrders(t *testing.T) {
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/new", page: newOrder + "?legal_entity_id=" + s.f.DE.String(), form: "poform",
 		wrong: map[string]string{"supplier": "BP90000001", "item_description": "Toner", "item_quantity": "3", "item_unit": "EA", "item_account": "520000"},
 		field: "item_price", right: map[string]string{"item_price": "40.00"},
-		read: toner, want: "draft v1: Toner 3 EA at 40.00", done: "Toner",
-		shown: []string{"120.00"}, list: ordersPath, listed: []string{"120.00"}})
+		read: toner, want: "draft v1: Toner 3 EA at 40.00", done: "The draft is saved.",
+		shown: []string{"Toner", "120.00"}, list: ordersPath, listed: []string{"120.00"}})
 
 	draft := ordersPath + "/" + s.draft
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/edit", page: s.editPath(), form: "poform",

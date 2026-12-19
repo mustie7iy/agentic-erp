@@ -297,6 +297,12 @@ func TestIntOrderStubbed(t *testing.T) {
 	if got := st.asked("fiscal_year"); got.Get("fiscal_year") != "2025" || got.Get("page_token") != "b1" || got.Get("internal_order_id") != id.String() {
 		t.Errorf("listInternalOrderBalances: got %v, want the order's costs of 2025 from page b1", got)
 	}
+	st.routes["GET /v1/legal-entities/"+company.String()+"/today"] = answer(200,
+		fmt.Sprintf(`{"legal_entity_id":%q,"date":"2031-01-01","time_zone":"Asia/Dubai"}`, company))
+	b.get(path)
+	if got := st.asked("fiscal_year"); got.Get("fiscal_year") != "2031" {
+		t.Errorf("the default year: got %v, want the year of the company's date today, 2031", got)
+	}
 	wrong := b.get(path + "?fiscal_year=x")
 	status(t, "a year that is none", wrong, http.StatusOK)
 	holds(t, "a year that is none", wrong.page(t).mainText(), "Enter a year from 1900 to 2999.")

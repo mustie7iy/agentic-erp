@@ -63,6 +63,7 @@ type uploaded struct {
 	bankErr, formatErr, fileErr i18n.Key
 	refusal                     *ui.Refusal
 	sent                        bool // the form was sent: its file is chosen again
+	unreadable                  bool // the API could not read the file: marked at its field, chosen again
 }
 
 // statements is the statements' list.
@@ -241,7 +242,7 @@ func bankOptions(banks map[uuid.UUID]gen.HouseBank, chosen string, active bool) 
 // holding what was sent.
 func uploadForm(p *person, banks map[uuid.UUID]gen.HouseBank, up uploaded) *ui.UploadForm {
 	return &ui.UploadForm{CSRF: p.CSRF, Key: uuid.NewString(), Banks: bankOptions(banks, up.bank, true), Format: up.format,
-		BankError: up.bankErr, FormatError: up.formatErr, FileError: up.fileErr, Again: up.sent && up.fileErr == ""}
+		BankError: up.bankErr, FormatError: up.formatErr, FileError: up.fileErr, Again: up.sent && (up.fileErr == "" || up.unreadable)}
 }
 
 // importStatement imports a bank's file for a house bank
@@ -284,6 +285,11 @@ func (s *Server) importStatement(w http.ResponseWriter, r *http.Request, p *pers
 	if prob, show := s.refusal(w, r, p, "importBankStatements", res, err); show {
 		up.refusal = explainIn(i18n.BankProblems, i18n.UploadRefusedTitle, prob, m)
 		up.refusal.ID = "upload-refusal"
+		if prob.Code == "payments.statement_unreadable" {
+			// The file's own fault, as a missing file is: said at its field
+			// too, which the API's refusal names none of.
+			up.fileErr, up.unreadable = i18n.ProblemStatementUnreadable, true
+		}
 		s.showStatements(w, r, p, m, int(prob.Status), up)
 	}
 }

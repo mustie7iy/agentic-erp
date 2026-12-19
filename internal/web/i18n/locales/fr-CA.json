@@ -7915,7 +7915,7 @@
   "revrec.missing.title": "Aucune commande client indiquée",
   "revrec.missing": "Ouvrez une commande client confirmée et choisissez Contrat de produits sur sa page.",
   "revrec.pending.title": "Aucun contrat de produits pour l’instant",
-  "revrec.pending": "Le système crée lui-même le contrat de produits d’une commande confirmée peu après sa confirmation. Rouvrez la commande plus tard : elle mène alors à son contrat.",
+  "revrec.pending": "Cette commande n’a pas de contrat de produits. Le système crée lui-même le contrat de produits d’une commande peu après sa confirmation : une fois celle-ci faite, rouvrez la commande, elle mène alors à son contrat.",
   "revrec.barred.title": "Non autorisé",
   "revrec.barred": "Vous ne pouvez pas créer ni modifier de contrats de produits.",
   "revrec.edit.title": "Obligations de prestation",

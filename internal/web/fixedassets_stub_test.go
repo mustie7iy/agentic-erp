@@ -248,6 +248,12 @@ func TestFixedAssetStubbed(t *testing.T) {
 	if got := st.asked("fiscal_year"); got.Get("fiscal_year") != strconv.Itoa(time.Now().Year()) || got.Has("ledger_id") {
 		t.Errorf("getAssetSchedule by default: got %v, want this year's in the leading ledger", got)
 	}
+	st.fixedAssetSet("GET /v1/legal-entities/"+company.String()+"/today", answer(200,
+		fmt.Sprintf(`{"legal_entity_id":%q,"date":"2031-01-01","time_zone":"Asia/Dubai"}`, company)))
+	page("the company's year's schedule", path+"?view=schedule", http.StatusOK)
+	if got := st.asked("fiscal_year"); got.Get("fiscal_year") != "2031" {
+		t.Errorf("getAssetSchedule by default: got %v, want the year of the company's date today, 2031", got)
+	}
 	mv := page("the movements", path+"?view=movements&ledger_id="+ledger.String()+"&kind=acquisition&fiscal_year=2026&movements_page=m1",
 		http.StatusOK)
 	holds(t, "the movements", mv.mainText(), "AA-100001", "Reversed", "Reversal", "Open the entry", "Depreciation", "revaluation")

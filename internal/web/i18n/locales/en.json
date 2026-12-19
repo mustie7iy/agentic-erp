@@ -7915,7 +7915,7 @@
   "revrec.missing.title": "No sales order named",
   "revrec.missing": "Open a confirmed sales order and choose Revenue contract on its page.",
   "revrec.pending.title": "No revenue contract yet",
-  "revrec.pending": "The system creates a confirmed order's revenue contract by itself shortly after the order is confirmed. Open the order again later: it then leads to its contract.",
+  "revrec.pending": "This order has no revenue contract. The system creates an order's revenue contract by itself shortly after the order is confirmed: once it is, open the order again and it leads to its contract.",
   "revrec.barred.title": "Not permitted",
   "revrec.barred": "You may not create or change revenue contracts.",
   "revrec.edit.title": "Performance obligations",

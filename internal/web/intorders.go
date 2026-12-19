@@ -66,7 +66,7 @@ var intOrderScreens = func() map[string][]Operation {
 	budget := Operation{ID: "getInternalOrderBudget", HiddenBy: permReadIntOrders}
 	rule := Operation{ID: "getInternalOrderSettlementRule", HiddenBy: permReadIntOrders}
 	page := []Operation{opMe, {ID: "getInternalOrder", HiddenBy: permReadIntOrders}, budget, rule,
-		{ID: "listInternalOrderBalances", HiddenBy: permReadIntOrders}, {ID: "listInternalOrderBudgetChanges", HiddenBy: permReadIntOrders}}
+		{ID: "listInternalOrderBalances", HiddenBy: permReadIntOrders}, {ID: "listInternalOrderBudgetChanges", HiddenBy: permReadIntOrders}, opToday}
 	centers := Operation{ID: "listCostCenters", Lookup: true}
 	order := ui.InternalOrdersPath + "/{id}/"
 	return map[string][]Operation{
