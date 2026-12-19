@@ -12679,7 +12679,7 @@ step_access_sod() {
   say "agent named:"
   refused 409 identity.sod_conflict grantRolePermission -p "id=$admin_role" -body "{\"permission_code\": \"payments.run.release\", \"valid_from\": \"$tomorrow\"}"
   expect "the refusal names Ada and the rule's two permissions" "$(field '.detail')" \
-    "Segregation of duties: principal $ada would hold both identity.access.manage and payments.run.release."
+    "Segregation of duties: principal Ada Admin ($ada) would hold both identity.access.manage and payments.run.release."
   QUIET=1 api 200 '' getRecommendation -p "id=$rec"
   api 200 '"  recommendation \(.outcome) by a person"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
     -body '{"outcome": "accepted", "comment": "The administrators release no payment run."}'
@@ -24004,7 +24004,7 @@ step_bind_sod() {
   say "somebody holds both, and Ada does, through tenant_admin:"
   refused 409 identity.sod_conflict createSodRule -body "$rule"
   expect "the refusal names Ada and the two permissions" "$(field .detail)" \
-    "Segregation of duties: principal $ada would hold both identity.access.manage and identity.principal.bind."
+    "Segregation of duties: principal Ada Admin ($ada) would hold both identity.access.manage and identity.principal.bind."
   say "Ada makes a role for binding new people, identity_binder, and gives it to Ivan, who looks after sign-in:"
   QUIET=1 api 201 '' createRole -body '{"code": "identity_binder", "name": "Identity binder"}'
   binder=$(field .id)
@@ -24029,7 +24029,7 @@ step_bind_sod() {
   say "Giving Ivan tenant_admin as well, from tomorrow, would have him hold both: identity refuses it, naming him:"
   refused 409 identity.sod_conflict createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$admin_role\", \"valid_from\": \"$tomorrow\"}"
   expect "the refusal names Ivan and the two permissions" "$(field .detail)" \
-    "Segregation of duties: principal $ivan would hold both identity.access.manage and identity.principal.bind."
+    "Segregation of duties: principal Ivan Identity ($ivan) would hold both identity.access.manage and identity.principal.bind."
   say "Ada adds Noor, who joins next week; Ivan binds her to the tenant's identity provider (a fresh sign-in"
   say "with his second factor, as binding asks), and Ada grants her roles when she starts:"
   QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "noor", "display_name": "Noor Newhire", "email": "noor@maple.example"}'

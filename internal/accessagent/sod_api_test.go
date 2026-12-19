@@ -337,7 +337,9 @@ func (c *cell) kind(id uuid.UUID) string {
 	return ""
 }
 
-var bothRe = regexp.MustCompile(`principal ([0-9a-f-]{36}) would hold both (\S+) and (\S+)\.`)
+// The principal is named by id, after its name for a caller who may read
+// principals (identity.access.read).
+var bothRe = regexp.MustCompile(`principal (?:.+ \()?([0-9a-f-]{36})\)? would hold both (\S+) and (\S+)\.`)
 
 // agrees grants the role the permission and compares the API's answer
 // with the analysis: granted where it found no conflict, refused where
