@@ -240,7 +240,9 @@ func (a askable) fields() []ui.AgentRunField {
 
 // typed is what the form holds, each field without the space around it,
 // and the parameters it asks the agent with: those given, a period's two
-// days as FROM..TO when either is given (the API judges the rest).
+// days as FROM..TO when either is given, a list of codes without the
+// space around each code ("A, B" is A,B, as the help's "separated by
+// commas" reads), the API judging the rest.
 func (a askable) typed(form url.Values) (map[string]string, map[string]string) {
 	values, params := map[string]string{}, map[string]string{}
 	for _, f := range a.fields() {
@@ -248,11 +250,18 @@ func (a askable) typed(form url.Values) (map[string]string, map[string]string) {
 	}
 	for _, p := range a.params {
 		v := values[fieldName(p, "")]
-		if p.kind == runPeriod {
+		switch p.kind {
+		case runPeriod:
 			from, to := values[fieldName(p, ui.AgentRunFrom)], values[fieldName(p, ui.AgentRunTo)]
 			if v = ""; from != "" || to != "" {
 				v = from + ".." + to
 			}
+		case runCodes:
+			codes := strings.Split(v, ",")
+			for i := range codes {
+				codes[i] = strings.TrimSpace(codes[i])
+			}
+			v = strings.Join(codes, ",")
 		}
 		if v != "" {
 			params[p.name] = v
