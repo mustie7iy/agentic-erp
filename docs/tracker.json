@@ -10363,6 +10363,13 @@
       "r": "internal/web/company_default.go (defaultCompany, defaultPlant, recentCompany) · TestDefaultCompany, TestDefaultPlant, TestRecentCompany · internal/web/e2e/company_default_test.go (TestDefaultCompanyInTheBrowser) · ADR-0052 As built (the company a screen opens on)",
       "src": "review:batch131",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Compliance's control library on the design system (batch 135, lane controls): the controls by status (active, to sign off for the current period, last test failed, retired, all) with each one's owner, frequency, last test and sign-off; a control's page with its tests and sign-offs a page at a time; a new control and an edit that sends only what changed (owner chosen among the tenant's active people, references one a line); a test dated today by default (human-only); the owner's sign-off for the current period by default and the withdrawal of the one that stands, with a reason (human-only); retirement; and the control matrix with its totals, filtered by the state of the links, the process and a framework reference, each link to a permission, a segregation-of-duties rule or a configuration path shown holding or broken and why, made from the control's page and removed from the matrix; texts in English and Canadian French, refusals explained by code, and a Compliance navigation group",
+      "r": "internal/web/controls*.go · internal/web/ui/controls*.go · internal/web/i18n/problems_controls.go · internal/web/e2e/controls_test.go (TestRoundTripsOfControls)",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    }

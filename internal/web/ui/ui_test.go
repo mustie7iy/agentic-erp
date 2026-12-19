@@ -173,6 +173,10 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The compliance lanes of batch 135, each in its own test file.
+	for name, c := range grcControlComponents() {
+		out[name] = c
+	}
 	return out
 }
 
@@ -1048,7 +1052,7 @@ func TestNavFor(t *testing.T) {
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
-		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health"
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health /controls /control-matrix"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}
