@@ -192,8 +192,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: RetentionPath, Label: i18n.RecordsNav, Icon: "hourglass", Any: []string{"records.retention.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: LegalHoldsPath, Label: i18n.RecordsNavHolds, Icon: "gavel", Any: []string{"records.retention.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: ArchivingRunsPath, Label: i18n.RecordsNavRuns, Icon: "archive", Any: []string{"records.archive.run"}},
-	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: OversightJobsPath, Label: i18n.OversightNav, Icon: "hourglass", Any: []string{"platform.operation.read"}},
-	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: OversightExportsPath, Label: i18n.OversightNavEvidence, Icon: "shield-checkmark", Any: []string{"audit.evidence.export"}},
+	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: OversightJobsPath, Label: i18n.OversightNav, Icon: "clock", Any: []string{"platform.operation.read"}},
+	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: OversightExportsPath, Label: i18n.OversightNavEvidence, Icon: "certificate", Any: []string{"audit.evidence.export"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 

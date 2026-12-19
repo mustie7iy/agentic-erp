@@ -97,6 +97,13 @@ func GrcControlUnlinkPath(id, link string) string {
 	return GrcControlPath(id) + "/links/" + link + "/remove"
 }
 
+// GrcControlUnlinkFor is GrcControlUnlinkPath with the matrix's filters,
+// "" values left out, so the removal answers on the matrix it was sent
+// from.
+func GrcControlUnlinkFor(id, link string, q url.Values) string {
+	return listPath(GrcControlUnlinkPath(id, link), q)
+}
+
 // GrcControlList is the control library: its views, a page of controls
 // by code, the next page, the ways to a new control (for a person who
 // may write the library) and to the matrix, and what takes the table's
@@ -286,6 +293,7 @@ type GrcControlMatrixRow struct {
 type GrcControlLinkRow struct {
 	Kind   Label
 	Target string
+	Href   string // the target's own page, where the workspace has one
 	Detail string
 	Holds  bool
 	Broken Label

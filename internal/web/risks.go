@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -162,12 +163,13 @@ func riskInherent(k gen.Risk) ui.RiskScore {
 }
 
 // riskResidual is the risk's latest residual rating, nil until it has
-// one.
+// one; its instant is the zero time when the API does not give it, never
+// another rating's.
 func riskResidual(k gen.Risk) *ui.RiskScore {
 	score, ok := k.ResidualScore.Get()
 	if !ok {
 		return nil
 	}
 	return &ui.RiskScore{Likelihood: k.ResidualLikelihood.Or(0), Impact: k.ResidualImpact.Or(0), Score: score,
-		By: k.ResidualRatedByName.Or(""), At: k.ResidualRatedAt.Or(k.RatedAt)}
+		By: k.ResidualRatedByName.Or(""), At: k.ResidualRatedAt.Or(time.Time{})}
 }

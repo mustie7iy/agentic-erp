@@ -181,13 +181,17 @@ func grcControlState(l Label, state string) ds.Tag {
 	}
 }
 
-// grcControlTarget is what a link names, as a code, with what the API
-// says of it under it.
+// grcControlTarget is what a link names, as a code leading to its own
+// page where it has one, with what the API says of it under it.
 func grcControlTarget(l GrcControlLinkRow) templ.Component {
-	if l.Detail == "" {
-		return code(l.Target)
+	target := code(l.Target)
+	if l.Href != "" {
+		target = ds.Link{Label: ds.Raw(l.Target), Href: l.Href, Code: true}
 	}
-	return ds.Group(code(l.Target), ds.Excerpt(l.Detail))
+	if l.Detail == "" {
+		return target
+	}
+	return ds.Group(target, ds.Excerpt(l.Detail))
 }
 
 // grcControlHolds is whether a link holds, or why not.

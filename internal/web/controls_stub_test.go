@@ -270,6 +270,15 @@ func TestGrcControlFormsStubbed(t *testing.T) {
 	holds(t, "no people", b.get(ui.NewGrcControlPath).page(t).raw, `<option selected value="`+id.me.String()+`">Ada Admin`)
 	holds(t, "no people edit", b.get(edit).page(t).raw, `<option selected value="`+id.owner.String()+`">Olga Owner`)
 	st.routes["GET /v1/principals"] = answerOf(t, &gen.PrincipalPage{})
+	holds(t, "the person beyond the page of people", b.get(ui.NewGrcControlPath).page(t).raw,
+		`<option selected value="`+id.me.String()+`">Ada Admin`)
+	holds(t, "the owner beyond the page of people", b.get(edit).page(t).raw, `<option selected value="`+id.owner.String()+`">Olga Owner`)
+	odd := *grcControlJSON(id)
+	odd.Frequency, odd.Nature = "hourly", "hybrid"
+	st.routes["GET /v1/controls/"] = accessRoleTagged(t, &odd, `"3"`)
+	holds(t, "values the form does not know", b.get(edit).page(t).raw, `<option selected value="hourly">hourly`,
+		`<option selected value="hybrid">hybrid`)
+	st.routes["GET /v1/controls/"] = accessRoleTagged(t, grcControlJSON(id), `"3"`)
 	status(t, "edit not an id", b.get(ui.GrcControlsPath+"/x/edit"), http.StatusNotFound)
 	status(t, "update not an id", grcControlPost(b, token, ui.GrcControlsPath+"/x/edit", nil), http.StatusNotFound)
 
@@ -520,6 +529,16 @@ func TestGrcControlMatrixStubbed(t *testing.T) {
 		t.Errorf("the filters: got %v, want each asked of the API", q)
 	}
 	status(t, "too long", b.get(ui.GrcControlMatrixFor(url.Values{ui.FieldGrcControlProcess: {strings.Repeat("p", 101)}})), http.StatusBadRequest)
+	holds(t, "the rule to its page", m.raw, `href="`+ui.SodRulePath(id.rule.String())+`"`)
+	if got := strings.Count(m.raw, `class="erp-link erp-code" href="`+ui.SodRulesPath+"/"); got != 2 {
+		t.Errorf("the rules to their pages: got %d links, want 2 (the rule not read too)", got)
+	}
+	filters := url.Values{ui.FieldGrcControlProcess: {"Payments"}, ui.FieldGrcControlLinkState: {"broken"}}
+	filtered := b.get(ui.GrcControlMatrixFor(with(filters, ui.FieldGrcControlDone, "linked"))).page(t)
+	unlinkFiltered := ui.GrcControlUnlinkFor(control, id.link.String(), filters)
+	if got := field(filtered.form(unlinkFiltered), ui.FieldIfMatch); got != `"1"` {
+		t.Errorf("the removal of a filtered matrix: got If-Match %q, want the link's version", got)
+	}
 
 	status(t, "unlink not an id", grcControlPost(b, token, ui.GrcControlUnlinkPath("x", "y"), nil), http.StatusNotFound)
 	status(t, "unlink not a link", grcControlPost(b, token, ui.GrcControlUnlinkPath(control, "y"), nil), http.StatusNotFound)
@@ -529,11 +548,21 @@ func TestGrcControlMatrixStubbed(t *testing.T) {
 	if got, want := removed.location(), ui.GrcControlMatrixPath+"?done=unlinked"; got != want {
 		t.Errorf("removed: got %q, want %q", got, want)
 	}
+	removedFiltered := grcControlPost(b, token, unlinkFiltered+"&"+ui.FieldPage+"=m2", url.Values{ui.FieldIfMatch: {`"1"`}})
+	if got, want := removedFiltered.location(), ui.GrcControlMatrixPath+"?done=unlinked&link_state=broken&process=Payments"; got != want {
+		t.Errorf("removed from a filtered matrix: got %q, want %q", got, want)
+	}
 	one := "/v1/controls/" + control
 	st.routes["POST "+one+"/links/"] = answer(409, problemJSON(409, "grc.control_link_removed"))
 	twice := grcControlPost(b, token, unlink, nil)
 	status(t, "removed twice", twice, http.StatusConflict)
 	holds(t, "removed twice", twice.page(t).mainText(), "The link was not removed", "The link was already removed.")
+	again := grcControlPost(b, token, unlinkFiltered, nil)
+	status(t, "removed twice from a filtered matrix", again, http.StatusConflict)
+	if q := grcControlLastQuery(st); q.Get("process") != "Payments" || q.Get("link_state") != "broken" {
+		t.Errorf("the matrix redrawn after a refusal: got %v, want the filters it was sent from", q)
+	}
+	holds(t, "removed twice from a filtered matrix", again.page(t).raw, `href="/control-matrix?link_state=broken&amp;process=Payments"`)
 	st.routes["POST "+one+"/links/"] = accessRoleDown
 	status(t, "remove down", grcControlPost(b, token, unlink, nil), http.StatusServiceUnavailable)
 
