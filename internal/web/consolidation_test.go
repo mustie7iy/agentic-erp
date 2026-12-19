@@ -159,7 +159,7 @@ func TestConsolidationJob(t *testing.T) {
 	inventoried(t, "GET /consolidation", rec.take())
 	holds(t, "the list", list.page(t).mainText(), "New run", "ACME Acme group Period 11 of 2026 2026-11-30 Draft 1")
 	current := ""
-	for _, a := range list.page(t).all("a", "erp-sidenav-item") {
+	for _, a := range list.page(t).navLinks() {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -310,7 +310,7 @@ func TestConsolidationAsOthers(t *testing.T) {
 	r := outsider.get("/consolidation")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The consolidation runs could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).all("a", "erp-sidenav-item") {
+	for _, a := range r.page(t).navLinks() {
 		if attrOf(a, "href") == "/consolidation" {
 			t.Error("the outsider's navigation offers consolidation")
 		}

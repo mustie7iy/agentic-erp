@@ -393,6 +393,9 @@ func navHead(module i18n.Key) templ.Component {
 	})
 }
 
+// A group's heading is a plain p, which the stylesheet styles as
+// `.erp-sidenav > p:not(.erp-sidenav-head)` (navGlyph: a class's bytes on
+// every group of every page).
 func navGroup(group i18n.Key) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -414,7 +417,7 @@ func navGroup(group i18n.Key) templ.Component {
 			templ_7745c5c3_Var6 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<p class=\"erp-sidenav-group\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -430,9 +433,9 @@ func navGroup(group i18n.Key) templ.Component {
 	})
 }
 
-// A row's name is its plain span, which the rail hides by
-// `.erp-sidenav-item > span` (no class of its own: the bytes are spent on
-// every row of every page, navGlyph).
+// A row is a link without a class and its name a plain span, which the
+// rail hides by `.erp-sidenav > a > span`, the close link apart (no class
+// of their own: the bytes are spent on every row of every page, navGlyph).
 func navLink(r NavRow, current bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

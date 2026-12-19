@@ -268,7 +268,7 @@ func TestPagesKeepNavigation(t *testing.T) {
 	b.signIn()
 	nav := func(r response) []string {
 		var out []string
-		for _, a := range r.page(t).all("a", "erp-sidenav-item") {
+		for _, a := range r.page(t).navLinks() {
 			out = append(out, attrOf(a, "href"))
 		}
 		return out

@@ -89,15 +89,18 @@ templ navHead(module i18n.Key) {
 	</p>
 }
 
+// A group's heading is a plain p, which the stylesheet styles as
+// `.erp-sidenav > p:not(.erp-sidenav-head)` (navGlyph: a class's bytes on
+// every group of every page).
 templ navGroup(group i18n.Key) {
-	<p class="erp-sidenav-group">
+	<p>
 		@T(group)
 	</p>
 }
 
-// A row's name is its plain span, which the rail hides by
-// `.erp-sidenav-item > span` (no class of its own: the bytes are spent on
-// every row of every page, navGlyph).
+// A row is a link without a class and its name a plain span, which the
+// rail hides by `.erp-sidenav > a > span`, the close link apart (no class
+// of their own: the bytes are spent on every row of every page, navGlyph).
 templ navLink(r NavRow, current bool) {
 	<a { navAttrs(r, current)... }>
 		@navGlyph{name: r.Icon, filled: current}

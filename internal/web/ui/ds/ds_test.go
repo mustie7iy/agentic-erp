@@ -290,18 +290,18 @@ func TestShell(t *testing.T) {
 			t.Errorf("signed in: want %q in the page", want)
 		}
 	}
-	for what, n := range map[string]int{`aria-current="page"`: 1, `class="erp-sidenav-head"`: 2, `class="erp-sidenav-item"`: 4, "workspace.0.css": 0, `class="ws"`: 0,
-		`class="erp-sidenav-item erp-sidenav-item--soon"`: 2, `href="/cash"`: 0, `class="erp-sidenav-group"`: 1, "Treasury": 1} {
+	for what, n := range map[string]int{`aria-current="page"`: 1, `class="erp-sidenav-head"`: 2, `<a href=`: 3, `<a aria-current="page" href=`: 1, "workspace.0.css": 0, `class="ws"`: 0,
+		`class="erp-sidenav-item erp-sidenav-item--soon"`: 2, `href="/cash"`: 0, `<p>Treasury</p>`: 1, "Treasury": 1, `class="erp-sidenav-item"`: 0, `<svg class=`: 0} {
 		if c := strings.Count(got, what); c != n {
 			t.Errorf("signed in: %s: got %d, want %d", what, c, n)
 		}
 	}
 	one := Shell{Title: Raw("x"), Nav: NavFor(navTable, func(p string) bool { return p == "cash.position.read" })}
-	if got := html(t, ctx, one.Page(Value("c"))); !strings.Contains(got, `<p class="erp-sidenav-head">Finance</p><p class="erp-sidenav-group">Treasury</p>`) {
+	if got := html(t, ctx, one.Page(Value("c"))); !strings.Contains(got, `<p class="erp-sidenav-head">Finance</p><p>Treasury</p>`) {
 		t.Errorf("one group seen: got %s, want the module's heading, then the group's", got)
 	}
 	out := html(t, ctx, pages()["shell signed out"])
-	for what, n := range map[string]int{`action="/logout"`: 0, "hx-headers": 0, "workspace.0.css": 1, `class="ws"`: 1, `class="erp-sidenav-item"`: 2} {
+	for what, n := range map[string]int{`action="/logout"`: 0, "hx-headers": 0, "workspace.0.css": 1, `class="ws"`: 1, `<a href=`: 2} {
 		if c := strings.Count(out, what); c != n {
 			t.Errorf("signed out: %s: got %d, want %d", what, c, n)
 		}

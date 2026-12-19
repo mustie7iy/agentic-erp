@@ -141,10 +141,12 @@ func spriteOf(ctx context.Context) string {
 }
 
 // navGlyph is a navigation row's icon, decoration beside the row's name:
-// the svg alone with the icon's class, without Glyph's wrapping span. The
+// the svg alone, without Glyph's wrapping span or the icon's class (the
+// stylesheet sizes `.erp-sidenav > :is(a, span) > svg` as `.erp-icon`). The
 // navigation is on every page, a hundred rows and more, so each byte a row
 // spends is spent a hundred times on every page (batch 123: Administration's
-// fifteen rows took the reports' fullest pages over ADR-0052 §10's 100 KB).
+// fifteen rows took the reports' fullest pages over ADR-0052 §10's 100 KB;
+// batch 135: the Compliance group's eight did it again).
 type navGlyph struct {
 	name   string
 	filled bool
@@ -156,7 +158,7 @@ func (g navGlyph) Render(ctx context.Context, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	const open = `<svg class="erp-icon" aria-hidden="true"`
+	const open = `<svg aria-hidden="true"`
 	if sprite := spriteOf(ctx); sprite != "" {
 		return write(w, open+`><use href="`+templ.EscapeString(sprite)+`#`+symbol(g.name, isFilled)+`"/></svg>`)
 	}

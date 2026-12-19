@@ -1857,3 +1857,25 @@ downloads never cached) and the controls' lane (the control library,
 its tests, sign-offs and matrix) recorded their pages in the tracker's
 leaves rather than here. Every GRC operation now has a screen, and the
 uGRC reason left the coverage map with them.
+
+## As built (batch 135, the navigation's weight, 2026-12-19)
+
+The Compliance group's eight rows took the reports' fullest page, the
+ledger reconciliation, to 102,434 bytes, over ADR-0052 §10's 100 KB
+(open items 101,635, trial balance 99,592). The limit stays, as in
+batch 123, and the test's data and pages stay as they were: the
+navigation, drawn on every page and growing with every screen, is drawn
+lighter instead. A row is a link without a class (`.erp-sidenav > a`,
+the close link apart, in the stylesheet, `navAttrs`), its icon the svg
+without the icon's class (`.erp-sidenav > :is(a, span) > svg` sized as
+`.erp-icon`, `navGlyph`), and a group's heading a plain `p`
+(`.erp-sidenav > p:not(.erp-sidenav-head)`); the rail hides the names
+and headings by the same structure. Nothing a person sees, reaches or
+hears changed: the icons stay `aria-hidden`, the names stay in the
+links, the current row keeps `aria-current="page"`, a planned row keeps
+its classes. The navigation went from 22,037 to 16,575 bytes (a row
+about 141 bytes, 183 before), every page 5,462 bytes lighter: 96,972,
+96,173 and 94,130 bytes for the three pages, 5.3, 6.1 and 8.1 KB under
+the limit. A row's floor is now its sprite reference (some 80 bytes of
+the 141, the path being the assets' wiring and not a screen's); the
+tables' cells are at the floor batch 123 set.
