@@ -186,6 +186,9 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentRunsPath, Label: i18n.AgentRunNav, Icon: "send", Any: []string{"agents.session.read"}},
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
+	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: GrcControlsPath, Label: i18n.GrcControlNav, Icon: "shield-checkmark", Any: []string{"grc.control.read"}},
+	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: GrcControlMatrixPath, Label: i18n.GrcControlMatrixNav, Icon: "table", Any: []string{"grc.control.read"},
+		All: []string{"identity.access.read", "config.version.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: RetentionPath, Label: i18n.RecordsNav, Icon: "hourglass", Any: []string{"records.retention.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: LegalHoldsPath, Label: i18n.RecordsNavHolds, Icon: "gavel", Any: []string{"records.retention.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: ArchivingRunsPath, Label: i18n.RecordsNavRuns, Icon: "archive", Any: []string{"records.archive.run"}},
@@ -280,8 +283,9 @@ const (
 	navIntegration   = i18n.NavGroupIntegration
 	navAI            = i18n.NavGroupAI
 	navMonitoring    = i18n.NavGroupMonitoring
-	// The second wave's compliance (batch 135): retention, legal holds,
-	// archiving runs.
+	// The compliance officer's group (batch 135): the risks, the control
+	// library and its matrix, then the records' retention, legal holds
+	// and archiving runs.
 	navCompliance = i18n.NavGroupCompliance
 )
 
