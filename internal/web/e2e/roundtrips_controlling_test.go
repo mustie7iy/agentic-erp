@@ -468,7 +468,7 @@ func TestRoundTripsOfSettlements(t *testing.T) {
 			t.Fatal("the reversed settlement: got no reversal entry's number from the API")
 		}
 		shows(t, r, number)
-		shows(t, v.get(order+"/settlements"), number)
+		shows(t, v.in(t).get(order+"/settlements"), number)
 	}
 	roundTrip(t, v, trip{route: "POST /internal-orders/{id}/settlements/{settlement}/reverse", page: order + "/settlements", form: "settle-reverse",
 		read: reversals, want: "fiscal_period=5 amount=map[amount:10.00 currency:EUR] reversal=<nil>," +
