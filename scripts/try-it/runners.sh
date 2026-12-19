@@ -39,11 +39,11 @@ start_runners() {
   local tenant=$1 subject renew=${TRY_IT_RUNNER_RENEW:-3000} retry=${TRY_IT_RUNNER_RETRY:-10} pid
   [[ "$renew" =~ ^[0-9]+$ ]] && [ "$renew" -ge 1 ] || die "TRY_IT_RUNNER_RENEW must be a whole number of seconds, not $renew"
   [[ "$retry" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "TRY_IT_RUNNER_RETRY must be a number of seconds, not $retry"
+  stop_runners # a workspace stopped outright may have left its own
   if [ -n "${WALKTHROUGH_MODEL_LIVE:-}" ]; then
     live_runners "$tenant"
     return 0
   fi
-  stop_runners # a workspace stopped outright may have left its own
   rm -rf "$DIR/work/model-agents.new" "$DIR/work/model-agents"
   cp -R "$ROOT/scripts/try-it/agents" "$DIR/work/model-agents.new"
   mv "$DIR/work/model-agents.new" "$DIR/work/model-agents" # whole, at once: the stand-in reads it at each request
