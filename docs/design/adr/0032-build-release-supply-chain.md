@@ -571,6 +571,66 @@ exceptions.
   2026-12-07 and failed batch 113 S's ship gate; the product owner
   renewed it until 2026-12-21 for a new reason: still no stable Temporal
   server release after v1.32.1, only v1.33.0 release candidates.
+- **The govulncheck exception removed: Temporal server v1.33.0 (2026-12-18,
+  temporal133, product owner "proceed as recommended").** Temporal
+  released v1.33.0 on 2026-12-17, and `temporal/` takes it (`go get` and
+  `go mod tidy` there): OpenTelemetry moves from v1.45.0 to v1.47.0, the
+  version that fixes GO-2026-6974, so its entry is removed and
+  `.govulncheck.yaml` lists no exception (`exceptions: []`); govulncheck
+  v1.9.0 finds no called vulnerability in either module. With it came
+  Temporal's api v1.64.3 and sdk v1.49.0 (the root's own SDK version, so
+  the root's client needs no change), pgx v5.13.0 and protobuf v1.36.12.
+  `go.temporal.io/auto-scaled-workers` comes down to the pseudo-version
+  v1.33.0 requires (v0.0.0-20261113173819-782664acf475): the module's own
+  requirement, v0.2.0-1.32.0.158.0 from v1.32.1, sorts above it and lacks
+  the fields v1.33.0 uses, so the build fails. v1.33.0 no longer registers
+  the SQL plugins itself (its own command imports each); erp-temporal's
+  `main.go` imports PostgreSQL's, the store of the cells and of the schema
+  tool, and only its test build imports SQLite's, the tests' in-memory
+  store, so the binary no longer carries SQLite.
+  **Go 1.27 for `temporal/` alone.** v1.33.0's go.mod requires go 1.27.5,
+  so `temporal/go.mod`'s go directive is 1.27.5 (its toolchain line goes);
+  the root stays on Go 1.26, whose move is a tracker leaf of its own. The
+  go command switches to go1.27.5 by itself in `temporal/` (GOTOOLCHAIN
+  auto, the toolchain fetched from the module proxy on first use): ko's
+  build of erp-temporal in `scripts/images.sh` (so the image's Go is
+  1.27.5; its build and scan are the batch gate's), and deploy.yml's
+  temporal job, whose setup-go reads `temporal/go.mod`. An analyser built
+  with Go 1.26 refuses Go 1.27 code (staticcheck and govulncheck:
+  "requires newer Go version"; golangci-lint v2.5.0 even when built with
+  1.27, on the standard library's export data), so `scripts/ci-tools.sh`
+  builds a second set into its `temporal/` directory with `TEMPORAL_GO`
+  (go1.27.5, which must equal `temporal/go.mod`'s go directive, so a bump
+  there changes the script and with it CI's cache key): golangci-lint
+  v2.16.0, the newest release (2026-12-09), and the root's staticcheck,
+  govulncheck and gosec versions. `scripts/each-module.sh` puts
+  `MODULE_TOOLS/<module>` first on the path in a module below the root,
+  and fails a module with no such directory rather than run the root's
+  tools there; `scripts/ci-local.sh` and ci.yml's static job set
+  `MODULE_TOOLS`, and weekly.yml's `go run` builds govulncheck with each
+  module's own Go. deploy.yml's temporal job, `scripts/temporal-checks.sh`
+  and ci-local's run of it take golangci-lint v2.16.0 (held equal to
+  ci-tools.sh's by `scripts/ci-local-tools.sh`), which finds nothing in
+  `temporal/` under `.golangci.yml`; the root keeps v2.5.0.
+  **Schema.** v1.33.0 moves the PostgreSQL visibility schema from 1.14 to
+  1.15 (generated columns and indexes for the TemporalPriorityKey and
+  TemporalFairnessKey search attributes); the persistence schema stays
+  1.19. The `erp-temporal-schema` hook Job (pre-install, pre-upgrade)
+  applies every embedded version above a database's (`setup-schema`), so
+  the first release with this binary brings visibility to 1.15 before
+  the engine's pods roll; nothing is deployed yet. **The workflow tests'
+  server.** `scripts/install-temporal-cli.sh` stays on Temporal CLI
+  1.10.1, whose development server is Temporal 1.32.2. Nothing in
+  ADR-0012, ADR-0035 or 06 holds the tests' server to the cells' version:
+  the tests check the root's workflows through the root's SDK (v1.49.0,
+  the version v1.33.0 itself builds with), which speaks to both. CLI
+  v1.11.0 (2026-12-17) carries server v1.33.0; moving to it is a reviewed
+  change of that script's version and hashes, not made here.
+  **Checked by** `scripts/test-each-module.sh` (a module's own tools
+  first in that module alone, the path unchanged without `MODULE_TOOLS`, a
+  module with none refused; ci-local.sh and ci.yml set it, weekly.yml
+  builds with `go run`), erp-temporal's tests (serve on SQLite, the schema
+  on PostgreSQL), and `scripts/temporal-checks.sh`.
 - **Checked by** `scripts/test-images.sh` with a fake grype: every pin,
   PgBouncer's and NATS's, scanned once by digest on `linux/arm64` with the
   threshold and `.grype.yaml`; a fixable high in a pin fails the scan; a

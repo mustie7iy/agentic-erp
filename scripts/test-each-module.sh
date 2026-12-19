@@ -64,6 +64,26 @@ cp "$work/record" "$repo/scripts/record"
 check "a command given as a relative path is the repository's file, in every module" \
   "$(cat "$log")" "$(printf '. ./...\ntemporal ./...')"
 
+# MODULE_TOOLS: a module below the root runs with its own build of a tool
+# first on the path; the root with the path as it is.
+mkdir -p "$work/onpath" "$work/tools/temporal"
+for d in onpath tools/temporal; do
+  printf '#!/usr/bin/env bash\necho "$(basename "$(pwd -P)") %s" >>"%s"\n' "$d" "$log" >"$work/$d/probe"
+  chmod +x "$work/$d/probe"
+done
+: >"$log"
+PATH="$work/onpath:$PATH" MODULE_TOOLS="$work/tools" "$repo/scripts/each-module.sh" probe >/dev/null
+check "MODULE_TOOLS puts a module's own tools first in that module alone" \
+  "$(cat "$log")" "$(printf 'repo onpath\ntemporal tools/temporal')"
+: >"$log"
+PATH="$work/onpath:$PATH" "$repo/scripts/each-module.sh" probe >/dev/null
+check "without MODULE_TOOLS every module runs the tool on the path" \
+  "$(cat "$log")" "$(printf 'repo onpath\ntemporal onpath')"
+: >"$log"
+rc=0
+PATH="$work/onpath:$PATH" MODULE_TOOLS="$work/onpath" "$repo/scripts/each-module.sh" probe >/dev/null 2>&1 || rc=$?
+check "a module MODULE_TOOLS builds nothing for fails rather than meet the root's tools" "$rc:$(cat "$log")" "2:repo onpath"
+
 git -C "$repo" rm -q --cached go.mod
 rc=0
 "$repo/scripts/each-module.sh" "$work/record" >/dev/null 2>&1 || rc=$?
@@ -76,6 +96,15 @@ for f in scripts/ci-local.sh .github/workflows/ci.yml .github/workflows/weekly.y
     grep -vE '^[0-9]+: *(step [a-z-]+ |run: )\./scripts/each-module\.sh ' || true)"
   check "$f runs govulncheck, staticcheck and gosec through each-module.sh" "$bare" ""
 done
+# Where the gates run prebuilt tools, temporal/'s own builds (Go 1.27):
+# MODULE_TOOLS is set to the directory scripts/ci-tools.sh prints. weekly.yml
+# builds govulncheck with `go run` in each module, with that module's Go.
+check "scripts/ci-local.sh hands each-module.sh the per-module tools" \
+  "$(grep -c '^export MODULE_TOOLS="\$tools"$' "$root/scripts/ci-local.sh" || true)" 1
+check "ci.yml hands each-module.sh the per-module tools" \
+  "$(grep -c 'echo "MODULE_TOOLS=\$tools" >> "\$GITHUB_ENV"' "$root/.github/workflows/ci.yml" || true)" 1
+check "weekly.yml builds govulncheck in each module rather than run a prebuilt one" \
+  "$(grep -c 'each-module\.sh \./scripts/vulncheck\.sh go run ' "$root/.github/workflows/weekly.yml" || true)" 1
 for f in scripts/ci-local.sh .github/workflows/ci.yml .github/workflows/weekly.yml; do
   n="$(grep -c 'each-module\.sh \./scripts/vulncheck\.sh .*govulncheck' "$root/$f" || true)"
   check "$f runs govulncheck in every module through the exceptions gate" "$n" 1
