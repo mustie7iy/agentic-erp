@@ -1,0 +1,588 @@
+# The demonstration script, January 2027
+
+This is the script a presenter follows to show the product in the local
+try-out, module by module (product owner, 9 December 2026: demonstrations
+in January, module by module). It is written for a finance and operations
+audience. Each module takes five to ten minutes: what is already there
+from the story, one thing done live from start to finish, and what the
+audience should notice. Where two people must do two steps, the script
+names both, in order, and the refusal the audience sees when one person
+tries both.
+
+Everything here comes from the product as it is today: the screens'
+own words (quoted in **bold** or "quotes"), the story the try-out tells
+(`scripts/walkthrough.sh`) and the people it sets up (docs/try-it.md,
+"Who is who"). A line marked *(to verify in the room)* could not be
+checked without running the try-out: try it once before the audience
+arrives.
+
+## Before you start
+
+**Start the try-out the day before, or at least two hours before.** In
+Terminal, in the project folder: `make try-it`. Preparing takes a few
+minutes the first time; telling the story takes half an hour to over an
+hour, depending on how busy the Mac is. It ends with **The web workspace
+is open** and the address, `https://127.0.0.1:39192/login/maple`. Leave
+that window open. docs/try-it.md has the details, the certificate warning
+included (Chrome: **Advanced**, then **Proceed to 127.0.0.1**).
+
+Starting the day before has one more reason: some rules the story sets
+take effect **the day after the story** (who may bind people to the
+sign-in service, Administration below). Started the same morning, those
+rules show as starting tomorrow.
+
+**Signing in.** The sign-in page, **Sign in to the try-out**, stands in
+for a company's sign-in service: click a person's name, no password. To
+change person, **Sign out** (account menu, top right) and sign in again.
+A second browser (or a private window) lets you keep two people signed
+in side by side, which helps for the two-person steps.
+
+**Choose Maple Industries Canada.** The story's company is Maple
+Industries Canada. Lists show every company; pick **Maple Industries
+Canada** in the **Company** filter and **Apply the filters**. Screens
+that show one company at a time (the reports, receivables' aging,
+incoming payments to apply, credit blocks, center balances, plan
+comparison, plan against actual, profitability, counts due) open on the
+first company by name, **Acme Corp US**, which has little in it. Choose
+Maple there first. Once chosen, the next screen, reached by a link or
+by the side navigation, opens on Maple too; a second step through the
+navigation, from a page whose address names no company, goes back to the
+first company by name, and so does a fresh sign-in (ADR-0052, the
+company a screen opens on). There is no personal default company yet.
+
+**Time of day.** Maple's documents are dated on Toronto's day. The UAE
+sister company's are dated on Dubai's day, nine hours ahead in January:
+from about 15:00 Toronto time, a UAE document carries the next day's
+date. Show UAE documents in the morning. *(This is the only time-of-day
+effect found so far.)*
+
+**Amounts that keep a demonstration on one approval step.** The story's
+configuration sends:
+
+- a requisition or a purchase order's release up to CAD 10,000.00 to
+  one approver (the purchasing manager, Priya); above it, to the
+  purchasing manager and then the process owner, and Priya holds both
+  roles but approves a request only once, so such a request waits for a
+  second person the story does not have. **Keep purchasing amounts under
+  CAD 10,000.00.**
+- a manual journal entry above CAD 10,000.00 to the controller (Carla);
+  within it, it posts at once.
+- a payment run above CAD 4,000.00 to a second approval before release.
+- count differences above CAD 50.00 to the controller.
+
+**What you cannot show in the try-out today.**
+
+- **Agents answering requests.** **Ask an agent** queues a run, and
+  nothing takes it up: the agents' runner is an operator's process the
+  try-out does not start, so the run stays queued (it can be cancelled).
+  The story shows agents' sessions and recommendations already made.
+- **Sending UAE e-invoices** to a real provider: the try-out has no
+  provider key; the story's sending goes to a stand-in on the Mac.
+- **Screens not built yet**: supplier catalogs, sales returns and
+  scheduling agreements, warehouse and transport, access reviews,
+  privacy (the personal data inventory), asking the agents questions in
+  plain words. The story uses them through the system's interface.
+- **Real sign-in and second factor**: the stand-in's second factor is a
+  button (**Confirm second factor**). The rule that asks for it is the
+  production rule.
+- **Real AI**: the story's model is a stand-in at no cost. docs/try-it.md
+  says how to switch to the real Claude API afterwards.
+- No PDF documents (product owner, 4 November 2026).
+
+**Live actions change the data.** Everything done live stays. To show a
+module again from the same starting point, run `make try-it` again,
+which starts afresh with a new copy of the company (half an hour or
+more); `scripts/try-it.sh reset` deletes the try-out's data. Never run
+two demonstrations' live actions on one story unless the second does
+not depend on the first.
+
+**Document numbers.** Numbers come from Maple's number ranges and change
+with the year and with how far the story got, so this script finds
+records by their supplier, customer, description and status rather than
+by number. The stable codes are the plant **P100 Toronto plant**, its
+**SL01 Main store**, the customer **Northwind Traders**, the supplier
+**Tyrell Office Products**, and the accounts **6000** (Office and
+administrative expenses) and **100000** (Bank - Operating, migrated from
+SAP).
+
+## The navigation, in its order
+
+The side navigation's modules are, in this order: **Finance**,
+**Purchasing**, **Sales**, **Stock**, **Controlling** (with
+**Analytics** as its last group) and **Administration** (with
+**Compliance** and **Monitoring**). **Approvals inbox** sits above them.
+Each person sees only the rows their job's role allows, so the same menu
+looks different for Ben and for Carla: worth pointing out once.
+
+## 1. Finance
+
+**People:** Alex Payables, Carla Controller, Tom Treasurer, Tara
+Treasury Manager, Fiona Finance Director.
+
+**Already there.**
+
+1. Sign in as **Carla Controller**. **Finance** → **Journal entries**:
+   parked entries by status, the close agent's proposals among them;
+   **Browse the journal of posted entries** lists what was posted.
+2. **Finance** → **Reports** → **Trial balance**, choose **Maple
+   Industries Canada**, apply: each account by period, in the transaction
+   currency and in CAD; click an account for the entries behind it;
+   **Download as CSV**.
+3. **Finance** → **Close cockpit**: this month's close, its checklist,
+   signed off by Fiona. **Period close**: this month open again (the
+   story unlocked it so the try-out can post), the previous month closed
+   and locked.
+4. Sign in as **Alex Payables**. **Finance** → **Supplier invoices**:
+   posted, cancelled (the duplicate, which would have made twenty chairs
+   invoiced for ten received) and reversed invoices; open one for its match with the
+   order and receipt.
+5. Sign in as **Tom Treasurer**. **Finance** → **Payment runs**: two
+   released (one of CAD 180,108.81 that needed a second approval) and
+   two rejected; open one for its payments (bank accounts by their last
+   four characters) and its bank file. **Bank**: statements, matched
+   lines, the reconciliation.
+
+**Live: a manual entry above the limit, posted with a second person's
+approval (Alex, then Carla).**
+
+1. As **Alex Payables**: **Finance** → **Journal entries** → **Enter a
+   new entry**. Company **Maple Industries Canada**, posting date today.
+   Line 1: account **6000**, amount `12000.00`; line 2: account
+   **100000**, amount `-12000.00`. **Park the entry**.
+2. On the parked entry's page, **Post the entry**. The page says: "The
+   entry is above the company's limit: it waits for another person's
+   approval."
+3. Open the request (**Approvals inbox** → **Your requests**): Alex
+   sees "You asked for this approval. Someone else decides it." and no
+   decision buttons.
+4. Sign in as **Carla Controller**. **Approvals inbox** → **To decide**:
+   the entry's request. Open it, **Approve** with a comment.
+5. Back on the journal: the entry is posted, with who approved it.
+
+**What to notice:** the limit is Maple's configuration (CAD 10,000.00),
+not a rule in the code; the person who asks never decides; every
+decision is recorded with its comment.
+
+**Show only (two people already in the story).**
+
+- **Payment run, four eyes and a third.** Open the CAD 180,108.81 run:
+  Tom proposed it; Tara asked for the second approval; Fiona approved;
+  Tara released. *(Live, only if open items are due: as Tom,
+  **Propose a payment run** for Maple, house bank RBC, CAD; then as
+  Tara, **Release the run**: "The run is above its company's limit: a
+  second person approves its release first. Ask for the second approval
+  below."; **Ask for the second approval**; as Fiona **Approve** in the
+  inbox; as Tara **Release the run** again. To verify in the room: whether
+  the story left any item due.)*
+- **Period close sign-off.** Carla completed the close's tasks, so she
+  was refused its sign-off; Fiona signed it off.
+- **Tax** (Reporting group): the GST/HST returns Carla prepared and
+  Fiona approved. Preparing a new return needs its period's ledger
+  periods closed first, so it is not done live.
+
+## 2. Purchasing
+
+**People:** Ben Buyer, Priya Purchasing Manager.
+
+**Already there.**
+
+1. Sign in as **Ben Buyer**. **Purchasing** → **Requisitions**: the
+   safety glasses (30 at CAD 18.50) wait for approval; the safety
+   gloves were approved and ordered.
+2. **Purchase orders**, newest first: the gloves' order from Tyrell
+   Office Products, 200 ordered, 120 received; under its changes, the
+   change to 250 Ben drafted and did not submit. **Match** compares
+   ordered, received and invoiced.
+3. **RFQs** (quotations in US dollars and yen, compared), **Contracts**,
+   **Goods receipts** (with the return to a supplier), **Spend**.
+
+**Live: from the waiting requisition to goods received (Ben, Priya,
+Ben).**
+
+1. As **Ben Buyer**, open the safety glasses' requisition, then its
+   approval request: "You asked for this approval. Someone else decides
+   it."
+2. Sign in as **Priya Purchasing Manager**. **Approvals inbox** → **To
+   decide**: the glasses' requisition. Open it, **Approve**.
+3. Sign in as **Ben Buyer**. Open the requisition (now approved):
+   **Create purchase order**. Check the supplier (Tyrell Office
+   Products) and **Save the order**.
+4. On the order: **Release the order**. Within the approved
+   requisition's total it is released at once; above it, the release
+   waits for Priya's approval as in step 2.
+5. **Post goods receipt**: enter 30, **Post the goods receipt**. The
+   order shows 30 received.
+
+**What to notice:** the requester never approves; the order carries the
+requisition; the receipt posts to the ledger at once (GR/IR) and shows
+on the order's match.
+
+**Optional:** submit Ben's drafted change to 250 gloves (**Purchase
+orders** → the gloves' order → its change → submit); it raises the total,
+so it waits for Priya.
+
+## 3. Sales
+
+**People:** Sally Sales, Ruth Receivables, Carla Controller.
+
+**Already there.**
+
+1. Sign in as **Sally Sales**. **Sales** → **Quotations** (open ones and
+   one accepted); **Sales orders**, newest first: Northwind Traders'
+   order blocked for credit and, before it, the draft of 40 brackets
+   (changed from 30, its change listed).
+2. Sign in as **Ruth Receivables**. **Customer invoices**: two invoices
+   to Northwind, dated weeks ago, overdue today. **Dunning**: today's
+   run, confirmed, with Northwind's notice. **Disputes**: the case on
+   six hours of installation, open, assigned to Ruth. **Credit blocks**
+   (choose Maple): the blocked order.
+
+**Live A: apply a customer's payment (Ruth alone).**
+
+1. As **Ruth Receivables**: **Sales** → **Incoming payments**, choose
+   Maple: Northwind's 1,200.00 waits to be applied. **Apply**.
+2. Choose the open item(s) it pays, **Apply**. What the items do not
+   take stays on Northwind's account as a credit.
+
+**Live B: raise a credit limit (Ruth asks, Carla approves).**
+
+1. As **Ruth Receivables**: **Sales** → **Customers** → **Northwind
+   Traders** → **Credit limit**, choose Maple, **Show the limit**,
+   **Change the limit** to a higher amount.
+2. The page says: "The limit takes the change once another person
+   approves it; until it is decided, the limit cannot be changed again."
+3. Sign in as **Carla Controller**: **Approvals inbox** → **To decide**
+   → the limit's request → **Approve**.
+
+**Live C: a credit block released by the credit manager (Sally's
+order, Ruth's release).**
+
+1. As **Sally Sales**, open the story's newest order, Northwind's,
+   confirmed over its credit and blocked: "The order was confirmed over
+   the customer's credit limit. It takes no delivery and no billing
+   until a credit manager releases it, or rejects it, which cancels it."
+   Sally has no release button. (Confirming the draft of 40 brackets
+   would most likely not block: the story leaves Northwind some room,
+   and Live A and B add more.)
+2. Sign in as **Ruth Receivables** (the story gave her the credit
+   manager role): **Credit blocks** → the order → **Release credit
+   block**.
+
+**What to notice:** a raise of a limit waits for a second person, a
+lowering holds at once; selling and releasing credit are different
+people's work.
+
+## 4. Stock and supply
+
+**People:** Ines Inventory, Wade Warehouse, Mira Materials, Priya
+Purchasing Manager, Carla Controller.
+
+**Already there.**
+
+1. Sign in as **Wade Warehouse**. **Stock** → **Stock**: Maple's
+   materials at **P100 Toronto plant**; tabs for batches and serial
+   numbers. **Stock movements**, **Outbound deliveries** with their goods
+   issues.
+2. Sign in as **Mira Materials**. **Materials**: about twenty materials
+   (trading goods at moving average price, batch-managed and
+   serial-numbered ones, the installation service). **Material plans**,
+   **Planning runs**, **S&OP**.
+
+**Live A: count what is due (Ines; Carla only if the difference is
+large).**
+
+1. As **Ines Inventory**: **Stock** → **Counts due**, plant **P100**,
+   storage location **SL01 Main store**: the M10 washers, never counted
+   there. **Count these materials**.
+2. On the count document: **Enter the counts**, type the quantity
+   counted (a gain or loss needs a reason code), **Enter the counts**.
+3. **Post the differences**. Up to CAD 50.00 of difference they post at
+   once; above it, "The differences wait for approval": sign in as
+   **Carla Controller** and approve in the inbox.
+
+Counting and posting can be split: **Wade Warehouse** may create a count
+and enter counts but not post them; **Ines Inventory** posts. The
+product does not refuse one person doing both; the split is by role.
+
+**Live B: a new material, approved (Mira, then Priya).**
+
+1. As **Mira Materials**: **Materials** → **New material**, a trading
+   good with a description, **Create the material**. "The material was
+   saved as this change, which applies once it is approved in
+   Approvals."
+2. Sign in as **Priya Purchasing Manager** (process owner): **Approvals
+   inbox** → **To decide** → **Approve**. If the description looks like
+   an existing material's, the request lists the possible duplicate.
+
+## 5. Controlling
+
+**People:** Carla Controller.
+
+**Already there** (choose **Maple Industries Canada** on each report).
+
+1. Sign in as **Carla Controller**. **Controlling** → **Cost centers**,
+   **Profit centers**, **Hierarchies**.
+2. **Plan comparison** by profit center: this month's revenue of the
+   Montreal and Toronto offices in the budget (PLAN) and the forecast
+   (FC, a tenth higher).
+3. **Plan/actual**, **Center balances**, **Plan lines**,
+   **Profitability**: the year's figures.
+4. **Internal orders**, **Settlement runs**, **Allocation cycles** and
+   **Allocation runs**: the story's period-end work.
+
+**Live:** a reading module. Change the plan comparison's versions or
+company, and click through from a balance to its entries. Nothing here
+needs two people in the try-out.
+
+## 6. Analytics (under Controlling)
+
+**People:** Anna Analyst, Ben Buyer, Carla Controller, Pia Process
+Analyst.
+
+1. Sign in as **Anna Analyst**. **Controlling** → **Saved reports**: her
+   expenses by cost center, run every day; open and run it. **Report
+   runs** keeps each day's result.
+2. **Explore**: choose a metric (revenue or expenses), a breakdown (cost
+   center or month) and Maple; largest first.
+3. Sign in as **Ben Buyer**: **Metric watchers**, his three on spend,
+   the newest raised an alert. A watcher is its creator's alone.
+4. **Live:** sign in as **Carla Controller**: **Alerts** → the open
+   alert on this year's spend → **Acknowledge**. "Records that you have
+   seen it. The watcher goes on, and its next period's alert is a new
+   one."
+5. Sign in as **Pia Process Analyst**: **Process maps**, purchase to pay
+   drawn from the story's orders, receipts, invoices and payments.
+
+## 7. Administration
+
+**People:** Ada Admin, Ivan Identity, Olive Compliance Officer, Tara
+Treasury Manager, Tom Treasurer.
+
+**Already there.**
+
+1. Sign in as **Ada Admin**. **Administration** → **Users**: the
+   story's people, its AI agents and Maple's billing system; open a
+   person for their roles and companies. **Roles**; **SoD rules** (in
+   force today; the tab **All, ended ones too**).
+2. **Change requests**: every configuration change by status; under
+   draft, Ada's material group for safety equipment (its activation
+   would be refused as stale: it was based on an older version).
+3. **Connectors**, **Integration messages**, **Webhooks** (group
+   reporting's, paused).
+4. **AI policy**: AI on, a monthly cap of 100.00 USD; **Usage** at 0.00
+   USD (the stand-in model costs nothing). **Agent sessions**,
+   **Recommendations**, **Agent runs**.
+
+**Live A: a role granted, with the second factor (Ada).**
+
+1. As **Ada Admin**: **Users** → **Noor Newhire** (no roles yet) →
+   **Grant a role**, choose a role (for example a financial analyst's),
+   **Grant**.
+2. The workspace sends you to sign in again. Choose **Ada Admin**; the
+   stand-in shows **Confirm second factor**: click it (a real service
+   asks for an authenticator code or a security key).
+3. Back on the same form, filled in as you left it: "Sign-in confirmed.
+   Check and submit again." Nothing was sent yet. **Grant** again: "The
+   role was granted."
+4. Within the next 5 minutes, other access changes go through without
+   asking again.
+
+**Live B: binding and granting kept apart (Ada, then Ivan).**
+
+1. Still as **Ada Admin**: **Users** → **Ivan Identity** → **Grant a
+   role** → **tenant_admin** → **Grant**. Refused: "A segregation-of-duties
+   rule bars this: you hold permissions it keeps apart." *(To verify in
+   the room: this exact wording on the user's page.)* Ivan binds people
+   to the sign-in service; the rule keeps whoever binds apart from
+   whoever administers access.
+2. **Users** → **Ada Admin** (herself): her own page offers no binding
+   button, since nobody changes how they sign in themselves (the story
+   shows the API's refusal: "You cannot change how you sign in
+   yourself; another administrator must."). From the day after the
+   story, no user's page offers Ada a binding button: her role no
+   longer binds anyone.
+3. Sign in as **Ivan Identity**. **Users** → **Carla Controller** →
+   **Replace the binding**: refused, "This person decides approvals:
+   only the platform's operators change how they sign in, so that no
+   administrator could approve their own requests as a second person."
+4. Still as Ivan: **Users** → **Bea Newhire** (no roles) → **Replace
+   the binding**: the sign-in service (port 39191, not the stopped one
+   on 39188), the subject, **Bind**; the second factor is asked as in
+   Live A. Not Noor after Live A: she now holds access Ivan does not,
+   and the binding is refused ("This person holds access you may not
+   use: only someone who may use all of it can change how they sign
+   in.").
+
+**Compliance (Olive Compliance Officer).**
+
+1. Sign in as **Olive Compliance Officer**. **Administration** →
+   **Risks**: highest score first. **Controls**: PAY-01, "A payment run
+   is released by a person other than the one who proposed it.", owned
+   by **Tara Treasury Manager**, tested by Olive; for the story's month
+   Tara's first sign-off is withdrawn and her second, "effective with
+   exceptions", stands. **Control matrix**.
+2. **Live:** **Risks** → **New risk**: its owner is Olive unless she
+   chooses another person.
+3. *Show:* only the control's owner signs it off. The sign-off form
+   says "Only the control's owner signs it off."; in the story Tom
+   Treasurer, given the sign-off permission but not PAY-01's owner, was
+   refused, and Tara signed. Tom's own role does not read the controls,
+   so this is shown on the control's sign-offs, not live.
+4. **Retention**, **Legal holds** and **Archiving runs** are **Rhea
+   Records Administrator**'s.
+
+**AI and agents.**
+
+1. As **Ada Admin**: **Agent runs** → **Ask an agent**, choose the risk
+   agent, **Ask the agent**. The run is queued and stays queued (no
+   runner in the try-out); **Cancel the run**.
+2. **Recommendations**: what the agents recommended in the story and
+   what people decided. An agent never posts, approves or signs: the
+   story shows each refusal.
+
+## Separation of duties and the second factor
+
+Each pair below: who acts first, who second, and what the screen says
+when the first person tries the second step. "Approve" is in **Approvals
+inbox** → **To decide** → the request.
+
+| Step | First | Second | If the first tries the second step |
+|---|---|---|---|
+| Requisition | Ben Buyer submits | Priya Purchasing Manager approves | "You asked for this approval. Someone else decides it." |
+| Purchase order release (when the rules ask) | Ben Buyer releases | Priya Purchasing Manager approves | the same |
+| Manual entry above CAD 10,000.00 | Alex Payables parks and posts | Carla Controller approves | the same; on the entry, Alex sees: "The entry waits for another person's approval in the approvals inbox. You asked for it, so you may not approve it; you may withdraw the request, which parks the entry again." |
+| Payment run above CAD 4,000.00 | Tom Treasurer proposes; Tara Treasury Manager asks for the second approval | Fiona Finance Director approves; Tara releases | Tom: "You proposed this run, so another person releases or rejects it." Tara approving: "You asked for this approval…"; Tom approving: "You took part in this work, so segregation of duties keeps you from approving it."; Fiona releasing: "You approved this run's release, so another person releases it. You may still reject it." |
+| Bank line matched by hand, above CAD 10,000.00 | Tom Treasurer matches and posts | Carla Controller approves its posting | "You asked for this approval. Someone else decides it." (had another person posted Tom's match, Tom approving would see "You took part in this work, so segregation of duties keeps you from approving it.") |
+| Credit limit raise | Ruth Receivables changes | Carla Controller approves | "You asked for this approval. Someone else decides it." |
+| New customer | Ruth Receivables requests | Carla Controller approves | the same |
+| Supplier change or new supplier | Ben Buyer or Alex Payables requests | Carla Controller approves (supplier master data) | the same |
+| New material | Mira Materials creates | Priya Purchasing Manager approves | the same |
+| Count differences above CAD 50.00 | Ines Inventory posts | Carla Controller approves | the same |
+| Period unlock | Tom Treasurer asks | Carla Controller approves | the same |
+| Tax return | Carla Controller prepares | Fiona Finance Director approves; Carla records the filing | "You asked for this approval. Someone else decides it." |
+| Period close sign-off | Carla Controller completes the tasks | Fiona Finance Director signs off | "You completed a task of this close, and its company separates sign-off from preparation. Another person signs it off." |
+| Binding vs granting access | Ivan Identity binds people to the sign-in service | Ada Admin grants roles | Granting Ivan tenant_admin: "A segregation-of-duties rule bars this: you hold permissions it keeps apart." *(to verify in the room)* |
+| Own binding, an approver's binding | (anyone) | another administrator, or the operator for an approver | Own: no binding button on one's own page (the API refuses: "You cannot change how you sign in yourself; another administrator must."); an approver's: "This person decides approvals: only the platform's operators change how they sign in…" |
+| Control sign-off | Olive Compliance Officer tests | Tara Treasury Manager (the owner) signs off | Not the tester's step; anyone but the owner (Tom Treasurer in the story) is refused: "Only the control's owner signs it off or withdraws a sign-off." |
+
+Split by role only, not refused for one person holding both (say so if
+asked): selling and releasing a credit block (Sally Sales, Ruth
+Receivables as credit manager); counting and posting a count (Wade
+Warehouse, Ines Inventory). The story keeps a small team's overlaps on
+purpose (ADR-0052, the try-out's people by job): Ben orders and receives;
+Tom proposes runs and also holds the release role, and the product
+refuses his release of his own run.
+
+**A request above CAD 10,000.00 in purchasing waits for a second
+approver the story does not have** (Priya holds both roles of the two
+steps, and nobody approves one request twice: "You have already approved
+this request. The next approval is someone else's.").
+
+**The second factor (step-up).** Granting a role, ending a role or a
+company access, granting or ending a role's permission, making or ending
+an SoD rule, blocking someone, changing the AI policy, and binding a
+person to the sign-in service or removing the binding each ask for a
+sign-in with a second factor within the last 5 minutes. The workspace
+keeps the form, sends you to sign in, the stand-in asks you to **Confirm
+second factor** (a button; a real service checks an authenticator app or
+a security key), and you come back to the form: "Sign-in confirmed.
+Check and submit again." Nothing is sent until you submit again.
+
+## What the product owner may overrule
+
+The screen defaults the coordinator decided without asking (ADR-0085's
+"Defaults" and "As built" sections, ADR-0052's "As built"), one line
+each. Note any you want changed during the demonstration.
+
+**Everywhere**
+
+- Indigo colour scheme; light theme by default (switchable, remembered by
+  the browser); no logo yet, the product's name in the header.
+- No pie, donut or dual-axis charts.
+- Dates as 2026-11-24; an amount is the number then its currency code; a
+  negative one in parentheses.
+- Lists show "more" (a next page), not total counts; a column empty on
+  every row is hidden.
+- Reports have no totals row: the workspace never adds up, converts or
+  mixes currencies.
+- A partner by name, its number on a muted line below; an empty value
+  from another party as a dash.
+- Decision buttons in one row under the header, the main action first; a
+  stop or undo is a form with a required reason, not a pop-up; a
+  destructive action is a red button saying what follows.
+- A screen opens on the company in the address, else the previous page's,
+  else the first company by name; no personal default company.
+- Home shows the companies only.
+- Analytics is a group under Controlling, not a module.
+
+**Finance**
+
+- Groups in order: General ledger, Payables, Treasury, Close, Assets and
+  leases, Revenue recognition, Reporting.
+- Suppliers have one row, under Finance; companies stay under Finance.
+- Approvals inbox: 25 a page, tabs **To decide**, **Your requests**,
+  **All requests**.
+- Supplier invoices: status tabs (on hold is the exception queue), latest
+  invoice date first.
+- Payment runs: cards by status, latest run date first; payments 50 a
+  page.
+- Bank statements: tabs imported, gap, reconciled; latest closing date
+  first.
+- A new journal entry is dated today in the company's currency.
+- Period close and the trial balance open on the leading ledger and this
+  year; supplier open items on today's key date.
+- Fixed assets: active first, net book value of the first ledger;
+  leases active first; revenue contracts drafts first.
+- Cash tiles show every digit of the amount, not a rounded figure.
+
+**Purchasing**
+
+- Groups: Ordering, Sourcing, Receiving, Analysis.
+- An order's page shows its ten newest changes and receipts.
+- A supplier typed in a form is found by number, else by the one name
+  beginning so.
+
+**Sales**
+
+- Groups: Master data, Selling, Invoicing, Receivables, Collections
+  management.
+- Items, deliveries, billing documents and notices ten at a time.
+- An accepted quotation offers making the order in one step.
+
+**Stock and supply**
+
+- Groups: material master (with valuation), warehouse, shipping,
+  counting, planning.
+- Stock: every plant's current stock; batches and serials as tabs.
+- A new material is a trading good by default.
+- Counts due open on the previous page's plant, else the company's first.
+- S&OP: a new review spans 3 months.
+
+**Controlling and Analytics**
+
+- Cost and profit centers open on active ones; center changes pending
+  first.
+- Management reports: the company's year, the first plan version by code
+  compared with the next.
+- Internal orders open on released orders.
+- Saved reports: mine, by title; watchers active and alerts open first;
+  a new watcher is monthly, "above".
+- Explore: largest first, 50 rows, a chart of the first 12; process maps
+  open on purchase to pay.
+
+**Administration**
+
+- Groups: Access, Organisation, Configuration, Integration, AI and
+  agents, Compliance, Monitoring (service status last).
+- Users: people first (agents and services in their own tabs), active
+  first, by name.
+- Roles by code; SoD rules in force today.
+- Change requests: drafts first; configuration versions newest first.
+- Integration messages open on the warehouse tab; webhooks not deleted
+  first; a signing key shown once.
+- AI policy: the month's usage, costliest first; agent runs newest first.
+- Risks: highest inherent score first; a new risk's owner is its author.
+- Compliance order: Risks, Controls, Control matrix, Retention, Legal
+  holds, Archiving runs.
+- Background jobs and evidence exports newest first; a new export is the
+  previous calendar month.
