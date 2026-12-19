@@ -238,7 +238,7 @@ func (s *Server) hierChangeDocument(w http.ResponseWriter, r *http.Request, p *p
 	}
 	c := got.Response
 	codes, known := s.hierChangeSubjects(r.Context(), c)
-	s.hierPayloadNames(r.Context(), m, c.Payload, known)
+	s.hierPayloadNames(r.Context(), c.Payload, known)
 	ids := []uuid.UUID{c.RequestedBy}
 	if by, ok := c.UpdatedBy.Get(); ok {
 		ids = append(ids, by)
@@ -293,31 +293,18 @@ func (s *Server) hierChangeSubjects(ctx context.Context, c gen.CenterChange) (hi
 	return codes, known
 }
 
-// hierPayloadNames adds to known the names of what a change's payload
-// names by id beyond its subjects: a move's profit center or segment
-// (written as an object of the id) and an assignment's companies, each
-// read where the person may; one that cannot be read is logged and shown
-// by id.
-func (s *Server) hierPayloadNames(ctx context.Context, m me, payload gen.CenterChangePayload, known map[string]string) {
+// hierPayloadNames adds to known the name of a move's profit center (an
+// object of its id), read where the person may; one that cannot be read
+// is logged and shown by id. A move's segment and an assignment's
+// companies are shown by id: naming them would be a seventh read of the
+// page (ADR-0052 §10), so it waits for January.
+func (s *Server) hierPayloadNames(ctx context.Context, payload gen.CenterChangePayload, known map[string]string) {
 	if id, ok := hierRefID(payload["profit_center"]); ok {
 		res, err := s.API.GetProfitCenter(ctx, gen.GetProfitCenterParams{ID: id})
 		if got, ok := res.(*gen.GetProfitCenterOKHeaders); ok {
 			known[id.String()] = codeName(got.Response.Code, got.Response.Name)
 		} else {
 			s.warnUnread(ctx, "web: a center change's new profit center could not be read", "getProfitCenter", res, err)
-		}
-	}
-	if id, ok := hierRefID(payload["segment"]); ok {
-		res, err := s.API.GetSegment(ctx, gen.GetSegmentParams{ID: id})
-		if got, ok := res.(*gen.GetSegmentOKHeaders); ok {
-			known[id.String()] = codeName(got.Response.Code, got.Response.Name)
-		} else {
-			s.warnUnread(ctx, "web: a center change's new segment could not be read", "getSegment", res, err)
-		}
-	}
-	if _, ok := payload["legal_entity_ids"]; ok {
-		for id, name := range s.companies(ctx, m) {
-			known[id.String()] = name
 		}
 	}
 }

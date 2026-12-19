@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"golang.org/x/net/html"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
@@ -509,7 +510,13 @@ func TestPostGoodsStubbed(t *testing.T) {
 			status(t, name, r, http.StatusUnprocessableEntity)
 			p := r.page(t)
 			holds(t, name, p.mainText(), tc.says...)
-			if got := field(formTo(p, tc.path), tc.kept[0]); got != tc.kept[1] {
+			got := field(formTo(p, tc.path), tc.kept[0])
+			walk(formTo(p, tc.path), func(n *html.Node) { // the reason is a text area
+				if n.Data == "textarea" && attrOf(n, "name") == tc.kept[0] && n.FirstChild != nil {
+					got = n.FirstChild.Data
+				}
+			})
+			if got != tc.kept[1] {
 				t.Errorf("%s typed: got %q, want %q kept", tc.kept[0], got, tc.kept[1])
 			}
 			if sent != "" {

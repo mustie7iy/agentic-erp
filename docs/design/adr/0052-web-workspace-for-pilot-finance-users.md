@@ -4219,8 +4219,9 @@ overrule:
   once the tenant configures shortfall reasons, which the screen cannot
   tell); a return's reason of spaces is shown again as typed; a
   reversal names the number of the movement it reverses (one more
-  getGoodsReceipt); a center move's profit center and segment and an
-  assignment's companies are shown by code and name; a code another
+  getGoodsReceipt); a center move's profit center is shown by code and
+  name, its segment and an assignment's companies as readable ids, never
+  raw JSON (naming them would be the page's seventh read, §10); a code another
   profit center or segment holds (409) and a statement file the API
   cannot read are marked at their field. Besides: the control matrix's
   removal keeps the matrix's filters; the control form always offers the
@@ -4229,8 +4230,9 @@ overrule:
   frequency or nature the form does not know is kept on edit; a missing
   residual rating's or closing's instant is the dash, never another
   field's; a refused radio group is marked invalid; a purchase order
-  saved says so on its page; an internal order's and an asset's default
-  year is the company's (today.go). Decided by default: cancelling a
+  saved says so on its page; an asset's schedule's default year is the
+  company's (today.go). An internal order's stays the workspace clock's:
+  the company's day would be its page's seventh read (§10). Decided by default: cancelling a
   background job keeps the version read at the click, as the payment
   run's cancel of the same operation does, since an operation's version
   moves with its progress; Background jobs and Audit evidence take the

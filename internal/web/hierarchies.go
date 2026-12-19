@@ -105,7 +105,7 @@ var hierScreens = func() map[string][]Operation {
 		"GET /hierarchies/{id}":              opHierTreePage,
 		"GET /hierarchies/{id}/nodes/{node}": opHierNodePage,
 		"GET /center-changes":                {opMe, opHierChanges, opNames, opHierCostCenters, opHierProfitCtrs, opHierList},
-		"GET /center-changes/{id}":           {opMe, opHierChange, opNames, opHierCostCenter, opHierProfitCenter, opHier, opProfitCtrSegment, opCompanies},
+		"GET /center-changes/{id}":           {opMe, opHierChange, opNames, opHierCostCenter, opHierProfitCenter, opHier},
 	}
 	for verb, op := range opHierWrites {
 		reads := opHierForm

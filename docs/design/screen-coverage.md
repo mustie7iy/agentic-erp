@@ -703,7 +703,7 @@ An operation without a screen is in one of four categories:
 | `cancelRevaluationRun` | Cancel a revaluation run | `POST /close/revaluation/{id}/cancel` |
 | `listSegments` | List segments | `POST /invoices/{id}/edit`, `POST /journal/new`, `POST /journal/new/file`, and 8 more |
 | `createSegment` | Create a segment | `POST /segments/new` |
-| `getSegment` | Get a segment | `GET /center-changes/{id}`, `GET /profit-centers/{id}`, `GET /segments/{id}`, and 2 more |
+| `getSegment` | Get a segment | `GET /profit-centers/{id}`, `GET /segments/{id}`, `GET /segments/{id}/edit`, and 1 more |
 | `updateSegment` | Update a segment | `POST /segments/{id}/edit` |
 
 ### Without a screen (3)
@@ -1150,11 +1150,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 259 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 258 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 88 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 85 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

@@ -83,9 +83,6 @@ func (s *Server) showIntOrder(w http.ResponseWriter, r *http.Request, p *person,
 	}
 	op := intOrderPageOf(o, m, p, tag)
 	op.Done, op.Refusal = intOrderDone[r.URL.Query().Get("done")], refused
-	if op.Year = r.URL.Query().Get(ui.FieldYear); op.Year == "" {
-		op.Year = s.year(r.Context(), m, o.LegalEntityID.String())
-	}
 	if s.intOrderBudgetOf(w, r, p, m, id, &op) && s.intOrderRuleOf(w, r, p, m, id, &op) && s.intOrderBalancesOf(w, r, p, m, id, &op) &&
 		s.intOrderChangesOf(w, r, p, m, id, &op) {
 		s.render(w, r, status, ui.IntOrder(s.page(i18n.IntOrderDocTitle, ui.InternalOrdersPath, p, m), op))
@@ -192,13 +189,16 @@ func (s *Server) intOrderRuleOf(w http.ResponseWriter, r *http.Request, p *perso
 }
 
 // intOrderBalancesOf reads a page of the order's actual costs in the
-// fiscal year the page holds (the address's, else the year of the
-// order's company's date today: a filter shown on the page, today.go's
-// year, set by the caller) into its page; a year that is not one is said
-// on its field, and a refusal takes the costs' place. ok is false when
-// the answer was written instead.
+// fiscal year the address names (the workspace's year by default: a
+// filter shown on the page, today.go's year) into its page; a year that
+// is not one is said on its field, and a refusal takes the costs' place.
+// ok is false when the answer was written instead.
 func (s *Server) intOrderBalancesOf(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, op *ui.IntOrderPage) bool {
 	q := r.URL.Query()
+	op.Year = q.Get(ui.FieldYear)
+	if op.Year == "" {
+		op.Year = strconv.Itoa(s.now().Year())
+	}
 	year, wrong := numberIn(op.Year, 1900, 2999, i18n.IntOrderYearInvalid)
 	if wrong != "" {
 		op.YearError = wrong

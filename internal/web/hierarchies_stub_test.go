@@ -531,7 +531,7 @@ func TestCenterChangeStubbed(t *testing.T) {
 	p := b.get(path + "?done=requested").page(t)
 	holds(t, "the change", p.mainText(), "Center change", "Requested The change waits for a controller's approval", "Cost center 1000",
 		"Hierarchy STANDARD", "Node ADMIN Administration", "Locked for actual costs Yes", "Parent node None: out of the hierarchy", "Position 3",
-		"Companies Acme GmbH, b", "note kept", "Belongs with administration", "Avery Stone")
+		"Companies "+id.company.String()+", b", "note kept", "Belongs with administration", "Avery Stone")
 	if !linksOf(p)[ui.ApprovalsPath+"/"+id.request.String()] {
 		t.Error("the change: no link to its approval request")
 	}
@@ -541,18 +541,15 @@ func TestCenterChangeStubbed(t *testing.T) {
 	moved.Kind, moved.HierarchyID = "move", gen.OptUUID{}
 	moved.Payload = gen.CenterChangePayload{"profit_center": jx.Raw(fmt.Sprintf(`{"id":%q}`, id.pc)), "segment": jx.Raw(`{"id":null}`)}
 	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
-	st.routes["GET /v1/segments/"] = answerOf(t, &gen.Segment{ID: segment, Version: 1, CreatedAt: stubDay, UpdatedAt: stubDay, Code: "SEG1",
-		Name: "Segment one"})
 	holds(t, "a move", b.get(path).page(t).mainText(), "Profit center PC1 Region one", "Segment None")
 	moved.Payload = gen.CenterChangePayload{"segment": jx.Raw(fmt.Sprintf(`{"id":%q}`, segment)), "other": jx.Raw(`{"id":"x","more":1}`)}
 	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
-	holds(t, "a move to a segment", b.get(path).page(t).mainText(), "Segment SEG1 Segment one", `other {"id":"x","more":1}`)
-	st.routes["GET /v1/segments/"], st.routes["GET /v1/profit-centers/"] = hierUnavailable, hierUnavailable
-	holds(t, "a move unread", b.get(path).page(t).mainText(), "Segment "+segment.String())
+	holds(t, "a move to a segment", b.get(path).page(t).mainText(), "Segment "+segment.String(), `other {"id":"x","more":1}`)
+	st.routes["GET /v1/profit-centers/"] = hierUnavailable
 	moved.Payload = gen.CenterChangePayload{"profit_center": jx.Raw(fmt.Sprintf(`{"id":%q}`, id.pc))}
 	st.routes["GET /v1/center-changes/"] = answerOf(t, moved)
 	holds(t, "a move's profit center unread", b.get(path).page(t).mainText(), "Profit center "+id.pc.String())
-	holds(t, "logged", s.logs.String(), "getSegment")
+	holds(t, "logged", s.logs.String(), "getProfitCenter")
 	st.routes["GET /v1/profit-centers/"] = answerOf(t, hierProfitCenterJSON(id))
 	rejected := hierChangeJSON(id, "rejected")
 	rejected.CostCenterID, rejected.ProfitCenterID = gen.OptUUID{}, gen.NewOptUUID(id.pc)
