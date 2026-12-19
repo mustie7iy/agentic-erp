@@ -167,9 +167,17 @@ type OutboundClosed struct {
 type OutboundPartialIssue struct {
 	No       int32
 	Issue    OutboundMove
+	Items    []OutboundIssued
 	Cost     Money
 	Reversal *OutboundMove
 	Reverse  *OutboundAction
+}
+
+// OutboundIssued is what a partial goods issue issued of one of the
+// delivery's items: the item's number and the quantity in its unit.
+type OutboundIssued struct {
+	No             int32
+	Quantity, Unit string
 }
 
 // OutboundCompliance is a delivery's trade compliance screening: its

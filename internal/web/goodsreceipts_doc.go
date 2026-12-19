@@ -64,7 +64,7 @@ func (s *Server) showGoodsReceipt(w http.ResponseWriter, r *http.Request, p *per
 		gp.Entry = entryPath(entry)
 	}
 	if of, ok := g.ReversalOfID.Get(); ok {
-		gp.ReversalOf = goodsReceiptPath(of)
+		gp.ReversalOf, gp.ReversalOfNumber = goodsReceiptPath(of), s.goodsReceiptNumber(ctx, of)
 	}
 	order, number := s.orderOf(ctx, m, g.Items)
 	gp.Order = order
@@ -163,4 +163,17 @@ func (s *Server) reverseGoodsReceipt(w http.ResponseWriter, r *http.Request, p *
 	if prob, show := s.refusal(w, r, p, "reverseGoodsReceipt", res, err); show {
 		s.showGoodsReceipt(w, r, p, m, id, int(prob.Status), t, explainIn(goodsProblems, i18n.GRReverseRefusedTitle, prob, m))
 	}
+}
+
+// goodsReceiptNumber is the number of the movement a reversal reverses,
+// read with the reversal's own permission; "" when it could not be read
+// (logged): the page still links it.
+func (s *Server) goodsReceiptNumber(ctx context.Context, id uuid.UUID) string {
+	res, err := s.API.GetGoodsReceipt(ctx, gen.GetGoodsReceiptParams{ID: id})
+	got, ok := res.(*gen.GetGoodsReceiptOKHeaders)
+	if !ok {
+		s.warnUnread(ctx, "web: the movement a reversal reverses could not be read", "getGoodsReceipt", res, err)
+		return ""
+	}
+	return got.Response.DocumentNumber
 }

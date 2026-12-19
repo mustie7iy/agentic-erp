@@ -93,7 +93,8 @@ func outboundPage(full bool) OutboundPage {
 	op.Items, op.Cost, op.Issue, op.Reversal, op.StockUnread = []OutboundItem{stocked}, &cost, move, move, false
 	op.ClosedShort = &OutboundClosed{Date: day, Code: "DAMAGED", Reason: "Damaged in the warehouse", Note: "Two cracked"}
 	op.Cancelled = &OutboundClosed{Date: day, Reason: "Customer withdrew"}
-	op.Partials = []OutboundPartialIssue{{No: 1, Issue: *move, Cost: cost, Reverse: outboundAction(OutboundReversePartial, false)},
+	op.Partials = []OutboundPartialIssue{{No: 1, Issue: *move, Cost: cost, Reverse: outboundAction(OutboundReversePartial, false),
+		Items: []OutboundIssued{{No: 1, Quantity: "2", Unit: "EA"}, {No: 3, Quantity: "1.5", Unit: "KG"}}},
 		{No: 2, Issue: *move, Cost: cost, Reversal: move}}
 	op.Partials[0].Reverse.IssueNo = 1
 	op.Compliance = &OutboundCompliance{Status: Label{Key: i18n.OutboundComplianceReleased}, Reason: "OK1", By: "Carla", At: &day}
@@ -193,6 +194,30 @@ func TestOutboundDocumentShows(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("got no %s", want)
 		}
+	}
+}
+
+// TestOutboundShortfallReasonNotOptional: the close-short form's reason
+// is not marked optional, as the API requires it once the tenant has
+// shortfall reasons; the note is.
+func TestOutboundShortfallReasonNotOptional(t *testing.T) {
+	got := markup(t, outboundCloseShortForm(*outboundAction(OutboundCloseShort, false)))
+	if n := strings.Count(got, `class="erp-opt"`); n != 1 {
+		t.Errorf("fields marked optional: got %d, want 1 (the note alone)", n)
+	}
+}
+
+// TestOutboundPartialItems: a partial goods issue shows what it issued of
+// each item, in its unit; one the API gives no items for shows the dash.
+func TestOutboundPartialItems(t *testing.T) {
+	got := markup(t, outboundPartials(outboundPage(true).Partials))
+	for _, want := range []string{"Item 1:", "Item 3:", "KG"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got no %q in %s", want, got)
+		}
+	}
+	if got := markup(t, outboundIssued(nil)); got != markup(t, none) {
+		t.Errorf("no items: got %s, want the dash", got)
 	}
 }
 

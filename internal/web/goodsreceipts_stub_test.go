@@ -172,8 +172,18 @@ func TestGoodsReceiptStubbed(t *testing.T) {
 		not    []string
 	}{
 		"a reversal of two orders' items": {all, func(rs map[string]http.HandlerFunc) { rs["GET /v1/goods-receipts/"] = tagged(`"g2"`, two) }, 200,
-			[]string{"Reversal of a receipt (102)", "Show the movement this one reverses", "1 Purchase order 1 4 EA", "2 Purchase order 3 (1) EA consignment"},
+			[]string{"Reversal of a receipt (102)", "Reverses 50000001", "Show the movement this one reverses", "1 Purchase order 1 4 EA",
+				"2 Purchase order 3 (1) EA consignment"},
 			[]string{"Reverse this movement", "Show the purchase order", "4500000001"}},
+		"the movement reversed unread": {all, func(rs map[string]http.HandlerFunc) {
+			rs["GET /v1/goods-receipts/"] = func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, first.String()) {
+					answer(403, problemJSON(403, "identity.permission_missing"))(w, r)
+					return
+				}
+				tagged(`"g2"`, two)(w, r)
+			}
+		}, 200, []string{"Reversal of a receipt (102)", "Show the movement this one reverses"}, []string{"Reverses"}},
 		"may only read receipts": {[]string{permReadReceipts}, func(map[string]http.HandlerFunc) {}, 200, []string{"1 Purchase order 1 (4) EA"},
 			[]string{"Reverse this movement", "Show the purchase order", "Show the journal entry", "Company"}},
 		"the order unread": {all, func(rs map[string]http.HandlerFunc) {
@@ -490,6 +500,8 @@ func TestPostGoodsStubbed(t *testing.T) {
 			[2]string{"posting_date", "2026-03-20"}},
 		"a return without a reason": {giveBack, nil, []string{"Enter why the goods go back."}, [2]string{"quantity_1", "2.5"}},
 		"a return's long reason":    {giveBack, url.Values{"reason": {long}}, []string{"Shorten the reason to 200 characters."}, [2]string{"quantity_1", "2.5"}},
+		"a return's reason of spaces": {giveBack, url.Values{"reason": {"   "}}, []string{"Enter why the goods go back."},
+			[2]string{"reason", "   "}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sent = ""

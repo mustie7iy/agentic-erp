@@ -95,7 +95,8 @@ func (os *outboundStub) deliveries() map[string]*gen.OutboundDelivery {
 	open := os.delivery(os.open, "OD1", "created", "partly_picked")
 	open.TradeCompliance = gen.NewOptOutboundDeliveryTradeCompliance(gen.OutboundDeliveryTradeCompliance{Status: "blocked", ReasonCode: gen.NewOptString("SPL")})
 	open.PartialGoodsIssues = []gen.OutboundDeliveryPartialIssue{{GoodsIssueNo: 1, GoodsIssueDate: day, MaterialDocumentID: doc, MaterialDocumentNumber: "4900000001",
-		CostOfGoodsSold: eur("4.00")}}
+		CostOfGoodsSold: eur("4.00"), Items: []gen.OutboundDeliveryPartialIssueItem{{ItemNo: 1, Quantity: gen.Quantity{Value: "2", Unit: "EA"}, Cost: eur("2.00")},
+			{ItemNo: 2, Quantity: gen.Quantity{Value: "1.5", Unit: "KG"}, Cost: eur("2.00")}}}}
 	issued := os.delivery(os.issued, "OD2", "goods_issued", "picked")
 	issued.GoodsIssueDate, issued.MaterialDocumentID, issued.MaterialDocumentNumber = gen.NewOptDate(day), gen.NewOptUUID(doc), gen.NewOptString("4900000002")
 	issued.CostOfGoodsSold, issued.Items[0].Cost = gen.NewOptMoney(eur("20.00")), gen.NewOptMoney(eur("20.00"))
@@ -239,7 +240,7 @@ func TestOutboundStubbed(t *testing.T) {
 		"a filter":        {"/outbound-deliveries?legal_entity_id=x", http.StatusBadRequest, []string{"A filter in the address is not valid"}},
 		"refused":         {"/outbound-deliveries?number=REFUSED", http.StatusForbidden, []string{"The outbound deliveries cannot be shown", "identity.permission_missing"}},
 		"open": {open + "?done=created", http.StatusOK, []string{"The outbound delivery was created.", "Outbound delivery OD1", "40", "Blocked", "SPL",
-			"Record picking", "Post goods issue", "Release the block", "Close short", "Reverse partial goods issue 1", "4900000001",
+			"Record picking", "Post goods issue", "Release the block", "Close short", "Reverse partial goods issue 1", "4900000001", "Issued Cost of goods sold 1 2026-11-21 4900000001 Item 1: 2 EA ; Item 2: 1.5 KG 4.00 EUR",
 			`href="/outbound-deliveries/` + os.open.String() + `/partial"`, `href="/materials/` + os.material.String() + `"`, `href="/billing/new?order=` + order + `"`}},
 		"issued": {outboundPath(os.issued), http.StatusOK, []string{"Goods issued", "4900000002", "20.00", "Carla", "Dana", "Damaged", "Record the receipt",
 			`href="/customers/`, `href="/stock-movements/`}},
