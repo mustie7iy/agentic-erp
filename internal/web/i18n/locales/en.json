@@ -6301,6 +6301,8 @@
   "hier.asked.lock.plan": "Locked for planning",
   "hier.asked.locked": "Locked",
   "hier.asked.companies": "Companies",
+  "hier.asked.segment": "Segment",
+  "hier.asked.empty": "None",
   "hier.requested.title": "Requested",
   "hier.requested": "The change waits for a controller's approval. It applies once approved; until then nothing has changed.",
   "hier.waiting.title": "Waiting for approval",

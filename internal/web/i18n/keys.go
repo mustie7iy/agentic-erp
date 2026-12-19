@@ -6483,6 +6483,8 @@ const (
 	HierAskedLockPlan         Key = "hier.asked.lock.plan"
 	HierAskedLocked           Key = "hier.asked.locked"
 	HierAskedCompanies        Key = "hier.asked.companies"
+	HierAskedSegment          Key = "hier.asked.segment"
+	HierAskedEmpty            Key = "hier.asked.empty"
 	HierRequestedTitle        Key = "hier.requested.title"
 	HierRequested             Key = "hier.requested"
 	HierWaitingTitle          Key = "hier.waiting.title"

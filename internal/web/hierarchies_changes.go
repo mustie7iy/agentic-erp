@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -38,7 +39,8 @@ var (
 		"name": i18n.HierAskedName, "position": i18n.HierAskedPosition, "valid_from": i18n.HierAskedValidFrom, "valid_to": i18n.HierAskedValidTo,
 		"category": i18n.HierAskedCategory, "profit_center_id": i18n.HierAskedProfitCenter, "standard_node_id": i18n.HierAskedStandardNode,
 		"lock_actual_cost": i18n.HierAskedLockCost, "lock_actual_revenue": i18n.HierAskedLockRevenue, "lock_plan": i18n.HierAskedLockPlan,
-		"locked": i18n.HierAskedLocked, "legal_entity_ids": i18n.HierAskedCompanies}
+		"locked": i18n.HierAskedLocked, "legal_entity_ids": i18n.HierAskedCompanies, "profit_center": i18n.HierAskedProfitCenter,
+		"segment": i18n.HierAskedSegment}
 )
 
 // hierSubjectCodes are the codes of what changes name, by id: the cost
@@ -236,6 +238,7 @@ func (s *Server) hierChangeDocument(w http.ResponseWriter, r *http.Request, p *p
 	}
 	c := got.Response
 	codes, known := s.hierChangeSubjects(r.Context(), c)
+	s.hierPayloadNames(r.Context(), m, c.Payload, known)
 	ids := []uuid.UUID{c.RequestedBy}
 	if by, ok := c.UpdatedBy.Get(); ok {
 		ids = append(ids, by)
@@ -290,9 +293,52 @@ func (s *Server) hierChangeSubjects(ctx context.Context, c gen.CenterChange) (hi
 	return codes, known
 }
 
+// hierPayloadNames adds to known the names of what a change's payload
+// names by id beyond its subjects: a move's profit center or segment
+// (written as an object of the id) and an assignment's companies, each
+// read where the person may; one that cannot be read is logged and shown
+// by id.
+func (s *Server) hierPayloadNames(ctx context.Context, m me, payload gen.CenterChangePayload, known map[string]string) {
+	if id, ok := hierRefID(payload["profit_center"]); ok {
+		res, err := s.API.GetProfitCenter(ctx, gen.GetProfitCenterParams{ID: id})
+		if got, ok := res.(*gen.GetProfitCenterOKHeaders); ok {
+			known[id.String()] = codeName(got.Response.Code, got.Response.Name)
+		} else {
+			s.warnUnread(ctx, "web: a center change's new profit center could not be read", "getProfitCenter", res, err)
+		}
+	}
+	if id, ok := hierRefID(payload["segment"]); ok {
+		res, err := s.API.GetSegment(ctx, gen.GetSegmentParams{ID: id})
+		if got, ok := res.(*gen.GetSegmentOKHeaders); ok {
+			known[id.String()] = codeName(got.Response.Code, got.Response.Name)
+		} else {
+			s.warnUnread(ctx, "web: a center change's new segment could not be read", "getSegment", res, err)
+		}
+	}
+	if _, ok := payload["legal_entity_ids"]; ok {
+		for id, name := range s.companies(ctx, m) {
+			known[id.String()] = name
+		}
+	}
+}
+
+// hierRefID is the id of an object the API wrote as {"id": …}; false
+// when raw is none, not such an object, or its id is null.
+func hierRefID(raw []byte) (uuid.UUID, bool) {
+	var ref struct {
+		ID *uuid.UUID `json:"id"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &ref) != nil || ref.ID == nil {
+		return uuid.UUID{}, false
+	}
+	return *ref.ID, true
+}
+
 // hierAsked are the fields a change asks for, by name, each as the API
 // wrote it: a yes or no, none, a text (an id of a node or a center the
-// page knows by its code and name), or a number or a list as written.
+// page knows by its code and name), an object of an id (a move's center or
+// segment, by its code and name where known, or none), a list of ids
+// (companies, by name where known), or a number or a list as written.
 func hierAsked(payload gen.CenterChangePayload, known map[string]string) []ui.HierAsked {
 	keys := make([]string, 0, len(payload))
 	for k := range payload {
@@ -303,20 +349,43 @@ func hierAsked(payload gen.CenterChangePayload, known map[string]string) []ui.Hi
 	for _, k := range keys {
 		raw := strings.TrimSpace(string(payload[k]))
 		a := ui.HierAsked{Field: labelOf(hierAskedFields, k), Text: raw}
-		var text string
-		switch {
-		case raw == "null":
-			a.None = true
-		case raw == "true" || raw == "false":
-			yes := raw == "true"
-			a.Yes = &yes
-		case json.Unmarshal([]byte(raw), &text) == nil:
-			a.Text = text
-			if name, ok := known[text]; ok {
-				a.Text = name
-			}
-		}
+		hierAskedValue(&a, raw, known)
 		out = append(out, a)
 	}
 	return out
+}
+
+// hierAskedValue reads what one field asks for into a.
+func hierAskedValue(a *ui.HierAsked, raw string, known map[string]string) {
+	var (
+		text string
+		ref  map[string]*string
+		list []string
+	)
+	switch {
+	case raw == "null":
+		a.None = true
+	case raw == "true" || raw == "false":
+		yes := raw == "true"
+		a.Yes = &yes
+	case json.Unmarshal([]byte(raw), &text) == nil:
+		a.Text = cmp.Or(known[text], text)
+	case json.Unmarshal([]byte(raw), &ref) == nil && len(ref) == 1 && hasKey(ref, "id"):
+		if id := ref["id"]; id == nil {
+			a.Empty = true
+		} else {
+			a.Text = cmp.Or(known[*id], *id)
+		}
+	case json.Unmarshal([]byte(raw), &list) == nil:
+		for i, id := range list {
+			list[i] = cmp.Or(known[id], id)
+		}
+		a.Text = strings.Join(list, ", ")
+	}
+}
+
+// hasKey reports whether the map holds the key, whatever its value.
+func hasKey[V any](m map[string]V, key string) bool {
+	_, ok := m[key]
+	return ok
 }

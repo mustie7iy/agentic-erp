@@ -6301,6 +6301,8 @@
   "hier.asked.lock.plan": "Bloqué pour la planification",
   "hier.asked.locked": "Bloqué",
   "hier.asked.companies": "Sociétés",
+  "hier.asked.segment": "Segment",
+  "hier.asked.empty": "Aucun",
   "hier.requested.title": "Demandée",
   "hier.requested": "La modification attend l'approbation d'un contrôleur. Elle s'applique une fois approuvée ; d'ici là, rien n'a changé.",
   "hier.waiting.title": "En attente d'approbation",
