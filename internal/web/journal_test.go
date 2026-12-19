@@ -895,11 +895,7 @@ func TestJournalAsOthers(t *testing.T) {
 	r := outsider.get("/journal")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The entries could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).navLinks() {
-		if attrOf(a, "href") == "/journal" {
-			t.Error("the outsider's navigation offers the journal")
-		}
-	}
+	offersNone(t, "the outsider's list", r.page(t), "/journal")
 	for _, path := range []string{parkedPath(d.proposal), entryPath(d.centered), "/journal/entries", parkedPath(d.proposal) + "/edit"} {
 		got := outsider.get(path)
 		status(t, path, got, http.StatusForbidden)
