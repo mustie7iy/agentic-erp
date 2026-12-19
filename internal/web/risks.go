@@ -120,7 +120,7 @@ func (s *Server) riskList(w http.ResponseWriter, r *http.Request, p *person) {
 func riskListParams(f ui.RiskFilters) (gen.ListRisksParams, bool) {
 	params := gen.ListRisksParams{Status: optional(f.Status), Category: optional(f.Category), PageSize: gen.NewOptInt32(riskPageSize)}
 	if f.ScoreMin != "" {
-		n, err := strconv.Atoi(f.ScoreMin)
+		n, err := strconv.ParseInt(f.ScoreMin, 10, 32)
 		if err != nil || n < 1 || n > 25 {
 			return params, false
 		}

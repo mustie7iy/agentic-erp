@@ -128,7 +128,7 @@ func riskForms(id uuid.UUID, p *person, tag string, t riskTyped) (*ui.RiskRateFo
 // riskLevel is a likelihood or an impact as chosen: 1 to 5, or what is
 // wrong with it.
 func riskLevel(v string, needed i18n.Key) (int32, i18n.Key) {
-	n, err := strconv.Atoi(v)
+	n, err := strconv.ParseInt(v, 10, 32)
 	if err != nil || n < 1 || n > 5 {
 		return 0, needed
 	}

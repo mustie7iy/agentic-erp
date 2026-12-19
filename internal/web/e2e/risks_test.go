@@ -99,7 +99,7 @@ func TestRiskJobsInTheBrowser(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, phone, "/risks/"+k.risk+"/close", "Saisissez la raison.")
+	waitForText(t, phone, "/risks/"+k.risk+"/close", "Entrez le motif.")
 	audit(t, phone, src, "fr-CA", "ltr", 390)
 	if err := chromedp.Do(phone,
 		chromedp.WaitVisible(chromedp.CSS("#risk-close-text")),
