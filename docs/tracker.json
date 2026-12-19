@@ -10310,9 +10310,23 @@
      },
      {
       "s": "D",
+      "t": "Administration's risk register on the design system (batch 135, wave 2, lane risks), calling only operations that exist, with its texts in English and Canadian French, its refusals explained and its navigation row built in a new compliance group: the register by score (status, category, least inherent score, ordered by the inherent or residual score), a risk's page with its controls and ratings, a new risk with its owner, first rating and controls, a risk's change (title, category, owner, controls) at the version read, a new inherent or residual rating, and closing a risk for good with its reason (danger). The owner is chosen among the active people for a person who may read access, else the person themselves; the controls among the library's active ones for a person who may read it. No write is x-agent:false",
+      "r": "internal/web/risks*.go · internal/web/ui/risks*.go · internal/web/i18n/problems_risks.go · internal/web/e2e/risks_test.go (TestRoundTripsOfRisks) · ADR-0085 As built (batch 135, risks)",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "Full-gate follow-up of batch 123's screens (guarded files, done in guarded4): Administration's seven problem maps (i18n.UserProblems, AccessRoleProblems, OrgUnitProblems, AgentAdminProblems, ConnProblems, HookProblems, ChangeReqProblems; the numbering's screens have none) are in internal/web/operations_test.go's list, so a code no called operation answers is refused (none was, no code dropped); an approval request's config_change summary links to the change request's page (ui.ChangeRequestPath, \"Open the change request\"), read with config.change.read, the permission that read the summary",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · internal/web/approval_draft_test.go (TestSummaries) · TestScreensAgainstTheContract · ADR-0085 As built (batch 123), As built (guarded4)",
       "src": "review:batch123",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Administration's background jobs and audit evidence on the design system (batch 135, lane oversight), with texts in English and Canadian French and two navigation rows in the monitoring group: the background jobs (listOperations by status and kind, a job's page polled while it runs, its result, the check of the audit chain's verdict, and its cancellation by a holder of platform.operation.cancel); the audit evidence exports (the list by status and company, the form of companies and period, the export's page polled while queued with its contents and files, each file downloaded as the API answers it and never cached), and the check of the audit chain from a form of its own; every refusal explained by its code, the exports human-only",
+      "r": "internal/web/oversight*.go · internal/web/ui/oversight*.go · internal/web/i18n/problems_oversight.go · internal/web/e2e/oversight_test.go (TestRoundTripsOfOversight, TestOversightInTheBrowser) · ADR-0085 As built (batch 135, lane oversight)",
+      "src": "po:2026-12-09",
       "c": []
      },
      {
@@ -10362,6 +10376,20 @@
       "t": "The company a screen opens on when its address names none (batch 131, the try-out's crawl: Ada's reports opened on Acme Corp US, first by name, not on Maple Industries Canada, where the story's data is): every screen that defaults a company takes it from one helper, defaultCompany: the company the address or form names, else the one the page the person came from named (the same-origin Referer, as SAP fills a company code from the value last entered), when the API lists it for the person, else the first by name; /counts/due's plant likewise (defaultPlant: the plant, or a plant of the company, the page before named); the asset history sheet and its order expenses default as the other reports (the CSV still needs its company named); the account statement's links from an invoice, a customer and the collection worklist carry their company; the forecast flows default to the company's local currency",
       "r": "internal/web/company_default.go (defaultCompany, defaultPlant, recentCompany) · TestDefaultCompany, TestDefaultPlant, TestRecentCompany · internal/web/e2e/company_default_test.go (TestDefaultCompanyInTheBrowser) · ADR-0052 As built (the company a screen opens on)",
       "src": "review:batch131",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Records' screens for the compliance officer (batch 135, Administration wave 2): the retention status of a company's fiscal years by document kind, each year past retention linked to its archiving and its legal hold; legal holds listed (active first), placed on a company's fiscal year or on a business partner typed by number, and released with a reason; archiving runs listed, started (a danger submit; a year already archived leads to its run), their page polled while queued and their file or its parts downloaded as the API answers, never cached. The holds' and archiving's writes are human-only; refusals are shown by code (i18n.RecordsProblems). Personal data's operations wait for January",
+      "r": "ADR-0085 · internal/web/records*.go · internal/web/ui/records*.go · internal/web/i18n/problems_records.go · internal/web/e2e/records_test.go",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Compliance's control library on the design system (batch 135, lane controls): the controls by status (active, to sign off for the current period, last test failed, retired, all) with each one's owner, frequency, last test and sign-off; a control's page with its tests and sign-offs a page at a time; a new control and an edit that sends only what changed (owner chosen among the tenant's active people, references one a line); a test dated today by default (human-only); the owner's sign-off for the current period by default and the withdrawal of the one that stands, with a reason (human-only); retirement; and the control matrix with its totals, filtered by the state of the links, the process and a framework reference, each link to a permission, a segregation-of-duties rule or a configuration path shown holding or broken and why, made from the control's page and removed from the matrix; texts in English and Canadian French, refusals explained by code, and a Compliance navigation group",
+      "r": "internal/web/controls*.go · internal/web/ui/controls*.go · internal/web/i18n/problems_controls.go · internal/web/e2e/controls_test.go (TestRoundTripsOfControls)",
+      "src": "po:2026-12-09",
       "c": []
      }
     ]

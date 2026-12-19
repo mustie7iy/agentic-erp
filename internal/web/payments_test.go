@@ -356,7 +356,7 @@ func TestRunList(t *testing.T) {
 	holds(t, "the list's columns", text(p.all("thead", "")[0]), "Document number Status Company House bank Payment date Pays items due by Total Proposed by")
 	holds(t, "the run's row", text(rows[0]), "PR100000 Proposed Acme GmbH MAIN 2026-04-15 2026-04-15 119.00 EUR proposer")
 	current := ""
-	for _, a := range p.all("a", "erp-sidenav-item") {
+	for _, a := range p.navLinks() {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -663,7 +663,7 @@ func TestRunsAsOthers(t *testing.T) {
 	r := outsider.get("/payments")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The payment runs could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).all("a", "erp-sidenav-item") {
+	for _, a := range r.page(t).navLinks() {
 		if attrOf(a, "href") == "/payments" {
 			t.Error("the outsider's navigation offers the payment runs")
 		}

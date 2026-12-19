@@ -176,8 +176,12 @@ func (s Shell) entry(r NavRow) templ.Component {
 	return navLink(r, r.Path == s.Current)
 }
 
+// navAttrs are a row's link's attributes: no class, the stylesheet styling
+// `.erp-sidenav > a` (the close link apart) as it styles
+// `.erp-sidenav-item`, so the class's bytes are not spent on every row of
+// every page (navGlyph).
 func navAttrs(r NavRow, current bool) templ.Attributes {
-	a := templ.Attributes{"class": "erp-sidenav-item", "href": href(r.Path)}
+	a := templ.Attributes{"href": href(r.Path)}
 	if current {
 		a["aria-current"] = "page"
 	}

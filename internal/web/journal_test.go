@@ -198,7 +198,7 @@ func TestParkedList(t *testing.T) {
 		t.Errorf("the list: got %d primary actions, want the new entry alone", len(primary))
 	}
 	current := ""
-	for _, a := range p.all("a", "erp-sidenav-item") {
+	for _, a := range p.navLinks() {
 		if attrOf(a, "aria-current") == "page" {
 			current = attrOf(a, "href")
 		}
@@ -895,7 +895,7 @@ func TestJournalAsOthers(t *testing.T) {
 	r := outsider.get("/journal")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The entries could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).all("a", "erp-sidenav-item") {
+	for _, a := range r.page(t).navLinks() {
 		if attrOf(a, "href") == "/journal" {
 			t.Error("the outsider's navigation offers the journal")
 		}

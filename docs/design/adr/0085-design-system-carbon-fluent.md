@@ -1749,3 +1749,133 @@ config_change summary's link to the change request's page. Not built,
 as planned: personal data, migration runs, applying a country pack, a
 richer status page, and the second wave (background jobs, audit
 evidence, controls, risks, records).
+
+## As built (batch 135, risks, 2026-12-19)
+
+Administration's second wave, lane risks: the risk register (ADR-0078
+§10-§12, §15) on the page templates, calling `listRisks`, `createRisk`,
+`getRisk`, `updateRisk`, `closeRisk`, `listRiskRatings` and
+`createRiskRating` (the plan's seven, as the contract names them on
+main), and `listControls` and `listPrincipals` as the forms' choices.
+None of the seven is x-agent:false, so none is human-only; every write
+is hidden without `grc.risk.write` and answered 403 with no form.
+
+- `/risks`: the register as the API orders it (the inherent score
+  first, highest first), filtered by status, category (its exact text),
+  a least inherent score (4, 8, 12, 16 or 20) and ordered by the
+  residual score instead; 25 to a page. Each row shows both scores as
+  "score (likelihood × impact)", the dash where a risk was never rated
+  residually.
+- `/risks/{id}`: its category, owner, who rated it before and after its
+  controls, its controls (a retired one said so) and its ratings, the
+  latest first, 25 to a page (`?ratings=` the next). While it is open,
+  for a writer: "Change the risk", a new rating (a fold: kind, likelihood,
+  impact; its own key and no If-Match, which the contract does not take)
+  and closing for good (danger, with the reason the API keeps, at the
+  version read). A closed risk, or one of a status the workspace does not
+  know, offers nothing.
+- `/risks/new` and `/risks/{id}/edit`: the owner among the tenant's
+  active people for a person holding `identity.access.read`, else the
+  person themselves (named by `listPrincipalNames`) and the risk's owner;
+  the controls among the library's active ones for a person holding
+  `grc.control.read` (else the page says it could not be read), each a
+  checkbox, with those the risk names already (a retired one offered to
+  untick). The change sends a merge patch of what differs, the controls
+  as a whole when the set differs (an empty list when every one is
+  unticked); a rating is never changed there.
+- Defaults decided (for January): the register opens on every status,
+  as the API lists it; the new risk's owner is the person themselves;
+  the least-score choices are the 5 × 5 matrix's band edges; open is a
+  warning tag, closed neutral; the nav row sits in a new Compliance group
+  (`NavGroupCompliance`, icon warning) before Monitoring, which the
+  controls' and records' lanes share.
+
+## As built (batch 135, lane oversight, 2026-12-19)
+
+The second wave's background jobs and audit evidence (oversight.go and
+its ui/, i18n and e2e files; no scaffold: the lane added its own rows
+to routes.go, the inventory, the navigation and the locale files). Two
+rows in the monitoring group: Background jobs (`/operations`, under
+`platform.operation.read`) and Audit evidence (`/audit-exports`, under
+`audit.evidence.export`).
+
+- **Background jobs**: the list (listOperations) by status tab and kind,
+  newest first, the kind in words over its code (one the workspace has
+  no words for by its code); a job's page (getOperation) with its
+  progress, who started it, its result member by member and the problem
+  that failed it. A queued or running job's page asks for its status
+  every 2 s (204 while it runs, the page again once it ends: never
+  slept on) and offers its cancellation (cancelOperation) to a holder
+  of `platform.operation.cancel`, sent with the ETag read when it is
+  sent, because a job's version moves with its progress. A check of
+  the audit chain shows its verdict: verified or not, the last number,
+  the events and anchors checked and the first number not verified.
+- **Audit evidence**: the exports' list (listAuditEvidenceExports) by
+  status and company; the form (createAuditEvidenceExport) of the
+  companies, chosen from those the person may see, the default company
+  ticked, and the company's previous calendar month; an export's page
+  (getAuditEvidenceExport), polled while queued, with what it holds, the
+  chain's check, and its files, the manifest first, each with its
+  SHA-256. A file (getAuditEvidenceExportFile) is downloaded as the API
+  answers it: `application/octet-stream`, `Cache-Control: no-store`,
+  the page's CSP, an attachment named by the export's id and the file's
+  name when the name is safe. The API's refusal
+  (`audit.client_addresses_withheld`, `audit.evidence_changed`,
+  `audit.evidence_not_completed`) is a page of its own with the way back.
+  The workspace shows every file and lets the API decide.
+- **Checking the chain** (verifyAuditChain) has a form of its own,
+  `/audit-exports/verify`, linked from the exports' list for a holder of
+  `audit.chain.verify`, with an optional first and last number, and
+  leads to the check's job.
+
+Where the contract differed from the plan: the check of the chain needs
+`audit.chain.verify`, not the export's permission, and runs at once
+(its 202 names a job already succeeded); listOperations, cancelOperation
+and verifyAuditChain are not x-agent:false (the exports are, and are
+human-only on the screens). `i18n.OversightProblems` is not yet in
+`operations_test.go`'s list (a guarded file): the batch's full-gate
+step adds it.
+
+The lane's defaults, for the product owner to overrule in January: both
+lists newest first, 25 to a page, every status first; the export form on
+the default company and the previous calendar month; the manifest first
+among the files; the note on client addresses informative only.
+
+## As built (batch 135, integration, 2026-12-19)
+
+The four lanes of the second wave merged into one Compliance group
+(`NavGroupCompliance`, one key and one label per language), placed after
+AI and agents and before Monitoring, so the service's status stays
+Administration's last row. Its order follows the officer's work from
+what could go wrong to what is kept: Risks, Controls, Control matrix,
+Retention, Legal holds, Archiving runs. The oversight lane's Background
+jobs and Audit evidence stay in Monitoring, before Status. The
+`grc.control.read` permission is one constant (`permGrcControlRead`,
+controls.go) for the controls' and the risks' screens. The records'
+lane (retention, legal holds, archiving runs, human-only writes,
+downloads never cached) and the controls' lane (the control library,
+its tests, sign-offs and matrix) recorded their pages in the tracker's
+leaves rather than here. Every GRC operation now has a screen, and the
+uGRC reason left the coverage map with them.
+
+## As built (batch 135, the navigation's weight, 2026-12-19)
+
+The Compliance group's eight rows took the reports' fullest page, the
+ledger reconciliation, to 102,434 bytes, over ADR-0052 §10's 100 KB
+(open items 101,635, trial balance 99,592). The limit stays, as in
+batch 123, and the test's data and pages stay as they were: the
+navigation, drawn on every page and growing with every screen, is drawn
+lighter instead. A row is a link without a class (`.erp-sidenav > a`,
+the close link apart, in the stylesheet, `navAttrs`), its icon the svg
+without the icon's class (`.erp-sidenav > :is(a, span) > svg` sized as
+`.erp-icon`, `navGlyph`), and a group's heading a plain `p`
+(`.erp-sidenav > p:not(.erp-sidenav-head)`); the rail hides the names
+and headings by the same structure. Nothing a person sees, reaches or
+hears changed: the icons stay `aria-hidden`, the names stay in the
+links, the current row keeps `aria-current="page"`, a planned row keeps
+its classes. The navigation went from 22,037 to 16,575 bytes (a row
+about 141 bytes, 183 before), every page 5,462 bytes lighter: 96,972,
+96,173 and 94,130 bytes for the three pages, 5.3, 6.1 and 8.1 KB under
+the limit. A row's floor is now its sprite reference (some 80 bytes of
+the 141, the path being the assets' wiring and not a screen's); the
+tables' cells are at the floor batch 123 set.

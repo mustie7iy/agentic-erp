@@ -86,6 +86,21 @@ func (p page) all(tag, class string) []*html.Node {
 	return out
 }
 
+// navLinks are the side navigation's rows that are links: the links
+// directly in the shell's nav (a row has no class of its own), the close
+// link apart.
+func (p page) navLinks() []*html.Node {
+	var out []*html.Node
+	for _, nav := range p.all("nav", "erp-sidenav") {
+		for c := nav.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && c.Data == "a" && !slices.Contains(strings.Fields(attrOf(c, "class")), "erp-sidenav-close") {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // text is an element's text, spaces collapsed.
 func text(n *html.Node) string {
 	var b strings.Builder
@@ -194,7 +209,7 @@ func TestInboxPage(t *testing.T) {
 	}
 	checkInert(t, p)
 	nav := ""
-	for _, a := range p.all("a", "erp-sidenav-item") {
+	for _, a := range p.navLinks() {
 		if attrOf(a, "aria-current") == "page" {
 			nav = attrOf(a, "href")
 		}
@@ -452,7 +467,7 @@ func TestNoPermission(t *testing.T) {
 	s, sd := approvalsStack(t)
 	b := s.as(sd.outsider)
 	home := b.get("/").page(t)
-	for _, a := range home.all("a", "erp-sidenav-item") {
+	for _, a := range home.navLinks() {
 		if attrOf(a, "href") == "/approvals" {
 			t.Error("navigation: the inbox offered to a person who may not read approvals")
 		}

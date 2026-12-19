@@ -266,7 +266,7 @@ func TestArReceiptsAsOthers(t *testing.T) {
 		r := outsider.get(path)
 		status(t, "the outsider's "+path, r, http.StatusForbidden)
 		holds(t, "the outsider's "+path, r.page(t).mainText(), says)
-		for _, a := range r.page(t).all("a", "erp-sidenav-item") {
+		for _, a := range r.page(t).navLinks() {
 			if attrOf(a, "href") == "/receipts" {
 				t.Error("the outsider's navigation offers the incoming payments")
 			}

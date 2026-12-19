@@ -135,8 +135,8 @@ func TestDateInstant(t *testing.T) {
 	}
 }
 
-// TestNavGlyph: a navigation row's icon is the svg alone with the icon's
-// class, decoration, inline or by reference to the sprite, in the weight
+// TestNavGlyph: a navigation row's icon is the svg alone, without the
+// icon's class, decoration, inline or by reference to the sprite, in the weight
 // asked; a name the set does not hold is refused with nothing written.
 func TestNavGlyph(t *testing.T) {
 	inline, sprite := locale(t), WithIconSprite(locale(t), "/static/img/icons.0123456789ab.svg")
@@ -145,10 +145,10 @@ func TestNavGlyph(t *testing.T) {
 		g            navGlyph
 		prefix, want string
 	}{
-		"inline":          {inline, navGlyph{name: "people"}, `<svg class="erp-icon" aria-hidden="true" xmlns=`, `</svg>`},
-		"by reference":    {sprite, navGlyph{name: "home"}, `<svg class="erp-icon" aria-hidden="true"><use `, `icons.0123456789ab.svg#home"/></svg>`},
-		"filled":          {sprite, navGlyph{name: "home", filled: true}, `<svg class="erp-icon" aria-hidden="true"><use `, `#home-filled"/></svg>`},
-		"no filled shape": {sprite, navGlyph{name: "server", filled: true}, `<svg class="erp-icon"`, `#server"/></svg>`},
+		"inline":          {inline, navGlyph{name: "people"}, `<svg aria-hidden="true" xmlns=`, `</svg>`},
+		"by reference":    {sprite, navGlyph{name: "home"}, `<svg aria-hidden="true"><use `, `icons.0123456789ab.svg#home"/></svg>`},
+		"filled":          {sprite, navGlyph{name: "home", filled: true}, `<svg aria-hidden="true"><use `, `#home-filled"/></svg>`},
+		"no filled shape": {sprite, navGlyph{name: "server", filled: true}, `<svg aria-hidden="true">`, `#server"/></svg>`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := html(t, tc.ctx, tc.g); !strings.HasPrefix(got, tc.prefix) || !strings.HasSuffix(got, tc.want) {
