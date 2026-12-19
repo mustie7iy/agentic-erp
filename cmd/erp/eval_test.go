@@ -20,12 +20,9 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/apitools"
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
-	"github.com/mustie7iy/agentic-erp/internal/bidagent"
 	capturepkg "github.com/mustie7iy/agentic-erp/internal/capture"
 	"github.com/mustie7iy/agentic-erp/internal/cashagent"
 	"github.com/mustie7iy/agentic-erp/internal/controlplane"
-	"github.com/mustie7iy/agentic-erp/internal/countagent"
-	"github.com/mustie7iy/agentic-erp/internal/demandagent"
 	"github.com/mustie7iy/agentic-erp/internal/eval"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/llm"
@@ -273,7 +270,7 @@ func TestEvalSuites(t *testing.T) {
 			now := cellClock(t, s.Agent)
 			c := newReplayCell(t, now)
 			agentDay = now
-			t.Cleanup(func() { agentDay = nil })
+			t.Cleanup(func() { agentDay = time.Now })
 			if s.Agent == replenishmentagent.Type {
 				planRuns(t, now)
 			}
@@ -297,32 +294,31 @@ func TestEvalSuites(t *testing.T) {
 	}
 }
 
-// cellClock is the replay cell's clock for a suite: the forecast agent's
-// steps back from a weekend in company 2000's zone to the Friday before,
-// since its cases leave unpaid what was forecast for today, and every
-// forecast falls on a business day (evals/cash); the bid comparison
-// agent's stands at noon on 2026-11-16 in company 3000's zone,
-// America/Toronto, since its RFQs take numbers of
-// fiscal year 2026 and are due and valid on dates of its own
-// (evals/bid_comparison), and so do the count planning and demand
-// forecasting agents', whose materials take numbers and post documents of
-// 2026 (evals/count_planning, evals/demand_forecast), and the
-// replenishment agent's, whose suppliers' receipts of 2026 are measured
-// over the year ending on its run's day (evals/replenishment); every
-// other suite's is the time.
+// cellClock is the replay cell's clock for a suite: noon on 2026-11-16 in
+// company 3000's zone, America/Toronto, a Monday, whatever day the test
+// runs, since the suites' cases are dated in 2026 and its number ranges
+// open that fiscal year alone (evals/configuration.yaml): the bid
+// comparison agent's RFQs are due and valid on dates of their own
+// (evals/bid_comparison), the count planning and demand forecasting
+// agents' materials post documents of 2026 (evals/count_planning,
+// evals/demand_forecast), the replenishment agent's suppliers' receipts
+// of 2026 are measured over the year ending on its run's day
+// (evals/replenishment), and on the wall clock a suite posting on its day
+// would find no number range from 2027 on. The forecast agent's steps
+// back from a weekend in company 2000's zone to the Friday before, since
+// its cases leave unpaid what was forecast for today, and every forecast
+// falls on a business day (evals/cash).
 func cellClock(t *testing.T, agent string) func() time.Time {
 	t.Helper()
-	if agent == bidagent.Type || agent == countagent.Type || agent == demandagent.Type || agent == replenishmentagent.Type {
-		return func() time.Time { return time.Date(2026, 11, 16, 17, 0, 0, 0, time.UTC) }
-	}
+	fixed := time.Date(2026, 11, 16, 17, 0, 0, 0, time.UTC)
 	if agent != cashagent.Type {
-		return time.Now
+		return func() time.Time { return fixed }
 	}
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func() time.Time { return businessDay(time.Now().In(berlin)) }
+	return func() time.Time { return businessDay(fixed.In(berlin)) }
 }
 
 // businessDay is the time on the last weekday on or before it.
