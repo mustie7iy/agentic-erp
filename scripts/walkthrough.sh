@@ -763,7 +763,8 @@ vault_put() {
 # close_accrual_agent and close_variance_agent write and remove);
 # otherwise, for an agent's request, from model-agents/, which the story
 # never writes: the try-out (scripts/try-it.sh) puts its canned agent
-# scripts there once the story has ended; otherwise with the text of
+# scripts there once the story has ended, answered a second a turn
+# (-pace); otherwise with the text of
 # model-answer.json, which step 18 writes.
 model_stub() {
   local stub="$BIN/modelstub"
@@ -776,7 +777,7 @@ model_stub() {
   fi
   echo '{}' >"$WORK/model-answer.json"
   rm -rf "$WORK/model-agents" # a try-out's, from a work directory used again: the story never answers from them
-  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" -agents "$WORK/model-agents" >"$WORK/model.log" 2>&1 &
+  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" -agents "$WORK/model-agents" -pace 1s >"$WORK/model.log" 2>&1 &
   MODEL_PID=$!
   export ERP_MODEL_API_KEY=walkthrough ERP_MODEL_ENDPOINT="http://$MODEL_ADDR"
 }

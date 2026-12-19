@@ -48,6 +48,7 @@ func main() {
 	answer := flag.String("answer", "", "the file whose text every message answers")
 	script := flag.String("script", "", "the file of turns that answer messages while it exists")
 	agents := flag.String("agents", "", "the directory of agent scripts that answer an agent's messages while it exists")
+	flag.DurationVar(&pace, "pace", 0, "how long an agent script's answer waits, as a model's would")
 	flag.Parse()
 	srv := &http.Server{Addr: *addr, Handler: handler(*answer, *script, *agents), ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
@@ -129,6 +130,12 @@ func fill(input string, vars map[string]string, body string) (string, error) {
 	return fillValues(input, values)
 }
 
+// pace is how long an agent script's answer waits (-pace): a model takes
+// seconds a turn, and an agent whose turns came back at once would send
+// the API its calls faster than a principal may (ERP_RATE_LIMIT_PRINCIPAL),
+// as an access review of every principal did in the try-out (429).
+var pace time.Duration
+
 func handler(answer, script, agents string) http.Handler {
 	p := &player{}
 	mux := http.NewServeMux()
@@ -181,6 +188,7 @@ func reply(p *player, answer, script, agents string, body []byte) ([]map[string]
 		return []map[string]any{{"type": "text", "text": t.Final}}, "end_turn", nil
 	}
 	if content, stop, ok, err := agentReply(agents, body); ok {
+		time.Sleep(pace)
 		return content, stop, err
 	}
 	text, err := os.ReadFile(answer) // #nosec G304 -- the walkthrough names its own file

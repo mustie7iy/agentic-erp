@@ -52,6 +52,15 @@ type Call struct {
 	Input  json.RawMessage `json:"input"`
 }
 
+// MaxCallsPerTurn is the most tool calls one turn makes: a turn's calls
+// beyond it go to the turns after it. The agent runs one turn's calls at
+// once, each two requests to the API (the call and its record), and the
+// API limits a principal's requests (ERP_RATE_LIMIT_PRINCIPAL, 50 a
+// second, 100 at once): an access review of every principal in one turn
+// had some recommendations refused with 429 in the try-out. With -pace
+// the turns come no faster than a model's.
+const MaxCallsPerTurn = 5
+
 // message is what the stand-in reads of a Messages request: the system
 // prompt, a text or text blocks, and the messages, the first of them the
 // prompt.
@@ -156,12 +165,17 @@ func (s AgentScript) play(m message) ([]map[string]any, string, error) {
 			turns = append(turns, []map[string]any{{"type": "text", "text": t.Final}})
 			continue
 		}
-		calls, err := t.calls(prompt, values, len(turns)+1)
+		calls, err := t.calls(prompt, values)
 		if err != nil {
 			return nil, "", fmt.Errorf("agent script %s, turn %d: %w", s.Agent, i+1, err)
 		}
-		if len(calls) > 0 {
-			turns = append(turns, calls)
+		for len(calls) > 0 {
+			n := min(len(calls), MaxCallsPerTurn)
+			for j, c := range calls[:n] {
+				c["id"] = fmt.Sprintf("toolu_standin_%d_%d", len(turns)+1, j+1)
+			}
+			turns = append(turns, calls[:n])
+			calls = calls[n:]
 		}
 	}
 	if played >= len(turns) {
@@ -203,9 +217,8 @@ func (s AgentScript) values(prompt string) (map[string]string, error) {
 	return values, nil
 }
 
-// calls are the turn's tool calls the prompt leaves, each input filled,
-// numbered from the turn's number.
-func (t AgentTurn) calls(prompt string, values map[string]string, turn int) ([]map[string]any, error) {
+// calls are the turn's tool calls the prompt leaves, each input filled.
+func (t AgentTurn) calls(prompt string, values map[string]string) ([]map[string]any, error) {
 	var out []map[string]any
 	for _, c := range t.Calls {
 		applies, err := c.applies(prompt)
@@ -224,8 +237,7 @@ func (t AgentTurn) calls(prompt string, values map[string]string, turn int) ([]m
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, map[string]any{"type": "tool_use", "id": fmt.Sprintf("toolu_standin_%d_%d", turn, len(out)+1),
-				"name": c.Tool, "input": json.RawMessage(input)})
+			out = append(out, map[string]any{"type": "tool_use", "name": c.Tool, "input": json.RawMessage(input)})
 		}
 	}
 	return out, nil

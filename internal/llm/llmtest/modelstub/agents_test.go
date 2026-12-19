@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -196,6 +197,26 @@ func TestAgentScriptRefusals(t *testing.T) {
 			t.Errorf("got %v %v, want the agent scripts refused", ok, err)
 		}
 	})
+}
+
+// TestManyCalls: a turn's calls beyond MaxCallsPerTurn go to the next
+// turns, numbered on.
+func TestManyCalls(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.json"), `{"agent": "a", "system": "^You", "turns": [
+	  {"calls": [{"each": "Object (?P<o>[0-9]+)", "tool": "x", "input": {"id": "{{o}}"}}]}, {"final": "Done."}]}`)
+	srv := httptest.NewServer(handler(filepath.Join(dir, "none"), "", dir))
+	t.Cleanup(srv.Close)
+	prompt := strings.Repeat("Object 7\n", MaxCallsPerTurn+3)
+	for played, want := range []int{MaxCallsPerTurn, 3} {
+		_, got := post(t, srv.URL, request(t, "You test.", prompt, played))
+		if a := decode(t, got); len(a.Content) != want || a.Content[0].ID != fmt.Sprintf("toolu_standin_%d_1", played+1) {
+			t.Errorf("turn %d: got %s, want %d calls numbered from toolu_standin_%d_1", played+1, got, want, played+1)
+		}
+	}
+	if _, got := post(t, srv.URL, request(t, "You test.", prompt, 2)); !strings.Contains(got, "Done.") {
+		t.Errorf("got %s, want Done. after the calls", got)
+	}
 }
 
 // TestTexts: a content's text is a string's, or its text blocks' joined;

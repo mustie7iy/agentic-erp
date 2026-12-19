@@ -436,7 +436,11 @@ ended with no recommendation).
    walkthrough passes `-agents $WORK/model-agents`, which the story never
    writes (and clears at the start): its per-step `model-script.json` still
    wins while it exists, and a capture's request, which no agent script
-   matches, still gets `model-answer.json`.
+   matches, still gets `model-answer.json`. A turn makes at most five tool calls
+   and the stand-in answers an agent script's turn after a second
+   (`-pace 1s`), as a model takes seconds: an access review of every
+   principal in one instant turn had calls refused by the principal's
+   rate limit (429) in the try-out.
 2. **Which agents.** Scripted (`scripts/try-it/agents`), because their
    answer repeats only what the agent's code computed before the session
    or recommends nothing beyond a person's review: `risk` (keep, only on
