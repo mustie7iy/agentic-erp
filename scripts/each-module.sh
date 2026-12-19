@@ -29,6 +29,10 @@ set -euo pipefail
   echo "usage: each-module.sh COMMAND [ARG...]" >&2
   exit 2
 }
+# Absolute, from the caller's directory: the path is read in each module.
+if [ -n "${MODULE_TOOLS:-}" ]; then
+  MODULE_TOOLS="$(cd "$MODULE_TOOLS" && pwd -P)"
+fi
 cd "$(dirname "$0")/.."
 case "$1" in
 /*) ;;

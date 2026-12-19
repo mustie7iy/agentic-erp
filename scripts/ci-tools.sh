@@ -26,9 +26,9 @@ if [ "go$want" != "$TEMPORAL_GO" ]; then
   exit 1
 fi
 
-# install DIR [TOOLCHAIN]: builds each "name module@version" line of stdin
+# build_set DIR [TOOLCHAIN]: builds each "name module@version" line of stdin
 # into DIR, with the Go toolchain named, or the go on the path.
-install() {
+build_set() {
   local dir="$1" toolchain="${2:-}" name module stamp
   while read -r name module; do
     [ -n "$name" ] || continue
@@ -52,7 +52,7 @@ install() {
   done
 }
 
-install "$DIR" <<'EOF'
+build_set "$DIR" <<'EOF'
 golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0
 staticcheck honnef.co/go/tools/cmd/staticcheck@v0.8.2
 govulncheck golang.org/x/vuln/cmd/govulncheck@v1.9.0
@@ -61,7 +61,7 @@ vacuum github.com/daveshanley/vacuum@v0.32.0
 oasdiff github.com/oasdiff/oasdiff@v1.33.0
 grype github.com/anchore/grype/cmd/grype@v0.120.1
 EOF
-install "$DIR/temporal" "$TEMPORAL_GO" <<'EOF'
+build_set "$DIR/temporal" "$TEMPORAL_GO" <<'EOF'
 golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 staticcheck honnef.co/go/tools/cmd/staticcheck@v0.8.2
 govulncheck golang.org/x/vuln/cmd/govulncheck@v1.9.0
