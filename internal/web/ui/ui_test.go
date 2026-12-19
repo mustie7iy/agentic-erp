@@ -173,6 +173,11 @@ func components() map[string]templ.Component {
 			out[name] = c
 		}
 	}
+	// The Administration lanes of batch 135 (wave 2), each in its own test
+	// file.
+	for name, c := range riskComponents() {
+		out[name] = c
+	}
 	return out
 }
 
@@ -1008,6 +1013,7 @@ func TestNavFor(t *testing.T) {
 		"webhooks":        {"integration.webhook.read", "/ /webhooks /health"},
 		"agent sessions":  {"agents.session.read", "/ /agent-sessions /recommendations /agent-runs /health"},
 		"AI policy":       {"agents.ai_policy.read", "/ /ai-policy /health"},
+		"risks":           {"grc.risk.read", "/ /risks /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -1048,7 +1054,7 @@ func TestNavFor(t *testing.T) {
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
-		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health"
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /risks /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}

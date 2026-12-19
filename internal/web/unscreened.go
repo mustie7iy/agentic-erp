@@ -188,7 +188,6 @@ var unscreened = map[string]noScreen{
 	"withdrawOutgoingEInvoiceTaxData":   {catUndecided, uEInvoices, ""},
 	// grc
 	"getControlMatrix":       {catUndecided, uGRC, ""},
-	"listControls":           {catUndecided, uGRC, ""},
 	"createControl":          {catUndecided, uGRC, ""},
 	"getControl":             {catUndecided, uGRC, ""},
 	"updateControl":          {catUndecided, uGRC, ""},
@@ -200,13 +199,6 @@ var unscreened = map[string]noScreen{
 	"listControlTests":       {catUndecided, uGRC, ""},
 	"createControlTest":      {catUndecided, uGRC, ""},
 	"retireControl":          {catUndecided, uGRC, ""},
-	"createRisk":             {catUndecided, uGRC, ""},
-	"listRisks":              {catUndecided, uGRC, ""},
-	"getRisk":                {catUndecided, uGRC, ""},
-	"updateRisk":             {catUndecided, uGRC, ""},
-	"createRiskRating":       {catUndecided, uGRC, ""},
-	"listRiskRatings":        {catUndecided, uGRC, ""},
-	"closeRisk":              {catUndecided, uGRC, ""},
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},

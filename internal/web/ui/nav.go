@@ -185,6 +185,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: RecommendationsPath, Label: i18n.AgentAdminNavRecommendations, Icon: "sparkle", Any: []string{"agents.session.read"}},
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentRunsPath, Label: i18n.AgentRunNav, Icon: "send", Any: []string{"agents.session.read"}},
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
+	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: RisksPath, Label: i18n.RiskNav, Icon: "warning", Any: []string{"grc.risk.read"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
 }
 
@@ -277,6 +278,9 @@ const (
 	navIntegration   = i18n.NavGroupIntegration
 	navAI            = i18n.NavGroupAI
 	navMonitoring    = i18n.NavGroupMonitoring
+	// The compliance group of wave 2 (batch 135): the risk register, and
+	// the controls' and records' lanes' rows beside it.
+	navCompliance = i18n.NavGroupCompliance
 )
 
 // NavFor are the navigation's rows a signed-in person sees: those one of
