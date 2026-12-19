@@ -168,7 +168,8 @@ func components() map[string]templ.Component {
 	}
 	// The Administration lanes of batch 123, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{userComponents, accessRoleComponents, orgUnitComponents,
-		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents, agentRunComponents} {
+		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents, agentRunComponents,
+		oversightComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -1008,6 +1009,8 @@ func TestNavFor(t *testing.T) {
 		"webhooks":        {"integration.webhook.read", "/ /webhooks /health"},
 		"agent sessions":  {"agents.session.read", "/ /agent-sessions /recommendations /agent-runs /health"},
 		"AI policy":       {"agents.ai_policy.read", "/ /ai-policy /health"},
+		"jobs":            {"platform.operation.read", "/ /operations /health"},
+		"audit evidence":  {"audit.evidence.export", "/ /audit-exports /health"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := paths(NavFor(func(p string) bool { return p == tc.permission })); got != tc.want {
@@ -1048,7 +1051,7 @@ func TestNavFor(t *testing.T) {
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
-		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health"
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /operations /audit-exports /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}
