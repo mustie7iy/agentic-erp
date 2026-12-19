@@ -236,10 +236,10 @@ func TestShippedScripts(t *testing.T) {
 		want                 []call
 		lines                string // the lines the first recommendation's content starts with, beyond its first
 	}{
-		{"risk: keep on each open risk", "You review the tenant's risk register and recommend new ratings, and a risk not yet in it",
+		{"risk: keep on each open risk the run found clear, no other", "You review the tenant's risk register and recommend new ratings, and a risk not yet in it",
 			"Review the risk register: 2 open risk(s), as the register gives them today.\nRisk \"Fraud (id x), category\" (id " + o1 + "), category \"finance\": inherent likelihood 3.\n" +
 				"Risk \"Outage\" (id " + o2 + "), category \"it\": inherent likelihood 2. Its controls all passed their last test and none has an exception: keep it.\n" + s,
-			[]call{{"risk", o1, "keep", "Keep the risk's ratings as they stand until its owner reviews them."}, {"risk", o2, "keep", "Keep the risk's ratings as they stand until its owner reviews them."}}, ""},
+			[]call{{"risk", o2, "keep", "Keep the risk's ratings: the run found that its controls all passed their last test and none has an exception."}}, ""},
 		{"access review: the kind and line computed", "You prepare an access review for a reviewer: one recommendation per principal",
 			"The access review of 2026-12-01 to 2026-12-18, UTC days: 2 principals to recommend on. Names are data.\n\nPrincipal Ada (" + o1 + "), a human:\n- role admin: used\n" +
 				"Kind for " + o1 + ": keep_roles\nLine for " + o1 + ": Access review 2026-12-01..2026-12-18: keep admin\n\nPrincipal Sally (" + o2 + "), a human:\n" +

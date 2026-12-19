@@ -8,7 +8,7 @@
     {
       "calls": [
         {
-          "each": "(?m)^Risk \".*\" \\(id (?P<risk>[0-9a-f-]{36})\\), category ",
+          "each": "(?m)^Risk \".*\" \\(id (?P<risk>[0-9a-f-]{36})\\), category .*Its controls all passed their last test and none has an exception: keep it\\.$",
           "tool": "createRecommendation",
           "input": {
             "body": {
@@ -16,14 +16,14 @@
               "object_type": "risk",
               "object_id": "{{risk}}",
               "kind": "keep",
-              "content": "Keep the risk's ratings as they stand until its owner reviews them.\nThis is the try-out's canned answer from the model stand-in, not a model's judgement: it read nothing beyond the register as the run gave it, cites nothing and proposes no new rating; the risk owner decides."
+              "content": "Keep the risk's ratings: the run found that its controls all passed their last test and none has an exception.\nThis is the try-out's canned answer from the model stand-in, not a model's judgement: it read nothing beyond the register as the run gave it, cites nothing and proposes no new rating; the risk owner decides."
             }
           }
         }
       ]
     },
     {
-      "final": "Recommended keeping each open risk's ratings: the try-out's canned answer, not a model's judgement. The risk owner decides."
+      "final": "Recommended keeping the ratings of each open risk whose controls all passed their last test with no exception, as the run found; the other open risks are left for their owners to review. This is the try-out's canned answer, not a model's judgement."
     }
   ]
 }

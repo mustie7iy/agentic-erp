@@ -513,7 +513,7 @@ beyond "a person reviews it":
 
 | Agent | What it answers |
 |---|---|
-| Risk (`risk`) | keep each open risk's ratings until its owner reviews them, citing nothing and rating nothing anew |
+| Risk (`risk`) | keep the ratings of each open risk the run found with every control passing its last test and no exception; the other risks get no recommendation, left for their owners |
 | Access: a role's permissions (`access-roles`) | remove the permissions the run found unused in the period, or keep, as the run computed |
 | Access: segregation of duties (`access-sod`) | the conflicts the run computed, or none |
 | Access: access review (`access-review`) | for each principal the kind and first line the run computed |

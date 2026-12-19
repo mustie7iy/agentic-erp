@@ -43,7 +43,8 @@ start_runners() {
     live_runners "$tenant"
     return 0
   fi
-  rm -rf "$DIR/work/model-agents.new"
+  stop_runners # a workspace stopped outright may have left its own
+  rm -rf "$DIR/work/model-agents.new" "$DIR/work/model-agents"
   cp -R "$ROOT/scripts/try-it/agents" "$DIR/work/model-agents.new"
   mv "$DIR/work/model-agents.new" "$DIR/work/model-agents" # whole, at once: the stand-in reads it at each request
   mkdir -p "$DIR/runners"

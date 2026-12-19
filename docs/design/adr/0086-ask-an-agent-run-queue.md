@@ -439,8 +439,9 @@ ended with no recommendation).
    matches, still gets `model-answer.json`.
 2. **Which agents.** Scripted (`scripts/try-it/agents`), because their
    answer repeats only what the agent's code computed before the session
-   or recommends nothing beyond a person's review: `risk` (keep, citing
-   nothing), `access-roles`, `access-sod` and `access-review` (the kinds
+   or recommends nothing beyond a person's review: `risk` (keep, only on
+   the risks the run itself found clear, citing nothing; the others are
+   left for their owners), `access-roles`, `access-sod` and `access-review` (the kinds
    and lines computed), `integration-monitor` (investigate, with the line
    computed) and `count-plan` (every material listed as due, in order).
    Each content says it is the try-out's canned answer. Left out, their
@@ -464,5 +465,6 @@ ended with no recommendation).
    (S3 item 6).
 
 Defaults taken (for the product owner's digest): the choice of agents in
-2, the risk agent's "keep" as a canned answer, the 50-minute renewal, and
+2, the risk agent's "keep" on the risks the run found clear alone,
+the 50-minute renewal, and
 no runner in live mode.
