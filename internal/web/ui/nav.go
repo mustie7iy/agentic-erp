@@ -186,6 +186,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AgentRunsPath, Label: i18n.AgentRunNav, Icon: "send", Any: []string{"agents.session.read"}},
 	{Module: i18n.ModuleAdministration, Group: navAI, Path: AIPolicyPath, Label: i18n.AgentAdminNavPolicy, Icon: "shield", Any: []string{"agents.ai_policy.read"}},
 	{Module: i18n.ModuleAdministration, Group: navMonitoring, Path: "/health", Label: i18n.NavStatus, Icon: "server", Public: true},
+	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: RisksPath, Label: i18n.RiskNav, Icon: "warning", Any: []string{"grc.risk.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: GrcControlsPath, Label: i18n.GrcControlNav, Icon: "shield-checkmark", Any: []string{"grc.control.read"}},
 	{Module: i18n.ModuleAdministration, Group: navCompliance, Path: GrcControlMatrixPath, Label: i18n.GrcControlMatrixNav, Icon: "table", Any: []string{"grc.control.read"},
 		All: []string{"identity.access.read", "config.version.read"}},

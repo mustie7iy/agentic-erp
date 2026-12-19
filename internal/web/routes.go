@@ -83,7 +83,7 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.userRoutes, s.roleRoutes, s.orgUnitRoutes, s.agentRoutes, s.connectorRoutes, s.webhookRoutes, s.changeReqRoutes,
 		s.numberingRoutes,
 		// The Administration lanes of batch 135 (wave 2), each in its own file.
-		s.recordRoutes, s.controlRoutes,
+		s.recordRoutes, s.controlRoutes, s.riskRoutes,
 	} {
 		routes(route)
 	}

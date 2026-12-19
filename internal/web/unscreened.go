@@ -186,14 +186,6 @@ var unscreened = map[string]noScreen{
 	"getOutgoingEInvoice":               {catMachine, rOneByID, ""},
 	"retryOutgoingEInvoiceTaxData":      {catUndecided, uEInvoices, ""},
 	"withdrawOutgoingEInvoiceTaxData":   {catUndecided, uEInvoices, ""},
-	// grc
-	"createRisk":       {catUndecided, uGRC, ""},
-	"listRisks":        {catUndecided, uGRC, ""},
-	"getRisk":          {catUndecided, uGRC, ""},
-	"updateRisk":       {catUndecided, uGRC, ""},
-	"createRiskRating": {catUndecided, uGRC, ""},
-	"listRiskRatings":  {catUndecided, uGRC, ""},
-	"closeRisk":        {catUndecided, uGRC, ""},
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},

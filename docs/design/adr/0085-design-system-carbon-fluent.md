@@ -1749,3 +1749,43 @@ config_change summary's link to the change request's page. Not built,
 as planned: personal data, migration runs, applying a country pack, a
 richer status page, and the second wave (background jobs, audit
 evidence, controls, risks, records).
+
+## As built (batch 135, risks, 2026-12-19)
+
+Administration's second wave, lane risks: the risk register (ADR-0078
+§10-§12, §15) on the page templates, calling `listRisks`, `createRisk`,
+`getRisk`, `updateRisk`, `closeRisk`, `listRiskRatings` and
+`createRiskRating` (the plan's seven, as the contract names them on
+main), and `listControls` and `listPrincipals` as the forms' choices.
+None of the seven is x-agent:false, so none is human-only; every write
+is hidden without `grc.risk.write` and answered 403 with no form.
+
+- `/risks`: the register as the API orders it (the inherent score
+  first, highest first), filtered by status, category (its exact text),
+  a least inherent score (4, 8, 12, 16 or 20) and ordered by the
+  residual score instead; 25 to a page. Each row shows both scores as
+  "score (likelihood × impact)", the dash where a risk was never rated
+  residually.
+- `/risks/{id}`: its category, owner, who rated it before and after its
+  controls, its controls (a retired one said so) and its ratings, the
+  latest first, 25 to a page (`?ratings=` the next). While it is open,
+  for a writer: "Change the risk", a new rating (a fold: kind, likelihood,
+  impact; its own key and no If-Match, which the contract does not take)
+  and closing for good (danger, with the reason the API keeps, at the
+  version read). A closed risk, or one of a status the workspace does not
+  know, offers nothing.
+- `/risks/new` and `/risks/{id}/edit`: the owner among the tenant's
+  active people for a person holding `identity.access.read`, else the
+  person themselves (named by `listPrincipalNames`) and the risk's owner;
+  the controls among the library's active ones for a person holding
+  `grc.control.read` (else the page says it could not be read), each a
+  checkbox, with those the risk names already (a retired one offered to
+  untick). The change sends a merge patch of what differs, the controls
+  as a whole when the set differs (an empty list when every one is
+  unticked); a rating is never changed there.
+- Defaults decided (for January): the register opens on every status,
+  as the API lists it; the new risk's owner is the person themselves;
+  the least-score choices are the 5 × 5 matrix's band edges; open is a
+  warning tag, closed neutral; the nav row sits in a new Compliance group
+  (`NavGroupCompliance`, icon warning) before Monitoring, which the
+  controls' and records' lanes share.
