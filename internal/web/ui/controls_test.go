@@ -195,4 +195,7 @@ func TestGrcControlForms(t *testing.T) {
 	if got, want := GrcControlsFor(url.Values{"status": {"all"}, "page": {""}}), "/controls?status=all"; got != want {
 		t.Errorf("GrcControlsFor: got %q, want %q", got, want)
 	}
+	if got, want := GrcControlMatrixFor(url.Values{"process": {"Payments"}, "page": {""}}), "/control-matrix?process=Payments"; got != want {
+		t.Errorf("GrcControlMatrixFor: got %q, want %q", got, want)
+	}
 }
