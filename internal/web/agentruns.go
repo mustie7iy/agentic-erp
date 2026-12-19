@@ -262,6 +262,8 @@ func (a askable) typed(form url.Values) (map[string]string, map[string]string) {
 				codes[i] = strings.TrimSpace(codes[i])
 			}
 			v = strings.Join(codes, ",")
+		case runCode, runID, runDate, runYear, runCount, runText, runOfCompany:
+			// sent as typed, the space around it taken away
 		}
 		if v != "" {
 			params[p.name] = v
