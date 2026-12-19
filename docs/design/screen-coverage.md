@@ -18,7 +18,7 @@ An operation without a screen is in one of four categories:
 | agents | 20 | 13 | 7 | 0 | 0 | 0 |
 | analytics | 27 | 27 | 0 | 0 | 0 | 0 |
 | assets | 30 | 30 | 0 | 0 | 0 | 0 |
-| audit | 6 | 1 | 0 | 0 | 0 | 5 |
+| audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 3 | 2 | 0 | 0 | 26 |
 | closing | 29 | 19 | 2 | 0 | 0 | 8 |
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
@@ -27,7 +27,7 @@ An operation without a screen is in one of four categories:
 | controlling | 50 | 50 | 0 | 0 | 0 | 0 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
-| grc | 20 | 0 | 0 | 0 | 0 | 20 |
+| grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
@@ -38,18 +38,18 @@ An operation without a screen is in one of four categories:
 | partner | 14 | 8 | 0 | 0 | 4 | 2 |
 | payables | 26 | 16 | 2 | 0 | 1 | 7 |
 | payments | 30 | 25 | 2 | 0 | 0 | 3 |
-| platform | 3 | 2 | 1 | 0 | 0 | 0 |
+| platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 63 | 43 | 0 | 0 | 8 | 12 |
 | receivables | 25 | 13 | 0 | 0 | 3 | 9 |
-| records | 15 | 0 | 0 | 0 | 0 | 15 |
+| records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 9 | 9 | 0 | 0 | 0 | 0 |
 | sales | 50 | 27 | 2 | 0 | 0 | 21 |
 | shipping | 12 | 12 | 0 | 0 | 0 | 0 |
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 789 | 563 | 23 | 5 | 18 | 180 |
+| **All** | 789 | 598 | 22 | 5 | 18 | 146 |
 
 ## agents
 
@@ -156,21 +156,16 @@ An operation without a screen is in one of four categories:
 
 ## audit
 
-### With a screen (1)
+### With a screen (6)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listAuditEvents` | List audit events | `GET /reports/audit`, `GET /reports/audit.csv` |
-
-### Without a screen (5)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `verifyAuditChain` | Verify the audit chain | undecided | No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain. |
-| `listAuditEvidenceExports` | List audit evidence exports | undecided | No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain. |
-| `createAuditEvidenceExport` | Request an audit evidence export | undecided | No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain. |
-| `getAuditEvidenceExport` | Get an audit evidence export | undecided | No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain. |
-| `getAuditEvidenceExportFile` | Download a file of an audit evidence export | undecided | No screen yet, and no tracker leaf plans one: auditors' evidence exports and the check of the audit chain. |
+| `verifyAuditChain` | Verify the audit chain | `POST /audit-exports/verify` |
+| `listAuditEvidenceExports` | List audit evidence exports | `GET /audit-exports` |
+| `createAuditEvidenceExport` | Request an audit evidence export | `POST /audit-exports/new` |
+| `getAuditEvidenceExport` | Get an audit evidence export | `GET /audit-exports/{id}` |
+| `getAuditEvidenceExportFile` | Download a file of an audit evidence export | `GET /audit-exports/{id}/files/{name}` |
 
 ## cash
 
@@ -456,30 +451,30 @@ An operation without a screen is in one of four categories:
 
 ## grc
 
-### Without a screen (20)
+### With a screen (20)
 
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `getControlMatrix` | Read the control matrix | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `listControls` | List the control library | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createControl` | Record a control | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `getControl` | Get a control | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `updateControl` | Change a control | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createControlLink` | Link a control to what enforces it | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `removeControlLink` | Remove a control's link | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `listControlSignOffs` | List a control's sign-offs | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createControlSignOff` | Sign a control off for a period | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `withdrawControlSignOff` | Withdraw a control's sign-off | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `listControlTests` | List a control's tests | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createControlTest` | Record the result of testing a control | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `retireControl` | Retire a control | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `listRisks` | List the risk register | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createRisk` | Record a risk | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `getRisk` | Get a risk | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `updateRisk` | Change a risk | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `listRiskRatings` | List a risk's ratings | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `createRiskRating` | Rate a risk again | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
-| `closeRisk` | Close a risk | undecided | No screen yet, and no tracker leaf plans one: the control library, its tests and sign-offs, and the risk register (ADR-0078). |
+| Operation | What it does | Screens calling it |
+|---|---|---|
+| `getControlMatrix` | Read the control matrix | `GET /control-matrix`, `POST /controls/{id}/links/{link}/remove` |
+| `listControls` | List the control library | `GET /controls`, `GET /risks/new`, `POST /risks/new`, and 2 more |
+| `createControl` | Record a control | `POST /controls/new` |
+| `getControl` | Get a control | `GET /controls/{id}`, `GET /controls/{id}/edit`, `POST /controls/{id}/edit`, and 8 more |
+| `updateControl` | Change a control | `POST /controls/{id}/edit` |
+| `createControlLink` | Link a control to what enforces it | `POST /controls/{id}/links/new` |
+| `removeControlLink` | Remove a control's link | `POST /controls/{id}/links/{link}/remove` |
+| `listControlSignOffs` | List a control's sign-offs | `GET /controls/{id}`, `POST /controls/{id}/retire`, `POST /controls/{id}/sign-offs/{signoff}/withdraw` |
+| `createControlSignOff` | Sign a control off for a period | `POST /controls/{id}/sign-offs/new` |
+| `withdrawControlSignOff` | Withdraw a control's sign-off | `POST /controls/{id}/sign-offs/{signoff}/withdraw` |
+| `listControlTests` | List a control's tests | `GET /controls/{id}`, `POST /controls/{id}/retire`, `POST /controls/{id}/sign-offs/{signoff}/withdraw` |
+| `createControlTest` | Record the result of testing a control | `POST /controls/{id}/tests/new` |
+| `retireControl` | Retire a control | `POST /controls/{id}/retire` |
+| `listRisks` | List the risk register | `GET /risks` |
+| `createRisk` | Record a risk | `POST /risks/new` |
+| `getRisk` | Get a risk | `GET /risks/{id}`, `POST /risks/{id}/close`, `GET /risks/{id}/edit`, and 2 more |
+| `updateRisk` | Change a risk | `POST /risks/{id}/edit` |
+| `listRiskRatings` | List a risk's ratings | `GET /risks/{id}`, `POST /risks/{id}/close`, `POST /risks/{id}/rate` |
+| `createRiskRating` | Rate a risk again | `POST /risks/{id}/rate` |
+| `closeRisk` | Close a risk | `POST /risks/{id}/close` |
 
 ## identity
 
@@ -492,9 +487,9 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 631 more |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 137 more |
-| `listPrincipals` | List principals | `GET /saved-reports/{id}/shares/new`, `POST /saved-reports/{id}/shares/new`, `GET /users` |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 676 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 148 more |
+| `listPrincipals` | List principals | `GET /controls/new`, `POST /controls/new`, `GET /controls/{id}/edit`, and 8 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
 | `updatePrincipal` | Update a principal | `POST /users/{id}/edit` |
@@ -514,7 +509,7 @@ An operation without a screen is in one of four categories:
 | `getRolePermission` | Get a role permission grant | `GET /roles/{id}/permissions/{grant}/end`, `POST /roles/{id}/permissions/{grant}/end` |
 | `endRolePermission` | End a role permission grant | `POST /roles/{id}/permissions/{grant}/end` |
 | `endCurrentSession` | End the current session | `POST /logout` |
-| `listSodRules` | List SoD rules | `GET /sod-rules` |
+| `listSodRules` | List SoD rules | `GET /controls/{id}/links/new`, `POST /controls/{id}/links/new`, `GET /sod-rules` |
 | `createSodRule` | Create an SoD rule | `POST /sod-rules/new` |
 | `getSodRule` | Get an SoD rule | `GET /sod-rules/{id}`, `POST /sod-rules/{id}/end` |
 | `endSodRule` | End an SoD rule | `POST /sod-rules/{id}/end` |
@@ -769,7 +764,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 39 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /customer-invoices/new`, and 40 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -871,18 +866,13 @@ An operation without a screen is in one of four categories:
 
 ## platform
 
-### With a screen (2)
+### With a screen (3)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `POST /payments/{id}/cancel`, and 1 more |
-| `cancelOperation` | Cancel an operation | `POST /payments/{id}/cancel` |
-
-### Without a screen (1)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listOperations` | List operations | machine | The support agent and API consumers list operations (ADR-0072); a screen shows the progress of the operation it started. |
+| `listOperations` | List operations | `GET /operations` |
+| `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
+| `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
 
 ## processmining
 
@@ -1007,25 +997,30 @@ An operation without a screen is in one of four categories:
 
 ## records
 
-### Without a screen (15)
+### With a screen (9)
+
+| Operation | What it does | Screens calling it |
+|---|---|---|
+| `listArchivingRuns` | List archiving runs | `GET /archiving-runs` |
+| `createArchivingRun` | Start an archiving run of a fiscal year past retention | `POST /archiving-runs/new` |
+| `getArchivingRun` | Get an archiving run | `GET /archiving-runs/{id}` |
+| `getArchivingRunFile` | Download an archiving run's file | `GET /archiving-runs/{id}/file` |
+| `listLegalHolds` | List legal holds | `GET /legal-holds` |
+| `createLegalHold` | Place a legal hold | `POST /legal-holds/new` |
+| `getLegalHold` | Get a legal hold | `GET /legal-holds/{id}`, `POST /legal-holds/{id}/release` |
+| `releaseLegalHold` | Release a legal hold | `POST /legal-holds/{id}/release` |
+| `getRetentionStatus` | Read which fiscal years of a document kind are past retention | `GET /retention` |
+
+### Without a screen (6)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listArchivingRuns` | List archiving runs | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `createArchivingRun` | Start an archiving run of a fiscal year past retention | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getArchivingRun` | Get an archiving run | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getArchivingRunFile` | Download an archiving run's file | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `listLegalHolds` | List legal holds | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `createLegalHold` | Place a legal hold | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getLegalHold` | Get a legal hold | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `releaseLegalHold` | Release a legal hold | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getPersonalDataDeletionPreview` | Preview a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `createPersonalDataDeletionRun` | Start a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getPersonalDataDeletionRun` | Get a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `listPersonalDataDeletionSubjects` | List a deletion run's subjects | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getPersonalDataInventory` | Read the personal data inventory | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getPersonalDataSubject` | Count where a data subject's personal data is held | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
-| `getRetentionStatus` | Read which fiscal years of a document kind are past retention | undecided | No screen yet, and no tracker leaf plans one: archiving runs, legal holds, personal data deletion runs and the inventory, retention status (ADR-0079). |
+| `getPersonalDataDeletionPreview` | Preview a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
+| `createPersonalDataDeletionRun` | Start a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
+| `getPersonalDataDeletionRun` | Get a personal data deletion run | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
+| `listPersonalDataDeletionSubjects` | List a deletion run's subjects | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
+| `getPersonalDataInventory` | Read the personal data inventory | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
+| `getPersonalDataSubject` | Count where a data subject's personal data is held | undecided | No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079). |
 
 ## revenue
 
@@ -1155,11 +1150,11 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 248 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 258 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 82 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 83 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
