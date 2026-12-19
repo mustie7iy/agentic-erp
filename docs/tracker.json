@@ -10363,6 +10363,13 @@
       "r": "internal/web/company_default.go (defaultCompany, defaultPlant, recentCompany) · TestDefaultCompany, TestDefaultPlant, TestRecentCompany · internal/web/e2e/company_default_test.go (TestDefaultCompanyInTheBrowser) · ADR-0052 As built (the company a screen opens on)",
       "src": "review:batch131",
       "c": []
+     },
+     {
+      "s": "D",
+      "t": "Records' screens for the compliance officer (batch 135, Administration wave 2): the retention status of a company's fiscal years by document kind, each year past retention linked to its archiving and its legal hold; legal holds listed (active first), placed on a company's fiscal year or on a business partner typed by number, and released with a reason; archiving runs listed, started (a danger submit; a year already archived leads to its run), their page polled while queued and their file or its parts downloaded as the API answers, never cached. The holds' and archiving's writes are human-only; refusals are shown by code (i18n.RecordsProblems). Personal data's operations wait for January",
+      "r": "ADR-0085 · internal/web/records*.go · internal/web/ui/records*.go · internal/web/i18n/problems_records.go · internal/web/e2e/records_test.go",
+      "src": "po:2026-12-09",
+      "c": []
      }
     ]
    }

@@ -168,7 +168,8 @@ func components() map[string]templ.Component {
 	}
 	// The Administration lanes of batch 123, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{userComponents, accessRoleComponents, orgUnitComponents,
-		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents, agentRunComponents} {
+		agentAdminComponents, connComponents, hookComponents, changeReqComponents, numberingComponents, agentRunComponents,
+		recordsComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}
@@ -1048,7 +1049,8 @@ func TestNavFor(t *testing.T) {
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
 		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
-		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health"
+		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy /health" +
+		" /retention /legal-holds /archiving-runs"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {
 		t.Errorf("every permission: got %q, want %q", got, all)
 	}
