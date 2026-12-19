@@ -47,7 +47,7 @@ func postRoute(r *http.Request) string {
 // noted is what a test's stacks were sent, for one route: answers seen
 // by the watch, and the sides roundTrip went through with all its checks.
 type noted struct {
-	accepted, refused               bool
+	accepted, refused, answered     bool
 	trippedAccepted, trippedRefused bool
 }
 
@@ -116,6 +116,8 @@ func watch(t *testing.T, h http.Handler) http.Handler {
 			note(test, route, func(n *noted) { n.accepted = true })
 		case sentRefused:
 			note(test, route, func(n *noted) { n.refused = true })
+		case sentAnswered:
+			note(test, route, func(n *noted) { n.answered = true })
 		case sentOther: // a refusal of another kind, or a challenge: not evidence
 		}
 	})
@@ -143,7 +145,8 @@ func notesProblems(test string, ledger map[string]evidence, notes map[string]not
 	var out []string
 	for _, route := range slices.Sorted(maps.Keys(ledger)) {
 		ev, got := ledger[route], notes[route]
-		if ev.accepted == test && (!got.accepted || (ev.trip && !got.trippedAccepted)) {
+		accepted := got.accepted || (ev.answered && got.answered)
+		if ev.accepted == test && (!accepted || (ev.trip && !got.trippedAccepted)) {
 			out = append(out, fmt.Sprintf("form ledger: %s names %s as sending it and seeing it accepted%s; the watch saw no such answer (%+v)", route, test, how(ev), got))
 		}
 		if ev.refused == test && (!got.refused || (ev.trip && !got.trippedRefused)) {
@@ -179,17 +182,23 @@ const (
 	sentOther    sent = iota
 	sentAccepted      // sent on to another page (303), not to sign in
 	sentRefused       // the form again (422) with a message at a field
+	sentAnswered      // a page (200) that sends the person nowhere: a result, accepted only on a row that says so (evidence.answered)
 )
 
 // outcome reads the answer: a redirect that is not to sign in is an
 // accepted form (a step-up's challenge sends the person to sign in); a
-// 422 whose page marks a field invalid is a refused one.
+// 422 whose page marks a field invalid is a refused one; a page (200)
+// that is no continue page on to sign in (a meta refresh) answers the
+// form where it stands, which only a row marked answered takes for its
+// acceptance.
 func outcome(a *written) sent {
 	switch {
 	case a.status == http.StatusSeeOther && !strings.HasPrefix(a.Header().Get("Location"), "/login"):
 		return sentAccepted
 	case a.status == http.StatusUnprocessableEntity && bytes.Contains(a.body.Bytes(), []byte(`aria-invalid="true"`)):
 		return sentRefused
+	case a.status == http.StatusOK && !bytes.Contains(a.body.Bytes(), []byte(`http-equiv="refresh"`)):
+		return sentAnswered
 	}
 	return sentOther
 }
@@ -212,7 +221,7 @@ func (a *written) Write(b []byte) (int, error) {
 	if a.status == 0 {
 		a.status = http.StatusOK
 	}
-	if a.status == http.StatusUnprocessableEntity {
+	if a.status == http.StatusUnprocessableEntity || a.status == http.StatusOK {
 		a.body.Write(b)
 	}
 	return a.ResponseWriter.Write(b)

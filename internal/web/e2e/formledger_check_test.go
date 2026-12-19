@@ -90,6 +90,11 @@ func rowProblems(r string, registered bool, tests map[string]facts, ev evidence,
 	if ev.accepted == "" && ev.refused == "" {
 		out = append(out, fmt.Sprintf("%s: a ledger row naming no test", r))
 	}
+	if ev.answered && !ev.trip {
+		// The watch takes any 200 as accepted on an answered row; only
+		// roundTrip's checks of the result make that 200 evidence.
+		out = append(out, fmt.Sprintf("%s: answered without a round trip: a 200 alone shows nothing accepted", r))
+	}
 	for i, name := range []string{ev.accepted, ev.refused} {
 		if name == "" || (i == 1 && name == ev.accepted) {
 			continue
@@ -349,6 +354,8 @@ func TestFormLedgerCheck(t *testing.T) {
 			[]string{"POST /b: names TestBrowser for a round trip, which runs no roundTrip"}},
 		{"a test that sends nothing", tables{ledger: map[string]evidence{"POST /a": trip, "POST /b": {accepted: "TestQuiet"}}, notYet: []string{"POST /b"}, most: 1},
 			[]string{"POST /b: names TestQuiet, which builds no stack"}},
+		{"an answered row without a round trip", tables{ledger: map[string]evidence{"POST /a": trip, "POST /b": {accepted: "TestA", answered: true}}, notYet: []string{"POST /b"}, most: 1},
+			[]string{"POST /b: answered without a round trip"}},
 		{"bad rows and waivers", tables{ledger: map[string]evidence{"POST /a": {refused: "TestA", trip: true}, "POST /b": {}},
 			waived: map[string]waiver{"POST /a": {refused: "r", accepted: "s"}, "POST /b": {}}, notYet: []string{"POST /b"}, most: 1},
 			[]string{"POST /a: a side both shown and waived", "POST /a: both sides waived", "POST /b: a ledger row naming no test", "POST /b: a waiver with no reason"}},

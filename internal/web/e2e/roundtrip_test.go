@@ -23,7 +23,16 @@ import (
 // API's own answer (ADR-0052 As built 2026-12-16).
 type trip struct {
 	route string // the POST route the form is sent to, as routes.go registers it
-	page  string // the page that draws the form
+	// page is the page that draws the form, which the person opens; with
+	// reach set it is only where the drawing form's answer stands (the
+	// preview's path), opened by nothing and read by no check.
+	page string
+	// reach is how the person comes to the form when no page they open
+	// draws it: the answer of another form they send (a preview's, which
+	// draws the post of what it shows); nil: page is opened. It never goes
+	// with stepUp: the sign-in comes back to page, which would not draw
+	// the form again.
+	reach func(t *testing.T, v *visitor) reply
 	form  string // the form's id, or its action's path for a form without one
 	// press is the id of the submit button the person clicks, which sends
 	// its own name and value, to its own formaction when it names one; ""
@@ -46,7 +55,15 @@ type trip struct {
 	// the form's write, which keeps the form and sends nothing (ADR-0052 As
 	// built: step-up); the person signs in and sends it again.
 	stepUp bool
-	done   string   // what the page the person is sent on to says
+	// answered: the form is answered with its result on a page of its own
+	// (200), drawn from the API's answer, rather than sending the person on
+	// to the result: a run, an evaluation or a webhook's signing key, whose
+	// answer is not kept as a page to come back to.
+	answered bool
+	// answer checks what else the page the person is answered with holds
+	// beyond what done says (a signing key drawn once); nil: nothing more.
+	answer func(t *testing.T, r reply)
+	done   string   // what the page the person is sent on to (or answered with) says
 	detail string   // the detail page that shows the result; "": the page the person is sent on to
 	shown  []string // what the detail page shows of it
 	list   string   // the list page that shows the result
@@ -60,10 +77,19 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	test, _, _ := strings.Cut(t.Name(), "/")
 	if ev := formLedger[tr.route]; !ev.trip || (ev.accepted != test && ev.refused != test) {
 		t.Fatalf("form ledger: no round trip of %s names %s; add it to the ledger (formledger_test.go)", tr.route, test)
+	} else if ev.answered != tr.answered {
+		t.Fatalf("form ledger: %s's row says answered %v, its round trip %v", tr.route, ev.answered, tr.answered)
+	}
+	if tr.reach != nil && tr.stepUp {
+		t.Fatalf("%s: a trip reached through another form's answer cannot come back to it after a step-up", tr.route)
 	}
 	v = v.in(t)
 	at := &attempts{tr: tr, before: tr.read(t)}
-	f := tr.formOf(t, v.get(tr.page))
+	drawn := tr.reach
+	if drawn == nil {
+		drawn = func(_ *testing.T, v *visitor) reply { return v.get(tr.page) }
+	}
+	f := tr.formOf(t, drawn(t, v))
 	if route := routeOfAction(t, f); route != tr.route {
 		t.Fatalf("form %s is sent to %s, want %s", tr.form, route, tr.route)
 	}
@@ -75,11 +101,19 @@ func roundTrip(t *testing.T, v *visitor, tr trip) {
 	if tr.stepUp != at.challenged {
 		t.Errorf("%s: asked for a step-up %v, want %v", tr.route, at.challenged, tr.stepUp)
 	}
-	if r.status != http.StatusSeeOther {
+	landed := r
+	switch {
+	case tr.answered && r.status != http.StatusOK:
+		t.Fatalf("%s: got %d to %q, want 200 and the result on the page (%s)", tr.route, r.status, r.location(), mainText(r))
+	case !tr.answered && r.status != http.StatusSeeOther:
 		t.Fatalf("%s: got %d to %q, want 303 on to the result (%s)", tr.route, r.status, r.location(), mainText(r))
+	case !tr.answered:
+		landed = v.follow(r)
 	}
-	landed := v.follow(r)
 	shows(t, landed, tr.done)
+	if tr.answer != nil {
+		tr.answer(t, landed)
+	}
 	detail := landed
 	if tr.detail != "" {
 		detail = v.get(tr.detail)
