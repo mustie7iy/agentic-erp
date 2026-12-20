@@ -678,7 +678,8 @@ and counts, while the material's value covers all three types.
   restricted-use stock (EINME); special stocks
   (consignment, customer, project); counts per stock type (built as V356, ADR-0082 As built V356; counts and
   their book quantity are of unrestricted stock); transfers between types
-  of serial-managed materials; the SAP cutover's INSME and SPEME; the ABC
+  of serial-managed materials; the SAP cutover's INSME and SPEME (built as
+  V358, ADR-0082 As built V358); the ABC
   analysis's and the cycle counts' "holds stock" of a location holding
   only stock in quality inspection or blocked; quality inspection lots
   and usage decisions (with a quality management context).
@@ -2989,8 +2990,9 @@ S2a–S2d, S2o and S2p (twelve).
 - For S2p: MBEW's BWKEY (the valuation area, a plant's T001W-BWKEY when
   valuation is at plant level), BWTAR (split valuation), LBKUM and SALK3
   (the valuated stock and its value), STPRS and VERPR per PEINH; MARD's
-  LABST (unrestricted stock) beside INSME, SPEME, EINME, UMLME and RETME
-  (the stock types not taken over), and that LBKUM is the sum of those
+  LABST (unrestricted stock) beside INSME, SPEME (taken over since V358,
+  with MCHB's CINSM and CSPEM), EINME, UMLME and RETME (the stock types
+  not taken over), and that LBKUM is the sum of those
   over a plant's storage locations; GBB BSA as the offset of a 561, set
   to a migration clearing account at a cutover, and SAP's G/L stock
   balance loaded against the same clearing account — all from memory.

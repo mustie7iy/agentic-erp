@@ -160,19 +160,21 @@ func (rc *reconciler) stockAccounts(ctx context.Context, s companyScope, sapAcco
 }
 
 // batchStock compares the company's batch stock (S2f5) where either side
-// has any: each batch's stock at a storage location of a valuation's
-// plant, by <BWKEY>/<MATNR>/<LGORT>/<CHARG>, with the batch's dates.
+// has any: each batch's stock of a type at a storage location of a
+// valuation's plant, by <BWKEY>/<MATNR>/<LGORT>/<CHARG> and the type
+// after it unless unrestricted ("B1 blocked", V358), with the batch's
+// dates.
 func (rc *reconciler) batchStock(s companyScope) {
 	sapSide, platform := map[string]string{}, map[string]string{}
 	rc.eachLot(s.cc, func(v sapStock, lgort string, l sapLot) {
 		if b, ok := v.batches[l.batch]; ok {
-			sapSide[v.key()+"/"+lgort+"/"+l.batch] = batchText(l.quantity, b.made, b.expires)
+			sapSide[v.key()+"/"+lgort+"/"+l.batch+typeText(l.stockType)] = batchText(l.quantity, b.made, b.expires)
 		}
 	})
 	rc.eachHeld(s.le, func(key string, h inventory.HeldStock, code func(uuid.UUID) string) {
 		for id, bs := range h.Batches {
 			for _, b := range bs {
-				platform[key+"/"+code(id)+"/"+b.Number] = batchText(b.Quantity, b.ManufactureDate, b.ExpiryDate)
+				platform[key+"/"+code(id)+"/"+b.Number+typeText(b.StockType)] = batchText(b.Quantity, b.ManufactureDate, b.ExpiryDate)
 			}
 		}
 	})
@@ -236,24 +238,29 @@ func batchText(quantity string, made time.Time, expires *time.Time) string {
 }
 
 // sapStockText is a valuation as a difference shows it: its class, price
-// control, stock, value and stock at each storage location.
+// control, stock, value and stock of each type at each storage location
+// ("0001 40", "0001 5 in quality inspection", V358), in text order, as
+// heldStockText orders the platform's.
 func sapStockText(v sapStock, format func(money.Minor) string) string {
 	at := make([]string, len(v.locations))
 	for i, l := range v.locations {
-		at[i] = l.lgort + " " + l.quantity
+		at[i] = l.lgort + " " + l.quantity + typeText(l.stockType)
 	}
+	slices.Sort(at)
 	return stockText(v.class, v.control, money.PlainQuantity(v.quantity), format(v.value), at)
 }
 
 // heldStockText is a valuation taken over as sapStockText shows SAP's, its
-// storage locations by code, those holding no stock left out.
+// storage locations by code, those holding no stock of a type left out.
 func heldStockText(h inventory.HeldStock, ms *materialStates, format func(money.Minor) string) string {
 	var at []string
-	for id, q := range h.Locations {
-		if money.ParseRat(q).Sign() == 0 {
-			continue
+	for t, byLocation := range map[string]map[uuid.UUID]string{inventory.Unrestricted: h.Locations,
+		inventory.QualityInspection: h.QualityInspection, inventory.Blocked: h.Blocked} {
+		for id, q := range byLocation {
+			if money.ParseRat(q).Sign() != 0 {
+				at = append(at, ms.code(id)+" "+q+typeText(t))
+			}
 		}
-		at = append(at, ms.code(id)+" "+q)
 	}
 	slices.Sort(at)
 	return stockText(h.Valuation.ValuationClass, h.Valuation.PriceControl, money.PlainQuantity(money.ParseRat(h.Valuation.Quantity)),

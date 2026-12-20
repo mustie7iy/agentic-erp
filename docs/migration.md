@@ -807,11 +807,14 @@ the material master: there is no OData mapping yet.
 After the material master, a run takes over the stock of the materials it
 loads (S2p, plan-supply-chain.md §S2p; ADR-0082 As built S2p): SAP's
 valuation of a material at a plant (MBEW, its valuation area BWKEY the
-plant's, T001W-BWKEY) becomes the material's valuation, and its
-unrestricted stock at the plant's storage locations (MARD LABST) one
-initial entry (movement type 561) dated the company's date today, valued
-at SAP's value: at a moving price each storage location's share of SALK3
-by quantity, at a standard price the quantity at the price. The entry
+plant's, T001W-BWKEY) becomes the material's valuation, and its stock at
+the plant's storage locations one initial entry (movement type 561)
+dated the company's date today: the unrestricted stock (MARD LABST) and,
+since V358, the stock in quality inspection (INSME) and the blocked
+stock (SPEME), each an item taken into its own stock type, valued at
+SAP's value: at a moving price each storage location's stock of a type
+its share of SALK3 by quantity, at a standard price the quantity at the
+price. The entry
 posts the stock on the valuation class's stock account against its
 initial entry account, which the cutover sets to the migration clearing
 account; give SAP's stock account, whose balance the journal loads, the
@@ -826,13 +829,15 @@ run keeps it.
 | MBEW-BKLAS | `valuation_class` (one of the company's, `account_determination.inventory`) |
 | MBEW-LBKUM, SALK3 | the valuation's stock and value, reconciled |
 | MARD-LABST | the stock at the storage location (initial entry 561) |
+| MARD-INSME, SPEME | the stock in quality inspection and the blocked stock there, in those stock types (V358) |
 
 **Refused, an error:** a valuation listed twice, a valuation area of more
 than one plant, split valuation (BWTAR), another price control, a class
 the company lacks, a price unit outside 1 to 10,000, a price or value that
 is no amount, a standard price of zero, a stock that is not the sum of
-the storage locations' unrestricted stock (quality inspection, blocked and
-in-transfer stock are not taken over), stock at a storage location flagged
+the storage locations' unrestricted stock, stock in quality inspection and
+blocked stock (restricted and in-transfer stock, EINME and UMLME, are not
+taken over), stock at a storage location flagged
 for deletion, a value without stock, MARD stock without a valuation, and
 stock of a material type that keeps none. The stock of a material that
 does not load is a warning saying what is not taken over.
@@ -847,8 +852,8 @@ of them. Only a file extract carries the stock.
 
 **Batches** (S2f5; ADR-0082 As built S2f5). A material SAP manages in
 batches (MARA-XCHPF, or MARC-XCHPF at its plants) loads batch-managed,
-and its stock is taken over by batch: each batch's unrestricted stock at
-a storage location (MCHB-CLABS) is an item of the initial entry naming
+and its stock is taken over by batch: each batch's stock of a type at a
+storage location (MCHB-CLABS, and since V358 CINSM and CSPEM) is an item of the initial entry naming
 the batch, created with SAP's date of manufacture (HSDAT) and expiry
 date (VFDAT) from MCHA at the plant, or MCH1 where batches are unique
 per material. At a moving price each batch item is worth its share of
@@ -859,10 +864,11 @@ SALK3 by quantity.
 | MARA-XCHPF, MARC-XCHPF | the material's `batch_managed` |
 | MCHA / MCH1 CHARG, HSDAT, VFDAT | the batch's `number`, `manufacture_date`, `expiry_date` |
 | MCHB-CLABS | the batch's stock at the storage location (`listBatchStock`) |
+| MCHB-CINSM, CSPEM | the batch's stock in quality inspection and blocked stock there, each an item of its type (V358) |
 
 A material is **held back, a warning**, when the platform cannot hold
 its batches: the batches at a storage location not adding up to its
-unrestricted stock, a batch without a master, a number that is not 1 to
+stock of a type (unrestricted, in quality inspection or blocked), a batch without a master, a number that is not 1 to
 10 capitals, digits, - or _, no date of manufacture, an expiry before
 it, a restricted batch (MCH1/MCHA-ZUSTD), the same batch with other
 dates at two plants, batch management at some of its plants only, or
@@ -887,7 +893,10 @@ A material is **held back, a warning**, when the count of its units at a
 storage location (or of a batch there) is not its stock there, a unit's
 batch holds no stock there, a serial number is not 1 to 18 capitals,
 digits, - or _, it has a profile at some of its plants only or on a type
-that keeps no stock, or SAP holds units of it without a profile. Units
+that keeps no stock, SAP holds units of it without a profile, or it
+holds stock in quality inspection or blocked stock (MARD-INSME, SPEME;
+the platform holds a serial-managed material's units in unrestricted
+stock alone, V358). Units
 in special stock (EQBS-SOBKZ) are left out, a warning. The
 reconciliation compares each unit and its storage location (`Serial
 numbers`). The report counts `serial_numbers`; the extract counts
@@ -1169,8 +1178,8 @@ others record a confirmation.
   pilot's system (TCUCH-KZDCH: plant, material or client), so whether
   the extract writes MCHA or MCH1; MCH1/MCHA-CHARG, HSDAT, VFDAT (and
   whether 00000000 means no expiry), ZUSTD; MCHB-MATNR, WERKS, LGORT,
-  CHARG, CLABS, and that a storage location's batches' CLABS add up to
-  its MARD-LABST. Table and field names are from leanx.eu's reference
+  CHARG, CLABS, CINSM, CSPEM, and that a storage location's batches'
+  CLABS, CINSM and CSPEM add up to its MARD-LABST, INSME and SPEME (V358). Table and field names are from leanx.eu's reference
   (third-party), ADR-0082 As built S2f5.
 - For serial numbers (S2g4): MARC-SERNP; EQUI-EQUNR, MATNR, SERNR;
   EQBS-EQUNR, B_WERK, B_LAGER, B_CHARGE, SOBKZ; that the profile's stock

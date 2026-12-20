@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
@@ -111,6 +112,10 @@ func (mp *materialPlan) serialReasons(r sap.MARA, m *sapMaterial) []string {
 		return []string{fmt.Sprintf("it has a serial number profile (MARC SERNP) but its type %s keeps no stock", m.mtype)}
 	}
 	m.serial = true
+	if where := mp.typedStockAt(r.MATNR, m); len(where) > 0 {
+		return []string{fmt.Sprintf("it holds stock in quality inspection or blocked stock at %s (MARD INSME, SPEME); the platform holds a "+
+			"serial-managed material's units in unrestricted stock alone (V358)", strings.Join(where, ", "))}
+	}
 	for _, u := range units {
 		if !serialNumber.MatchString(u.sernr) {
 			reasons = append(reasons, fmt.Sprintf("serial number %q is not 1 to 18 capitals, digits, - or _, as the platform's is", u.sernr))
@@ -202,9 +207,25 @@ func (mp *materialPlan) unitsAtLocations(matnr string, m *sapMaterial, units []s
 				len(at[where]), where, money.PlainQuantity(stock[where])))
 			continue
 		}
-		m.lots[where] = []sapLot{{quantity: money.PlainQuantity(stock[where]), serials: at[where]}}
+		m.lots[where] = []sapLot{{stockType: inventory.Unrestricted, quantity: money.PlainQuantity(stock[where]), serials: at[where]}}
 	}
 	return reasons
+}
+
+// typedStockAt are the storage locations (WERKS/LGORT) of the material's
+// plants holding stock of it in quality inspection or blocked stock
+// (holdsTyped), in that order.
+func (mp *materialPlan) typedStockAt(matnr string, m *sapMaterial) []string {
+	var out []string
+	for _, p := range m.plants {
+		for _, d := range mp.mard[matnr+"/"+p.werks] {
+			if holdsTyped(d) {
+				out = append(out, p.werks+"/"+d.LGORT)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // countIs says whether a count of units is the quantity.

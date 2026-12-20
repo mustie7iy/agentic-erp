@@ -6321,8 +6321,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V358: The SAP cutover takes SAP's stock in quality inspection and blocked stock (MARD INSME, SPEME; MCHB CINSM, CSPEM) over in those stock types, as items of the material's initial entry worth their share of SAP's value as the unrestricted stock is; a serial-managed material holding them is held back; the reconciliation compares each type's stock",
+      "r": "V358 · docs/design/plan-supply-chain.md §S1c3, Later · ADR-0082 As built V358 · docs/migration.md",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: stock variants: receipts into quality inspection or blocked stock by 501 and 561, a stock transport order's receipt within a company and a customer return, quality inspection lots and usage decisions, the planning run counting inspection stock as available, returns and issues out of blocked or quality inspection stock (161 from a type; scrapping out of them split off as V354, a purchase order's return (122) out of them as V377; counts per stock type split off as V356), restricted-use stock, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3, a purchase order's receipt into a stock type as S1c4)",
+      "t": "later: stock variants: receipts into quality inspection or blocked stock by 501 and 561, a stock transport order's receipt within a company and a customer return, quality inspection lots and usage decisions, the planning run counting inspection stock as available, returns and issues out of blocked or quality inspection stock (161 from a type; scrapping out of them split off as V354, a purchase order's return (122) out of them as V377; counts per stock type split off as V356; the SAP cutover's INSME and SPEME as V358), restricted-use stock, serial-managed materials between stock types, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3, a purchase order's receipt into a stock type as S1c4)",
       "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later · §S1c4, Later",
       "src": "baseline",
       "c": []

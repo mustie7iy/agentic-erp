@@ -3,27 +3,31 @@ package integration
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
 // Batches at the cutover (S2f5; ADR-0082 As built S2f5): a material SAP
 // manages in batches (MARA or MARC XCHPF) loads batch-managed, and its
-// stock is taken over by batch: each batch of its unrestricted stock at a
-// storage location (MCHB CLABS) is an item of the initial entry naming the
-// batch, created with SAP's dates (MCHA at the plant, else MCH1). What the
+// stock is taken over by batch: each batch's stock of a type at a
+// storage location (MCHB CLABS, and since V358 CINSM and CSPEM) is an
+// item of the initial entry naming the batch and the type, the batch
+// created with SAP's dates (MCHA at the plant, else MCH1). What the
 // platform cannot hold of a material's batches holds the material back,
 // a warning with its reasons, and the rest loads (the brief's rule for a
 // count that does not match: that material refused, the others loaded):
-// the batches at a storage location not adding up to its unrestricted
-// stock, a batch with no master, a number that is not one of the
-// platform's, no date of manufacture, an expiry before it, a restricted
+// the batches at a storage location not adding up to its stock of a type
+// (MCHB CLABS, CINSM and CSPEM against MARD LABST, INSME and SPEME), a
+// batch with no master, a number that is not one of the platform's, no
+// date of manufacture, an expiry before it, a restricted
 // batch (ZUSTD; the platform has no batch status), the same batch with
 // other dates at another plant, batch management at some of its plants
 // only, and batch stock of a material not managed in batches.
@@ -37,14 +41,15 @@ type sapBatch struct {
 	expires *time.Time
 }
 
-// sapLot is the stock of one batch at a storage location, or of a
-// serial-managed material not managed in batches the stock there (batch
-// ""): an item of the initial entry, its share of a moving price's value
-// and its units' serial numbers (S2g4).
+// sapLot is the stock of one batch of one stock type at a storage
+// location (V358), or of a serial-managed material not managed in
+// batches the unrestricted stock there (batch ""): an item of the initial
+// entry, its share of a moving price's value and its units' serial
+// numbers (S2g4).
 type sapLot struct {
-	batch, quantity string
-	amount          money.Minor
-	serials         []string
+	batch, stockType, quantity string
+	amount                     money.Minor
+	serials                    []string
 }
 
 // batchIndex is the extract's batch master and stock by key: MCH1 by
@@ -95,8 +100,7 @@ func (mp *materialPlan) indexBatches(e *sap.Extract, marc map[string]bool) {
 func (mp *materialPlan) batchReasons(r sap.MARA, m *sapMaterial) []string {
 	managed, reasons := mp.batchManaged(r, m)
 	stock := slices.DeleteFunc(slices.Clone(mp.batches.mchb[r.MATNR]), func(b sap.MCHB) bool {
-		q := money.ParseRat(cmp.Or(strings.TrimSpace(b.CLABS), "0"))
-		return q != nil && q.Sign() == 0 || !slices.ContainsFunc(m.plants, func(p sapMaterialPlant) bool { return p.werks == b.WERKS })
+		return !holdsBatchStock(b) || !slices.ContainsFunc(m.plants, func(p sapMaterialPlant) bool { return p.werks == b.WERKS })
 	})
 	switch {
 	case len(reasons) > 0:
@@ -154,13 +158,28 @@ func (mp *materialPlan) batchManaged(r sap.MARA, m *sapMaterial) (bool, []string
 	return client || len(in) > 0, reasons
 }
 
-// lot plans one batch stock row: a plain quantity, of a batch the
-// platform can hold with the same dates wherever the material has it.
+// holdsBatchStock says whether a batch stock row holds stock of a type
+// taken over: one that is not zero, or not a quantity at all, which lot
+// refuses.
+func holdsBatchStock(b sap.MCHB) bool {
+	for _, q := range mchbStock(b) {
+		if r := money.ParseRat(cmp.Or(strings.TrimSpace(q), "0")); r == nil || r.Sign() != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// lot plans one batch stock row: plain quantities, of a batch the
+// platform can hold with the same dates wherever the material has it,
+// each type's stock a lot of its own (V358).
 func (mp *materialPlan) lot(b sap.MCHB, m *sapMaterial) []string {
 	where := b.WERKS + "/" + b.LGORT
-	q := strings.TrimSpace(b.CLABS)
-	if money.QuantityOrZero(q) != nil {
-		return []string{fmt.Sprintf("the stock %q of batch %s at %s (MCHB CLABS) is not a plain quantity", b.CLABS, b.CHARG, where)}
+	stock := mchbStock(b)
+	for i, q := range stock {
+		if money.QuantityOrZero(cmp.Or(strings.TrimSpace(q), "0")) != nil { // empty is none
+			return []string{fmt.Sprintf("the stock %q of batch %s at %s (MCHB %s) is not a plain quantity", q, b.CHARG, where, sapStockTypes[i].mchb)}
+		}
 	}
 	batch, reasons := mp.batchOf(m.number, b.WERKS, b.CHARG)
 	if len(reasons) > 0 {
@@ -171,7 +190,11 @@ func (mp *materialPlan) lot(b sap.MCHB, m *sapMaterial) []string {
 			"date of manufacture and expiry", b.CHARG, b.WERKS)}
 	}
 	m.batches[b.CHARG] = batch
-	m.lots[where] = append(m.lots[where], sapLot{batch: b.CHARG, quantity: money.PlainQuantity(money.ParseRat(q))})
+	for i, q := range stock {
+		if qty := money.ParseRat(cmp.Or(strings.TrimSpace(q), "0")); qty.Sign() != 0 { // a plain quantity: checked above
+			m.lots[where] = append(m.lots[where], sapLot{batch: b.CHARG, stockType: sapStockTypes[i].name, quantity: money.PlainQuantity(qty)})
+		}
+	}
 	return nil
 }
 
@@ -220,30 +243,53 @@ func sameBatch(a, b sapBatch) bool {
 }
 
 // lotSums holds the material back where the batches at one of its
-// storage locations do not add up to the location's unrestricted stock
-// (MARD LABST): every one of its stock is taken over by batch.
+// storage locations do not add up to the location's stock of a type
+// (MARD LABST, INSME, SPEME; V358): every one of its stock is taken over
+// by batch.
 func (mp *materialPlan) lotSums(matnr string, m *sapMaterial) []string {
-	held, at := map[string]*big.Rat{}, map[string]bool{}
+	type typedAt struct {
+		where string
+		t     int // index in sapStockTypes
+	}
+	held, sums := map[typedAt]*big.Rat{}, map[typedAt]*big.Rat{}
 	for _, p := range m.plants {
 		for _, d := range mp.mard[matnr+"/"+p.werks] {
-			if q := money.ParseRat(cmp.Or(strings.TrimSpace(d.LABST), "0")); q != nil {
-				held[p.werks+"/"+d.LGORT], at[p.werks+"/"+d.LGORT] = q, true
+			for i, stock := range mardStock(d) {
+				if q := money.ParseRat(cmp.Or(strings.TrimSpace(stock), "0")); q != nil {
+					held[typedAt{p.werks + "/" + d.LGORT, i}] = q
+				}
 			}
 		}
 	}
-	for where := range m.lots {
-		at[where] = true
-	}
-	var reasons []string
-	for _, where := range sortedKeys(at) {
-		sum := new(big.Rat)
-		for _, l := range m.lots[where] {
-			sum.Add(sum, money.ParseRat(l.quantity))
+	for where, lots := range m.lots {
+		for _, l := range lots {
+			k := typedAt{where, typeIndex(l.stockType)}
+			sums[k] = new(big.Rat).Add(cmp.Or(sums[k], new(big.Rat)), money.ParseRat(l.quantity))
 		}
-		if stock := cmp.Or(held[where], new(big.Rat)); sum.Cmp(stock) != 0 {
-			reasons = append(reasons, fmt.Sprintf("its batches' stock at %s (MCHB CLABS) is %s, not the storage location's unrestricted stock %s "+
-				"(MARD LABST)", where, money.PlainQuantity(sum), money.PlainQuantity(stock)))
+	}
+	keys := slices.Collect(maps.Keys(held))
+	for k := range sums {
+		if _, ok := held[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.SortFunc(keys, func(a, b typedAt) int { return cmp.Or(cmp.Compare(a.where, b.where), cmp.Compare(a.t, b.t)) })
+	var reasons []string
+	for _, k := range keys {
+		t, sum, stock := sapStockTypes[k.t], cmp.Or(sums[k], new(big.Rat)), cmp.Or(held[k], new(big.Rat))
+		if sum.Cmp(stock) != 0 {
+			reasons = append(reasons, fmt.Sprintf("its batches' %s at %s (MCHB %s) is %s, not the storage location's %s %s (MARD %s)",
+				batchesText(t), k.where, t.mchb, money.PlainQuantity(sum), t.text, money.PlainQuantity(stock), t.mard))
 		}
 	}
 	return reasons
+}
+
+// batchesText is how lotSums names the batches' stock of a type: their
+// stock, for unrestricted stock as before V358, or the type's.
+func batchesText(t sapStockType) string {
+	if t.name == inventory.Unrestricted {
+		return "stock"
+	}
+	return t.text
 }

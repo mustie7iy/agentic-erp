@@ -584,7 +584,7 @@ owner; SAP facts from memory, on the specialist list).
   blocked stock, returns from blocked stock, issues and scrapping out of
   them, restricted-use stock, special stocks, counts per stock type,
   serial-managed transfers between types, the SAP cutover's INSME and
-  SPEME, the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
+  SPEME (built as V358), the ABC analysis's "holds stock" (`abc.go` reads `quantity`)
   for a location holding only other types.
 - Walkthrough: steps 125 (`stock_types`) and 150.
 - **With the batch's other slices** (batch 102S integration): where a
@@ -1437,7 +1437,8 @@ references are `integration.external_ref`'s.
   unit outside 1 to 10,000, a price or value that is no amount, a standard
   price of zero, a stock (LBKUM) that is not the sum of the storage
   locations' LABST (stock in quality inspection, blocked or in transfer is
-  not taken over: SAP's INSME, SPEME, UMLME are not extracted), stock at a
+  not taken over: SAP's INSME, SPEME, UMLME are not extracted; since V358
+  INSME and SPEME are, and LBKUM is their sum with LABST), stock at a
   storage location flagged for deletion, a value without stock, MARD stock
   without a valuation, and stock of a material type that keeps none. The
   stock of a material that does not load (held back, flagged for deletion
@@ -5643,3 +5644,57 @@ inspection or blocked had to be released before a year-end count.
   `TestCountBatchByStockType`, `TestCountStockTypeRules` and
   `TestCountStockTypeDownRefused` (db). Walkthrough step 141
   (`count_stock_types`).
+
+### V358 The cutover takes over quality inspection and blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V358, lane qstock;
+plan-supply-chain.md §S1c3 Later: "the SAP cutover's INSME and SPEME").
+Before it a run refused a valuation whose stock (MBEW LBKUM) was not the
+sum of its storage locations' unrestricted stock (S2p), so such stock had
+to be moved to unrestricted in SAP before the cutover.
+
+- **Extract (field names from memory, for the SAP specialist):** MARD
+  gains INSME (stock in quality inspection) and SPEME (blocked stock),
+  MCHB CINSM and CSPEM, each a plain decimal, empty for none. Restricted
+  stock, stock in transfer and returns (EINME, UMLME, RETME; CEINM,
+  CUMLM, CRETM) are still not extracted, so a stock holding them is still
+  refused: LBKUM must be the sum of LABST, INSME and SPEME.
+- **Taken into the same types:** a storage location's stock of each type
+  is an item of the material's one initial entry (561) naming the type
+  (`inventory.TakeOverItem.StockType`, unrestricted when empty), its line
+  carrying it, so the stock lands in `quality_inspection` and `blocked`
+  as S1c3 holds them. Decided by default: one 561 with typed items rather
+  than SAP's 563 and 565 (from memory, SAP's initial entries into quality
+  inspection and blocked stock), which the platform does not have; the
+  movement type does not decide the value or the account.
+- **Values (no new rule):** MBEW's value (SALK3) is the value of all of
+  LBKUM, every type included, as the platform's valuation counts every
+  type (S1c3); so at a moving price each location's stock of a type, or
+  each batch's stock of a type, is its share of SALK3 by quantity, and
+  at a standard price the quantity at the price, as S2p and S2f5 value
+  the unrestricted stock. The entry posts the class's stock account
+  against its initial entry account as before.
+- **Batches:** a batch's stock of a type at a storage location is an item
+  naming the batch and the type; the batches' stock of each type must add
+  up to the location's (MCHB CINSM to MARD INSME, CSPEM to SPEME) or the
+  material is held back, a warning, as for unrestricted stock (S2f5).
+- **Serial numbers:** a serial-managed material holding stock in quality
+  inspection or blocked stock is held back, a warning: its units are
+  held in unrestricted stock alone (S1c3, `typeFor`), which the take-over
+  checks as well (422 `inventory.serial_not_supported`, and
+  `inventory.unknown_stock_type` for a type none of the three).
+- **Reconciliation:** `inventory.HeldStock` reads each location's stock
+  in quality inspection and blocked stock beside its unrestricted stock,
+  and a batch's stock by type (`HeldBatch.StockType`); the stock text
+  names each type ("0001 5 in quality inspection", "0001 2 blocked"), and
+  the batch stock check keys a batch's stock of a type by
+  `<BWKEY>/<MATNR>/<LGORT>/<CHARG>` followed by the type unless
+  unrestricted. Both sides' locations are listed in text order.
+- No migration, no contract change, no operation added.
+- Tests: `TestStockTypesPlanned`, `TestStockTypesRefused`,
+  `TestBatchStockTypesPlanned`, `TestBatchStockTypesHeldBack`,
+  `TestSerialStockTypesHeldBack`, `TestHeldStockTypesText`,
+  `TestMigratedStockTypes` (integration), `TestTakeOverStockTypes`,
+  `TestTakeOverStockTypesRefused` (inventory). Walkthrough step 3's
+  go-live run (`migrated_stock_types`).

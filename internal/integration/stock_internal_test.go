@@ -125,7 +125,8 @@ func TestStockQualityGate(t *testing.T) {
 		{"storage location stock with a comma", map[string]string{"P1/S1": "1,5"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
 			`the stock "1,5" at storage location S1 (MARD LABST) is not a plain quantity`},
 		{"sum", map[string]string{"P1/S1": "90"}, []sap.MBEW{moving("P1", "100", "250.00")}, nil,
-			"its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 90"},
+			"its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock, stock in quality inspection and blocked " +
+				"stock (MARD LABST, INSME, SPEME), 90"},
 		{"deleted location", ok, []sap.MBEW{moving("P1", "100", "250.00")}, func(x *sap.Extract) { x.MARD[0].LVORM = sap.Deleted },
 			"storage location S1, flagged for deletion (MARD LVORM), holds stock 100"},
 		{"value without stock", map[string]string{}, []sap.MBEW{moving("P1", "0", "5.00")}, nil, `it has a value of 5.00 (SALK3) without stock`},
@@ -321,8 +322,8 @@ func TestStockMalformedQuantities(t *testing.T) {
 		x        *sap.Extract
 		kg, more string
 	}{
-		"an empty location stock, as zero": {atLocation(""), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 40", ""},
-		"a location stock in spaces, trimmed": {atLocation(" 60.5 "), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock (MARD LABST), 100.5",
+		"an empty location stock, as zero": {atLocation(""), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock, stock in quality inspection and blocked stock (MARD LABST, INSME, SPEME), 40", ""},
+		"a location stock in spaces, trimmed": {atLocation(" 60.5 "), "its stock 100 (LBKUM) is not the sum of its storage locations' unrestricted stock, stock in quality inspection and blocked stock (MARD LABST, INSME, SPEME), 100.5",
 			"the stock 60.5 at storage location S1 has more decimals than its unit allows (0)"},
 		"a batch stock in spaces, trimmed": {func() *sap.Extract { x := ofBatch(" 39.5 "); x.MCHB[1].CLABS = "20.5"; return x }(), "",
 			"the stock 39.5 of batch B1 at storage location S1 has more decimals than its unit allows (0)"},

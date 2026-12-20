@@ -1764,7 +1764,8 @@ migrated_materials() {
 # SAP's, the trial balance leaving the take-over out.
 migrated_stock() {
   say "SAP's stock came over at its value (MBEW, MARD; S2p): each material valued at its plant as SAP values it,"
-  say "its unrestricted stock at the plant's storage locations posted as one initial entry (561) at SAP's value:"
+  say "its stock at the plant's storage locations posted as one initial entry (561) at SAP's value, each stock type in its"
+  say "own (V358):"
   jq -r '.MBEW[] | "     MBEW \(.BWKEY) \(.MATNR): price control \(.VPRSV), \(if .VPRSV == "S" then .STPRS else .VERPR end) per \(.PEINH), class \(.BKLAS), stock \(.LBKUM) worth \(.SALK3)"' \
     "$WORK/data/cutover.json"
   as ada
@@ -1797,6 +1798,39 @@ migrated_stock() {
   grep -E 'Stock' "$WORK/golive.out" | sed 's/^/     /'
   migrated_batches
   migrated_serials
+  migrated_stock_types
+}
+
+# migrated_stock_types is V358 (ADR-0082 As built V358): the steel
+# sheet SAP held in quality inspection and blocked at the cutover
+# (cutover_stock_types) came over in those stock types, each an item of
+# its initial entry worth its share of SAP's value as the unrestricted
+# stock is, and the threadlocker's blocked stock of batch L25110 as that
+# batch's blocked stock; the reconciliation agreed with SAP's stock of
+# each type, by valuation and by batch.
+migrated_stock_types() {
+  say "At the cutover SAP held some of the steel sheet in quality inspection and blocked (MARD INSME, SPEME; V358), and some"
+  say "of the threadlocker's batch L25110 blocked (MCHB CSPEM): they came over in those stock types, valued as the rest is:"
+  jq -r '.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "")
+    | "     MARD \(.MATNR) \(.WERKS)/\(.LGORT): unrestricted \(.LABST), in quality inspection \(.INSME // "0"), blocked \(.SPEME // "0")"' "$WORK/data/cutover.json"
+  as ada
+  local steel lock
+  QUIET=1 api 200 '' listMaterials -p page_size=50
+  steel=$(field '.items[] | select(.description == "Steel sheet 2 mm") | .id')
+  lock=$(field '.items[] | select(.description == "Threadlocker 50 ml") | .id')
+  api 200 '.items[] | "stock of \(.material_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.quality_inspection_quantity.value) in quality inspection, \(.blocked_quantity.value) blocked"' \
+    listStock -p "material_id=$steel"
+  expect "the steel sheet's stock by type" \
+    "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)/\(.quality_inspection_quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" "0001 1150/40/10"
+  api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) \(.stock_type), \(.amount.amount) \(.amount.currency)"' listMaterialDocuments -p "material_id=$steel"
+  expect "the steel sheet's initial entry by type" "$(field '[.items[0].lines[] | "\(.quantity.value) \(.stock_type) \(.amount.amount)"] | join(", ")')" \
+    "1150 unrestricted 2875.00, 40 quality_inspection 100.00, 10 blocked 25.00"
+  api 200 '.items[] | select(.batch_number == "L25110") | "batch L25110 at \(.plant_code)/\(.storage_location_code): \(.quantity.value) unrestricted, \(.blocked_quantity.value) blocked"' \
+    listBatchStock -p "material_id=$lock"
+  expect "the threadlocker's blocked batch" "$(field '[.items[] | select(.batch_number == "L25110") | "\(.storage_location_code) \(.quantity.value)/\(.blocked_quantity.value)"] | join(", ")')" \
+    "0003 60/20"
+  say "The reconciliation compared each type's stock with SAP's, by valuation and by batch:"
+  grep -E 'Stock: valuations|Batch stock: batches' "$WORK/golive.out" | sed 's/^/     /'
 }
 
 # migrated_batches is S2f5 (ADR-0082 As built S2f5): the threadlocker,
@@ -1819,12 +1853,12 @@ migrated_batches() {
   api 200 '.items[] | "batch \(.batch_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) \(.quantity.unit), made \(.manufacture_date), to be used by \(.expiry_date)"' \
     listBatchStock -p "material_id=$lock"
   expect "the threadlocker's stock by batch" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.manufacture_date) \(.expiry_date)"] | sort | join(", ")')" \
-    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 80 $PREV-11-01 $((PREV + 2))-10-31"
+    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 60 $PREV-11-01 $((PREV + 2))-10-31"
   say "Its initial entry names each batch on its own item, each worth its share of SAP's value (240 pieces worth 1,080.00):"
   api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) at \(.storage_location_code), batch \(.batch_number), \(.amount.amount) \(.amount.currency)"' \
     listMaterialDocuments -p "material_id=$lock"
   expect "the threadlocker's initial entry by batch" "$(field '[.items[0].lines[] | "\(.batch_number) \(.quantity.value) \(.amount.amount)"] | sort | join(", ")')" \
-    "L25091 120 540.00, L25091 40 180.00, L25110 80 360.00"
+    "L25091 120 540.00, L25091 40 180.00, L25110 20 90.00, L25110 60 270.00"
   say "The reconciliation compared each batch's stock at each storage location with SAP's:"
   grep -E 'Batch stock' "$WORK/golive.out" | sed 's/^/     /'
 }
@@ -2349,11 +2383,30 @@ delta_migration() {
 cutover_extract() {
   jq '.ACDOCA = [] | .EKKO = [] | .EKPO = [] | .MSEG = [] | .RBKP = [] | .RSEG = []' "$WORK/data/delta.json" >"$WORK/data/cutover.json" ||
     fail "SAP's extract at the cutover could not be made"
+  cutover_stock_types
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
       mv "$WORK/data/$f.books.json" "$WORK/data/$f.json" || fail "the extract of $PREV's books could not be made"
   done
+}
+
+# cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover
+# SAP holds 40 KG of the steel sheet in quality inspection and 10 KG
+# blocked at Mississauga's 0001 (MARD INSME, SPEME), and 20 pieces of the
+# threadlocker's batch L25110 blocked at Laval's 0003 (MARD SPEME, MCHB
+# CSPEM), moved there out of their unrestricted stock, so their stock and
+# value (MBEW LBKUM, SALK3) are as before. The go-live run takes them
+# over in those stock types (migrated_stock_types).
+cutover_stock_types() {
+  jq '(.MARD[] | select(.MATNR == "000000000000100001" and .WERKS == "3100" and .LGORT == "0001")) |= (.LABST = "1150.000" | .INSME = "40.000" | .SPEME = "10.000")
+    | (.MARD[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003")) |= (.LABST = "180.000" | .SPEME = "20.000")
+    | (.MCHB[] | select(.MATNR == "000000000000400001" and .WERKS == "3200" and .LGORT == "0003" and .CHARG == "L25110")) |= (.CLABS = "60.000" | .CSPEM = "20.000")' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.types.json" && mv "$WORK/data/cutover.types.json" "$WORK/data/cutover.json" ||
+    fail "SAP's stock in quality inspection and blocked stock could not be set in the extract at the cutover"
+  expect "the cutover's stock in quality inspection and blocked" \
+    "$(jq -r '[(.MARD[] | select((.INSME // "") != "" or (.SPEME // "") != "") | "\(.MATNR) \(.LABST)/\(.INSME // "0")/\(.SPEME // "0")"), (.MCHB[] | select((.CSPEM // "") != "") | "\(.CHARG) \(.CLABS)/\(.CSPEM)")] | join(", ")' "$WORK/data/cutover.json")" \
+    "000000000000100001 1150.000/40.000/10.000, 000000000000400001 180.000/0/20.000, L25110 60.000/20.000"
 }
 
 # golive_migration is the go-live's run (ADR-0082 As built S2p): Maple
@@ -2390,7 +2443,7 @@ golive_migration() {
     " Trial balance: accounts with differences 0 0 PASS, Total debits posted 0.00 CAD 0.00 CAD PASS"
   expect "what the go-live run took over" \
     "$(grep '^Loaded' "$WORK/golive.out" | sed 's/^Loaded: //' | jq -r '"\(.material_valuations) valuations, \(.initial_entries) initial entries, \(.batch_stocks) batch stocks, \(.serial_numbers) serial numbers"')" \
-    "6 valuations, 6 initial entries, 3 batch stocks, 3 serial numbers"
+    "6 valuations, 6 initial entries, 4 batch stocks, 3 serial numbers"
   say "The run of $YEAR runs again on the same extract, as a repeated cutover run would: it takes no stock over again,"
   say "the threadlocker's batches stay as the first run of $YEAR created them (S2f5), the multimeter's units where it put"
   say "them (S2g4), and the stock checks still agree with SAP's:"
