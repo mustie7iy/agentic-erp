@@ -165,11 +165,13 @@ receipt, and, for the scanned one, the scan beside it. **Capture an
 invoice from its document** is where Alex uploads the next one. The
 try-out has no sample scan of a Maple invoice to upload: the story's own,
 `TY-5002.pdf` in the try-out's `work` folder, is a file the story makes
-(a first line naming Tyrell's invoice and order, then blank space, 6 MB),
+(a line naming Tyrell's invoice and order, then blank space, 6 MB),
 captured already, so uploading it again is refused as captured before.
-On the stand-in model every document is read as that same TY-5002; a real
-reading needs the real Claude API (below) and a PDF of an invoice from a
-Maple supplier that prints one of Maple's open purchase orders.
+The stand-in model does not read a document: it answers with the last
+canned answer the story gave it (a customer's order, step 99), so a
+capture on the stand-in reads nothing of the upload. A real reading needs
+the real Claude API (below) and a PDF of an invoice from a Maple supplier
+that prints one of Maple's open purchase orders.
 
 ### 9. Payment runs, as Tom Treasurer
 
@@ -178,10 +180,12 @@ runs**. **What it shows:** the story's runs for Maple Industries Canada:
 two released (one of CAD 180,108.81, which needed two approvals besides
 Tom's) and two rejected. Open a run to see its payments by supplier, bank
 accounts shown by their last four characters only, and the bank file it
-produced. The story ends with two supplier invoices due and unpaid,
-Tyrell's TY-6001 (CAD 2,730.00) and Cabot Components' CC-4410
-(CAD 1,942.50), so Tom can propose a run for Maple from RBC in CAD; above
-CAD 4,000.00 its release needs a second person's approval first.
+produced. The story ends with supplier invoices due and unpaid: the
+close's monthly invoices of Rideau IT Services and Laurentian Paper, and
+two it posts last for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot
+Components' CC-4410 (CAD 1,942.50), so Tom can propose a run for Maple
+from RBC in CAD; above CAD 4,000.00 its release needs a second person's
+approval first.
 
 ### 10. The bank
 

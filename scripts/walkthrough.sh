@@ -24883,8 +24883,9 @@ step_close() {
   passed
 }
 
-# close_payables_due leaves Maple two supplier invoices due and unpaid for
-# a payment run done live in the try-out (the demonstration script,
+# close_payables_due adds two supplier invoices due and unpaid in Maple,
+# beside close_accrual_agent's Rideau and Laurentian invoices, for a
+# payment run done live in the try-out (the demonstration script,
 # po:2026-12-09): Alex posts, in today's month, open again, Tyrell's
 # invoice dated 40 days ago on its NT30 and Cabot Components' dated 75
 # days ago (no Canadian supplier's term in SAP's extract is longer than 60
@@ -24901,6 +24902,7 @@ close_payables_due() {
   say "Two suppliers' invoices arrive late, dated weeks ago; Alex posts them today. Both are due already, and wait"
   say "for Tom's next payment run:"
   for n in "TY-6001 40 $SUPPLIER 2600.00 130.00 2730.00 Office desks" "CC-4410 75 $cabot 1850.00 92.50 1942.50 Machined components"; do
+    # what, the description, is last: read gives it the rest of the line.
     read -r ref day supplier net tax gross what <<<"$n"
     day=$(date_add "$TODAY" "-$day")
     QUIET=1 api 201 '' createSupplierInvoice -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"$ref\", \"invoice_date\": \"$day\", \"gross_amount\": {\"amount\": \"$gross\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"$tax\", \"currency\": \"CAD\"}, \"items\": [{\"account_id\": \"$(account 6000)\", \"description\": \"$what\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"$net\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\"}]}"
