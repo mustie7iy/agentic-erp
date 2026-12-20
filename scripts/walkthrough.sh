@@ -18729,6 +18729,7 @@ count_stock_types() {
       \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
   QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's bolts" "$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')" "$before"
+  as ines
 }
 
 step_count() {
