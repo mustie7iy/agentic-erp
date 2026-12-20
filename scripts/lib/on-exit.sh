@@ -26,6 +26,16 @@ on_exit() {
 
 finished() { ON_EXIT_DONE=1; }
 
+# on_exit_none takes the script's command off a child of it that lives on
+# by itself (a keeper started with &, scripts/try-it/runners.sh): the
+# child ends on a signal long after the script, and must neither run the
+# script's clean-up nor be held to `finished`. Here, so that no script
+# sets an EXIT trap of its own (scripts/test-on-exit.sh).
+on_exit_none() {
+  ON_EXIT_CMD=''
+  trap - EXIT
+}
+
 on_exit_run() {
   local status=$1
   eval "$ON_EXIT_CMD"

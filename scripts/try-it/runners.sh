@@ -73,7 +73,7 @@ started() { ps -p "$1" -o lstart= 2>/dev/null | tr -s ' ' || true; }
 # runner, which settles its run in hand first.
 keep_runner() {
   local tenant=$1 subject=$2 renew=$3 retry=$4 log="$DIR/runners/$2.log" pass rpid='' spid=''
-  trap - EXIT
+  on_exit_none
   trap '[ -z "$spid" ] || kill "$spid" 2>/dev/null; if [ -n "$rpid" ]; then kill -TERM "$rpid" 2>/dev/null; wait "$rpid" 2>/dev/null; fi; exit 0' TERM
   while :; do
     if pass=$(ERP_ADMIN_URL="http://$ADMIN" "$DIR/bin/erp" token -tenant "$tenant" -subject "$subject" 2>>"$log"); then
