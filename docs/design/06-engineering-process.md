@@ -232,7 +232,16 @@ larger or self-hosted ones:
   built them; the weekly run builds and signs both platforms), the signing
   round trip's registry is a local `registry:2` container and PostgreSQL
   and Temporal are local rather than service containers, and
-  `scripts/free-disk.sh` (a runner's disk) does not apply. Measured on
+  `scripts/free-disk.sh` (a runner's disk) does not apply. The go command
+  never switches toolchains, as under setup-go's `GOTOOLCHAIN=local`: the
+  gates run with `GOTOOLCHAIN` naming the root's release, and every step
+  that enters a module below the root (`scripts/each-module.sh`, ko's
+  build of erp-temporal, `scripts/helm-checks.sh`,
+  `scripts/temporal-checks.sh`) names that module's own
+  (`scripts/lib/module-go.sh`; `scripts/test-each-module.sh` refuses a
+  script or workflow that enters `temporal/` otherwise). With the default
+  `auto` a laptop switched to `temporal/`'s Go 1.27.5 by itself and passed
+  what `main`'s run 50559378625 failed (batch 136, review:batch136). Measured on
   2026-10-21 under load: a change to image inputs adds the double image
   build (445 s), the scan (29 s) and the signing round trip (255 s),
   about 12 minutes; other code changes build once and scan (not yet

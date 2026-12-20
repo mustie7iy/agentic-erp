@@ -585,7 +585,12 @@ jobs:
           path: ~/.cache/ci-tools/bin
           key: ci-tools-${{ runner.os }}-go${{ steps.go.outputs.go-version }}-${{ hashFiles('scripts/ci-tools.sh') }}
       - name: Install CI tools
-        run: ./scripts/ci-tools.sh >> "$GITHUB_PATH"
+        # MODULE_TOOLS: temporal/'s analysers, built with its Go 1.27, which
+        # each-module.sh runs there (scripts/ci-tools.sh, ADR-0035).
+        run: |
+          tools="$(./scripts/ci-tools.sh)"
+          echo "$tools" >> "$GITHUB_PATH"
+          echo "MODULE_TOOLS=$tools" >> "$GITHUB_ENV"
       - name: Save the CI tools to the cache
         # Saved as soon as they are built. actions/cache saves only in its
         # post step, which does not run when the job fails or is cancelled:

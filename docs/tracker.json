@@ -14844,10 +14844,17 @@
       "c": []
      },
      {
-      "s": "T",
-      "t": "Pin a Temporal server whose go.mod takes go.opentelemetry.io/otel/sdk ≥ 1.47.0 and remove the GO-2026-6974 exception by 2026-12-21 (renewed by the product owner on 2026-12-08 from 2026-12-07: still no stable Temporal server release after v1.32.1, only v1.33.0 release candidates; AttributeValueLengthLimit bypass via U+FFFD runes in otel/sdk and otel/trace v1.45.0 of temporal/, called per govulncheck, fixed in v1.47.0; batch 91's ci-local failed on it. otel/sdk v1.47.0 needs otel/log v1.47.0 and no Temporal server release, v1.32.1, v1.33.0-168.0 or v1.33.0-169.0-rc.20261121112244, builds with that log API, so .govulncheck.yaml accepts it in temporal/ until then under the product owner's delegation of 2026-11-23; after that date the gate fails again)",
-      "r": "temporal/go.mod · temporal/go.sum · .govulncheck.yaml · ADR-0032 As built",
-      "src": "po:2026-11-23",
+      "s": "D",
+      "t": "Pin a Temporal server whose go.mod takes go.opentelemetry.io/otel/sdk ≥ 1.47.0 and remove the GO-2026-6974 exception by 2026-12-21 (renewed by the product owner on 2026-12-08 from 2026-12-07: still no stable Temporal server release after v1.32.1, only v1.33.0 release candidates; AttributeValueLengthLimit bypass via U+FFFD runes in otel/sdk and otel/trace v1.45.0 of temporal/, called per govulncheck, fixed in v1.47.0; batch 91's ci-local failed on it. otel/sdk v1.47.0 needs otel/log v1.47.0 and no Temporal server release, v1.32.1, v1.33.0-168.0 or v1.33.0-169.0-rc.20261121112244, builds with that log API, so .govulncheck.yaml accepts it in temporal/ until then under the product owner's delegation of 2026-11-23; after that date the gate fails again). Done 2026-12-18 (temporal133, product owner \"proceed as recommended\"): Temporal server v1.33.0 (released 2026-12-17) with otel v1.47.0, temporal/ on Go 1.27.5 with its own analysers (golangci-lint v2.16.0), the exception removed",
+      "r": "temporal/go.mod · temporal/go.sum · temporal/cmd/erp-temporal · .govulncheck.yaml · scripts/ci-tools.sh · scripts/each-module.sh · scripts/temporal-checks.sh · .github/workflows/deploy.yml · ADR-0032 As built · ADR-0035",
+      "src": "po:2026-11-23 · po:2026-12-18",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Every job reaches temporal/ with its own Go 1.27.5 (batch 136's fix forward: main's full run 50559378625 failed the test job's staticcheck and the signing round trip, and deploy.yml's helm job, because setup-go's GOTOOLCHAIN=local left the root's go1.26.12 in temporal/, which a laptop's GOTOOLCHAIN=auto switched away from): one helper, scripts/lib/module-go.sh, names a module's release from its go.mod, and each-module.sh (staticcheck, govulncheck, gosec in ci.yml, weekly.yml and ci-local), images.sh's ko build (the test, signing, weekly and release images), helm-checks.sh and temporal-checks.sh run temporal/'s go with it; ci-local runs its gates with GOTOOLCHAIN naming the root's release, so it refuses what CI refuses; test-each-module.sh refuses a script or workflow that enters temporal/ otherwise",
+      "r": "scripts/lib/module-go.sh · scripts/each-module.sh · scripts/images.sh · scripts/helm-checks.sh · scripts/temporal-checks.sh · scripts/ci-tools.sh · scripts/ci-local.sh · scripts/test-each-module.sh · ADR-0032 As built (fix forward) · 06 §6.5",
+      "src": "review:batch136",
       "c": []
      },
      {

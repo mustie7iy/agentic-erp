@@ -15,14 +15,32 @@
 # relative path (./scripts/vulncheck.sh, the govulncheck gate) names a file
 # from the repository's root and runs as that file in every module.
 #
+# MODULE_TOOLS, when set, names a directory of tools built per module
+# (scripts/ci-tools.sh's): in a module below the root, MODULE_TOOLS/<dir>
+# goes first on the path, and a module with no such directory fails rather
+# than meet the root's tools. temporal/ is on a newer Go than the root
+# (ADR-0035), which analysers built with the root's Go refuse to load.
+# A module below the root runs with GOTOOLCHAIN set to its own Go
+# (scripts/lib/module-go.sh): the analysers load its packages through the
+# go command, which under CI's GOTOOLCHAIN=local would be the root's Go
+# and refuse temporal/'s go.mod (main's run 50559378625). The root's
+# module runs with the caller's setting, as before.
+#
 #   scripts/each-module.sh ./scripts/vulncheck.sh govulncheck
 #   scripts/each-module.sh staticcheck ./...
+#   MODULE_TOOLS="$(scripts/ci-tools.sh)" scripts/each-module.sh staticcheck ./...
 set -euo pipefail
 [ "$#" -gt 0 ] || {
   echo "usage: each-module.sh COMMAND [ARG...]" >&2
   exit 2
 }
+# Absolute, from the caller's directory: the path is read in each module.
+if [ -n "${MODULE_TOOLS:-}" ]; then
+  MODULE_TOOLS="$(cd "$MODULE_TOOLS" && pwd -P)"
+fi
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/lib/module-go.sh
+. scripts/lib/module-go.sh
 case "$1" in
 /*) ;;
 */*) set -- "$PWD/${1#./}" "${@:2}" ;;
@@ -40,7 +58,27 @@ rc=0
 while IFS= read -r mod; do
   dir="$(dirname "$mod")"
   echo "each-module: $dir: $*"
+  path="$PATH"
+  toolchain=""
+  if [ "$dir" != . ]; then
+    toolchain="$(module_go "$dir")" || {
+      [ "$rc" != 0 ] || rc=2
+      continue
+    }
+  fi
+  if [ -n "${MODULE_TOOLS:-}" ] && [ "$dir" != . ]; then
+    if [ ! -d "$MODULE_TOOLS/$dir" ]; then
+      echo "each-module: $dir: no tools built for it in $MODULE_TOOLS/$dir (scripts/ci-tools.sh)" >&2
+      [ "$rc" != 0 ] || rc=2
+      continue
+    fi
+    path="$MODULE_TOOLS/$dir:$PATH"
+  fi
   # A module's failure is kept and the next one still checked.
-  (cd "$dir" && "$@") || { s=$?; [ "$rc" != 0 ] || rc="$s"; }
+  (
+    cd "$dir" || exit 2
+    [ -z "$toolchain" ] || export GOTOOLCHAIN="$toolchain"
+    PATH="$path" "$@"
+  ) || { s=$?; [ "$rc" != 0 ] || rc="$s"; }
 done <<<"$modules"
 exit "$rc"
