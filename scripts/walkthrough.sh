@@ -11529,7 +11529,7 @@ step_spend_by_catalog() {
   say "item it is on, the material's group and the catalog item it was ordered from; none for the others:"
   q="{\"measures\": [\"spend\"], \"by\": [\"catalog_item\", \"material_group\", \"currency\"], \"companies\": [\"$CC\"], \"order_by\": \"catalog_item\"}"
   api 200 '(.rows[] | "  " + (map(if .value == null or .value == "" then "-" else "\(.value)" end) | join("  ")))' runAnalyticsQuery -body "$q"
-  got=$(field '[.rows[] | select(.[0].value == "CHAIR-ERGO") | "\(.[1].value // "-") \(.[2].value) \(.[3].value)"] | join(", ")')
+  got=$(field '[.rows[] | select(.[0].value == "CHAIR-ERGO") | "\(if (.[1].value // "") == "" then "-" else .[1].value end) \(.[2].value) \(.[3].value)"] | join(", ")')
   expect "the chairs' spend under their catalog item" "$got" "- CAD 850.00"
   spend=$(field '[.rows[] | select(.[2].value == "CAD") | .[3].value | sub("\\."; "") | tonumber] | add')
   QUIET=1 api 200 '' runAnalyticsQuery -body "{\"measures\": [\"spend\"], \"by\": [\"currency\"], \"companies\": [\"$CC\"]}"
