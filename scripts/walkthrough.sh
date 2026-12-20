@@ -979,6 +979,8 @@ people() {
   say "  tax_manager (who approves tax returns, ADR-0049 §11)"
   say "  decide approval requests; the controller alone releases credit memo requests, the process owner alone confirms"
   say "  a material change is no duplicate; Z_TREASURY_MGR also releases payment runs and transmits bank files."
+  say "  Priya and Fiona are both process owners, so a purchase above CAD 10,000.00, which the purchasing manager and"
+  say "  then a process owner approve, has a second person for its second step."
   QUIET=1 api 200 '' listRoles -p page_size=100
   cp "$WORK/last.json" "$WORK/roles.json"
   person ben "Ben Buyer" buyer
@@ -988,7 +990,13 @@ people() {
   person sam "Sam Solution Architect" configuration_architect solution_architect
   person tom "Tom Treasurer" treasurer Z_TREASURY_MGR
   person tara "Tara Treasury Manager" treasury_manager Z_TREASURY_MGR
-  person fiona "Fiona Finance Director" finance_director Z_TREASURY_MGR tax_manager
+  # Fiona is the process owner too: a requisition or an order's release
+  # above CAD 10,000.00 goes to the purchasing manager and then the process
+  # owner (sapconfig's two tiers), and nobody approves one request twice,
+  # so Priya alone could not finish it in the try-out (the demonstration
+  # script, po:2026-12-09). Her other approver roles hold the same approval
+  # permissions; process_owner adds materials.change.approve alone.
+  person fiona "Fiona Finance Director" finance_director Z_TREASURY_MGR tax_manager process_owner
 }
 
 # person SUBJECT NAME ROLE... creates a person who may act in every
@@ -10374,10 +10382,15 @@ step_controls() {
   refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
   as ada
-  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  say "Ada creates the control owner's role, which signs off and reads the library it signs in, and gives it to"
+  say "Tara and Tom, who own Maple's treasury controls:"
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
   role=$(field .id)
-  grant "$role" grc.control.sign_off
+  # The read too, so a control owner whose job role does not read the
+  # library (Tom's treasurer) opens a control and its sign-off form in the
+  # web workspace, where the API's owner-only refusal shows (the
+  # demonstration script, po:2026-12-09).
+  grant "$role" grc.control.read grc.control.sign_off
   tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
   [ -n "$tom" ] || fail "step 1's Tom is not there"
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
@@ -17427,7 +17440,8 @@ stock_receipt_tracked() {
   refused 422 inventory.batch_required postGoodsReceipt -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"}}")"
   expect "the field refused" "$(field '.errors[0].field')" "items[0].batch"
   # The lot was made a month ago and keeps for a year, dated from TODAY so
-  # that it is good on any day the story runs.
+  # that it is good on any day the story runs. Its number, CO-2611, is a
+  # label only: it names no month, and its dates follow TODAY.
   local made expires
   made=$(date_add "$TODAY" -30)
   expires=$(date_add "$made" 365)
@@ -20489,7 +20503,9 @@ step_batches() {
   as wade
   # The lots were made weeks ago and keep for half a year, dated from TODAY
   # so that they are good on any day the story runs (batch_expiry checks
-  # expiry at goods issue, and the transport issues from L2611A).
+  # expiry at goods issue, and the transport issues from L2611A). The
+  # numbers L2611A and L2611B are labels only: they name no month, and
+  # their dates follow TODAY.
   made_a=$(date_add "$TODAY" -48) made_b=$(date_add "$TODAY" -39)
   expires_a=$(date_add "$made_a" 181) expires_b=$(date_add "$made_b" 181)
   say "Wade creates the supplier's two lots as batches, each with its manufacture and expiry dates:"
@@ -24863,7 +24879,42 @@ step_close() {
   close_sign_off
   close_consolidation
   close_month_open
+  close_payables_due
   passed
+}
+
+# close_payables_due adds two supplier invoices due and unpaid in Maple,
+# beside close_accrual_agent's Rideau and Laurentian invoices, for a
+# payment run done live in the try-out (the demonstration script,
+# po:2026-12-09): Alex posts, in today's month, open again, Tyrell's
+# invoice dated 40 days ago on its NT30 and Cabot Components' dated 75
+# days ago (no Canadian supplier's term in SAP's extract is longer than 60
+# days), each net plus 5 % GST (V1) as the story's other invoices of
+# Canadian services, together above the CAD 4,000.00 that asks a run for a
+# second approval. They come after every check of the story, so no
+# figure the story asserts moves, and nothing after them pays them.
+close_payables_due() {
+  local cabot inv n ref day supplier net tax gross what entry
+  as alex
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Cabot
+  cabot=$(field '.items[0].id')
+  if [ -z "$cabot" ] || [ "$cabot" = null ]; then fail "the migrated supplier Cabot Components is not there"; fi
+  say "Two suppliers' invoices arrive late, dated weeks ago; Alex posts them today. Both are due already, and wait"
+  say "for Tom's next payment run:"
+  for n in "TY-6001 40 $SUPPLIER 2600.00 130.00 2730.00 Office desks" "CC-4410 75 $cabot 1850.00 92.50 1942.50 Machined components"; do
+    # what, the description, is last: read gives it the rest of the line.
+    read -r ref day supplier net tax gross what <<<"$n"
+    day=$(date_add "$TODAY" "-$day")
+    QUIET=1 api 201 '' createSupplierInvoice -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"$ref\", \"invoice_date\": \"$day\", \"gross_amount\": {\"amount\": \"$gross\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"$tax\", \"currency\": \"CAD\"}, \"items\": [{\"account_id\": \"$(account 6000)\", \"description\": \"$what\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"$net\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\"}]}"
+    inv=$(field .id)
+    api 200 '"  \(.document_number) \(.supplier_reference) of \(.invoice_date): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+      postSupplierInvoice -p "id=$inv" -if-match '"1"' -body "{\"posting_date\": \"$TODAY\"}"
+    expect "$ref's status" "$(field .status)" posted
+    entry=$(field .journal_entry_id)
+    api 200 ".items[] | select(.journal_entry_id == \"$entry\") | \"  its open item \\(.document_number): \\(.amount.amount) \\(.amount.currency), terms \\(.payment_terms.code), due \\(.payment_terms.net_due_date)\"" \
+      listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$supplier" -p "due_date_to=$TODAY" -p page_size=500
+    expect "$ref's open item, due by today" "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | .amount.amount] | join(\" \")")" "-$gross"
+  done
 }
 
 # close_month_open leaves today's month open in Maple and the previous one
