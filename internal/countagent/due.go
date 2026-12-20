@@ -49,10 +49,13 @@ func (sh shares) valid() bool { return sh.A >= 1 && sh.B >= 1 && sh.A+sh.B <= 99
 var Interval = map[string]int{"A": 90, "B": 180, "C": 365}
 
 // consumes are the movement types whose value is consumption at the plant
-// (an issue to a cost center, a scrapping, a delivery's goods issue) and
-// their reversals, which give it back: their lines' value, negated.
-// Transfers, receipts and count differences are no consumption.
-var consumes = map[string]bool{"201": true, "202": true, "551": true, "552": true, "601": true, "602": true}
+// (an issue to a cost center, a scrapping, out of quality inspection or
+// blocked stock too (553, 555; ADR-0082 As built V354), a delivery's
+// goods issue) and their reversals, which give it back: their lines'
+// value, negated. Transfers, receipts and count differences are no
+// consumption.
+var consumes = map[string]bool{"201": true, "202": true, "551": true, "552": true, "553": true, "554": true, "555": true, "556": true, "601": true,
+	"602": true}
 
 // openCount reports whether a count document's status leaves it open, its
 // posting block on: counting, counted, pending_approval, or one this

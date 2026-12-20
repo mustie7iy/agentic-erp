@@ -5502,3 +5502,53 @@ the specialist list):
 delivery time kept as master data (SAP's info record or the material's
 plant data, from memory) and the order dated back from the need by it;
 a weighted supplier score with price, quantity reliability and quality.
+
+### V354 Scrapping out of quality inspection or blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V354, lane qstock;
+plan-supply-chain.md §S1c3 Later: "scrapping or issues out of quality
+inspection and blocked stock (553, 555)"). Found before building:
+`movement_stock` (000513, 000545) already adds a line of any stock type
+to its column, and `takeStock` and `takeBatches` already refuse a line
+below zero of its type naming it; only the transfers between stock types
+wrote such lines, and only a 551 scrapped, out of unrestricted stock.
+
+- **Two movement types of their own, SAP's (from memory, specialist
+  list):** 553 scraps stock in quality inspection and 555 blocked stock,
+  each a 551 in everything but the stock type its one line takes
+  (`movementType.from`, which `checkItem` gives the line), so a cost
+  center is required, the item is checked, valued and refused as a 551's
+  is, a batch-managed material's line names its batch and takes that
+  batch's stock of the type. Each is reversed by the type after it (554,
+  556) through `reverseMaterialDocument`, the reversal giving the stock
+  back into the type it left (`negated` keeps each line's type) and
+  taking its own reason when the configuration gives 554 or 556 one
+  (S1c5). A type per stock type, not a stock type on the 551's item,
+  follows S1c3, which gave each move between types a type of its own;
+  the "return" of V354 is the supplier return out of those types, V377.
+- **Values (no new rule):** the line is valued as a 551's, the value the
+  stock leaves at the material's price in the plant (the valuation
+  counts every stock type, S1c3), posted `WA` from the class's stock
+  account to its scrapping account (`config.InventoryScrapping`, SAP's
+  VNG, from memory) with the item's cost center, as a 551 is.
+- **Serial-managed materials** hold no stock in quality inspection or
+  blocked (S1c3, S1c4 refuse it), so 553 and 555 refuse them (422
+  `inventory.serial_not_supported`): `carriesSerials` is now false for
+  every type that moves a stock type other than unrestricted.
+- **Where scrapping counts as consumption, these do too:** the ABC
+  analysis's consumption (`abcConsumes`), the count planning agent's
+  (`countagent.consumes`) and the analytics' movement kind `scrapping`
+  (V552) take 553 to 556 as they take 551 and 552. Reasons may be
+  configured for the four (`config.ReasonMovementTypes`).
+- **Database:** migration 000590 widens `material_document_movement_type_check`
+  and `material_document_reversal_check` NOT VALID (000591 validates);
+  000513's reversal trigger already pairs a type with the one after it.
+  000590's down refuses while a 553 to 556 exists.
+- **Agents:** none posts goods movements (S1c3); `createMaterialDocument`
+  and `reverseMaterialDocument` stay on the count planning and demand
+  agents' never lists; no operation was added.
+- Tests: `TestScrappingFromStockTypes`, `TestScrappingFromStockTypesRefused`,
+  `TestScrappingBatchFromStockTypes`, `TestMovementTypes`,
+  `TestScrappingFromStockTypesRules` (db). Walkthrough step 125
+  (`scrap_types`).

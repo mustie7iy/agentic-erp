@@ -16596,12 +16596,14 @@ step_valuation() {
 # and as at the day before, when there was none. A scrapping names its
 # reason (movement_reasons, S1c2). Brackets wait in quality inspection,
 # some are blocked, the block is reversed and the rest released, none of
-# it posted (stock_types, S1c3). Last, the bolts' opening stock at their
-# standard price, and Ines's price change, which revalues it. Then the
+# it posted (stock_types, S1c3); two blocked brackets are scrapped out of
+# blocked stock and the scrapping reversed (scrap_types, V354). Last, the
+# bolts' opening stock at their standard price, and Ines's price change,
+# which revalues it. Then the
 # plant's stock from the semantic layer, which Ines compares with the
 # valuations (stock_analytics).
 step_goods_movements() {
-  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
+  heading "Step 125 — Goods movements: an initial entry by the box and a receipt at a price, an issue to a cost center posted to consumption, a transfer between storage locations and its reversal, each a numbered material document; an issue beyond the stock refused; the stock now and as at the day before; a scrapping's reasons configured and required, two brackets scrapped as damaged and the scrapping reversed with its reason and a reason of its own; brackets moved to quality inspection, some of them blocked and the block reversed, the rest released, the valuation unchanged and nothing posted; two blocked brackets scrapped out of blocked stock and posted, a scrapping out of empty quality inspection refused, the scrapping reversed (V354); a status at the Toronto plant refusing goods movements, an issue posted before its day and refused from it, the earlier issue reversed under it, the status lifted; Maple's own unit, a carton of twelve, added, given to the bracket, a carton issued and half a carton refused, the issue reversed, the carton not removed while named but retired; a standard price changed, the stock revalued; the plant's stock from the semantic layer, equal to the valuations both ways, and as at today from the movements, none as at the day before and a day to come refused (V549); this month's receipts, issues and consumption, the material documents' own (V552); the stock by storage location, stock type and batch, the stock overview's, and in transit apart (V550); the year's stock turnover and range of coverage, worked out from the valuations and the issues (V553)"
   local cc doc transfer yesterday
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -16663,6 +16665,7 @@ step_goods_movements() {
     listMaterialDocuments -p "material_id=$MATERIAL"
   movement_reasons "$cc"
   stock_types
+  scrap_types "$cc"
   material_movement_status "$cc"
   tenant_units "$cc"
   say "Wade enters the 1000 bolts on the shelves; at the standard price they are worth 500.00 CAD:"
@@ -16905,6 +16908,45 @@ stock_types() {
   QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
   expect "the bracket's valuation after the release" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
+}
+
+# scrap_types CC is V354 (ADR-0082 As built V354), part of step 125:
+# Wade blocks 3 brackets (344) and scraps 2 of them out of blocked stock
+# (555) to cost center CC, valued and posted as a scrapping (551) is; a
+# scrapping out of quality inspection, which holds none, is refused
+# naming the stock type. The scrapping turns out a mistake: he reverses
+# it (556), which puts the 2 back into blocked stock, and releases the 3
+# (343), so the main store and the valuation are as before.
+scrap_types() {
+  local cc=$1 doc
+  say "Three brackets come back bent from the line; Wade blocks them (344) and scraps two out of blocked stock (555,"
+  say "V354) to cost center CC-1100: one line of blocked stock, valued and posted as a scrapping is:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name)), journal entry \(.journal_entry_number):", (.lines[] | "  line \(.line_no): \(.storage_location_code) \(.stock_type) \(.quantity.value) \(.quantity.unit) worth \(.amount.amount) to \(.cost_center_code)")' \
+    createMaterialDocument -body "{\"movement_type\": \"555\", \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\",
+      \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  doc=$(field .id)
+  expect "the scrapping's line" "$(field '.lines | map("\(.stock_type) \(.quantity.value) \(.amount.amount)") | join(", ")')" "blocked -2 -5.00"
+  api 200 '.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)"' getJournalEntry -p "id=$(field .journal_entry_id)"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the scrapping" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "185 0 1"
+  expect "the bracket's valuation after the scrapping" "$(valuation "$MATERIAL")" "186 EA: 465.00 CAD at 2.50 per 1 EA"
+  say "A scrapping out of quality inspection (553) finds none there; it is refused naming the stock type:"
+  refused 409 inventory.insufficient_stock createMaterialDocument -body "{\"movement_type\": \"553\", \"items\": [{\"material_id\": \"$MATERIAL\",
+      \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"cost_center_id\": \"$cc\"}]}"
+  case "$(field .detail)" in *"has 0 EA in quality inspection"*) ;; *) fail "the refusal: got $(field .detail), want it to name the 0 EA in quality inspection" ;; esac
+  say "The workshop straightens them after all; Wade reverses the scrapping (556 reverses a 555), which puts the two back"
+  say "into blocked stock, and releases the three (343):"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$doc"
+  api 200 '"material document \(.number) (\(.movement_type)) reverses \(.reversal_of_number): \([.lines[] | "\(.stock_type) \(.quantity.value)"] | join(", "))"' \
+    reverseMaterialDocument -p "id=$doc" -if-match "$ETAG"
+  expect "the scrapping's reversal" "$(field '"\(.movement_type) \(.lines[0].stock_type) \(.lines[0].quantity.value)"')" "556 blocked 2"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store after the release" "$(field '.items[0] | "\(.quantity.value) \(.quality_inspection_quantity.value) \(.blocked_quantity.value)"')" "188 0 0"
+  expect "the bracket's valuation after the reversal" "$(valuation "$MATERIAL")" "188 EA: 470.00 CAD at 2.50 per 1 EA"
 }
 
 # stock_analytics (ADR-0044 As built, inventory metrics): Ines asks the

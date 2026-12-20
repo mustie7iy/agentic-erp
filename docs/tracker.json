@@ -6307,8 +6307,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V354: A warehouse clerk scraps stock held in quality inspection (553) or blocked (555) to a cost center, as a 551 scraps unrestricted stock: one line of that stock type at the storage location (and batch), refused below zero of it naming the type, valued and posted to scrapping as a 551 is, a serial-managed material refused; each reversed by the type after it (554, 556), which gives the stock back into its type; the ABC analysis, the count planning agent and the analytics count them as scrapping",
+      "r": "V354 · docs/design/plan-supply-chain.md §S1c3, Later · ADR-0082 As built V354 · db/migrations/000590, 000591 · internal/inventory/inventory.go (553-556, movementType.from), stocktypes.go carriesSerials, journal.go, abc.go · internal/countagent/due.go · analytics/datasets/movement.go · config.ReasonMovementTypes · TestScrappingFromStockTypes, TestScrappingFromStockTypesRefused, TestScrappingBatchFromStockTypes, TestScrappingFromStockTypesRules, TestScrappingFromStockTypesDownRefused · walkthrough step_goods_movements (scrap_types)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: stock variants: receipts into quality inspection or blocked stock by 501 and 561, a stock transport order's receipt within a company and a customer return, quality inspection lots and usage decisions, the planning run counting inspection stock as available, returns and issues out of blocked or quality inspection stock (122 and 161 from a type, 553, 555), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3, a purchase order's receipt into a stock type as S1c4)",
+      "t": "later: stock variants: receipts into quality inspection or blocked stock by 501 and 561, a stock transport order's receipt within a company and a customer return, quality inspection lots and usage decisions, the planning run counting inspection stock as available, returns and issues out of blocked or quality inspection stock (122 and 161 from a type; scrapping out of them split off as V354), restricted-use stock, counts per stock type, serial-managed materials between stock types, the SAP cutover's INSME and SPEME, special stocks (consignment, customer, project), negative stock, reservations, the ABC analysis's and so the count planning agent's \"holds stock\" for a location holding only quality inspection or blocked stock (after the plan's slices; product owner 2026-11-17; stock types split off as S1c3, a purchase order's receipt into a stock type as S1c4)",
       "r": "docs/design/plan-supply-chain.md §S1c, Later · §S1c3, Later · §S1c4, Later",
       "src": "baseline",
       "c": []

@@ -673,7 +673,8 @@ and counts, while the material's value covers all three types.
   (a purchase order's goods receipt with an inspection indicator, 501 and
   561 into a type); returns to the supplier from blocked stock (122, 161
   from a type); scrapping or issues out of quality inspection and blocked
-  stock (553, 555); restricted-use stock (EINME); special stocks
+  stock (553, 555; scrapping built as V354, ADR-0082 As built V354);
+  restricted-use stock (EINME); special stocks
   (consignment, customer, project); counts per stock type (counts and
   their book quantity are of unrestricted stock); transfers between types
   of serial-managed materials; the SAP cutover's INSME and SPEME; the ABC

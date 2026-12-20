@@ -107,8 +107,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // quotation's own currency) and matstatus's of 000584 (the tenant's own
 // units of measure; its foreign keys' exact return is
 // TestTenantUnitDownRestoresForeignKeys's), askrun's of 000587 (agent
-// runs), askrun2's of 000588 (agent runs claimed and settled) and
-// askrun3's of 000589 (agent runs' leases) revert what their ups added,
+// runs), askrun2's of 000588 (agent runs claimed and settled),
+// askrun3's of 000589 (agent runs' leases) and qstock's of 000591 and
+// 000590 (scrapping out of quality inspection or blocked stock) revert what their ups added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -204,6 +205,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
 		{[]string{"000588_agent_run_claims"}, "agents", "run", "claimed_by", ""},
 		{[]string{"000589_agent_run_leases"}, "agents", "run", "lease_until", ""},
+		{names: []string{"000591_validate_scrapping_from_stock_types", "000590_scrapping_from_stock_types"}, schema: "inventory", table: "material_document",
+			column: "movement_type", check: `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'inventory.material_document'::regclass
+				AND conname = 'material_document_movement_type_check' AND pg_get_constraintdef(oid) LIKE '%''553''%')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

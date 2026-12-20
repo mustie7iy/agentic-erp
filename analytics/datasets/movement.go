@@ -31,7 +31,7 @@ var movementKinds = map[string]string{
 	"653": "customer_return",
 	"601": "sales_issue", "602": "sales_issue", "643": "sales_issue",
 	"201": "consumption", "202": "consumption",
-	"551": "scrapping", "552": "scrapping",
+	"551": "scrapping", "552": "scrapping", "553": "scrapping", "554": "scrapping", "555": "scrapping", "556": "scrapping",
 	"701": "count_difference", "702": "count_difference",
 	"301": "transfer", "302": "transfer", "311": "transfer", "312": "transfer", "321": "transfer", "322": "transfer", "343": "transfer",
 	"344": "transfer", "349": "transfer", "350": "transfer", "351": "transfer",

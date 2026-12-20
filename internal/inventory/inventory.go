@@ -122,8 +122,10 @@ type movementType struct {
 	// is, so expired stock can always leave.
 	expiry bool
 	// from and to are the stock types a transfer between stock types
-	// (betweenStockTypes) moves the stock from and to (S1c3); every other
-	// type's lines move unrestricted stock.
+	// (betweenStockTypes) moves the stock from and to (S1c3); from alone,
+	// the stock type a scrapping out of quality inspection or blocked
+	// stock (553, 555) and its reversal (554, 556) move (V354); every
+	// other type's lines move unrestricted stock.
 	from, to string
 }
 
@@ -156,6 +158,12 @@ var movementTypes = map[string]movementType{
 	"202": {name: "Reversal of an issue to a cost center", sign: 1, costCenter: true, reverses: "201", tracked: true},
 	"551": {name: "Scrapping", sign: -1, costCenter: true, reversal: "552", tracked: true},
 	"552": {name: "Reversal of a scrapping", sign: 1, costCenter: true, reverses: "551", tracked: true},
+	// Scrapping out of quality inspection or blocked stock (V354), each
+	// a 551 but for the stock type its line takes (from).
+	"553": {name: "Scrapping from quality inspection", sign: -1, costCenter: true, reversal: "554", tracked: true, from: QualityInspection},
+	"554": {name: "Reversal of a scrapping from quality inspection", sign: 1, costCenter: true, reverses: "553", tracked: true, from: QualityInspection},
+	"555": {name: "Scrapping from blocked stock", sign: -1, costCenter: true, reversal: "556", tracked: true, from: Blocked},
+	"556": {name: "Reversal of a scrapping from blocked stock", sign: 1, costCenter: true, reverses: "555", tracked: true, from: Blocked},
 	"311": {name: "Transfer between storage locations", sign: -1, transfer: betweenStorageLocations, reversal: "312", tracked: true},
 	"312": {name: "Reversal of a transfer between storage locations", sign: 1, transfer: betweenStorageLocations, reverses: "311", tracked: true},
 	"301": {name: "Transfer between plants", sign: -1, transfer: betweenPlants, reversal: "302", tracked: true},

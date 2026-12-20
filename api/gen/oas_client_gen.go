@@ -2890,56 +2890,61 @@ type Invoker interface {
 	//
 	// Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a
 	// receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center,
-	// `551` a scrapping, `311` a transfer between storage locations of a plant, `301` a transfer between
-	// plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's,
-	// from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection,
-	// `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection,
-	// `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage
-	// location. Each material is an `active` material (422 `inventory.material_invalid` when there is none
-	// with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so
-	// neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an
-	// active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is
-	// extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422
-	// `inventory.storage_location_invalid`) the material is kept at (422
+	// `551` a scrapping, `553` a scrapping of stock in quality inspection and `555` of blocked stock
+	// (V354; SAP's, from memory), `311` a transfer between storage locations of a plant, `301` a transfer
+	// between plants of one company, and the transfers between stock types at a storage location (S1c3;
+	// SAP's, from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality
+	// inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality
+	// inspection, `350` quality inspection to blocked; each item moves a quantity of a material at a
+	// plant's storage location. Each material is an `active` material (422 `inventory.material_invalid`
+	// when there is none with the id, `inventory.material_not_usable` when it is pending or blocked) kept
+	// in stock, so neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each
+	// plant an active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the
+	// material is extended to (422 `inventory.plant_not_extended`), each storage location an active one
+	// under it (422 `inventory.storage_location_invalid`) the material is kept at (422
 	// `inventory.storage_location_not_extended`), and every plant of the document one company's (422
 	// `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the
 	// material's base unit or one of its alternative units (422 `inventory.unknown_unit`), and converted
-	// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201` or `551` names a
-	// cost center (422 `inventory.cost_center_required`), an active one of the company in force on the
-	// posting date (422 `inventory.cost_center_invalid`); another movement type names none (422
-	// `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the same
-	// plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`,
-	// `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422
-	// `inventory.transfer_target_required`, `inventory.same_location`); another movement type names
-	// neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's
-	// storage location: its item is two lines there, out of the type it moves from and into the type it
-	// moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported`
-	// for a serial-managed material). Only unrestricted stock is available: every other movement type
-	// moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six.
-	// The reversal types (`502`, `562`, `202`, `552`, `312`, `302`) are posted by
-	// `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an
-	// outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport
-	// order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`,
-	// `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document
-	// is posted on the company's date today in its time zone and numbered from its `material_document`
-	// range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none,
-	// `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type:
-	// an issue of more than a storage location holds is refused naming the material, the stock type, the
-	// location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last
-	// quantity at once post one; a stock that would exceed 14 integer digits is refused (422
-	// `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive,
-	// an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in
-	// order, and each leaves its location's stock at zero or more, so items that move stock round a circle
-	// out of an empty location are refused though they change nothing in all. A material at a storage
-	// location an open physical inventory count document counts is not moved there (409
-	// `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a
-	// batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another
-	// material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a
-	// batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming
-	// the batch), so a location's batches add up to its stock. Where the company checks batch expiry
-	// (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life
-	// expiration date check, from memory), a `201` naming a batch whose expiry date is before the
-	// document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422
+	// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201`, `551`, `553` or
+	// `555` names a cost center (422 `inventory.cost_center_required`), an active one of the company in
+	// force on the posting date (422 `inventory.cost_center_invalid`); another movement type names none
+	// (422 `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the
+	// same plant (`to_storage_location_id`); a `301` the plant and storage location received at
+	// (`to_plant_id`, `to_storage_location_id`), another plant of the company; each is checked as the
+	// issuing one is (422 `inventory.transfer_target_required`, `inventory.same_location`); another
+	// movement type names neither (422 `inventory.transfer_not_allowed`). A transfer between stock types
+	// stays at the item's storage location: its item is two lines there, out of the type it moves from and
+	// into the type it moves to, of the same batch; it carries no serial numbers yet (422
+	// `inventory.serial_not_supported` for a serial-managed material). Only unrestricted stock is
+	// available: every other movement type moves unrestricted stock, and the stock in quality inspection
+	// or blocked is moved only by these six and scrapped by a `553` (out of quality inspection) or `555`
+	// (out of blocked stock), each a `551` of that stock type, refused below zero of it and valued and
+	// posted as a `551` is; a serial-managed material holds no stock of those types and is refused (422
+	// `inventory.serial_not_supported`). The reversal types (`502`, `562`, `202`, `552`, `554`, `556`,
+	// `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`)
+	// by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by
+	// `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by
+	// `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by
+	// `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted
+	// on the company's date today in its time zone and numbered from its `material_document` range of that
+	// date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range`
+	// when the range is missing). Stock never goes below zero, of any stock type: an issue of more than a
+	// storage location holds is refused naming the material, the stock type, the location and both
+	// quantities (409 `inventory.insufficient_stock`), and two issues of the last quantity at once post
+	// one; a stock that would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`).
+	// Each item is one line in the base unit, signed (a receipt positive, an issue negative); a transfer's
+	// item is two, the issue and the receipt. The lines are applied in order, and each leaves its
+	// location's stock at zero or more, so items that move stock round a circle out of an empty location
+	// are refused though they change nothing in all. A material at a storage location an open physical
+	// inventory count document counts is not moved there (409 `inventory.posting_blocked`, naming the
+	// document; S2c). A batch-managed material's item names a batch of it (`batch_id`, S2f; 422
+	// `inventory.batch_required`, `inventory.batch_invalid`), another material's none (422
+	// `inventory.batch_not_allowed`); a transfer receives the same batch, and a batch's stock at a
+	// location never goes below zero either (409 `inventory.insufficient_stock`, naming the batch), so a
+	// location's batches add up to its stock. Where the company checks batch expiry (S2f3, its
+	// configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life expiration date
+	// check, from memory), a `201` naming a batch whose expiry date is before the document's day is
+	// refused, naming the item's `batch_id`, the batch and its expiry date (422
 	// `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an
 	// expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and
 	// is still received. A serial-managed material's item names the serial number of each unit it moves
@@ -5390,18 +5395,18 @@ type Invoker interface {
 	// The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3; SAP MIBC, from
 	// memory), computed on read from one database state and stored nowhere: each material's consumption
 	// value at the plant from `from` to `to` (the posting dates of the material documents of movement
-	// types `201`, `551` and `601` less their reversals `202`, `552` and `602`, in the company's currency;
-	// a net return is none); in the order of that value, the greatest first (ties by material id), a
-	// material is class A while the materials before it make up less than the company's
-	// `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B while less than
-	// `a` + `b` percent (default 15 more), else C, as is one with none. The materials listed are those a
-	// count document takes (`createCycleCountMaterial`'s rules) with stock at the plant now or consumption
-	// in the window; the others' consumption is in `excluded_consumption`. Each line proposes the plant's
-	// indicator of its class's code (A, B or C) and says what applying the analysis would do: give the
-	// material that indicator (`create`), change the one it has (`change`) or nothing (`none`). The plant
-	// has an indicator of each class code its lines need (422 `inventory.abc_indicator_missing`). The
-	// window ends on or before the company's date today and spans at most 366 days (422
-	// `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
+	// types `201`, `551`, `553`, `555` and `601` less their reversals `202`, `552`, `554`, `556` and
+	// `602`, in the company's currency; a net return is none); in the order of that value, the greatest
+	// first (ties by material id), a material is class A while the materials before it make up less than
+	// the company's `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B
+	// while less than `a` + `b` percent (default 15 more), else C, as is one with none. The materials
+	// listed are those a count document takes (`createCycleCountMaterial`'s rules) with stock at the plant
+	// now or consumption in the window; the others' consumption is in `excluded_consumption`. Each line
+	// proposes the plant's indicator of its class's code (A, B or C) and says what applying the analysis
+	// would do: give the material that indicator (`create`), change the one it has (`change`) or nothing
+	// (`none`). The plant has an indicator of each class code its lines need (422
+	// `inventory.abc_indicator_missing`). The window ends on or before the company's date today and spans
+	// at most 366 days (422 `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
 	// `inventory.abc_too_many_materials`). `preview_token` is what `createCycleCountAbcApplication`
 	// applies. The plant is an active plant of a company the caller may act in (422
 	// `inventory.plant_invalid`).
@@ -11255,33 +11260,34 @@ type Invoker interface {
 	// ReverseMaterialDocument invokes reverseMaterialDocument operation.
 	//
 	// Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
-	// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
-	// `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
-	// and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
-	// original's with their quantities negated, last first (each keeping its original item's `item_no` and
-	// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
-	// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
-	// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
-	// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
-	// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
-	// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-	// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
-	// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
-	// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
-	// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
-	// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
-	// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
-	// post one. The reversal moves the stock back, so it is refused when the stock the original received
-	// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
-	// quantities). It is refused, as a posting is, while an open count document counts one of its
-	// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
-	// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
-	// given back: what the stock does not take of it at its price now is a price difference, and the value
-	// is posted through the ledger as the original's was, reversed. A document of a company the caller may
-	// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
-	// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
-	// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
-	// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+	// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `554` of a
+	// `553`, `556` of a `555`, `312` of a `311`, `302` of a `301`; a transfer between stock types by the
+	// other of its pair, `322` of a `321` and `321` of a `322`, likewise `343` and `344`, `349` and `350`,
+	// S1c3) whose lines are the original's with their quantities negated, last first (each keeping its
+	// original item's `item_no` and the reason it named, `reason_code`, S1c2), posted on the company's
+	// date today and numbered from its `material_document` range as a posting is, naming the original
+	// (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed (409
+	// `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`), nor a
+	// purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed by
+	// reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor
+	// an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
+	// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
+	// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
+	// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
+	// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
+	// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
+	// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
+	// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
+	// naming the material, the location and both quantities). It is refused, as a posting is, while an
+	// open count document counts one of its materials at one of its storage locations (409
+	// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
+	// posted. Each line is valued at what its original line was, given back: what the stock does not take
+	// of it at its price now is a price difference, and the value is posted through the ledger as the
+	// original's was, reversed. A document of a company the caller may not act in is not found (404). The
+	// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
+	// movement type, from memory): a reason of the reversal's own movement type in the active
+	// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
+	// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
 	// `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 	// (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 	// without the body, or without `reason_code`, the reversal names none of its own. The reversal's own
@@ -34085,56 +34091,61 @@ func (c *Client) sendCreateMaterial(ctx context.Context, request *MaterialCreate
 //
 // Posts a goods movement of one movement type (ADR-0082 §7, S1c) as a material document: `501` a
 // receipt without a purchase order, `561` an initial entry of stock, `201` an issue to a cost center,
-// `551` a scrapping, `311` a transfer between storage locations of a plant, `301` a transfer between
-// plants of one company, and the transfers between stock types at a storage location (S1c3; SAP's,
-// from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality inspection,
-// `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality inspection,
-// `350` quality inspection to blocked; each item moves a quantity of a material at a plant's storage
-// location. Each material is an `active` material (422 `inventory.material_invalid` when there is none
-// with the id, `inventory.material_not_usable` when it is pending or blocked) kept in stock, so
-// neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each plant an
-// active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the material is
-// extended to (422 `inventory.plant_not_extended`), each storage location an active one under it (422
-// `inventory.storage_location_invalid`) the material is kept at (422
+// `551` a scrapping, `553` a scrapping of stock in quality inspection and `555` of blocked stock
+// (V354; SAP's, from memory), `311` a transfer between storage locations of a plant, `301` a transfer
+// between plants of one company, and the transfers between stock types at a storage location (S1c3;
+// SAP's, from memory): `321` quality inspection to unrestricted, `322` unrestricted to quality
+// inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to quality
+// inspection, `350` quality inspection to blocked; each item moves a quantity of a material at a
+// plant's storage location. Each material is an `active` material (422 `inventory.material_invalid`
+// when there is none with the id, `inventory.material_not_usable` when it is pending or blocked) kept
+// in stock, so neither of type `non_stock` nor `service` (422 `inventory.material_not_stocked`); each
+// plant an active plant of a company the caller may act in (422 `inventory.plant_invalid`) that the
+// material is extended to (422 `inventory.plant_not_extended`), each storage location an active one
+// under it (422 `inventory.storage_location_invalid`) the material is kept at (422
 // `inventory.storage_location_not_extended`), and every plant of the document one company's (422
 // `inventory.mixed_companies`). The quantity is positive (422 `inventory.invalid_quantity`), in the
 // material's base unit or one of its alternative units (422 `inventory.unknown_unit`), and converted
-// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201` or `551` names a
-// cost center (422 `inventory.cost_center_required`), an active one of the company in force on the
-// posting date (422 `inventory.cost_center_invalid`); another movement type names none (422
-// `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the same
-// plant (`to_storage_location_id`); a `301` the plant and storage location received at (`to_plant_id`,
-// `to_storage_location_id`), another plant of the company; each is checked as the issuing one is (422
-// `inventory.transfer_target_required`, `inventory.same_location`); another movement type names
-// neither (422 `inventory.transfer_not_allowed`). A transfer between stock types stays at the item's
-// storage location: its item is two lines there, out of the type it moves from and into the type it
-// moves to, of the same batch; it carries no serial numbers yet (422 `inventory.serial_not_supported`
-// for a serial-managed material). Only unrestricted stock is available: every other movement type
-// moves unrestricted stock, and the stock in quality inspection or blocked is moved only by these six.
-// The reversal types (`502`, `562`, `202`, `552`, `312`, `302`) are posted by
-// `reverseMaterialDocument` only, a purchase order's goods receipt (`101`) by `postGoodsReceipt`, an
-// outbound delivery's goods issue (`601`) by `postOutboundDeliveryGoodsIssue`, a stock transport
-// order's goods issue (`351`) by `postStockTransportGoodsIssue` and a count's differences (`701`,
-// `702`) by `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document
-// is posted on the company's date today in its time zone and numbered from its `material_document`
-// range of that date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none,
-// `config.no_number_range` when the range is missing). Stock never goes below zero, of any stock type:
-// an issue of more than a storage location holds is refused naming the material, the stock type, the
-// location and both quantities (409 `inventory.insufficient_stock`), and two issues of the last
-// quantity at once post one; a stock that would exceed 14 integer digits is refused (422
-// `inventory.quantity_too_large`). Each item is one line in the base unit, signed (a receipt positive,
-// an issue negative); a transfer's item is two, the issue and the receipt. The lines are applied in
-// order, and each leaves its location's stock at zero or more, so items that move stock round a circle
-// out of an empty location are refused though they change nothing in all. A material at a storage
-// location an open physical inventory count document counts is not moved there (409
-// `inventory.posting_blocked`, naming the document; S2c). A batch-managed material's item names a
-// batch of it (`batch_id`, S2f; 422 `inventory.batch_required`, `inventory.batch_invalid`), another
-// material's none (422 `inventory.batch_not_allowed`); a transfer receives the same batch, and a
-// batch's stock at a location never goes below zero either (409 `inventory.insufficient_stock`, naming
-// the batch), so a location's batches add up to its stock. Where the company checks batch expiry
-// (S2f3, its configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life
-// expiration date check, from memory), a `201` naming a batch whose expiry date is before the
-// document's day is refused, naming the item's `batch_id`, the batch and its expiry date (422
+// exactly to the base unit, never rounded (422 `inventory.inexact_quantity`). A `201`, `551`, `553` or
+// `555` names a cost center (422 `inventory.cost_center_required`), an active one of the company in
+// force on the posting date (422 `inventory.cost_center_invalid`); another movement type names none
+// (422 `inventory.cost_center_not_allowed`). A `311` names the storage location received at, under the
+// same plant (`to_storage_location_id`); a `301` the plant and storage location received at
+// (`to_plant_id`, `to_storage_location_id`), another plant of the company; each is checked as the
+// issuing one is (422 `inventory.transfer_target_required`, `inventory.same_location`); another
+// movement type names neither (422 `inventory.transfer_not_allowed`). A transfer between stock types
+// stays at the item's storage location: its item is two lines there, out of the type it moves from and
+// into the type it moves to, of the same batch; it carries no serial numbers yet (422
+// `inventory.serial_not_supported` for a serial-managed material). Only unrestricted stock is
+// available: every other movement type moves unrestricted stock, and the stock in quality inspection
+// or blocked is moved only by these six and scrapped by a `553` (out of quality inspection) or `555`
+// (out of blocked stock), each a `551` of that stock type, refused below zero of it and valued and
+// posted as a `551` is; a serial-managed material holds no stock of those types and is refused (422
+// `inventory.serial_not_supported`). The reversal types (`502`, `562`, `202`, `552`, `554`, `556`,
+// `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`)
+// by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by
+// `postOutboundDeliveryGoodsIssue`, a stock transport order's goods issue (`351`) by
+// `postStockTransportGoodsIssue` and a count's differences (`701`, `702`) by
+// `postPhysicalInventoryDifferences` (422 `inventory.unknown_movement_type`). The document is posted
+// on the company's date today in its time zone and numbered from its `material_document` range of that
+// date's fiscal year (422 `ledger.no_fiscal_period` when the date is in none, `config.no_number_range`
+// when the range is missing). Stock never goes below zero, of any stock type: an issue of more than a
+// storage location holds is refused naming the material, the stock type, the location and both
+// quantities (409 `inventory.insufficient_stock`), and two issues of the last quantity at once post
+// one; a stock that would exceed 14 integer digits is refused (422 `inventory.quantity_too_large`).
+// Each item is one line in the base unit, signed (a receipt positive, an issue negative); a transfer's
+// item is two, the issue and the receipt. The lines are applied in order, and each leaves its
+// location's stock at zero or more, so items that move stock round a circle out of an empty location
+// are refused though they change nothing in all. A material at a storage location an open physical
+// inventory count document counts is not moved there (409 `inventory.posting_blocked`, naming the
+// document; S2c). A batch-managed material's item names a batch of it (`batch_id`, S2f; 422
+// `inventory.batch_required`, `inventory.batch_invalid`), another material's none (422
+// `inventory.batch_not_allowed`); a transfer receives the same batch, and a batch's stock at a
+// location never goes below zero either (409 `inventory.insufficient_stock`, naming the batch), so a
+// location's batches add up to its stock. Where the company checks batch expiry (S2f3, its
+// configuration's `companies[].batches.expiry_check`, off by default; SAP's shelf life expiration date
+// check, from memory), a `201` naming a batch whose expiry date is before the document's day is
+// refused, naming the item's `batch_id`, the batch and its expiry date (422
 // `inventory.batch_expired`); a batch expiring that day, or with no expiry date, is issued, and an
 // expired batch still leaves by a `551`, a transfer (to blocked stock with a `344`) or a reversal, and
 // is still received. A serial-managed material's item names the serial number of each unit it moves
@@ -56203,18 +56214,18 @@ func (c *Client) sendGetCustomerSalesData(ctx context.Context, params GetCustome
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3; SAP MIBC, from
 // memory), computed on read from one database state and stored nowhere: each material's consumption
 // value at the plant from `from` to `to` (the posting dates of the material documents of movement
-// types `201`, `551` and `601` less their reversals `202`, `552` and `602`, in the company's currency;
-// a net return is none); in the order of that value, the greatest first (ties by material id), a
-// material is class A while the materials before it make up less than the company's
-// `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B while less than
-// `a` + `b` percent (default 15 more), else C, as is one with none. The materials listed are those a
-// count document takes (`createCycleCountMaterial`'s rules) with stock at the plant now or consumption
-// in the window; the others' consumption is in `excluded_consumption`. Each line proposes the plant's
-// indicator of its class's code (A, B or C) and says what applying the analysis would do: give the
-// material that indicator (`create`), change the one it has (`change`) or nothing (`none`). The plant
-// has an indicator of each class code its lines need (422 `inventory.abc_indicator_missing`). The
-// window ends on or before the company's date today and spans at most 366 days (422
-// `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
+// types `201`, `551`, `553`, `555` and `601` less their reversals `202`, `552`, `554`, `556` and
+// `602`, in the company's currency; a net return is none); in the order of that value, the greatest
+// first (ties by material id), a material is class A while the materials before it make up less than
+// the company's `cycle_count_abc_shares.a` percent of the plant's consumption value (default 80), B
+// while less than `a` + `b` percent (default 15 more), else C, as is one with none. The materials
+// listed are those a count document takes (`createCycleCountMaterial`'s rules) with stock at the plant
+// now or consumption in the window; the others' consumption is in `excluded_consumption`. Each line
+// proposes the plant's indicator of its class's code (A, B or C) and says what applying the analysis
+// would do: give the material that indicator (`create`), change the one it has (`change`) or nothing
+// (`none`). The plant has an indicator of each class code its lines need (422
+// `inventory.abc_indicator_missing`). The window ends on or before the company's date today and spans
+// at most 366 days (422 `inventory.abc_window_invalid`); at most 1,000 materials are listed (422
 // `inventory.abc_too_many_materials`). `preview_token` is what `createCycleCountAbcApplication`
 // applies. The plant is an active plant of a company the caller may act in (422
 // `inventory.plant_invalid`).
@@ -140268,33 +140279,34 @@ func (c *Client) sendReverseJournalEntry(ctx context.Context, request OptJournal
 // ReverseMaterialDocument invokes reverseMaterialDocument operation.
 //
 // Reverses a material document as a whole, once (ADR-0082 §7, S1c): a new document of the reversal
-// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `312` of a
-// `311`, `302` of a `301`; a transfer between stock types by the other of its pair, `322` of a `321`
-// and `321` of a `322`, likewise `343` and `344`, `349` and `350`, S1c3) whose lines are the
-// original's with their quantities negated, last first (each keeping its original item's `item_no` and
-// the reason it named, `reason_code`, S1c2), posted on the company's date today and numbered from its
-// `material_document` range as a posting is, naming the original (`reversal_of_id`), which names it in
-// turn (`reversed_by_id`). A reversal is not reversed (409 `inventory.cannot_reverse_reversal`), nor a
-// document twice (409 `inventory.already_reversed`), nor a purchase order's goods receipt (101) or
-// return to the supplier (122, S1e2), which are reversed by reversing their goods movement
-// (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor an outbound delivery's goods
-// issue (409 `inventory.reverse_goods_issue`: it is reversed by `reverseOutboundDeliveryGoodsIssue`,
-// or, when the delivery lists the document in its `partial_goods_issues` (S2b5), by
-// `reverseOutboundDeliveryPartialGoodsIssue` naming its `goods_issue_no`), nor a stock transport
-// order's goods issue or receipt yet (409 `inventory.reverse_stock_transport`), nor a customer's
-// return received into stock yet (653, S2b4; 409 `inventory.reverse_customer_return`), nor a count's
-// differences (409 `inventory.reverse_count`: a new count corrects the stock); two reversals at once
-// post one. The reversal moves the stock back, so it is refused when the stock the original received
-// has gone (409 `inventory.insufficient_stock`, naming the material, the location and both
-// quantities). It is refused, as a posting is, while an open count document counts one of its
-// materials at one of its storage locations (409 `inventory.posting_blocked`). The material may have
-// been blocked since; the reversal is still posted. Each line is valued at what its original line was,
-// given back: what the stock does not take of it at its price now is a price difference, and the value
-// is posted through the ledger as the original's was, reversed. A document of a company the caller may
-// not act in is not found (404). The reversal may name why it is posted (`reason_code`, S1c5; SAP's
-// reason for movement of the reversal movement type, from memory): a reason of the reversal's own
-// movement type in the active configuration (`inventory.movement_types[].reasons` of `502`, `562`,
-// `202`, `552`, `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
+// movement type (`502` of a `501`, `562` of a `561`, `202` of a `201`, `552` of a `551`, `554` of a
+// `553`, `556` of a `555`, `312` of a `311`, `302` of a `301`; a transfer between stock types by the
+// other of its pair, `322` of a `321` and `321` of a `322`, likewise `343` and `344`, `349` and `350`,
+// S1c3) whose lines are the original's with their quantities negated, last first (each keeping its
+// original item's `item_no` and the reason it named, `reason_code`, S1c2), posted on the company's
+// date today and numbered from its `material_document` range as a posting is, naming the original
+// (`reversal_of_id`), which names it in turn (`reversed_by_id`). A reversal is not reversed (409
+// `inventory.cannot_reverse_reversal`), nor a document twice (409 `inventory.already_reversed`), nor a
+// purchase order's goods receipt (101) or return to the supplier (122, S1e2), which are reversed by
+// reversing their goods movement (`reverseGoodsReceipt`; 409 `inventory.reverse_goods_receipt`), nor
+// an outbound delivery's goods issue (409 `inventory.reverse_goods_issue`: it is reversed by
+// `reverseOutboundDeliveryGoodsIssue`, or, when the delivery lists the document in its
+// `partial_goods_issues` (S2b5), by `reverseOutboundDeliveryPartialGoodsIssue` naming its
+// `goods_issue_no`), nor a stock transport order's goods issue or receipt yet (409
+// `inventory.reverse_stock_transport`), nor a customer's return received into stock yet (653, S2b4;
+// 409 `inventory.reverse_customer_return`), nor a count's differences (409 `inventory.reverse_count`:
+// a new count corrects the stock); two reversals at once post one. The reversal moves the stock back,
+// so it is refused when the stock the original received has gone (409 `inventory.insufficient_stock`,
+// naming the material, the location and both quantities). It is refused, as a posting is, while an
+// open count document counts one of its materials at one of its storage locations (409
+// `inventory.posting_blocked`). The material may have been blocked since; the reversal is still
+// posted. Each line is valued at what its original line was, given back: what the stock does not take
+// of it at its price now is a price difference, and the value is posted through the ledger as the
+// original's was, reversed. A document of a company the caller may not act in is not found (404). The
+// reversal may name why it is posted (`reason_code`, S1c5; SAP's reason for movement of the reversal
+// movement type, from memory): a reason of the reversal's own movement type in the active
+// configuration (`inventory.movement_types[].reasons` of `502`, `562`, `202`, `552`, `554`, `556`,
+// `312` or `302`, or of the other of a stock type pair, `322` reversing a `321`; 422
 // `inventory.unknown_movement_reason`), required when the configuration says that type requires one
 // (422 `inventory.movement_reason_required`), each naming `reason_code`, before anything is posted;
 // without the body, or without `reason_code`, the reversal names none of its own. The reversal's own

@@ -85806,11 +85806,12 @@ func (s *MaterialDocument) SetCreatedBy(val uuid.UUID) {
 // Ref: #/components/schemas/MaterialDocumentCreate
 type MaterialDocumentCreate struct {
 	// `501` receipt without purchase order, `561` initial entry of stock, `201` issue to a cost center,
-	// `551` scrapping, `311` transfer between storage locations, `301` transfer between plants; transfers
-	// between stock types at a storage location (S1c3): `321` quality inspection to unrestricted, `322`
-	// unrestricted to quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked,
-	// `349` blocked to quality inspection, `350` quality inspection to blocked. Open enumeration: values
-	// may be added within /v1.
+	// `551` scrapping, `553` scrapping from quality inspection, `555` scrapping from blocked stock (V354),
+	// `311` transfer between storage locations, `301` transfer between plants; transfers between stock
+	// types at a storage location (S1c3): `321` quality inspection to unrestricted, `322` unrestricted to
+	// quality inspection, `343` blocked to unrestricted, `344` unrestricted to blocked, `349` blocked to
+	// quality inspection, `350` quality inspection to blocked. Open enumeration: values may be added
+	// within /v1.
 	MovementType string `json:"movement_type"`
 	// What the movement is for, kept on the document.
 	HeaderText OptString `json:"header_text"`
@@ -85910,7 +85911,8 @@ type MaterialDocumentItemInput struct {
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
 	// The quantity moved, positive, in the material's base unit or one of its alternative units.
 	Quantity Quantity `json:"quantity"`
-	// The cost center of a `201` or `551` (`GET /v1/cost-centers/{id}`); no other movement type names one.
+	// The cost center of a `201`, `551`, `553` or `555` (`GET /v1/cost-centers/{id}`); no other movement
+	// type names one.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// The plant a `301` receives at, another of the company's.
 	ToPlantID OptUUID `json:"to_plant_id"`

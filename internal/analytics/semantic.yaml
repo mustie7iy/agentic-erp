@@ -560,7 +560,7 @@ metrics:
 
   - name: goods_issue_value
     label: Goods issue value
-    description: "Value of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each plant's company's local currency."
+    description: "Value of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each plant's company's local currency."
     synonyms: [issues value, value issued, outward stock value]
     type: money
     source: stock_movement_values
@@ -571,7 +571,7 @@ metrics:
 
   - name: goods_issue_quantity
     label: Goods issue quantity
-    description: "Quantity of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each material's base unit; two units are never added together."
+    description: "Quantity of the goods issued out of the valuated stock of materials in the period, by plant, shown positive: deliveries to customers (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), net of their reversals in the period they are posted in; transfers, count differences and revaluations are neither receipts nor issues. In each material's base unit; two units are never added together."
     synonyms: [issues quantity, quantity issued, outward stock quantity]
     type: quantity
     source: stock_movement_quantities
@@ -628,7 +628,7 @@ metrics:
 
   - name: period_issue_value
     label: Issues in the look-back period
-    description: "Value at cost of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals; transfers between plants, stock types and locations are none. In each plant's company's local currency: the numerator of stock_turnover."
+    description: "Value at cost of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), each net of its reversals; transfers between plants, stock types and locations are none. In each plant's company's local currency: the numerator of stock_turnover."
     synonyms: [usage value, issues in the period, consumption value of the period]
     type: money
     source: stock_movement_values
@@ -647,7 +647,7 @@ metrics:
 
   - name: period_issue_quantity
     label: Issue quantity in the look-back period
-    description: "Quantity of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551, 552), each net of its reversals. In each material's base unit; two units are never added together: the daily rate of range_of_coverage."
+    description: "Quantity of the goods issued from the valuated stock of materials in the query's look-back period, by plant, shown positive: deliveries (601, 602, 643), consumption by cost centers (201, 202) and scrapping (551 to 556, out of quality inspection and blocked stock too, V354), each net of its reversals. In each material's base unit; two units are never added together: the daily rate of range_of_coverage."
     synonyms: [usage quantity, issue quantity of the period]
     type: quantity
     source: stock_movement_quantities

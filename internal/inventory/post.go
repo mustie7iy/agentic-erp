@@ -79,7 +79,7 @@ func (e *Endpoints) Post(ctx context.Context, in Input) (Document, error) {
 	mt, ok := movementTypes[in.MovementType]
 	if !ok || !mt.byPerson() {
 		return Document{}, problem.Invalid("inventory.unknown_movement_type", "movement_type", fmt.Sprintf("%q is not a movement type that is posted; "+
-			"they are 501, 561, 201, 551, 311, 301, 321, 322, 343, 344, 349 and 350, and a reversal is posted by reversing its document.", in.MovementType))
+			"they are 501, 561, 201, 551, 553, 555, 311, 301, 321, 322, 343, 344, 349 and 350, and a reversal is posted by reversing its document.", in.MovementType))
 	}
 	r, err := e.inputRefs(ctx, in.Items)
 	if err != nil {
@@ -221,6 +221,7 @@ func checkItem(i int, it ItemInput, mt movementType, r refs) (item, error) {
 	line.Quantity = money.PlainQuantity(issued)
 	switch mt.transfer {
 	case noTransfer:
+		line.StockType = mt.from // a scrapping out of quality inspection or blocked stock's (V354); else unrestricted
 		return item{company: company, lines: []Line{line}}, nil
 	case betweenStockTypes:
 		return item{company: company, lines: betweenTypes(line, mt, money.PlainQuantity(base))}, nil
@@ -329,7 +330,7 @@ func converted(field string, m materials.Material, q *big.Rat, quantity, unit st
 func assignment(at string, it ItemInput, mt movementType) error {
 	switch {
 	case mt.costCenter && it.CostCenterID == nil:
-		return problem.Invalid("inventory.cost_center_required", at+"cost_center_id", "An issue to a cost center and a scrapping name the cost center.")
+		return problem.Invalid("inventory.cost_center_required", at+"cost_center_id", "An issue to a cost center and a scrapping (551, 553, 555) name the cost center.")
 	case !mt.costCenter && it.CostCenterID != nil:
 		return problem.Invalid("inventory.cost_center_not_allowed", at+"cost_center_id", "Only an issue to a cost center and a scrapping name a cost center.")
 	case mt.transfer != betweenPlants && it.ToPlantID != nil:

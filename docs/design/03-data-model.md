@@ -7577,7 +7577,9 @@ erDiagram
 
 - `inventory.material_document`: a goods movement (SAP MKPF) of one
   movement type, `501`, `502`, `561`, `562`, `201`, `202`, `551`, `552`,
-  `311`, `312`, `301` or `302` (`material_document_movement_type_check`),
+  `311`, `312`, `301` or `302` (`material_document_movement_type_check`;
+  later slices add their types, migration 000590 the scrappings out of
+  quality inspection and blocked stock, `553` to `556`, V354),
   numbered 1 to 40 characters (`material_document_number_check`) once per
   company and fiscal year (`material_document_number_once`), with a header
   text of 1 to 200 characters that is not blank
