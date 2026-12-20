@@ -112,18 +112,14 @@ func TestDeleteScheduleLine(t *testing.T) {
 		})
 	}
 	// Fixed: not called off, changed or deleted again, whatever the version.
-	for name, c := range map[string]struct{ method, path, body string }{
-		"called off":     {"POST", callOff(path, 2), ""},
-		"changed":        {"PATCH", linePath(path, 2), `{"delivery_date": "2026-07-02"}`},
-		"deleted again":  {"POST", linePath(path, 2) + ":delete", ""},
-		"at the version": {"POST", linePath(path, 2) + ":delete", ""},
+	for name, c := range map[string]struct{ method, path, body, tag string }{
+		"called off":     {"POST", callOff(path, 2), "", `"1"`},
+		"changed":        {"PATCH", linePath(path, 2), `{"delivery_date": "2026-07-02"}`, `"1"`},
+		"deleted again":  {"POST", linePath(path, 2) + ":delete", "", `"1"`},
+		"at the version": {"POST", linePath(path, 2) + ":delete", "", `"2"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tag := `"1"`
-			if name == "at the version" {
-				tag = `"2"`
-			}
-			p := e.in(t).Problem(409, "procurement.schedule_line_deleted", c.method, c.path, c.body, tag)
+			p := e.in(t).Problem(409, "procurement.schedule_line_deleted", c.method, c.path, c.body, c.tag)
 			if got := fmt.Sprint(p["detail"]); !strings.Contains(got, "Schedule line 2 of scheduling agreement") {
 				t.Errorf("detail: got %q, want the line named", got)
 			}

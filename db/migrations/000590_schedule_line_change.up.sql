@@ -72,6 +72,9 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'schedule_line_called_off_as_entered';
   END IF;
   SELECT * INTO c FROM procurement.contract WHERE tenant_id = NEW.tenant_id AND id = NEW.contract_id FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN NEW; -- schedule_line_item_fkey keeps a line's contract there
+  END IF;
   IF c.status <> 'active' THEN
     RAISE EXCEPTION 'scheduling agreement % is %: only an active one has its schedule changed', c.document_number, c.status
       USING ERRCODE = 'check_violation', CONSTRAINT = 'schedule_line_of_active_agreement';
