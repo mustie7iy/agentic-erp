@@ -122,6 +122,18 @@ export PATH="$tools:$PATH"
 # temporal/'s analysers, built with its Go 1.27, which each-module.sh runs
 # there (scripts/ci-tools.sh, ADR-0035).
 export MODULE_TOOLS="$tools"
+# The gates run as CI's jobs do: setup-go installs the root's toolchain
+# and sets GOTOOLCHAIN=local, so the go command never switches to the
+# release a go.mod asks for. Here GOTOOLCHAIN names the root's release
+# (scripts/lib/module-go.sh), which likewise never switches: a step that
+# reaches temporal/ without its own Go fails here as on GitHub, where
+# with the default auto it switched silently and passed (main's run
+# 50559378625, review:batch136). Set after the tools are built, which
+# keep their own toolchains (scripts/ci-tools.sh).
+# shellcheck source=scripts/lib/module-go.sh
+. scripts/lib/module-go.sh
+GOTOOLCHAIN="$(module_go .)"
+export GOTOOLCHAIN
 git fetch -q origin main
 base="$(git merge-base origin/main HEAD)"
 # The classes GitHub's jobs and workflows are skipped by, for this tree as

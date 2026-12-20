@@ -14845,6 +14845,13 @@
      },
      {
       "s": "D",
+      "t": "Every job reaches temporal/ with its own Go 1.27.5 (batch 136's fix forward: main's full run 50559378625 failed the test job's staticcheck and the signing round trip, and deploy.yml's helm job, because setup-go's GOTOOLCHAIN=local left the root's go1.26.12 in temporal/, which a laptop's GOTOOLCHAIN=auto switched away from): one helper, scripts/lib/module-go.sh, names a module's release from its go.mod, and each-module.sh (staticcheck, govulncheck, gosec in ci.yml, weekly.yml and ci-local), images.sh's ko build (the test, signing, weekly and release images), helm-checks.sh and temporal-checks.sh run temporal/'s go with it; ci-local runs its gates with GOTOOLCHAIN naming the root's release, so it refuses what CI refuses; test-each-module.sh refuses a script or workflow that enters temporal/ otherwise",
+      "r": "scripts/lib/module-go.sh · scripts/each-module.sh · scripts/images.sh · scripts/helm-checks.sh · scripts/temporal-checks.sh · scripts/ci-tools.sh · scripts/ci-local.sh · scripts/test-each-module.sh · ADR-0032 As built (fix forward) · 06 §6.5",
+      "src": "review:batch136",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "The race suite three times shuffled, the coverage gate and fuzzing run on GitHub for every pull request and for main's full run, as parallel jobs in shards computed from go list (a check fails when a package or a test of a split package is in no shard); make ci-local-light runs the other gates locally, and merge-pr.sh merges on its report only when the pull request's run held the three; a manual run on main is no longer cancelled by a newer one, and nothing but the fix forward merges while main's full run is red or still going",
       "r": ".github/workflows/ci.yml · scripts/ci-shards.sh · scripts/ci-shard-weights.txt · scripts/coverage.sh · scripts/ci-local.sh · scripts/merge-pr.sh · scripts/test-ci-shards.sh · scripts/test-coverage-gate.sh · scripts/test-merge-pr.sh · Makefile · 06 §6.5 · ADR-0053 As built",
       "src": "po:2026-11-10",

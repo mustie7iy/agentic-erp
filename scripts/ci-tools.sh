@@ -20,9 +20,11 @@ set -euo pipefail
 DIR="${1:-$HOME/.cache/ci-tools/bin}"
 TEMPORAL_GO=go1.27.5
 mkdir -p "$DIR/temporal"
-want="$(sed -n 's/^go //p' "$(dirname "$0")/../temporal/go.mod")"
-if [ "go$want" != "$TEMPORAL_GO" ]; then
-  echo "ci-tools: temporal/go.mod's go directive is $want, TEMPORAL_GO $TEMPORAL_GO: bump them together" >&2
+# shellcheck source=scripts/lib/module-go.sh
+. "$(dirname "$0")/lib/module-go.sh"
+want="$(module_go "$(dirname "$0")/../temporal")"
+if [ "$want" != "$TEMPORAL_GO" ]; then
+  echo "ci-tools: temporal/go.mod's Go is $want, TEMPORAL_GO $TEMPORAL_GO: bump them together" >&2
   exit 1
 fi
 

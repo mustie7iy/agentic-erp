@@ -23,9 +23,11 @@ check() { # check NAME GOT WANT
 }
 
 repo="$work/repo"
-mkdir -p "$repo/scripts" "$repo/temporal" "$repo/internal/x/testdata/m" "$repo/untracked"
+mkdir -p "$repo/scripts/lib" "$repo/temporal" "$repo/internal/x/testdata/m" "$repo/untracked"
 cp "$root/scripts/each-module.sh" "$repo/scripts/"
+cp "$root/scripts/lib/module-go.sh" "$repo/scripts/lib/"
 for f in go.mod temporal/go.mod internal/x/testdata/m/go.mod untracked/go.mod; do echo "module m" >"$repo/$f"; done
+echo "go 1.27.5" >>"$repo/temporal/go.mod"
 git init -q -b main "$repo"
 git -C "$repo" add scripts go.mod temporal/go.mod internal/x/testdata/m/go.mod
 log="$work/log"
@@ -83,6 +85,50 @@ check "without MODULE_TOOLS every module runs the tool on the path" \
 rc=0
 PATH="$work/onpath:$PATH" MODULE_TOOLS="$work/onpath" "$repo/scripts/each-module.sh" probe >/dev/null 2>&1 || rc=$?
 check "a module MODULE_TOOLS builds nothing for fails rather than meet the root's tools" "$rc:$(cat "$log")" "2:repo onpath"
+
+# A module below the root runs with GOTOOLCHAIN naming its own Go (its
+# go.mod's toolchain line, else its go directive); the root with the
+# caller's (review:batch136: CI's GOTOOLCHAIN=local with the root's Go
+# refused temporal/'s go.mod).
+printf '#!/usr/bin/env bash\necho "$(basename "$(pwd -P)") ${GOTOOLCHAIN-unset}" >>"%s"\n' "$log" >"$work/onpath/gt"
+chmod +x "$work/onpath/gt"
+: >"$log"
+PATH="$work/onpath:$PATH" GOTOOLCHAIN=local "$repo/scripts/each-module.sh" gt >/dev/null
+check "a module below the root runs with its own Go, the root with the caller's" \
+  "$(cat "$log")" "$(printf 'repo local\ntemporal go1.27.5')"
+printf 'module m\n\ngo 1.27.5\n\ntoolchain go1.27.6\n' >"$repo/temporal/go.mod"
+: >"$log"
+PATH="$work/onpath:$PATH" GOTOOLCHAIN=local "$repo/scripts/each-module.sh" gt >/dev/null
+check "a toolchain line names the module's Go over its go directive" \
+  "$(cat "$log")" "$(printf 'repo local\ntemporal go1.27.6')"
+printf 'module m\n\ngo 1.27\n' >"$repo/temporal/go.mod"
+: >"$log"
+rc=0
+PATH="$work/onpath:$PATH" "$repo/scripts/each-module.sh" gt >/dev/null 2>&1 || rc=$?
+check "a module whose go.mod names no Go release fails, and the root is still checked" "$rc:$(cat "$log")" "2:repo unset"
+printf 'module m\n\ngo 1.27.5\n' >"$repo/temporal/go.mod"
+
+# Every other way into temporal/ goes the same way: a script that enters
+# it (cd, go -C) takes the module's Go from scripts/lib/module-go.sh, and a
+# workflow enters it only through such a script (main's run 50559378625:
+# ko's build in images.sh, helm-checks.sh's build). The test scripts are
+# left out: they enter fakes.
+enters="(^|[^a-z])(cd|pushd)[^;&|]*[/\"' ]temporal([\"'/ );]|\$)|-C[ =]+[\"']?([^ ]*/)?temporal([\"'/ ;]|\$)|working-directory: *\\.?/?temporal"
+for f in $(git -C "$root" ls-files -- scripts Makefile .github/workflows); do
+  case "$f" in scripts/test-*) continue ;; esac
+  grep -qE "$enters" "$root/$f" || continue
+  case "$f" in
+  .github/*) check "$f enters temporal/ only through a script" "$(grep -nE "$enters" "$root/$f")" "" ;;
+  *)
+    uses=no
+    if grep -qE '^ *\. .*lib/module-go\.sh"?$' "$root/$f" && grep -qE '\$\(module_go ' "$root/$f"; then uses=yes; fi
+    check "$f takes temporal/'s Go from scripts/lib/module-go.sh" "$uses" yes
+    ;;
+  esac
+done
+# The local gate refuses what CI refuses: its go never switches toolchains.
+check "scripts/ci-local.sh runs the gates with the root's own Go, never switching" \
+  "$(grep -c '^GOTOOLCHAIN="$(module_go .)"$' "$root/scripts/ci-local.sh" || true)" 1
 
 git -C "$repo" rm -q --cached go.mod
 rc=0
