@@ -17427,7 +17427,8 @@ stock_receipt_tracked() {
   refused 422 inventory.batch_required postGoodsReceipt -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"}}")"
   expect "the field refused" "$(field '.errors[0].field')" "items[0].batch"
   # The lot was made a month ago and keeps for a year, dated from TODAY so
-  # that it is good on any day the story runs.
+  # that it is good on any day the story runs. Its number, CO-2611, is a
+  # label only: it names no month, and its dates follow TODAY.
   local made expires
   made=$(date_add "$TODAY" -30)
   expires=$(date_add "$made" 365)
@@ -20489,7 +20490,9 @@ step_batches() {
   as wade
   # The lots were made weeks ago and keep for half a year, dated from TODAY
   # so that they are good on any day the story runs (batch_expiry checks
-  # expiry at goods issue, and the transport issues from L2611A).
+  # expiry at goods issue, and the transport issues from L2611A). The
+  # numbers L2611A and L2611B are labels only: they name no month, and
+  # their dates follow TODAY.
   made_a=$(date_add "$TODAY" -48) made_b=$(date_add "$TODAY" -39)
   expires_a=$(date_add "$made_a" 181) expires_b=$(date_add "$made_b" 181)
   say "Wade creates the supplier's two lots as batches, each with its manufacture and expiry dates:"
