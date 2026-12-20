@@ -154,24 +154,37 @@ Then **Sign out** (top right) and sign in again as the next person.
 
 ### 8. Supplier invoices, as Alex Payables
 
-Sign in as **Alex Payables** and click **Invoices**. **What it shows:**
-the story's supplier invoices, latest first: posted, cancelled (the
-duplicate that charged twenty chairs for ten delivered) and reversed.
+Sign in as **Alex Payables** and click **Finance**, then **Supplier
+invoices**. **What it shows:** the story's supplier invoices, latest
+first: posted, cancelled (the same ten chairs invoiced again under
+another number: posting it would have made twenty chairs invoiced for
+ten received, so it was refused, held and cancelled) and reversed.
 Open one to see its lines, its match with the order and the goods
 receipt, and, for the scanned one, the scan beside it. **Capture an
-invoice from its document** is where Alex uploads the next one.
+invoice from its document** is where Alex uploads the next one. The
+try-out has no sample scan of a Maple invoice to upload: the story's own,
+`TY-5002.pdf` in the try-out's `work` folder, is a file the story makes
+(a first line naming Tyrell's invoice and order, then blank space, 6 MB),
+captured already, so uploading it again is refused as captured before.
+On the stand-in model every document is read as that same TY-5002; a real
+reading needs the real Claude API (below) and a PDF of an invoice from a
+Maple supplier that prints one of Maple's open purchase orders.
 
 ### 9. Payment runs, as Tom Treasurer
 
-Sign in as **Tom Treasurer** and click **Payment runs**. **What it
-shows:** the story's runs for Maple Industries Canada: two released (one
-of CAD 180,108.81, which needed two approvals besides Tom's) and two
-rejected. Open a run to see its payments by supplier, bank accounts shown
-by their last four characters only, and the bank file it produced.
+Sign in as **Tom Treasurer** and click **Finance**, then **Payment
+runs**. **What it shows:** the story's runs for Maple Industries Canada:
+two released (one of CAD 180,108.81, which needed two approvals besides
+Tom's) and two rejected. Open a run to see its payments by supplier, bank
+accounts shown by their last four characters only, and the bank file it
+produced. The story ends with two supplier invoices due and unpaid,
+Tyrell's TY-6001 (CAD 2,730.00) and Cabot Components' CC-4410
+(CAD 1,942.50), so Tom can propose a run for Maple from RBC in CAD; above
+CAD 4,000.00 its release needs a second person's approval first.
 
 ### 10. The bank
 
-Still as Tom, click **Bank**. **What it shows:** the house banks, their
+Still as Tom, under **Finance**, click **Bank**. **What it shows:** the house banks, their
 imported statements line by line and what each line was matched to, and
 each bank's reconciliation with its account in the ledger.
 

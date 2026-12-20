@@ -24879,7 +24879,40 @@ step_close() {
   close_sign_off
   close_consolidation
   close_month_open
+  close_payables_due
   passed
+}
+
+# close_payables_due leaves Maple two supplier invoices due and unpaid for
+# a payment run done live in the try-out (the demonstration script,
+# po:2026-12-09): Alex posts, in today's month, open again, Tyrell's
+# invoice dated 40 days ago on its NT30 and Cabot Components' dated 75
+# days ago (no Canadian supplier's term in SAP's extract is longer than 60
+# days), each net plus 5 % GST (V1) as the story's other invoices of
+# Canadian services, together above the CAD 4,000.00 that asks a run for a
+# second approval. They come after every check of the story, so no
+# figure the story asserts moves, and nothing after them pays them.
+close_payables_due() {
+  local cabot inv n ref day supplier net tax gross what entry
+  as alex
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Cabot
+  cabot=$(field '.items[0].id')
+  if [ -z "$cabot" ] || [ "$cabot" = null ]; then fail "the migrated supplier Cabot Components is not there"; fi
+  say "Two suppliers' invoices arrive late, dated weeks ago; Alex posts them today. Both are due already, and wait"
+  say "for Tom's next payment run:"
+  for n in "TY-6001 40 $SUPPLIER 2600.00 130.00 2730.00 Office desks" "CC-4410 75 $cabot 1850.00 92.50 1942.50 Machined components"; do
+    read -r ref day supplier net tax gross what <<<"$n"
+    day=$(date_add "$TODAY" "-$day")
+    QUIET=1 api 201 '' createSupplierInvoice -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"$ref\", \"invoice_date\": \"$day\", \"gross_amount\": {\"amount\": \"$gross\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"$tax\", \"currency\": \"CAD\"}, \"items\": [{\"account_id\": \"$(account 6000)\", \"description\": \"$what\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"$net\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\"}]}"
+    inv=$(field .id)
+    api 200 '"  \(.document_number) \(.supplier_reference) of \(.invoice_date): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+      postSupplierInvoice -p "id=$inv" -if-match '"1"' -body "{\"posting_date\": \"$TODAY\"}"
+    expect "$ref's status" "$(field .status)" posted
+    entry=$(field .journal_entry_id)
+    api 200 ".items[] | select(.journal_entry_id == \"$entry\") | \"  its open item \\(.document_number): \\(.amount.amount) \\(.amount.currency), terms \\(.payment_terms.code), due \\(.payment_terms.net_due_date)\"" \
+      listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$supplier" -p "due_date_to=$TODAY" -p page_size=500
+    expect "$ref's open item, due by today" "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | .amount.amount] | join(\" \")")" "-$gross"
+  done
 }
 
 # close_month_open leaves today's month open in Maple and the previous one
