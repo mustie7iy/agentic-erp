@@ -304,6 +304,9 @@ else
   # detector took 1783 to 1910 s in the light form's last three reports
   # (19-20 December), so its three race runs in one go test were far past
   # the 60 minutes, where each part's are planned to fit go test's 45.
+  # The parts run one after another, after the suite: some 3 to 4.5 hours
+  # of the full form here (one run 30 minutes, three with the race
+  # detector at 2 to 3 times that), as the step's time in the report shows.
   if [ "$form" = full ]; then
     step race race_suite
     step browser ./scripts/ci-shards.sh run package internal/web/e2e
