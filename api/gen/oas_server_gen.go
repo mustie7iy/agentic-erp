@@ -316,21 +316,23 @@ type Handler interface {
 	// `workflow.request.decide` the caller must hold the step's role and the approval permission of the
 	// object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 	// request is `approved` when the last step is complete, and the object moves on (a requisition becomes
-	// `approved`, a partner change is applied, a change request becomes `approved`, a manual journal entry
-	// is posted, a bank statement line is posted, a tax return becomes `approved` by a holder of
-	// `tax_manager` who did not prepare it, an S&OP plan version (`sop_plan`) becomes `fixed`, fixed by
-	// the approver of the last step). A material change whose new material must first be confirmed no
-	// duplicate of a similar one is not approved until it is (409 `materials.duplicate_unconfirmed`;
-	// `confirmMaterialChangeNotDuplicate`). A manual entry is checked again as it is posted: when that
-	// refuses it (409 `ledger.period_not_open`, 422 `ledger.account_not_postable` and the like, whose
-	// fields name the parked entry's), the approval is refused and the request stays pending; so is a bank
-	// statement line's posting (`bank_clearing`) and a GR/IR clearing's (`gr_ir_clearing`, 409
-	// `ledger.gr_ir_clearing_outdated` when a position moved since it was proposed), and whoever matched
-	// the line by hand cannot approve its posting (403 `workflow.segregation_of_duties`). A payment run's
-	// release (`payment_run_release`) is approved by a holder of the release role who did not propose the
-	// run (403 `workflow.segregation_of_duties`); the approval does not release it. A change request whose
-	// latest regression evidence replayed no case (a suite captured with `allow_empty`) is approved only
-	// with a comment acknowledging that (422 `workflow.acknowledgement_required`).
+	// `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
+	// catalog requisitions and the approver may create orders (V216), a partner change is applied, a
+	// change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+	// posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
+	// plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
+	// change whose new material must first be confirmed no duplicate of a similar one is not approved
+	// until it is (409 `materials.duplicate_unconfirmed`; `confirmMaterialChangeNotDuplicate`). A manual
+	// entry is checked again as it is posted: when that refuses it (409 `ledger.period_not_open`, 422
+	// `ledger.account_not_postable` and the like, whose fields name the parked entry's), the approval is
+	// refused and the request stays pending; so is a bank statement line's posting (`bank_clearing`) and a
+	// GR/IR clearing's (`gr_ir_clearing`, 409 `ledger.gr_ir_clearing_outdated` when a position moved since
+	// it was proposed), and whoever matched the line by hand cannot approve its posting (403
+	// `workflow.segregation_of_duties`). A payment run's release (`payment_run_release`) is approved by a
+	// holder of the release role who did not propose the run (403 `workflow.segregation_of_duties`); the
+	// approval does not release it. A change request whose latest regression evidence replayed no case (a
+	// suite captured with `allow_empty`) is approved only with a comment acknowledging that (422
+	// `workflow.acknowledgement_required`).
 	//
 	// POST /v1/approval-requests/{id}:approve
 	ApproveApprovalRequest(ctx context.Context, req OptDecisionInput, params ApproveApprovalRequestParams) (ApproveApprovalRequestRes, error)
@@ -12006,7 +12008,15 @@ type Handler interface {
 	// Submits a draft for approval and opens an approval request. Its items' account assignments are
 	// checked on the company's date in its time zone (`companies[].time_zone`, UTC when it sets none;
 	// T72n4); a refusal's `detail` names the date and the zone (422 `ledger.cost_center_invalid`,
-	// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`.
+	// `ledger.cost_center_required`, `ledger.profit_center_invalid`). Requires status `draft`. A
+	// requisition whose amount needs no approval is `approved` at once; when the tenant's purchasing
+	// configuration orders catalog requisitions (`purchasing.order_catalog_requisitions`, V216, ADR-0071
+	// §7) and every item of it is a catalog item priced by the requisition's contract, it is then ordered
+	// at once, as `POST /v1/purchase-orders` would order it for a caller holding
+	// `procurement.order.create`: a draft purchase order against the contract, dated the company's date
+	// today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
+	// path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
+	// the automatic order's refusal, and is not the submission's refusal.
 	//
 	// POST /v1/requisitions/{id}:submit
 	SubmitRequisition(ctx context.Context, params SubmitRequisitionParams) (SubmitRequisitionRes, error)

@@ -494,7 +494,8 @@ func (e *Endpoints) moveRequisition(ctx context.Context, tx pgx.Tx, p reqctx.Pri
 
 // submitRequisition submits a draft for approval: the workflow context
 // opens an approval request by amount tier, or approves it at once when the
-// configuration requires no approval.
+// configuration requires no approval; approved, a requisition of catalog
+// items under its contract may be ordered at once (orderedFromCatalog).
 func (e *Endpoints) submitRequisition(ctx context.Context, id uuid.UUID, ifMatch func(int32) error) (Requisition, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -529,7 +530,11 @@ func (e *Endpoints) submitRequisition(ctx context.Context, id uuid.UUID, ifMatch
 	if err != nil || needed {
 		return submitted, err
 	}
-	return e.setStatus(ctx, tx, p, submitted, Approved, nil, "requisition_approved", map[string]any{"workflow_request_id": nil})
+	approved, err := e.setStatus(ctx, tx, p, submitted, Approved, nil, "requisition_approved", map[string]any{"workflow_request_id": nil})
+	if err != nil {
+		return Requisition{}, err
+	}
+	return e.orderedFromCatalog(ctx, tx, approved)
 }
 
 func date(d *time.Time) any {
@@ -559,7 +564,8 @@ func (e *Endpoints) cancelRequisition(ctx context.Context, id uuid.UUID, ifMatch
 		"workflow_request_id": r.WorkflowRequestID})
 }
 
-// decide applies the outcome of a requisition's approval request.
+// decide applies the outcome of a requisition's approval request; an
+// approval may order the requisition at once (orderedFromCatalog).
 func (e *Endpoints) decide(ctx context.Context, id uuid.UUID, status, name string) error {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -579,6 +585,10 @@ func (e *Endpoints) decide(ctx context.Context, id uuid.UUID, status, name strin
 	} else {
 		request = nil
 	}
-	_, err = e.setStatus(ctx, tx, p, r, status, request, name, extra)
+	decided, err := e.setStatus(ctx, tx, p, r, status, request, name, extra)
+	if err != nil || status != Approved {
+		return err
+	}
+	_, err = e.orderedFromCatalog(ctx, tx, decided)
 	return err
 }

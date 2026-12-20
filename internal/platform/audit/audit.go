@@ -154,6 +154,19 @@ func RefuseProblem(ctx context.Context, e Entry, err error) error {
 	if b, ok := ctx.Value(bufferKey{}).(*Buffer); ok && slices.ContainsFunc(b.refusals, func(r Entry) bool { return r.ObjectID == e.ObjectID }) {
 		return err
 	}
+	detail := ProblemDetail(p)
+	maps.Copy(detail, e.Detail)
+	e.Outcome, e.Detail = "refused", detail
+	if aerr := Refuse(ctx, e); aerr != nil {
+		return fmt.Errorf("audit: the refusal of %s %s: %w", e.Action, e.ObjectID, aerr)
+	}
+	return err
+}
+
+// ProblemDetail is what a refusal's audit record says of problem p (as
+// RefuseProblem records it): source problem, its code and its field
+// errors' fields and codes, never its detail or messages.
+func ProblemDetail(p *problem.Problem) map[string]any {
 	detail := map[string]any{"source": "problem", "code": p.Code}
 	if len(p.Errors) > 0 {
 		fields := make([]map[string]string, len(p.Errors))
@@ -162,12 +175,7 @@ func RefuseProblem(ctx context.Context, e Entry, err error) error {
 		}
 		detail["errors"] = fields
 	}
-	maps.Copy(detail, e.Detail)
-	e.Outcome, e.Detail = "refused", detail
-	if aerr := Refuse(ctx, e); aerr != nil {
-		return fmt.Errorf("audit: the refusal of %s %s: %w", e.Action, e.ObjectID, aerr)
-	}
-	return err
+	return detail
 }
 
 // Mark is how many entries the request has buffered: the point

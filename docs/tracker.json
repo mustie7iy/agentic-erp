@@ -5470,6 +5470,13 @@
        },
        {
         "s": "D",
+        "t": "V216: a tenant may have a requisition of catalog items under its contract ordered when it is approved: a draft purchase order against the contract at its price, by the approver under their permission to create orders; a refusal leaves the requisition approved and is audited (purchasing.order_catalog_requisitions)",
+        "r": "V216 · internal/procurement/catalog_order.go, requisitions.go · internal/config Purchasing.OrderCatalogRequisitions · RequisitionOrdered · ADR-0071 §7 and As built V216 · scripts/walkthrough.sh step_catalog_order",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0071",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "Fix: a requisition item from the catalog may send the catalog item's own price (and price unit and description), so a requisition read back is sent again as read; another price is refused naming the catalog item (422 procurement.catalog_item_override), on creation and on a change",
         "r": "T84d · internal/procurement/catalog_requisition.go noOverride · POST /v1/requisitions · PATCH /v1/requisitions/{id} · TestRequisitionCatalogSentBack · walkthrough step_catalog · ADR-0071 §6 and As built T84d",
         "src": "po:2026-11-12",
@@ -5477,7 +5484,7 @@
        },
        {
         "s": "T",
-        "t": "later: catalog requisition variants: a shopping cart across suppliers split into one requisition per supplier, the account proposed from the catalog category, preferred suppliers and guided buying rules, a requisition approved straight to a purchase order for catalog items under a contract, favourites and order templates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: catalog requisition variants: a shopping cart across suppliers split into one requisition per supplier, the account proposed from the catalog category, preferred suppliers and guided buying rules, favourites and order templates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T84b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

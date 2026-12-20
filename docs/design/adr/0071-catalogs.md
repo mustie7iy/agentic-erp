@@ -182,6 +182,28 @@ item retired later stays on the requisitions that took it, at the price
 they took. The requisition is submitted, approved and ordered as any
 other; the order's items are the buyer's, as today.
 
+### 7. A catalog requisition under a contract ordered at once (V216)
+
+A tenant may have a requisition ordered as soon as it is approved when
+it is bought from the catalog under a contract
+(`purchasing.order_catalog_requisitions`, tier 2, off by default): the
+requisition names its contract, and every item of it is a catalog item
+priced by an item of that contract (T84c). Its approval, on submission
+when its amount needs none or by the last approval of its request, then
+creates a draft purchase order in the same transaction, through the
+order's own path: the requisition's company, supplier, currency and
+contract, dated the company's date today, each item the requisition
+item's on the contract item its catalog item names, priced by the
+contract as any order on a contract, and the requisition `ordered`
+(`RequisitionOrdered`). The order is created by whoever's action
+approved the requisition and only if they may create orders and write:
+the configuration saves the buyer a step, it grants nobody an order.
+Whatever the order's path refuses leaves the requisition approved for a
+buyer and is audited as the automatic order's refusal
+(`procurement.requisition.order`, refused, the problem's code and
+fields); the approval stands. The order is a draft: its release is the
+buyer's, under the release strategy.
+
 ## Consequences
 
 - A requester finds what to buy and its price in the company's own
@@ -221,6 +243,14 @@ other; the order's items are the buyer's, as today.
 10. Taking an item from the catalog needs `procurement.catalog.read`.
 11. Submission does not check the catalog again: an item retired after
     the requisition took it stays at the price taken.
+
+12. A catalog requisition ordered at once (V216) is ordered as a draft,
+    not released, so the order's release strategy still applies; it is
+    ordered under the approver's own permission to create orders, and
+    not ordered (the requisition stays approved, the refusal audited)
+    when they hold none, rather than ordered by the system on nobody's
+    permission. The setting is tier 2: it decides no amount and posts
+    nothing.
 
 ## Questions
 
@@ -485,3 +515,30 @@ digest.
   the contract's amount on either side of a later price's first day
   (`TestCatalogItemPriceOfAContractItem`). `referencedContract` reading
   the contract without a lock is a tracker leaf (review:T84e).
+
+### V216 A catalog requisition under a contract ordered at once (no migration)
+
+- **What.** §7. `purchasing.order_catalog_requisitions` (`internal/config`,
+  tier 2 by `^purchasing\.`) turns it on. `orderedFromCatalog`
+  (`internal/procurement/catalog_order.go`) runs after
+  `submitRequisition` approves a requisition that needs no approval and
+  after `decide` approves one; `catalogOrder` builds the order only when
+  the requisition names a contract and a supplier and every item names a
+  catalog item whose contract is the requisition's and that names a
+  contract item.
+- **The order's path.** `createOrder`, as `POST /v1/purchase-orders`, after
+  `authz.Require(procurement.order.create)`, in a savepoint: a refusal
+  (a problem below 500 without Retry-After) rolls back to it, drops the
+  audit entries it buffered (`audit.DiscardFrom`) and records
+  `procurement.requisition.order` refused with the code, status and
+  fields, never the detail, which may name a supplier (ADR-0026).
+  Anything else fails the approval, as any database error would.
+- **Contract.** No new operation: `submitRequisition` and
+  `approveApprovalRequest` describe it, `RequisitionOrdered` names it.
+- **Not built.** Releasing the order at once, grouping several
+  requisitions into one order, and the other catalog variants of the
+  later leaf.
+- **Walkthrough.** `step_catalog_order` (step 176): Priya loads the
+  contract chair of step 66's award, Ada turns the setting on, Ben's
+  requisition for two chairs is ordered when Priya approves it, a draft
+  of 850.00 CAD against the contract, which Ben releases.

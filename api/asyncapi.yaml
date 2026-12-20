@@ -3151,7 +3151,7 @@ components:
       x-webhook: true
       title: Requisition ordered
       summary: "A purchase order was created from an approved requisition."
-      description: "Emitted when an approved requisition moves to `ordered` because a purchase order referencing it was created (at most one live order per requisition). Subject is the requisition id."
+      description: "Emitted when an approved requisition moves to `ordered` because a purchase order referencing it was created (at most one live order per requisition): by a buyer, by an award, or at once on its approval when the tenant orders requisitions of catalog items under their contract (`purchasing.order_catalog_requisitions`, V216). Subject is the requisition id."
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
