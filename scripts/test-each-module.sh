@@ -104,7 +104,9 @@ check "a toolchain line names the module's Go over its go directive" \
 printf 'module m\n\ngo 1.27\n' >"$repo/temporal/go.mod"
 : >"$log"
 rc=0
-PATH="$work/onpath:$PATH" "$repo/scripts/each-module.sh" gt >/dev/null 2>&1 || rc=$?
+# The caller's GOTOOLCHAIN is taken out: the local gate sets one (the root's
+# release), and this case is about a caller that set none.
+PATH="$work/onpath:$PATH" env -u GOTOOLCHAIN "$repo/scripts/each-module.sh" gt >/dev/null 2>&1 || rc=$?
 check "a module whose go.mod names no Go release fails, and the root is still checked" "$rc:$(cat "$log")" "2:repo unset"
 printf 'module m\n\ngo 1.27.5\n' >"$repo/temporal/go.mod"
 
