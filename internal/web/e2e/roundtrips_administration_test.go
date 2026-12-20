@@ -107,7 +107,10 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 	}
 	roundTrip(t, v, trip{route: "POST /webhooks/{id}/deliveries/{delivery}/redeliver", page: sub + "/deliveries/" + delivered, form: "hook-redeliver",
 		read: attempts, want: "status=pending attempts=0 version=2", done: "The delivery was queued again.",
-		shown: []string{"Pending"}, list: sub, listed: []string{"Ledger feed"}})
+		// The page shows what the redelivery reset: pending again, no
+		// attempt, no last status and no delivery, where the event had
+		// one attempt, a 200 and its time.
+		shown: []string{"Webhook delivery Pending", "Attempts 0 Last HTTP status – Next attempt", "Delivered – Recorded"}, list: sub, listed: []string{"Ledger feed"}})
 
 	rotated := func(t *testing.T) string {
 		t.Helper()

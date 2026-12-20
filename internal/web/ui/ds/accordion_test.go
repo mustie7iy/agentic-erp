@@ -70,17 +70,17 @@ func TestFoldedRender(t *testing.T) {
 }
 
 // TestFolded: an accordion is the browser's own disclosure, open where it
-// says; a group of choices names each radio by the group's id and ties
-// its error to the group; another party's text in a note is never
-// translated and inert for htmx; a region carries its id; an accordion
-// without folds draws nothing.
+// says; a group of choices is a radio group, refused or not, names each
+// radio by the group's id and ties its error to the group; another
+// party's text in a note is never translated and inert for htmx; a
+// region carries its id; an accordion without folds draws nothing.
 func TestFolded(t *testing.T) {
 	ctx := locale(t)
 	parts := folded()
 	for name, wants := range map[string][]string{
 		"accordion":     {`<div class="erp-accordion"><details open><summary>Reject</summary><div class="erp-accordion-body">why</div></details><details><summary>Exclude</summary>`},
 		"choices":       {`<fieldset aria-describedby="c-error" aria-invalid="true" class="erp-fieldset" id="c" role="radiogroup">`, `<input type="radio" checked id="c-0" name="target" translate="no" value="a">`, `id="c-1" name="target" translate="no" value="b"`, `id="c-error"`, "Choose one."},
-		"choices plain": {`<fieldset class="erp-fieldset" id="c">`, `<input type="radio" id="c-0" name="c" translate="no" value="a">`},
+		"choices plain": {`<fieldset class="erp-fieldset" id="c" role="radiogroup">`, `<input type="radio" id="c-0" name="c" translate="no" value="a">`},
 		"note":          {`<p class="erp-note erp-muted" hx-disable translate="no">text</p>`},
 		"note plain":    {`<p class="erp-note"></p>`},
 	} {

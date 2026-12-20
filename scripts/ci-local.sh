@@ -178,6 +178,17 @@ when() {
   fi
 }
 
+# race_suite runs the suite three times shuffled with the race detector,
+# without the walkthrough and the browser suite, which the full form runs
+# apart (below). The packages are go list's less the browser suite's, so
+# a new package is in it without anyone naming it.
+race_suite() {
+  local browser pkgs
+  browser="$(go list ./internal/web/e2e)" && pkgs="$(go list ./... | grep -vxF "$browser")" || return 1
+  # shellcheck disable=SC2086 # go list's packages, one per line: one word each
+  go test -race -shuffle=on -count=3 -timeout 60m -skip '^TestWalkthrough$' $pkgs
+}
+
 breaking() {
   local spec rc=0
   for spec in openapi control directory; do
@@ -287,8 +298,18 @@ else
   # GitHub's race jobs (scripts/ci-shards.sh's ONCE, product owner
   # 2026-11-30): it builds erp and erp-server without the race detector, so
   # its three runs were three identical runs of the same binaries.
+  # The browser suite (internal/web/e2e) runs apart as well, in the race
+  # plan's parts, one go test each, as GitHub's race jobs run it
+  # (scripts/ci-shards.sh run package): one run of it without the race
+  # detector took 1783 to 1910 s in the light form's last three reports
+  # (19-20 December), so its three race runs in one go test were far past
+  # the 60 minutes, where each part's are planned to fit go test's 45.
+  # The parts run one after another, after the suite: some 3 to 4.5 hours
+  # of the full form here (one run 30 minutes, three with the race
+  # detector at 2 to 3 times that), as the step's time in the report shows.
   if [ "$form" = full ]; then
-    step race go test -race -shuffle=on -count=3 -timeout 60m -skip '^TestWalkthrough$' ./...
+    step race race_suite
+    step browser ./scripts/ci-shards.sh run package internal/web/e2e
     step walkthrough go test -race -shuffle=on -count=1 -timeout 60m -run '^TestWalkthrough$' ./cmd/erp
   else
     # The light form's one run of the suite (see the top): GitHub's race jobs

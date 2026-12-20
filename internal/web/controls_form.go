@@ -143,7 +143,8 @@ func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *p
 // tenant's active people by name (one page, the API's largest), the
 // person themselves and the control's owner as read (owner, zero for a
 // new control) always among them however many people the tenant has, the
-// chosen one (by its id) selected. When the people could not be read
+// chosen one (by its id) selected; one without a name is offered by its
+// id, as the person themselves is, never as an option with no label. When the people could not be read
 // (logged; listPrincipals needs identity.access.read) they are the person
 // and the owner alone, so the form can still be sent; the API checks
 // whoever is chosen.
@@ -166,7 +167,7 @@ func (s *Server) grcControlOwners(ctx context.Context, p *person, m me, chosen s
 	}
 	out := make([]ui.Option, 0, len(people))
 	for id, name := range people {
-		out = append(out, ui.Option{Value: id, Text: name, Selected: id == chosen})
+		out = append(out, ui.Option{Value: id, Text: cmp.Or(name, id), Selected: id == chosen})
 	}
 	sortOptions(out)
 	return out

@@ -52,18 +52,27 @@ func (e Env) HouseBank(tb testing.TB) uuid.UUID {
 // in every company, to propose.
 func (e Env) Reconciles(tb testing.TB) {
 	tb.Helper()
-	pgtest.Exec(tb, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
-		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, jsonb_set(v.document, '{companies,1,bank_statements}', $2::jsonb), v.hash, 'rollback',
-			v.number, v.activated_by
-		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
-		e.Tenant.ID, BankRules)
-	pgtest.Exec(tb, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, e.Tenant.ID)
+	e.ActivateBankStatements(tb, BankRules)
 	bank := e.HouseBank(tb)
 	pgtest.Exec(tb, `UPDATE payments.house_bank SET main_gl_account_id = $2, incoming_gl_account_id = $3, version = version + 1 WHERE id = $1`,
 		bank, e.Account(tb, "2000", "101000"), e.Account(tb, "2000", "140000"))
 	pgtest.Exec(tb, `UPDATE ledger.company_account ca SET is_open_item_managed = true, version = ca.version + 1 FROM payments.house_bank h
 		WHERE h.id = $1 AND ca.legal_entity_id = h.legal_entity_id AND ca.account_id = h.gl_account_id`, bank)
 	e.Tenant.AllCompanies(tb, e.Tenant.Agent)
+}
+
+// ActivateBankStatements makes rules (a bank_statements document, as
+// BankRules is) company 2000's bank statement rules, as an activated
+// configuration would: a new active version of the tenant's configuration
+// that differs from the active one in those rules alone.
+func (e Env) ActivateBankStatements(tb testing.TB, rules string) {
+	tb.Helper()
+	pgtest.Exec(tb, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
+		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, jsonb_set(v.document, '{companies,1,bank_statements}', $2::jsonb), v.hash, 'rollback',
+			v.number, v.activated_by
+		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
+		e.Tenant.ID, rules)
+	pgtest.Exec(tb, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, e.Tenant.ID)
 }
 
 // MT940 is an MT940 statement of house bank MAIN of company 2000 with the

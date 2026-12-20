@@ -31,14 +31,15 @@ type Choices struct {
 // Render draws the group.
 func (c Choices) Render(ctx context.Context, w io.Writer) error { return draw(ctx, w, c.view()) }
 
-// attrs are the group's attributes: refused, it is a radio group marked
-// invalid (aria-invalid, which a fieldset's own role does not take) and
-// described by its error, as a refused field is.
+// attrs are the group's attributes: always a radio group, so a screen
+// reader names the group the same way before and after a refusal;
+// refused, marked invalid (aria-invalid, which a fieldset's own role does
+// not take) and described by its error, as a refused field is.
 func (c Choices) attrs() templ.Attributes {
 	a := class("erp-fieldset")
-	a["id"] = c.ID
+	a["id"], a["role"] = c.ID, "radiogroup"
 	if !c.Error.Empty() {
-		a["role"], a["aria-invalid"], a["aria-describedby"] = "radiogroup", "true", c.ID+"-error"
+		a["aria-invalid"], a["aria-describedby"] = "true", c.ID+"-error"
 	}
 	return a
 }

@@ -73,7 +73,7 @@ func (s *Server) riskChoices(ctx context.Context, p *person, m me, k *gen.Risk, 
 		owners[k.OwnerID.String()] = k.OwnerName
 	}
 	for id, name := range owners {
-		f.Owners = append(f.Owners, ui.Option{Value: id, Text: name, Selected: id == f.Values[ui.FieldRiskOwner]})
+		f.Owners = append(f.Owners, ui.Option{Value: id, Text: cmp.Or(name, id), Selected: id == f.Values[ui.FieldRiskOwner]})
 	}
 	sortOptions(f.Owners)
 	f.Controls, f.ControlsUnread = s.riskControls(ctx, m, k)

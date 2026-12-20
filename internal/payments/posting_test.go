@@ -33,7 +33,7 @@ var postRules = strings.Replace(matchRules, `"matching_rules"`,
 func postScenario(t *testing.T, more ...string) matchScenario {
 	t.Helper()
 	e := matchSetupWith(t, append([]string{"payments.statement.post"}, more...)...)
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	e.bankPosts(t)
 	return matchStatementOf(t, e)
 }
@@ -300,8 +300,8 @@ func TestPostStatementLineRefused(t *testing.T) {
 			`{"comment": "ok"}`, fmt.Sprintf(`"%v"`, r["version"]))
 	})
 	t.Run("a posting rule dropped", func(t *testing.T) {
-		e.statementRules(t, `{"matching_rules": [{"kind": "end_to_end_id"}]}`)
-		defer e.statementRules(t, postRules)
+		e.ActivateBankStatements(t, `{"matching_rules": [{"kind": "end_to_end_id"}]}`)
+		defer e.ActivateBankStatements(t, postRules)
 		e.in(t).Problem(409, "payments.statement_posting_rule_gone", "POST", sc.line(7, "post"), "", tag)
 	})
 	t.Run("no main bank account", func(t *testing.T) {
@@ -321,7 +321,7 @@ func TestPostStatementLineRefused(t *testing.T) {
 // (agents never post), and not while the bank has a statement in gap.
 func TestAutomaticPostingWaits(t *testing.T) {
 	e := matchSetupWith(t, "payments.statement.post")
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	sc := matchStatementOf(t, e)
 	if got := e.lineStatuses(t, sc.statement)[:3]; strings.Join(got, ",") != "matched,matched,matched" {
 		t.Fatalf("lines 1-3 of a bank without a main account: got %v, want matched", got)
@@ -494,7 +494,7 @@ func TestPostingDatabaseFailures(t *testing.T) {
 // entry) and audits each refusal.
 func TestAutomaticPostingRefusedRollsBack(t *testing.T) {
 	e := matchSetupWith(t, "payments.statement.post")
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	sc := matchStatementOf(t, e)
 	e.bankPosts(t)
 	for _, status := range []string{"closed", "locked"} {
@@ -538,7 +538,7 @@ func TestAutomaticPostingRefusedRollsBack(t *testing.T) {
 // payments.statement.post imports and runs the rules, and nothing posts.
 func TestAutomaticPostingNeedsThePermission(t *testing.T) {
 	e := matchSetup(t)
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	e.bankPosts(t)
 	sc := matchStatementOf(t, e)
 	if got := e.lineStatuses(t, sc.statement)[:3]; strings.Join(got, ",") != "matched,matched,matched" {
@@ -554,7 +554,7 @@ func TestAutomaticPostingBarredBySoD(t *testing.T) {
 	e := matchSetupWith(t, "payments.statement.post", "audit.chain.verify")
 	pgtest.Exec(t, `INSERT INTO identity.sod_rule (tenant_id, id, permission_a, permission_b, description, valid_from, created_by)
 		VALUES ($1, gen_random_uuid(), 'audit.chain.verify', 'payments.statement.post', 'Post or verify', current_date, $2)`, e.Tenant.ID, e.Tenant.Human.ID)
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	e.bankPosts(t)
 	sc := matchStatementOf(t, e)
 	if got := e.lineStatuses(t, sc.statement)[:3]; strings.Join(got, ",") != "matched,matched,matched" {

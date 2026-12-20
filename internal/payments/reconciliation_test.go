@@ -33,7 +33,7 @@ type reconScenario struct {
 func reconSetup(t *testing.T) reconScenario {
 	t.Helper()
 	e := matchSetupWith(t, "payments.statement.post")
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	e.bankPosts(t)
 	pgtest.Exec(t, `UPDATE payments.house_bank SET incoming_gl_account_id = $2, version = version + 1 WHERE id = $1`, e.bank, e.Account(t, "2000", "140000"))
 	file := mtStatement("R1", "1", "100,00", "260416", "124,50", "260417",
