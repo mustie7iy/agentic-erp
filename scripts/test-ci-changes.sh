@@ -115,6 +115,9 @@ prev="$c"
 c="$(change deploy/images/erp-analytics.Dockerfile)"
 expect_out "erp-analytics's Dockerfile runs the image checks" "$c" images true
 prev="$c"
+c="$(change scripts/lib/module-go.sh)"
+expect_out "the helper naming erp-temporal's Go runs the image checks" "$c" images true
+
 c="$(change scripts/test-images.sh)"
 expect_out "the image scripts' tests run the image checks" "$c" images true
 prev="$c"

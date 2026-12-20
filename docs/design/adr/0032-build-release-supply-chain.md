@@ -612,6 +612,28 @@ exceptions.
   and ci-local's run of it take golangci-lint v2.16.0 (held equal to
   ci-tools.sh's by `scripts/ci-local-tools.sh`), which finds nothing in
   `temporal/` under `.golangci.yml`; the root keeps v2.5.0.
+  **Fix forward (review:batch136).** The switch above was not CI's: setup-go
+  sets `GOTOOLCHAIN=local`, so on `main`'s full run 50559378625 the go
+  command in `temporal/` was the root's go1.26.12 and refused the go.mod
+  (staticcheck through `scripts/each-module.sh`, which loads packages with
+  the go command whatever Go the analyser was built with, and ko's build in
+  the signing round trip; deploy.yml's helm job, which builds erp-temporal
+  for `check-config`, the same; govulncheck, gosec, the image builds of the
+  test, weekly and release workflows never got that far). Every step that
+  enters a module now runs its go there with `GOTOOLCHAIN` set to that
+  module's release, read by one helper, `scripts/lib/module-go.sh`, from
+  its go.mod (the toolchain line, else the go directive, which must name a
+  release): `scripts/each-module.sh` in each module below the root,
+  `scripts/images.sh`'s ko build, `scripts/helm-checks.sh`'s build and
+  `scripts/temporal-checks.sh`; `scripts/ci-tools.sh` checks `TEMPORAL_GO`
+  against the same helper. A named toolchain is an exact release fetched
+  as the golang.org/toolchain module and checked against the checksum
+  database, never a switch to whatever a go.mod asks for; the root's
+  `GOTOOLCHAIN` is the caller's, unchanged. `scripts/ci-local.sh` runs its
+  gates with `GOTOOLCHAIN` naming the root's release, so a step that
+  reaches `temporal/` with the root's Go fails locally as on GitHub, and
+  `scripts/test-each-module.sh` refuses a script that enters `temporal/`
+  without the helper and a workflow step that enters it directly.
   **Schema.** v1.33.0 moves the PostgreSQL visibility schema from 1.14 to
   1.15 (generated columns and indexes for the TemporalPriorityKey and
   TemporalFairnessKey search attributes); the persistence schema stays
