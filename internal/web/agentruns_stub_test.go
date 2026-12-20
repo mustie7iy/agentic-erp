@@ -290,7 +290,12 @@ func TestAgentRunAskStubbed(t *testing.T) {
 	}
 	v := formValues(formTo(b.get("/agent-runs/new?agent=risk").page(t), "/agent-runs/new"))
 	v.Set("agent", "x")
-	status(t, "not the form's agent", b.do(http.MethodPost, "/agent-runs/new", v), http.StatusBadRequest)
+	other := b.do(http.MethodPost, "/agent-runs/new", v)
+	status(t, "not the form's agent", other, http.StatusBadRequest)
+	holds(t, "not the form's agent", other.page(t).mainText(), "That agent cannot be asked for", "Choose one of the agents below.", "Risk")
+	if strings.Contains(other.page(t).raw, "The form could not be read") {
+		t.Errorf("not the form's agent: got the unreadable form's words, want the unknown agent's")
+	}
 	as.perms.Store([]string{permReadRecommendations})
 	status(t, "barred", b.do(http.MethodPost, "/agent-runs/new", v), http.StatusForbidden)
 }

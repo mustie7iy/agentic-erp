@@ -40,6 +40,15 @@
 #   TRY_IT_MODEL_KEY_FILE   the Claude API key's file (default ~/.config/erp-try-it/model-api-key): live mode
 #   TRY_IT_MODEL_ENDPOINT   for scripts/test-try-it.sh and a lane's end-to-end check alone: a stand-in on this
 #                   machine (http://127.0.0.1:PORT) in place of https://api.anthropic.com in live mode
+#   TRY_IT_RUNNER_RENEW, TRY_IT_RUNNER_RETRY   the agents' runners' pass renewal and restart waits, in
+#                   seconds (scripts/try-it/runners.sh; default 3000 and 10)
+#
+# Once the story has ended, the agents whose answers the try-out has canned
+# (scripts/try-it/agents: risk, access, integration monitoring, count
+# planning) get a runner each (erp agent serve, ADR-0086 S3), so a run a
+# person asks for on the Ask an agent screen ends with a canned
+# recommendation of the model stand-in; stop stops them, and live mode
+# starts none (scripts/try-it/runners.sh, docs/try-it.md).
 #
 # Live mode (product owner 2026-12-16; ADR-0036 As built, the try-out on the
 # real API) is off unless the key file exists. The story still runs on the
@@ -77,6 +86,9 @@ KEY_FILE="${TRY_IT_MODEL_KEY_FILE:-$HOME/.config/erp-try-it/model-api-key}"
 LIVE_KEY=''
 
 # The story's tour stops (TRY_IT_PAUSE=tour), in its order (docs/try-it.md).
+# shellcheck source=try-it/runners.sh
+. "$ROOT/scripts/try-it/runners.sh"
+
 TOUR='step_tenant step_procure step_invoices step_payment step_statement step_reports step_capture step_dunning step_sales_order step_screens_data step_close'
 
 die() {
@@ -374,7 +386,7 @@ bind_people() {
 workspace() {
   local tenant=$1 provider
   [[ "$tenant" =~ ^[0-9a-f-]{36}$ ]] || die "workspace: want the tenant's id, not $tenant"
-  on_exit 'kill $SIGNIN_PID $WEB_PID 2>/dev/null || true' # either may have exited already
+  on_exit 'stop_runners; kill $SIGNIN_PID $WEB_PID 2>/dev/null || true' # either may have exited already
   trap 'finished; exit 0' TERM # the walkthrough stops it so; started with &, it ignores Ctrl-C's INT, which stops the walkthrough
   OPERATOR=$(ERP_ADMIN_URL="http://$ADMIN" "$DIR/bin/erp" token -subject try-it) || die "no operator pass from the development issuer"
   rm -f "$DIR/signin.url" "$DIR/people.json"
@@ -401,6 +413,7 @@ workspace() {
 
 EOF
   live_banner
+  start_runners "$tenant"
   wait "$WEB_PID"
   finished
 }
@@ -422,6 +435,7 @@ EOF
 
 stop() {
   local pid i
+  stop_runners # first, while the server they settle their runs with still runs
   pid=$(running)
   if [ -z "$pid" ]; then
     echo "try-it: not running"
@@ -452,6 +466,7 @@ status() {
   if [ -s "$DIR/work/model.live" ]; then
     echo "  LIVE: its model calls go to $(cat "$DIR/work/model.live") and cost real money"
   fi
+  runners_status
   if curl -sf "http://$WEB_ADMIN/livez" >/dev/null; then
     echo "  the web workspace is open: $WEB_URL/login/$LOGIN_CODE"
   elif [ -s "$DIR/people.json" ]; then

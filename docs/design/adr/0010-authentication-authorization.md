@@ -169,3 +169,19 @@ permissions only while the role is active:
   would hold once the role is active again, the safer reading. The
   segregation-of-duties check's limit to one role's holders reads every
   assignment of the role, but judges only active roles' permissions.
+
+## As built: a segregation-of-duties refusal names the person for a caller who may read principals (review:stepup2, 2026-12-19)
+Decided by default under ADR-0053 §d, from 04 §4.4 (a response never
+crosses permissions) and `authz.MayUse` as built:
+- **409 `identity.sod_conflict`'s `detail`** (`identity.sodConflict`,
+  raised by assigning a role, granting a role a permission and making a
+  rule) names the principal who would break the rule by its display name
+  and id, `principal Ada Admin (<id>) would hold both A and B.`, when
+  the caller may use `identity.access.read`, the permission
+  `getPrincipal` requires; otherwise by id alone, as before. The
+  operations it guards require `identity.access.manage`, which does not
+  imply reading principals, and the principal may be any holder of the
+  role or the rule's permissions, not one the caller named.
+- The `code`, status and the permissions named are unchanged; the id
+  stays in the text, so a reader matching it finds it (the access
+  agent's tests do).

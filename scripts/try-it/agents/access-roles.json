@@ -1,0 +1,87 @@
+{
+  "agent": "access-roles",
+  "system": "^You review a role's permissions against what its holders did in a period",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\.",
+    "role": "(?m)^Role \\S+ \\(id ([0-9a-f-]{36})\\) from ",
+    "remove": "For remove_permissions the content starts with the line: ([^\\n]+)",
+    "records": "The content has the line: ([^\\n]+)"
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "when": [
+            "For remove_permissions the content starts with the line: ",
+            "The content has the line: "
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "remove_permissions",
+              "content": "{{remove}}\n{{records}}\nThe run computed which of the role's permissions its holders used in the period; the try-out's model stand-in recommends what that computation shows and adds no judgement of its own. The identity administrator decides."
+            }
+          }
+        },
+        {
+          "when": [
+            "For remove_permissions the content starts with the line: "
+          ],
+          "unless": [
+            "The content has the line: "
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "remove_permissions",
+              "content": "{{remove}}\nThe run computed which of the role's permissions its holders used in the period; the try-out's model stand-in recommends what that computation shows and adds no judgement of its own. The identity administrator decides."
+            }
+          }
+        },
+        {
+          "when": [
+            "The content has the line: "
+          ],
+          "unless": [
+            "For remove_permissions the content starts with the line: "
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "keep",
+              "content": "{{records}}\nThe run computed which of the role's permissions its holders used in the period; the try-out's model stand-in recommends what that computation shows and adds no judgement of its own. The identity administrator decides."
+            }
+          }
+        },
+        {
+          "unless": [
+            "For remove_permissions the content starts with the line: ",
+            "The content has the line: "
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "keep",
+              "content": "The run computed which of the role's permissions its holders used in the period; the try-out's model stand-in recommends what that computation shows and adds no judgement of its own. The identity administrator decides."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Recommended what the run computed from the role's use in the period: the try-out's canned answer, not a model's judgement. The identity administrator decides."
+    }
+  ]
+}

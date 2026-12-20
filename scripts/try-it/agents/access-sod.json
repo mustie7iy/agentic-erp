@@ -1,0 +1,50 @@
+{
+  "agent": "access-sod",
+  "system": "^You analyse a role against the tenant's segregation-of-duties rules",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\.",
+    "role": "(?m)^Role \\S+ \\(id ([0-9a-f-]{36})\\), "
+  },
+  "lists": {
+    "rules": "(?m)^(Rule [^\\n]+)$"
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "when": [
+            "For sod_conflict the content has the lines:"
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "sod_conflict",
+              "content": "{{rules}}\nThese are the conflicts the run computed as the API's own check finds them at a grant. The try-out's model stand-in does not say through which roles each principal would hold the two permissions or how to split the role: the identity administrator reads the role's assignments and decides."
+            }
+          }
+        },
+        {
+          "unless": [
+            "For sod_conflict the content has the lines:"
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "role",
+              "object_id": "{{role}}",
+              "kind": "no_conflict",
+              "content": "The run computed no conflict: no principal assigned the role would hold both permissions of a rule on a day the rule is in force, as the API's own check finds them at a grant. This is the try-out's canned answer from the model stand-in; the identity administrator decides."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Recommended what the run computed against the segregation-of-duties rules: the try-out's canned answer, not a model's judgement. The identity administrator decides."
+    }
+  ]
+}

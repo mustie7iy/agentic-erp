@@ -1,0 +1,55 @@
+{
+  "agent": "integration-monitor",
+  "system": "^You look after the tenant's integrations for an integration administrator",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\."
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "each": "(?m)^connector (?P<object>[0-9a-f-]{36}) \\((?s:.*?)\\nLine for [0-9a-f-]{36}: (?P<line>[^\\n]*)",
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "connector",
+              "object_id": "{{object}}",
+              "kind": "investigate",
+              "content": "{{line}}\nThe try-out's model stand-in read nothing beyond what the run found failing, so it does not say what caused it: open the object in the workspace, read its deliveries, files, runs or operations, and decide what to do."
+            }
+          }
+        },
+        {
+          "each": "(?m)^webhook subscription (?P<object>[0-9a-f-]{36}) \\((?s:.*?)\\nLine for [0-9a-f-]{36}: (?P<line>[^\\n]*)",
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "webhook_subscription",
+              "object_id": "{{object}}",
+              "kind": "investigate",
+              "content": "{{line}}\nThe try-out's model stand-in read nothing beyond what the run found failing, so it does not say what caused it: open the object in the workspace, read its deliveries, files, runs or operations, and decide what to do."
+            }
+          }
+        },
+        {
+          "each": "(?m)^bank file (?P<object>[0-9a-f-]{36}) \\((?s:.*?)\\nLine for [0-9a-f-]{36}: (?P<line>[^\\n]*)",
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "bank_file",
+              "object_id": "{{object}}",
+              "kind": "investigate",
+              "content": "{{line}}\nThe try-out's model stand-in read nothing beyond what the run found failing, so it does not say what caused it: open the object in the workspace, read its deliveries, files, runs or operations, and decide what to do."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Recommended investigating each failing integration: the try-out's canned answer, not a model's judgement. The integration administrator decides."
+    }
+  ]
+}

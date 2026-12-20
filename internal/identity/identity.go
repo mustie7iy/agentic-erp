@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 )
 
@@ -135,6 +136,7 @@ func nullableDate(t *time.Time) any {
 // conflict is one principal that would hold both permissions of a rule.
 type conflict struct {
 	Principal                uuid.UUID
+	Name                     string
 	PermissionA, PermissionB string
 }
 
@@ -156,22 +158,43 @@ func sodConflict(ctx context.Context, tx pgx.Tx, principal, role, rule uuid.UUID
 			WHERE ($1::uuid IS NULL OR pr.principal_id = $1)
 			  AND ($2::uuid IS NULL OR pr.principal_id IN (SELECT principal_id FROM identity.principal_role WHERE role_id = $2))
 		)
-		SELECT a.principal_id, s.permission_a, s.permission_b
+		SELECT a.principal_id, pr.display_name, s.permission_a, s.permission_b
 		FROM identity.sod_rule s
 		JOIN held a ON a.permission_code = s.permission_a
 		JOIN held b ON b.principal_id = a.principal_id AND b.permission_code = s.permission_b
+		JOIN identity.principal pr ON pr.tenant_id = s.tenant_id AND pr.id = a.principal_id
 		WHERE ($3::uuid IS NULL OR s.id = $3)
 		  AND NOT isempty(a.period * b.period * daterange(s.valid_from, s.valid_to))
-		LIMIT 1`, nilIfZero(principal), nilIfZero(role), nilIfZero(rule)).Scan(&c.Principal, &c.PermissionA, &c.PermissionB)
+		LIMIT 1`, nilIfZero(principal), nilIfZero(role), nilIfZero(rule)).Scan(&c.Principal, &c.Name, &c.PermissionA, &c.PermissionB)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("identity: check segregation of duties: %w", err)
 	}
-	return problem.Conflict("identity.sod_conflict", "Segregation of duties: principal "+c.Principal.String()+" would hold both "+
+	return c.refusal(ctx)
+}
+
+// refusal is 409 identity.sod_conflict naming the principal by id and,
+// for a caller who may read principals (identity.access.read, as
+// getPrincipal requires), by name too: identity.access.manage, which
+// every grant the check guards requires, does not imply it, and the
+// principal may be any holder of the role, not one the caller named.
+func (c conflict) refusal(ctx context.Context) error {
+	who := c.Principal.String()
+	may, err := authz.MayUse(ctx, accessReadPermission)
+	if err != nil {
+		return fmt.Errorf("identity: may the caller read the principal in conflict: %w", err)
+	}
+	if may {
+		who = c.Name + " (" + who + ")"
+	}
+	return problem.Conflict("identity.sod_conflict", "Segregation of duties: principal "+who+" would hold both "+
 		c.PermissionA+" and "+c.PermissionB+".")
 }
+
+// accessReadPermission reads principals, roles and their grants.
+const accessReadPermission = "identity.access.read"
 
 func nilIfZero(id uuid.UUID) *uuid.UUID {
 	if id == uuid.Nil {

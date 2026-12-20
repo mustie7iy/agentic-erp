@@ -464,3 +464,23 @@ func TestAgentServeSignalBeforeClaim(t *testing.T) {
 		t.Errorf("claims after the signal: got %q, want none", claims)
 	}
 }
+
+// TestLostReason: a lost run's reason says when its lease ended, and a run
+// reported passed without its lease's end is failed without the time
+// rather than stopping the runner (review:batch131).
+func TestLostReason(t *testing.T) {
+	until := time.Date(2026, 12, 17, 10, 5, 0, 0, time.FixedZone("EST", -5*3600))
+	for name, c := range map[string]struct {
+		run  queuedRun
+		want string
+	}{
+		"its lease's end":      {queuedRun{LeaseUntil: &until, LeasePassed: true}, "Its runner was lost: the lease it held ended at 2026-12-17T15:05:00Z without being renewed."},
+		"no end in the answer": {queuedRun{LeasePassed: true}, "Its runner was lost: the lease it held ended without being renewed."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := lostReason(c.run); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}

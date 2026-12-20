@@ -334,3 +334,26 @@ func TestAutonomyThroughTheAPI(t *testing.T) {
 	pgtest.Exec(t, `UPDATE identity.agent_profile SET autonomy_level = 1, version = version + 1 WHERE tenant_id = $1 AND principal_id = $2`, person.Tenant.ID, agent.As.ID)
 	agent.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "p", "model": "m"}`, "")
 }
+
+// TestSessionsRunning: other contexts ask whether a session is the calling
+// agent's and running; a session that does not exist is refused as a
+// recommendation's is, naming session_id (T49g, ADR-0047).
+func TestSessionsRunning(t *testing.T) {
+	person, agent := setup(t)
+	s, _ := agent.Must(201, "POST", "/v1/agent-sessions", `{"purpose": "p", "model": "m"}`, "")
+	session := uuid.MustParse(s["id"].(string))
+	for name, c := range map[string]struct {
+		id   uuid.UUID
+		want string
+	}{
+		"the agent's running session": {session, "<nil>"},
+		"no such session":             {uuid.New(), "request.reference_not_found/not_found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := apitest.InRequest(t, person.Tenant, agent.As, func(ctx context.Context) error { return agents.Sessions{}.Running(ctx, c.id) })
+			if got := codeOf(err); got != c.want {
+				t.Errorf("got %s, want %s", got, c.want)
+			}
+		})
+	}
+}

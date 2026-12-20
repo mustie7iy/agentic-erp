@@ -1,0 +1,35 @@
+{
+  "agent": "count-plan",
+  "system": "^You propose the materials of a plant to count this period",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\.",
+    "plant": "(?m)^Plant .* \\(id ([0-9a-f-]{36})\\) on "
+  },
+  "lists": {
+    "lines": "(?m)^(Count [^\\n]+)$"
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "when": [
+            "(?m)^Count "
+          ],
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "plant",
+              "object_id": "{{plant}}",
+              "kind": "count_proposal",
+              "content": "{{lines}}\nThese are the materials the run listed as due for a count at the plant, in the run's ranking. The try-out's model stand-in read nothing further and judged nothing: the inventory controller decides which to count."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Proposed counting the materials the run listed as due: the try-out's canned answer, not a model's judgement. The inventory controller decides."
+    }
+  ]
+}

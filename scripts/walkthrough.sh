@@ -761,7 +761,11 @@ vault_put() {
 # tax agent's, which tax_agent writes and removes, the forecast agent's,
 # which step 39 writes and removes, and the close agent's, which
 # close_accrual_agent and close_variance_agent write and remove);
-# otherwise with the text of model-answer.json, which step 18 writes.
+# otherwise, for an agent's request, from model-agents/, which the story
+# never writes: the try-out (scripts/try-it.sh) puts its canned agent
+# scripts there once the story has ended, answered a second a turn
+# (-pace); otherwise with the text of
+# model-answer.json, which step 18 writes.
 model_stub() {
   local stub="$BIN/modelstub"
   if [ ! -x "$stub" ]; then
@@ -772,7 +776,8 @@ model_stub() {
     fail "something already listens on $MODEL_ADDR: set WALKTHROUGH_MODEL_ADDR"
   fi
   echo '{}' >"$WORK/model-answer.json"
-  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" >"$WORK/model.log" 2>&1 &
+  rm -rf "$WORK/model-agents" # a try-out's, from a work directory used again: the story never answers from them
+  "$stub" -addr "$MODEL_ADDR" -answer "$WORK/model-answer.json" -script "$WORK/model-script.json" -agents "$WORK/model-agents" -pace 1s >"$WORK/model.log" 2>&1 &
   MODEL_PID=$!
   export ERP_MODEL_API_KEY=walkthrough ERP_MODEL_ENDPOINT="http://$MODEL_ADDR"
 }
@@ -1814,7 +1819,7 @@ migrated_batches() {
   api 200 '.items[] | "batch \(.batch_number) at \(.plant_code)/\(.storage_location_code): \(.quantity.value) \(.quantity.unit), made \(.manufacture_date), to be used by \(.expiry_date)"' \
     listBatchStock -p "material_id=$lock"
   expect "the threadlocker's stock by batch" "$(field '[.items[] | "\(.storage_location_code) \(.batch_number) \(.quantity.value) \(.manufacture_date) \(.expiry_date)"] | sort | join(", ")')" \
-    "0001 L25091 40 2025-09-15 2027-09-14, 0003 L25091 120 2025-09-15 2027-09-14, 0003 L25110 80 2025-11-01 2027-10-31"
+    "0001 L25091 40 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25091 120 $PREV-09-15 $((PREV + 2))-09-14, 0003 L25110 80 $PREV-11-01 $((PREV + 2))-10-31"
   say "Its initial entry names each batch on its own item, each worth its share of SAP's value (240 pieces worth 1,080.00):"
   api 200 '.items[0].lines[] | "line \(.line_no): \(.quantity.value) \(.quantity.unit) at \(.storage_location_code), batch \(.batch_number), \(.amount.amount) \(.amount.currency)"' \
     listMaterialDocuments -p "material_id=$lock"
@@ -12679,7 +12684,7 @@ step_access_sod() {
   say "agent named:"
   refused 409 identity.sod_conflict grantRolePermission -p "id=$admin_role" -body "{\"permission_code\": \"payments.run.release\", \"valid_from\": \"$tomorrow\"}"
   expect "the refusal names Ada and the rule's two permissions" "$(field '.detail')" \
-    "Segregation of duties: principal $ada would hold both identity.access.manage and payments.run.release."
+    "Segregation of duties: principal Ada Admin ($ada) would hold both identity.access.manage and payments.run.release."
   QUIET=1 api 200 '' getRecommendation -p "id=$rec"
   api 200 '"  recommendation \(.outcome) by a person"' decideRecommendation -p "id=$rec" -if-match "$ETAG" \
     -body '{"outcome": "accepted", "comment": "The administrators release no payment run."}'
@@ -17421,24 +17426,29 @@ stock_receipt_tracked() {
   say "A receipt of the oil that names no batch is refused: the oil is managed in batches:"
   refused 422 inventory.batch_required postGoodsReceipt -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"}}")"
   expect "the field refused" "$(field '.errors[0].field')" "items[0].batch"
-  say "Tyrell's lot CO-2611 arrives, 12 cans made on 2026-11-02 to be used by 2027-11-02: the receipt names the lot,"
+  # The lot was made a month ago and keeps for a year, dated from TODAY so
+  # that it is good on any day the story runs.
+  local made expires
+  made=$(date_add "$TODAY" -30)
+  expires=$(date_add "$made" 365)
+  say "Tyrell's lot CO-2611 arrives, 12 cans made on $made to be used by $expires: the receipt names the lot,"
   say "and creates it as a batch of the oil with its dates (SAP MIGO). The two wrenches arrive with it, the item"
   say "naming each one's serial number:"
   api 201 '"goods receipt \(.document_number): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit)\(if .batch_number then ", batch \(.batch_number)" else "" end)\(if .serial_numbers then ", serial numbers \(.serial_numbers | join(", "))" else "" end)")' \
     postGoodsReceipt -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"12\", \"unit\": \"EA\"},
-      \"batch\": {\"number\": \"CO-2611\", \"manufacture_date\": \"2026-11-02\", \"expiry_date\": \"2027-11-02\"}},
+      \"batch\": {\"number\": \"CO-2611\", \"manufacture_date\": \"$made\", \"expiry_date\": \"$expires\"}},
       {\"purchase_order_id\": \"$po\", \"po_item_no\": 2, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"serial_numbers\": [\"TW-5002\", \"TW-5001\"]}")"
   expect "the receipt's batch and serial numbers" "$(field '[.items[] | "\(.batch_number // "-"):\(.serial_numbers // [] | join(","))"] | join(" ")')" \
     "CO-2611: -:TW-5001,TW-5002"
   batch=$(field '.items[0].batch_id')
   as wade
   api 200 '"batch \(.number) of \(.material_number): made \(.manufacture_date), expires \(.expiry_date)"' getBatch -p "id=$batch"
-  expect "the batch the receipt created" "$(field '"\(.number) \(.manufacture_date) \(.expiry_date)"')" "CO-2611 2026-11-02 2027-11-02"
+  expect "the batch the receipt created" "$(field '"\(.number) \(.manufacture_date) \(.expiry_date)"')" "CO-2611 $made $expires"
   as ben
   say "The rest of the lot, 8 cans, names the batch by its number alone; another manufacture date for it is refused, as a"
   say "batch's dates do not change:"
   refused 422 inventory.batch_dates_differ postGoodsReceipt -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1,
-      \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"CO-2611\", \"manufacture_date\": \"2026-11-03\"}}")"
+      \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"CO-2611\", \"manufacture_date\": \"$(date_add "$made" 1)\"}}")"
   api 201 '"goods receipt \(.document_number): \(.items[0].quantity.value) \(.items[0].quantity.unit), batch \(.items[0].batch_number)"' postGoodsReceipt \
     -body "$(tracked_receipt "{\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"8\", \"unit\": \"EA\"}, \"batch\": {\"number\": \"CO-2611\"}}")"
   expect "the second receipt's batch" "$(field '.items[0].batch_id')" "$batch"
@@ -20458,7 +20468,7 @@ step_einvoice_billing() {
 # there by a stock transport order under its lot (batch_transport, S2f4).
 step_batches() {
   heading "Step 149 — Batches: a sealant managed in batches, two supplier lots created with their manufacture and expiry dates and received each in its batch; an item without a batch refused, an issue beyond a batch refused though the store holds more, a transfer keeping its batch; the stock by batch adds up to each store's; once Maple checks batch expiry, an issue from an expired lot refused and the same quantity issued from a good one; a stock transport order's goods issue naming its lot, the tubes in transit under it, a receipt naming another lot refused and the one naming it taking them into Montreal under the same lot; the spares store counted by lot, a lot found there added to the count, an unknown lot refused, the differences posted by lot (S2c5)"
-  local sealant early late cc
+  local sealant early late cc made_a made_b expires_a expires_b
   [ -n "$PLANT" ] || fail "step 122's plant is not there"
   [ -n "${MONTREAL:-}" ] && [ -n "${MONTREAL_STORE:-}" ] || fail "step 147's Montreal store is not there"
   as mira
@@ -20477,17 +20487,22 @@ step_batches() {
         \"price_control\": \"moving_average\", \"price\": {\"amount\": \"4.00\", \"currency\": \"CAD\"}}"
   done
   as wade
+  # The lots were made weeks ago and keep for half a year, dated from TODAY
+  # so that they are good on any day the story runs (batch_expiry checks
+  # expiry at goods issue, and the transport issues from L2611A).
+  made_a=$(date_add "$TODAY" -48) made_b=$(date_add "$TODAY" -39)
+  expires_a=$(date_add "$made_a" 181) expires_b=$(date_add "$made_b" 181)
   say "Wade creates the supplier's two lots as batches, each with its manufacture and expiry dates:"
   api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
-      \"number\": \"L2611A\", \"manufacture_date\": \"2026-11-01\", \"expiry_date\": \"2027-05-01\"}"
+      \"number\": \"L2611A\", \"manufacture_date\": \"$made_a\", \"expiry_date\": \"$expires_a\"}"
   early=$(field .id)
   api 201 '"batch \(.number) of \(.material_number): made \(.manufacture_date), expires \(.expiry_date)"' createBatch -body "{\"material_id\": \"$sealant\",
-      \"number\": \"L2611B\", \"manufacture_date\": \"2026-11-10\", \"expiry_date\": \"2027-05-10\"}"
+      \"number\": \"L2611B\", \"manufacture_date\": \"$made_b\", \"expiry_date\": \"$expires_b\"}"
   late=$(field .id)
   say "A lot expiring before it was made, and the same lot number twice, are refused:"
-  refused 422 inventory.batch_dates createBatch -body "{\"material_id\": \"$sealant\", \"number\": \"L2611C\", \"manufacture_date\": \"2026-11-10\",
-      \"expiry_date\": \"2026-11-09\"}"
-  refused 409 inventory.batch_exists createBatch -body "{\"material_id\": \"$sealant\", \"number\": \"L2611A\", \"manufacture_date\": \"2026-11-01\"}"
+  refused 422 inventory.batch_dates createBatch -body "{\"material_id\": \"$sealant\", \"number\": \"L2611C\", \"manufacture_date\": \"$made_b\",
+      \"expiry_date\": \"$(date_add "$made_b" -1)\"}"
+  refused 409 inventory.batch_exists createBatch -body "{\"material_id\": \"$sealant\", \"number\": \"L2611A\", \"manufacture_date\": \"$made_a\"}"
   say "Both lots arrive without an order (501), 30 tubes of L2611A worth 120.00 CAD and 20 of L2611B worth 80.00, each item naming its batch:"
   api 201 '"material document \(.number) (\(.movement_type))", (.lines[] | "  line \(.line_no): \(.storage_location_code) batch \(.batch_number) \(.quantity.value) \(.quantity.unit), worth \(.amount.amount)")' \
     createMaterialDocument -body "{\"movement_type\": \"501\", \"items\": [{\"material_id\": \"$sealant\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
@@ -20518,7 +20533,7 @@ step_batches() {
   expect "the stock by store" "$(field '[.items[] | "\(.storage_location_code) \(.quantity.value)"] | sort | join(", ")')" "SL01 40, SL02 10"
   batch_count "$sealant"
   batch_expiry "$sealant" "$cc"
-  batch_transport "$sealant"
+  batch_transport "$sealant" "$expires_a"
   passed
 }
 
@@ -20574,7 +20589,7 @@ batch_count() {
 # naming L2611A it takes the tubes into the Montreal store under that lot,
 # with its dates, and none is in transit any more.
 batch_transport() {
-  local sealant=$1 order tag
+  local sealant=$1 expires=$2 order tag
   as pablo
   say "Pablo orders 8 tubes of the sealant from Toronto's main store to the Montreal store; the order names no lot:"
   api 201 '"stock transport order \(.number): \(.supplying_plant_code) to \(.receiving_plant_code), \(.status)"' \
@@ -20603,7 +20618,7 @@ batch_transport() {
   expect "the received order" "$(field .status)" received
   api 200 '.items[] | "  \(.plant_code)/\(.storage_location_code) batch \(.batch_number) (expires \(.expiry_date)): \(.quantity.value) \(.quantity.unit)"' \
     listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MONTREAL_STORE"
-  expect "the Montreal store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value) \(.expiry_date)"] | join(", ")')" "L2611A 8 2027-05-01"
+  expect "the Montreal store's lots" "$(field '[.items[] | "\(.batch_number) \(.quantity.value) \(.expiry_date)"] | join(", ")')" "L2611A 8 $expires"
   QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p in_transit=true
   expect "the lots in transit after the receipt" "$(field '.items | length')" 0
   QUIET=1 api 200 '' listBatchStock -p "material_id=$sealant" -p "storage_location_id=$MAIN_STORE"
@@ -24004,7 +24019,7 @@ step_bind_sod() {
   say "somebody holds both, and Ada does, through tenant_admin:"
   refused 409 identity.sod_conflict createSodRule -body "$rule"
   expect "the refusal names Ada and the two permissions" "$(field .detail)" \
-    "Segregation of duties: principal $ada would hold both identity.access.manage and identity.principal.bind."
+    "Segregation of duties: principal Ada Admin ($ada) would hold both identity.access.manage and identity.principal.bind."
   say "Ada makes a role for binding new people, identity_binder, and gives it to Ivan, who looks after sign-in:"
   QUIET=1 api 201 '' createRole -body '{"code": "identity_binder", "name": "Identity binder"}'
   binder=$(field .id)
@@ -24029,7 +24044,7 @@ step_bind_sod() {
   say "Giving Ivan tenant_admin as well, from tomorrow, would have him hold both: identity refuses it, naming him:"
   refused 409 identity.sod_conflict createRoleAssignment -body "{\"principal_id\": \"$ivan\", \"role_id\": \"$admin_role\", \"valid_from\": \"$tomorrow\"}"
   expect "the refusal names Ivan and the two permissions" "$(field .detail)" \
-    "Segregation of duties: principal $ivan would hold both identity.access.manage and identity.principal.bind."
+    "Segregation of duties: principal Ivan Identity ($ivan) would hold both identity.access.manage and identity.principal.bind."
   say "Ada adds Noor, who joins next week; Ivan binds her to the tenant's identity provider (a fresh sign-in"
   say "with his second factor, as binding asks), and Ada grants her roles when she starts:"
   QUIET=1 api 201 '' createPrincipal -body '{"kind": "human", "external_subject": "noor", "display_name": "Noor Newhire", "email": "noor@maple.example"}'

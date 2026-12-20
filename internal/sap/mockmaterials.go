@@ -1,6 +1,9 @@
 package sap
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 // mockMaterial is a material of the mock: its MARA row, its descriptions
 // by language, its alternative units (MEINH, UMREZ, UMREN) beside the
@@ -110,26 +113,31 @@ type mockBatches struct {
 
 // mockBatchMaterial is company 3000's threadlocker, a trading good
 // managed in batches (MARA and MARC XCHPF) and kept in Laval's two
-// stores: batch L25091 (made 15 September 2025, to be used by 14
-// September 2027) 120 pieces in the main store and 40 in the raw
-// materials store, batch L25110 (made 1 November 2025, to be used by 31
-// October 2027) 80 in the main store; 240 pieces at a moving price of
-// 4.50, worth 1,080.00.
+// stores: batch L25091 (made 15 September of the extract's year, to be
+// used by 14 September two years on) 120 pieces in the main store and 40
+// in the raw materials store, batch L25110 (made 1 November, to be used by
+// 31 October two years on) 80 in the main store; 240 pieces at a moving
+// price of 4.50, worth 1,080.00. Its dates are the year's (batches), so
+// the stock taken over is never expired whatever year the extract is of.
 var mockBatchMaterial = mockBatches{
 	mockMaterial{MARA{MATNR: "000000000000400001", MTART: MaterialTypeTrading, MATKL: "FASTENERS", MEINS: "PC", XCHPF: "X"},
 		[][2]string{{"E", "Threadlocker 50 ml"}}, nil, map[string][]string{"3200": {"0001", "0003"}},
 		map[string]string{"3200/0001": "40.000", "3200/0003": "200.000"},
 		[]MBEW{{BWKEY: "3200", VPRSV: PriceControlMoving, VERPR: "4.50", STPRS: "0.00", PEINH: "1", BKLAS: "3100", LBKUM: "240.000", SALK3: "1080.00"}}},
-	[]MCH1{{CHARG: "L25091", HSDAT: "20250915", VFDAT: "20270914"}, {CHARG: "L25110", HSDAT: "20251101", VFDAT: "20271031"}},
+	[]MCH1{{CHARG: "L25091", HSDAT: "0915", VFDAT: "0914"}, {CHARG: "L25110", HSDAT: "1101", VFDAT: "1031"}},
 	[]MCHB{{WERKS: "3200", LGORT: "0001", CHARG: "L25091", CLABS: "40.000"}, {WERKS: "3200", LGORT: "0003", CHARG: "L25091", CLABS: "120.000"},
 		{WERKS: "3200", LGORT: "0003", CHARG: "L25110", CLABS: "80.000"}},
 }
 
-// batches adds the batch master and stock of mockBatchMaterial.
+// batches adds the batch master and stock of mockBatchMaterial, each
+// batch made in the extract's year on its month and day and to be used by
+// its month and day two years on.
 func (g *mockGen) batches() {
 	m := mockBatchMaterial
 	for _, b := range m.batches {
 		b.MATNR = m.mara.MATNR
+		b.HSDAT = g.gj + b.HSDAT
+		b.VFDAT = strconv.Itoa(g.year()+2) + b.VFDAT
 		g.e.MCH1 = append(g.e.MCH1, b)
 	}
 	for _, s := range m.stock {
