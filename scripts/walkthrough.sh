@@ -17745,6 +17745,80 @@ step_price_groups() {
   passed
 }
 
+# step_fixed_amounts is V265 (ADR-0067 As built V265): Ada adds a fixed
+# discount, KF00, and a handling fee, ZHND, to Maple's pricing procedure
+# through a governed change; Paula records the flange's general price,
+# Northwind's fixed discount of 25.00 CAD and a general handling fee of
+# 7.50 CAD on it; a fixed amount with a percent, and one of nothing, are
+# refused naming the field. Sally's quotations to Northwind for 10 and
+# for 40 flanges take the discount and the fee once each, whatever the
+# quantity; Contoso's takes the fee alone.
+step_fixed_amounts() {
+  heading "Step 175 — Fixed-amount conditions: a fixed discount and a flat handling fee in the pricing procedure, recorded for an item key and taken off or added once per item whatever its quantity; a fixed amount with a percent or of nothing refused"
+  local customer=$CUSTOMER contoso sales until base cr fixed conditions flange
+  [ -n "$customer" ] || fail "step 47's customer is not there"
+  as ada
+  say "Maple gives Northwind 25.00 CAD off every flange item and charges every customer a handling fee of 7.50 CAD"
+  say "an item. A fixed amount is a condition type of kind discount_amount or surcharge_amount (V265; SAP's"
+  say "calculation type fixed amount, from memory); Ada adds both to the procedure after the customer discount:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Fixed amounts\", rationale: \"A fixed discount and a handling fee (V265)\", base_version: $base,
+    proposed: (.items[0].document | .pricing.condition_types += [{code: \"KF00\", name: \"Fixed discount\", kind: \"discount_amount\"},
+      {code: \"ZHND\", name: \"Handling fee\", kind: \"surcharge_amount\"}] | .pricing.procedure += [{condition_type: \"KF00\"}, {condition_type: \"ZHND\"}])}" \
+    "$WORK/last.json" >"$WORK/fixed_amounts.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @fixed_amounts.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 2
+  approve priya "$(field .workflow_request_id)" "Fixed amounts, as agreed with sales"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  as paula
+  say "Paula records the flange's price, 40.00 CAD each, Northwind's fixed discount and the general handling fee:"
+  api 201 '"price of \(.item_key) for every customer: \(.unit_price.amount) \(.unit_price.currency) per \(.price_unit) \(.unit)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"unit\": \"EA\", \"unit_price\": {\"amount\": \"40.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  fixed="{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"customer_id\": \"$customer\", \"condition_type\": \"KF00\", \"amount\": {\"amount\": \"25.00\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  api 201 '"\(.kind) \(.condition_type) on \(.item_key) for \(.customer_number) \(.customer_name): \(.amount.amount) \(.amount.currency)"' \
+    createSalesPrice -body "$fixed"
+  expect "the fixed discount" "$(field '"\(.kind) \(.amount.amount) \(.amount.currency) \(.unit // "no unit") \(.percent // "no percent")"')" \
+    "discount_amount 25.00 CAD no unit no percent"
+  api 201 '"\(.kind) \(.condition_type) on \(.item_key) for every customer: \(.amount.amount) \(.amount.currency)"' \
+    createSalesPrice -body "{\"legal_entity_id\": \"$LE\", \"item_key\": \"FLANGE-M12\", \"condition_type\": \"ZHND\", \"amount\": {\"amount\": \"7.50\", \"currency\": \"CAD\"}, \"valid_from\": \"$YEAR-01-01\"}"
+  expect "the handling fee" "$(field '"\(.kind) \(.amount.amount)"')" "surcharge_amount 7.50"
+  say "A fixed amount gives an amount and nothing of a discount, and more than nothing; each is refused naming the field:"
+  refused 422 sales.price_or_percent createSalesPrice -body "${fixed/\"valid_from\"/\"percent\": \"5\", \"valid_from\"}"
+  expect "the field refused" "$(field '.errors[0].field')" "percent"
+  refused 422 sales.amount_not_positive createSalesPrice -body "${fixed/25.00/0.00}"
+  expect "the field refused" "$(field '.errors[0].field')" "amount.amount"
+  as ruth
+  QUIET=1 api 200 '' listBusinessPartners -p name_prefix=Contoso
+  contoso=$(field '.items[0].id')
+  as sally
+  sales=$(account 4000)
+  until=$(jq -rn --arg d "$TODAY" '$d | strptime("%Y-%m-%d") | mktime + 30 * 86400 | strftime("%Y-%m-%d")')
+  flange="{\"item_key\": \"FLANGE-M12\", \"description\": \"Flange M12\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}, \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}"
+  conditions='"quotation \(.document_number) to \(.customer_number) \(.customer_name): net \(.net_amount.amount) \(.net_amount.currency)", (.items[0].conditions[] | "  \(.condition_type) \(.name): \(if .kind == "price" then "\(.unit_price.amount) per \(.price_unit)" elif .fixed_amount then "\(.fixed_amount.amount) fixed" else "\(.percent) percent" end) = \(.amount.amount)")'
+  say "Sally quotes Northwind 10 flanges: 400.00, less its 25.00, plus the fee of 7.50, 382.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$flange]}"
+  expect "the conditions" "$(field '[.items[0].conditions[] | "\(.condition_type) \(.kind) \(.amount.amount)"] | join(", ")')" \
+    "PR00 price 400.00, KF00 discount_amount -25.00, ZHND surcharge_amount 7.50"
+  expect "the item's net value" "$(field '"\(.items[0].net_amount.amount) \(.net_amount.currency)"')" "382.50 CAD"
+  say "Forty flanges take the same amounts once: 1600.00 less 25.00 plus 7.50, 1582.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$customer\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [${flange/\"10\"/\"40\"}]}"
+  expect "the amounts whatever the quantity" "$(field '[.items[0].conditions[] | .amount.amount] | join(", ")')" "1600.00, -25.00, 7.50"
+  say "Contoso has no fixed discount of its own: its 10 flanges take the fee alone, 407.50:"
+  api 201 "$conditions" createQuotation \
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$contoso\", \"valid_until\": \"$until\", \"currency\": \"CAD\", \"items\": [$flange]}"
+  expect "Contoso's conditions" "$(field '[.items[0].conditions[] | "\(.condition_type) \(.amount.amount)"] | join(", ")')" "PR00 400.00, ZHND 7.50"
+  expect "Contoso's net value" "$(field '.items[0].net_amount.amount')" "407.50"
+  passed
+}
+
 # step_credit_limit_validity is T77c (ADR-0066, As built T77c): Ruth
 # plans the next review of Northwind's limit in a month and lets it end in
 # a year, which Carla, the controller, approves, since a validity decides
@@ -26966,7 +27040,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
 
 main() {
   stop_unseen

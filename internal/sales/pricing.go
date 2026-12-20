@@ -23,10 +23,11 @@ const (
 )
 
 // Condition is a condition the pricing procedure applied to an item
-// (ADR-0067 §11): the price, with its unit price per price unit, or a
-// discount, with its percentage of the value before it. Amount is what it
-// adds to the item's net value in minor units of the document's currency,
-// a discount's negative; Name is the condition type's when the item was
+// (ADR-0067 §11): the price, with its unit price per price unit, a
+// discount, with its percentage of the value before it, or a fixed amount
+// (V265), with the amount its record gives. Amount is what it adds to the
+// item's net value in minor units of the document's currency, a
+// discount's negative; Name is the condition type's when the item was
 // priced.
 type Condition struct {
 	Type      string       `json:"condition_type"`
@@ -35,7 +36,10 @@ type Condition struct {
 	UnitPrice *money.Minor `json:"unit_price,omitempty"`
 	PriceUnit *int32       `json:"price_unit,omitempty"`
 	Percent   *string      `json:"percent,omitempty"`
-	Amount    money.Minor  `json:"amount"`
+	// FixedAmount is a fixed amount's rate (V265): the amount its record
+	// gives, positive, which the item takes off or adds once.
+	FixedAmount *money.Minor `json:"fixed_amount,omitempty"`
+	Amount      money.Minor  `json:"amount"`
 	// Scale is the level the item reached on a scaled record (ADR-0067
 	// §12); nil for a record without a scale and an entered price.
 	Scale *ConditionScale `json:"scale,omitempty"`
@@ -87,9 +91,10 @@ type priced struct {
 // quantity × unit price ÷ price unit, rounded half away from zero to the
 // currency's minor unit (money.Scale) and more than zero. A tenant with a
 // pricing procedure then has its discounts taken off a determined price
-// (conditioned), never off an entered one; the net value stays more than
-// zero. The price is fixed here, when the item
-// is created: a later record does not change it.
+// and its fixed amounts taken off or added (conditioned), never on an
+// entered one; the net value stays more than zero after every step. The
+// price is fixed here, when the item is created: a later record does not
+// change it.
 func price(ctx context.Context, tx pgx.Tx, doc document, i int, it ItemInput) (priced, error) {
 	p, field, err := unitPrice(ctx, tx, doc, i, it)
 	if err != nil {
@@ -106,13 +111,7 @@ func price(ctx context.Context, tx pgx.Tx, doc document, i int, it ItemInput) (p
 	if len(doc.procedure) == 0 {
 		return p, nil
 	}
-	if p, err = conditioned(ctx, tx, doc, it, p); err != nil {
-		return priced{}, err
-	}
-	if p.Net <= 0 {
-		return priced{}, problem.Invalid("sales.amount_not_positive", field, "An item's net value, its value less its discounts, is more than zero.")
-	}
-	return p, nil
+	return conditioned(ctx, tx, doc, it, p, field)
 }
 
 // unitPrice is item i's unit price and its price unit: the ones entered
@@ -209,15 +208,19 @@ func determined(ctx context.Context, tx pgx.Tx, doc document, field string, it I
 // conditioned applies the tenant's pricing procedure to an item whose
 // price and value p holds (ADR-0067 §11). The procedure's first step is
 // the price: the one entered or determined. Each later step is a
-// discount type: the record of that type that applies to the item's key
-// (validRecord), if there is one, takes its percentage off the value
-// before it, rounded half away from zero to the currency's minor unit
-// (money.Scale; discount). The conditions are listed in the procedure's order and
-// their amounts add up to the net value. A price entered with the item
-// is its final net price (PO 2026-11-12, T80c): no discount is taken off
-// it, and its price is its only condition. An item without a key has no
-// discount either: discounts are recorded by item key.
-func conditioned(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, p priced) (priced, error) {
+// discount type or a fixed-amount type (V265): the record of that type
+// that applies to the item's key (validRecord), if there is one, takes
+// its percentage off the value before it, rounded half away from zero to
+// the currency's minor unit (money.Scale; discount), or its amount off
+// the value or onto it (fixedAmount). The conditions are listed in the
+// procedure's order and their amounts add up to the net value, which
+// stays more than zero after each (422 sales.amount_not_positive naming
+// field): a percentage is never taken of a value of nothing or less. A
+// price entered with the item is its final net price (PO 2026-11-12,
+// T80c): no condition is applied to it, and its price is its only
+// condition. An item without a key has no other condition either:
+// conditions are recorded by item key.
+func conditioned(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, p priced, field string) (priced, error) {
 	first, unit, per := doc.procedure[0], p.UnitPrice, p.PriceUnit
 	p.Conditions = []Condition{{Type: first.Code, Name: first.Name, Kind: first.Kind, UnitPrice: &unit, PriceUnit: &per, Amount: p.Net, Scale: p.scale,
 		Access: p.found.access, PriceGroup: p.found.group, PriceGroupName: doc.groupName(p.found.group)}}
@@ -225,16 +228,55 @@ func conditioned(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, p p
 		return p, nil
 	}
 	for _, step := range doc.procedure[1:] {
-		c, found, err := discount(ctx, tx, doc, it, step, p.Net)
+		var c Condition
+		var found bool
+		var err error
+		if config.FixedAmount(step.Kind) {
+			c, found, err = fixedAmount(ctx, tx, doc, it, step)
+		} else {
+			c, found, err = discount(ctx, tx, doc, it, step, p.Net)
+		}
 		if err != nil {
 			return priced{}, err
 		}
-		if found {
-			p.Net += c.Amount
-			p.Conditions = append(p.Conditions, c)
+		if !found {
+			continue
 		}
+		if p.Net, err = money.Sum(p.Net, c.Amount); err != nil { // money.Sum's only error is the range
+			return priced{}, errTooLarge()
+		}
+		if p.Net <= 0 {
+			return priced{}, problem.Invalid("sales.amount_not_positive", field, "An item's net value, its value less its discounts and with its "+
+				"surcharges, is more than zero after each condition; "+step.Code+" leaves it at nothing or less.")
+		}
+		p.Conditions = append(p.Conditions, c)
 	}
 	return p, nil
+}
+
+// fixedAmount is the condition of a fixed-amount type of the procedure on
+// an item (V265), if a record of the type applies (validRecord) in the
+// document's currency: its amount taken off the item's value (kind
+// discount_amount) or added to it (surcharge_amount) once, whatever the
+// item's quantity. A record in another currency does not count, since
+// nothing is converted (§10).
+func fixedAmount(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, step config.ConditionType) (Condition, bool, error) {
+	var amount money.Minor
+	var how found
+	err := tx.QueryRow(ctx, validRecord(`amount`, `amount IS NOT NULL AND condition_type = $6 AND currency = $7`),
+		doc.le.ID, *it.ItemKey, doc.customer, doc.date, doc.priceGroup, step.Code, doc.currency).Scan(&how.access, &how.group, &amount)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Condition{}, false, nil
+	}
+	if err != nil {
+		return Condition{}, false, fmt.Errorf("sales: fixed amount %s of item key %s: %w", step.Code, *it.ItemKey, err)
+	}
+	c := Condition{Type: step.Code, Name: step.Name, Kind: step.Kind, FixedAmount: &amount, Amount: amount, Access: how.access, PriceGroup: how.group,
+		PriceGroupName: doc.groupName(how.group)}
+	if step.Kind == config.ConditionDiscountAmount {
+		c.Amount = -amount
+	}
+	return c, true, nil
 }
 
 // discount is the condition of a discount type of the procedure on an

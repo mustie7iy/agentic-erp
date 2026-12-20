@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -26,8 +27,9 @@ type PriceGroup struct {
 	Name string `yaml:"name" json:"name"`
 }
 
-// ConditionType is a kind of pricing record: a price, or a discount as a
-// percentage of the value before it.
+// ConditionType is a kind of pricing record: a price, a discount as a
+// percentage of the value before it, or a fixed amount taken off an item
+// or added to it once, whatever its quantity (V265).
 type ConditionType struct {
 	Code string `yaml:"code" json:"code"`
 	Name string `yaml:"name" json:"name"`
@@ -40,11 +42,24 @@ type ProcedureStep struct {
 	ConditionType string `yaml:"condition_type" json:"condition_type"`
 }
 
-// The kinds of condition type.
+// The kinds of condition type: a price; a discount as a percentage of the
+// value before it; a fixed amount taken off an item (discount_amount) or
+// added to it (surcharge_amount), once per item (V265).
 const (
 	ConditionPrice           = "price"
 	ConditionDiscountPercent = "discount_percent"
+	ConditionDiscountAmount  = "discount_amount"
+	ConditionSurchargeAmount = "surcharge_amount"
 )
+
+// conditionKinds are the kinds a condition type may have.
+var conditionKinds = []string{ConditionPrice, ConditionDiscountPercent, ConditionDiscountAmount, ConditionSurchargeAmount}
+
+// FixedAmount says whether a condition kind is a fixed amount per item
+// (V265): a record of it gives an amount in a currency, no rate.
+func FixedAmount(kind string) bool {
+	return kind == ConditionDiscountAmount || kind == ConditionSurchargeAmount
+}
 
 // MaxConditionTypes bounds the condition types, and so the conditions an
 // item carries.
@@ -93,7 +108,7 @@ func (p Pricing) Steps() []ConditionType {
 // pricing checks the condition types (a code, unique; a name; a kind)
 // and the procedure: each step a configured type, each type once, a
 // price first and no other price after it, since one price is what the
-// discounts are taken from.
+// discounts and surcharges are taken from or added to.
 func (v *validator) pricing(c *Config) {
 	types := c.Pricing.ConditionTypes
 	if len(types) > MaxConditionTypes {
@@ -109,8 +124,8 @@ func (v *validator) pricing(c *Config) {
 			v.err(p, "duplicate condition type code")
 		}
 		v.name(p, t.Name)
-		if t.Kind != ConditionPrice && t.Kind != ConditionDiscountPercent {
-			v.err(p+".kind", "must be %s or %s", ConditionPrice, ConditionDiscountPercent)
+		if !slices.Contains(conditionKinds, t.Kind) {
+			v.err(p+".kind", "must be one of %s", strings.Join(conditionKinds, ", "))
 		}
 		kinds[t.Code] = t.Kind
 	}

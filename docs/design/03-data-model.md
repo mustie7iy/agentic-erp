@@ -6091,6 +6091,7 @@ erDiagram
     bigint unit_price "a price's: per price_unit, above zero"
     int price_unit "a price's"
     numeric percent "a discount's: (9,6), above 0 and below 100"
+    bigint amount "a fixed amount's: above zero, minor units of currency"
     date valid_from
     date valid_to "optional, not before valid_from"
   }
@@ -6567,6 +6568,14 @@ erDiagram
   read in, both of the reference data, the one its basis needs and not
   the other, and a value scale a discount's only (`price_scale_stated`);
   a price's quantity scale is in its own unit (`price_scale_unit`).
+  From V265 (migration 000590; ADR-0067 As built V265) a record of a
+  condition type of kind `discount_amount` or `surcharge_amount` is a
+  fixed amount: a condition type, a currency and an `amount` above zero
+  (`price_amount_positive`) and none of a price's or a discount's other
+  columns; `price_or_percent` now holds a record to one of the three
+  shapes, a price and a discount taking no amount. A fixed amount has
+  no scale (`price_amount_unscaled`). The fixed amounts of a key are
+  read by their type (`price_by_amount`).
 - `sales.price_scale` (T80e, migration 000383; ADR-0067 §12): the scale
   levels of a record (foreign key to `sales.price`), numbered 1 to 20
   (`price_scale_level_check`), each starting at a quantity
@@ -6600,7 +6609,9 @@ erDiagram
   conditions the pricing procedure applied when the item was created, in
   its order. Each has `condition_type`, `name`, `kind` and `amount`
   (minor units of the document's currency, a discount's negative); a
-  price its `unit_price` and `price_unit`, a discount its `percent`. The
+  price its `unit_price` and `price_unit`, a discount its `percent`, a
+  fixed amount (V265) its `fixed_amount`, positive, the amount a
+  `discount_amount` takes off and a `surcharge_amount` adds. The
   amounts add up to the item's `net_amount`. An item whose price was
   entered (`price_source` `manual`) has its price alone: an entered
   price is the final net price (T80c, product owner 2026-11-12).

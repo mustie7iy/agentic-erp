@@ -3732,15 +3732,21 @@ type Invoker interface {
 	// `sales.price_or_percent` naming the field given or missing). A discount is taken off an item of the
 	// item key that is priced from the price records when the pricing procedure names its type, the
 	// customer's before the general one as a price is found (ADR-0067 §11); an item whose `unit_price`
-	// was entered has none. With `price_group` the record is for the customers in that price group of the
-	// active configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in
-	// the company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group`
-	// naming `price_group`): an item takes the customer's own record first, then its group's, then the
-	// general one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an
-	// item takes the rate of the highest level whose `from` its quantity (`quantity`) or its value before
-	// the condition (`value`) reaches, and the record's own rate below the first level. A price's scale is
-	// by quantity in its own unit; a discount's by quantity in the one unit its levels state, which an
-	// item in another unit does not take, or by value in the one currency they state, which a document in
+	// was entered has none. One of kind `discount_amount` or `surcharge_amount` is a fixed amount (V265),
+	// which gives `amount`, more than zero (422 `sales.amount_not_positive` naming `amount.amount`) in a
+	// known currency (422 `sales.unknown_currency` naming `amount.currency`), and nothing of a price or a
+	// discount (422 `sales.price_or_percent`), and has no scale (422 `sales.invalid_scale` naming
+	// `scale_basis`): an item of the item key priced from the price records, in a document of the amount's
+	// currency, takes it off its value or adds it once, whatever its quantity, at the procedure's step of
+	// its type. With `price_group` the record is for the customers in that price group of the active
+	// configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in the
+	// company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group` naming
+	// `price_group`): an item takes the customer's own record first, then its group's, then the general
+	// one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an item takes
+	// the rate of the highest level whose `from` its quantity (`quantity`) or its value before the
+	// condition (`value`) reaches, and the record's own rate below the first level. A price's scale is by
+	// quantity in its own unit; a discount's by quantity in the one unit its levels state, which an item
+	// in another unit does not take, or by value in the one currency they state, which a document in
 	// another currency does not take. Each level gives its `from` of the basis, more than zero and above
 	// the one before, and the rate of the record's kind, a price's `unit_price` in the record's currency
 	// or a discount's `percent`; anything else is refused naming the level's field (422
@@ -8826,11 +8832,11 @@ type Invoker interface {
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
 	// ListSalesPrices invokes listSalesPrices operation.
 	//
-	// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b), prices
-	// and discounts, each as `getSalesPrice` gives it: with its company's code and name and, for a
-	// customer's record, the customer's number and name. Filtered by company, item key, customer (the
-	// records for that customer; general ones have none), price group (T80f), condition type and
-	// `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
+	// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
+	// prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
+	// name and, for a customer's record, the customer's number and name. Filtered by company, item key,
+	// customer (the records for that customer; general ones have none), price group (T80f), condition type
+	// and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
 	// with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
 	//
 	// GET /v1/sales-prices
@@ -39478,15 +39484,21 @@ func (c *Client) sendCreateSalesOrderUpload(ctx context.Context, request *SalesO
 // `sales.price_or_percent` naming the field given or missing). A discount is taken off an item of the
 // item key that is priced from the price records when the pricing procedure names its type, the
 // customer's before the general one as a price is found (ADR-0067 §11); an item whose `unit_price`
-// was entered has none. With `price_group` the record is for the customers in that price group of the
-// active configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in
-// the company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group`
-// naming `price_group`): an item takes the customer's own record first, then its group's, then the
-// general one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an
-// item takes the rate of the highest level whose `from` its quantity (`quantity`) or its value before
-// the condition (`value`) reaches, and the record's own rate below the first level. A price's scale is
-// by quantity in its own unit; a discount's by quantity in the one unit its levels state, which an
-// item in another unit does not take, or by value in the one currency they state, which a document in
+// was entered has none. One of kind `discount_amount` or `surcharge_amount` is a fixed amount (V265),
+// which gives `amount`, more than zero (422 `sales.amount_not_positive` naming `amount.amount`) in a
+// known currency (422 `sales.unknown_currency` naming `amount.currency`), and nothing of a price or a
+// discount (422 `sales.price_or_percent`), and has no scale (422 `sales.invalid_scale` naming
+// `scale_basis`): an item of the item key priced from the price records, in a document of the amount's
+// currency, takes it off its value or adds it once, whatever its quantity, at the procedure's step of
+// its type. With `price_group` the record is for the customers in that price group of the active
+// configuration (ADR-0067 §13, T80f; 422 `sales.unknown_price_group`), by their sales data in the
+// company (`createCustomerSalesData`), not with `customer_id` (422 `sales.customer_or_group` naming
+// `price_group`): an item takes the customer's own record first, then its group's, then the general
+// one. With `scale_basis` and `scale` the record has scale levels (ADR-0067 §12, T80e): an item takes
+// the rate of the highest level whose `from` its quantity (`quantity`) or its value before the
+// condition (`value`) reaches, and the record's own rate below the first level. A price's scale is by
+// quantity in its own unit; a discount's by quantity in the one unit its levels state, which an item
+// in another unit does not take, or by value in the one currency they state, which a document in
 // another currency does not take. Each level gives its `from` of the basis, more than zero and above
 // the one before, and the rate of the record's kind, a price's `unit_price` in the record's currency
 // or a discount's `percent`; anything else is refused naming the level's field (422
@@ -115642,11 +115654,11 @@ func (c *Client) sendListSalesOrders(ctx context.Context, params ListSalesOrders
 
 // ListSalesPrices invokes listSalesPrices operation.
 //
-// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b), prices
-// and discounts, each as `getSalesPrice` gives it: with its company's code and name and, for a
-// customer's record, the customer's number and name. Filtered by company, item key, customer (the
-// records for that customer; general ones have none), price group (T80f), condition type and
-// `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
+// The price records of the companies the caller may act in (ADR-0067 §10, §11, T80a, T80b, V265),
+// prices, discounts and fixed amounts, each as `getSalesPrice` gives it: with its company's code and
+// name and, for a customer's record, the customer's number and name. Filtered by company, item key,
+// customer (the records for that customer; general ones have none), price group (T80f), condition type
+// and `valid_on`, a day the record is valid on. Records are never changed: a new price is a new record
 // with a later `valid_from`. Sortable by: `item_key`, `valid_from`.
 //
 // GET /v1/sales-prices

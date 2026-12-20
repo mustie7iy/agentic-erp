@@ -326302,6 +326302,12 @@ func (s *SalesCondition) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.FixedAmount.Set {
+			e.FieldStart("fixed_amount")
+			s.FixedAmount.Encode(e)
+		}
+	}
+	{
 		if s.PriceUnit.Set {
 			e.FieldStart("price_unit")
 			s.PriceUnit.Encode(e)
@@ -326343,18 +326349,19 @@ func (s *SalesCondition) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesCondition = [11]string{
+var jsonFieldsNameOfSalesCondition = [12]string{
 	0:  "condition_type",
 	1:  "name",
 	2:  "kind",
 	3:  "unit_price",
-	4:  "price_unit",
-	5:  "percent",
-	6:  "amount",
-	7:  "scale",
-	8:  "access",
-	9:  "price_group",
-	10: "price_group_name",
+	4:  "fixed_amount",
+	5:  "price_unit",
+	6:  "percent",
+	7:  "amount",
+	8:  "scale",
+	9:  "access",
+	10: "price_group",
+	11: "price_group_name",
 }
 
 // Decode decodes SalesCondition from json.
@@ -326412,6 +326419,16 @@ func (s *SalesCondition) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"unit_price\"")
 			}
+		case "fixed_amount":
+			if err := func() error {
+				s.FixedAmount.Reset()
+				if err := s.FixedAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"fixed_amount\"")
+			}
 		case "price_unit":
 			if err := func() error {
 				s.PriceUnit.Reset()
@@ -326433,7 +326450,7 @@ func (s *SalesCondition) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"percent\"")
 			}
 		case "amount":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.Amount.Decode(d); err != nil {
 					return err
@@ -326492,7 +326509,7 @@ func (s *SalesCondition) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
-		0b01000111,
+		0b10000111,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -332032,6 +332049,12 @@ func (s *SalesPrice) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Amount.Set {
+			e.FieldStart("amount")
+			s.Amount.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("valid_from")
 		json.EncodeDate(e, s.ValidFrom)
 	}
@@ -332057,7 +332080,7 @@ func (s *SalesPrice) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesPrice = [25]string{
+var jsonFieldsNameOfSalesPrice = [26]string{
 	0:  "id",
 	1:  "version",
 	2:  "created_at",
@@ -332079,10 +332102,11 @@ var jsonFieldsNameOfSalesPrice = [25]string{
 	18: "unit_price",
 	19: "price_unit",
 	20: "percent",
-	21: "valid_from",
-	22: "valid_to",
-	23: "scale_basis",
-	24: "scale",
+	21: "amount",
+	22: "valid_from",
+	23: "valid_to",
+	24: "scale_basis",
+	25: "scale",
 }
 
 // Decode decodes SalesPrice from json.
@@ -332324,8 +332348,18 @@ func (s *SalesPrice) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"percent\"")
 			}
+		case "amount":
+			if err := func() error {
+				s.Amount.Reset()
+				if err := s.Amount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"amount\"")
+			}
 		case "valid_from":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 6
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.ValidFrom = v
@@ -332357,7 +332391,7 @@ func (s *SalesPrice) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"scale_basis\"")
 			}
 		case "scale":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				s.Scale = make([]SalesPriceScaleLevel, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -332386,8 +332420,8 @@ func (s *SalesPrice) Decode(d *jx.Decoder) error {
 	for i, mask := range [4]uint8{
 		0b11011111,
 		0b10000011,
-		0b00100000,
-		0b00000001,
+		0b01000000,
+		0b00000010,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -332493,6 +332527,12 @@ func (s *SalesPriceCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.Amount.Set {
+			e.FieldStart("amount")
+			s.Amount.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("valid_from")
 		json.EncodeDate(e, s.ValidFrom)
 	}
@@ -332520,7 +332560,7 @@ func (s *SalesPriceCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfSalesPriceCreate = [13]string{
+var jsonFieldsNameOfSalesPriceCreate = [14]string{
 	0:  "legal_entity_id",
 	1:  "item_key",
 	2:  "customer_id",
@@ -332530,10 +332570,11 @@ var jsonFieldsNameOfSalesPriceCreate = [13]string{
 	6:  "unit_price",
 	7:  "price_unit",
 	8:  "percent",
-	9:  "valid_from",
-	10: "valid_to",
-	11: "scale_basis",
-	12: "scale",
+	9:  "amount",
+	10: "valid_from",
+	11: "valid_to",
+	12: "scale_basis",
+	13: "scale",
 }
 
 // Decode decodes SalesPriceCreate from json.
@@ -332639,8 +332680,18 @@ func (s *SalesPriceCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"percent\"")
 			}
+		case "amount":
+			if err := func() error {
+				s.Amount.Reset()
+				if err := s.Amount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"amount\"")
+			}
 		case "valid_from":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDate(d)
 				s.ValidFrom = v
@@ -332699,7 +332750,7 @@ func (s *SalesPriceCreate) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b00000011,
-		0b00000010,
+		0b00000100,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

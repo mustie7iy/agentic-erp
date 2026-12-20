@@ -2659,3 +2659,69 @@ once answered.
   principal's name, so it stays with the revision, which never changes.
   A revision's items hold numbers, quantities and amounts, no name, and
   its reason is free text, as an order change's is: neither is an entry.
+
+### V265 Fixed-amount conditions (migration 000590)
+The product owner's approved list of 2026-12-02 (V265, "fixed-amount
+conditions (e.g. a flat fee)"), started on 2026-12-20. A condition type
+may now be of kind `discount_amount` or `surcharge_amount`: a fixed
+amount an item of the item key takes off its value or adds to it once,
+whatever its quantity (SAP's calculation type B, "fixed amount", of a
+condition type with the plus/minus sign negative or positive; from
+memory, for the specialist list).
+- `internal/config/pricing.go`: the two kinds (`ConditionDiscountAmount`,
+  `ConditionSurchargeAmount`, `FixedAmount`); the procedure's rules are
+  unchanged (a price first, no second price, each type once), so a fixed
+  amount may stand at any step after the price, before or after the
+  percentage discounts. A type keeps its kind once activated
+  (`PricingTransitions`), as before.
+- `internal/sales/prices.go`: a record of a fixed-amount type gives
+  `amount` (a Money, more than zero, in a known currency) and nothing of
+  a price or a discount (`ratesGiven`, `fixedRate`); `Price.Kind` reads a
+  fixed amount's kind from its type in the configuration, which never
+  removes a type or changes its kind. `scales.go` refuses a scale on a
+  fixed amount. `pricing.go`: `conditioned` applies a fixed-amount step
+  through `fixedAmount` (the record found by the access of §13 in the
+  document's currency, `validRecord`), its amount negative for a
+  discount; the net value is summed with `money.Sum` and refused at the
+  first step that leaves it at nothing or less (422
+  `sales.amount_not_positive`, the field as before), so no percentage is
+  ever taken of a value of nothing or less. `Condition` keeps the
+  record's amount as `fixed_amount`.
+- Migration 000590: `amount` on `sales.price` (`price_amount_positive`);
+  `price_or_percent` rewritten for the three shapes (a price, a
+  discount, a fixed amount: a type, a currency and an amount);
+  `price_amount_unscaled`; `price_by_amount`. Down deletes the fixed
+  amounts, which the previous version would read as prices without a
+  price. Schema tests in `db/sales_price_fixed_amount_test.go`.
+- Contract: `SalesPriceCreate.amount`, `SalesPrice.amount`,
+  `SalesCondition.fixed_amount`, the kinds `discount_amount` and
+  `surcharge_amount` in the open enumerations; `SalesPriceChanged`
+  gains `amount` (optional, ADR-0041), as does the audit record
+  `sales.price.create`. No new operation, permission or problem code.
+- Refusals, each naming the request's field: a fixed amount without an
+  amount or with a unit, a price, a price unit or a percent, and a price
+  or a discount with an amount, 422 `sales.price_or_percent`; an amount
+  of nothing or less `sales.amount_not_positive` (`amount.amount`); an
+  unknown currency `sales.unknown_currency` (`amount.currency`); a scale
+  `sales.invalid_scale` (`scale_basis`).
+- Walkthrough `step_fixed_amounts` (step 175): Ada adds KF00 (fixed
+  discount) and ZHND (handling fee) after K007 through a tier-2 change;
+  Paula records the flange at 40.00 CAD, Northwind's 25.00 off and a
+  general fee of 7.50; a fixed amount with a percent and one of 0.00 are
+  refused; Sally's 10 flanges for Northwind are 400.00 - 25.00 + 7.50 =
+  382.50, 40 flanges 1600.00 - 25.00 + 7.50, and Contoso's 10 take the
+  fee alone, 407.50.
+- **Decided by default:** (1) a fixed amount applies once per item,
+  whatever its quantity (calculation type B); an amount per unit of
+  quantity (type C) stays later; (2) a fixed amount has no scale (the
+  scales of §12 give a price or a percent per level); (3) a record in
+  another currency than the document's does not count and nothing is
+  converted (§10); (4) as a percentage discount, a fixed amount is
+  applied only to an item priced from the price records: an entered
+  price is the final net price (T80c); (5) a fixed amount is part of the
+  item's net value, so billing bills it with the item, in proportion to
+  the quantity billed (§9, `money.Share`), on the item's revenue account
+  and with its tax code, as a discount is: a surcharge's own revenue
+  account (SAP's account key) stays later; (6) an item whose value a
+  step leaves at nothing or less is refused at that step, not at the
+  end, though a later surcharge would bring it back above zero.

@@ -19914,12 +19914,12 @@ type BillingDocumentItem struct {
 	PriceSource string `json:"price_source"`
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
-	// `price_list`), each discount found for the item key (ADR-0067 §11); an item whose price was entered
-	// (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty for an item priced
-	// without a pricing procedure.
+	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
+	// for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
-	// currency's minor unit, less its discounts (`conditions`).
+	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).
 	NetAmount Money `json:"net_amount"`
 	// The revenue account the item credits when it is billed.
 	AccountID uuid.UUID `json:"account_id"`
@@ -133211,27 +133211,31 @@ type RunReportUnprocessableEntity Problem
 
 func (*RunReportUnprocessableEntity) runReportRes() {}
 
-// A condition applied to a sales item by the pricing procedure (ADR-0067 §11): the price, or a
-// discount taken off the value before it.
+// A condition applied to a sales item by the pricing procedure (ADR-0067 §11): the price, a discount
+// taken off the value before it, or a fixed amount taken off it or added to it (V265).
 // Ref: #/components/schemas/SalesCondition
 type SalesCondition struct {
 	// The condition type's code (`pricing.condition_types` of the configuration).
 	ConditionType string `json:"condition_type"`
 	// The condition type's name when the item was created.
 	Name string `json:"name"`
-	// `price`: the item's price; `discount_percent`: a percentage off the value before it. Open
-	// enumeration: clients must accept and preserve values not listed here; values may be added within
-	// /v1.
+	// `price`: the item's price; `discount_percent`: a percentage off the value before it;
+	// `discount_amount`: a fixed amount off the item's value, once whatever its quantity;
+	// `surcharge_amount`: a fixed amount added to it, once (V265). Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
 	Kind string `json:"kind"`
 	// A price's rate: the net price per `price_unit`; absent for a discount.
 	UnitPrice OptMoney `json:"unit_price"`
+	// A fixed amount's rate (V265): the amount its record gives, positive, which the item takes off
+	// (`discount_amount`) or adds (`surcharge_amount`) once; absent for a price and a discount.
+	FixedAmount OptMoney `json:"fixed_amount"`
 	// The quantity a price's unit price refers to; absent for a discount.
 	PriceUnit OptInt32 `json:"price_unit"`
 	// A discount's rate: the percentage of the value before it, a decimal string; absent for a price.
 	Percent OptString `json:"percent"`
 	// What the condition adds to the item's net value: for a price, quantity × unit price ÷ price unit;
 	// for a discount, the percentage of the value before it, rounded half away from zero to the currency's
-	// minor unit, negative.
+	// minor unit, negative; for a fixed amount, `fixed_amount`, negative for a `discount_amount`.
 	Amount Money `json:"amount"`
 	// The scale of the record the condition was found by (T80e), with the level the item reached; absent:
 	// the record has no scale.
@@ -133265,6 +133269,11 @@ func (s *SalesCondition) GetKind() string {
 // GetUnitPrice returns the value of UnitPrice.
 func (s *SalesCondition) GetUnitPrice() OptMoney {
 	return s.UnitPrice
+}
+
+// GetFixedAmount returns the value of FixedAmount.
+func (s *SalesCondition) GetFixedAmount() OptMoney {
+	return s.FixedAmount
 }
 
 // GetPriceUnit returns the value of PriceUnit.
@@ -133320,6 +133329,11 @@ func (s *SalesCondition) SetKind(val string) {
 // SetUnitPrice sets the value of UnitPrice.
 func (s *SalesCondition) SetUnitPrice(val OptMoney) {
 	s.UnitPrice = val
+}
+
+// SetFixedAmount sets the value of FixedAmount.
+func (s *SalesCondition) SetFixedAmount(val OptMoney) {
+	s.FixedAmount = val
 }
 
 // SetPriceUnit sets the value of PriceUnit.
@@ -133822,12 +133836,12 @@ type SalesItem struct {
 	PriceSource string `json:"price_source"`
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
-	// `price_list`), each discount found for the item key (ADR-0067 §11); an item whose price was entered
-	// (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty for an item priced
-	// without a pricing procedure.
+	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
+	// for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
-	// currency's minor unit, less its discounts (`conditions`).
+	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).
 	NetAmount Money `json:"net_amount"`
 	// The revenue account the item credits when it is billed.
 	AccountID uuid.UUID `json:"account_id"`
@@ -135512,12 +135526,12 @@ type SalesOrderItem struct {
 	PriceSource string `json:"price_source"`
 	// The conditions the tenant's pricing procedure applied to the item when it was created, in the
 	// procedure's order: the price, then, for an item priced from the price records (`price_source`
-	// `price_list`), each discount found for the item key (ADR-0067 §11); an item whose price was entered
-	// (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty for an item priced
-	// without a pricing procedure.
+	// `price_list`), each discount and fixed amount found for the item key (ADR-0067 §11, V265); an item
+	// whose price was entered (`manual`) has its price alone. Their amounts add up to `net_amount`. Empty
+	// for an item priced without a pricing procedure.
 	Conditions []SalesCondition `json:"conditions"`
 	// The item's net value: quantity × unit price ÷ price unit, rounded half away from zero to the
-	// currency's minor unit, less its discounts (`conditions`).
+	// currency's minor unit, less its discounts and with its fixed amounts (`conditions`).
 	NetAmount Money `json:"net_amount"`
 	// The revenue account the item credits when it is billed.
 	AccountID uuid.UUID `json:"account_id"`
@@ -136206,9 +136220,10 @@ type SalesPrice struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name in the active configuration, with `price_group`.
 	PriceGroupName OptString `json:"price_group_name"`
-	// What the record is: a `price`, or a `discount_percent`, a percentage of the item's value before it.
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// What the record is: a `price`; a `discount_percent`, a percentage of the item's value before it; a
+	// `discount_amount` or a `surcharge_amount`, a fixed amount taken off an item's value or added to it
+	// once (V265). Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
 	Kind string `json:"kind"`
 	// The record's condition type (`pricing.condition_types` of the configuration); absent for a price
 	// recorded without one.
@@ -136219,8 +136234,11 @@ type SalesPrice struct {
 	UnitPrice OptMoney `json:"unit_price"`
 	// The quantity a price's unit price refers to; absent for a discount.
 	PriceUnit OptInt32 `json:"price_unit"`
-	// A discount: the percentage of the item's value before it, a decimal string; absent for a price.
+	// A discount: the percentage of the item's value before it, a decimal string; absent for a price and a
+	// fixed amount.
 	Percent OptString `json:"percent"`
+	// A fixed amount (V265): the amount an item takes off or adds once; absent for a price and a discount.
+	Amount OptMoney `json:"amount"`
 	// The first day the price is valid.
 	ValidFrom time.Time `json:"valid_from"`
 	// The last day the price is valid; absent: no last day.
@@ -136337,6 +136355,11 @@ func (s *SalesPrice) GetPriceUnit() OptInt32 {
 // GetPercent returns the value of Percent.
 func (s *SalesPrice) GetPercent() OptString {
 	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesPrice) GetAmount() OptMoney {
+	return s.Amount
 }
 
 // GetValidFrom returns the value of ValidFrom.
@@ -136464,6 +136487,11 @@ func (s *SalesPrice) SetPercent(val OptString) {
 	s.Percent = val
 }
 
+// SetAmount sets the value of Amount.
+func (s *SalesPrice) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
 // SetValidFrom sets the value of ValidFrom.
 func (s *SalesPrice) SetValidFrom(val time.Time) {
 	s.ValidFrom = val
@@ -136484,9 +136512,11 @@ func (s *SalesPrice) SetScale(val []SalesPriceScaleLevel) {
 	s.Scale = val
 }
 
-// Record a price for an item key (ADR-0067 §10), or a discount on it (§11): for every customer of
-// the company, or for one. A price gives `unit` and `unit_price`; a discount gives `condition_type`, a
-// configured type of kind `discount_percent`, and `percent`.
+// Record a price for an item key (ADR-0067 §10), or a discount or a fixed amount on it (§11, V265):
+// for every customer of the company, or for one. A price gives `unit` and `unit_price`; a discount
+// gives `condition_type`, a configured type of kind `discount_percent`, and `percent`; a fixed amount
+// gives `condition_type`, a configured type of kind `discount_amount` or `surcharge_amount`, and
+// `amount`.
 // Ref: #/components/schemas/SalesPriceCreate
 type SalesPriceCreate struct {
 	// The company whose price it is: a legal entity the caller may act in.
@@ -136501,8 +136531,9 @@ type SalesPriceCreate struct {
 	// general one. Not given with `customer_id`; absent with it too: a general price.
 	PriceGroup OptString `json:"price_group"`
 	// A condition type of the active configuration (`pricing.condition_types`): of kind `price` for a
-	// price, of kind `discount_percent` for a discount. Absent: a price, which the pricing procedure's
-	// price step takes as it takes one of its own type.
+	// price, of kind `discount_percent` for a discount, of kind `discount_amount` or `surcharge_amount`
+	// for a fixed amount. Absent: a price, which the pricing procedure's price step takes as it takes one
+	// of its own type.
 	ConditionType OptString `json:"condition_type"`
 	// A price's unit of measure (reference data); an item in another unit does not take it. Required for a
 	// price, not given for a discount.
@@ -136513,8 +136544,12 @@ type SalesPriceCreate struct {
 	// The quantity a price's unit price refers to; 1 when a price gives none. Not given for a discount.
 	PriceUnit OptInt32 `json:"price_unit"`
 	// A discount: the percentage of the item's value before it, a decimal more than 0 and less than 100 of
-	// at most six decimals. Required for a discount, not given for a price.
+	// at most six decimals. Required for a discount, not given for a price or a fixed amount.
 	Percent OptString `json:"percent"`
+	// A fixed amount (V265): more than zero, in its currency, taken off an item's value or added to it
+	// once, whatever its quantity; a document in another currency does not take it. Required for a fixed
+	// amount, not given for a price or a discount.
+	Amount OptMoney `json:"amount"`
 	// The first day the price is valid, a document's date.
 	ValidFrom time.Time `json:"valid_from"`
 	// The last day the price is valid, not before `valid_from`; absent: valid until a later record
@@ -136575,6 +136610,11 @@ func (s *SalesPriceCreate) GetPriceUnit() OptInt32 {
 // GetPercent returns the value of Percent.
 func (s *SalesPriceCreate) GetPercent() OptString {
 	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesPriceCreate) GetAmount() OptMoney {
+	return s.Amount
 }
 
 // GetValidFrom returns the value of ValidFrom.
@@ -136640,6 +136680,11 @@ func (s *SalesPriceCreate) SetPriceUnit(val OptInt32) {
 // SetPercent sets the value of Percent.
 func (s *SalesPriceCreate) SetPercent(val OptString) {
 	s.Percent = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesPriceCreate) SetAmount(val OptMoney) {
+	s.Amount = val
 }
 
 // SetValidFrom sets the value of ValidFrom.

@@ -103,6 +103,9 @@ func conditionAPI(c Condition, currency string, exp int) gen.SalesCondition {
 	if c.UnitPrice != nil {
 		out.UnitPrice = gen.NewOptMoney(apitypes.Money(*c.UnitPrice, currency, exp))
 	}
+	if c.FixedAmount != nil {
+		out.FixedAmount = gen.NewOptMoney(apitypes.Money(*c.FixedAmount, currency, exp))
+	}
 	if c.Scale != nil {
 		scale := gen.SalesConditionScale{Basis: c.Scale.Basis, Level: c.Scale.Level}
 		if c.Scale.FromQuantity != nil {

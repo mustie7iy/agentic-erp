@@ -104640,6 +104640,24 @@ func (s *SalesCondition) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.FixedAmount.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "fixed_amount",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if value, ok := s.PriceUnit.Get(); ok {
 			if err := func() error {
 				if err := (validate.Int{
@@ -106965,6 +106983,24 @@ func (s *SalesPrice) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.Amount.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "amount",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if s.Scale == nil {
 			return errors.New("nil is invalid value")
 		}
@@ -107190,6 +107226,24 @@ func (s *SalesPriceCreate) Validate() error {
 	}(); err != nil {
 		failures = append(failures, validate.FieldError{
 			Name:  "percent",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.Amount.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "amount",
 			Error: err,
 		})
 	}
