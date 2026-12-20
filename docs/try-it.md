@@ -58,7 +58,7 @@ approval requests.
 | Tom Treasurer | treasurer | proposes payment runs, bank statements and matching, cash position and forecast, exchange rates; releases runs |
 | Tara Treasury Manager | treasury_manager | reads payments, bank and cash, treasury risks; releases payment runs |
 | Carla Controller | financial_controller | journal, period close, controlling, fixed assets, consolidation, tax returns, reports; approves what the controller approves, credit memo requests among them |
-| Fiona Finance Director | finance_director | reads across finance, signs closes off, locks periods; approves tax returns and releases payment runs |
+| Fiona Finance Director | finance_director | reads across finance, signs closes off, locks periods; approves tax returns and releases payment runs; as a process owner, gives a purchase above CAD 10,000.00 its second approval |
 | Sam Solution Architect | configuration_architect | configuration changes, connectors, webhooks, cost and profit centers; approves configuration changes |
 | Sally Sales | sales_representative | quotations, sales orders, deliveries, returns, credit memo requests, billing |
 | Paula Pricing | pricing_analyst | sales prices |
@@ -190,12 +190,13 @@ supplier; **Spend** what Maple bought by supplier and month.
 
 Then sign in as **Priya Purchasing Manager**: the glasses' requisition is
 in her **Approvals inbox** under **To decide**. Ben cannot approve his own
-request; Priya can.
+request; Priya can. Above CAD 10,000.00 a requisition or an order's
+release needs a second approval after Priya's, by a process owner other
+than her: **Fiona Finance Director**.
 
 ### 12. Sales, as Sally Sales and Ruth Receivables
 
-The Sales screens arrive with the workspace's next update. Sign in as
-**Sally Sales**, who sells. **Quotations** has open quotations and one
+Sign in as **Sally Sales**, who sells, and open **Sales**. **Quotations** has open quotations and one
 accepted; **Sales orders** the orders, one of them blocked for credit
 (**Credit blocks** lists it, for Maple Industries Canada); an order's page
 shows what was delivered and billed, and its outbound deliveries and goods

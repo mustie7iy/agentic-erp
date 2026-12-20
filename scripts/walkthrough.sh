@@ -979,6 +979,8 @@ people() {
   say "  tax_manager (who approves tax returns, ADR-0049 §11)"
   say "  decide approval requests; the controller alone releases credit memo requests, the process owner alone confirms"
   say "  a material change is no duplicate; Z_TREASURY_MGR also releases payment runs and transmits bank files."
+  say "  Priya and Fiona are both process owners, so a purchase above CAD 10,000.00, which the purchasing manager and"
+  say "  then a process owner approve, has a second person for its second step."
   QUIET=1 api 200 '' listRoles -p page_size=100
   cp "$WORK/last.json" "$WORK/roles.json"
   person ben "Ben Buyer" buyer
@@ -988,7 +990,13 @@ people() {
   person sam "Sam Solution Architect" configuration_architect solution_architect
   person tom "Tom Treasurer" treasurer Z_TREASURY_MGR
   person tara "Tara Treasury Manager" treasury_manager Z_TREASURY_MGR
-  person fiona "Fiona Finance Director" finance_director Z_TREASURY_MGR tax_manager
+  # Fiona is the process owner too: a requisition or an order's release
+  # above CAD 10,000.00 goes to the purchasing manager and then the process
+  # owner (sapconfig's two tiers), and nobody approves one request twice,
+  # so Priya alone could not finish it in the try-out (the demonstration
+  # script, po:2026-12-09). Her other approver roles hold the same approval
+  # permissions; process_owner adds materials.change.approve alone.
+  person fiona "Fiona Finance Director" finance_director Z_TREASURY_MGR tax_manager process_owner
 }
 
 # person SUBJECT NAME ROLE... creates a person who may act in every
