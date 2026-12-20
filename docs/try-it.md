@@ -101,10 +101,11 @@ choose **Carla Controller**. You land in the workspace, signed in as Carla.
 ### 2. Home
 
 **What it shows:** Carla's companies (Maple Industries Canada and the
-others the story set up), and the one job still planned for the
-workspace. The links along the top are the screens: Approvals inbox,
-Invoices, Bank, Payment runs, Journal entries, Period close,
-Reports.
+others the story set up). The side navigation holds the screens, by
+module: **Approvals inbox** above **Finance**, **Purchasing**,
+**Sales**, **Stock**, **Controlling** (its last group **Analytics**) and
+**Administration** (with **Compliance** and **Monitoring**). Each person
+sees only the rows their job allows.
 
 Most screens list every company at once; pick **Maple Industries
 Canada** in the **Company** filter and click **Apply the filters** to see
@@ -125,14 +126,14 @@ and its status. Open one to see its steps and who decided each.
 
 ### 4. Journal entries and the posted entries
 
-Click **Journal entries**. **What it shows:** entries parked
+Click **Finance**, then **Journal entries**. **What it shows:** entries parked
 before posting, by status, including the close agent's proposals, which a
 person must post. **Browse the journal of posted entries** lists what was
 posted, latest first; open an entry to see its lines.
 
 ### 5. Trial balance
 
-Click **Reports**, then **Trial balance**; choose Maple Industries Canada
+Under **Finance**, click **Reports**, then **Trial balance**; choose Maple Industries Canada
 and apply. **What it shows:** each account's debits and credits by
 period, in the transaction currency and in Canadian dollars. Click an
 account to see the entries behind it; **Download as CSV** gives the same
@@ -146,7 +147,7 @@ invoices for goods not yet received.
 
 ### 7. Period close
 
-Click **Period close**, choose Maple Industries Canada and the year.
+Under **Finance**, click **Period close**, choose Maple Industries Canada and the year.
 **What it shows:** the posting periods, which are closed and by whom, the
 checks to run before closing, and the foreign-currency revaluation.
 
@@ -230,7 +231,7 @@ Controller**'s approval (the story's were decided).
 
 ### 13. Stock, as Wade Warehouse and Mira Materials
 
-The Stock screens come after Sales. The story leaves Maple's Toronto plant
+Open **Stock**. The story leaves Maple's Toronto plant
 with its stores, about twenty materials (trading goods valued at moving
 average price, batch-managed and serial-numbered ones, and an installation
 service), their stock, goods movements, physical inventory counts and
@@ -315,7 +316,10 @@ Sign in as **Ada Admin** and open **Administration**.
   Identity**'s, not Ada's: a rule keeps whoever binds people apart from
   whoever administers access, so sign in as Ivan to bind Bea or Noor
   Newhire, who hold no roles yet (people holding more are bound by the
-  operator).
+  operator). The rule cannot start on the story's own day: Ada's
+  administrator role was given every permission that day, when the
+  tenant was made, and a grant cannot end on the day it starts, so Ada
+  still binds people on that day and the rule starts the next.
 - **A fresh sign-in before an access change.** Granting a role, blocking
   someone, changing the AI policy and binding a person to the sign-in
   service or removing the binding each ask for a sign-in with a second
@@ -414,7 +418,8 @@ each of these steps.
 2. **Step 4, a purchase.** Ben cannot approve his own request, Priya does;
    a price above the approved one needs a release; the chairs arrive.
 3. **Step 5, an invoice exception.** The same invoice sent twice under two
-   numbers: the second is refused (twenty chairs invoiced, ten received).
+   numbers: posting the second is refused (it would make twenty chairs
+   invoiced for ten received), and it is cancelled.
 4. **Step 7, a payment run.** Above CAD 4,000 it needs two people besides
    Tom: Tara asks Fiona for a second approval, then releases it.
 5. **Step 8, the bank statement.** A missing earlier statement is noticed;
@@ -467,7 +472,10 @@ controlling and administration. These have screens:
   alerts, questions on the figures, process maps
 - **Administration**: users, roles, segregation of duties, org units,
   number ranges, configuration changes, connectors, webhooks, the AI
-  agents' sessions and recommendations, the AI policy
+  agents' sessions, runs and recommendations, the AI policy; compliance
+  (risks, controls and their tests and sign-offs, the control matrix,
+  retention, legal holds, archiving runs); monitoring (background jobs,
+  evidence exports)
 - **Sales and customers**: customers and their credit limits, quotations,
   sales orders, orders blocked for credit, prices, billing documents,
   customer invoices and credit memos (with e-invoices), incoming
@@ -488,7 +496,7 @@ the story):
 - Purchasing: supplier catalogs
 - Sales: returns, sales scheduling agreements
 - Stock and supply chain: warehouse and transport
-- Controls, access reviews, risks, retention and privacy
+- Access reviews and privacy (the personal data inventory)
 - Asking the AI agents questions in plain words
 
 ## Checking every screen as every person (the crawl)
