@@ -91,7 +91,7 @@ func TestScheduleLineRules(t *testing.T) {
 		"a line numbered past the next": {scheduleLineSQL, line(f.agreement, 3, 1, "2026-06-15", "40"), "the next is 2"},
 		"a line numbered as the last":   {scheduleLineSQL, line(f.agreement, 1, 1, "2026-06-15", "40"), "the next is 2"},
 		"a quantity of zero":            {scheduleLineSQL, line(f.agreement, 2, 1, "2026-06-15", "0"), "schedule_line_quantity_check"},
-		"a line changed":                {`UPDATE procurement.schedule_line SET quantity = 1, version = version + 1 WHERE id = $1`, []any{f.line}, "permission denied"},
+		"a line's item changed":         {`UPDATE procurement.schedule_line SET contract_item_no = 2, version = version + 1 WHERE id = $1`, []any{f.line}, "permission denied"},
 		"a line deleted":                {`DELETE FROM procurement.schedule_line WHERE id = $1`, []any{f.line}, "permission denied"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -1854,6 +1854,7 @@ erDiagram
     date delivery_date
     numeric quantity
     uuid purchase_order_id
+    bool is_deleted
     int version }
   contract_release { uuid contract_id PK
     uuid purchase_order_id PK
@@ -2263,8 +2264,8 @@ a quantity above zero of one of the agreement's items (a foreign key to
 `schedule_line_checked` reads the contract `FOR SHARE` and takes a line
 only for a scheduling agreement that is `active`, for a live item, on a
 date within the agreement's validity, numbered after the agreement's last
-(`line_no` 1 to n, unique per contract). A line is not deleted, and what
-it asks for is not changed. Its value, quantity × the item's unit price ÷
+(`line_no` 1 to n, unique per contract). A line is never deleted for
+good, and the item it asks for never changes. Its value, quantity × the item's unit price ÷
 price unit, is computed on read: an active contract's items do not
 change. A line is called off once (migration 000302, T83b, ADR-0070 §4):
 `purchase_order_id` names the draft purchase order the call-off created
@@ -2272,7 +2273,12 @@ against the agreement, one order per line (`schedule_line_order_once`);
 trigger `schedule_line_call_off` lets a line be entered only not called
 off and be called off once, to an order whose contract is the line's
 agreement. The order is any purchase order: receipts, GR/IR and invoices
-do not read schedule lines.
+do not read schedule lines. Until it is called off, a line's `delivery_date` and
+`quantity` may change, or it is deleted (`is_deleted`, migration 000590,
+V186, ADR-0070 §6): trigger `schedule_line_change_checked` takes either
+only while the agreement is `active`, a date within its validity, and
+keeps a deleted line fixed and its number taken; a call-off changes
+nothing else of the line.
 
 An order item carries its expected delivery date (`delivery_date`, optional,
 SAP's EKET-EINDT; migration 000205, T53g, ADR-0051 §5): the one it is

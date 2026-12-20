@@ -10300,6 +10300,51 @@ step_scheduling_agreement() {
   expect "the lines still to call off" "$(field '[.items[].line_no] | join(" ")')" "2"
   passed
 }
+# step_schedule_line_change is V186 (ADR-0070 §6): delivery dates move.
+# Tyrell asks to deliver the agreement's second line (step 69) a week
+# later and Maple wants 45 cartridges instead of 40: Ben changes the line
+# at the version he read, and its value follows. He enters a third line
+# and deletes it again; the deleted line is kept with its number and
+# status, and is neither called off nor changed. A line called off is
+# fixed: its order is what changes from there.
+step_schedule_line_change() {
+  heading "Step 175 — Schedule lines changed and deleted: a scheduled line's date and quantity changed at its version, a line deleted and kept with its number; a called-off or deleted line refused"
+  as ben
+  local today second later third tag shown
+  today=$(company_day)
+  second=$(date_add "$today" 60)
+  later=$(date_add "$today" 67)
+  third=$(date_add "$today" 90)
+  shown='"line \(.line_no) of \(.contract_document_number): \(.status), \(.quantity.value) \(.quantity.unit) due \(.delivery_date) = \(.amount.amount) \(.amount.currency), version \(.version)"'
+  say "Tyrell asks to deliver the second month's toner a week later, and Maple now needs 45 cartridges, not 40."
+  say "Ben reads the line and changes both at the version he read (ADR-0070 §6):"
+  QUIET=1 api 200 '' listScheduleLines -p "id=$AGREEMENT" -p line_no=2
+  tag="\"$(field '.items[0].version')\""
+  api 200 "$shown" updateScheduleLine -p "id=$AGREEMENT" -p line_no=2 -if-match "$tag" \
+    -body "{\"delivery_date\": \"$later\", \"quantity\": {\"value\": \"45\", \"unit\": \"EA\"}}"
+  expect "the changed line" "$(field '"\(.status) \(.delivery_date) \(.quantity.value) \(.amount.amount) \(.amount.currency)"')" \
+    "scheduled $later 45 3825.00 CAD"
+  say "A change made on the version read before it is refused, and the line stays as changed:"
+  refused 412 request.version_mismatch updateScheduleLine -p "id=$AGREEMENT" -p line_no=2 -if-match "$tag" -body "{\"delivery_date\": \"$second\"}"
+  say "The first line was called off as a purchase order in step 69: it is fixed, and the order is what changes:"
+  refused 409 procurement.schedule_line_called_off updateScheduleLine -p "id=$AGREEMENT" -p line_no=1 -if-match '*' -body "{\"delivery_date\": \"$later\"}"
+  say "Ben enters a third month by mistake and deletes the line again. It is kept with its number and status:"
+  api 201 "$shown" createScheduleLine -p "id=$AGREEMENT" -body "$(schedule_line_body "$third" 30 EA)"
+  expect "the third line" "$(field '"\(.line_no) \(.status)"')" "3 scheduled"
+  api 200 "$shown" deleteScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match "$ETAG"
+  expect "the deleted line" "$(field '"\(.line_no) \(.status) \(.version)"')" "3 deleted 2"
+  say "A deleted line is not called off, nor changed:"
+  refused 409 procurement.schedule_line_deleted callOffScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match "$ETAG"
+  refused 409 procurement.schedule_line_deleted updateScheduleLine -p "id=$AGREEMENT" -p line_no=3 -if-match '*' -body "{\"delivery_date\": \"$later\"}"
+  say "The agreement's schedule, by delivery date:"
+  api 200 '.items[] | "  line \(.line_no): \(.status), \(.quantity.value) \(.quantity.unit) due \(.delivery_date), \(.amount.amount) \(.amount.currency)"' \
+    listScheduleLines -p "id=$AGREEMENT"
+  expect "the schedule" "$(field '[.items[] | "\(.line_no) \(.status) \(.delivery_date) \(.quantity.value)"] | join(", ")')" \
+    "1 called_off $(date_add "$today" 30) 60, 2 scheduled $later 45, 3 deleted $third 30"
+  QUIET=1 api 200 '' listScheduleLines -p "id=$AGREEMENT" -p status=scheduled
+  expect "the lines still to call off" "$(field '[.items[].line_no] | join(" ")')" "2"
+  passed
+}
 # step_controls is T98a (ADR-0078 §2-§5): Olive, the compliance officer,
 # records a control on the release of payment runs in Maple's control
 # library, owned by Tara, the treasury manager; the library is the
@@ -26966,7 +27011,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
 
 main() {
   stop_unseen

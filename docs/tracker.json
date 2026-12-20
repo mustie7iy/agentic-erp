@@ -4845,8 +4845,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V186: the buyer changes a scheduled line's delivery date or quantity at the version read, or deletes it; a deleted line is kept with its number and status and is neither called off nor changed; a called-off line stays fixed (PATCH /v1/contracts/{id}/schedule-lines/{line_no}, POST /v1/contracts/{id}/schedule-lines/{line_no}:delete)",
+        "r": "V186 · migration 000590 · internal/procurement/schedule_change.go, schedule_calloff.go, schedule.go, schedule_api.go · ScheduleLineChanged (changed, deleted) · ADR-0070 §6 and As built V186 · scripts/walkthrough.sh step_schedule_line_change",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0070",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: scheduling agreement variants: goods received against the schedule line itself without an order, forecast and just-in-time delivery schedules sent to the supplier, releases created by MRP, firm and trade-off zones, cumulative quantities and their reconciliation, changing or deleting a schedule line, target quantities per item, calling off several lines into one order (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: scheduling agreement variants: goods received against the schedule line itself without an order, forecast and just-in-time delivery schedules sent to the supplier, releases created by MRP, firm and trade-off zones, cumulative quantities and their reconciliation, target quantities per item, calling off several lines into one order (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T83b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

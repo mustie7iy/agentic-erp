@@ -466,21 +466,21 @@ type Handler interface {
 	// contract and the line are read under their row locks, so of two call-offs of one line one creates
 	// the order and the other finds the line called off (409 `procurement.schedule_line_called_off`,
 	// naming the order; a line called off is refused so whatever `If-Match` carries, since both callers
-	// read the same version), while the same request with its `Idempotency-Key` again answers the same
-	// line and order. The contract must be a scheduling agreement (409
-	// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`) and
-	// valid on the legal entity's date today (409 `procurement.agreement_not_valid`, naming the validity,
-	// that date and the zone); a line number the agreement lacks is answered as missing (404). What the
-	// order's own checks refuse is refused as there, naming the order's field: the agreement's supplier no
-	// longer one an order can be placed with (422 `procurement.supplier_not_usable`, `supplier_id`), the
-	// item's account no longer postable (422 `procurement.account_not_postable`, `items[0].account_id`), a
-	// validation rule of the tenant (422 `request.rule_refused`). The order is a draft and from there any
-	// purchase order: it is changed, released (the release strategy and its approvals apply, and the
-	// release consumes the agreement's target value, refused with 409 `procurement.contract_exceeded` when
-	// the order exceeds what remains), received and invoiced as one created directly; a line whose order
-	// is cancelled stays called off. An agent needs autonomy level 2: a call-off reserves the line.
-	// Audited, and published as ScheduleLineCalledOff, which names the supplier by id and number, and
-	// ScheduleLineChanged.
+	// read the same version; a deleted line is refused so too, 409 `procurement.schedule_line_deleted`),
+	// while the same request with its `Idempotency-Key` again answers the same line and order. The
+	// contract must be a scheduling agreement (409 `procurement.not_a_scheduling_agreement`) that is
+	// `active` (409 `procurement.invalid_status`) and valid on the legal entity's date today (409
+	// `procurement.agreement_not_valid`, naming the validity, that date and the zone); a line number the
+	// agreement lacks is answered as missing (404). What the order's own checks refuse is refused as
+	// there, naming the order's field: the agreement's supplier no longer one an order can be placed with
+	// (422 `procurement.supplier_not_usable`, `supplier_id`), the item's account no longer postable (422
+	// `procurement.account_not_postable`, `items[0].account_id`), a validation rule of the tenant (422
+	// `request.rule_refused`). The order is a draft and from there any purchase order: it is changed,
+	// released (the release strategy and its approvals apply, and the release consumes the agreement's
+	// target value, refused with 409 `procurement.contract_exceeded` when the order exceeds what remains),
+	// received and invoiced as one created directly; a line whose order is cancelled stays called off. An
+	// agent needs autonomy level 2: a call-off reserves the line. Audited, and published as
+	// ScheduleLineCalledOff, which names the supplier by id and number, and ScheduleLineChanged.
 	//
 	// POST /v1/contracts/{id}/schedule-lines/{line_no}:callOff
 	CallOffScheduleLine(ctx context.Context, params CallOffScheduleLineParams) (CallOffScheduleLineRes, error)
@@ -3746,9 +3746,10 @@ type Handler interface {
 	// rounded half away from zero to the currency's minor unit, and must be in the range of an amount (422
 	// `procurement.amount_too_large`). Lines are numbered 1 to n per agreement in the order entered
 	// (`line_no`); the same request with its `Idempotency-Key` again answers the same line. A line is
-	// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), and is
-	// not otherwise changed or deleted in the first version. The line has no address of its own:
-	// `Location` is the agreement's schedule filtered to it. Audited, and published as
+	// `scheduled` until it is called off as a purchase order (`schedule-lines/{line_no}:callOff`), or,
+	// until then, has its date or quantity changed (`PATCH schedule-lines/{line_no}`) or is deleted
+	// (`schedule-lines/{line_no}:delete`; ADR-0070 §6), keeping its number. The line has no address of
+	// its own: `Location` is the agreement's schedule filtered to it. Audited, and published as
 	// ScheduleLineChanged, which names the supplier by id and number.
 	//
 	// POST /v1/contracts/{id}/schedule-lines
@@ -3996,6 +3997,22 @@ type Handler interface {
 	//
 	// POST /v1/quotations/{id}:decline
 	DeclineQuotation(ctx context.Context, params DeclineQuotationParams) (DeclineQuotationRes, error)
+	// DeleteScheduleLine implements deleteScheduleLine operation.
+	//
+	// Deletes one line of a scheduling agreement's delivery schedule (ADR-0070 §6), at the version of the
+	// line the caller read (`If-Match`): its `status` becomes `deleted`. The line is kept (no hard
+	// deletes) with its number, which no later line takes, and is listed with its status; it is not called
+	// off, changed or deleted again. The contract and the line are read under their row locks, the
+	// contract first. The contract must be a scheduling agreement (409
+	// `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`); a
+	// line number the agreement lacks is answered as missing (404). Only a `scheduled` line is deleted: a
+	// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; cancel the
+	// order instead), one already deleted is refused (409 `procurement.schedule_line_deleted`), each so
+	// whatever `If-Match` carries. The answer is the line with its new version. Audited, and published as
+	// ScheduleLineChanged (`deleted`), which names the supplier by id and number.
+	//
+	// POST /v1/contracts/{id}/schedule-lines/{line_no}:delete
+	DeleteScheduleLine(ctx context.Context, params DeleteScheduleLineParams) (DeleteScheduleLineRes, error)
 	// DeleteWebhookSubscription implements deleteWebhookSubscription operation.
 	//
 	// Ends the subscription: its status becomes `deleted`, nothing more is sent to it, and it no longer
@@ -12573,6 +12590,28 @@ type Handler interface {
 	//
 	// PATCH /v1/roles/{id}
 	UpdateRole(ctx context.Context, req *RoleUpdate, params UpdateRoleParams) (UpdateRoleRes, error)
+	// UpdateScheduleLine implements updateScheduleLine operation.
+	//
+	// Changes the delivery date or the quantity of one line of a scheduling agreement's delivery schedule
+	// (ADR-0070 §6), at the version of the line the caller read (`If-Match`). JSON Merge Patch (RFC
+	// 7396): absent fields are unchanged; the item asked for and the line's number never change (a line
+	// for another item is a new line). The contract and the line are read under their row locks, the
+	// contract first, as for entering and calling off a line. The contract must be a scheduling agreement
+	// (409 `procurement.not_a_scheduling_agreement`) that is `active` (409 `procurement.invalid_status`);
+	// a line number the agreement lacks is answered as missing (404). Only a `scheduled` line changes: a
+	// line called off is refused naming its order (409 `procurement.schedule_line_called_off`; change or
+	// cancel the order instead), a deleted one is refused too (409 `procurement.schedule_line_deleted`),
+	// each so whatever `If-Match` carries. The line is then checked as when it was entered: the quantity
+	// in the agreement item's unit (422 `procurement.invalid_contract_item`, naming `contract_item_no`,
+	// for another unit), positive (422 `procurement.invalid_quantity`), due on a date within the
+	// agreement's validity (422 `procurement.schedule_line_outside_validity`, naming `delivery_date`), its
+	// value in the range of an amount (422 `procurement.amount_too_large`). A patch that leaves the line
+	// as it is answers it unchanged, at its version, and records nothing. The answer is the line with its
+	// new version. Audited with the previous date and quantity, and published as ScheduleLineChanged
+	// (`changed`), which names the supplier by id and number.
+	//
+	// PATCH /v1/contracts/{id}/schedule-lines/{line_no}
+	UpdateScheduleLine(ctx context.Context, req *ScheduleLineUpdate, params UpdateScheduleLineParams) (UpdateScheduleLineRes, error)
 	// UpdateSegment implements updateSegment operation.
 	//
 	// Changes the segment's name or description at once. JSON Merge Patch (RFC 7396): absent fields are
