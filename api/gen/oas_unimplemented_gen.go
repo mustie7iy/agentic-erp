@@ -11479,12 +11479,17 @@ func (UnimplementedHandler) PostExpenseReport(ctx context.Context, req OptExpens
 // counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
 // serial-managed material is received into unrestricted stock alone (422
 // `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
-// `procurement.not_stock_item`), nor does a return, which takes unrestricted stock (422
-// `procurement.stock_type_not_allowed`). Its reversal (`reverseGoodsReceipt`) takes the quantity out
-// of the stock type it went into. A material whose status at a plant the movement moves it at is in
-// force on the posting date and refuses goods movements is refused, naming the material, the plant and
-// the status (422 `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a
-// count's differences are posted whatever the status.
+// `procurement.not_stock_item`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the
+// stock type it went into. A return (122) of a stock item takes its goods out of the stock type the
+// item names (V377; SAP's 122 naming the stock type, from memory), quality inspection or blocked stock
+// as well as unrestricted, absent: unrestricted; it is refused below zero of that type (409
+// `inventory.insufficient_stock`, naming it), valued and posted exactly as a return out of
+// unrestricted stock, and a serial-managed material is returned out of unrestricted stock alone (422
+// `inventory.serial_not_supported`); its reversal (123) puts the goods back into that type. A material
+// whose status at a plant the movement moves it at is in force on the posting date and refuses goods
+// movements is refused, naming the material, the plant and the status (422
+// `inventory.material_blocked_at_plant`; ADR-0082 As built V330); a reversal and a count's differences
+// are posted whatever the status.
 //
 // POST /v1/goods-receipts
 func (UnimplementedHandler) PostGoodsReceipt(ctx context.Context, req *GoodsReceiptCreate, params PostGoodsReceiptParams) (r PostGoodsReceiptRes, _ error) {

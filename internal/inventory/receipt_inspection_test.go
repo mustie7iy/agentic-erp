@@ -158,7 +158,8 @@ func (e orderEnv) notAvailable(t *testing.T, want string) {
 }
 
 // TestReceiptStockTypeRefused (S1c4): an item that is no stock item names
-// no stock type, nor does a return, which takes unrestricted stock; a
+// no stock type, received or returned (V377: a stock item's return names
+// the type it takes its goods out of, TestSupplierReturnFromStockTypes); a
 // serial-managed material is received into unrestricted stock alone; a
 // batch-managed one goes into its batch's quality inspection stock.
 // Nothing of a refused receipt is received.
@@ -183,9 +184,9 @@ func TestReceiptStockTypeRefused(t *testing.T) {
 	if got := typed(rows(t, stock, "items")[0]); got != "0 / 10 / 0" {
 		t.Errorf("batch B1's stock: got %s, want 0 / 10 / 0", got)
 	}
-	got = e.Problem(422, "procurement.stock_type_not_allowed", "POST", "/v1/goods-receipts", e.typedReceipt(t, e.po, "122", 4, "1", "unrestricted"), "")
+	got = e.Problem(422, "procurement.not_stock_item", "POST", "/v1/goods-receipts", e.typedReceipt(t, e.po, "122", 3, "1", "blocked"), "")
 	if f := field(got); f != "items[0].stock_type" {
-		t.Errorf("the field refused for a return: got %v, want items[0].stock_type", f)
+		t.Errorf("the field refused for a return of paper: got %v, want items[0].stock_type", f)
 	}
 	order, _ := e.Must(200, "GET", "/v1/purchase-orders/"+e.po.String(), "", "")
 	for _, it := range rows(t, order, "items") {

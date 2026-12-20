@@ -672,7 +672,8 @@ and counts, while the material's value covers all three types.
 - **Later:** receipts straight into quality inspection or blocked stock
   (a purchase order's goods receipt with an inspection indicator, 501 and
   561 into a type); returns to the supplier from blocked stock (122, 161
-  from a type); scrapping or issues out of quality inspection and blocked
+  from a type; a purchase order's 122 out of a type built as V377, ADR-0082
+  As built V377); scrapping or issues out of quality inspection and blocked
   stock (553, 555; scrapping built as V354, ADR-0082 As built V354);
   restricted-use stock (EINME); special stocks
   (consignment, customer, project); counts per stock type (counts and
@@ -710,8 +711,8 @@ it to unrestricted stock (321).
   unrestricted stock; the availability check, the planning run and a pick
   read the unrestricted stock alone until the release; the reversal takes
   the quantity out of its type, refused once released.
-- **Later:** a supplier return out of quality inspection or blocked stock;
-  receipts into a type by 501, 561, a stock transport order within a
+- **Later:** a supplier return out of quality inspection or blocked stock
+  (built as V377, ADR-0082 As built V377); receipts into a type by 501, 561, a stock transport order within a
   company (S2h) or a customer return (an intercompany order's receipt is a
   purchase order's 101 and is included); inspection lots and usage decisions; INSMK from the SAP load; the
   planning run counting inspection stock.

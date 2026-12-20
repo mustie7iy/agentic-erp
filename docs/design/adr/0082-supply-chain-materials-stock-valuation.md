@@ -5552,3 +5552,38 @@ wrote such lines, and only a 551 scrapped, out of unrestricted stock.
   `TestScrappingBatchFromStockTypes`, `TestMovementTypes`,
   `TestScrappingFromStockTypesRules` (db). Walkthrough step 125
   (`scrap_types`).
+
+### V377 Returns to the supplier out of quality inspection or blocked stock (2026-12-20)
+
+An item of "later: inventory posting variants" the product owner approved
+on 2026-12-02 and released for building on 2026-12-20 (V377, lane qstock;
+the "return" half of plan-supply-chain.md §S1c3 Later's "returns and
+issues out of blocked or quality inspection stock"). It replaces S1c4's
+refusal of a stock type on a return (422
+`procurement.stock_type_not_allowed`, which no operation answers any
+more; the value stays in the open enumeration of problem codes).
+
+- **A return names the stock type it takes its goods out of:** a stock
+  item of a return (122) may name `stock_type`, absent meaning
+  unrestricted (not the material's plant's receipt default, which is a
+  receipt's rule); procurement passes each stock item's type to
+  inventory's published `ReturnForOrder` (`OrderReturn.StockTypes`),
+  which checks it as a receipt's is (`typeFor`: one of the three, 422
+  `inventory.unknown_stock_type`; a serial-managed material's unrestricted
+  alone, 422 `inventory.serial_not_supported`) and takes the line out of
+  that type, refused below zero of it naming it (409
+  `inventory.insufficient_stock`, `takeStock`/`takeBatches`). The same
+  movement type, as SAP's 122 names the stock type on the item (from
+  memory); 161 belongs to returns purchase order items, not built.
+- **Values (no new rule):** valued and posted exactly as a return out of
+  unrestricted stock (S1e2): the valuation counts every stock type (S1c3),
+  so the value the goods leave at and the GR/IR and price difference
+  lines do not depend on the type. The received quantity falls and the
+  return's reversal (123) negates the return's lines, each keeping its
+  type, so the goods go back where they came from; the return and its
+  reversal store and answer each item's type (`goods_movement_item.stock_type`,
+  000530), as receipts do.
+- **No migration, no operation added.** Tests:
+  `TestSupplierReturnFromStockTypes`, `TestSupplierReturnFromStockTypesRefused`,
+  `TestReceiptStockTypeRefused`. Walkthrough step 130
+  (`stock_receipt_quality_return`).

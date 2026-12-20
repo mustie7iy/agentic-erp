@@ -66006,9 +66006,9 @@ type GoodsReceiptItem struct {
 	// another item.
 	SerialNumbers []string `json:"serial_numbers"`
 	// The stock type a stock item's receipt moved, or its reversal took back (ADR-0082 As built S1c4):
-	// `unrestricted`, `quality_inspection` or `blocked`; a return's is `unrestricted`. Absent on an item
-	// that is no stock item and on one a migration run recorded, which moved no stock. Open enumeration:
-	// values may be added within /v1.
+	// `unrestricted`, `quality_inspection` or `blocked`; a return's the type its goods were taken out of,
+	// or its reversal put back into (V377). Absent on an item that is no stock item and on one a migration
+	// run recorded, which moved no stock. Open enumeration: values may be added within /v1.
 	StockType OptString `json:"stock_type"`
 }
 
@@ -66115,14 +66115,15 @@ type GoodsReceiptItemInput struct {
 	// numbers of the units it gives back, each in stock at the order item's storage location (409
 	// `inventory.serial_not_in_stock`; S1e2).
 	SerialNumbers []string `json:"serial_numbers"`
-	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4): `unrestricted`,
-	// `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type` for another value), only
-	// unrestricted stock being available. Open enumeration: values may be added within /v1. Absent:
-	// quality inspection when the material's plant sends its receipts there
-	// (`receipts_to_quality_inspection`), else unrestricted. A serial-managed material's receipt goes into
-	// unrestricted stock alone (422 `inventory.serial_not_supported`); an item that is no stock item names
-	// none (422 `procurement.not_stock_item`), nor does a return (122), which takes unrestricted stock
-	// (422 `procurement.stock_type_not_allowed`).
+	// The stock type a stock item's receipt goes into (ADR-0082 As built S1c4), or a return takes its
+	// goods out of (As built V377): `unrestricted`, `quality_inspection` or `blocked` (422
+	// `inventory.unknown_stock_type` for another value), only unrestricted stock being available. Open
+	// enumeration: values may be added within /v1. Absent: quality inspection when the material's plant
+	// sends its receipts there (`receipts_to_quality_inspection`), else unrestricted. A serial-managed
+	// material's receipt goes into unrestricted stock alone (422 `inventory.serial_not_supported`); an
+	// item that is no stock item names none (422 `procurement.not_stock_item`). On a return (122) the
+	// stock type its goods are taken out of (V377): absent, unrestricted; a serial-managed material's
+	// alone unrestricted (422 `inventory.serial_not_supported`).
 	StockType OptString `json:"stock_type"`
 }
 
@@ -86107,8 +86108,11 @@ type MaterialDocumentLine struct {
 	// (unrestricted-use stock, which alone is available to orders, deliveries, the planning run and
 	// counts), `quality_inspection` or `blocked`. Every line is `unrestricted` but those of a transfer
 	// between stock types (`321` to `350`), whose item's first line leaves the type it moves from and
-	// second enters the type it moves to, at the same storage location. Open enumeration: clients must
-	// accept and preserve values not listed here; values may be added within /v1.
+	// second enters the type it moves to, at the same storage location, those of a scrapping out of
+	// quality inspection or blocked stock (`553` to `556`, V354), and those of a purchase order's receipt
+	// into a stock type or return out of one and their reversals (`101` to `123`, S1c4, V377). Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
 	StockType string `json:"stock_type"`
 	// The reason its item named (S1c2), one of the configuration's reasons of the document's movement type
 	// (`inventory.movement_types[].reasons`); a reversal's line carries its original's, a reason of the

@@ -17199,7 +17199,7 @@ as_at_query() {
 # dates, and the wrenches naming each one's serial number; the rest of the
 # lot names the batch by number alone, and other dates for it are refused.
 step_stock_receipt() {
-  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock"
+  heading "Step 130 — Goods receipt into stock: an order's stock items received in two parts as material documents valued against GR/IR, at the order price and at a standard price with its price difference; a receipt reversed once; four brackets returned to the supplier out of stock and GR/IR and received again; the invoice at a higher price clearing GR/IR, its difference on the stock and the moving price after it; a batch-managed material received naming its batch, created by the receipt, and a serial-managed one naming each unit's serial number; an item delivered completely within its under-delivery tolerance, a receipt within its over-delivery tolerance taken in and one beyond it refused; a receipt into quality inspection stock, not available until released to unrestricted stock, two of it returned to the supplier straight out of quality inspection and the return reversed (V377)"
   local po first second rev entry inv
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   accounts
@@ -17278,6 +17278,40 @@ step_stock_receipt() {
   passed
 }
 
+# stock_receipt_quality_return is stock_receipt_inspection's return out of
+# quality inspection (V377, ADR-0082 As built V377): two of the ten
+# brackets in quality inspection fail it, and Ben returns them to Tyrell
+# straight out of quality inspection (122 naming the stock type), valued
+# as any return, without releasing them first; Tyrell's engineer accepts
+# them on site after all, so the return is reversed (123), the two back
+# in quality inspection, and the step's release takes all ten.
+stock_receipt_quality_return() {
+  local po=$1 ret
+  as ben
+  say "Two of the ten fail the inspection. Ben returns them to Tyrell straight out of quality inspection (122 naming"
+  say "the stock type, V377), with no release to unrestricted stock first, valued against GR/IR as any return:"
+  api 201 '"return \(.document_number) (\(.movement_type)): material document \(.material_document_number)", (.items[] | "  item \(.po_item_no): \(.quantity.value) \(.quantity.unit) out of \(.stock_type)")' \
+    postGoodsReceipt -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"movement_type\": \"122\", \"reason\": \"Failed inspection\", \"items\": [
+      {\"purchase_order_id\": \"$po\", \"po_item_no\": 1, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"stock_type\": \"quality_inspection\"}]}"
+  ret=$(field .id)
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field .material_document_id)"
+  expect "the return's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value)"')" "quality_inspection -2"
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the return" "$(field '.items[0].quality_inspection_quantity.value')" 8
+  as ben
+  say "Tyrell's engineer re-tests the two on site and accepts them: Ben reverses the return (123), which puts them back"
+  say "into quality inspection, where they left from:"
+  QUIET=1 api 200 '' getGoodsReceipt -p "id=$ret"
+  api 200 '"reversal \(.document_number) (\(.movement_type)): \([.items[] | "\(.quantity.value) \(.quantity.unit) into \(.stock_type)"] | join(", "))"' \
+    reverseGoodsReceipt -p "id=$ret" -if-match "$ETAG" -body '{}'
+  expect "the reversal's stock type" "$(field '.items[0].stock_type')" quality_inspection
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's brackets in quality inspection after the reversal" "$(field '.items[0].quality_inspection_quantity.value')" 10
+}
+
 # stock_receipt_inspection is step_stock_receipt's receipt into quality
 # inspection (S1c4, ADR-0082 As built S1c4): Mira has Toronto send the
 # bracket's receipts into quality inspection, a change of its plant Priya
@@ -17330,6 +17364,8 @@ stock_receipt_inspection() {
     listStock -p "material_id=$MATERIAL" -p "storage_location_id=$MAIN_STORE"
   expect "the main store's unrestricted brackets" "$(stock_at "$MAIN_STORE")" "$before"
   expect "the main store's brackets in quality inspection" "$(field '.items[0].quality_inspection_quantity.value')" 10
+  stock_receipt_quality_return "$po"
+  as wade
   say "The inspection passes; Wade releases the ten to unrestricted stock (321):"
   api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"321\",
       \"items\": [{\"material_id\": \"$MATERIAL\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"10\", \"unit\": \"EA\"}}]}"
