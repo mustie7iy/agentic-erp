@@ -1,0 +1,29 @@
+{
+  "agent": "risk",
+  "system": "^You review the tenant's risk register and recommend new ratings",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\."
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "each": "(?m)^Risk \".*\" \\(id (?P<risk>[0-9a-f-]{36})\\), category .*Its controls all passed their last test and none has an exception: keep it\\.$",
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "risk",
+              "object_id": "{{risk}}",
+              "kind": "keep",
+              "content": "Keep the risk's ratings: the run found that its controls all passed their last test and none has an exception.\nThis is the try-out's canned answer from the model stand-in, not a model's judgement: it read nothing beyond the register as the run gave it, cites nothing and proposes no new rating; the risk owner decides."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Recommended keeping the ratings of each open risk whose controls all passed their last test with no exception, as the run found; the other open risks are left for their owners to review. This is the try-out's canned answer, not a model's judgement."
+    }
+  ]
+}

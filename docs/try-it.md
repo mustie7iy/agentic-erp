@@ -365,8 +365,11 @@ Sign in as **Ada Admin** and open **Administration**.
   **Agent runs** lists the runs people asked agents for, newest first,
   and **Ask an agent** (there, for a person whose role may request agent
   runs) asks one of the sixteen recommending agents for a run with its
-  parameters as plain fields. The run waits, queued, for the agents'
-  runner, which the try-out does not run yet, so it stays queued; the
+  parameters as plain fields. Six of them answer in the try-out (see
+  **Asking an agent in the try-out** below): their runner picks the run
+  up within seconds, and its page names the agent that picked it up and
+  shows the recommendation it made, a canned answer of the try-out, not
+  a model's. A run of any other agent stays **Waiting for a runner**; the
   person who asked may cancel it on its page.
 - **Ada's own analytics**: saved reports and metric watchers belong to
   the person who made them, so Ada keeps her own: **Saved reports** has
@@ -495,6 +498,46 @@ person, the kind, where it was seen), and the command fails when there is
 any. The tests run the same crawl on every change, with test data and one
 person per job (ADR-0052, the crawl).
 
+## Asking an agent in the try-out
+
+Once the story has ended, the try-out starts a runner (`erp agent serve`,
+ADR-0086) for each agent below, with the agent's own pass, so a run a
+person asks for on **Administration**, **Agent runs**, **Ask an agent**
+(Ada may ask for any of them) is picked up within seconds and ends with a
+recommendation. The answers are **canned**: the model stand-in answers
+each of these agents from a script of the try-out
+(`scripts/try-it/agents`), never a model, and every answer says so. They
+are honest whatever you ask about, because they repeat only what the
+agent's own code computed before asking the model, or recommend nothing
+beyond "a person reviews it":
+
+| Agent | What it answers |
+|---|---|
+| Risk (`risk`) | keep the ratings of each open risk the run found with every control passing its last test and no exception; the other risks get no recommendation, left for their owners |
+| Access: a role's permissions (`access-roles`) | remove the permissions the run found unused in the period, or keep, as the run computed |
+| Access: segregation of duties (`access-sod`) | the conflicts the run computed, or none |
+| Access: access review (`access-review`) | for each principal the kind and first line the run computed |
+| Integration monitoring (`integration-monitor`) | investigate each failing connector, subscription or bank file the run found; when nothing is failing, the run fails saying so |
+| Count planning (`count-plan`) | count every material the run listed as due at the plant, in its order; when nothing is due, the run fails saying so |
+
+The other ten agents get no runner in the try-out, so their runs stay
+**Waiting for a runner** (cancel them on their page): their answer is
+the model's own judgement on figures it reads with its tools, which a
+canned answer cannot honestly give. They are credit scoring
+(`credit-score`), bid comparison (`bid-compare`), collections
+(`collections`), support diagnosis (`support-diagnose`), savings
+(`savings`), control monitoring (`control-monitor`: its "no exception"
+says the audit trail was checked, which the stand-in cannot do), planning
+(`plan`), replenishment (`replenish`), demand forecasting
+(`demand-forecast`) and process documentation (`enablement-docs`).
+
+The runners' logs are in the try-out's `runners` folder;
+`scripts/try-it.sh status` says whether each runs, and `stop` stops them
+with everything else. A runner's pass lasts an hour, so the try-out mints
+a new one and starts the runner again before it ends (after the run in
+hand). With the real Claude API switched on, no runner is started (see
+**Asking an agent in live mode** below).
+
 ## What is different from the real thing
 
 - **Signing in.** A real company signs in through its own sign-in service.
@@ -549,8 +592,8 @@ try-out an API key (product owner, 16 December 2026):
 **What goes live and what stays on the stand-in.** The story's own model
 calls stay on the stand-in and are recorded at 0.00 USD.
 After the switch, **Capture an invoice from its document** (stop 8) is a
-real call, and so is an agent's run from the terminal (the agents have no
-screen to ask them yet), for example, from the try-out's `work` folder:
+real call, and so is an agent's run from the terminal, for example, from
+the try-out's `work` folder:
 `ERP_AGENT_TOKEN=$(cat tokens/support-agent) ../bin/erp agent support-ask "How do I release a blocked invoice?"`
 with `ERP_API_URL` set to the server's address (`scripts/try-it.sh
 status` shows it). The passes in `tokens` are made at the switch and last
@@ -560,18 +603,18 @@ an hour; a new one (the admin address is the API's port plus 10,
 tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
 The other outside systems stay stand-ins.
 
-**Asking an agent and running its runner.** A person may ask for a run of
-a recommending agent through the API (`erp call requestAgentRun`, ADR-0086;
-the screen comes later); nothing runs it until the agent's runner, an
-operator's process holding the agent's own pass, claims it. To run the
-risk agent's runner from the try-out's `work` folder:
-`ERP_AGENT_TOKEN=$(cat tokens/risk-agent) ERP_API_URL=http://127.0.0.1:39180 ../bin/erp agent serve`.
+**Asking an agent in live mode.** In live mode the try-out starts no
+agent runner: each run a runner picks up would be a real, paid call that
+nobody watches. A run asked for on **Ask an agent** waits, **Waiting for a
+runner**, until you start the agent's runner yourself; the window that
+says **The try-out is now LIVE** prints the command. For the risk agent,
+from the try-out's `work` folder:
+`ERP_AGENT_TOKEN=$(ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token -tenant $(cat tokens/risk-agent.tenant) -subject risk-agent) ERP_API_URL=http://127.0.0.1:39180 ../bin/erp agent serve`.
 It claims the oldest run asked for of its agent, runs the agent as
-`erp agent risk` does, and the run ends with the agent's session; it says
-what it does on the terminal and stops with Ctrl-C after the run in hand.
-In live mode each run it takes is a real, paid call. Its pass lasts an hour
-like the others: when it ends the runner stops and says so; mint a new one
-as above and start it again.
+`erp agent risk` does, at the real price, and the run ends with the
+agent's session; it says what it does on the terminal and stops with
+Ctrl-C after the run in hand. Its pass lasts an hour: when it ends the
+runner stops and says so; start it again with the same command.
 
 **What is sent.** Only what a call needs: Maple's fictional data that the
 document or the agent's tools bring in, and what you type or upload. The

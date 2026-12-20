@@ -9609,6 +9609,13 @@
         "r": "ADR-0086 §7, S4b notes · ADR-0052 As built: ask an agent · internal/web agentruns_pages.go · internal/web/ui agentruns_views.go · e2e TestAgentRunsPickedUpInTheBrowser",
         "src": "po:2026-12-17",
         "c": []
+       },
+       {
+        "s": "D",
+        "t": "Ask an agent (try-out runners): in the try-out, after the story, a run a person asks for of the risk, access (roles, segregation of duties, access review), integration monitoring or count planning agent is picked up by a stand-in runner and ends with the try-out's canned recommendation, repeating only what the agent's run computed; the model stand-in answers each agent's request from its own script, each session by its own turns; the other agents' runs stay waiting for a runner; live mode starts no runner",
+        "r": "ADR-0086 As built 2026-12-19 · internal/llm/llmtest/modelstub agents.go (-agents) · scripts/try-it/agents · scripts/try-it/runners.sh · scripts/try-it.sh workspace, stop, status · scripts/test-try-it.sh · docs/try-it.md Asking an agent in the try-out",
+        "src": "po:2026-12-17",
+        "c": []
        }
       ]
      }

@@ -413,3 +413,62 @@ Not shown, as it would need a change outside the screens: the session's own
 status and costs on the run's page (one more read, `getAgentSession`, the
 session's page shows them); the run's recommendations beyond the first page
 are behind the link to the recommendations' list filtered to the session.
+
+## As built (2026-12-19: the try-out's runners, lane tryrunner2)
+
+Test tooling only: no change to the agents, the API, the contract or the
+security posture. It amends S3 item 7's last sentence for the try-out
+(product owner's decision by default of the coordinator, 2026-12-19,
+option A of lane tryrunner's finding: after the story the stand-in
+answered every call with the last capture's JSON, so an agent's run
+ended with no recommendation).
+
+1. **The stand-in answers per agent.** `modelstub -agents DIR` reads a
+   directory of agent scripts at each request: the first whose `system`
+   expression matches the request's system prompt (the agent's own first
+   line, stable and distinct per agent) answers it. Its turn is the
+   number of model turns the request's own messages hold, so each session
+   follows its script whatever another session does at the same time, and
+   the stand-in keeps no state between calls. Every id and line an answer
+   names (the session, the objects, the lines the run computed) is read
+   from the prompt by the script's expressions; a call may repeat per
+   match (`each`) or depend on the prompt (`when`, `unless`). The
+   walkthrough passes `-agents $WORK/model-agents`, which the story never
+   writes (and clears at the start): its per-step `model-script.json` still
+   wins while it exists, and a capture's request, which no agent script
+   matches, still gets `model-answer.json`. A turn makes at most five tool calls
+   and the stand-in answers an agent script's turn after a second
+   (`-pace 1s`), as a model takes seconds: an access review of every
+   principal in one instant turn had calls refused by the principal's
+   rate limit (429) in the try-out.
+2. **Which agents.** Scripted (`scripts/try-it/agents`), because their
+   answer repeats only what the agent's code computed before the session
+   or recommends nothing beyond a person's review: `risk` (keep, only on
+   the risks the run itself found clear, citing nothing; the others are
+   left for their owners), `access-roles`, `access-sod` and `access-review` (the kinds
+   and lines computed), `integration-monitor` (investigate, with the line
+   computed) and `count-plan` (every material listed as due, in order).
+   Each content says it is the try-out's canned answer. Left out, their
+   answer being the model's judgement on figures it reads with tools:
+   `credit-score`, `bid-compare`, `collections`, `support-diagnose`,
+   `savings`, `control-monitor` (its `no_exception` would claim the audit
+   trail was checked), `plan`, `replenish`, `demand-forecast`,
+   `enablement-docs`.
+3. **The runners.** Once the story has ended, `scripts/try-it.sh
+   workspace` installs the scripts and starts one `erp agent serve` per
+   scripted agent type (risk, access, integration, count), each kept by a
+   process that mints its agent's pass from the development issuer as the
+   story does and starts the runner again with a new pass 50 minutes after
+   each start (before the hour's pass ends; the runner stops after its run
+   in hand) and after it stopped by itself (an ended pass). Their ids and
+   start times are recorded in `runners.pid`; `stop` stops exactly those
+   processes, first, while the server still settles a run in hand. In live
+   mode none is started and the guide says how an operator starts one by
+   hand, at the real price. How an operator keeps a long-lived runner's
+   pass current in a pilot stays the product owner's open question
+   (S3 item 6).
+
+Defaults taken (for the product owner's digest): the choice of agents in
+2, the risk agent's "keep" on the risks the run found clear alone,
+the 50-minute renewal, and
+no runner in live mode.
