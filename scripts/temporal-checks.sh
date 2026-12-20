@@ -7,6 +7,11 @@
 # test PostgreSQL (DATABASE_URL, make db-up).
 set -euo pipefail
 cd "$(dirname "$0")/../temporal"
+# shellcheck source=scripts/lib/module-go.sh
+. ../scripts/lib/module-go.sh
+# The module's own Go, whatever the caller's (scripts/lib/module-go.sh).
+GOTOOLCHAIN="$(module_go .)"
+export GOTOOLCHAIN
 # A newer lint than the root's: v2.5.0 cannot load this module's Go 1.27
 # (scripts/ci-tools.sh builds this version for it, deploy.yml installs it).
 GOLANGCI="${GOLANGCI:-go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0}"

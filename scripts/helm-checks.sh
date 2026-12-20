@@ -57,6 +57,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=lib/rego-fmt.sh
 . scripts/lib/rego-fmt.sh
+# shellcheck source=lib/module-go.sh
+. scripts/lib/module-go.sh
 HELM="${HELM:-helm}"
 KUBECONFORM="${KUBECONFORM:-kubeconform}"
 CONFTEST="${CONFTEST:-conftest}"
@@ -444,7 +446,9 @@ PY
 cp "$chart/rules/erp.rules.test.yaml" "$work/rules/"
 "$PROMTOOL" check rules --lint=all --lint-fatal "$work/rules/erp.rules.yaml"
 (cd "$work/rules" && "$PROMTOOL" test rules erp.rules.test.yaml)
-(cd temporal && go build -o "$work/erp-temporal" ./cmd/erp-temporal)
+# With temporal/'s own Go: the job's is the root's (scripts/lib/module-go.sh).
+temporal_go="$(module_go temporal)"
+(cd temporal && GOTOOLCHAIN="$temporal_go" go build -o "$work/erp-temporal" ./cmd/erp-temporal)
 ERP_TEMPORAL_CONFIG="$work/temporal.yaml" "$work/erp-temporal" check-config
 # required VALUE...: each value, removed in turn, fails the render and
 # names itself.
