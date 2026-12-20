@@ -112215,7 +112215,8 @@ func decodeListOutboundDeliveriesParams(args [0]string, argsEscaped bool, r *htt
 type ListOutgoingEInvoicesParams struct {
 	// Only the e-invoices of this company.
 	LegalEntityID OptUUID `json:",omitempty,omitzero"`
-	// Only the e-invoice of this customer invoice or credit memo.
+	// Only the e-invoice of this customer invoice or credit memo, or of this customer down payment whose
+	// tax invoice it is (`customer_document` customer_down_payment; ADR-0061 As built A005).
 	CustomerInvoiceID OptUUID `json:",omitempty,omitzero"`
 	// Only e-invoices in this status.
 	Status OptString `json:",omitempty,omitzero"`

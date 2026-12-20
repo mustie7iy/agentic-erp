@@ -2895,3 +2895,92 @@ Decided by default (ADR-0053 d), for the product owner to overrule:
    A dispute's credit memo keeps the invoice item's goods type and GTIN
    (collections' `creditedItems`). Mapping a sales item's goods type and
    the material's GTIN is later.
+
+### A005: the tax invoice of a customer's advance (po:2026-12-04 · po:2026-12-06 · po:2026-12-20)
+
+The product owner's must-have, approved on 4 Dec 2026 and released for
+building on 20 Dec 2026 on the best reading of the texts, unsigned: an
+advance a customer pays (V005) gets its tax invoice, and the final
+invoice's e-invoice shows the advance. Every rule here is tax content in
+UAE pack **2026.14** (2026.13 plus `tax_settings.down_payments.tax_invoice`),
+which carries no `sign_off`: production refuses to apply it until the tax
+adviser confirms `packs/ae/TAX-PENDING-A005.md`, nothing makes it a
+default, and on 2026.10 to 2026.13 nothing changes.
+
+**Sources** (read 2026-12-20): Federal Decree-Law No. 8 of 2017 (FTA
+consolidation of 28 Nov 2025) Art. 25(7), 65(1), 65(5), 67(1); Executive
+Regulation (MoF consolidation, Oct 2026) Art. 19, 59(1), 59(13), 59(16);
+the Ministry of Finance's *UAE Electronic Invoicing Guidelines* version
+2.1 of 25 Nov 2026, §12.2 items 9-10 and Appendix 5 §17.1, §17.1.1. The
+guidelines say two things: §12.2 puts an advance in the final invoice's
+"Paid Amount" (IBT-113) with a preceding invoice reference; Appendix 5,
+the later and more specific text, says the final invoice "should cover
+only the remaining balance amount", its lines reduced by the advance
+allocated to them without changing their VAT treatment, and that
+`cbc:PrepaidAmount` "may be left blank". The pack builds Appendix 5
+(`final_invoice: balance`); `paid_amount` is the setting's other value.
+
+**Built.**
+- `config.AdvanceTaxInvoice` (`final_invoice` balance or paid_amount, a
+  source), only under a rule taxing the advance at receipt
+  (`config.validate`).
+- **The advance's tax invoice.** `createOutgoingEInvoice` takes a
+  received down payment's id in `customer_invoice_id` (the e-invoice row's
+  customer document): a tax
+  invoice 380 numbered as the down payment (AD range; Exec. Reg. Art.
+  59(1)(d) allows "a unique number"), dated and due on its receipt's
+  posting date (the date of supply, Art. 25(7)), of one line, the advance
+  net of VAT under its tax code and rate, its VAT, the gross payable (the
+  guidelines' example ADV-001), its VAT in AED from the receipt's entry.
+  An advance under an exempt or out-of-scope code is a commercial
+  invoice 480 naming the buyer's legal registration, as any document of
+  such lines only (As built V022, A002). The e-invoice names what its
+  `customer_invoice_id` is, `customer_document` `customer_down_payment`
+  (migrations 000590, 000591; `customer_invoice` for every other, and in
+  OutgoingEInvoiceRendered), so a consumer reads it with
+  `getCustomerDownPayment`.
+  Refused without the rule (422 `einvoicing.advance_not_invoiced`), and
+  as not posted while requested, cancelled or reversed. The transmission
+  worklist lists received advances under the rule (kind `down_payment`)
+  with every e-invoice's deadline (As built E3).
+- **The final invoice.** Under the rule, the e-invoice of an invoice
+  cites each advance cleared against it in force (IBG-03: the down
+  payment's number and its receipt's date) and, under `balance`, states
+  what the advances left: per tax code, their base and VAT shared out
+  over the invoice's lines of that code by net amount and VAT
+  (`money.ShareOut`, so the parts add up), the totals, the breakdown and
+  the amounts in AED (the clearing entries' own local amounts) reduced
+  alike; under `paid_amount`, the whole supply, `cbc:PrepaidAmount` the
+  advances' gross and the payable the gross less it (`totals` checks it).
+  An advance its lines cannot take (no line of its code, or more than
+  they hold) keeps the e-invoice invalid (`einvoicing.pint_ae.advance`).
+  The e-invoice's recorded amounts (`net_amount`, `tax_amount`,
+  `gross_amount`, its event and audit record) are those its document
+  states: the balance under `balance`, the whole supply under
+  `paid_amount`.
+- **Concurrency.** The advances are read without a lock to build the
+  document and read again under the invoice's row lock (FOR SHARE,
+  `receivables.ClearedAdvances`) after the document store was called and
+  before the row is written: a change meanwhile is refused (409
+  `einvoicing.advances_changed`), and a clearing waits for the render's
+  transaction. Receivables declares a port, `EInvoices.Final`, which
+  internal/app adapts to `einvoicing.Final`: under the rule a clearing
+  against an invoice whose e-invoice is valid, or the reversal of one
+  (which now locks the invoice after the down payment, as a clearing
+  does), is refused (409 `receivables.einvoice_final`). Einvoicing stays
+  a leaf no context imports.
+
+**Decided by default** (listed for the product owner and the adviser):
+the AD number as the tax invoice's number; the advance's tax invoice on
+request, as every e-invoice is; the worklist's business-day deadline for
+it (the law's 14 days are calendar days: TAX-PENDING-A005 question 2);
+allocation by net amount within the advance's code; an e-invoice once
+valid freezes its invoice's advances. **Not built:** a tax credit note
+for an advance reversed after its tax invoice (receivables does not
+refuse the reversal; TAX-PENDING-A005 question 5), a note (IBT-022) on
+the final invoice, a sales billing document's down payment requests.
+Tests: `TestFinalInvoiceBalance`, `TestFinalInvoicePaidAmount`,
+`TestFinalInvoiceInUSD`, `TestFinalInvoiceAdvanceRefused`,
+`TestAdvanceTaxInvoice`, `TestPaidAmountRules`, `TestTaxSettingsRules`,
+and the receivables and app tests named in the tracker leaf; walkthrough
+step 175.

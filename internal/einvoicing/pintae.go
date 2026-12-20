@@ -85,8 +85,12 @@ type Document struct {
 	LineTotal       money.Minor // IBT-106
 	TaxExclusive    money.Minor // IBT-109
 	TaxInclusive    money.Minor // IBT-112
-	Payable         money.Minor // IBT-115
-	Exponent        int
+	// Prepaid is the paid amount (IBT-113): the advances a final invoice
+	// states as paid under the paid_amount reading (As built A005), 0
+	// when none, which is not rendered.
+	Prepaid  money.Minor
+	Payable  money.Minor // IBT-115
+	Exponent int
 }
 
 // Reason is a credit note's reason (BTAE-03): its code and its words.

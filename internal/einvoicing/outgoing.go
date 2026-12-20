@@ -31,6 +31,11 @@ const (
 	saleInvoice    = "invoice"
 	saleCreditMemo = "credit_memo"
 	salePosted     = "posted"
+	// SaleDownPayment is a customer's advance received (receivables'
+	// down payment), rendered as its tax invoice where the company's rule
+	// issues one (As built A005); the adapter gives it status posted once
+	// received.
+	SaleDownPayment = "down_payment"
 )
 
 // Sale is a customer invoice or credit memo as rendering reads it
@@ -65,6 +70,25 @@ type Sale struct {
 	// currency exchange rate a document not in AED states (BTAE-04). ""
 	// before posting.
 	Rate string
+	// AdvanceRule is how the company's down payment rule shows advances
+	// on the final invoice (config.AdvanceBalance or AdvancePaidAmount;
+	// As built A005), "" where it issues no tax invoice for an advance,
+	// and Advances, under a rule, the advances cleared against an invoice.
+	AdvanceRule string
+	Advances    []Advance
+}
+
+// Advance is an advance cleared against an invoice (As built A005): its
+// tax invoice's number and date (the down payment's number and its
+// receipt's date), its tax code, what the clearing took, tax included,
+// and the tax, and the clearing's base and tax in the company's currency,
+// as its entry posted them (magnitudes).
+type Advance struct {
+	Number              string
+	Date                time.Time
+	TaxCode             string
+	Amount, Tax         money.Minor
+	LocalBase, LocalTax money.Minor
 }
 
 // LocalAmounts are a code's base and tax in the company's currency.
@@ -120,8 +144,9 @@ type Buyer struct {
 // caller may act in (found false otherwise), Seller its company on the
 // day, Buyer its customer on the day (found false for none), Customers
 // customers' numbers and names by id, Issued a company's posted invoices
-// and credit memos dated in a period (the worklist of documents not
-// transmitted, As built E3). The TRNs are opened from their sealed
+// and credit memos dated in a period, and its received advances where
+// its rule issues them a tax invoice (the worklist of documents not
+// transmitted, As built E3, A005). The TRNs are opened from their sealed
 // columns, as a tax invoice prints them.
 type Sales interface {
 	Sale(ctx context.Context, id uuid.UUID) (Sale, bool, error)
@@ -129,6 +154,9 @@ type Sales interface {
 	Buyer(ctx context.Context, customer uuid.UUID, day time.Time) (Buyer, bool, error)
 	Customers(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]CustomerName, error)
 	Issued(ctx context.Context, company uuid.UUID, from, to time.Time) ([]Issued, error)
+	// Advances are the advances cleared against an invoice, read under
+	// its row lock (As built A005).
+	Advances(ctx context.Context, invoice uuid.UUID) ([]Advance, error)
 }
 
 // CustomerName is a customer's number and name, as an e-invoice names it
@@ -162,11 +190,21 @@ type OutgoingEInvoice struct {
 	ContentRef            *string
 	RenderedAt            time.Time
 	Version               int32
+	// CustomerDocument is what CustomerInvoiceID names: DocumentCustomerInvoice
+	// or DocumentDownPayment (As built A005).
+	CustomerDocument string
 }
+
+// What an e-invoice's customer document is (As built A005).
+const (
+	DocumentCustomerInvoice = "customer_invoice"
+	DocumentDownPayment     = "customer_down_payment"
+)
 
 const outgoingColumns = `o.id, o.legal_entity_id, o.customer_invoice_id, o.customer_invoice_number, o.source_document_id, o.source_document_number,
 	o.customer_id, o.kind, o.type_code, o.transaction_type, o.issue_date, o.currency, c.exponent, o.net_amount, o.tax_amount, o.gross_amount, o.reference_invoice_number,
-	o.credit_reason_code, o.credit_reason_text, o.specification, o.status, o.problems, o.sha256, o.size, o.content_ref, o.rendered_at, o.version`
+	o.credit_reason_code, o.credit_reason_text, o.specification, o.status, o.problems, o.sha256, o.size, o.content_ref, o.rendered_at, o.version,
+	o.customer_document`
 
 // outgoingFrom names the table with its currency's digits.
 const outgoingFrom = ` FROM einvoicing.outgoing_einvoice o JOIN ref.currency c ON c.code = o.currency`
@@ -174,7 +212,8 @@ const outgoingFrom = ` FROM einvoicing.outgoing_einvoice o JOIN ref.currency c O
 func (o *OutgoingEInvoice) fields() []any {
 	return []any{&o.ID, &o.LegalEntityID, &o.CustomerInvoiceID, &o.CustomerInvoiceNumber, &o.SourceDocumentID, &o.SourceDocumentNumber,
 		&o.CustomerID, &o.Kind, &o.TypeCode, &o.TransactionType, &o.IssueDate, &o.Currency, &o.Exponent, &o.Net, &o.Tax, &o.Gross, &o.ReferenceNumber,
-		&o.ReasonCode, &o.ReasonText, &o.Specification, &o.Status, &o.Problems, &o.SHA256, &o.Size, &o.ContentRef, &o.RenderedAt, &o.Version}
+		&o.ReasonCode, &o.ReasonText, &o.Specification, &o.Status, &o.Problems, &o.SHA256, &o.Size, &o.ContentRef, &o.RenderedAt, &o.Version,
+		&o.CustomerDocument}
 }
 
 // event is the OutgoingEInvoiceRendered payload and its audit record's
@@ -189,7 +228,7 @@ func (o OutgoingEInvoice) event(company Company, customerNumber string, before *
 		sum = hex.EncodeToString(o.SHA256)
 	}
 	return map[string]any{"outgoing_einvoice_id": o.ID, "customer_invoice_id": o.CustomerInvoiceID, "customer_invoice_number": o.CustomerInvoiceNumber,
-		"legal_entity_id": o.LegalEntityID, "legal_entity_code": company.Code, "customer_id": o.CustomerID, "customer_number": customerNumber,
+		"customer_document": o.CustomerDocument, "legal_entity_id": o.LegalEntityID, "legal_entity_code": company.Code, "customer_id": o.CustomerID, "customer_number": customerNumber,
 		"kind": o.Kind, "type_code": o.TypeCode, "transaction_type": o.TransactionType, "status": o.Status, "status_before": before, "problem_rules": rules, "sha256": sum,
 		"version": o.Version}
 }

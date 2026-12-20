@@ -45,7 +45,32 @@ type DownPaymentTax struct {
 	Source string `yaml:"source" json:"source"`
 	// PendingSignOff marks a rule the tax specialist has not confirmed yet.
 	PendingSignOff bool `yaml:"pending_sign_off,omitempty" json:"pending_sign_off,omitempty"`
+	// TaxInvoice is whether a tax invoice is issued for an advance taxed
+	// at receipt and how the final invoice then shows it (ADR-0061 As
+	// built A005); nil: none is issued, and the final invoice states the
+	// whole supply.
+	TaxInvoice *AdvanceTaxInvoice `yaml:"tax_invoice,omitempty" json:"tax_invoice,omitempty"`
 }
+
+// AdvanceTaxInvoice is the country's rule for the tax invoice of an
+// advance (ADR-0061 As built A005): one is issued for it, dated its
+// receipt, and the final invoice shows the advances cleared against it as
+// FinalInvoice says.
+type AdvanceTaxInvoice struct {
+	// FinalInvoice is AdvanceBalance (the final invoice states only what
+	// the advances left, its lines reduced by them) or AdvancePaidAmount
+	// (it states the whole supply and the advances as its paid amount).
+	FinalInvoice string `yaml:"final_invoice" json:"final_invoice"`
+	// Source is the law or guidance the rule rests on.
+	Source string `yaml:"source" json:"source"`
+}
+
+// How a final invoice shows the advances cleared against it
+// (AdvanceTaxInvoice.FinalInvoice).
+const (
+	AdvanceBalance    = "balance"
+	AdvancePaidAmount = "paid_amount"
+)
 
 // DocumentaryRequirement is one tier of documentary requirements: a
 // document whose total, in the company's currency, is at least AtLeast or
@@ -114,9 +139,31 @@ func CheckTaxSettings(path string, s TaxSettings, decimals int) []Finding {
 	return v.out
 }
 
+// downPayments checks the rule for down payments: its source, and a tax
+// invoice only for an advance taxed at receipt, with how the final
+// invoice shows it and its source.
+func (v *validator) downPayments(path string, d DownPaymentTax) {
+	if strings.TrimSpace(d.Source) == "" {
+		v.err(path+".source", "the law the down payments' tax rests on is required")
+	}
+	t := d.TaxInvoice
+	if t == nil {
+		return
+	}
+	if !d.TaxAtReceipt {
+		v.err(path+".tax_invoice", "a tax invoice is issued only for an advance taxed when received (tax_at_receipt)")
+	}
+	if t.FinalInvoice != AdvanceBalance && t.FinalInvoice != AdvancePaidAmount {
+		v.err(path+".tax_invoice.final_invoice", "final invoice %q must be %s or %s", t.FinalInvoice, AdvanceBalance, AdvancePaidAmount)
+	}
+	if strings.TrimSpace(t.Source) == "" {
+		v.err(path+".tax_invoice.source", "the law or guidance the tax invoice of an advance rests on is required")
+	}
+}
+
 func (v *validator) taxSettings(path string, s TaxSettings, decimals int) {
-	if s.DownPayments != nil && strings.TrimSpace(s.DownPayments.Source) == "" {
-		v.err(path+".down_payments.source", "the law the down payments' tax rests on is required")
+	if s.DownPayments != nil {
+		v.downPayments(path+".down_payments", *s.DownPayments)
 	}
 	if !slices.Contains(rateTypes, s.RateTypeOrAverage()) {
 		v.err(path+".rate_type", "rate type %q must be one of %v", s.RateType, rateTypes)

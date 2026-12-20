@@ -30,27 +30,71 @@ import (
 // request's transaction, so einvoicing imports none of them.
 type einvoiceSales struct{ keys *fieldcrypt.Keyring }
 
+// einvoiceFinality gives receivables whether a customer document's
+// e-invoice is final (einvoicing's published Final; ADR-0061 As built
+// A005): receivables declares the port, einvoicing stays a leaf no
+// context imports.
+type einvoiceFinality struct{}
+
+func (einvoiceFinality) Final(ctx context.Context, customerDocument uuid.UUID) (bool, error) {
+	return einvoicing.Final(ctx, customerDocument)
+}
+
 // uaeAuthority is the authority of the registration a UAE tax invoice
 // names (the UAE pack's FTA registration, T61g).
 const uaeAuthority = "FTA"
 
 // Issued lists the company's posted invoices and credit memos dated in
-// the period (receivables' published IssuedInvoices).
+// the period (receivables' published IssuedInvoices) and, where its
+// down payment rule issues a tax invoice for an advance, its advances
+// received in it (ReceivedAdvances; As built A005), by date.
 func (einvoiceSales) Issued(ctx context.Context, company uuid.UUID, from, to time.Time) ([]einvoicing.Issued, error) {
 	docs, err := receivables.IssuedInvoices(ctx, company, from, to)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]einvoicing.Issued, len(docs))
 	for i, d := range docs {
 		out[i] = einvoicing.Issued{ID: d.ID, Number: d.Number, Kind: d.Kind, IssueDate: d.InvoiceDate, CustomerID: d.CustomerID, Currency: d.Currency,
 			Exponent: d.Exponent, Gross: d.Gross}
 	}
+	rule, err := advanceRule(ctx, company)
+	if err != nil || rule == "" {
+		return out, err
+	}
+	advances, err := receivables.ReceivedAdvances(ctx, company, from, to)
+	for _, a := range advances {
+		out = append(out, einvoicing.Issued{ID: a.ID, Number: a.Number, Kind: einvoicing.SaleDownPayment, IssueDate: a.ReceivedOn,
+			CustomerID: a.CustomerID, Currency: a.Currency, Exponent: a.Exponent, Gross: a.Amount})
+	}
 	return out, err
 }
 
+// advanceRule is how the company's down payment rule shows advances on
+// the final invoice (config.AdvanceTaxInvoice.FinalInvoice), "" where it
+// issues no tax invoice for an advance.
+func advanceRule(ctx context.Context, company uuid.UUID) (string, error) {
+	le, ok, err := tenancy.Directory{}.Entity(ctx, company)
+	if err != nil || !ok {
+		return "", err
+	}
+	doc, _, err := configuration.Settings{}.Document(ctx)
+	if err != nil {
+		return "", err
+	}
+	if co := doc.Company(le.Code); co != nil && co.TaxSettings.DownPayments != nil && co.TaxSettings.DownPayments.TaxInvoice != nil {
+		return co.TaxSettings.DownPayments.TaxInvoice.FinalInvoice, nil
+	}
+	return "", nil
+}
+
+// Sale is the customer invoice or credit memo, else the down payment,
+// with the id (found false for neither).
 func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale, bool, error) {
 	v, err := receivables.GetInvoice(ctx, id)
 	if err != nil {
 		if problem.From(err).Status == http.StatusNotFound {
-			return einvoicing.Sale{}, false, nil
+			return s.advanceSale(ctx, id)
 		}
 		return einvoicing.Sale{}, false, err
 	}
@@ -75,7 +119,124 @@ func (s einvoiceSales) Sale(ctx context.Context, id uuid.UUID) (einvoicing.Sale,
 		}
 		out.Rate = entry.RateTCLC // BTAE-04 of a document not in AED (ADR-0061 As built A001)
 	}
+	if out.AdvanceRule, err = advanceRule(ctx, v.LegalEntityID); err != nil {
+		return einvoicing.Sale{}, false, err
+	}
+	if out.AdvanceRule == "" || v.Kind != receivables.KindInvoice {
+		return out, true, nil
+	}
+	cleared, err := receivables.ClearedAdvances(ctx, v.ID, false)
+	if err != nil {
+		return einvoicing.Sale{}, false, err
+	}
+	if out.Advances, err = advancesOf(ctx, cleared, true); err != nil {
+		return einvoicing.Sale{}, false, err
+	}
 	return out, true, nil
+}
+
+// Advances are the advances cleared against the invoice, read under its
+// row lock (receivables.ClearedAdvances), without their amounts in the
+// company's currency, which the comparison they serve does not need.
+func (einvoiceSales) Advances(ctx context.Context, invoice uuid.UUID) ([]einvoicing.Advance, error) {
+	cleared, err := receivables.ClearedAdvances(ctx, invoice, true)
+	if err != nil {
+		return nil, err
+	}
+	return advancesOf(ctx, cleared, false)
+}
+
+// advancesOf are the clearings as the e-invoice reads them and, with
+// local, each one's base and tax in the company's currency, as its entry
+// posted them (the clearing's output tax items, magnitudes).
+func advancesOf(ctx context.Context, cleared []receivables.ClearedAdvance, local bool) ([]einvoicing.Advance, error) {
+	out := make([]einvoicing.Advance, len(cleared))
+	for i, c := range cleared {
+		out[i] = einvoicing.Advance{Number: c.DownPayment, Date: c.ReceivedOn, TaxCode: deref(c.TaxCode), Amount: c.Amount, Tax: c.Tax}
+		if !local {
+			continue
+		}
+		_, codes, err := localTax(ctx, c.EntryID)
+		if err != nil {
+			return nil, err
+		}
+		l := codes[out[i].TaxCode]
+		out[i].LocalBase, out[i].LocalTax = l.Base, l.Tax
+	}
+	return out, nil
+}
+
+// advanceSale is a received down payment as its tax invoice renders it
+// (ADR-0061 As built A005): one line, its amount net of tax under its
+// code, dated and due on its receipt's posting date, its VAT in the
+// company's currency as the receipt's entry posted it; found false for
+// no down payment with the id. One not received is answered with its
+// status, which the render refuses.
+func (s einvoiceSales) advanceSale(ctx context.Context, id uuid.UUID) (einvoicing.Sale, bool, error) {
+	d, err := receivables.GetDownPayment(ctx, id)
+	if err != nil {
+		if problem.From(err).Status == http.StatusNotFound {
+			return einvoicing.Sale{}, false, nil
+		}
+		return einvoicing.Sale{}, false, err
+	}
+	le, ok, err := tenancy.Directory{}.Entity(ctx, d.LegalEntityID)
+	if err != nil || !ok {
+		return einvoicing.Sale{}, false, err
+	}
+	out := einvoicing.Sale{ID: d.ID, Number: d.DocumentNumber, Kind: einvoicing.SaleDownPayment, Status: d.Status, CompanyID: d.LegalEntityID,
+		CustomerID: d.CustomerID, Currency: d.Currency, Exponent: d.Exponent, Net: d.Amount - d.TaxAmount, Tax: d.TaxAmount, Gross: d.Amount,
+		LocalCurrency: le.LocalCurrency, Location: le.CountryCode}
+	if out.AdvanceRule, err = advanceRule(ctx, d.LegalEntityID); err != nil {
+		return einvoicing.Sale{}, false, err
+	}
+	if d.EntryID == nil || d.PostingDate == nil || (d.Status != receivables.DownPaymentReceived && d.Status != receivables.DownPaymentCleared) {
+		return out, true, nil // requested, cancelled or reversed: refused by its status
+	}
+	out.Status, out.IssueDate, out.DueDate = "posted", *d.PostingDate, d.PostingDate
+	text := "Advance payment " + d.DocumentNumber
+	if d.Reference != nil {
+		text += ", " + *d.Reference
+	}
+	line := einvoicing.SaleLine{No: 1, Description: text, Net: out.Net, Tax: out.Tax}
+	if err := codeOf(ctx, &line, d.LegalEntityID, le.Code, deref(d.TaxCode), *d.PostingDate); err != nil {
+		return einvoicing.Sale{}, false, err
+	}
+	out.Lines = []einvoicing.SaleLine{line}
+	if out.LocalTax, out.LocalCodes, err = localTax(ctx, *d.EntryID); err != nil {
+		return einvoicing.Sale{}, false, err
+	}
+	entry, err := ledger.GetEntry(ctx, *d.EntryID)
+	if err != nil {
+		return einvoicing.Sale{}, false, fmt.Errorf("app: e-invoice of down payment %s: entry %s: %w", d.DocumentNumber, *d.EntryID, err)
+	}
+	out.Rate = entry.RateTCLC
+	return out, true, nil
+}
+
+// codeOf gives an advance's line its tax code's category and rate on the
+// day and the exemption reason the company's configuration names for it,
+// as saleLines gives an invoice's items.
+func codeOf(ctx context.Context, l *einvoicing.SaleLine, company uuid.UUID, companyCode, taxCode string, day time.Time) error {
+	exemptions, err := exemptionReasons(ctx, companyCode)
+	if err != nil {
+		return err
+	}
+	c, _, err := (ledger.Accounts{}).TaxCode(ctx, company, taxCode, day)
+	if err != nil {
+		return err
+	}
+	coded(l, taxCode, c, exemptions)
+	return nil
+}
+
+// coded gives the line the tax code, its category, its rate when it has
+// one component, and its exemption reason.
+func coded(l *einvoicing.SaleLine, taxCode string, c ledger.TaxCode, exemptions map[string]string) {
+	l.TaxCode, l.Category, l.Exemption = taxCode, c.Category, exemptions[taxCode]
+	if len(c.Components) == 1 {
+		l.Percent = c.Components[0].RatePct
+	}
 }
 
 // saleLines are the document's items with their codes' categories and
@@ -105,10 +266,7 @@ func saleLines(ctx context.Context, v receivables.Invoice, company string) ([]ei
 				}
 				codes[*it.TaxCode] = c // a code without a rate that day is the zero TaxCode: no category, which the rules name
 			}
-			l.TaxCode, l.Category, l.Exemption = *it.TaxCode, c.Category, exemptions[*it.TaxCode]
-			if len(c.Components) == 1 {
-				l.Percent = c.Components[0].RatePct
-			}
+			coded(&l, *it.TaxCode, c, exemptions)
 		}
 		out[i] = l
 	}

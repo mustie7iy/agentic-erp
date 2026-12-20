@@ -195,6 +195,10 @@ type Endpoints struct {
 	Settings      Settings
 	WriteOffs     WriteOffs
 	TaxItems      TaxItems
+	// EInvoices says whether an invoice's e-invoice is final, which stops
+	// an advance's clearing against it where the company issues tax
+	// invoices for advances (A005).
+	EInvoices EInvoices
 	// Now is the clock a posting without a date is dated by, in the
 	// company's time zone; nil: the wall clock.
 	Now func() time.Time

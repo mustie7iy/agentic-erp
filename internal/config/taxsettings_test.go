@@ -28,7 +28,8 @@ func TestTaxSettings(t *testing.T) {
 	}
 	c.Companies[0].TaxSettings = TaxSettings{RateType: "bank_selling", Rounding: TaxRoundLine, DocumentaryRequirements: append(canadaTiers(),
 		DocumentaryRequirement{Above: "10000.00", Requires: []string{RequiresSupplierTaxID}, Source: "UAE Executive Regulation Art. 59", PendingSignOff: true}),
-		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)"}}
+		DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)",
+			TaxInvoice: &AdvanceTaxInvoice{FinalInvoice: AdvancePaidAmount, Source: "UAE Decree-Law Art. 67(1)"}}}
 	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
 		t.Fatalf("validate: got %v, want no errors", fs)
 	}
@@ -69,6 +70,11 @@ func TestTaxSettingsRules(t *testing.T) {
 		"a requirement twice":                    {tier(func(r *DocumentaryRequirement) { r.Requires = []string{RequiresSupplierTaxID, RequiresSupplierTaxID} }), p + ".documentary_requirements[0].requires"},
 		"no source":                              {tier(func(r *DocumentaryRequirement) { r.Source = "" }), p + ".documentary_requirements[0].source"},
 		"a down payment rule without its source": {TaxSettings{DownPayments: &DownPaymentTax{TaxAtReceipt: true, Source: " "}}, p + ".down_payments.source"},
+		"an advance's tax invoice not taxed at receipt": {advanceInvoice(func(d *DownPaymentTax) { d.TaxAtReceipt = false }), p + ".down_payments.tax_invoice"},
+		"an unknown final invoice": {advanceInvoice(func(d *DownPaymentTax) { d.TaxInvoice.FinalInvoice = "net" }),
+			p + ".down_payments.tax_invoice.final_invoice"},
+		"an advance's tax invoice without its source": {advanceInvoice(func(d *DownPaymentTax) { d.TaxInvoice.Source = "" }),
+			p + ".down_payments.tax_invoice.source"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -82,4 +88,13 @@ func TestTaxSettingsRules(t *testing.T) {
 	if fs := CheckTaxSettings("tax.yaml", TaxSettings{DocumentaryRequirements: canadaTiers()}, 0); len(fs) != 0 {
 		t.Errorf("CheckTaxSettings of whole amounts: got %v, want none", fs)
 	}
+}
+
+// advanceInvoice is a down payment rule with a tax invoice for the advance
+// (A005), changed by f.
+func advanceInvoice(f func(d *DownPaymentTax)) TaxSettings {
+	d := DownPaymentTax{TaxAtReceipt: true, Source: "UAE Decree-Law Art. 25(7)",
+		TaxInvoice: &AdvanceTaxInvoice{FinalInvoice: AdvanceBalance, Source: "UAE Decree-Law Art. 67(1)"}}
+	f(&d)
+	return TaxSettings{DownPayments: &d}
 }

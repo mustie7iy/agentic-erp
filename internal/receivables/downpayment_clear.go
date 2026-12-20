@@ -128,6 +128,9 @@ func (e *Endpoints) ClearDownPayment(ctx context.Context, id uuid.UUID, ifMatch 
 	if err != nil {
 		return DownPayment{}, err
 	}
+	if err := e.einvoiceFinal(ctx, d.LegalEntityID, v, "a clearing"); err != nil {
+		return DownPayment{}, err
+	}
 	part, err := clearingPart(ctx, tx, d, v, in.Amount)
 	if err != nil {
 		return DownPayment{}, err
@@ -270,6 +273,13 @@ func (e *Endpoints) ReverseDownPaymentClearing(ctx context.Context, id uuid.UUID
 	c, ok := d.inForce()
 	if !ok {
 		return DownPayment{}, problem.Conflict("receivables.no_clearing", "Down payment "+d.DocumentNumber+" has no clearing in force to reverse.")
+	}
+	v, err := get(ctx, tx, c.InvoiceID, true) // after the down payment's lock, as a clearing takes them (ADR-0008)
+	if err != nil {
+		return DownPayment{}, fmt.Errorf("receivables: invoice %s of down payment %s's clearing: %w", c.InvoiceNumber, d.DocumentNumber, err)
+	}
+	if err := e.einvoiceFinal(ctx, d.LegalEntityID, v, "reversing the clearing"); err != nil {
+		return DownPayment{}, err
 	}
 	text := "Reversal of the clearing of down payment " + d.DocumentNumber
 	reversal, err := e.Postings.ResetClearing(ctx, ledger.ClearingReset{Entry: ledger.ItemRef{FiscalYear: c.EntryYear, EntryID: c.EntryID},

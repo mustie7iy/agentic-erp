@@ -108,7 +108,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // units of measure; its foreign keys' exact return is
 // TestTenantUnitDownRestoresForeignKeys's), askrun's of 000587 (agent
 // runs), askrun2's of 000588 (agent runs claimed and settled) and
-// askrun3's of 000589 (agent runs' leases) revert what their ups added,
+// askrun3's of 000589 (agent runs' leases) and uaemust's of 000591 and
+// 000590 (what an e-invoice's customer document is) revert what their ups
+// added,
 // so that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -204,6 +206,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
 		{[]string{"000588_agent_run_claims"}, "agents", "run", "claimed_by", ""},
 		{[]string{"000589_agent_run_leases"}, "agents", "run", "lease_until", ""},
+		{[]string{"000591_validate_outgoing_einvoice_customer_document", "000590_outgoing_einvoice_customer_document"}, "einvoicing", "outgoing_einvoice",
+			"customer_document", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

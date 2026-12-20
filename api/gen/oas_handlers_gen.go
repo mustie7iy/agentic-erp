@@ -12169,8 +12169,11 @@ func (s *Server) handleClaimAgentRunRequest(args [1]string, argsEscaped bool, w 
 // `receivables.clearing_before_invoice`) and the open item's, in an open period. The down payment
 // becomes `cleared` when nothing of it is left. Requires status `received` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `clear`) and the ledger's events. Where the company's down
+// payment rule issues a tax invoice for an advance (UAE pack 2026.14, unsigned; ADR-0061 As built
+// A005), an invoice whose e-invoice is valid, and so final, takes no clearing (409
+// `receivables.einvoice_final`): its e-invoice states the advances cleared when it was rendered.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:clear
 func (s *Server) handleClearCustomerDownPaymentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -30275,8 +30278,30 @@ func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped
 // specialist). A customer document of a company the caller may not act in, or none, is refused as not
 // found (422 `request.reference_not_found`); one not posted is refused (409
 // `einvoicing.document_not_posted`); one of a company that is not in the UAE or not in AED (422
-// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. Human-only
-// (`x-agent: false`).
+// `einvoicing.not_a_uae_company`); 503 while the server has no object storage. A received customer
+// down payment (`customer_invoice_id` the down payment's id) is rendered as the tax invoice of the
+// advance where the company's down payment rule issues one
+// (`companies[].tax_settings.down_payments.tax_invoice`, from UAE pack 2026.14, unsigned until the tax
+// adviser signs: Decree-Law Art. 25(7), 67(1); the Ministry of Finance's UAE Electronic Invoicing
+// Guidelines v2.1, Appendix 5 §17.1; ADR-0061 As built A005): a tax invoice 380 numbered as the down
+// payment (a commercial invoice 480, naming the buyer's legal registration, for an advance under an
+// exempt or out-of-scope code, as for any document of such lines only), dated and due on its receipt's
+// posting date, of one line, the advance net of VAT under its tax code, its VAT, and its gross
+// payable, the e-invoice's `customer_document` `customer_down_payment`; without the rule it is refused
+// (422 `einvoicing.advance_not_invoiced`), and one not received (requested, cancelled or reversed) is
+// refused as not posted. Under the rule, a final invoice cites the tax invoice of each advance cleared
+// against it (IBG-03: the down payment's number, IBT-025, and its receipt's date, IBT-026) and shows
+// them as the rule's `final_invoice` says: `balance`, the pack's reading, states only what the
+// advances left (and so do the e-invoice's `net_amount`, `tax_amount` and `gross_amount`), each line
+// of an advance's tax code reduced by its share of the advance's base and VAT by the lines' net
+// amounts and VAT, the totals, the VAT breakdown and the amounts in AED likewise, no paid amount (an
+// advance under a tax code the invoice's lines cannot take it from keeps the document invalid,
+// `einvoicing.pint_ae.advance`); `paid_amount` states the whole supply, as do the e-invoice's amounts,
+// the advances as the paid amount (`cbc:PrepaidAmount`, IBT-113) and the gross less them payable. The
+// advances are read again under the invoice's row lock before the e-invoice is kept: one cleared or a
+// clearing reversed meanwhile is refused (409 `einvoicing.advances_changed`) to be rendered again;
+// once valid, the invoice's advances are neither cleared nor reset (`receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/outgoing-e-invoices
 func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -30427,7 +30452,7 @@ func (s *Server) handleCreateOutgoingEInvoiceRequest(args [0]string, argsEscaped
 		mreq := middleware.Request{
 			Context:          ctx,
 			OperationName:    CreateOutgoingEInvoiceOperation,
-			OperationSummary: "Render a posted customer invoice or credit memo as a PINT AE e-invoice",
+			OperationSummary: "Render a posted customer invoice or credit memo, or a received customer down payment, as a PINT AE e-invoice",
 			OperationID:      "createOutgoingEInvoice",
 			Body:             request,
 			RawBody:          rawBody,
@@ -147787,8 +147812,10 @@ func (s *Server) handleReverseCustomerDownPaymentRequest(args [1]string, argsEsc
 // while what the clearing posted was cleared since, such as its credit by the customer's payment (409
 // `ledger.clearing_lines_cleared`): that is undone first. Requires status `received` or `cleared` (409
 // `receivables.invalid_status`); `If-Match` is the down payment's version. Audited and published as
-// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Human-only
-// (`x-agent: false`).
+// CustomerDownPaymentChanged (`change` `reverse_clearing`) and the ledger's events. Where the
+// company's down payment rule issues a tax invoice for an advance (ADR-0061 As built A005), a clearing
+// against an invoice whose e-invoice is valid is not reversed (409 `receivables.einvoice_final`).
+// Human-only (`x-agent: false`).
 //
 // POST /v1/customer-down-payments/{id}:reverseClearing
 func (s *Server) handleReverseCustomerDownPaymentClearingRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
