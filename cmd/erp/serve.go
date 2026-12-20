@@ -245,9 +245,8 @@ func (r *runner) recover(ctx context.Context) error {
 			if r.notOurs[q.Agent] || !runnable(q.Agent) || !q.LeasePassed {
 				continue
 			}
-			reason := fmt.Sprintf("Its runner was lost: the lease it held ended at %s without being renewed.", q.LeaseUntil.UTC().Format(time.RFC3339))
 			var failed queuedRun
-			err := r.call(ctx, http.MethodPost, "/v1/agent-runs/"+q.ID+":fail", nil, map[string]string{"reason": reason}, fmt.Sprintf(`"%d"`, q.Version), &failed)
+			err := r.call(ctx, http.MethodPost, "/v1/agent-runs/"+q.ID+":fail", nil, map[string]string{"reason": lostReason(q)}, fmt.Sprintf(`"%d"`, q.Version), &failed)
 			var apiErr *apitools.Error
 			switch {
 			case errors.As(err, &apiErr) && (apiErr.Status == http.StatusConflict || apiErr.Status == http.StatusPreconditionFailed):
@@ -264,6 +263,17 @@ func (r *runner) recover(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// lostReason is why a run whose lease passed is failed: when the lease
+// ended, as the API gave it. A run the API reports lease_passed without
+// its lease_until (a newer server's answer, or a bug) is failed all the
+// same, without the time, rather than stopping the runner on a nil time.
+func lostReason(q queuedRun) string {
+	if q.LeaseUntil == nil {
+		return "Its runner was lost: the lease it held ended without being renewed."
+	}
+	return fmt.Sprintf("Its runner was lost: the lease it held ended at %s without being renewed.", q.LeaseUntil.UTC().Format(time.RFC3339))
 }
 
 // claim claims the queued run at the version read: the claimed run, or

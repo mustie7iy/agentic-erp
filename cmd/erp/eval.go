@@ -83,7 +83,7 @@ func analyticsEval(ctx context.Context, env eval.Env) error {
 		return fmt.Errorf("analytics: the task's earlier questions: %w", err)
 	}
 	m, _ := analytics.DefaultModel() // embedded, and TestModelLoadsAndValidates proves it parses
-	facts, err := analytics.Source{API: env.Agent}.Facts(ctx, m, time.Now())
+	facts, err := analytics.Source{API: env.Agent}.Facts(ctx, m, agentDay())
 	if err != nil {
 		return fmt.Errorf("analytics: read the facts: %w", err)
 	}
@@ -331,13 +331,13 @@ func apExceptions(ctx context.Context, env eval.Env) error {
 var evalModels = func(alias string) eval.Models { return eval.Gateway{Alias: alias} }
 
 // agentDay is the clock the count planning and demand forecasting agents
-// read their run's day (a company's date) from; their replay cells fix it.
-// nil means the wall clock; the eval replays set
+// read their run's day (a company's date) from, and the analytics
+// evaluation its facts' as-of time: the wall clock; the eval replays set
 // the replay cell's, so an agent's day is the day the cell posted its
 // documents on (the demand forecasting agent's weeks are counted from it,
 // and on a day of another week than the cell's fixed one its forecast of
 // the case's goods issue moved a week back).
-var agentDay func() time.Time
+var agentDay = time.Now
 
 // evalMint mints the throwaway tenants' tokens: the local cell's
 // development issuer; tests mint from theirs.

@@ -93,9 +93,10 @@ func (s *Server) agentRunAsk(w http.ResponseWriter, r *http.Request, p *person) 
 	}
 	a, known := askableNamed(r.PostForm.Get(ui.FieldAgentRunAgent))
 	if !known {
-		// Not the page's form: its agent is one the form offers.
-		s.render(w, r, http.StatusBadRequest, ui.Problem(s.chrome(r, i18n.RefusedTitle), i18n.RefusedTitle, i18n.ProblemInvoiceBody,
-			ui.NewAgentRunPath, i18n.AgentRunsTitle))
+		// Not the page's form, whose agent is one the form offers: said as
+		// the address naming such an agent is, above the agents to choose.
+		s.render(w, r, http.StatusBadRequest, ui.AgentRunFormPage(s.page(i18n.AgentRunNewTitle, ui.AgentRunsPath, p, m),
+			ui.AgentRunForm{Choices: agentRunChoices(), Unknown: true}))
 		return
 	}
 	values, params := a.typed(r.PostForm)

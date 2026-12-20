@@ -353,3 +353,22 @@ func TestFilterScopeKeepsTheLeadingLedger(t *testing.T) {
 		})
 	}
 }
+
+// TestMockBatchDates: the threadlocker's batches are made in the
+// extract's year and kept two years on, so an extract of any year takes
+// over stock that has not expired (the walkthrough's PREV).
+func TestMockBatchDates(t *testing.T) {
+	for _, year := range []string{"2025", "2031"} {
+		t.Run(year, func(t *testing.T) {
+			var got []string
+			for _, b := range GenerateMockThrough(42, year, 9).MCH1 {
+				got = append(got, b.CHARG+" "+b.HSDAT+" "+b.VFDAT)
+			}
+			next := map[string]string{"2025": "2027", "2031": "2033"}[year]
+			want := []string{"L25091 " + year + "0915 " + next + "0914", "L25110 " + year + "1101 " + next + "1031"}
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
