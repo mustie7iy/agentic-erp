@@ -288,7 +288,9 @@ func applyContractPrice(item *Item, contract *Contract, it ItemInput, field stri
 // proposed before S1e3) keeps the one it has; one it adds, or adds back
 // under a removed item's number, takes none. An item keeps the catalog
 // item it was ordered from (V219) when a change rewrites it, which names
-// none; one added back under a removed item's number names its own.
+// none, while its material and contract item stay the same: other goods
+// are not the catalog item's, so their spend is never reported under it.
+// One added back under a removed item's number names its own.
 func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items []Item, valued bool) error {
 	n := len(items)
 	nos, materials, descriptions, quantities, units := make([]int32, n), make([]*uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n)
