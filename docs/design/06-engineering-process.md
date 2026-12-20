@@ -443,7 +443,13 @@ larger or self-hosted ones:
   PR #157's run 46191667623) were three identical runs of binaries
   without the race detector. `make ci-local`'s full form does the same:
   the suite three times with `-skip '^TestWalkthrough$'`, then the
-  walkthrough once. `weekly.yml`'s shuffle job runs the race plan's
+  walkthrough once. It also runs the browser suite (`internal/web/e2e`)
+  apart, in the race plan's parts, one `go test` each
+  (`ci-shards.sh run package internal/web/e2e`), as the `race` jobs do:
+  one run of it without the race detector took 1783 to 1910 s in the
+  light form's reports of 19–20 December 2026, so its three race runs in
+  the suite's one `go test` were far past the 60-minute limit.
+  `weekly.yml`'s shuffle job runs the race plan's
   shards, one job each, as the `race` jobs do (`ci-shards.sh run race`,
   after its own `shuffle-shards` job's `check` and `matrix`), with the
   `race` jobs' 60-minute limit: in one job the suite outgrew any limit
@@ -454,7 +460,8 @@ larger or self-hosted ones:
   other than once, or when any other test is planned once, and
   `scripts/test-ci-shards.sh` proves on a tree of its own that every
   shard's `go test` runs the test of `ONCE` once and every other piece
-  three times, holds `make ci-local`'s whole-suite run to the same, and
+  three times, holds `make ci-local`'s whole-suite run to the same (the
+  browser suite in its parts), and
   holds the weekly shuffle job to the shards (no `go test` of its own). A
   walkthrough against race-built binaries is a tracker leaf of its own,
   waiting for the product owner. `TestWalkthrough` builds every binary

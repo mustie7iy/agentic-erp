@@ -39,6 +39,11 @@
 #                                        it for their own plan's
 #   ci-shards.sh run race|coverage N     runs shard N (coverage: writes
 #                                        COVERAGE_DIR/shard-N.profile)
+#   ci-shards.sh run package DIR         runs one package as the race plan
+#                                        does, in all its shards: whole, or
+#                                        each of its pieces in a go test of
+#                                        its own (scripts/ci-local.sh's full
+#                                        form, for the browser suite)
 #   ci-shards.sh run short               the suite in short mode without
 #                                        the race detector (ci.yml's short
 #                                        job), a heavy package in parts
@@ -394,7 +399,7 @@ piece_expr() {
 # time, then each other piece on its own. Every piece runs even after one
 # fails, so one job shows every failure of its shard.
 run_race() {
-  local n="$1" planned mine whole=() rc=0 dir piece expr count
+  local n="$1" planned mine whole=() rc=0 dir
   planned="$(plan race)" || return 1
   mine="$(awk -v n="$n" '$1 == n' <<<"$planned")"
   [ -n "$mine" ] || { echo "ci-shards: the race plan has no shard $n" >&2; return 1; }
@@ -417,14 +422,47 @@ run_race() {
   if [ "${#whole[@]}" -gt 0 ]; then
     go test -race -shuffle=on -count=3 -timeout 45m -p 2 "${whole[@]}" || rc=1
   fi
+  race_pieces "$(awk '$3 != "-" {print $2, $3}' <<<"$mine")" || rc=1
+  return "$rc"
+}
+
+# race_pieces PIECES runs each "dir piece" line of PIECES, pieces of the
+# race plan other than a whole package, in a go test of its own: three
+# runs, or one for a run of a test run alone (#1 to #3) or of ONCE. Every
+# piece runs even after one fails.
+race_pieces() {
+  local rc=0 dir piece expr count
   while read -r dir piece; do
+    [ -n "$dir" ] || continue
     count=3
     case "$piece" in *'#once' | *'#'[123]) count=1 ;; esac
     piece_expr "$dir" "$piece" -race || rc=1
     [ -n "$expr" ] || continue
     go test -race -shuffle=on -count="$count" -timeout 45m -run "$expr" "./$dir" || rc=1
-  done < <(awk '$3 != "-" {print $2, $3}' <<<"$mine")
+  done <<<"$1"
   return "$rc"
+}
+
+# run_package DIR runs one package of the race plan as its shards would,
+# one piece after another: a package the plan keeps whole in one go test
+# of three runs, a split one piece by piece (race_pieces). The full form
+# of scripts/ci-local.sh runs the browser suite so: in one go test its
+# three runs outgrew go test's limit (some 30 minutes a run without the
+# race detector by December 2026), while its parts are planned to fit
+# one each.
+run_package() {
+  local dir="$1" planned mine
+  planned="$(plan race)" || return 1
+  mine="$(awk -v d="$dir" '$2 == d {print $2, $3}' <<<"$planned")"
+  [ -n "$mine" ] || { echo "ci-shards: the race plan has no package $dir" >&2; return 1; }
+  cd "$root"
+  if [ "$mine" = "$dir -" ]; then
+    echo "$dir whole"
+    go test -race -shuffle=on -count=3 -timeout 45m "./$dir"
+    return
+  fi
+  echo "$dir in $(wc -l <<<"$mine" | tr -d ' ') pieces: $(awk '{print $2}' <<<"$mine" | paste -sd' ' -)"
+  race_pieces "$mine"
 }
 
 # run_short runs the short plan: the whole packages in one go test as the
@@ -537,12 +575,13 @@ run)
   case "${2:-}" in
   race) run_race "${3:?shard number}" ;;
   coverage) run_coverage "${3:?shard number}" ;;
+  package) run_package "${3:?package directory}" ;;
   short) run_short ;;
-  *) echo "ci-shards: run race|coverage N | run short" >&2; exit 2 ;;
+  *) echo "ci-shards: run race|coverage N | run package DIR | run short" >&2; exit 2 ;;
   esac
   ;;
 *)
-  echo "usage: ci-shards.sh plan race|coverage|short | matrix | check | tests DIR PART PARTS [MODE] | verify DIR PARTS [FLAG...] | run race|coverage N | run short | gate" >&2
+  echo "usage: ci-shards.sh plan race|coverage|short | matrix | check | tests DIR PART PARTS [MODE] | verify DIR PARTS [FLAG...] | run race|coverage N | run package DIR | run short | gate" >&2
   exit 2
   ;;
 esac
