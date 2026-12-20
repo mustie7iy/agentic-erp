@@ -10382,10 +10382,15 @@ step_controls() {
   refused 403 identity.permission_missing createControlSignOff -p "id=$CONTROL" \
     -body "{\"period\": \"$period\", \"conclusion\": \"effective\", \"comment\": \"Every run released by another person.\"}"
   as ada
-  say "Ada creates the control owner's role and gives it to Tara and Tom, who own Maple's treasury controls:"
+  say "Ada creates the control owner's role, which signs off and reads the library it signs in, and gives it to"
+  say "Tara and Tom, who own Maple's treasury controls:"
   api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "control_owner", "name": "Control owner"}'
   role=$(field .id)
-  grant "$role" grc.control.sign_off
+  # The read too, so a control owner whose job role does not read the
+  # library (Tom's treasurer) opens a control and its sign-off form in the
+  # web workspace, where the API's owner-only refusal shows (the
+  # demonstration script, po:2026-12-09).
+  grant "$role" grc.control.read grc.control.sign_off
   tom=$(awk -F'\t' '$2 == "Tom Treasurer" { print $1 }' "$WORK/names")
   [ -n "$tom" ] || fail "step 1's Tom is not there"
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$tom\", \"role_id\": \"$role\"}"
