@@ -1,6 +1,9 @@
 package db
 
 import (
+	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +16,8 @@ import (
 // ADR-0075 As built V158): a segment names a characteristic, its item key
 // as a sales item's, once per combination and kept; a line names one of
 // its tenant's, held on the table and every partition; the item key of a
-// customer invoice item (000592_customer_invoice_item_key).
+// customer invoice item (000592_customer_invoice_item_key); balances by
+// segment (000595_profitability_segment_balance, V157).
 
 const profitabilitySegmentSQL = `INSERT INTO ledger.profitability_segment (tenant_id, id, customer_id, item_key) VALUES ($1, $2, $3, $4)`
 
@@ -72,19 +76,25 @@ func ptr[T any](v T) *T { return &v }
 // segmentLine inserts an entry of the fixture's company in March 2026 whose
 // expense line carries the profitability segment given.
 func (f fixture) segmentLine(tx pgx.Tx, segment *uuid.UUID) error {
+	_, err := f.segmentEntry(tx, segment)
+	return err
+}
+
+// segmentEntry is segmentLine, giving the entry's id.
+func (f fixture) segmentEntry(tx pgx.Tx, segment *uuid.UUID) (uuid.UUID, error) {
 	je := id()
 	if err := exec(tx, `INSERT INTO ledger.journal_entry (tenant_id, fiscal_year, id, legal_entity_id, ledger_id, fiscal_period, document_type,
 		document_number, document_date, posting_date, currency_tc, currency_lc, currency_gc, rate_tc_lc, rate_lc_gc, source_context, posted_by)
 		VALUES ($1,2026,$2,$3,$4,3,'SA',$5,'2026-03-10','2026-03-10','USD','USD','EUR',1,0.9,'ledger',$6)`,
 		f.tenant, je, f.entity, f.ledger, je.String()[24:], f.actor); err != nil {
-		return err
+		return je, err
 	}
 	const line = `INSERT INTO ledger.journal_line (tenant_id, fiscal_year, journal_entry_id, line_no, legal_entity_id, ledger_id, fiscal_period,
 		posting_date, account_id, amount_tc, amount_lc, amount_gc, profitability_segment_id) VALUES ($1,2026,$2,$3,$4,$5,3,'2026-03-10',$6,$7,$7,$8,$9)`
 	if err := exec(tx, line, f.tenant, je, 1, f.entity, f.ledger, f.expense, 100, 90, segment); err != nil {
-		return err
+		return je, err
 	}
-	return exec(tx, line, f.tenant, je, 2, f.entity, f.ledger, f.bank, -100, -90, nil)
+	return je, exec(tx, line, f.tenant, je, 2, f.entity, f.ledger, f.bank, -100, -90, nil)
 }
 
 func TestJournalLineProfitabilitySegment(t *testing.T) {
@@ -232,5 +242,99 @@ func TestCostOfSalesCharacteristics(t *testing.T) {
 			[]stmt{s.header("OD1", "created"), step(`INSERT INTO shipping.outbound_delivery_item (tenant_id, outbound_delivery_id, item_no,
 				order_item_no, material_id, description, quantity, uom_code, item_key) VALUES ($1, $2, 1, 1, gen_random_uuid(), 'Bracket', 5, 'BOX', 'K')`,
 				s.tenant, s.delivery)}, "delivery items or movements with profitability characteristics exist")
+	})
+}
+
+// segmentBalances lists the tenant's segment balances as "account/segment
+// debit_lc/credit_lc", sorted, as the query reads them (testDB or a
+// transaction of the test's).
+func (f fixture) segmentBalances(t *testing.T, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) []string {
+	t.Helper()
+	rows, _ := q.Query(t.Context(), `SELECT account_id, profitability_segment_id, debit_lc, credit_lc
+		FROM ledger.profitability_segment_balance WHERE tenant_id = $1`, f.tenant)
+	var out []string
+	var account, segment uuid.UUID
+	var debit, credit int64
+	if _, err := pgx.ForEachRow(rows, []any{&account, &segment, &debit, &credit}, func() error {
+		out = append(out, fmt.Sprintf("%s/%s %d/%d", account, segment, debit, credit))
+		return nil
+	}); err != nil {
+		t.Fatalf("read segment balances: %v", err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestProfitabilitySegmentBalance: marking an entry projected adds its
+// lines with a segment to ledger.profitability_segment_balance once (V157,
+// 000595); only the projection writes balances, of the tenant's segments;
+// the migration adds the lines projected before it.
+func TestProfitabilitySegmentBalance(t *testing.T) {
+	need(t)
+	f := newFixture(t)
+	c := centerFixture{fixture: f}
+	segment := id()
+	mustApp(t, f.tenant, func(tx pgx.Tx) error { return exec(tx, profitabilitySegmentSQL, f.tenant, segment, id(), "BRACKET-M8") })
+	post := func(t *testing.T) {
+		t.Helper()
+		var je uuid.UUID
+		mustApp(t, f.tenant, func(tx pgx.Tx) error {
+			var err error
+			je, err = f.segmentEntry(tx, &segment)
+			return err
+		})
+		c.enqueue(t, je)
+	}
+	check := func(t *testing.T, step string, want ...string) {
+		t.Helper()
+		if got := f.segmentBalances(t, testDB); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: got %v, want %v", step, got, want)
+		}
+	}
+	post(t)
+	check(t, "queued, not projected")
+	c.projectAll(t)
+	once := fmt.Sprintf("%s/%s 100/0", f.expense, segment)
+	t.Run("the first projection adds the lines with a segment", func(t *testing.T) { check(t, "projected", once) })
+	t.Run("a projected entry is not counted again", func(t *testing.T) {
+		c.projectAll(t)
+		check(t, "projected twice", once)
+	})
+	t.Run("a later entry adds to the balance of its key", func(t *testing.T) {
+		post(t)
+		c.projectAll(t)
+		check(t, "later", fmt.Sprintf("%s/%s 200/0", f.expense, segment))
+	})
+	t.Run("the migration adds the lines projected before it", func(t *testing.T) {
+		tx, err := testDB.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(context.Background())
+		m := migrationNamed(t, "000595_profitability_segment_balance")
+		for _, sql := range []string{m.Down, m.Up} {
+			if err := exec(tx, sql); err != nil {
+				t.Fatalf("the migration again: %v", err)
+			}
+		}
+		if got, want := f.segmentBalances(t, tx), []string{fmt.Sprintf("%s/%s 200/0", f.expense, segment)}; fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("after the up: got %v, want %v", got, want)
+		}
+	})
+	t.Run("only the projection writes balances", func(t *testing.T) {
+		err := asApp(t, f.tenant, func(tx pgx.Tx) error {
+			return exec(tx, `INSERT INTO ledger.profitability_segment_balance (tenant_id, ledger_id, legal_entity_id, account_id, profitability_segment_id,
+				fiscal_year, fiscal_period, currency_tc) VALUES ($1, $2, $3, $4, $5, 2026, 4, 'USD')`, f.tenant, f.ledger, f.entity, f.expense, segment)
+		})
+		failsWith(t, err, "permission denied")
+	})
+	t.Run("a balance's segment is one of the tenant's", func(t *testing.T) {
+		err := inRole(t, "erp_projector", func(tx pgx.Tx) error {
+			return exec(tx, `INSERT INTO ledger.profitability_segment_balance (tenant_id, ledger_id, legal_entity_id, account_id, profitability_segment_id,
+				fiscal_year, fiscal_period, currency_tc) VALUES ($1, $2, $3, $4, $5, 2026, 4, 'USD')`, f.tenant, f.ledger, f.entity, f.expense, id())
+		})
+		failsWith(t, err, "profitability_segment_balance_segment_fkey")
 	})
 }

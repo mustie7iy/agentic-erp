@@ -424,6 +424,7 @@ var operationRolesOidc = map[string][]string{
 	GetSalesPriceOperation:                               []string{},
 	GetSchemaOperation:                                   []string{},
 	GetSegmentOperation:                                  []string{},
+	GetSegmentMarginReportOperation:                      []string{},
 	GetSerialNumberOperation:                             []string{},
 	GetSodRuleOperation:                                  []string{},
 	GetSopPlanOperation:                                  []string{},

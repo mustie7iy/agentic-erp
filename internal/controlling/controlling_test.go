@@ -3,6 +3,7 @@ package controlling_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,8 +56,21 @@ func withAssessmentAccount(doc *config.Config) {
 
 func setup(t *testing.T) plan {
 	t.Helper()
-	e := fixture.New(t, perms...)
-	return plan{Env: e, c: e.CostCenters(t, withAssessmentAccount), office: e.Account(t, "2000", "520000"), revenue: e.Account(t, "2000", "400000"),
+	return setupWith(t, nil)
+}
+
+// setupWith is setup with the configuration changed by more (nil: none)
+// and the extra permissions.
+func setupWith(t *testing.T, more func(*config.Config), extra ...string) plan {
+	t.Helper()
+	e := fixture.NewWith(t, nil, more, append(slices.Clone(perms), extra...)...)
+	c := e.CostCenters(t, func(doc *config.Config) {
+		withAssessmentAccount(doc)
+		if more != nil {
+			more(doc)
+		}
+	})
+	return plan{Env: e, c: c, office: e.Account(t, "2000", "520000"), revenue: e.Account(t, "2000", "400000"),
 		bank: e.Account(t, "2000", "100000"), assessed: e.Account(t, "2000", "695000")}
 }
 
@@ -205,7 +219,7 @@ func endpoints(t *testing.T) *controlling.Endpoints {
 		t.Fatal(err)
 	}
 	return &controlling.Endpoints{Pages: pages, LegalEntities: tenancy.Directory{}, Ledger: ledger.AssignmentBalances{}, Settings: configuration.Settings{},
-		Postings: postings(), Calendar: ledger.Calendar{LegalEntities: tenancy.Directory{}}}
+		Postings: postings(), Calendar: ledger.Calendar{LegalEntities: tenancy.Directory{}}, Partners: partner.Payees{}}
 }
 
 // postings is the ledger's posting port as the controlling context posts

@@ -77833,6 +77833,245 @@ func (s *Server) handleGetSegmentRequest(args [1]string, argsEscaped bool, w htt
 	}
 }
 
+// handleGetSegmentMarginReportRequest handles getSegmentMarginReport operation.
+//
+// Revenue, cost of sales and contribution margin by profitability segment of one legal entity over a
+// range of periods of a fiscal year (ADR-0075 As built V157), from the general ledger's leading
+// ledger, in the legal entity's local currency, exact at the moment of the read. It reads the accounts
+// the margin report reads (`getMarginReport`): the revenue is the credits less the debits on the
+// accounts of type `revenue`, the cost of sales the debits less the credits on the accounts the
+// configuration names for the legal entity's chart
+// (`controlling.margin_report[].cost_of_sales_accounts`), and the contribution margin the revenue less
+// the cost of sales; per profitability segment, the customer and item key the ledger derived on each
+// line at posting (V158) on the accounts the configuration names
+// (`controlling.profitability_segments`). The cost of sales of a segment is what the ledger holds for
+// it: the cost of goods sold its goods issues and returns posted, and what a person posts by journal
+// entry with a segment. Rows come by the segment's id, about the order the segments were first posted
+// in; a segment with neither revenue nor cost of sales in the periods has no row. The lines that carry
+// no segment (on an account whose lines carry none, posted before the configuration named the account,
+// or deriving neither characteristic) are one last row, `unassigned`, present when its revenue or cost
+// of sales is not zero, so the rows of every page add up to `totals`, the legal entity's revenue, cost
+// of sales and contribution margin in the periods, given on every page and equal to the margin
+// report's. With `customer_id` or `item_key` the rows are the segments of that customer or item key,
+// `totals` their sum, and there is no `unassigned` row; a customer the tenant does not have selects no
+// segment. When the configuration names no cost of sales accounts for the chart, `cost_of_sales_named`
+// is false and the cost of sales is zero. Customers are named as the profitability report names them.
+// A legal entity that does not exist or that the caller cannot act in is answered as missing (422
+// `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts, so besides
+// `controlling.profitability.read` the caller needs `ledger.entry.read`, as for the margin report
+// (`x-also-permissions`; 403 `identity.permission_missing` otherwise).
+//
+// GET /v1/segment-margin-report
+func (s *Server) handleGetSegmentMarginReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSegmentMarginReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/segment-margin-report"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetSegmentMarginReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetSegmentMarginReportOperation,
+			ID:   "getSegmentMarginReport",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetSegmentMarginReportOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetSegmentMarginReportParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetSegmentMarginReportRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetSegmentMarginReportOperation,
+			OperationSummary: "Read a company's contribution margin by profitability segment",
+			OperationID:      "getSegmentMarginReport",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "fiscal_year",
+					In:   "query",
+				}: params.FiscalYear,
+				{
+					Name: "fiscal_period_from",
+					In:   "query",
+				}: params.FiscalPeriodFrom,
+				{
+					Name: "fiscal_period_to",
+					In:   "query",
+				}: params.FiscalPeriodTo,
+				{
+					Name: "customer_id",
+					In:   "query",
+				}: params.CustomerID,
+				{
+					Name: "item_key",
+					In:   "query",
+				}: params.ItemKey,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetSegmentMarginReportParams
+			Response = GetSegmentMarginReportRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetSegmentMarginReportParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetSegmentMarginReport(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetSegmentMarginReport(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetSegmentMarginReportResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetSerialNumberRequest handles getSerialNumber operation.
 //
 // One serial number (ADR-0082 As built S2g; SAP IQ03's serial number history, from memory): its

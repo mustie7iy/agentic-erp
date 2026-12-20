@@ -4390,8 +4390,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller reads revenue, cost of sales and contribution margin per profitability segment per period from the general ledger, the lines without a segment one unassigned row, the totals the margin report's (GET /v1/segment-margin-report)",
+        "r": "V157 · ADR-0075 As built V157 · migration 000595 (ledger.profitability_segment_balance) · ledger.AssignmentBalances.SegmentMargin · controlling.Endpoints.GetSegmentMarginReport · TestSegmentMarginReport, TestSegmentMarginReportSelections, TestSegmentMarginReportPages, TestSegmentMarginReportWithoutSegments, TestSegmentMarginReportRefusals, TestSegmentMarginDatabaseFailures, TestSegmentMarginReportBudget, TestProfitabilitySegmentBalance · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: profitability segment variants: cost of sales and contribution margins per segment (needs stock valuation, outside the required scope), further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: profitability segment variants: further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

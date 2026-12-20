@@ -61,11 +61,15 @@ type Margin struct {
 }
 
 // marginAccounts are the company's accounts the margin is read on ($1 the
-// legal entity, $9 the cost of sales accounts' numbers): its revenue
-// accounts, and the expense accounts among the numbers.
-const marginAccounts = `SELECT a.id, a.account_type = 'revenue' AS revenue FROM ledger.gl_account a
+// legal entity, numbers the placeholder of the cost of sales accounts'
+// numbers): its revenue accounts, and the expense accounts among the
+// numbers. The segment margin reads the same accounts (SegmentMargin), so
+// its totals are the margin report's.
+func marginAccounts(numbers string) string {
+	return `SELECT a.id, a.account_type = 'revenue' AS revenue FROM ledger.gl_account a
 	JOIN ledger.company_account ca ON ca.tenant_id = a.tenant_id AND ca.account_id = a.id AND ca.legal_entity_id = $1
-	WHERE a.account_type = 'revenue' OR (a.account_type = 'expense' AND a.number = ANY($9))`
+	WHERE a.account_type = 'revenue' OR (a.account_type = 'expense' AND a.number = ANY(` + numbers + `))`
+}
 
 // marginCompany are the company's balances by account, credit positive,
 // in periods $4 to $5 of $3 fiscal year in $2 ledger, as the trial
@@ -106,7 +110,7 @@ func (AssignmentBalances) Margin(ctx context.Context, q MarginQuery) (Margin, er
 	}
 	// $1-$8 are the profit center report's (rows); $9 the cost of sales
 	// accounts, $10 and $11 the key the page starts after, $12 its size.
-	rows, _ := tx.Query(ctx, `WITH acc AS MATERIALIZED (`+marginAccounts+`),
+	rows, _ := tx.Query(ctx, `WITH acc AS MATERIALIZED (`+marginAccounts("$9")+`),
 		company AS (SELECT `+marginSums+` FROM (`+marginCompany+`) u JOIN acc ON acc.id = u.account_id),
 		centers AS (SELECT u.center_id, `+marginSums+` FROM (SELECT b.center_id, b.account_id, b.credit_lc - b.debit_lc AS net
 			FROM (`+profitCenterBalances.rows()+`) b) u JOIN acc ON acc.id = u.account_id GROUP BY 1),

@@ -111,7 +111,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // askrun3's of 000589 (agent runs' leases), and profseg's of 000591 and
 // 000590 (profitability segments on journal lines), 000592 (a customer
 // invoice item's key) and 000593 (cost of sales characteristics), each
-// with 000594 (their checks validated), revert what their ups added, so
+// with 000594 (their checks validated), and of 000595 (balances by
+// profitability segment), revert what their ups added, so
 // that each up applies again after its down (06 §6.4: a down reverts
 // its up, and TestMigrationsRevertCleanly, reverting the whole chain,
 // would not see one that left its columns behind).
@@ -207,10 +208,11 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000587_agent_runs"}, "agents", "run", "agent", ""},
 		{[]string{"000588_agent_run_claims"}, "agents", "run", "claimed_by", ""},
 		{[]string{"000589_agent_run_leases"}, "agents", "run", "lease_until", ""},
-		{[]string{"000591_validate_profitability_segment", "000590_profitability_segment"}, "ledger", "journal_line", "profitability_segment_id", ""},
+		{[]string{"000595_profitability_segment_balance", "000591_validate_profitability_segment", "000590_profitability_segment"}, "ledger", "journal_line", "profitability_segment_id", ""},
 		{[]string{"000594_validate_item_key_checks", "000592_customer_invoice_item_key"}, "receivables", "customer_invoice_item", "item_key", ""},
 		{[]string{"000594_validate_item_key_checks", "000593_cost_of_sales_segments"}, "inventory", "movement", "customer_id", ""},
 		{[]string{"000594_validate_item_key_checks", "000593_cost_of_sales_segments"}, "shipping", "outbound_delivery_item", "item_key", ""},
+		{[]string{"000595_profitability_segment_balance"}, "ledger", "profitability_segment_balance", "debit_lc", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

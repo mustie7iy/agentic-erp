@@ -24800,9 +24800,11 @@ ask_agent_served() {
 # the customer and tax lines none. Alex posts a revenue correction by
 # journal entry: the line entering the item key alone takes the entry's
 # customer, and its reversal copies the segments; a segment on the bank
-# account is refused. Lines posted before the change keep none.
+# account is refused. Lines posted before the change keep none. Then
+# Carla reads the contribution margin by segment (V157,
+# profitability_segment_margin).
 step_profitability_segments() {
-  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused"
+  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157)"
   local base cr request sales bank order doc entry tag je number
   local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-")" else "" end)"'
   local carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
@@ -24893,7 +24895,45 @@ step_profitability_segments() {
   entry=$(field '[.items[] | select(.id != "'"$doc"'")][0].journal_entry_id')
   QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
   expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
+  profitability_segment_margin
   passed
+}
+
+# profitability_segment_margin is V157 (ADR-0075 As built V157): Alex posts
+# the brackets' cost of sales with their segment, and Carla reads Maple's
+# contribution margin by profitability segment: Northwind's BRACKET-M8 with
+# the billing document's revenue, the cost Alex posted and their
+# difference; the M10 correction and its reversal leave no row; what no
+# segment carries is the unassigned row; the totals are the margin
+# report's, and the rows add up to them.
+profitability_segment_margin() {
+  local cc margin row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-")" end): revenue \(.revenue.amount), cost of sales \(.cost_of_sales.amount), margin \(.margin.amount) \(.margin.currency)"'
+  local sums='def cents: sub("\\."; "") | tonumber; "\([.items[].revenue.amount | cents] | add // 0) \([.items[].cost_of_sales.amount | cents] | add // 0) \([.items[].margin.amount | cents] | add // 0)"'
+  local totals='"\(.totals.revenue.amount) \(.totals.cost_of_sales.amount) \(.totals.margin.amount)"'
+  local cents_totals='def cents: sub("\\."; "") | tonumber; "\(.totals.revenue.amount | cents) \(.totals.cost_of_sales.amount | cents) \(.totals.margin.amount | cents)"'
+  as alex
+  QUIET=1 api 200 '' listCostCenters -p "legal_entity_id=$LE" -p code=CC-1100
+  cc=$(field '.items[0].id')
+  say "Alex posts the cost of the 20 brackets Northwind bought, CAD 96.00, on cost of sales 5000 with their segment:"
+  api 201 '"journal entry \(.document_number)", '"$segments" postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"header_text\": \"Cost of the M8 brackets sold to Northwind\", \"lines\": [
+    {\"account_id\": \"$(account 5000)\", \"amount\": {\"amount\": \"96.00\", \"currency\": \"CAD\"}, \"cost_center_id\": \"$cc\",
+      \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"-96.00\", \"currency\": \"CAD\"}}]}"
+  as carla
+  QUIET=1 api 200 '' getMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  margin=$(field "$totals")
+  say "Carla reads Maple's contribution margin of $YEAR by profitability segment (ADR-0075 As built V157): the margin"
+  say "report's revenue, cost of sales and margin, by the segment each line was posted with. Northwind's BRACKET-M8"
+  say "has the billing document's revenue and the cost Alex posted; the M10 correction and its reversal add up to"
+  say "nothing and have no row; the lines that carry no segment are the last row:"
+  api 200 "\"contribution margin by segment of $YEAR, in \(.currency); cost of sales accounts: \(.cost_of_sales_accounts | join(\", \"))\", (.items[] | $row), \"  totals: revenue \(.totals.revenue.amount), cost of sales \(.totals.cost_of_sales.amount), margin \(.totals.margin.amount) \(.totals.margin.currency)\"" \
+    getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  expect "Northwind's BRACKET-M8" "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8")] | map("\(.revenue.amount) \(.cost_of_sales.amount) \(.margin.amount)") | join(", ")')" "235.00 96.00 139.00"
+  expect "the rows of BRACKET-M10" "$(field '[.items[] | select(.item_key == "BRACKET-M10")] | length')" 0
+  expect "the last row" "$(field '.items[-1].unassigned')" true
+  expect "the totals, the margin report's" "$(field "$totals")" "$margin"
+  expect "the rows add up to the totals" "$(field "$sums")" "$(field "$cents_totals")"
 }
 
 # profitability_goods_issue is step_profitability_segments' cost side:

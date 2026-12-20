@@ -60,6 +60,13 @@ func setupProfitable(t *testing.T) profitable {
 // customer inserts an active customer set up in company 2000.
 func (p profitable) customer(t *testing.T, number, name string) uuid.UUID {
 	t.Helper()
+	return customerOf(t, p.Env, number, name)
+}
+
+// customerOf inserts an active customer of the tenant set up in company
+// 2000 on its customer reconciliation account 120000.
+func customerOf(t *testing.T, p fixture.Env, number, name string) uuid.UUID {
+	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	pgtest.Exec(t, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, country_code, status, created_by, updated_by)
 		VALUES ($1, $2, $3, 'organization', $4, 'DE', 'active', $5, $5)`, p.Tenant.ID, id, number, name, p.Tenant.Human.ID)

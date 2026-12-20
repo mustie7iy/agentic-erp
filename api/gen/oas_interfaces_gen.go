@@ -1485,6 +1485,10 @@ type GetSchemaRes interface {
 	getSchemaRes()
 }
 
+type GetSegmentMarginReportRes interface {
+	getSegmentMarginReportRes()
+}
+
 type GetSegmentRes interface {
 	getSegmentRes()
 }

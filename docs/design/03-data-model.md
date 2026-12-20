@@ -1010,6 +1010,15 @@ erDiagram
     char currency_tc PK
     bigint debit_lc
     bigint credit_lc }
+  profitability_segment_balance { uuid ledger_id PK "V157"
+    uuid legal_entity_id PK
+    uuid account_id PK
+    uuid profitability_segment_id PK
+    smallint fiscal_year PK
+    smallint fiscal_period PK
+    char currency_tc PK
+    bigint debit_lc
+    bigint credit_lc }
 ```
 
 Rules enforced in the database:
@@ -1641,7 +1650,13 @@ the billed order item's key the segment is derived from;
 `shipping.outbound_delivery_item.item_key` the delivered order item's and
 `inventory.movement.customer_id`, `item_key` what a goods issue's or
 return's cost of goods sold line was posted with, which its reversal posts
-again (000593; its item key checks, and 000592's, validated by 000594). Partial indexes
+again (000593; its item key checks, and 000592's, validated by 000594). `profitability_segment_balance`
+(000595, V157) holds the local currency totals of the lines that carry a
+segment, per ledger, company, account, segment, year, period and
+transaction currency, kept by a trigger on `balance_projection` as
+`trading_partner_balance` is; its segment a `profitability_segment`
+(`profitability_segment_balance_segment_fkey`); only the projector writes
+it. The segment margin report reads it (ADR-0075 As built V157). Partial indexes
 `journal_line_cost_center` and `journal_line_profit_center` (company,
 center, year, period). The ledger derives and validates every line's
 centers before writing it; the database check of ADR-0050 §5's table at

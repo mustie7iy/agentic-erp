@@ -378,6 +378,7 @@ const (
 	GetSalesPriceOperation                               OperationName = "GetSalesPrice"
 	GetSchemaOperation                                   OperationName = "GetSchema"
 	GetSegmentOperation                                  OperationName = "GetSegment"
+	GetSegmentMarginReportOperation                      OperationName = "GetSegmentMarginReport"
 	GetSerialNumberOperation                             OperationName = "GetSerialNumber"
 	GetSodRuleOperation                                  OperationName = "GetSodRule"
 	GetSopPlanOperation                                  OperationName = "GetSopPlan"

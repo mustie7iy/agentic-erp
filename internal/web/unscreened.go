@@ -87,6 +87,7 @@ const (
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uSegmentMargin = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -159,6 +160,8 @@ var unscreened = map[string]noScreen{
 	"getPromiseToPay":           {catUndecided, uCollections, ""},
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
+	// controlling
+	"getSegmentMarginReport": {catUndecided, uSegmentMargin, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},

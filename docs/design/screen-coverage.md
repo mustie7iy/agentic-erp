@@ -24,7 +24,7 @@ An operation without a screen is in one of four categories:
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 50 | 50 | 0 | 0 | 0 | 0 |
+| controlling | 51 | 50 | 0 | 0 | 0 | 1 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 789 | 598 | 22 | 5 | 18 | 146 |
+| **All** | 790 | 598 | 22 | 5 | 18 | 147 |
 
 ## agents
 
@@ -402,6 +402,12 @@ An operation without a screen is in one of four categories:
 | `getStatisticalKeyFigure` | Get a statistical key figure | `GET /key-figures/{id}`, `GET /key-figures/{id}/post`, `POST /key-figures/{id}/post` |
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
+
+### Without a screen (1)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit
 

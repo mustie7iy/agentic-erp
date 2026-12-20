@@ -31801,6 +31801,7 @@ func (*ConflictHeaders) getRetentionStatusRes()                          {}
 func (*ConflictHeaders) getRevenueScheduleRes()                          {}
 func (*ConflictHeaders) getRfqComparisonRes()                            {}
 func (*ConflictHeaders) getSalesPriceRes()                               {}
+func (*ConflictHeaders) getSegmentMarginReportRes()                      {}
 func (*ConflictHeaders) getSupplierDeliveryPerformanceRes()              {}
 func (*ConflictHeaders) getSupplierInvoiceDocumentRes()                  {}
 func (*ConflictHeaders) getSupplierInvoiceRes()                          {}
@@ -64962,6 +64963,18 @@ func (*GetSegmentBadRequest) getSegmentRes() {}
 type GetSegmentForbidden Problem
 
 func (*GetSegmentForbidden) getSegmentRes() {}
+
+type GetSegmentMarginReportBadRequest Problem
+
+func (*GetSegmentMarginReportBadRequest) getSegmentMarginReportRes() {}
+
+type GetSegmentMarginReportForbidden Problem
+
+func (*GetSegmentMarginReportForbidden) getSegmentMarginReportRes() {}
+
+type GetSegmentMarginReportUnprocessableEntity Problem
+
+func (*GetSegmentMarginReportUnprocessableEntity) getSegmentMarginReportRes() {}
 
 type GetSegmentNotFound Problem
 
@@ -137706,6 +137719,253 @@ func (s *SegmentHeaders) SetResponse(val Segment) {
 
 func (*SegmentHeaders) createSegmentRes() {}
 
+// One page of a legal entity's contribution margin by profitability segment (ADR-0075 As built V157),
+// with the selection, the accounts counted as cost of sales and the totals on every page.
+// Ref: #/components/schemas/SegmentMarginReport
+type SegmentMarginReport struct {
+	// The rows on this page: segments by id, then the `unassigned` row.
+	Items []SegmentMarginRow `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+	// The legal entity.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Fiscal year of the selection.
+	FiscalYear int32 `json:"fiscal_year"`
+	// First period of the selection.
+	FiscalPeriodFrom int32 `json:"fiscal_period_from"`
+	// Last period of the selection.
+	FiscalPeriodTo int32 `json:"fiscal_period_to"`
+	// The legal entity's local currency, which every amount is in.
+	Currency string `json:"currency"`
+	// Whether the configuration names cost of sales accounts for the legal entity's chart
+	// (`controlling.margin_report`); false: the cost of sales is zero and the margin is the revenue.
+	CostOfSalesNamed bool `json:"cost_of_sales_named"`
+	// The numbers of the chart's accounts counted as cost of sales, in number order; empty when none is
+	// named.
+	CostOfSalesAccounts []string `json:"cost_of_sales_accounts"`
+	// The whole selection's totals, the same on every page and equal to the margin report's.
+	Totals MarginReportTotals `json:"totals"`
+}
+
+// GetItems returns the value of Items.
+func (s *SegmentMarginReport) GetItems() []SegmentMarginRow {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *SegmentMarginReport) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *SegmentMarginReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *SegmentMarginReport) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetFiscalPeriodFrom returns the value of FiscalPeriodFrom.
+func (s *SegmentMarginReport) GetFiscalPeriodFrom() int32 {
+	return s.FiscalPeriodFrom
+}
+
+// GetFiscalPeriodTo returns the value of FiscalPeriodTo.
+func (s *SegmentMarginReport) GetFiscalPeriodTo() int32 {
+	return s.FiscalPeriodTo
+}
+
+// GetCurrency returns the value of Currency.
+func (s *SegmentMarginReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetCostOfSalesNamed returns the value of CostOfSalesNamed.
+func (s *SegmentMarginReport) GetCostOfSalesNamed() bool {
+	return s.CostOfSalesNamed
+}
+
+// GetCostOfSalesAccounts returns the value of CostOfSalesAccounts.
+func (s *SegmentMarginReport) GetCostOfSalesAccounts() []string {
+	return s.CostOfSalesAccounts
+}
+
+// GetTotals returns the value of Totals.
+func (s *SegmentMarginReport) GetTotals() MarginReportTotals {
+	return s.Totals
+}
+
+// SetItems sets the value of Items.
+func (s *SegmentMarginReport) SetItems(val []SegmentMarginRow) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *SegmentMarginReport) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *SegmentMarginReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *SegmentMarginReport) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetFiscalPeriodFrom sets the value of FiscalPeriodFrom.
+func (s *SegmentMarginReport) SetFiscalPeriodFrom(val int32) {
+	s.FiscalPeriodFrom = val
+}
+
+// SetFiscalPeriodTo sets the value of FiscalPeriodTo.
+func (s *SegmentMarginReport) SetFiscalPeriodTo(val int32) {
+	s.FiscalPeriodTo = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *SegmentMarginReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetCostOfSalesNamed sets the value of CostOfSalesNamed.
+func (s *SegmentMarginReport) SetCostOfSalesNamed(val bool) {
+	s.CostOfSalesNamed = val
+}
+
+// SetCostOfSalesAccounts sets the value of CostOfSalesAccounts.
+func (s *SegmentMarginReport) SetCostOfSalesAccounts(val []string) {
+	s.CostOfSalesAccounts = val
+}
+
+// SetTotals sets the value of Totals.
+func (s *SegmentMarginReport) SetTotals(val MarginReportTotals) {
+	s.Totals = val
+}
+
+func (*SegmentMarginReport) getSegmentMarginReportRes() {}
+
+// A row of the segment margin report (ADR-0075 As built V157): a profitability segment's revenue, cost
+// of sales and contribution margin in the selection, or, as `unassigned`, those of the lines that
+// carry no segment; in the legal entity's local currency.
+// Ref: #/components/schemas/SegmentMarginRow
+type SegmentMarginRow struct {
+	// The profitability segment; absent on the `unassigned` row.
+	ProfitabilitySegmentID OptUUID `json:"profitability_segment_id"`
+	// The segment's customer (business partner); absent on the `unassigned` row and on a segment of an
+	// item key alone.
+	CustomerID OptUUID `json:"customer_id"`
+	// The customer's number, set with `customer_id`.
+	CustomerNumber OptString `json:"customer_number"`
+	// The customer's name as it is now, set with `customer_id`.
+	CustomerName OptString `json:"customer_name"`
+	// The segment's item key (ADR-0075 §6); absent on the `unassigned` row and on a segment of a customer
+	// alone.
+	ItemKey OptString `json:"item_key"`
+	// True on the one row of the lines that carry no segment.
+	Unassigned bool `json:"unassigned"`
+	// Credits less debits on the accounts of type `revenue`.
+	Revenue Money `json:"revenue"`
+	// Debits less credits on the cost of sales accounts.
+	CostOfSales Money `json:"cost_of_sales"`
+	// The contribution margin: revenue less cost of sales.
+	Margin Money `json:"margin"`
+}
+
+// GetProfitabilitySegmentID returns the value of ProfitabilitySegmentID.
+func (s *SegmentMarginRow) GetProfitabilitySegmentID() OptUUID {
+	return s.ProfitabilitySegmentID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *SegmentMarginRow) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *SegmentMarginRow) GetCustomerNumber() OptString {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *SegmentMarginRow) GetCustomerName() OptString {
+	return s.CustomerName
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *SegmentMarginRow) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// GetUnassigned returns the value of Unassigned.
+func (s *SegmentMarginRow) GetUnassigned() bool {
+	return s.Unassigned
+}
+
+// GetRevenue returns the value of Revenue.
+func (s *SegmentMarginRow) GetRevenue() Money {
+	return s.Revenue
+}
+
+// GetCostOfSales returns the value of CostOfSales.
+func (s *SegmentMarginRow) GetCostOfSales() Money {
+	return s.CostOfSales
+}
+
+// GetMargin returns the value of Margin.
+func (s *SegmentMarginRow) GetMargin() Money {
+	return s.Margin
+}
+
+// SetProfitabilitySegmentID sets the value of ProfitabilitySegmentID.
+func (s *SegmentMarginRow) SetProfitabilitySegmentID(val OptUUID) {
+	s.ProfitabilitySegmentID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *SegmentMarginRow) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *SegmentMarginRow) SetCustomerNumber(val OptString) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *SegmentMarginRow) SetCustomerName(val OptString) {
+	s.CustomerName = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *SegmentMarginRow) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// SetUnassigned sets the value of Unassigned.
+func (s *SegmentMarginRow) SetUnassigned(val bool) {
+	s.Unassigned = val
+}
+
+// SetRevenue sets the value of Revenue.
+func (s *SegmentMarginRow) SetRevenue(val Money) {
+	s.Revenue = val
+}
+
+// SetCostOfSales sets the value of CostOfSales.
+func (s *SegmentMarginRow) SetCostOfSales(val Money) {
+	s.CostOfSales = val
+}
+
+// SetMargin sets the value of Margin.
+func (s *SegmentMarginRow) SetMargin(val Money) {
+	s.Margin = val
+}
+
 // One page of segments.
 // Ref: #/components/schemas/SegmentPage
 type SegmentPage struct {
@@ -147258,6 +147518,7 @@ func (*TooManyRequestsHeaders) getSalesOrderRes()                               
 func (*TooManyRequestsHeaders) getSalesOrderUploadRes()                         {}
 func (*TooManyRequestsHeaders) getSalesPriceRes()                               {}
 func (*TooManyRequestsHeaders) getSchemaRes()                                   {}
+func (*TooManyRequestsHeaders) getSegmentMarginReportRes()                      {}
 func (*TooManyRequestsHeaders) getSegmentRes()                                  {}
 func (*TooManyRequestsHeaders) getSerialNumberRes()                             {}
 func (*TooManyRequestsHeaders) getSodRuleRes()                                  {}
@@ -148351,6 +148612,7 @@ func (*UnauthorizedHeaders) getSalesOrderRes()                               {}
 func (*UnauthorizedHeaders) getSalesOrderUploadRes()                         {}
 func (*UnauthorizedHeaders) getSalesPriceRes()                               {}
 func (*UnauthorizedHeaders) getSchemaRes()                                   {}
+func (*UnauthorizedHeaders) getSegmentMarginReportRes()                      {}
 func (*UnauthorizedHeaders) getSegmentRes()                                  {}
 func (*UnauthorizedHeaders) getSerialNumberRes()                             {}
 func (*UnauthorizedHeaders) getSodRuleRes()                                  {}

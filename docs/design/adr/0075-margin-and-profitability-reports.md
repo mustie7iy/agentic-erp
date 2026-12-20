@@ -456,3 +456,63 @@ is validated on every partition; a segment's characteristics never
 change, so a report may group by the id and read the characteristics
 once.
 
+### V157 Contribution margin by profitability segment (migration 000595)
+
+`GET /v1/segment-margin-report` (`getSegmentMarginReport`) gives a
+company's revenue, cost of sales and contribution margin per
+profitability segment over a range of periods, from the leading ledger.
+Decided by default, for the product owner's digest:
+
+- **The margin report's accounts and amounts, by segment.** Revenue is the
+  credits less the debits on the accounts of type `revenue`, the cost of
+  sales the debits less the credits on the chart's
+  `controlling.margin_report` accounts, and the contribution margin their
+  difference, as §3 defines the margin; the rows are what the lines
+  carrying each segment add. So the totals are the margin report's, and
+  the lines without a segment (on an account that carries none, posted
+  before the activation that named the account, or deriving neither
+  characteristic) are one last `unassigned` row. A segment's cost of sales
+  is what the ledger holds for it: the cost of goods sold of its goods
+  issues, reversals and returns (V158) and what a person posts with a
+  segment. One margin level only: several levels and account groups are
+  V163's, report layouts by segment and by hierarchy node V164's.
+- **Read from a projection.** `ledger.profitability_segment_balance` holds
+  the local currency debits and credits per ledger, company, account,
+  segment, year, period and transaction currency, kept by a trigger on
+  `balance_projection` as `trading_partner_balance` is (000219); the read
+  adds the lines the projector has not reached, so it is exact at the
+  moment of the read, in one statement with the company's totals. The
+  migration adds the lines projected since 000590 once, after creating
+  the trigger, whose lock orders it against a concurrent projection.
+- **Rows by segment id**, a version 7 uuid, so about the order the segments
+  were first posted in, with the page after the last segment holding the
+  unassigned row, as the margin report pages. A segment with neither
+  revenue nor cost of sales in the periods has no row.
+- **Selected by customer or item key.** `customer_id` and `item_key`
+  select the segments of a customer or an item key, as the profitability
+  report selects by customer; `totals` are then the selected segments'
+  sum, the selection's as that report's are, and there is no
+  `unassigned` row, which belongs to no customer or item key. A customer
+  the tenant does not have selects nothing (no refusal: the report reads,
+  and row-level security keeps other tenants' segments out).
+- **Customers named as the profitability report names them**
+  (`partner.Payees`), to a caller with `controlling.profitability.read`;
+  the figures are ledger amounts, so the caller also needs
+  `ledger.entry.read`, as for the margin report.
+
+- **Budget:** `TestSegmentMarginReportBudget`: a page of 100 of 21,000
+  segments (the profitability report's count) over 1,008,000 segment
+  balances, the margin report's 360,000 period balances and 100 queued
+  entries: p95 0.38 s on a development machine under load (2026-12-20),
+  within the 3 s of a report read (01-requirements §1.3). Every page
+  computes every segment and the totals.
+- **Rows by id, not by customer number** (review: challenged, kept): the
+  ledger holds the customer's id, not its number, and may not read the
+  partner context's tables (02 §2.1); `customer_id` finds a customer's
+  rows instead. Ordering by number is a layout's (V164).
+
+What V163 and V164 can rely on: `AssignmentBalances.SegmentMargin` reads
+per segment and account class in one statement from
+`profitability_segment_balance` plus the queued lines, with the company's
+totals from `period_balance`; a further level or layout reads the same
+balance table by account.
