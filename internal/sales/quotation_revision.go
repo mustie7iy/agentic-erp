@@ -159,7 +159,7 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 		}
 		r.validUntil = *in.ValidUntil
 	}
-	doc.date = q.QuotationDate
+	doc.date, doc.headers = q.QuotationDate, q.Headers
 	if r, err = e.reviseItems(ctx, tx, q, doc, in, r); err != nil {
 		return revised{}, err
 	}
@@ -173,7 +173,7 @@ func (e *Endpoints) revise(ctx context.Context, tx pgx.Tx, q Quotation, le tenan
 	if r.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return revised{}, errTooLarge()
 	}
-	return r, nil
+	return r, headersInRange(q.Headers, r.items)
 }
 
 // reviseItems checks the request's item changes, removals and additions
@@ -206,6 +206,9 @@ func (e *Endpoints) reviseItems(ctx context.Context, tx pgx.Tx, q Quotation, doc
 			r.changes = append(r.changes, revisedItem(removedRecord(it), it))
 		case ok:
 			after, err := check.item(ctx, plan.i, plan.input)
+			if err == nil {
+				after, err = reheaded(doc.headers, after, &it, fmt.Sprintf("items[%d]", plan.i))
+			}
 			if err != nil {
 				return revised{}, err
 			}

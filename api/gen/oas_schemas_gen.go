@@ -118875,6 +118875,13 @@ type Quotation struct {
 	// The items as they stand, by item number: an item a revision removed is not among them, and its
 	// revision keeps what it was (`listQuotationRevisions`).
 	Items []SalesItem `json:"items"`
+	// The header conditions entered on the quotation (V266), in the pricing procedure's order; empty for
+	// none. A change that prices an item again from the price records applies a percentage to its new
+	// value and keeps the share of an amount it took; an item a change gives an entered price drops its
+	// header parts (an entered price is the final net price, T80c), and the totals fall by them; an item a
+	// change adds takes a percentage and no share of an amount, which was shared out when the quotation
+	// was made.
+	HeaderConditions []SalesHeaderCondition `json:"header_conditions"`
 }
 
 // GetID returns the value of ID.
@@ -118977,6 +118984,11 @@ func (s *Quotation) GetItems() []SalesItem {
 	return s.Items
 }
 
+// GetHeaderConditions returns the value of HeaderConditions.
+func (s *Quotation) GetHeaderConditions() []SalesHeaderCondition {
+	return s.HeaderConditions
+}
+
 // SetID sets the value of ID.
 func (s *Quotation) SetID(val uuid.UUID) {
 	s.ID = val
@@ -119077,6 +119089,11 @@ func (s *Quotation) SetItems(val []SalesItem) {
 	s.Items = val
 }
 
+// SetHeaderConditions sets the value of HeaderConditions.
+func (s *Quotation) SetHeaderConditions(val []SalesHeaderCondition) {
+	s.HeaderConditions = val
+}
+
 // What a revision of a quotation changes (`changeQuotation`, T78a2): items' quantities, items added
 // and removed, and the validity; what is absent stays.
 // Ref: #/components/schemas/QuotationChangeRequest
@@ -119164,6 +119181,21 @@ type QuotationCreate struct {
 	Currency string `json:"currency"`
 	// The items, numbered in this order from 1.
 	Items []SalesItemCreate `json:"items"`
+	// Header conditions (V266): discounts entered on the whole document, each of a header condition type
+	// of the pricing procedure, named once, applied in the procedure's order once the items are priced, to
+	// the items priced from the price records only (an entered price is the item's final net price, T80c):
+	// a percentage to each item's value before it, rounded half away from zero to the minor unit; an
+	// amount shared out among the items by their values before it, largest remainder first, so the shares
+	// add up to it exactly. Each item keeps its part as a condition marked `header`, so its net value, and
+	// the tax and revenue on it, are exact in minor units. An unknown or non-header type is refused (422
+	// `sales.unknown_condition_type` naming `header_conditions[i].condition_type`), as is a type named
+	// twice (`request.validation_failed`), a rate of the other kind or none (`sales.price_or_percent`), a
+	// percent out of range (`sales.invalid_percent`), an amount in another currency
+	// (`sales.currency_mismatch`) or not more than zero (`sales.amount_not_positive`), a condition with no
+	// item priced from the price records to apply to (`sales.header_condition_unapplied`) and one that
+	// leaves an item's net value at nothing or less (`sales.amount_not_positive` naming
+	// `header_conditions[i]`). Absent: none.
+	HeaderConditions []SalesHeaderConditionCreate `json:"header_conditions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -119191,6 +119223,11 @@ func (s *QuotationCreate) GetItems() []SalesItemCreate {
 	return s.Items
 }
 
+// GetHeaderConditions returns the value of HeaderConditions.
+func (s *QuotationCreate) GetHeaderConditions() []SalesHeaderConditionCreate {
+	return s.HeaderConditions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *QuotationCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -119214,6 +119251,11 @@ func (s *QuotationCreate) SetCurrency(val string) {
 // SetItems sets the value of Items.
 func (s *QuotationCreate) SetItems(val []SalesItemCreate) {
 	s.Items = val
+}
+
+// SetHeaderConditions sets the value of HeaderConditions.
+func (s *QuotationCreate) SetHeaderConditions(val []SalesHeaderConditionCreate) {
+	s.HeaderConditions = val
 }
 
 // QuotationHeaders wraps Quotation with response headers.
@@ -133249,6 +133291,10 @@ type SalesCondition struct {
 	PriceGroup OptString `json:"price_group"`
 	// The price group's name when the item was priced, with `price_group`.
 	PriceGroupName OptString `json:"price_group_name"`
+	// True for a header condition's part of the item (V266): what a percentage entered on the document
+	// (`header_conditions`) took off the item's value before it, with `percent`, or the item's share of an
+	// amount entered on it. Absent for a condition of the item's own.
+	Header OptBool `json:"header"`
 }
 
 // GetConditionType returns the value of ConditionType.
@@ -133311,6 +133357,11 @@ func (s *SalesCondition) GetPriceGroupName() OptString {
 	return s.PriceGroupName
 }
 
+// GetHeader returns the value of Header.
+func (s *SalesCondition) GetHeader() OptBool {
+	return s.Header
+}
+
 // SetConditionType sets the value of ConditionType.
 func (s *SalesCondition) SetConditionType(val string) {
 	s.ConditionType = val
@@ -133369,6 +133420,11 @@ func (s *SalesCondition) SetPriceGroup(val OptString) {
 // SetPriceGroupName sets the value of PriceGroupName.
 func (s *SalesCondition) SetPriceGroupName(val OptString) {
 	s.PriceGroupName = val
+}
+
+// SetHeader sets the value of Header.
+func (s *SalesCondition) SetHeader(val OptBool) {
+	s.Header = val
 }
 
 // The scale level a sales item reached on the record its condition was found by (ADR-0067 §12): the
@@ -133810,6 +133866,137 @@ func (s *SalesDeliveryPage) SetNextPageToken(val OptString) {
 
 func (*SalesDeliveryPage) listSalesDeliveriesRes() {}
 
+// A header condition of a quotation or a sales order as entered (V266; ADR-0067 §11), with what it
+// takes off the document's items in all. Each item it applies to carries its part as a condition
+// marked `header`.
+// Ref: #/components/schemas/SalesHeaderCondition
+type SalesHeaderCondition struct {
+	// The header condition type's code.
+	ConditionType string `json:"condition_type"`
+	// The condition type's name when the document was made.
+	Name string `json:"name"`
+	// `discount_percent`: a percentage off each item's value; `discount_amount`: an amount shared out
+	// among the items. Open enumeration: clients must accept and preserve values not listed here; values
+	// may be added within /v1.
+	Kind string `json:"kind"`
+	// A percentage's rate as entered, a decimal string; absent for an amount.
+	Percent OptString `json:"percent"`
+	// An amount's rate as entered, positive; absent for a percentage.
+	Amount OptMoney `json:"amount"`
+	// What the condition takes off the document's standing items in all, negative: the sum of their
+	// conditions of its type marked `header`, as the items were priced. An amount's total is the amount
+	// entered until an item that took a share is removed or given an entered price by a change; an item
+	// whose rest a change rejects keeps its conditions as priced, so the total does not move with the
+	// rejection.
+	Total Money `json:"total"`
+}
+
+// GetConditionType returns the value of ConditionType.
+func (s *SalesHeaderCondition) GetConditionType() string {
+	return s.ConditionType
+}
+
+// GetName returns the value of Name.
+func (s *SalesHeaderCondition) GetName() string {
+	return s.Name
+}
+
+// GetKind returns the value of Kind.
+func (s *SalesHeaderCondition) GetKind() string {
+	return s.Kind
+}
+
+// GetPercent returns the value of Percent.
+func (s *SalesHeaderCondition) GetPercent() OptString {
+	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesHeaderCondition) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// GetTotal returns the value of Total.
+func (s *SalesHeaderCondition) GetTotal() Money {
+	return s.Total
+}
+
+// SetConditionType sets the value of ConditionType.
+func (s *SalesHeaderCondition) SetConditionType(val string) {
+	s.ConditionType = val
+}
+
+// SetName sets the value of Name.
+func (s *SalesHeaderCondition) SetName(val string) {
+	s.Name = val
+}
+
+// SetKind sets the value of Kind.
+func (s *SalesHeaderCondition) SetKind(val string) {
+	s.Kind = val
+}
+
+// SetPercent sets the value of Percent.
+func (s *SalesHeaderCondition) SetPercent(val OptString) {
+	s.Percent = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesHeaderCondition) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
+// SetTotal sets the value of Total.
+func (s *SalesHeaderCondition) SetTotal(val Money) {
+	s.Total = val
+}
+
+// A header condition entered on a quotation or a sales order (V266; ADR-0067 §11): a header condition
+// type of the pricing procedure (`pricing.condition_types` with `header`, a step of
+// `pricing.procedure`) and its rate, `percent` for a type of kind `discount_percent`, `amount` for one
+// of kind `discount_amount`.
+// Ref: #/components/schemas/SalesHeaderConditionCreate
+type SalesHeaderConditionCreate struct {
+	// The header condition type's code.
+	ConditionType string `json:"condition_type"`
+	// A percentage discount's rate, more than 0 and less than 100, a decimal string; taken off the value
+	// of each item priced from the price records.
+	Percent OptString `json:"percent"`
+	// An amount discount's rate, more than zero, in the document's currency; shared out among the items
+	// priced from the price records by their values.
+	Amount OptMoney `json:"amount"`
+}
+
+// GetConditionType returns the value of ConditionType.
+func (s *SalesHeaderConditionCreate) GetConditionType() string {
+	return s.ConditionType
+}
+
+// GetPercent returns the value of Percent.
+func (s *SalesHeaderConditionCreate) GetPercent() OptString {
+	return s.Percent
+}
+
+// GetAmount returns the value of Amount.
+func (s *SalesHeaderConditionCreate) GetAmount() OptMoney {
+	return s.Amount
+}
+
+// SetConditionType sets the value of ConditionType.
+func (s *SalesHeaderConditionCreate) SetConditionType(val string) {
+	s.ConditionType = val
+}
+
+// SetPercent sets the value of Percent.
+func (s *SalesHeaderConditionCreate) SetPercent(val OptString) {
+	s.Percent = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *SalesHeaderConditionCreate) SetAmount(val OptMoney) {
+	s.Amount = val
+}
+
 // An item of a quotation (ADR-0067 §3), with its net value.
 // Ref: #/components/schemas/SalesItem
 type SalesItem struct {
@@ -134240,8 +134427,15 @@ type SalesOrder struct {
 	// When the credit block was released; absent unless `credit_block` is `released`.
 	CreditReleasedAt OptDateTime `json:"credit_released_at"`
 	// The items, by item number.
-	Items   []SalesOrderItem      `json:"items"`
-	Capture OptSalesOrderCaptured `json:"capture"`
+	Items []SalesOrderItem `json:"items"`
+	// The header conditions entered on the order, or on its quotation, (V266), in the pricing procedure's
+	// order; empty for none. A change that prices an item again from the price records applies a
+	// percentage to its new value and keeps the share of an amount it took; an item a change gives an
+	// entered price drops its header parts (an entered price is the final net price, T80c), and the totals
+	// fall by them; an item a change adds takes a percentage and no share of an amount, which was shared
+	// out when the document was made.
+	HeaderConditions []SalesHeaderCondition `json:"header_conditions"`
+	Capture          OptSalesOrderCaptured  `json:"capture"`
 	// Whether the order is complete (T78f; SAP's overall status completed, from memory): `confirmed`, and
 	// each item that stands (not removed) delivered as far as it is ordered, its undelivered rest rejected
 	// (`rejected_in_change`, the rejection not withdrawn: `rejection_withdrawn_in_change`) or none;
@@ -134418,6 +134612,11 @@ func (s *SalesOrder) GetCreditReleasedAt() OptDateTime {
 // GetItems returns the value of Items.
 func (s *SalesOrder) GetItems() []SalesOrderItem {
 	return s.Items
+}
+
+// GetHeaderConditions returns the value of HeaderConditions.
+func (s *SalesOrder) GetHeaderConditions() []SalesHeaderCondition {
+	return s.HeaderConditions
 }
 
 // GetCapture returns the value of Capture.
@@ -134598,6 +134797,11 @@ func (s *SalesOrder) SetCreditReleasedAt(val OptDateTime) {
 // SetItems sets the value of Items.
 func (s *SalesOrder) SetItems(val []SalesOrderItem) {
 	s.Items = val
+}
+
+// SetHeaderConditions sets the value of HeaderConditions.
+func (s *SalesOrder) SetHeaderConditions(val []SalesHeaderCondition) {
+	s.HeaderConditions = val
 }
 
 // SetCapture sets the value of Capture.
@@ -135368,6 +135572,22 @@ type SalesOrderCreate struct {
 	PlantID OptUUID `json:"plant_id"`
 	// The items, numbered in this order from 1. Required without `quotation_id`, refused with it.
 	Items []SalesItemCreate `json:"items"`
+	// Header conditions (V266): discounts entered on the whole document, each of a header condition type
+	// of the pricing procedure, named once, applied in the procedure's order once the items are priced, to
+	// the items priced from the price records only (an entered price is the item's final net price, T80c):
+	// a percentage to each item's value before it, rounded half away from zero to the minor unit; an
+	// amount shared out among the items by their values before it, largest remainder first, so the shares
+	// add up to it exactly. Each item keeps its part as a condition marked `header`, so its net value, and
+	// the tax and revenue on it, are exact in minor units. An unknown or non-header type is refused (422
+	// `sales.unknown_condition_type` naming `header_conditions[i].condition_type`), as is a type named
+	// twice (`request.validation_failed`), a rate of the other kind or none (`sales.price_or_percent`), a
+	// percent out of range (`sales.invalid_percent`), an amount in another currency
+	// (`sales.currency_mismatch`) or not more than zero (`sales.amount_not_positive`), a condition with no
+	// item priced from the price records to apply to (`sales.header_condition_unapplied`) and one that
+	// leaves an item's net value at nothing or less (`sales.amount_not_positive` naming
+	// `header_conditions[i]`). Given only without `quotation_id`: an order from a quotation takes the
+	// quotation's (422 `sales.quotation_or_items` naming `header_conditions`). Absent: none.
+	HeaderConditions []SalesHeaderConditionCreate `json:"header_conditions"`
 }
 
 // GetQuotationID returns the value of QuotationID.
@@ -135410,6 +135630,11 @@ func (s *SalesOrderCreate) GetItems() []SalesItemCreate {
 	return s.Items
 }
 
+// GetHeaderConditions returns the value of HeaderConditions.
+func (s *SalesOrderCreate) GetHeaderConditions() []SalesHeaderConditionCreate {
+	return s.HeaderConditions
+}
+
 // SetQuotationID sets the value of QuotationID.
 func (s *SalesOrderCreate) SetQuotationID(val OptUUID) {
 	s.QuotationID = val
@@ -135448,6 +135673,11 @@ func (s *SalesOrderCreate) SetPlantID(val OptUUID) {
 // SetItems sets the value of Items.
 func (s *SalesOrderCreate) SetItems(val []SalesItemCreate) {
 	s.Items = val
+}
+
+// SetHeaderConditions sets the value of HeaderConditions.
+func (s *SalesOrderCreate) SetHeaderConditions(val []SalesHeaderConditionCreate) {
+	s.HeaderConditions = val
 }
 
 // SalesOrderHeaders wraps SalesOrder with response headers.

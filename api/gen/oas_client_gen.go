@@ -3416,9 +3416,11 @@ type Invoker interface {
 	// quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
 	// `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
 	// discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
-	// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
-	// tax is calculated when the order is billed, at the invoice date. A retry with the same
-	// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
+	// net price: no discount is taken off it, and its price is its only condition. Header conditions
+	// (`header_conditions`, V266) are discounts entered on the whole quotation, applied to its items
+	// priced from the price records once they are priced, each item keeping its part as a condition marked
+	// `header`. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A
+	// retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/quotations
 	CreateQuotation(ctx context.Context, request *QuotationCreate, params CreateQuotationParams) (CreateQuotationRes, error)
@@ -3692,9 +3694,11 @@ type Invoker interface {
 	// establishment's for a stock item even when the order has a plant (a quotation has none). It is
 	// created `draft`, dated the company's date today in its time zone, with a document number from the
 	// company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-	// delivered or billed. Amounts are net; nothing is posted. Audited, and published as
-	// SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-	// (`x-agent: false`).
+	// delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`,
+	// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
+	// to its items priced from the price records, each item keeping its part as a condition marked
+	// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
+	// answers the order created. Human-only (`x-agent: false`).
 	//
 	// POST /v1/sales-orders
 	CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error)
@@ -3726,9 +3730,10 @@ type Invoker interface {
 	// `unit_price.currency`) and the price more than zero (422 `sales.amount_not_positive` naming
 	// `unit_price.amount`). `valid_to` is not before `valid_from` (422 `sales.invalid_validity`). With
 	// `condition_type` the record is of that type of the active configuration (422
-	// `sales.unknown_condition_type` for one it does not have): one of kind `price` is a price as above,
-	// one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than 100 (422
-	// `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
+	// `sales.unknown_condition_type` for one it does not have), not a header condition type, whose rate is
+	// entered on a document (V266; 422 `sales.header_condition_type`): one of kind `price` is a price as
+	// above, one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than
+	// 100 (422 `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
 	// `sales.price_or_percent` naming the field given or missing). A discount is taken off an item of the
 	// item key that is priced from the price records when the pricing procedure names its type, the
 	// customer's before the general one as a price is found (ADR-0067 §11); an item whose `unit_price`
@@ -37146,9 +37151,11 @@ func (c *Client) sendCreatePurchaseOrderChange(ctx context.Context, request *Pur
 // quantity, or its value before the discount, reaches (ADR-0067 §12, the condition's `scale`);
 // `conditions` lists the price and the discounts applied, and `net_amount` is the value less the
 // discounts, still more than zero (ADR-0067 §11). A `unit_price` entered with the item is its final
-// net price: no discount is taken off it, and its price is its only condition. Amounts are net: the
-// tax is calculated when the order is billed, at the invoice date. A retry with the same
-// `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
+// net price: no discount is taken off it, and its price is its only condition. Header conditions
+// (`header_conditions`, V266) are discounts entered on the whole quotation, applied to its items
+// priced from the price records once they are priced, each item keeping its part as a condition marked
+// `header`. Amounts are net: the tax is calculated when the order is billed, at the invoice date. A
+// retry with the same `Idempotency-Key` answers the quotation created. Human-only (`x-agent: false`).
 //
 // POST /v1/quotations
 func (c *Client) CreateQuotation(ctx context.Context, request *QuotationCreate, params CreateQuotationParams) (CreateQuotationRes, error) {
@@ -39196,9 +39203,11 @@ func (c *Client) sendCreateRoleAssignment(ctx context.Context, request *RoleAssi
 // establishment's for a stock item even when the order has a plant (a quotation has none). It is
 // created `draft`, dated the company's date today in its time zone, with a document number from the
 // company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-// delivered or billed. Amounts are net; nothing is posted. Audited, and published as
-// SalesOrderChanged. A retry with the same `Idempotency-Key` answers the order created. Human-only
-// (`x-agent: false`).
+// delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`,
+// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
+// to its items priced from the price records, each item keeping its part as a condition marked
+// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
+// answers the order created. Human-only (`x-agent: false`).
 //
 // POST /v1/sales-orders
 func (c *Client) CreateSalesOrder(ctx context.Context, request *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error) {
@@ -39478,9 +39487,10 @@ func (c *Client) sendCreateSalesOrderUpload(ctx context.Context, request *SalesO
 // `unit_price.currency`) and the price more than zero (422 `sales.amount_not_positive` naming
 // `unit_price.amount`). `valid_to` is not before `valid_from` (422 `sales.invalid_validity`). With
 // `condition_type` the record is of that type of the active configuration (422
-// `sales.unknown_condition_type` for one it does not have): one of kind `price` is a price as above,
-// one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than 100 (422
-// `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
+// `sales.unknown_condition_type` for one it does not have), not a header condition type, whose rate is
+// entered on a document (V266; 422 `sales.header_condition_type`): one of kind `price` is a price as
+// above, one of kind `discount_percent` a discount, which gives `percent`, more than 0 and less than
+// 100 (422 `sales.invalid_percent`), and no unit, price or price unit; a price gives no percent (422
 // `sales.price_or_percent` naming the field given or missing). A discount is taken off an item of the
 // item key that is priced from the price records when the pricing procedure names its type, the
 // customer's before the general one as a price is found (ADR-0067 §11); an item whose `unit_price`

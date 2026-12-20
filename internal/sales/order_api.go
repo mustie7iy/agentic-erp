@@ -75,6 +75,12 @@ func orderAPI(o Order, refs references) gen.SalesOrder {
 	for i, it := range o.Items {
 		out.Items[i] = orderItemAPI(it, o, refs)
 	}
+	kept := standing(o.Items)
+	items := make([]Item, len(kept))
+	for i, it := range kept {
+		items[i] = it.Item
+	}
+	out.HeaderConditions = headersAPI(o.Headers, items, o.Currency, o.Exponent)
 	return out
 }
 
@@ -138,7 +144,7 @@ func (e *Endpoints) CreateSalesOrder(ctx context.Context, req *gen.SalesOrderCre
 	in := OrderInput{QuotationID: apitypes.Ptr[uuid.UUID](req.QuotationID), LegalEntityID: apitypes.Ptr[uuid.UUID](req.LegalEntityID),
 		CustomerID: apitypes.Ptr[uuid.UUID](req.CustomerID), Currency: apitypes.Ptr[string](req.Currency),
 		PaymentTermCode: apitypes.Ptr[string](req.PaymentTermCode), DeliveryDate: apitypes.Ptr[time.Time](req.RequestedDeliveryDate),
-		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID)}
+		PlantID: apitypes.Ptr[uuid.UUID](req.PlantID), Headers: headerInputs(req.HeaderConditions)}
 	if req.Items != nil {
 		in.Items = itemInputs(req.Items)
 	}

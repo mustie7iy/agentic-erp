@@ -93,12 +93,49 @@ func itemInputs(items []gen.SalesItemCreate) []ItemInput {
 	return out
 }
 
+// headerInputs are the header conditions a client entered (V266), nil
+// for none.
+func headerInputs(in []gen.SalesHeaderConditionCreate) []HeaderInput {
+	if in == nil {
+		return nil
+	}
+	out := make([]HeaderInput, len(in))
+	for i, h := range in {
+		out[i] = HeaderInput{ConditionType: h.ConditionType, Percent: apitypes.Ptr[string](h.Percent)}
+		if a, ok := h.Amount.Get(); ok {
+			out[i].Amount = &Amount{Value: a.Amount, Currency: a.Currency}
+		}
+	}
+	return out
+}
+
+// headersAPI are a document's header conditions as the API gives them
+// (V266), each with what it takes off the standing items in all.
+func headersAPI(headers []HeaderCondition, items []Item, currency string, exp int) []gen.SalesHeaderCondition {
+	// A document is kept only with its totals in range (headedItems sums the
+	// values the parts are taken from; a change, headersInRange), so the
+	// range, headerTotals' only error, cannot arise on a read.
+	totals, _ := headerTotals(headers, items)
+	out := make([]gen.SalesHeaderCondition, len(headers))
+	for i, h := range headers {
+		out[i] = gen.SalesHeaderCondition{ConditionType: h.Type, Name: h.Name, Kind: h.Kind, Percent: apitypes.OptString(h.Percent),
+			Total: apitypes.Money(totals[i], currency, exp)}
+		if h.Amount != nil {
+			out[i].Amount = gen.NewOptMoney(apitypes.Money(*h.Amount, currency, exp))
+		}
+	}
+	return out
+}
+
 // conditionAPI is a condition applied to an item as the API gives it, its
 // amounts in the document's currency.
 func conditionAPI(c Condition, currency string, exp int) gen.SalesCondition {
 	out := gen.SalesCondition{ConditionType: c.Type, Name: c.Name, Kind: c.Kind, PriceUnit: apitypes.OptInt32(c.PriceUnit),
 		Percent: apitypes.OptString(c.Percent), Amount: apitypes.Money(c.Amount, currency, exp), Access: apitypes.OptText(c.Access),
 		PriceGroup: apitypes.OptString(c.PriceGroup), PriceGroupName: apitypes.OptString(c.PriceGroupName)}
+	if c.Header {
+		out.Header = gen.NewOptBool(true)
+	}
 
 	if c.UnitPrice != nil {
 		out.UnitPrice = gen.NewOptMoney(apitypes.Money(*c.UnitPrice, currency, exp))
@@ -141,7 +178,8 @@ func quotationAPI(q Quotation, refs references) gen.Quotation {
 		UpdatedBy: gen.NewOptUUID(q.UpdatedBy), DocumentNumber: q.DocumentNumber, LegalEntityID: q.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: q.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
 		QuotationDate: q.QuotationDate, ValidUntil: q.ValidUntil, Currency: q.Currency, NetAmount: apitypes.Money(q.Net, q.Currency, q.Exponent),
-		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items))}
+		Status: q.Status, Revision: q.Revision, Items: make([]gen.SalesItem, len(q.Items)),
+		HeaderConditions: headersAPI(q.Headers, q.Items, q.Currency, q.Exponent)}
 	for i, it := range q.Items {
 		out.Items[i] = itemAPI(it, q.Currency, q.Exponent, refs)
 	}
@@ -160,7 +198,7 @@ func (e *Endpoints) answered(ctx context.Context, q Quotation) (gen.Quotation, e
 // CreateQuotation implements POST /v1/quotations.
 func (e *Endpoints) CreateQuotation(ctx context.Context, req *gen.QuotationCreate, _ gen.CreateQuotationParams) (gen.CreateQuotationRes, error) {
 	q, err := e.MakeQuotation(ctx, QuotationInput{LegalEntityID: req.LegalEntityID, CustomerID: req.CustomerID, ValidUntil: req.ValidUntil,
-		Currency: req.Currency, Items: itemInputs(req.Items)})
+		Currency: req.Currency, Items: itemInputs(req.Items), Headers: headerInputs(req.HeaderConditions)})
 	if err != nil {
 		return nil, err
 	}

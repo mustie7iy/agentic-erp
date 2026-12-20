@@ -84,7 +84,7 @@ func (e *Endpoints) changeCheck(ctx context.Context, tx pgx.Tx, o Order, le tena
 	if err != nil {
 		return itemCheck{}, err
 	}
-	doc.date = o.OrderDate
+	doc.date, doc.headers = o.OrderDate, o.Headers
 	if o.PlantID != nil && len(added) > 0 { // the plant an added item's jurisdiction defaults from (defaultJurisdiction)
 		plants, err := e.LegalEntities.OrgUnits(ctx, []uuid.UUID{*o.PlantID})
 		if err != nil {

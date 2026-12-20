@@ -5803,8 +5803,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V266: a configuration administrator adds header condition types (a percentage or an amount discount) after the item steps of the pricing procedure; a sales clerk enters header conditions on a quotation or a sales order made directly, which an order from a quotation takes; each is applied to the items priced from the price records, a percentage to each item, an amount shared out by their values so the shares add up to it exactly, each item keeping its part as a condition; a change re-applies a percentage and keeps an item's share; wrong header conditions refused naming the field",
+        "r": "V266 · ADR-0067 As built V266 · db/migrations/000591 · header_conditions on sales.quotation and sales.sales_order · SalesHeaderConditionCreate, SalesHeaderCondition, SalesCondition.header · internal/sales/header_conditions.go (headerConditions, applyHeaders, reheaded) · TestHeaderConditions, TestHeaderConditionsOnChange, TestHeaderConditionRefusals, TestSalesHeaderConditionsRules · walkthrough step_header_conditions",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: pricing configuration variants: several procedures chosen by customer and document type, access sequences, quantity-based conditions (an amount per unit of quantity), header conditions, condition exclusion, statistical conditions, tax as a condition, pricing configuration generated from SAP's condition tables (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: pricing configuration variants: several procedures chosen by customer and document type, access sequences, quantity-based conditions (an amount per unit of quantity), changing a document's header conditions after it is made, condition exclusion, statistical conditions, tax as a condition, pricing configuration generated from SAP's condition tables (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T80b, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

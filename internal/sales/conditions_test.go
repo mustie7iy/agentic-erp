@@ -59,6 +59,8 @@ func applied(t *testing.T, it map[string]any) string {
 			rate = fmt.Sprintf("%s per %v", amount(t, c, "unit_price"), c["price_unit"])
 		case c["fixed_amount"] != nil:
 			rate = amount(t, c, "fixed_amount")
+		case c["header"] == true && c["percent"] == nil:
+			rate = "share" // of an amount entered on the document (V266)
 		}
 		out[i] = fmt.Sprintf("%v %v %s = %s", c["condition_type"], c["name"], rate, amount(t, c, "amount"))
 	}

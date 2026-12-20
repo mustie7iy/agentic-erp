@@ -345,6 +345,13 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 	if c.net, err = money.Sum(nets...); err != nil { // money.Sum's only error is the range
 		return errTooLarge()
 	}
+	items := make([]Item, len(kept))
+	for i, it := range kept {
+		items[i] = it.Item
+	}
+	if err := headersInRange(o.Headers, items); err != nil {
+		return err
+	}
 	if o.Status == Confirmed && o.CreditBlock != Blocked && c.net > o.Net {
 		check, err := e.increaseCheck(ctx, tx, o, c.items, le)
 		if err != nil {
@@ -396,6 +403,9 @@ func (e *Endpoints) changeItems(ctx context.Context, tx pgx.Tx, o Order, le tena
 	var changes []ItemChange
 	for _, plan := range plans {
 		after, err := check.item(ctx, plan.i, plan.input)
+		if err == nil {
+			after, err = reheaded(check.doc.headers, after, &plan.item.Item, fmt.Sprintf("items[%d]", plan.i))
+		}
 		if err != nil {
 			return nil, nil, err
 		}

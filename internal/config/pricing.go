@@ -29,11 +29,15 @@ type PriceGroup struct {
 
 // ConditionType is a kind of pricing record: a price, a discount as a
 // percentage of the value before it, or a fixed amount taken off an item
-// or added to it once, whatever its quantity (V265).
+// or added to it once, whatever its quantity (V265). A header condition
+// type (V266) has no records: its rate is entered on a sales document and
+// applied to the document's items, a percentage to each, an amount shared
+// out among them.
 type ConditionType struct {
-	Code string `yaml:"code" json:"code"`
-	Name string `yaml:"name" json:"name"`
-	Kind string `yaml:"kind" json:"kind"`
+	Code   string `yaml:"code" json:"code"`
+	Name   string `yaml:"name" json:"name"`
+	Kind   string `yaml:"kind" json:"kind"`
+	Header bool   `yaml:"header,omitempty" json:"header,omitempty"`
 }
 
 // ProcedureStep is one step of the pricing procedure: the condition type
@@ -60,6 +64,10 @@ var conditionKinds = []string{ConditionPrice, ConditionDiscountPercent, Conditio
 func FixedAmount(kind string) bool {
 	return kind == ConditionDiscountAmount || kind == ConditionSurchargeAmount
 }
+
+// headerKinds are the kinds a header condition type may have (V266): a
+// discount off the whole document, as a percentage or as an amount.
+var headerKinds = []string{ConditionDiscountPercent, ConditionDiscountAmount}
 
 // MaxConditionTypes bounds the condition types, and so the conditions an
 // item carries.
@@ -105,16 +113,19 @@ func (p Pricing) Steps() []ConditionType {
 	return out
 }
 
-// pricing checks the condition types (a code, unique; a name; a kind)
-// and the procedure: each step a configured type, each type once, a
-// price first and no other price after it, since one price is what the
-// discounts and surcharges are taken from or added to.
+// pricing checks the condition types (a code, unique; a name; a kind, a
+// header type's a discount) and the procedure: each step a configured
+// type, each type once, a price first and no other price after it, since
+// one price is what the discounts and surcharges are taken from or added
+// to, and the header types after every item type (V266), since a
+// header condition is applied to the items' values their own conditions
+// leave.
 func (v *validator) pricing(c *Config) {
 	types := c.Pricing.ConditionTypes
 	if len(types) > MaxConditionTypes {
 		v.err("pricing.condition_types", "at most %d condition types", MaxConditionTypes)
 	}
-	kinds := map[string]string{}
+	kinds := map[string]ConditionType{}
 	for i, t := range types {
 		p := fmt.Sprintf("pricing.condition_types[%s]", t.Code)
 		if !conditionCodeRe.MatchString(t.Code) {
@@ -124,28 +135,39 @@ func (v *validator) pricing(c *Config) {
 			v.err(p, "duplicate condition type code")
 		}
 		v.name(p, t.Name)
-		if !slices.Contains(conditionKinds, t.Kind) {
+		switch {
+		case !slices.Contains(conditionKinds, t.Kind):
 			v.err(p+".kind", "must be one of %s", strings.Join(conditionKinds, ", "))
+		case t.Header && !slices.Contains(headerKinds, t.Kind):
+			v.err(p+".kind", "a header condition type is one of %s", strings.Join(headerKinds, ", "))
 		}
-		kinds[t.Code] = t.Kind
+		kinds[t.Code] = t
 	}
-	used := map[string]bool{}
-	for i, s := range c.Pricing.Procedure {
+	v.procedure(c.Pricing.Procedure, kinds)
+	v.priceGroups(c.Pricing.PriceGroups)
+}
+
+// procedure checks the procedure's steps against the condition types by
+// code.
+func (v *validator) procedure(steps []ProcedureStep, types map[string]ConditionType) {
+	used, header := map[string]bool{}, false
+	for i, s := range steps {
 		p := fmt.Sprintf("pricing.procedure[%d].condition_type", i)
-		kind, known := kinds[s.ConditionType]
+		t, known := types[s.ConditionType]
 		switch {
 		case !known:
 			v.err(p, "%q is not a condition type", s.ConditionType)
 		case used[s.ConditionType]:
 			v.err(p, "the procedure names each condition type once")
-		case i == 0 && kind != ConditionPrice:
+		case i == 0 && t.Kind != ConditionPrice:
 			v.err(p, "the procedure starts with a condition type of kind %s", ConditionPrice)
-		case i > 0 && kind == ConditionPrice:
+		case i > 0 && t.Kind == ConditionPrice:
 			v.err(p, "the procedure has one price, its first step")
+		case header && !t.Header:
+			v.err(p, "the header condition types follow every item condition type")
 		}
-		used[s.ConditionType] = true
+		used[s.ConditionType], header = true, header || t.Header
 	}
-	v.priceGroups(c.Pricing.PriceGroups)
 }
 
 // name checks the name of a condition type, a price group, a material
@@ -179,8 +201,9 @@ func (v *validator) priceGroups(groups []PriceGroup) {
 
 // PricingTransitions checks the condition types and the price groups
 // against the base document (nil for the first version): a condition
-// type is never removed once activated and keeps its kind, since price
-// records name it and say by it what they are, as a payment term is
+// type is never removed once activated and keeps its kind and whether it
+// is a header type (V266), since price records and documents name it and
+// say by it what they are, as a payment term is
 // never removed (partner.PaymentTerms.Check). Its name may change, and it
 // may leave the procedure. A price group is never removed either: price
 // records and customers' sales data name it (ADR-0067 §13); its name may
@@ -198,6 +221,8 @@ func PricingTransitions(base, proposed *Config) []Finding {
 			out = append(out, Finding{Severity: SevError, Path: p, Message: "a condition type cannot be removed once activated"})
 		case now.Kind != was.Kind:
 			out = append(out, Finding{Severity: SevError, Path: p + ".kind", Message: "a condition type's kind cannot change once activated"})
+		case now.Header != was.Header:
+			out = append(out, Finding{Severity: SevError, Path: p + ".header", Message: "whether a condition type is a header type cannot change once activated"})
 		}
 	}
 	for _, was := range base.Pricing.PriceGroups {

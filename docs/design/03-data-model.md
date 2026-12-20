@@ -5884,6 +5884,7 @@ erDiagram
     bigint net_amount "sum of the items'"
     text status "open, accepted, rejected"
     int revision "1 as made, then its latest revision's (T78a2)"
+    jsonb header_conditions "list, as entered (V266)"
     int version
   }
   quotation ||--o{ quotation_revision : "is revised by"
@@ -5932,6 +5933,7 @@ erDiagram
     uuid plant_id "tenancy, optional, fixed: the plant it delivers from (S2j)"
     int changes "the changes kept (T78d)"
     text cancellation_reason "when cancelled (T78d)"
+    jsonb header_conditions "list, as entered or the quotation's (V266)"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -6619,7 +6621,17 @@ erDiagram
   `basis`, the `level` reached (0 below the first) and where it starts,
   `from_quantity` with its `unit` or `from_amount`. From T80f it says
   which step of the access found its record (`access`, with
-  `price_group` for a group's).
+  `price_group` for a group's). From V266 an item's part of a header
+  condition is one of its conditions marked `header`: a percentage's
+  `percent` and amount, or the item's share of an amount.
+- `header_conditions` on `sales.quotation` and `sales.sales_order`
+  (V266, migration 000591; ADR-0067 As built V266): a JSON array
+  (`quotation_header_conditions_list`, `sales_order_header_conditions_list`),
+  empty by default, of the header conditions entered on the document (an
+  order from a quotation takes the quotation's), in the procedure's
+  order, as entered: `condition_type`, `name`, `kind` and the rate, a
+  `percent` or an `amount` in minor units of the document's currency.
+  What each took off the items is kept on the items (`conditions`).
 - `sales.outbox`, `sales.inbox`: the context's events
   (`QuotationChanged`, `SalesOrderChanged`, `SalesOrderDelivered`,
   `BillingDocumentChanged`, `BillingDocumentPosted`, `SalesPriceChanged`,

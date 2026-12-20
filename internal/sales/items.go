@@ -110,6 +110,10 @@ type document struct {
 	// plant statuses (As built S1a5).
 	today    time.Time
 	statuses config.Materials
+	// headers are the header conditions of the document a change prices
+	// items of again (V266, reheaded), none for a new document's items,
+	// to which they are applied once all are priced (applyHeaders).
+	headers []HeaderCondition
 }
 
 // errTooLarge refuses a document whose amounts are out of range.
@@ -455,6 +459,9 @@ func priceAdded(ctx context.Context, check itemCheck, highest int32, in []ItemIn
 	added := make([]Item, len(in))
 	for i, input := range in {
 		it, err := check.item(ctx, i, input)
+		if err == nil {
+			it, err = reheaded(check.doc.headers, it, nil, fmt.Sprintf("items[%d]", i))
+		}
 		if err != nil {
 			return nil, asNewItem(err)
 		}

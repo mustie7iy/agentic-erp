@@ -51,6 +51,10 @@ type Condition struct {
 	// PriceGroupName is the group's name when the item was priced, as
 	// Name is the condition type's.
 	PriceGroupName *string `json:"price_group_name,omitempty"`
+	// Header marks a header condition's part of the item (V266): what a
+	// percentage entered on the document took off the item, or the item's
+	// share of an amount entered on it.
+	Header bool `json:"header,omitempty"`
 }
 
 // The steps of the access a record is found by (ADR-0067 §13), the most
@@ -228,6 +232,9 @@ func conditioned(ctx context.Context, tx pgx.Tx, doc document, it ItemInput, p p
 		return p, nil
 	}
 	for _, step := range doc.procedure[1:] {
+		if step.Header { // entered on the document, applied once its items are priced (applyHeaders)
+			continue
+		}
 		var c Condition
 		var found bool
 		var err error

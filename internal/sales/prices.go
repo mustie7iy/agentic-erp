@@ -237,7 +237,8 @@ func (e *Endpoints) priceCustomer(ctx context.Context, le tenancy.Entity, custom
 // without a condition type is a price; one with a type is what the type's
 // kind in the active configuration says, and a type the configuration
 // does not have is refused (422 sales.unknown_condition_type naming
-// condition_type). A price gives a unit and a price and no percent, a
+// condition_type), as is a header type (V266; 422
+// sales.header_condition_type), whose rate a document is given. A price gives a unit and a price and no percent, a
 // discount a percent and nothing of a price, a fixed amount (V265) an
 // amount and nothing of a price or a discount (422 sales.price_or_percent
 // naming the field given or missing).
@@ -252,6 +253,10 @@ func (e *Endpoints) rate(ctx context.Context, tx pgx.Tx, in PriceInput) (rate, e
 		if !ok {
 			return rate{}, problem.Invalid("sales.unknown_condition_type", "condition_type",
 				"Condition type "+*in.ConditionType+" is not one of the configuration's (pricing.condition_types).")
+		}
+		if t.Header {
+			return rate{}, problem.Invalid("sales.header_condition_type", "condition_type", "Condition type "+*in.ConditionType+
+				" is a header condition type: its rate is entered on a quotation or a sales order (header_conditions), not recorded.")
 		}
 		kind = t.Kind
 	}

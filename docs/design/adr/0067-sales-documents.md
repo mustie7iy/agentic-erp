@@ -2725,3 +2725,70 @@ memory, for the specialist list).
   account (SAP's account key) stays later; (6) an item whose value a
   step leaves at nothing or less is refused at that step, not at the
   end, though a later surcharge would bring it back above zero.
+
+### V266 Header conditions (migration 000591)
+The product owner's approved list of 2026-12-02 (V266, header
+conditions: an order-level discount distributed to the items), started
+on 2026-12-20. A condition type may be a header type (`header: true`,
+kind `discount_percent` or `discount_amount`): it has no price records;
+its rate is entered on a quotation or a sales order made directly
+(`header_conditions`) and applied to the document's items (SAP's header
+conditions with group condition off: a percentage passed to each item,
+an absolute amount distributed by item net value; from memory, for the
+specialist list).
+- `internal/config/pricing.go`: `ConditionType.Header`; a header type is
+  a discount; the header steps follow every item step of the procedure;
+  whether a type is a header type never changes once activated
+  (`PricingTransitions`).
+- `internal/sales/header_conditions.go`: `headerConditions` checks the
+  entered conditions against the procedure and orders them by it;
+  `applyHeaders` applies them once the items are priced, in the
+  procedure's order: a percentage to each item's value before it, rounded
+  half away from zero (`money.Scale`), an amount shared out by the items'
+  values before it, largest remainder first (`money.ShareOut`), so the
+  shares add up to it exactly. Each item keeps its part as a condition
+  marked `header`, so its net value, and the tax and revenue billing
+  takes from it in proportion to the quantity billed (§9), stay exact in
+  minor units. `reheaded` applies them again to an item a change prices
+  again (order change, quotation revision): the percentage to its new
+  value, and the share of the amount it took before; an added item takes
+  the percentage alone. `conditioned` skips the header steps. A price
+  record of a header type is refused.
+- Migration 000591: `header_conditions` on `sales.quotation` and
+  `sales.sales_order` (a list, as entered). Schema tests in
+  `db/sales_header_conditions_test.go`.
+- Contract: `header_conditions` on `QuotationCreate`, `SalesOrderCreate`,
+  `Quotation` and `SalesOrder` (`SalesHeaderConditionCreate`,
+  `SalesHeaderCondition` with its `total` over the standing items),
+  `SalesCondition.header`. New problem codes
+  `sales.header_condition_unapplied` (createQuotation, createSalesOrder)
+  and `sales.header_condition_type` (createSalesPrice). No new operation,
+  permission or event field (the documents' events carry no items).
+- Refusals, each naming the request's field: an unknown or non-header
+  type `sales.unknown_condition_type`; a type twice
+  `request.validation_failed`; the other kind's rate or none
+  `sales.price_or_percent`; a percent out of range `sales.invalid_percent`;
+  an amount in another currency `sales.currency_mismatch` or of nothing
+  `sales.amount_not_positive`; a condition with no item priced from the
+  price records `sales.header_condition_unapplied`; one that leaves an
+  item at nothing or less `sales.amount_not_positive` naming
+  `header_conditions[i]` (on a change, the item); header conditions with
+  `quotation_id` `sales.quotation_or_items`.
+- **Decided by default:** (1) header conditions apply only to items
+  priced from the price records: an entered price is the final net price
+  (T80c), as for item conditions and V265's fixed amounts; a header
+  condition no item takes is refused rather than ignored; (2) an amount
+  is shared by the items' net values before its step, largest remainder
+  first, the rule `money.ShareOut` already applies to tax (ADR-0005); (3)
+  the shares are fixed when the document is made: a changed item keeps
+  its share, an added item takes none, a removed item's share goes
+  with it and an item a change gives an entered price drops its header
+  parts (T80c), so a change never moves an amount between items already
+  billed or confirmed; the document shows each condition's `total`, the
+  sum of its standing items' parts as priced (an item whose rest is
+  rejected keeps its conditions as priced, as item conditions do, so the
+  total does not move with a rejection), and a change that would take a
+  total out of range is refused (`sales.amount_too_large`); (4) header conditions are entered when the document is made and
+  are not changed afterwards (changing them on a document stays later);
+  (5) header conditions are discounts only in this slice; header
+  surcharges and freight are V272's.
