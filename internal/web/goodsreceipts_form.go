@@ -231,11 +231,12 @@ func (t *goodsSent) check(loc i18n.Locale, po *gen.PurchaseOrder) *gen.GoodsRece
 		body.Reference = gen.NewOptString(t.reference)
 	}
 	if t.returning {
-		body.MovementType, body.Reason = gen.NewOptString(movementReturn), gen.NewOptString(t.reason)
+		reason := strings.TrimSpace(t.reason)
+		body.MovementType, body.Reason = gen.NewOptString(movementReturn), gen.NewOptString(reason)
 		switch {
-		case t.reason == "":
+		case reason == "":
 			t.reasonErr = i18n.GRReasonNeeded
-		case utf8.RuneCountInString(t.reason) > maxGoodsReason:
+		case utf8.RuneCountInString(reason) > maxGoodsReason:
 			t.reasonErr = i18n.GRReasonLong
 		}
 	}
@@ -279,7 +280,9 @@ func (s *Server) postGoodsForm(w http.ResponseWriter, r *http.Request, p *person
 	f := r.PostForm
 	t.form = f
 	t.docDate, t.posting = strings.TrimSpace(f.Get(ui.FieldDocDate)), strings.TrimSpace(f.Get(ui.FieldPostingDate))
-	t.reference, t.reason = strings.TrimSpace(f.Get(ui.FieldReference)), strings.TrimSpace(f.Get(ui.FieldGRReason))
+	// The reason is kept as typed, so the form shown again holds it even
+	// when it is spaces alone; check sends it trimmed.
+	t.reference, t.reason = strings.TrimSpace(f.Get(ui.FieldReference)), f.Get(ui.FieldGRReason)
 	m, ok := s.whoami(w, r, p)
 	if !ok {
 		return

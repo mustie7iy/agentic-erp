@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,6 +92,9 @@ func (s *Server) showFixedAsset(w http.ResponseWriter, r *http.Request, p *perso
 	fp.Done, fp.Refusal = fixedAssetDone[q.Get("done")], refused
 	switch fp.View {
 	case ui.FixedAssetViewSchedule:
+		if fp.Year == "" {
+			fp.Year = s.year(r.Context(), m, a.LegalEntityID.String())
+		}
 		ok = s.fixedAssetScheduleOf(w, r, p, m, id, q, &fp)
 	case ui.FixedAssetViewMovements:
 		ok = s.fixedAssetMovesOf(w, r, p, m, id, q, &fp)
@@ -198,14 +200,11 @@ func fixedAssetBooked(t gen.AssetTerms) string {
 func fixedAssetLedgerParam(q url.Values) (gen.OptUUID, bool) { return idParam(q.Get(ui.FieldLedger)) }
 
 // fixedAssetScheduleOf reads the asset's schedule in the ledger and
-// fiscal year the address names (the workspace's year by default) into
-// its page; a year or a ledger that is not one is said on the year's
-// field, and a refusal takes the schedule's place. ok is false when the
-// answer was written instead.
+// fiscal year the address names (by default the year of the asset's
+// company's date today, set by the caller) into its page; a year or a
+// ledger that is not one is said on the year's field, and a refusal takes
+// the schedule's place. ok is false when the answer was written instead.
 func (s *Server) fixedAssetScheduleOf(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, q url.Values, fp *ui.FixedAssetPage) bool {
-	if fp.Year == "" {
-		fp.Year = strconv.Itoa(s.now().Year())
-	}
 	year, wrong := numberIn(fp.Year, 1900, 2999, i18n.FixedAssetYearInvalid)
 	ledger, valid := fixedAssetLedgerParam(q)
 	if !valid {

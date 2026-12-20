@@ -116,7 +116,8 @@ type HierAsked struct {
 	Field Label
 	Text  string
 	Yes   *bool
-	None  bool
+	None  bool // out of the hierarchy (a node's parent null)
+	Empty bool // none of what the field names (a move to no segment)
 }
 
 // HierChangePage is one center change: its row, what it asks for, its
@@ -191,6 +192,8 @@ func hierAskedFacts(asked []HierAsked) templ.Component {
 			v = yesNo(*a.Yes)
 		case a.None:
 			v = ds.M(i18n.HierAskedOutside)
+		case a.Empty:
+			v = ds.M(i18n.HierAskedEmpty)
 		default:
 			v = ds.Data(a.Text)
 		}

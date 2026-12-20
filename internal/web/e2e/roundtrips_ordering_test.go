@@ -61,21 +61,35 @@ func TestRoundTripsOfPurchaseOrders(t *testing.T) {
 	endToEnd(t)
 	s := newOrderForms(t)
 	v := visiting(t, s.stack)
+	// The new order as the API holds it, with whether its supplier is the
+	// one whose number was typed and its line's account the one whose
+	// number was typed.
+	account := s.f.Account(t, "2000", "520000").String()
 	toner := func(t *testing.T) string {
 		t.Helper()
 		var out []string
 		for _, o := range apiItems(t, s.stack, s.ten.Human, "/v1/purchase-orders?page_size=100") {
-			if o["id"] != s.draft {
-				out = append(out, orderItems(t, s.stack, fmt.Sprint("/v1/purchase-orders/", o["id"])))
+			if o["id"] == s.draft {
+				continue
 			}
+			path := fmt.Sprint("/v1/purchase-orders/", o["id"])
+			_, body := apiRead(t, s.stack, s.ten.Human, path)
+			raw, _ := body["items"].([]any) // an order without items holds none
+			var accounts []string
+			for _, it := range raw {
+				m, _ := it.(map[string]any) // an item is an object
+				accounts = append(accounts, fmt.Sprint(m["account_id"] == account))
+			}
+			out = append(out, fmt.Sprintf("%s supplier=%v account=%s", orderItems(t, s.stack, path), body["supplier_id"] == s.f.Supplier.String(),
+				strings.Join(accounts, ",")))
 		}
 		return strings.Join(out, ",")
 	}
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/new", page: newOrder + "?legal_entity_id=" + s.f.DE.String(), form: "poform",
 		wrong: map[string]string{"supplier": "BP90000001", "item_description": "Toner", "item_quantity": "3", "item_unit": "EA", "item_account": "520000"},
 		field: "item_price", right: map[string]string{"item_price": "40.00"},
-		read: toner, want: "draft v1: Toner 3 EA at 40.00", done: "Toner",
-		shown: []string{"120.00"}, list: ordersPath, listed: []string{"120.00"}})
+		read: toner, want: "draft v1: Toner 3 EA at 40.00 supplier=true account=true", done: "The draft is saved.",
+		shown: []string{"Toner", "120.00"}, list: ordersPath, listed: []string{"120.00"}})
 
 	draft := ordersPath + "/" + s.draft
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/edit", page: s.editPath(), form: "poform",

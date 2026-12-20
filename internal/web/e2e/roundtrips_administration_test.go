@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -42,10 +41,21 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 		slices.Sort(out)
 		return strings.Join(out, ",")
 	}
+	// The page of the webhook the form makes, found by its description.
+	payroll := func(t *testing.T) string {
+		t.Helper()
+		for _, h := range apiItems(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions") {
+			if h["description"] == "Payroll feed" {
+				return fmt.Sprint("/webhooks/", h["id"])
+			}
+		}
+		t.Fatal("no webhook described Payroll feed")
+		return ""
+	}
 	roundTrip(t, v, trip{route: "POST /webhooks/new", page: "/webhooks/new", form: "hook-form",
 		wrong: map[string]string{"url": "http://93.184.216.34/payroll", "description": "Payroll feed", "event_type": "ledger.*"}, field: "url",
 		right: map[string]string{"url": "https://93.184.216.34/payroll"},
-		read:  hooks, want: "Payroll feed=active,Supplier portal=active", answered: true, answer: signingKeyOnce, done: "Webhook made",
+		read:  hooks, want: "Payroll feed=active,Supplier portal=active", answered: true, answer: signingKeyOnce(v, payroll), done: "Webhook made",
 		shown: []string{"https://93.184.216.34/payroll", "Copy the signing key now"}, list: "/webhooks", listed: []string{"Payroll feed"}})
 
 	held := func(t *testing.T) string {
@@ -87,14 +97,17 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 		read: replayed, want: "status=pending attempts=0 version=2", done: "1 deliveries were queued again.",
 		shown: []string{"Ledger feed"}, list: "/webhooks", listed: []string{"Ledger feed"}})
 
-	delivery := sub + "/deliveries/" + s.delivery
+	// One delivered event queued again by hand, made after the replay,
+	// which would otherwise queue it too: a delivery still pending, as the
+	// setup's ping is, is queued already.
+	delivered := deliveredEvent(t, s, at)
 	attempts := func(t *testing.T) string {
 		t.Helper()
-		return apiFields(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions/"+s.sub+"/deliveries/"+s.delivery, "status", "version")
+		return apiFields(t, s.stack, s.ten.Human, "/v1/webhook-subscriptions/"+s.sub+"/deliveries/"+delivered, "status", "attempts", "version")
 	}
-	roundTrip(t, v, trip{route: "POST /webhooks/{id}/deliveries/{delivery}/redeliver", page: delivery, form: "hook-redeliver",
-		read: attempts, want: "status=pending version=2", done: "The delivery was queued again.",
-		shown: []string{"ping"}, list: sub, listed: []string{"Ledger feed"}})
+	roundTrip(t, v, trip{route: "POST /webhooks/{id}/deliveries/{delivery}/redeliver", page: sub + "/deliveries/" + delivered, form: "hook-redeliver",
+		read: attempts, want: "status=pending attempts=0 version=2", done: "The delivery was queued again.",
+		shown: []string{"Pending"}, list: sub, listed: []string{"Ledger feed"}})
 
 	rotated := func(t *testing.T) string {
 		t.Helper()
@@ -103,7 +116,7 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 		return fmt.Sprintf("version=%v previous_key_signs=%v secret_shown=%v", body["version"], previous, body["secret"] != nil)
 	}
 	roundTrip(t, v, trip{route: "POST /webhooks/{id}/rotate", page: sub, form: "hook-rotate",
-		read: rotated, want: "version=5 previous_key_signs=true secret_shown=false", answered: true, answer: signingKeyOnce,
+		read: rotated, want: "version=5 previous_key_signs=true secret_shown=false", answered: true, answer: signingKeyOnce(v, func(*testing.T) string { return sub }),
 		done: "Signing key rotated", shown: []string{"Previous key signs until"}, list: "/webhooks", listed: []string{"Ledger feed"}})
 
 	roundTrip(t, v, trip{route: "POST /webhooks/{id}/delete", page: sub, form: "hook-delete",
@@ -112,9 +125,12 @@ func TestRoundTripsOfWebhooks(t *testing.T) {
 }
 
 // deliveredEvent is a delivery of an organisational unit's event to the
-// webhook, which occurred and was delivered once at the endpoint at at, as
-// the fan-out and the dispatcher record one (the stack runs neither): a
-// delivery a replay queues again, which a ping's is not.
+// webhook, which occurred and was delivered once at the endpoint at at:
+// a delivery a replay queues again, which a ping's is not. The stack runs
+// neither the fan-out nor the dispatcher, so the row holds what a replay
+// and a redelivery read (status, attempts, the delivery's time); its body
+// is a placeholder, never sent, and its version the first, where the
+// dispatcher's claim and record would have raised it.
 func deliveredEvent(t *testing.T, s hookData, at time.Time) string {
 	t.Helper()
 	id, event := uuid.NewString(), uuid.NewString()
@@ -126,19 +142,29 @@ func deliveredEvent(t *testing.T, s hookData, at time.Time) string {
 
 // signingKeyOnce checks the page a webhook's making or rotation answers
 // with: its signing key, whsec_ and more, in the field drawn to copy it,
-// and nowhere else on the page.
-func signingKeyOnce(t *testing.T, r reply) {
-	t.Helper()
-	field := byID(r.doc, "hook-signing-key")
-	if field == nil {
-		t.Fatalf("%s: got no signing key field (%s)", r.url.Path, mainText(r))
-	}
-	key := attrValue(field, "value")
-	if !strings.HasPrefix(key, "whsec_") || len(key) <= len("whsec_") {
-		t.Fatalf("%s: got signing key %q, want whsec_ and the key", r.url.Path, key)
-	}
-	if n := strings.Count(r.body, key); n != 1 {
-		t.Errorf("%s: the signing key is on the page %d times, want once", r.url.Path, n)
+// and nowhere else on the page; nor, afterwards, on the webhooks' list or
+// on the webhook's own page, the address hook gives.
+func signingKeyOnce(v *visitor, hook func(t *testing.T) string) func(t *testing.T, r reply) {
+	return func(t *testing.T, r reply) {
+		t.Helper()
+		field := byID(r.doc, "hook-signing-key")
+		if field == nil {
+			t.Fatalf("%s: got no signing key field (%s)", r.url.Path, mainText(r))
+		}
+		key := attrValue(field, "value")
+		if !strings.HasPrefix(key, "whsec_") || len(key) <= len("whsec_") {
+			t.Fatalf("%s: got signing key %q, want whsec_ and the key", r.url.Path, key)
+		}
+		if n := strings.Count(r.body, key); n != 1 {
+			t.Errorf("%s: the signing key is on the page %d times, want once", r.url.Path, n)
+		}
+		for _, path := range []string{"/webhooks", hook(t)} {
+			later := v.in(t).get(path)
+			shows(t, later)
+			if strings.Contains(later.body, key) {
+				t.Errorf("%s: got the signing key on the page afterwards, want it drawn once", path)
+			}
+		}
 	}
 }
 
@@ -185,27 +211,6 @@ func TestRoundTripsOfConnectors(t *testing.T) {
 		done: "The connector is enabled.", shown: []string{"S4 production"}, list: "/connectors", listed: []string{"S4 production", "Active"}})
 }
 
-// changeRequests is newChangeReqs' stack whose approver may also
-// activate a change: a draft on the active version proposing nothing yet
-// and an empty regression suite.
-type changeRequests struct {
-	stack
-	draft string
-}
-
-func newChangeRequests(t *testing.T) changeRequests {
-	t.Helper()
-	f := fixture.NewWith(t, nil, nil, "tenancy.org.read", "config.change.read", "config.change.propose", "config.change.activate",
-		"config.version.read", "config.regression.manage", "platform.operation.read")
-	approver := f.Client
-	approver.As = f.Approver
-	versions, _ := approver.Must(200, "GET", "/v1/config-versions?is_active=true&page_size=1", "", "")
-	base := versions["items"].([]any)[0].(map[string]any)["number"]
-	draft, _ := approver.Must(201, "POST", "/v1/change-requests",
-		fmt.Sprintf(`{"title": "Review the approval limits", "rationale": "Year-end review", "base_version": %v, "proposed": {}}`, base), "")
-	return changeRequests{stack: stackFor(t, f.Tenant, f.Approver), draft: draft["id"].(string)}
-}
-
 // TestRoundTripsOfChangeRequests: a change request proposed from the
 // active configuration (refused first without its title) that renames
 // an account, a cosmetic change needing no approval, submitted and
@@ -213,7 +218,7 @@ func newChangeRequests(t *testing.T) changeRequests {
 // title), simulated and withdrawn (refused first without the reason).
 func TestRoundTripsOfChangeRequests(t *testing.T) {
 	endToEnd(t)
-	s := newChangeRequests(t)
+	s := newChangeReqs(t, "config.change.activate")
 	v := visiting(t, s.stack)
 	who := s.ten.Human
 	titled := func(t *testing.T) string {
@@ -290,7 +295,7 @@ func TestRoundTripsOfChangeRequests(t *testing.T) {
 // number).
 func TestRoundTripsOfRegressionSuites(t *testing.T) {
 	endToEnd(t)
-	s := newChangeRequests(t)
+	s := newChangeReqs(t, "config.change.activate")
 	v := visiting(t, s.stack)
 	suites := func(t *testing.T) string {
 		t.Helper()

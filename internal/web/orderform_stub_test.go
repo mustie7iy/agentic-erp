@@ -146,7 +146,7 @@ func TestOrderEditStubbed(t *testing.T) {
 		o.routes["GET /v1/purchase-orders/"](w, r)
 	}
 	r := b.do(http.MethodPost, edit, orderSent(token, ids, line))
-	if r.status != http.StatusSeeOther || r.location() != ui.PurchaseOrderPath(o.draft.String()) {
+	if r.status != http.StatusSeeOther || r.location() != ui.PurchaseOrderPath(o.draft.String())+"?done=saved" {
 		t.Fatalf("a change of ids: got %d to %q, want the order's page: %s", r.status, r.location(), r.body)
 	}
 	holds(t, "the change sent", sent, `"1" `, `"supplier_id":"`+o.supplier.String(), `"purchasing_org_id":"`+o.org.String(), `"contract_id":"`+o.contract.String(),

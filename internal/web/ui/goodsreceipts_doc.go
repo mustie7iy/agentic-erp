@@ -26,6 +26,9 @@ func grDocument(gp GRPage) ds.DocumentPage {
 	if gp.MaterialDocument != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.GRMaterialDocument), Value: ds.Code(gp.MaterialDocument)})
 	}
+	if gp.ReversalOfNumber != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.GRReversalOf), Value: codeLink(gp.ReversalOfNumber, gp.ReversalOf)})
+	}
 	facts = append(facts, ds.Fact{Label: ds.M(i18n.GRBy), Value: principal(gp.By)}, ds.Fact{Label: ds.M(i18n.GRAt), Value: ds.Date(gp.At.UTC())})
 	body := []templ.Component{ds.Card{Title: ds.M(i18n.GRFactsTitle), Body: ds.Facts{Rows: true, Items: facts}}}
 	body = append(body, journalLinks(journalLink{gp.Order, i18n.GROrderLink}, journalLink{gp.Entry, i18n.GREntryLink},
