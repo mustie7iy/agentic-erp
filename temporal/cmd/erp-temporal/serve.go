@@ -105,7 +105,8 @@ func engineConfig(s settings) (*config.Config, error) {
 // reach over TLS verifying the server's certificate and name
 // (sslmode=verify-full, ADR-0033): without TLS it falls back to disable,
 // without host verification to require, and a connection attribute
-// overrides both. SQLite is a file of the process, not a server.
+// overrides both. SQLite is a file of the process, not a server: the
+// tests' store, whose plugin only the test binary registers (main.go).
 func verifiedSQL(sql *config.SQL) error {
 	if sql.PluginName == "sqlite" {
 		return nil

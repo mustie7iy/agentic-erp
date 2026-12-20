@@ -11,7 +11,7 @@
 //
 // It lives in a module of its own (ADR-0035): Temporal's server brings
 // about four hundred modules the platform does not otherwise need, and
-// builds only with OpenTelemetry versions older than the platform's.
+// since v1.33.0 needs a newer Go (1.27) than the platform's.
 package main
 
 import (
@@ -21,6 +21,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	// Temporal's server registers no SQL plugin by itself since v1.33.0;
+	// its own command imports each store it supports. The cells' store
+	// and the schema tool's is PostgreSQL (postgres12_pgx, ADR-0035), the
+	// one this binary adds (MySQL's still comes with the server's own
+	// packages; SQLite's, the tests' store, does not).
+	_ "go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql"
 )
 
 // exit is os.Exit, replaced by tests.

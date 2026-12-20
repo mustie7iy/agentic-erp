@@ -204,10 +204,10 @@ Kubernetes' restricted Pod Security profile):
   repository's (now v2.15.3 for the image's 2.15.4; ADR-0032 As built,
   2026-12-16), and checks each of those grants and refusals.
 - Temporal (T40c4, product owner): `erp-temporal`, Temporal's server
-  (v1.32.1) with the platform's authorization, in a Go module of its own
-  under `temporal/`: the server brings about four hundred modules and
-  builds only with OpenTelemetry older than the platform's, so it cannot
-  share the main module, and the few lines it shares with the platform
+  (v1.33.0 since 2026-12-18, ADR-0032 As built) with the platform's
+  authorization, in a Go module of its own under `temporal/`: the server
+  brings about four hundred modules and needs a newer Go (1.27) than the
+  platform's, so it cannot share the main module, and the few lines it shares with the platform
   (the SPIFFE ID rule, `file:` references, verified-TLS URLs) are
   repeated there rather than imported. Its claim mapper gives
   `spiffe://<td>/<cell>/erp-server` the writer role on the cell's one
