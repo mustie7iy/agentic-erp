@@ -60,7 +60,7 @@ dimensions:
   - {name: plant, label: Plant, description: "The plant by its code, unique within its company: two companies' plants of one code are added together unless broken down by company too"}
   - {name: material, label: Material, description: "The material by its number, unique in the tenant"}
   - {name: material_description, label: Material description, description: "The material's default description, as it is now"}
-  - {name: material_group, label: Material group, description: "The material's group, as it is now"}
+  - {name: material_group, label: Material group, description: "The material's group, as it is now: for spend, its order item's material's; empty for spend on no order item or one without a material"}
   - {name: unit, label: Unit, description: "The unit of measure a quantity is in, its material's base unit: quantities in two units are never added together"}
   - {name: movement_type, label: Movement type, description: "The material document's movement type (SAP's BWART), e.g. 101 a purchase order's goods receipt, 201 an issue to a cost center; empty for a revaluation"}
   - {name: movement_kind, label: Movement kind, description: "What the goods movement is: purchase_receipt, other_receipt, initial_entry, customer_return, sales_issue, consumption, scrapping, transfer, count_difference, other, or a revaluation's price_change or invoice_difference; a reversal is of its original's kind"}

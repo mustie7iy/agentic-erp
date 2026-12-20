@@ -555,8 +555,11 @@ digest.
   (000591, its foreign key added NOT VALID and validated in 000592, the
   down refusing while an order item names one: 06 §6.4) is set by the
   order a catalog requisition becomes at its approval (§7, V216), item by
-  item; an order change keeps it (`writeOrderItems`), and an item added
-  back under a removed item's number names its own. The order item shows
+  item; an order change keeps it while the item stays the same goods (its
+  material and contract item unchanged, `writeOrderItems`) and drops it
+  when the change makes the item other goods, so their spend is never
+  reported under the catalog item; an item added back under a removed
+  item's number names its own. The order item shows
   it as `catalog_item_id` and `catalog_item_key` (read only).
 - **Permissions.** The database path reads `/v1/materials` for the groups
   only when a query names `material_group` (`NamesMaterialGroups`, as

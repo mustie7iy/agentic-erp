@@ -164,11 +164,10 @@ func (s Source) spendRefs(ctx context.Context, b *factBuilder, byLE url.Values) 
 		return refs, err
 	}
 	var materials map[string]material
-	if s.Groups {
+	if b.f.Groups {
 		if materials, err = s.materialsOf(ctx, b); err != nil {
 			return refs, err
 		}
-		b.f.Groups = true
 	}
 	numbers := map[string]string{}
 	for _, c := range contracts {

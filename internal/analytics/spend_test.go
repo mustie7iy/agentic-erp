@@ -201,4 +201,18 @@ func TestSpendMaterialGroups(t *testing.T) {
 	if got := fmt.Sprint(res.Rows); got != "[[  133.00] [BRACKETS PAPER-A4 -5.00]]" {
 		t.Errorf("spend by material group and catalog item: got %s, want 133.00 of none and -5.00 of BRACKETS PAPER-A4", got)
 	}
+	// No company to read: no spend lines, and the query answers empty.
+	none := spendPages()
+	none["/v1/legal-entities"] = []string{items()}
+	empty, err := Source{API: fakeAPI(t, none), Datasets: []string{spendLines}, Groups: true}.Facts(context.Background(), m, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = Execute(m, empty, Principal{}, byGroup)
+	if err != nil {
+		t.Fatalf("by material group with no company: got %v, want an answer", err)
+	}
+	if len(res.Rows) != 0 {
+		t.Errorf("by material group with no company: got %v, want no rows", res.Rows)
+	}
 }

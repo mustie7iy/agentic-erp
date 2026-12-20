@@ -318,7 +318,9 @@ func writeOrderItems(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, items
 			delivery_date = EXCLUDED.delivery_date, plant_id = EXCLUDED.plant_id, storage_location_id = EXCLUDED.storage_location_id,
 			under_delivery_pct = EXCLUDED.under_delivery_pct, is_removed = false, valuation_price = coalesce(i.valuation_price, EXCLUDED.valuation_price),
 			valuation_price_unit = coalesce(i.valuation_price_unit, EXCLUDED.valuation_price_unit),
-			catalog_item_id = CASE WHEN i.is_removed THEN EXCLUDED.catalog_item_id ELSE coalesce(EXCLUDED.catalog_item_id, i.catalog_item_id) END`,
+			catalog_item_id = CASE WHEN NOT i.is_removed AND i.material_id IS NOT DISTINCT FROM EXCLUDED.material_id
+				AND i.contract_item_no IS NOT DISTINCT FROM EXCLUDED.contract_item_no THEN coalesce(EXCLUDED.catalog_item_id, i.catalog_item_id)
+				ELSE EXCLUDED.catalog_item_id END`,
 		tenant, id, nos, materials, descriptions, quantities, units, prices, priceUnits, accounts, tolerances, taxes, contractItems, valued,
 		assigned, centers, delivery, plants, locations, unders, catalog); err != nil {
 		return fmt.Errorf("procurement: write items of purchase order %s: %w", id, err)

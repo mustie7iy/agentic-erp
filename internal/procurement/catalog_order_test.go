@@ -110,6 +110,13 @@ func TestCatalogRequisitionOrderedOnSubmission(t *testing.T) {
 	if got := fmt.Sprintf("%v %v", orderItem(t, changed, 0)["quantity"], orderItem(t, changed, 0)["catalog_item_key"]); got != "map[unit:EA value:3] PAPER" {
 		t.Errorf("the changed item's quantity and catalog item: got %s, want 3 EA of PAPER", got)
 	}
+	// Other goods on the item (no longer the contract's item 1) are no
+	// longer the catalog item's.
+	other, _ := e.Must(200, "PATCH", "/v1/purchase-orders/"+id(o), fmt.Sprintf(`{"items": %s}`,
+		items(item(e.office, "3", "EA", "5.00", "EUR", ""))), `"2"`)
+	if got := orderItem(t, other, 0)["catalog_item_id"]; got != nil {
+		t.Errorf("the item rewritten to other goods: got catalog item %v, want none", got)
+	}
 	// From there the order is any order: the buyer releases it against the contract.
 	released := e.act(t, "/v1/purchase-orders/"+id(o), "release", "")
 	want(t, "the order released", released, map[string]any{"status": "released"})
@@ -154,6 +161,10 @@ func TestCatalogRequisitionNotOrdered(t *testing.T) {
 			r := e.requisition(t, c.items, c.extra)
 			submitted := e.act(t, "/v1/requisitions/"+id(r), "submit", "")
 			want(t, "requisition submitted", submitted, map[string]any{"status": "approved"})
+			page, _ := e.Must(200, "GET", "/v1/purchase-orders?requisition_id="+id(r), "", "")
+			if n := len(apitest.List(t, page, "items")); n != 0 {
+				t.Errorf("orders of the requisition: got %d, want 0", n)
+			}
 		})
 	}
 	for _, env := range []env{e, off} {

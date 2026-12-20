@@ -284,6 +284,9 @@ func (s Source) Facts(ctx context.Context, m *Model, asOf time.Time) (*Facts, er
 		}
 		b.f.Centers = true
 	}
+	// Decided here, not by a company's read: with no company to read, the
+	// spend lines are none and a query by material group answers empty.
+	b.f.Groups = s.Groups && s.builds(spendLines)
 	for _, p := range partners {
 		b.vendors[p.ID] = p
 	}

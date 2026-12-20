@@ -62,10 +62,10 @@ func namesAny(m *Model, q Query, dims []string) bool {
 // read without the centers: answered, every line would be under none.
 var errNoCenters = errors.New("the facts were read without the centers' names and nodes this query names")
 
-// withCenters is nil when f answers the center dimensions q names under
-// m, or q names none, and the spend lines' material groups likewise
-// (withGroups).
-func (f *Facts) withCenters(m *Model, q Query) error {
+// answerable is nil when f was read with what q names under m and only a
+// query-scoped read supplies: the centers' names and nodes, and the spend
+// lines' material groups (withGroups).
+func (f *Facts) answerable(m *Model, q Query) error {
 	if NamesCenters(m, q) && !f.Centers {
 		return errNoCenters
 	}

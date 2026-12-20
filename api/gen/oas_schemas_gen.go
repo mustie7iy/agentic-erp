@@ -118342,7 +118342,8 @@ type PurchaseOrderItem struct {
 	StorageLocationID OptUUID `json:"storage_location_id"`
 	// The catalog item the item was ordered from: set when a requisition of catalog items under its
 	// contract is ordered at its approval (V216, ADR-0071 §7); absent on an item the buyer entered. An
-	// order change keeps it (V219).
+	// order change keeps it while the item's material and contract item stay the same, and drops it when
+	// they change (V219).
 	CatalogItemID OptUUID `json:"catalog_item_id"`
 	// Derived: `catalog_item_id`'s item key; with it.
 	CatalogItemKey OptString `json:"catalog_item_key"`

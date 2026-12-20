@@ -4840,7 +4840,9 @@ V219 (migrations 000591, 000592; ADR-0071 As built V219) adds
 `procurement.purchase_order_item.catalog_item_id`, the
 `procurement.catalog_item` an order item was ordered from (an order a
 catalog requisition became at its approval, V216), nullable, its foreign
-key added NOT VALID and validated in 000592; an order change keeps it.
+key added NOT VALID and validated in 000592; an order change keeps it
+while the item's material and contract item stay the same, and drops it
+otherwise.
 `spend_lines` gains, as nullable columns within v1, the order item's
 material's `material_group` (`materials.material`) and the key of its
 catalog item (`catalog_item`); a spend query naming `material_group`
