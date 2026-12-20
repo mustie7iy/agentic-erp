@@ -22,7 +22,7 @@ func gapScenario(t *testing.T) matchScenario {
 func gapScenarioWith(t *testing.T, perms ...string) matchScenario {
 	t.Helper()
 	e := matchSetupWith(t, perms...)
-	e.statementRules(t, postRules)
+	e.ActivateBankStatements(t, postRules)
 	e.bankPosts(t)
 	e.imported(t, "mt940", mtStatement("M0", "0", "900,00", "260415", "900,00", "260415"))
 	sc := matchStatementOf(t, e)

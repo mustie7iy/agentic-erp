@@ -433,12 +433,7 @@ func TestRoundTripsOfTheMatchingRules(t *testing.T) {
 	v := visiting(t, b.stack)
 	rules := strings.Replace(fixture.BankRules, `"posting_rules": [`,
 		`"posting_rules": [{"transaction_code": "NMSC", "description": "Miscellaneous bank items", "account": "520000"}, `, 1)
-	pgtest.Exec(t, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
-		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, jsonb_set(v.document, '{companies,1,bank_statements}', $2::jsonb), v.hash, 'rollback',
-			v.number, v.activated_by
-		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
-		b.f.Tenant.ID, rules)
-	pgtest.Exec(t, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, b.f.Tenant.ID)
+	b.f.ActivateBankStatements(t, rules)
 	page := statementPage(b.statement)
 	lines := func(t *testing.T) string {
 		t.Helper()

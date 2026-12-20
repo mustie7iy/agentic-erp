@@ -29,7 +29,11 @@ included (Chrome: **Advanced**, then **Proceed to 127.0.0.1**).
 Starting the day before has one more reason: some rules the story sets
 take effect **the day after the story** (who may bind people to the
 sign-in service, Administration below). Started the same morning, those
-rules show as starting tomorrow.
+rules show as starting tomorrow. The story cannot start the binding rule
+on its own day: Ada's administrator role was given every permission on
+the day the story made the tenant, and a permission cannot end on the
+day it starts, so Ada still binds people that day and the rule, which
+nobody may break on a day it is in force, starts the next.
 
 **Signing in.** The sign-in page, **Sign in to the try-out**, stands in
 for a company's sign-in service: click a person's name, no password. To
@@ -61,10 +65,9 @@ configuration sends:
 
 - a requisition or a purchase order's release up to CAD 10,000.00 to
   one approver (the purchasing manager, Priya); above it, to the
-  purchasing manager and then the process owner, and Priya holds both
-  roles but approves a request only once, so such a request waits for a
-  second person the story does not have. **Keep purchasing amounts under
-  CAD 10,000.00.**
+  purchasing manager and then a process owner. Priya is a process owner
+  too, but nobody approves one request twice, so the second step is
+  **Fiona Finance Director**'s, the story's other process owner.
 - a manual journal entry above CAD 10,000.00 to the controller (Carla);
   within it, it posts at once.
 - a payment run above CAD 4,000.00 to a second approval before release.
@@ -82,6 +85,16 @@ configuration sends:
   scheduling agreements, warehouse and transport, access reviews,
   privacy (the personal data inventory), asking the agents questions in
   plain words. The story uses them through the system's interface.
+- **Capturing a scanned invoice live.** The try-out has no sample scan of
+  a Maple invoice. The story's own, `TY-5002.pdf` in the try-out's `work`
+  folder, is a file the story makes (a line naming Tyrell's invoice and
+  order, then blank space) and is refused if uploaded again ("This
+  document has already been captured."). The stand-in model reads no
+  document: it gives the last canned answer of the story (a customer's
+  order). A real reading needs the real Claude
+  API (docs/try-it.md) and a PDF of an invoice that prints one of Maple's
+  open purchase orders. Show the captured TY-5002 and its scan instead
+  (**Finance** → **Supplier invoices**, as Alex Payables).
 - **Real sign-in and second factor**: the stand-in's second factor is a
   button (**Confirm second factor**). The rule that asks for it is the
   production rule.
@@ -167,13 +180,19 @@ decision is recorded with its comment.
 
 - **Payment run, four eyes and a third.** Open the CAD 180,108.81 run:
   Tom proposed it; Tara asked for the second approval; Fiona approved;
-  Tara released. *(Live, only if open items are due: as Tom,
+  Tara released.
+- **Live, if time allows (Tom, Tara, Fiona, Tara).** The story ends with
+  supplier invoices due and unpaid in Maple: the close's monthly invoices
+  of Rideau IT Services and Laurentian Paper, and two posted last for
+  this, Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
+  Components' CC-4410, CAD 1,942.50. As **Tom Treasurer**,
   **Propose a payment run** for Maple, house bank RBC, CAD; then as
-  Tara, **Release the run**: "The run is above its company's limit: a
-  second person approves its release first. Ask for the second approval
-  below."; **Ask for the second approval**; as Fiona **Approve** in the
-  inbox; as Tara **Release the run** again. To verify in the room: whether
-  the story left any item due.)*
+  **Tara Treasury Manager**, **Release the run**: "The run is above its
+  company's limit: a second person approves its release first. Ask for
+  the second approval below."; **Ask for the second approval**; as
+  **Fiona Finance Director**, **Approve** in the inbox; as Tara, **Release
+  the run** again. A run released live pays them: a second showing needs
+  a fresh `make try-it`.
 - **Period close sign-off.** Carla completed the close's tasks, so she
   was refused its sign-off; Fiona signed it off.
 - **Tax** (Reporting group): the GST/HST returns Carla prepared and
@@ -209,7 +228,8 @@ Ben).**
    Products) and **Save the order**.
 4. On the order: **Release the order**. Within the approved
    requisition's total it is released at once; above it, the release
-   waits for Priya's approval as in step 2.
+   waits for Priya's approval as in step 2 (and, above CAD 10,000.00,
+   then for Fiona's).
 5. **Post goods receipt**: enter 30, **Post the goods receipt**. The
    order shows 30 received.
 
@@ -220,6 +240,13 @@ on the order's match.
 **Optional:** submit Ben's drafted change to 250 gloves (**Purchase
 orders** → the gloves' order → its change → submit); it raises the total,
 so it waits for Priya.
+
+**Optional, two approvers:** a requisition above CAD 10,000.00 (for
+example 600 safety glasses at CAD 18.50, CAD 11,100.00) goes to Priya
+first and then to **Fiona Finance Director** as process owner; once
+Priya has approved, Priya opening it again sees "You have already
+approved this request. The next approval is someone else's." *(To verify
+in the room: that wording on the request's page.)*
 
 ## 3. Sales
 
@@ -423,11 +450,17 @@ Treasury Manager, Tom Treasurer.
    exceptions", stands. **Control matrix**.
 2. **Live:** **Risks** → **New risk**: its owner is Olive unless she
    chooses another person.
-3. *Show:* only the control's owner signs it off. The sign-off form
-   says "Only the control's owner signs it off."; in the story Tom
-   Treasurer, given the sign-off permission but not PAY-01's owner, was
-   refused, and Tara signed. Tom's own role does not read the controls,
-   so this is shown on the control's sign-offs, not live.
+3. **Live: only the control's owner signs it off (Tom, then Tara).**
+   Sign in as **Tom Treasurer** (his control owner's role signs off and
+   reads the controls, but PAY-01 is Tara's): **Administration** →
+   **Controls** → PAY-01 → **Sign off**, a conclusion and a comment,
+   **Sign off**: refused, "Only the control's owner signs it off or
+   withdraws a sign-off." Sign in as **Tara Treasury Manager**: the
+   month the story signed is signed already ("The period is already
+   signed off: withdraw that sign-off first."), so she withdraws her
+   sign-off with a reason (**Withdraw the sign-off**) and signs the month
+   off again. In a month the story did not sign (in January, for a story
+   told in December), she signs it off at once.
 4. **Retention**, **Legal holds** and **Archiving runs** are **Rhea
    Records Administrator**'s.
 
@@ -450,6 +483,7 @@ inbox** → **To decide** → the request.
 |---|---|---|---|
 | Requisition | Ben Buyer submits | Priya Purchasing Manager approves | "You asked for this approval. Someone else decides it." |
 | Purchase order release (when the rules ask) | Ben Buyer releases | Priya Purchasing Manager approves | the same |
+| Requisition or release above CAD 10,000.00 | Ben Buyer submits or releases | Priya Purchasing Manager approves, then Fiona Finance Director (process owner) | Priya on the second step: "You have already approved this request. The next approval is someone else's." |
 | Manual entry above CAD 10,000.00 | Alex Payables parks and posts | Carla Controller approves | the same; on the entry, Alex sees: "The entry waits for another person's approval in the approvals inbox. You asked for it, so you may not approve it; you may withdraw the request, which parks the entry again." |
 | Payment run above CAD 4,000.00 | Tom Treasurer proposes; Tara Treasury Manager asks for the second approval | Fiona Finance Director approves; Tara releases | Tom: "You proposed this run, so another person releases or rejects it." Tara approving: "You asked for this approval…"; Tom approving: "You took part in this work, so segregation of duties keeps you from approving it."; Fiona releasing: "You approved this run's release, so another person releases it. You may still reject it." |
 | Bank line matched by hand, above CAD 10,000.00 | Tom Treasurer matches and posts | Carla Controller approves its posting | "You asked for this approval. Someone else decides it." (had another person posted Tom's match, Tom approving would see "You took part in this work, so segregation of duties keeps you from approving it.") |
@@ -463,7 +497,7 @@ inbox** → **To decide** → the request.
 | Period close sign-off | Carla Controller completes the tasks | Fiona Finance Director signs off | "You completed a task of this close, and its company separates sign-off from preparation. Another person signs it off." |
 | Binding vs granting access | Ivan Identity binds people to the sign-in service | Ada Admin grants roles | Granting Ivan tenant_admin: "A segregation-of-duties rule bars this: you hold permissions it keeps apart." *(to verify in the room)* |
 | Own binding, an approver's binding | (anyone) | another administrator, or the operator for an approver | Own: no binding button on one's own page (the API refuses: "You cannot change how you sign in yourself; another administrator must."); an approver's: "This person decides approvals: only the platform's operators change how they sign in…" |
-| Control sign-off | Olive Compliance Officer tests | Tara Treasury Manager (the owner) signs off | Not the tester's step; anyone but the owner (Tom Treasurer in the story) is refused: "Only the control's owner signs it off or withdraws a sign-off." |
+| Control sign-off | Olive Compliance Officer tests | Tara Treasury Manager (the owner) signs off | Not the tester's step; anyone but the owner (Tom Treasurer, live) is refused: "Only the control's owner signs it off or withdraws a sign-off." |
 
 Split by role only, not refused for one person holding both (say so if
 asked): selling and releasing a credit block (Sally Sales, Ruth
@@ -472,11 +506,6 @@ Warehouse, Ines Inventory). The story keeps a small team's overlaps on
 purpose (ADR-0052, the try-out's people by job): Ben orders and receives;
 Tom proposes runs and also holds the release role, and the product
 refuses his release of his own run.
-
-**A request above CAD 10,000.00 in purchasing waits for a second
-approver the story does not have** (Priya holds both roles of the two
-steps, and nobody approves one request twice: "You have already approved
-this request. The next approval is someone else's.").
 
 **The second factor (step-up).** Granting a role, ending a role or a
 company access, granting or ending a role's permission, making or ending

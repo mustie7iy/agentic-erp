@@ -336,9 +336,10 @@ func TestRiskDecisionsStubbed(t *testing.T) {
 // library's active controls; the change form holds the risk as it is,
 // its controls ticked and the retired one offered to untick; without the
 // right to read access or the library, the person themselves and the
-// risk's own controls are offered, the library said unread; a person who
-// may not write risks gets no form and nothing is sent; one of a risk
-// not found or not an id is not found.
+// risk's own controls are offered, the library said unread; an owner
+// without a name is offered by its id; a person who may not write risks
+// gets no form and nothing is sent; one of a risk not found or not an id
+// is not found.
 func TestRiskFormsStubbed(t *testing.T) {
 	t.Parallel()
 	k, b, token := newRiskStub(t)
@@ -351,6 +352,11 @@ func TestRiskFormsStubbed(t *testing.T) {
 		"edit gone":  {"/risks/" + uuid.NewString() + "/edit", http.StatusNotFound, nil, nil},
 		"edit no id": {"/risks/x/edit", http.StatusNotFound, nil, nil},
 	})
+	nameless := k.risks[k.open]
+	nameless.OwnerName = ""
+	k.risks[k.open] = nameless
+	owner := nameless.OwnerID.String()
+	holds(t, "an owner without a name", b.get(edit).page(t).raw, `value="`+owner+`">`+owner+`</option>`)
 	status(t, "save not an id", riskPost(b, token, "/risks/x/edit", url.Values{}), http.StatusNotFound)
 	k.perms.Store([]string{permRiskRead, permRiskWrite})
 	checkOrgUnitPages(t, b, map[string]orgUnitCheck{"no library": {edit, http.StatusOK, []string{"could not be read, or you may not read it", "PAY-01"},

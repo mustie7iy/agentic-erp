@@ -179,6 +179,19 @@ is "a lighter test run alone has its three runs together" "$(runs "$(shard_of Te
 is "the other tests run as a part" "$(runs "$(shard_of 1/1)" | grep -F -- '-run ^(TestB|TestC)$')" \
   "test -race -shuffle=on -count=3 -timeout 45m -run ^(TestB|TestC)$ ./internal/walk"
 is "the tests run alone count as held" "$(PATH="$work/walkbin:$PATH" walk verify internal/walk 1 -race 2>&1)" ""
+# run package: one package's pieces, from every shard, one go test each,
+# as the shards run them; a package the plan keeps whole, in one.
+pkgruns() {
+  : >"$work/calls"
+  PATH="$work/walkbin:$PATH" GO_CALLS="$work/calls" walk run package "$1" >/dev/null
+  sort "$work/calls" | paste -sd'|' -
+}
+is "a split package runs every piece of the plan, and only those" "$(pkgruns internal/walk)" \
+  "test -race -shuffle=on -count=1 -timeout 45m -run ^TestStory\$ ./internal/walk|test -race -shuffle=on -count=1 -timeout 45m -run ^TestStory\$ ./internal/walk|test -race -shuffle=on -count=1 -timeout 45m -run ^TestStory\$ ./internal/walk|test -race -shuffle=on -count=3 -timeout 45m -run ^(TestB|TestC)\$ ./internal/walk|test -race -shuffle=on -count=3 -timeout 45m -run ^TestA\$ ./internal/walk"
+is "a whole package is one go test of three runs" "$(pkgruns api)" "test -race -shuffle=on -count=3 -timeout 45m ./api"
+refuses "a package the plan does not hold" "the race plan has no package internal/gone" walk run package internal/gone
+pkgghost() { PATH="$work/walkbin:$PATH" GO_CALLS=/dev/null GHOST=TestNew walk run package internal/walk; }
+refuses "a test no piece of the package holds fails the run" "^TestNew\$" pkgghost
 walkghost() { PATH="$work/walkbin:$PATH" GHOST=TestNew walk verify internal/walk 1 -race; }
 refuses "a test no piece holds still fails the shard" "^TestNew\$" walkghost
 echo "70 internal/walk TestGone" >>"$work/walk-weights"
@@ -309,14 +322,19 @@ refuses "the gate needs the profiles' directory" "COVERAGE_DIR" shards gate
 
 # The race run of the whole suite outside the shards, the full form of
 # scripts/ci-local.sh, holds the walkthrough as the plan's ONCE does: the
-# suite three times without it, then it once.
+# suite three times without it, then it once; and the browser suite in the
+# race plan's parts (run package), not in the suite's one go test.
 f=scripts/ci-local.sh
-is "$f: one run of three, without the walkthrough" "$(grep -F -- '-count=3' "$root/$f" | grep -cF -- "-skip '^TestWalkthrough\$' ./...")" 1
+is "$f: one run of three, without the walkthrough, of the packages but the browser suite" \
+  "$(grep -F -- '-count=3' "$root/$f" | grep -cF -- "-skip '^TestWalkthrough\$' \$pkgs")" 1
+is "$f: the packages are go list's less the browser suite's" "$(grep -cF -- 'pkgs="$(go list ./... | grep -vxF "$browser")"' "$root/$f")" 1
 is "$f: no other run of three" "$(grep -cF -- '-count=3' "$root/$f")" 1
 is "$f: the walkthrough once" "$(grep -F -- '-race -shuffle=on -count=1' "$root/$f" | grep -cF -- "-run '^TestWalkthrough\$' ./cmd/erp")" 1
-# ci-local.sh: both in the full form's branch, where the race step was.
-is "ci-local.sh: the run of three and the walkthrough once in the full form" \
-  "$(awk '/^ *if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^ *else$/ { exit } f && /-race -shuffle=on -count=[13] / { n++ } END { print n + 0 }' "$root/scripts/ci-local.sh")" 2
+# ci-local.sh: the three in the full form's branch, where the race step was.
+is "ci-local.sh: the suite, the browser suite in its parts and the walkthrough once in the full form" \
+  "$(awk '/^ *if \[ "\$form" = full \]; then$/ { f = 1; next } f && /^ *else$/ { exit }
+      f && (/^ *step race race_suite$/ || /^ *step browser \.\/scripts\/ci-shards\.sh run package internal\/web\/e2e$/ || /-race -shuffle=on -count=1 /) { n++ }
+      END { print n + 0 }' "$root/scripts/ci-local.sh")" 3
 # weekly.yml's shuffle job runs the race plan's shards as ci.yml's race
 # jobs do, and so the walkthrough once by ONCE: no go test of its own runs
 # the suite in one job (which outgrew its limit, run 46734386661), and its

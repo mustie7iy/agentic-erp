@@ -62,7 +62,7 @@ approval requests.
 | Tom Treasurer | treasurer | proposes payment runs, bank statements and matching, cash position and forecast, exchange rates; releases runs |
 | Tara Treasury Manager | treasury_manager | reads payments, bank and cash, treasury risks; releases payment runs |
 | Carla Controller | financial_controller | journal, period close, controlling, fixed assets, consolidation, tax returns, reports; approves what the controller approves, credit memo requests among them |
-| Fiona Finance Director | finance_director | reads across finance, signs closes off, locks periods; approves tax returns and releases payment runs |
+| Fiona Finance Director | finance_director | reads across finance, signs closes off, locks periods; approves tax returns and releases payment runs; as a process owner, gives a purchase above CAD 10,000.00 its second approval |
 | Sam Solution Architect | configuration_architect | configuration changes, connectors, webhooks, cost and profit centers; approves configuration changes |
 | Sally Sales | sales_representative | quotations, sales orders, deliveries, returns, credit memo requests, billing |
 | Paula Pricing | pricing_analyst | sales prices |
@@ -105,10 +105,11 @@ choose **Carla Controller**. You land in the workspace, signed in as Carla.
 ### 2. Home
 
 **What it shows:** Carla's companies (Maple Industries Canada and the
-others the story set up), and the one job still planned for the
-workspace. The links along the top are the screens: Approvals inbox,
-Invoices, Bank, Payment runs, Journal entries, Period close,
-Reports.
+others the story set up). The side navigation holds the screens, by
+module: **Approvals inbox** above **Finance**, **Purchasing**,
+**Sales**, **Stock**, **Controlling** (its last group **Analytics**) and
+**Administration** (with **Compliance** and **Monitoring**). Each person
+sees only the rows their job allows.
 
 Most screens list every company at once; pick **Maple Industries
 Canada** in the **Company** filter and click **Apply the filters** to see
@@ -129,14 +130,14 @@ and its status. Open one to see its steps and who decided each.
 
 ### 4. Journal entries and the posted entries
 
-Click **Journal entries**. **What it shows:** entries parked
+Click **Finance**, then **Journal entries**. **What it shows:** entries parked
 before posting, by status, including the close agent's proposals, which a
 person must post. **Browse the journal of posted entries** lists what was
 posted, latest first; open an entry to see its lines.
 
 ### 5. Trial balance
 
-Click **Reports**, then **Trial balance**; choose Maple Industries Canada
+Under **Finance**, click **Reports**, then **Trial balance**; choose Maple Industries Canada
 and apply. **What it shows:** each account's debits and credits by
 period, in the transaction currency and in Canadian dollars. Click an
 account to see the entries behind it; **Download as CSV** gives the same
@@ -150,7 +151,7 @@ invoices for goods not yet received.
 
 ### 7. Period close
 
-Click **Period close**, choose Maple Industries Canada and the year.
+Under **Finance**, click **Period close**, choose Maple Industries Canada and the year.
 **What it shows:** the posting periods, which are closed and by whom, the
 checks to run before closing, and the foreign-currency revaluation.
 
@@ -158,24 +159,42 @@ Then **Sign out** (top right) and sign in again as the next person.
 
 ### 8. Supplier invoices, as Alex Payables
 
-Sign in as **Alex Payables** and click **Invoices**. **What it shows:**
-the story's supplier invoices, latest first: posted, cancelled (the
-duplicate that charged twenty chairs for ten delivered) and reversed.
+Sign in as **Alex Payables** and click **Finance**, then **Supplier
+invoices**. **What it shows:** the story's supplier invoices, latest
+first: posted, cancelled (the same ten chairs invoiced again under
+another number: posting it would have made twenty chairs invoiced for
+ten received, so it was refused, held and cancelled) and reversed.
 Open one to see its lines, its match with the order and the goods
 receipt, and, for the scanned one, the scan beside it. **Capture an
-invoice from its document** is where Alex uploads the next one.
+invoice from its document** is where Alex uploads the next one. The
+try-out has no sample scan of a Maple invoice to upload: the story's own,
+`TY-5002.pdf` in the try-out's `work` folder, is a file the story makes
+(a line naming Tyrell's invoice and order, then blank space, 6 MB),
+captured already, so uploading it again is refused as captured before.
+The stand-in model does not read a document: it answers with the last
+canned answer the story gave it (a customer's order, step 99), so a
+capture on the stand-in reads nothing of the upload. A real reading needs
+the real Claude API (below) and a PDF of an invoice from a Maple supplier
+that prints one of Maple's open purchase orders.
 
 ### 9. Payment runs, as Tom Treasurer
 
-Sign in as **Tom Treasurer** and click **Payment runs**. **What it
-shows:** the story's runs for Maple Industries Canada: two released (one
-of CAD 180,108.81, which needed two approvals besides Tom's) and two
-rejected. Open a run to see its payments by supplier, bank accounts shown
-by their last four characters only, and the bank file it produced.
+Sign in as **Tom Treasurer** and click **Finance**, then **Payment
+runs**. **What it shows:** the story's runs for Maple Industries Canada:
+two released (one of CAD 180,108.81, which needed two approvals besides
+Tom's) and two rejected. Open a run to see its payments by supplier, bank
+accounts shown by their last four characters only, and the bank file it
+produced. The story ends with supplier invoices due and unpaid: most
+of the close's monthly invoices of Rideau IT Services and Laurentian
+Paper, and
+two it posts last for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot
+Components' CC-4410 (CAD 1,942.50), so Tom can propose a run for Maple
+from RBC in CAD; above CAD 4,000.00 its release needs a second person's
+approval first.
 
 ### 10. The bank
 
-Still as Tom, click **Bank**. **What it shows:** the house banks, their
+Still as Tom, under **Finance**, click **Bank**. **What it shows:** the house banks, their
 imported statements line by line and what each line was matched to, and
 each bank's reconciliation with its account in the ledger.
 
@@ -194,12 +213,13 @@ supplier; **Spend** what Maple bought by supplier and month.
 
 Then sign in as **Priya Purchasing Manager**: the glasses' requisition is
 in her **Approvals inbox** under **To decide**. Ben cannot approve his own
-request; Priya can.
+request; Priya can. Above CAD 10,000.00 a requisition or an order's
+release needs a second approval after Priya's, by a process owner other
+than her: **Fiona Finance Director**.
 
 ### 12. Sales, as Sally Sales and Ruth Receivables
 
-The Sales screens arrive with the workspace's next update. Sign in as
-**Sally Sales**, who sells. **Quotations** has open quotations and one
+Sign in as **Sally Sales**, who sells, and open **Sales**. **Quotations** has open quotations and one
 accepted; **Sales orders** the orders, one of them blocked for credit
 (**Credit blocks** lists it, for Maple Industries Canada); an order's page
 shows what was delivered and billed, and its outbound deliveries and goods
@@ -220,7 +240,7 @@ Controller**'s approval (the story's were decided).
 
 ### 13. Stock, as Wade Warehouse and Mira Materials
 
-The Stock screens come after Sales. The story leaves Maple's Toronto plant
+Open **Stock**. The story leaves Maple's Toronto plant
 with its stores, about twenty materials (trading goods valued at moving
 average price, batch-managed and serial-numbered ones, and an installation
 service), their stock, goods movements, physical inventory counts and
@@ -305,7 +325,10 @@ Sign in as **Ada Admin** and open **Administration**.
   Identity**'s, not Ada's: a rule keeps whoever binds people apart from
   whoever administers access, so sign in as Ivan to bind Bea or Noor
   Newhire, who hold no roles yet (people holding more are bound by the
-  operator).
+  operator). The rule cannot start on the story's own day: Ada's
+  administrator role was given every permission that day, when the
+  tenant was made, and a grant cannot end on the day it starts, so Ada
+  still binds people on that day and the rule starts the next.
 - **A fresh sign-in before an access change.** Granting a role, blocking
   someone, changing the AI policy and binding a person to the sign-in
   service or removing the binding each ask for a sign-in with a second
@@ -404,7 +427,8 @@ each of these steps.
 2. **Step 4, a purchase.** Ben cannot approve his own request, Priya does;
    a price above the approved one needs a release; the chairs arrive.
 3. **Step 5, an invoice exception.** The same invoice sent twice under two
-   numbers: the second is refused (twenty chairs invoiced, ten received).
+   numbers: posting the second is refused (it would make twenty chairs
+   invoiced for ten received), and it is cancelled.
 4. **Step 7, a payment run.** Above CAD 4,000 it needs two people besides
    Tom: Tara asks Fiona for a second approval, then releases it.
 5. **Step 8, the bank statement.** A missing earlier statement is noticed;
@@ -457,7 +481,10 @@ controlling and administration. These have screens:
   alerts, questions on the figures, process maps
 - **Administration**: users, roles, segregation of duties, org units,
   number ranges, configuration changes, connectors, webhooks, the AI
-  agents' sessions and recommendations, the AI policy
+  agents' sessions, runs and recommendations, the AI policy; compliance
+  (risks, controls and their tests and sign-offs, the control matrix,
+  retention, legal holds, archiving runs); monitoring (background jobs,
+  evidence exports)
 - **Sales and customers**: customers and their credit limits, quotations,
   sales orders, orders blocked for credit, prices, billing documents,
   customer invoices and credit memos (with e-invoices), incoming
@@ -478,7 +505,7 @@ the story):
 - Purchasing: supplier catalogs
 - Sales: returns, sales scheduling agreements
 - Stock and supply chain: warehouse and transport
-- Controls, access reviews, risks, retention and privacy
+- Access reviews and privacy (the personal data inventory)
 - Asking the AI agents questions in plain words
 
 ## Checking every screen as every person (the crawl)
