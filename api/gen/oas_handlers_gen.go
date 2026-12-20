@@ -28445,7 +28445,9 @@ func (s *Server) handleCreateMaterialRequest(args [0]string, argsEscaped bool, w
 // available: every other movement type moves unrestricted stock, and the stock in quality inspection
 // or blocked is moved only by these six and scrapped by a `553` (out of quality inspection) or `555`
 // (out of blocked stock), each a `551` of that stock type, refused below zero of it and valued and
-// posted as a `551` is; a serial-managed material holds no stock of those types and is refused (422
+// posted as a `551` is, and a count's differences (`701`, `702`) post into or out of the stock type
+// the count's item counts (V356), and a purchase order's return (`122`) out of the type its item names
+// (V377); a serial-managed material holds no stock of those types and is refused (422
 // `inventory.serial_not_supported`). The reversal types (`502`, `562`, `202`, `552`, `554`, `556`,
 // `312`, `302`) are posted by `reverseMaterialDocument` only, a purchase order's goods receipt (`101`)
 // by `postGoodsReceipt`, an outbound delivery's goods issue (`601`) by
@@ -31119,26 +31121,29 @@ func (s *Server) handleCreatePersonalDataDeletionRunRequest(args [0]string, args
 // handleCreatePhysicalInventoryDocumentRequest handles createPhysicalInventoryDocument operation.
 //
 // Creates a count document (ADR-0082 As built S2c; SAP MI01) for materials of one storage location of
-// a plant, freezing each one's book quantity: the unrestricted stock there as the document is created,
-// in the material's base unit (S1c3: stock in quality inspection or blocked is neither counted nor
-// booked by a count). The plant is an active plant of a company the caller may act in (422
-// `inventory.plant_invalid`), the storage location an active one under it (422
-// `inventory.storage_location_invalid`); each material one of the tenant's (422
-// `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked
+// a plant, freezing each item's book quantity: the stock there of the stock type the item counts as
+// the document is created, in the material's base unit: unrestricted unless the item names another
+// (`PhysicalInventoryItemInput.stock_type`, V356), so stock in quality inspection or blocked is
+// counted by items of its own type, one document counting all three if asked. The plant is an active
+// plant of a company the caller may act in (422 `inventory.plant_invalid`), the storage location an
+// active one under it (422 `inventory.storage_location_invalid`); each material one of the tenant's
+// (422 `inventory.material_invalid`), not pending (422 `inventory.material_not_usable`; a blocked
 // material's stock is still counted), kept in stock (422 `inventory.material_not_stocked`), extended
 // to the plant (422 `inventory.plant_not_extended`) and kept at the storage location (422
 // `inventory.storage_location_not_extended`), valued in the plant so its difference can be posted (422
-// `inventory.no_valuation`), and named once (422 `inventory.duplicate_material`). A material has one
-// open count per storage location (409 `inventory.count_open`, naming the open document). The posting
-// block is set: until the document is posted, rejected or withdrawn no goods movement moves its
-// materials at that storage location (409 `inventory.posting_blocked` on every movement, whatever
-// posts it). The document is dated the company's date today in its time zone and numbered from its
-// `physical_inventory` range of that date's fiscal year (422 `ledger.no_fiscal_period`,
-// `config.no_number_range`), status `counting`. Audited. A retry with the same `Idempotency-Key`
-// answers the document created. Human-only (`x-agent: false`). A batch-managed material is counted by
-// batch (S2c5; SAP's count item per material and batch, from memory): an item for each of its batches
-// with unrestricted stock at the storage location, in batch number order, its book quantity the
-// batch's, its `batch_id` and `batch_number` given; one holding no batch's stock there is refused (422
+// `inventory.no_valuation`), and named once in each stock type (422 `inventory.duplicate_material`); a
+// stock type is one of the three (422 `inventory.unknown_stock_type`), a serial-managed material's
+// unrestricted alone (422 `inventory.serial_not_supported`). A material has one open count per storage
+// location (409 `inventory.count_open`, naming the open document). The posting block is set: until the
+// document is posted, rejected or withdrawn no goods movement moves its materials at that storage
+// location (409 `inventory.posting_blocked` on every movement, whatever posts it). The document is
+// dated the company's date today in its time zone and numbered from its `physical_inventory` range of
+// that date's fiscal year (422 `ledger.no_fiscal_period`, `config.no_number_range`), status
+// `counting`. Audited. A retry with the same `Idempotency-Key` answers the document created.
+// Human-only (`x-agent: false`). A batch-managed material is counted by batch (S2c5; SAP's count item
+// per material and batch, from memory): an item for each of its batches with stock of the item's type
+// at the storage location, in batch number order, its book quantity the batch's, its `batch_id` and
+// `batch_number` given; one holding no batch's stock there is refused (422
 // `inventory.no_batch_stock`), and so is a document of more than 100 items (422
 // `inventory.too_many_items`). A serial-managed material is counted by serial number (S2c6; SAP MI04's
 // serial numbers of a count item, from memory): its item lists the units in stock at the storage
@@ -31366,13 +31371,13 @@ func (s *Server) handleCreatePhysicalInventoryDocumentRequest(args [0]string, ar
 // recounted and posted as any count document, by the same rules (approval above the company's
 // tolerance, reasons). An item not counted is not handed over (409 `inventory.item_not_counted`); a
 // document whose differences are posted, wait for approval, or were rejected or withdrawn hands none
-// (409 `inventory.count_invalid_status`). The items of a batch-managed material's batches (S2c5) are
-// handed over together, the batches the count added among them, as the posting block is the material's
-// at the storage location (422 `inventory.batches_together`, naming an item left); the recount
-// document's items keep their batches. One of a company the caller may not act in is not found (404).
-// Audited on both documents, each naming the other, and published as PhysicalInventoryRecountRequested
-// naming the recount document. The `ETag` is the new document's; the first's version moves by one.
-// Human-only (`x-agent: false`).
+// (409 `inventory.count_invalid_status`). All of a material's items are handed over together, of every
+// batch of a batch-managed material (S2c5), the batches the count added among them, and of every stock
+// type it is counted in (V356), as the posting block is the material's at the storage location (422
+// `inventory.batches_together`, naming an item left); the recount document's items keep their batches.
+// One of a company the caller may not act in is not found (404). Audited on both documents, each
+// naming the other, and published as PhysicalInventoryRecountRequested naming the recount document.
+// The `ETag` is the new document's; the first's version moves by one. Human-only (`x-agent: false`).
 //
 // POST /v1/physical-inventory-documents/{id}:createRecountDocument
 func (s *Server) handleCreatePhysicalInventoryRecountDocumentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -130444,10 +130449,10 @@ func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool
 // material's plant says its receipts go there (`receipts_to_quality_inspection`, `updateMaterial`),
 // else unrestricted, which is how a warehouse system's reported receipt (S2q2) is received too. It is
 // valued and posted exactly as a receipt into unrestricted stock; stock in quality inspection or
-// blocked is not available (to the availability check, the planning run, deliveries, issues and
-// counts) until a transfer posting (`createMaterialDocument`, `321` or `343`) releases it. A
-// serial-managed material is received into unrestricted stock alone (422
-// `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
+// blocked is not available (to the availability check, the planning run, deliveries and issues; a
+// count counts it by items of its type, V356) until a transfer posting (`createMaterialDocument`,
+// `321` or `343`) releases it. A serial-managed material is received into unrestricted stock alone
+// (422 `inventory.serial_not_supported`); an item that is no stock item names no stock type (422
 // `procurement.not_stock_item`). Its reversal (`reverseGoodsReceipt`) takes the quantity out of the
 // stock type it went into. A return (122) of a stock item takes its goods out of the stock type the
 // item names (V377; SAP's 122 naming the stock type, from memory), quality inspection or blocked stock

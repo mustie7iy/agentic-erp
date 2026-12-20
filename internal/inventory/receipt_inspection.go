@@ -50,14 +50,25 @@ func returnTypes(items []ItemInput, types []string, r refs) ([]string, error) {
 	return out, nil
 }
 
+// knownStockType says whether t is one of the three stock types.
+func knownStockType(t string) bool {
+	return t == Unrestricted || t == QualityInspection || t == Blocked
+}
+
+// unknownStockType refuses a stock type that is none of the three, naming
+// its field.
+func unknownStockType(field string) error {
+	return problem.Invalid("inventory.unknown_stock_type", field, "unrestricted, quality_inspection or blocked")
+}
+
 // typeFor refuses a stock type an item k of material m cannot name: one
 // that is none of the three, or another than unrestricted for a
 // serial-managed material, whose serial numbers are not held by stock
 // type (S1c3).
 func typeFor(k int, t string, m materials.Material) error {
 	switch {
-	case t != Unrestricted && t != QualityInspection && t != Blocked:
-		return problem.Invalid("inventory.unknown_stock_type", fmt.Sprintf("items[%d].stock_type", k), "unrestricted, quality_inspection or blocked")
+	case !knownStockType(t):
+		return unknownStockType(fmt.Sprintf("items[%d].stock_type", k))
 	case t != Unrestricted && m.SerialManaged:
 		return problem.Invalid("inventory.serial_not_supported", fmt.Sprintf("items[%d].stock_type", k), "Material "+m.Number+
 			" is serial-managed: its units are held in unrestricted stock alone, their serial numbers not being held by stock type yet.")

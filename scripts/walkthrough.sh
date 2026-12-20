@@ -18670,9 +18670,70 @@ count_recount_document() {
   expect "the first's bolts" "$(field '.items[1].recount_document_status')" posted
 }
 
+# count_stock_types: step 141's count of blocked stock (V356, ADR-0082 As
+# built V356; SAP's physical inventory item of a stock type, from memory).
+# Wade blocks three bolts pending a supplier claim (344); Ines counts the
+# bolts at the main store in unrestricted and blocked stock on one
+# document, an item each with that type's book; one blocked bolt is
+# missing, a 702 out of blocked stock; it turns up in the cage, and a
+# count of blocked stock alone posts it back (701 into blocked stock); the
+# three are released (343). At the bolt's standard price the two
+# differences cancel on the stock and difference accounts, and the
+# unrestricted bolts are as they were.
+count_stock_types() {
+  local doc bolts before
+  as wade
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  before=$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')
+  say "Wade blocks three bolts at the main store pending a claim on their thread (344):"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"344\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  as ines
+  say "Ines counts the bolts at the main store in unrestricted and in blocked stock on one document (V356): an item for"
+  say "each stock type, each with that type's book quantity:"
+  api 201 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no): \(.material_number) \(.stock_type), book \(.book_quantity.value) \(.book_quantity.unit)")' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\"}, {\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  bolts=$(field '.items[0].book_quantity.value')
+  expect "the items by stock type" "$(field '[.items[] | "\(.stock_type) \(.book_quantity.value)"] | join(", ")')" "unrestricted $bolts, blocked 3"
+  as wade
+  say "Wade finds the unrestricted bolts as the book has them, but only two of the three blocked:"
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" -body "{\"items\": [
+      {\"item_no\": 1, \"quantity\": {\"value\": \"$bolts\", \"unit\": \"EA\"}},
+      {\"item_no\": 2, \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"}, \"reason_code\": \"MISS\"}]}"
+  as ines
+  say "Ines posts the difference: a 702 out of blocked stock at the bolt's standard price:"
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status)", (.items[] | "  item \(.item_no) \(.stock_type): difference \(.difference.value) worth \(.difference_value.amount)")' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  api 200 '"material document \(.number) (\(.movement_type)): \([.lines[] | "\(.stock_type) \(.quantity.value) worth \(.amount.amount)"] | join(", "))"' \
+    getMaterialDocument -p "id=$(field '.items[1].material_document_id')"
+  expect "the 702's line" "$(field '.lines[0] | "\(.stock_type) \(.quantity.value) \(.amount.amount)"')" "blocked -1 -0.55"
+  say "The missing bolt turns up in the blocked cage; Ines counts blocked stock alone, and Wade finds the three:"
+  api 201 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type), book \(.items[0].book_quantity.value)"' \
+    createPhysicalInventoryDocument -body "{\"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"stock_type\": \"blocked\"}]}"
+  doc=$(field .id)
+  as wade
+  api 200 '"\(.status)"' enterPhysicalInventoryCount -p "id=$doc" -if-match "$ETAG" \
+    -body '{"items": [{"item_no": 1, "quantity": {"value": "3", "unit": "EA"}}]}'
+  as ines
+  QUIET=1 api 200 '' getPhysicalInventoryDocument -p "id=$doc"
+  api 200 '"count document \(.number): \(.status), item 1 \(.items[0].stock_type): difference \(.items[0].difference.value) worth \(.items[0].difference_value.amount)"' \
+    postPhysicalInventoryDifferences -p "id=$doc" -if-match "$ETAG"
+  expect "the gain into blocked stock" "$(field '"\(.items[0].stock_type) \(.items[0].difference.value) \(.items[0].difference_value.amount)"')" "blocked 1 0.55"
+  as wade
+  say "The claim is settled; Wade releases the three (343), and the bolts are as they were:"
+  api 201 '"material document \(.number) (\(.movement_type) \(.movement_type_name))"' createMaterialDocument -body "{\"movement_type\": \"343\",
+      \"items\": [{\"material_id\": \"$BOLT\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\", \"quantity\": {\"value\": \"3\", \"unit\": \"EA\"}}]}"
+  QUIET=1 api 200 '' listStock -p "material_id=$BOLT" -p "storage_location_id=$MAIN_STORE"
+  expect "the main store's bolts" "$(field '.items[0] | "\(.quantity.value) \(.blocked_quantity.value)"')" "$before"
+}
+
 step_count() {
   local loss brackets ind_a ind_c due bolts from token apply weeks day
-  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount"
+  heading "Step 141 — Physical inventory: cycle counting indicators A and C given to the brackets and bolts, both due at the main store and counted from the list; a count document freezing their book quantities and blocking their postings; a second count of them refused; the counts entered in two entries, each item once until the brackets are sent for a recount, their first count kept and the latest posted; the differences posted (701, 702) within the tolerance at once and above it once the controller approves; counted, not due again until their intervals have passed; the count calendar showing them held by the open document, then the brackets' next count 90 days on; the bolts' indicator taken off, once; the ABC analysis of the plant previewed and applied as indicators, a stale preview refused; a loss counted naming its reason, refused without one, carried onto its 702 and found by it; a gain's reason named as the differences are posted, carried onto its 701; the bolts recounted by a new document linked to the first, which shows the link and posts nothing of them, the difference posted from the recount; bolts blocked and counted in unrestricted and blocked stock on one document, the blocked loss posted out of blocked stock and found again by a count of blocked stock alone (V356)"
   local doc book
   [ -n "$BOLT" ] || fail "step 124's valuations are not there"
   as ines
@@ -18822,6 +18883,7 @@ step_count() {
     getMaterialDocument -p "id=$(field '.items[0].material_document_id')"
   expect "the 701's reason, named as posted" "$(field '"\(.movement_type) \(.lines[0].reason_code) \(.lines[0].reason_description)"')" "701 FOUND Found in another bin"
   count_recount_document
+  count_stock_types
   say "Counted today, the brackets fall due again in 90 days and the bolts in 365; nothing is due at the main store:"
   api 200 '"  \(.items | length) counts due"' listCycleCountsDue -p "plant_id=$PLANT" -p "storage_location_id=$MAIN_STORE"
   expect "the counts due once counted" "$(field '.items | length')" 0

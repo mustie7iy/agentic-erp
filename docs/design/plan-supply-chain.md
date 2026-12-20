@@ -676,7 +676,7 @@ and counts, while the material's value covers all three types.
   As built V377); scrapping or issues out of quality inspection and blocked
   stock (553, 555; scrapping built as V354, ADR-0082 As built V354);
   restricted-use stock (EINME); special stocks
-  (consignment, customer, project); counts per stock type (counts and
+  (consignment, customer, project); counts per stock type (built as V356, ADR-0082 As built V356; counts and
   their book quantity are of unrestricted stock); transfers between types
   of serial-managed materials; the SAP cutover's INSME and SPEME; the ABC
   analysis's and the cycle counts' "holds stock" of a location holding

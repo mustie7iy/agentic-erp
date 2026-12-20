@@ -7541,6 +7541,7 @@ components:
               item_no: {type: integer, description: "The item's number in the document."}
               material_id: {$ref: '#/components/schemas/Uuid', description: '`materials.material.id`.'}
               material_number: {type: string, description: "The material's number."}
+              stock_type: {type: string, description: "The stock type the item counts (V356; ADR-0082 As built V356), open enum: unrestricted, quality_inspection, blocked. Not among the required fields (ADR-0041): added within v1; consumers read it as unrestricted when absent."}
               batch_id: {$ref: '#/components/schemas/Uuid', description: "The batch the item counts, of a material managed in batches (`inventory.batch.id`; ADR-0082 As built S2c5); absent for another material's item. Not among the required fields (ADR-0041)."}
               batch_number: {type: string, description: "That batch's number; absent with it."}
               serial_numbers:

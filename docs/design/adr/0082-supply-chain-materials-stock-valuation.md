@@ -5587,3 +5587,59 @@ more; the value stays in the open enumeration of problem codes).
   `TestSupplierReturnFromStockTypes`, `TestSupplierReturnFromStockTypesRefused`,
   `TestReceiptStockTypeRefused`. Walkthrough step 130
   (`stock_receipt_quality_return`).
+
+### V356 Counts of quality inspection and blocked stock (2026-12-20)
+
+An item of "later: stock variants" the product owner approved on
+2026-12-02 and released for building on 2026-12-20 (V356, lane qstock;
+plan-supply-chain.md §S1c3 Later: "counts per stock type"). Before it a
+count's book was the unrestricted stock alone (S2c), so stock in quality
+inspection or blocked had to be released before a year-end count.
+
+- **An item per stock type, SAP's (from memory: a physical inventory
+  item names its stock type):** each item of the create request may name
+  `stock_type` (absent: unrestricted, so every existing caller, the cycle
+  counting list and the count agent's included, counts as before). A
+  material is named once in each type, so one document counts a
+  location's unrestricted, quality inspection and blocked stock together,
+  as a year-end count wants. The item's book is that type's stock as the
+  document is created; a batch-managed material's items are its batches
+  holding stock of that type (422 `inventory.no_batch_stock` naming the
+  type when none does); a serial-managed material is counted in
+  unrestricted stock alone (422 `inventory.serial_not_supported`), its
+  serial numbers not being held by stock type (S1c3). An unknown type is
+  422 `inventory.unknown_stock_type`.
+- **Values (no new rule):** an item's difference posts as every count's
+  (S2d: 701 gain, 702 loss, at the material's price in the plant, against
+  the inventory difference account, within the tolerance or approved),
+  its line taking the item's stock type, so that type's stock becomes the
+  count; the valuation counts every type (S1c3), so the value does not
+  depend on it.
+- **Batches found** in a type are entered naming `stock_type` (absent:
+  unrestricted): the document must count the material in that type (422
+  `inventory.material_not_counted`), and the added item counts it. An
+  entry of an item names no type (422 `inventory.stock_type_not_allowed`).
+  A recount, on the document or by a recount document (S2d5), keeps each
+  item's type, and a recount document takes all of a material's items,
+  of every type as of every batch (422 `inventory.batches_together`).
+- **Cycle counting stays the unrestricted stock's:** only a posted item of
+  unrestricted stock is a material's last cycle count, so a count of its
+  blocked stock alone leaves it due (decided by default: cycle counting
+  plans the available stock, S2c2); the calendar shows an open count of a
+  material in several types once.
+- **One open count per material at a location stays:** the posting block
+  is still the material's at the location whatever type an open item
+  counts (decided by default: a count of one type of a material blocks
+  its other types' movements there too, as a movement between types would
+  change the book of the type counted).
+- **Database:** migration 000592 adds `count_item.stock_type` (default
+  unrestricted, its check NOT VALID, validated by 000593), and widens
+  `count_item_material_once`, `count_item_one_open` and
+  `count_recount_paired` by it; the down refuses while an item counts
+  another type. The audit's items, the API's items and
+  PhysicalInventoryRecountRequested's items name the type (added within
+  v1). No operation added.
+- Tests: `TestCountByStockType`, `TestCountByStockTypeRefused`,
+  `TestCountBatchByStockType`, `TestCountStockTypeRules` and
+  `TestCountStockTypeDownRefused` (db). Walkthrough step 141
+  (`count_stock_types`).

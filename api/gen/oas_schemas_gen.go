@@ -110672,6 +110672,13 @@ type PhysicalInventoryCountInput struct {
 	// other open document (409 `inventory.count_open`); the document has at most 100 items (422
 	// `inventory.too_many_items`).
 	BatchNumber OptString `json:"batch_number"`
+	// With `material_id` and `batch_number`: the stock type the batch is found in (V356), absent:
+	// `unrestricted`; the document must count the material in that type (422
+	// `inventory.material_not_counted`), and the item the count adds counts that type. One of
+	// `unrestricted`, `quality_inspection` or `blocked` (422 `inventory.unknown_stock_type`). An entry of
+	// an item names none (422 `inventory.stock_type_not_allowed`): it counts the item's type. Open
+	// enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -110704,6 +110711,11 @@ func (s *PhysicalInventoryCountInput) GetBatchNumber() OptString {
 	return s.BatchNumber
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryCountInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *PhysicalInventoryCountInput) SetItemNo(val OptInt32) {
 	s.ItemNo = val
@@ -110732,6 +110744,11 @@ func (s *PhysicalInventoryCountInput) SetSerialNumbers(val []string) {
 // SetBatchNumber sets the value of BatchNumber.
 func (s *PhysicalInventoryCountInput) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryCountInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // The reasons of a count document's differences named or changed as they are posted (S2d4).
@@ -111082,7 +111099,7 @@ type PhysicalInventoryDocumentCreate struct {
 	PlantID uuid.UUID `json:"plant_id"`
 	// The storage location under the plant whose stock is counted.
 	StorageLocationID uuid.UUID `json:"storage_location_id"`
-	// The materials counted, each once.
+	// The materials counted, each once in each stock type.
 	Items []PhysicalInventoryItemInput `json:"items"`
 }
 
@@ -111357,12 +111374,16 @@ type PhysicalInventoryItem struct {
 	BatchID OptUUID `json:"batch_id"`
 	// That batch's number; absent with it.
 	BatchNumber OptString `json:"batch_number"`
+	// The stock type the item counts (V356): its book quantity is that type's stock and its difference
+	// posts into or out of it; `unrestricted` for an item created before V356. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 	// Whether the count added the item: a batch found at the storage location that the book did not hold
 	// there (S2c5), its book quantity zero. False for an item the document was created with, or that a
 	// recount document took over from one.
 	Added bool `json:"added"`
-	// The stock at the storage location as the document was created, in the material's base unit: frozen,
-	// as the posting block keeps it.
+	// The stock of the item's stock type (and batch) at the storage location as the document was created,
+	// in the material's base unit: frozen, as the posting block keeps it.
 	BookQuantity Quantity `json:"book_quantity"`
 	// The quantity counted, in the base unit; absent until the item is counted.
 	CountedQuantity OptQuantity `json:"counted_quantity"`
@@ -111449,6 +111470,11 @@ func (s *PhysicalInventoryItem) GetBatchID() OptUUID {
 // GetBatchNumber returns the value of BatchNumber.
 func (s *PhysicalInventoryItem) GetBatchNumber() OptString {
 	return s.BatchNumber
+}
+
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItem) GetStockType() OptString {
+	return s.StockType
 }
 
 // GetAdded returns the value of Added.
@@ -111576,6 +111602,11 @@ func (s *PhysicalInventoryItem) SetBatchNumber(val OptString) {
 	s.BatchNumber = val
 }
 
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItem) SetStockType(val OptString) {
+	s.StockType = val
+}
+
 // SetAdded sets the value of Added.
 func (s *PhysicalInventoryItem) SetAdded(val bool) {
 	s.Added = val
@@ -111671,11 +111702,21 @@ func (s *PhysicalInventoryItem) SetSerialNumbers(val []PhysicalInventorySerialNu
 	s.SerialNumbers = val
 }
 
-// A material to count.
+// A material to count, in a stock type.
 // Ref: #/components/schemas/PhysicalInventoryItemInput
 type PhysicalInventoryItemInput struct {
 	// The material (`GET /v1/materials/{id}`).
 	MaterialID uuid.UUID `json:"material_id"`
+	// The stock type counted (V356; ADR-0082 As built V356; SAP's physical inventory item of a stock type,
+	// from memory), absent: `unrestricted`: the item's book quantity is that type's stock at the storage
+	// location as the document is created, of a batch-managed material one item for each batch holding
+	// stock of the type there (422 `inventory.no_batch_stock` when none does), and its difference posts
+	// into or out of that type, valued as any difference. One of `unrestricted`, `quality_inspection` or
+	// `blocked` (422 `inventory.unknown_stock_type`); a serial-managed material is counted in unrestricted
+	// stock alone (422 `inventory.serial_not_supported`). A material is named once in each stock type (422
+	// `inventory.duplicate_material`), so a year-end count of a location counts all three in one document.
+	// Open enumeration: values may be added within /v1.
+	StockType OptString `json:"stock_type"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -111683,9 +111724,19 @@ func (s *PhysicalInventoryItemInput) GetMaterialID() uuid.UUID {
 	return s.MaterialID
 }
 
+// GetStockType returns the value of StockType.
+func (s *PhysicalInventoryItemInput) GetStockType() OptString {
+	return s.StockType
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *PhysicalInventoryItemInput) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
+}
+
+// SetStockType sets the value of StockType.
+func (s *PhysicalInventoryItemInput) SetStockType(val OptString) {
+	s.StockType = val
 }
 
 // Counted items of a count document to recount.

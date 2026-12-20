@@ -7973,6 +7973,16 @@ erDiagram
   item counted as its book names a reason only when its units moved,
   checked at commit (`count_item_reason_exchange`). The down refuses
   while a row exists.
+- V356 (migrations 000592, 000593; ADR-0082 As built V356):
+  `inventory.count_item.stock_type`, the stock type an item counts,
+  `unrestricted` by default and one of the three
+  (`count_item_stock_type_check`, added `NOT VALID` by 000592 and
+  validated by 000593), not updatable (no grant). A material is an item of
+  a document once per batch and stock type (`count_item_material_once`),
+  a batch's stock type is counted by one open item at a storage location
+  (`count_item_one_open`), and a recount document's item pairs with the
+  first's of the same type (`count_recount_paired`). The down refuses
+  while an item counts another type than unrestricted.
 - V549 (migrations 000578, 000579; ADR-0044 As built V549):
   `inventory.invoice_difference.posting_date`, the day its journal entry
   was posted on, which the stock as at a day counts it from; required
