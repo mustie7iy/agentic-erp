@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -357,7 +358,7 @@ func hierAskedValue(a *ui.HierAsked, raw string, known map[string]string) {
 		a.Yes = &yes
 	case json.Unmarshal([]byte(raw), &text) == nil:
 		a.Text = cmp.Or(known[text], text)
-	case json.Unmarshal([]byte(raw), &ref) == nil && len(ref) == 1 && hasKey(ref, "id"):
+	case json.Unmarshal([]byte(raw), &ref) == nil && slices.Equal(slices.Collect(maps.Keys(ref)), []string{"id"}):
 		if id := ref["id"]; id == nil {
 			a.Empty = true
 		} else {
@@ -369,10 +370,4 @@ func hierAskedValue(a *ui.HierAsked, raw string, known map[string]string) {
 		}
 		a.Text = strings.Join(list, ", ")
 	}
-}
-
-// hasKey reports whether the map holds the key, whatever its value.
-func hasKey[V any](m map[string]V, key string) bool {
-	_, ok := m[key]
-	return ok
 }

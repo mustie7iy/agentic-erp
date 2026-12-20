@@ -24,7 +24,8 @@ func TestDefaultCompanyInTheBrowser(t *testing.T) {
 	browserCtx := browse(t)
 	signIn(t, browserCtx, s.stack)
 	ctx, errs := tab(t, browserCtx, "", 1280)
-	// chosen waits until the tab is at path with company want chosen. The
+	// chosen waits until the tab is at path, exactly, with company want
+	// chosen: the report keeps the address it was opened at. The
 	// choice is the condition waited for: every company's name is in the
 	// choice's options whichever is chosen, so a wait for a name would end
 	// as soon as the page was drawn.
@@ -38,7 +39,7 @@ func TestDefaultCompanyInTheBrowser(t *testing.T) {
 				`location.pathname + location.search + " " + (document.querySelector('#co-company')?.value ?? "none")`))
 			last = got
 			at, company, _ := strings.Cut(got, " ")
-			return err == nil && strings.Contains(at, path) && company == want
+			return err == nil && at == path && company == want
 		}, "%s: the tab did not reach %s with company %s chosen: %s", why, path, want, lastSeen{&last})
 	}
 	unnamed := "/center-balances?fiscal_year=2026"

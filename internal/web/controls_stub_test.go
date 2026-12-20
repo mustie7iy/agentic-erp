@@ -273,6 +273,10 @@ func TestGrcControlFormsStubbed(t *testing.T) {
 	holds(t, "the person beyond the page of people", b.get(ui.NewGrcControlPath).page(t).raw,
 		`<option selected value="`+id.me.String()+`">Ada Admin`)
 	holds(t, "the owner beyond the page of people", b.get(edit).page(t).raw, `<option selected value="`+id.owner.String()+`">Olga Owner`)
+	nameless := *grcControlJSON(id)
+	nameless.OwnerName = ""
+	st.routes["GET /v1/controls/"] = accessRoleTagged(t, &nameless, `"3"`)
+	holds(t, "an owner without a name", b.get(edit).page(t).raw, `<option selected value="`+id.owner.String()+`">`+id.owner.String()+`</option>`)
 	odd := *grcControlJSON(id)
 	odd.Frequency, odd.Nature = "hourly", "hybrid"
 	st.routes["GET /v1/controls/"] = accessRoleTagged(t, &odd, `"3"`)
