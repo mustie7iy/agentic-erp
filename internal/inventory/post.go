@@ -515,8 +515,14 @@ func writeLines(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document uui
 	ms, plants, locations := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]uuid.UUID, n)
 	qty, entry, units, centers := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	amounts, differences, transit, batches := make([]money.Minor, n), make([]money.Minor, n), make([]bool, n), make([]string, n)
-	reasons, types := make([]string, n), make([]string, n)
+	reasons, types, customers, keys := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	for i, l := range lines {
+		if l.CustomerID != nil {
+			customers[i] = l.CustomerID.String()
+		}
+		if l.ItemKey != nil {
+			keys[i] = *l.ItemKey
+		}
 		types[i] = l.stockType()
 		if l.BatchID != nil {
 			batches[i] = l.BatchID.String()
@@ -531,13 +537,15 @@ func writeLines(ctx context.Context, tx pgx.Tx, p reqctx.Principal, document uui
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory.movement (tenant_id, material_document_id, line_no, item_no, material_id, plant_id,
-			storage_location_id, quantity, entry_quantity, entry_uom_code, cost_center_id, amount, difference, in_transit, batch_id, reason_code, stock_type)
+			storage_location_id, quantity, entry_quantity, entry_uom_code, cost_center_id, amount, difference, in_transit, batch_id, reason_code, stock_type,
+			customer_id, item_key)
 		SELECT $1, $2, x.l, x.i, x.m, x.p, x.s, x.q::numeric, x.e::numeric, x.u, nullif(x.c, '')::uuid, x.a, x.d, x.t, nullif(x.b, '')::uuid, nullif(x.r, ''),
-			x.st
+			x.st, nullif(x.cu, '')::uuid, nullif(x.k, '')
 		FROM unnest($3::smallint[], $4::smallint[], $5::uuid[], $6::uuid[], $7::uuid[], $8::text[], $9::text[], $10::text[], $11::text[],
-			$12::bigint[], $13::bigint[], $14::boolean[], $15::text[], $16::text[], $17::text[]) AS x (l, i, m, p, s, q, e, u, c, a, d, t, b, r, st) ORDER BY x.l`,
+			$12::bigint[], $13::bigint[], $14::boolean[], $15::text[], $16::text[], $17::text[], $18::text[], $19::text[])
+			AS x (l, i, m, p, s, q, e, u, c, a, d, t, b, r, st, cu, k) ORDER BY x.l`,
 		p.TenantID, document, lineNo, itemNo, ms, plants, locations, qty, entry, units, centers, amounts, differences, transit, batches, reasons,
-		types); err != nil {
+		types, customers, keys); err != nil {
 		return fmt.Errorf("inventory: movements of material document %s: %w", document, err)
 	}
 	return writeSerials(ctx, tx, p, document, lines)

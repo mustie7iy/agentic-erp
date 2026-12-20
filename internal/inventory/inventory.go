@@ -325,6 +325,12 @@ type Line struct {
 	// ReasonCode is the reason its item named (S1c2), a reversal's line
 	// its original's; nil when none.
 	ReasonCode *string `json:"reason_code"`
+	// CustomerID and ItemKey are the profitability characteristics its
+	// counter line (the cost of goods sold of a delivery's goods issue or
+	// a customer's return) was posted with (V158), a reversal's line its
+	// original's; nil on any other line.
+	CustomerID *uuid.UUID `json:"customer_id"`
+	ItemKey    *string    `json:"item_key"`
 	// StockType is the stock type the line moves (S1c3): Unrestricted,
 	// QualityInspection or Blocked; empty on a line not yet written, which
 	// moves unrestricted stock (stockType).

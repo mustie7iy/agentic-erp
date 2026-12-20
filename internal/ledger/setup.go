@@ -494,6 +494,9 @@ func (s Setup) applyCompany(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 	if err := applyAccounts(ctx, tx, p, le.ID, chart, co); err != nil {
 		return err
 	}
+	if err := applySegmentAccounts(ctx, tx, p, chart, co.Code, doc.SegmentAccounts(co.Code)); err != nil {
+		return err
+	}
 	// One date per company, as checkCompany's; a zone that does not load
 	// fails the activation rather than judging it in UTC.
 	today, err := dayOfCompany(clock.Now(s.Now), co)
@@ -679,6 +682,19 @@ func withholdingTaxCodes(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le,
 			IS DISTINCT FROM (EXCLUDED.description, EXCLUDED.rate_pct, EXCLUDED.base, EXCLUDED.account_id, EXCLUDED.posting, true)`,
 		p.TenantID, le, p.ID, codes, descriptions, rates, bases, numbers, postings, chart); err != nil {
 		return fmt.Errorf("ledger: withholding tax codes of %s: %w", le, err)
+	}
+	return nil
+}
+
+// applySegmentAccounts marks the chart's accounts whose lines carry a
+// profitability segment, the numbers given, and unmarks the rest
+// (ADR-0075 As built V158). A posting reads the mark unlocked, as it reads
+// an account's cost element: an activation applies to the postings after
+// it, and a line once posted keeps what it was posted with.
+func applySegmentAccounts(ctx context.Context, tx pgx.Tx, p reqctx.Principal, chart uuid.UUID, company string, numbers []string) error {
+	if _, err := tx.Exec(ctx, `UPDATE ledger.gl_account SET profitability_segment = (number = ANY($2)), version = version + 1, updated_by = $3
+		WHERE chart_id = $1 AND profitability_segment <> (number = ANY($2))`, chart, numbers, p.ID); err != nil {
+		return fmt.Errorf("ledger: apply company %s: profitability segment accounts: %w", company, err)
 	}
 	return nil
 }

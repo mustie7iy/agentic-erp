@@ -4383,8 +4383,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "Journal lines on the accounts the configuration names carry a profitability segment (customer and item key) derived at posting from what the line enters, what the posting document gives and the entry's customer; reversals copy it; earlier lines keep none",
+        "r": "V158 · ADR-0075 As built V158 · migrations 000590-000594 · config controlling.profitability_segments (tier 3) · ledger deriveSegments · JournalLine.profitability_segment, JournalLineInput.profitability_segment · TestProfitabilitySegmentsOnManualEntries, TestProfitabilitySegmentRefused, TestProfitabilitySegmentsThroughThePostingPort, TestProfitabilitySegmentsNotConfigured, TestProfitabilitySegmentWrittenOnce, TestProfitabilitySegmentDatabaseFailures, TestProfitabilitySegmentRules, TestJournalLineProfitabilitySegment, TestCustomerInvoiceItemKey, TestCostOfSalesCharacteristics, TestCostOfGoodsSoldSegments, TestRecognitionRunAccrual, TestProfitabilitySegmentsValid · walkthrough step_profitability_segments · 03-data-model",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: profitability segment variants: cost of sales and contribution margins per segment (needs stock valuation, outside the required scope), segments on journal lines and derived at posting, further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: profitability segment variants: cost of sales and contribution margins per segment (needs stock valuation, outside the required scope), further characteristics (region, sales organization, product group), allocation of overhead to segments, plan against actual per segment, segments taken over from SAP CO-PA (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

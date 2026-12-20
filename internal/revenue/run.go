@@ -81,6 +81,10 @@ type ObligationFigures struct {
 	Recognized  money.Minor `json:"recognized_amount"`
 	Billed      money.Minor `json:"billed_amount"`
 	Revenue     money.Minor `json:"revenue_amount"`
+	// itemKey is the order item's key, which the revenue line's
+	// profitability segment is derived from with the contract's customer
+	// (V158); the run posts it, a kept posting does not need it.
+	itemKey *string
 }
 
 // Posting is a row of revenue.recognition_posting with its obligations:
@@ -349,7 +353,8 @@ func figures(s Schedule, order sales.Order, day time.Time, before map[int32]mone
 		Obligations: make([]ObligationFigures, len(s.Obligations))}
 	for i, o := range s.Obligations {
 		item := items[o.OrderItemNo]
-		f := ObligationFigures{No: o.No, Description: o.Description, AccountID: item.AccountID, Recognized: o.Recognized, Billed: billedTo(item, day)}
+		f := ObligationFigures{No: o.No, Description: o.Description, AccountID: item.AccountID, Recognized: o.Recognized, Billed: billedTo(item, day),
+			itemKey: item.ItemKey}
 		f.Revenue = f.Recognized - f.Billed - before[o.No]
 		p.Obligations[i] = f
 		p.Recognized, p.Billed, p.Revenue = p.Recognized+f.Recognized, p.Billed+f.Billed, p.Revenue+f.Revenue
@@ -370,7 +375,8 @@ func entryLines(p Posting, b runBasis) []ledger.PostingLine {
 	for _, o := range p.Obligations {
 		if o.Revenue != 0 {
 			text := fmt.Sprintf("Revenue recognition, obligation %d", o.No)
-			lines = append(lines, ledger.PostingLine{AccountID: o.AccountID, Amount: -o.Revenue, Text: &text})
+			lines = append(lines, ledger.PostingLine{AccountID: o.AccountID, Amount: -o.Revenue, Text: &text,
+				Profitability: &ledger.Characteristics{CustomerID: &p.CustomerID, ItemKey: o.itemKey}})
 		}
 	}
 	asset, liability := position(p.Recognized, p.Billed)

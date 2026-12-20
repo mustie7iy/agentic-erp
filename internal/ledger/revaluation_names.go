@@ -85,14 +85,14 @@ func (e *Endpoints) nameItems(ctx context.Context, items []gen.RevaluationItem) 
 func (e *Endpoints) partnerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PartnerName, error) {
 	may, err := authz.MayUse(ctx, partnerReadPermission)
 	if err != nil {
-		return nil, fmt.Errorf("ledger: may the caller read the revaluation's partners: %w", err)
+		return nil, fmt.Errorf("ledger: may the caller read business partners: %w", err)
 	}
 	if !may {
 		return nil, nil
 	}
 	names, err := e.PartnerNames.PartnerNames(ctx, distinct(ids))
 	if err != nil {
-		return nil, fmt.Errorf("ledger: names of the revaluation's partners: %w", err)
+		return nil, fmt.Errorf("ledger: names of business partners: %w", err)
 	}
 	return names, nil
 }

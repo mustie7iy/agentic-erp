@@ -24790,6 +24790,153 @@ ask_agent_served() {
   grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
 }
 
+# step_profitability_segments is V158 (ADR-0075 As built V158): Ada names
+# the accounts of Maple's chart whose journal lines carry a profitability
+# segment, its sales revenue 4000, its cost of sales 5000 and its cost
+# of goods sold 5016, through
+# a governed change (tier 3: it decides what every posted line holds).
+# Sally sells Northwind brackets, Ruth bills and posts them: the billing
+# document's revenue line carries Northwind and the item key BRACKET-M8,
+# the customer and tax lines none. Alex posts a revenue correction by
+# journal entry: the line entering the item key alone takes the entry's
+# customer, and its reversal copies the segments; a segment on the bank
+# account is refused. Lines posted before the change keep none.
+step_profitability_segments() {
+  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused"
+  local base cr request sales bank order doc entry tag je number
+  local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-")" else "" end)"'
+  local carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
+  as ada
+  say "Margin analysis reports by profitability segment, a customer and an item key (ADR-0075 §6). Until now the"
+  say "controller mapped revenue and cost to them by hand; from now on the ledger derives the segment on each line"
+  say "at posting (ADR-0075 As built V158). Which accounts' lines carry one is configuration: Ada names Maple's"
+  say "sales revenue 4000, its cost of sales 5000 and its cost of goods sold 5016. It decides what every posted line holds, so it is"
+  say "posting-related (tier 3), replayed and approved by the process owner and the controller:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq --arg cc "$CC" --argjson base "$base" '{title: "Profitability segments on journal lines", rationale: "Margin by customer and item key without mapping by hand (V158)",
+    base_version: $base, proposed: (.items[0].document | .controlling.profitability_segments = [{chart: $cc, segment_accounts: [{from: "4000"}, {from: "5000"}, {from: "5016"}]}])}' \
+    "$WORK/last.json" >"$WORK/segments.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @segments.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \([.items[].path] | join(", "))"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "the change's tier" "$(field .tier)" 3
+  expect "the change" "$(field '[.items[].path] | join(" ")')" "controlling.profitability_segments[$CC]"
+  QUIET=1 api 201 '' createRegressionSuite -body '{"name": "Before profitability segments", "window_days": 366, "allow_empty": true}'
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 202 '"\(.kind) \(.status)"' simulateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  wait_op
+  api 200 '.evidence[] | "evidence \(.kind): \(if .passed then "passed" else "FAILED" end), \(.summary)"' getChangeRequest -p "id=$cr"
+  expect "status after the evidence" "$(field .status)" pending_approval
+  request=$(field .workflow_request_id)
+  approve priya "$request" "Revenue and cost of goods sold by customer and item"
+  approve carla "$request" "The accounts margin analysis reads"
+  as ada
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  expect "status after activation" "$(field .status)" active
+  accounts
+  sales=$(account 4000)
+  bank=$(account 100000)
+  as sally
+  say "Sally sells Northwind 20 brackets at 11.75 each:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"items\": [{\"item_key\": \"BRACKET-M8\",
+    \"description\": \"Machined bracket M8\", \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"11.75\", \"currency\": \"CAD\"},
+    \"account_id\": \"$sales\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+    as sally
+  fi
+  QUIET=1 api 201 '' confirmSalesDelivery -p "id=$order" -body "{\"delivery_date\": \"$(company_day)\", \"items\": [{\"item_no\": 1, \"quantity\": {\"value\": \"20\", \"unit\": \"EA\"}}]}"
+  as ruth
+  QUIET=1 api 201 '' createBillingDocument -body "{\"sales_order_id\": \"$order\"}"
+  doc=$(field .id)
+  api 200 '"billing document \(.document_number): \(.status), net \(.net_amount.amount) \(.net_amount.currency), journal entry \(.journal_entry_number)"' \
+    postBillingDocument -p "id=$doc" -if-match "$ETAG"
+  entry=$(field .journal_entry_id)
+  as carla
+  say "Ruth posted the billing document as Northwind's customer invoice. Its revenue line carries the segment the ledger"
+  say "derived at posting: Northwind, from the invoice, and BRACKET-M8, from the order item it bills; the receivable and"
+  say "the tax are on accounts that carry none:"
+  api 200 "$segments" getJournalEntry -p "id=$entry"
+  expect "the lines carrying a segment" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8"
+  number=$(field '.lines[] | select(.profitability_segment) | .profitability_segment.customer_number')
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$CUSTOMER"
+  expect "the customer named by its number" "$number" "$(field .number)"
+  profitability_goods_issue
+  as alex
+  say "Two of the brackets were the M10 model, billed as M8. Alex moves their revenue, CAD 23.50, by journal entry,"
+  say "each line entering its segment, Northwind's M8 and Northwind's M10:"
+  api 201 '"journal entry \(.document_number)", '"$segments" postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"header_text\": \"M10 brackets billed as M8\", \"lines\": [
+    {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M8\"}},
+    {\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-23.50\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"customer_id\": \"$CUSTOMER\", \"item_key\": \"BRACKET-M10\"}}]}"
+  je=$(field .id)
+  tag=$ETAG
+  expect "the lines carrying a segment" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8, $sales $CUSTOMER BRACKET-M10"
+  say "Its reversal copies each line's segment, as it copies the line's centers:"
+  api 200 "$segments" reverseJournalEntry -p "id=$je" -if-match "$tag" -body '{}'
+  expect "the reversal's segments" "$(field "$carried")" "$sales $CUSTOMER BRACKET-M8, $sales $CUSTOMER BRACKET-M10"
+  say "A segment on the bank account, which carries none, is refused:"
+  refused 422 ledger.profitability_segment_invalid postJournalEntry -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\",
+    \"currency\": \"CAD\", \"lines\": [{\"account_id\": \"$sales\", \"amount\": {\"amount\": \"-1.00\", \"currency\": \"CAD\"}},
+    {\"account_id\": \"$bank\", \"amount\": {\"amount\": \"1.00\", \"currency\": \"CAD\"}, \"profitability_segment\": {\"item_key\": \"BRACKET-M8\"}}]}"
+  expect "the field refused" "$(field '.errors[0] | "\(.field) \(.code)"')" "lines[1].profitability_segment not_on_account"
+  as carla
+  say "The lines posted before the change keep no segment: the derivation applies from the activation on, and"
+  say "nothing is rewritten. Step 98's billing document's revenue line still has none:"
+  QUIET=1 api 200 '' listBillingDocuments -p "customer_id=$CUSTOMER" -p status=posted -p page_size=500
+  entry=$(field '[.items[] | select(.id != "'"$doc"'")][0].journal_entry_id')
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
+  passed
+}
+
+# profitability_goods_issue is step_profitability_segments' cost side:
+# Sally sells Northwind two brackets from stock, Wade delivers, picks and
+# posts the goods issue; its WA entry's cost of goods sold line on 5016
+# carries Northwind and the order item's key, and the goods issue's
+# reversal (602) takes back the same segment's.
+profitability_goods_issue() {
+  local order delivery tag key carried='[.lines[] | select(.profitability_segment) | "\(.account_id) \(.profitability_segment.customer_id // "-") \(.profitability_segment.item_key // "-")"] | join(", ")'
+  as sally
+  say "Sally sells Northwind two brackets from the Toronto plant's stock; Wade delivers, picks and issues them:"
+  QUIET=1 api 201 '' createSalesOrder -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"currency\": \"CAD\", \"plant_id\": \"$PLANT\",
+    \"items\": [{\"material_id\": \"$MATERIAL\", \"quantity\": {\"value\": \"2\", \"unit\": \"EA\"},
+    \"unit_price\": {\"amount\": \"12.00\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 4000)\", \"tax_code\": \"GO5\"}]}"
+  order=$(field .id)
+  key=$(field '.items[0].item_key // "-"')
+  QUIET=1 api 200 '' confirmSalesOrder -p "id=$order" -if-match "$ETAG"
+  if [ "$(field .credit_block)" = blocked ]; then
+    tag=$ETAG
+    as ruth
+    QUIET=1 api 200 '' releaseSalesOrderCreditBlock -p "id=$order" -if-match "$tag"
+  fi
+  as wade
+  QUIET=1 api 201 '' createOutboundDelivery -body "{\"sales_order_id\": \"$order\", \"plant_id\": \"$PLANT\", \"storage_location_id\": \"$MAIN_STORE\"}"
+  delivery=$(field .id)
+  QUIET=1 api 200 '' pickOutboundDelivery -p "id=$delivery" -if-match "$ETAG" -body '{"items": [{"item_no": 1, "quantity": {"value": "2", "unit": "EA"}}]}'
+  api 200 '"outbound delivery \(.number): \(.status), cost of goods sold \(.cost_of_goods_sold.amount) \(.cost_of_goods_sold.currency)"' \
+    postOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$ETAG"
+  tag=$ETAG
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .material_document_id)"
+  as carla
+  say "The goods issue's cost of goods sold line on 5016 carries Northwind and the order item's key, $key:"
+  api 200 "$segments" getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the lines carrying a segment" "$(field "$carried")" "$(account 5016) $CUSTOMER $key"
+  as wade
+  say "Wade reverses the goods issue (602): it takes back the same segment's cost of goods sold:"
+  QUIET=1 api 200 '' reverseOutboundDeliveryGoodsIssue -p "id=$delivery" -if-match "$tag"
+  QUIET=1 api 200 '' getMaterialDocument -p "id=$(field .reversal_material_document_id)"
+  as carla
+  api 200 "$segments" getJournalEntry -p "id=$(field .journal_entry_id)"
+  expect "the reversal's lines carrying a segment" "$(field "$carried")" "$(account 5016) $CUSTOMER $key"
+}
+
 # step_close is the financial close (ADR-0058), the story's last step: it
 # stays last, and each slice of T64 adds its part before the sign-off
 # (ADR-0058, Steps). T64a: Ada proposes the close template, a tier 2 change
@@ -26966,7 +27113,7 @@ cash_agent_script() {
     >"$WORK/model-script.json"
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_close'
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_revenue_schedule step_sales_analytics step_spend step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_profitability_segments step_close'
 
 main() {
   stop_unseen

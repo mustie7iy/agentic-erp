@@ -24,7 +24,7 @@ func cancelBilling(doc string) string { return billings + "/" + doc + ":cancel" 
 // once (T79c acceptance).
 func TestPostedBillingCancelled(t *testing.T) {
 	e := setup(t)
-	order, doc, today := e.postedOrder(t, []string{e.item(line{quantity: "3", price: "10.00", priceUnit: 3, code: "A1"}),
+	order, doc, today := e.postedOrder(t, []string{e.item(line{quantity: "3", price: "10.00", priceUnit: 3, code: "A1", key: "BRACKET-M8"}),
 		e.item(line{price: "5.00", account: e.other})}, "1 3 EA", "2 1 EA")
 	posted, _ := e.Must(200, "GET", billings+"/"+doc, "", "")
 	invoice, _ := e.Must(200, "GET", "/v1/customer-invoices/"+posted["customer_invoice_id"].(string), "", "")
@@ -50,6 +50,9 @@ func TestPostedBillingCancelled(t *testing.T) {
 	}
 	if lines := e.entryLines(t, c["journal_entry_id"]); lines != "120000 -1690 - t; 400000 1000 A1 f; 530000 500 - f; 230000 190 A1 f" {
 		t.Errorf("the credit memo's entry: got %s, want the invoice's lines reversed", lines)
+	}
+	if keys := e.itemKeys(t, memo["id"]); keys != "BRACKET-M8 -" {
+		t.Errorf("the credit memo's items' keys (V158): got %s, want BRACKET-M8 -, the order items'", keys)
 	}
 	want := append(slices.Clone(before), "-16.90 EUR")
 	slices.Sort(want)

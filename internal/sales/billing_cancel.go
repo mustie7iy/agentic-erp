@@ -190,7 +190,7 @@ func (e *Endpoints) reversal(ctx context.Context, c *cancelling, b BillingDocume
 		tax := invoice.Items[i].Tax // the invoice's items are the document's one for one (T79b)
 		in.Items[i] = receivables.ItemInput{Description: &it.Description, AccountID: it.AccountID,
 			Net: receivables.Amount{Value: it.Net.Plain(b.Exponent), Currency: b.Currency}, TaxCode: it.TaxCode,
-			TaxJurisdiction: invoice.Items[i].TaxJurisdiction, Tax: &tax}
+			TaxJurisdiction: invoice.Items[i].TaxJurisdiction, Tax: &tax, ItemKey: it.ItemKey}
 	}
 	lead := "Billing document " + b.DocumentNumber + " cannot be cancelled by a customer credit memo: "
 	draft, err := e.Invoices.CreateInvoice(ctx, in)

@@ -166,10 +166,14 @@ type Item struct {
 	ItemNo      int32     `json:"item_no"`
 	OrderItemNo int32     `json:"order_item_no"`
 	MaterialID  uuid.UUID `json:"material_id"`
-	Description string    `json:"description"`
-	Quantity    string    `json:"quantity"`
-	Unit        string    `json:"unit"`
-	Picked      string    `json:"picked_quantity"`
+	// ItemKey is the order item's key (V158), which the goods issue's cost
+	// of goods sold line's profitability segment is derived from; nil for
+	// an item delivered before it was kept.
+	ItemKey     *string `json:"item_key"`
+	Description string  `json:"description"`
+	Quantity    string  `json:"quantity"`
+	Unit        string  `json:"unit"`
+	Picked      string  `json:"picked_quantity"`
 	// Partly is what its partial goods issues issued of it, reversed ones
 	// included (S2b5): their quantity went back to the order, not to the
 	// delivery.

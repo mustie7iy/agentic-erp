@@ -75718,6 +75718,10 @@ type JournalLine struct {
 	// transaction, as entered (JournalLineInput `trading_partner_id`) or copied from the line a reversal
 	// or clearing offsets; absent when it has none.
 	TradingPartner OptTradingPartner `json:"trading_partner"`
+	// The line's profitability segment (ADR-0075 As built V158): on an account whose lines carry one,
+	// derived at posting or entered (JournalLineInput `profitability_segment`), or copied from the line a
+	// reversal reverses; absent when it has none, as on every line posted before its account carried one.
+	ProfitabilitySegment OptProfitabilitySegment `json:"profitability_segment"`
 	// Line text.
 	LineText OptString `json:"line_text"`
 }
@@ -75835,6 +75839,11 @@ func (s *JournalLine) GetInternalOrderCode() OptString {
 // GetTradingPartner returns the value of TradingPartner.
 func (s *JournalLine) GetTradingPartner() OptTradingPartner {
 	return s.TradingPartner
+}
+
+// GetProfitabilitySegment returns the value of ProfitabilitySegment.
+func (s *JournalLine) GetProfitabilitySegment() OptProfitabilitySegment {
+	return s.ProfitabilitySegment
 }
 
 // GetLineText returns the value of LineText.
@@ -75957,6 +75966,11 @@ func (s *JournalLine) SetTradingPartner(val OptTradingPartner) {
 	s.TradingPartner = val
 }
 
+// SetProfitabilitySegment sets the value of ProfitabilitySegment.
+func (s *JournalLine) SetProfitabilitySegment(val OptProfitabilitySegment) {
+	s.ProfitabilitySegment = val
+}
+
 // SetLineText sets the value of LineText.
 func (s *JournalLine) SetLineText(val OptString) {
 	s.LineText = val
@@ -76021,6 +76035,14 @@ type JournalLineInput struct {
 	// `ledger.trading_partner_invalid` on the line's field). Consolidation matches and eliminates
 	// intercompany balances by it.
 	TradingPartnerID OptUUID `json:"trading_partner_id"`
+	// Profitability segment of the line (ADR-0075 As built V158): only on an account whose lines carry one
+	// (`controlling.profitability_segments`), naming a customer, an item key or both (422
+	// `ledger.profitability_segment_invalid` on the line's field, with the reason as the field error's
+	// code: `not_on_account`, `empty`, `customer`, `invalid`). A characteristic left out is derived as on
+	// any line. Only on an entry that is posted at once: a parked entry, an entry template, or an
+	// integration's entry parked above its service posting limit entering one is refused in this version
+	// (422 `ledger.profitability_segment_not_parkable`).
+	ProfitabilitySegment OptProfitabilitySegmentInput `json:"profitability_segment"`
 	// Line text.
 	LineText OptString `json:"line_text"`
 }
@@ -76083,6 +76105,11 @@ func (s *JournalLineInput) GetInternalOrderID() OptUUID {
 // GetTradingPartnerID returns the value of TradingPartnerID.
 func (s *JournalLineInput) GetTradingPartnerID() OptUUID {
 	return s.TradingPartnerID
+}
+
+// GetProfitabilitySegment returns the value of ProfitabilitySegment.
+func (s *JournalLineInput) GetProfitabilitySegment() OptProfitabilitySegmentInput {
+	return s.ProfitabilitySegment
 }
 
 // GetLineText returns the value of LineText.
@@ -76148,6 +76175,11 @@ func (s *JournalLineInput) SetInternalOrderID(val OptUUID) {
 // SetTradingPartnerID sets the value of TradingPartnerID.
 func (s *JournalLineInput) SetTradingPartnerID(val OptUUID) {
 	s.TradingPartnerID = val
+}
+
+// SetProfitabilitySegment sets the value of ProfitabilitySegment.
+func (s *JournalLineInput) SetProfitabilitySegment(val OptProfitabilitySegmentInput) {
+	s.ProfitabilitySegment = val
 }
 
 // SetLineText sets the value of LineText.
@@ -101087,6 +101119,98 @@ func (o OptProblem) Or(d Problem) Problem {
 	return d
 }
 
+// NewOptProfitabilitySegment returns new OptProfitabilitySegment with value set to v.
+func NewOptProfitabilitySegment(v ProfitabilitySegment) OptProfitabilitySegment {
+	return OptProfitabilitySegment{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProfitabilitySegment is optional ProfitabilitySegment.
+type OptProfitabilitySegment struct {
+	Value ProfitabilitySegment
+	Set   bool
+}
+
+// IsSet returns true if OptProfitabilitySegment was set.
+func (o OptProfitabilitySegment) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProfitabilitySegment) Reset() {
+	var v ProfitabilitySegment
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProfitabilitySegment) SetTo(v ProfitabilitySegment) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProfitabilitySegment) Get() (v ProfitabilitySegment, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProfitabilitySegment) Or(d ProfitabilitySegment) ProfitabilitySegment {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProfitabilitySegmentInput returns new OptProfitabilitySegmentInput with value set to v.
+func NewOptProfitabilitySegmentInput(v ProfitabilitySegmentInput) OptProfitabilitySegmentInput {
+	return OptProfitabilitySegmentInput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProfitabilitySegmentInput is optional ProfitabilitySegmentInput.
+type OptProfitabilitySegmentInput struct {
+	Value ProfitabilitySegmentInput
+	Set   bool
+}
+
+// IsSet returns true if OptProfitabilitySegmentInput was set.
+func (o OptProfitabilitySegmentInput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProfitabilitySegmentInput) Reset() {
+	var v ProfitabilitySegmentInput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProfitabilitySegmentInput) SetTo(v ProfitabilitySegmentInput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProfitabilitySegmentInput) Get() (v ProfitabilitySegmentInput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProfitabilitySegmentInput) Or(d ProfitabilitySegmentInput) ProfitabilitySegmentInput {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptQuantity returns new OptQuantity with value set to v.
 func NewOptQuantity(v Quantity) OptQuantity {
 	return OptQuantity{
@@ -116375,6 +116499,112 @@ func (s *ProfitabilityRow) SetCostOfSales(val Money) {
 // SetMargin sets the value of Margin.
 func (s *ProfitabilityRow) SetMargin(val Money) {
 	s.Margin = val
+}
+
+// A journal line's profitability segment (ADR-0075 As built V158): the customer and the item key
+// margin analysis reports the line by, at least one of the two. The configuration names the accounts
+// whose lines carry one (`controlling.profitability_segments`); on such a line the segment is derived
+// at posting, each characteristic as the line enters it, else as its source document gives it (a
+// billing document's item, by its sales order item's key), else, for the customer, the business
+// partner of the entry's customer lines when they all name one. A line keeps the segment it was posted
+// with: a later configuration change applies to the postings after it. The customer's number and name
+// are as they are now, to a caller who may read business partners, as a revaluation's partners are; to
+// any other caller the id alone.
+// Ref: #/components/schemas/ProfitabilitySegment
+type ProfitabilitySegment struct {
+	// The segment: one per combination of the tenant's characteristics, kept for good.
+	ID uuid.UUID `json:"id"`
+	// The customer (business partner); absent when the segment has none.
+	CustomerID OptUUID `json:"customer_id"`
+	// The customer's number, set with `customer_id`.
+	CustomerNumber OptString `json:"customer_number"`
+	// The customer's name as it is now, set with `customer_id`: renaming the customer changes no entry's
+	// ETag.
+	CustomerName OptString `json:"customer_name"`
+	// The item key, the key of the sales order item the line's document billed or delivered (ADR-0075
+	// §6); absent when the segment has none.
+	ItemKey OptString `json:"item_key"`
+}
+
+// GetID returns the value of ID.
+func (s *ProfitabilitySegment) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ProfitabilitySegment) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *ProfitabilitySegment) GetCustomerNumber() OptString {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *ProfitabilitySegment) GetCustomerName() OptString {
+	return s.CustomerName
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *ProfitabilitySegment) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// SetID sets the value of ID.
+func (s *ProfitabilitySegment) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ProfitabilitySegment) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *ProfitabilitySegment) SetCustomerNumber(val OptString) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *ProfitabilitySegment) SetCustomerName(val OptString) {
+	s.CustomerName = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *ProfitabilitySegment) SetItemKey(val OptString) {
+	s.ItemKey = val
+}
+
+// The profitability segment a manual line enters (ADR-0075 As built V158): a customer, an item key, or
+// both; a characteristic left out is derived as on any line (ProfitabilitySegment).
+// Ref: #/components/schemas/ProfitabilitySegmentInput
+type ProfitabilitySegmentInput struct {
+	// A business partner with the customer role that may be posted to in the entry's legal entity, as a
+	// customer line's partner must be (422 `ledger.profitability_segment_invalid`, code `customer`).
+	CustomerID OptUUID `json:"customer_id"`
+	// The item key, as a sales order item's.
+	ItemKey OptString `json:"item_key"`
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ProfitabilitySegmentInput) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetItemKey returns the value of ItemKey.
+func (s *ProfitabilitySegmentInput) GetItemKey() OptString {
+	return s.ItemKey
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ProfitabilitySegmentInput) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetItemKey sets the value of ItemKey.
+func (s *ProfitabilitySegmentInput) SetItemKey(val OptString) {
+	s.ItemKey = val
 }
 
 // The whole selection's gross value, discounts, credit memos, net revenue, cost of sales and margin,

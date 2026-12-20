@@ -970,7 +970,11 @@ erDiagram
     uuid profit_center_id
     uuid segment_id
     uuid trading_partner_id "T68b"
-    uuid internal_order_id "T60b; controlling context" }
+    uuid internal_order_id "T60b; controlling context"
+    uuid profitability_segment_id "V158" }
+  profitability_segment { uuid id PK "V158; insert-only"
+    uuid customer_id
+    text item_key }
   clearing { uuid id PK
     uuid legal_entity_id
     date clearing_date
@@ -1623,7 +1627,21 @@ one of the line's legal entity (`journal_line_cost_center_fkey` to
 assigned to it (`journal_line_profit_center_fkey` to
 `profit_center_company`), the segment a segment
 (`journal_line_segment_fkey`); added `NOT VALID` per partition and
-validated per partition before the parent took them over. Partial indexes
+validated per partition before the parent took them over. A line on an
+account flagged `gl_account.profitability_segment` (configuration
+`controlling.profitability_segments`, V158, migrations 000590-000594)
+names its profitability segment, `profitability_segment_id`, a row of
+`profitability_segment`: one per combination of customer and item key in
+the tenant (`profitability_segment_values`, NULL a value too), at least one
+given (`profitability_segment_characteristic`), the item key as a sales
+item's (`profitability_segment_item_key_check`), never changed; the key
+added and validated per partition as above. NULL on lines posted before
+(ADR-0075 As built V158). `receivables.customer_invoice_item.item_key` is
+the billed order item's key the segment is derived from;
+`shipping.outbound_delivery_item.item_key` the delivered order item's and
+`inventory.movement.customer_id`, `item_key` what a goods issue's or
+return's cost of goods sold line was posted with, which its reversal posts
+again (000593; its item key checks, and 000592's, validated by 000594). Partial indexes
 `journal_line_cost_center` and `journal_line_profit_center` (company,
 center, year, period). The ledger derives and validates every line's
 centers before writing it; the database check of ADR-0050 §5's table at

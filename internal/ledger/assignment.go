@@ -377,11 +377,15 @@ func orderRefused(i int, reason string) error {
 }
 
 // nameLines names what the entries' lines refer to by id alone, as it is
-// now: their trading partners (nameTradingPartners) and their internal
-// orders, by code (ADR-0064 §2). The controlling context is asked only
+// now: their trading partners (nameTradingPartners), their profitability
+// segments' customers (nameSegmentCustomers) and their internal orders,
+// by code (ADR-0064 §2). The controlling context is asked only
 // when a line names an order.
 func (e *Endpoints) nameLines(ctx context.Context, reps ...*gen.JournalEntry) error {
 	if err := e.nameTradingPartners(ctx, entryTradingPartners(reps...)); err != nil {
+		return err
+	}
+	if err := e.nameSegmentCustomers(ctx, reps); err != nil {
 		return err
 	}
 	var ids []uuid.UUID

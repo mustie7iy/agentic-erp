@@ -6282,6 +6282,8 @@ paths:
         - ledger.period_not_open
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_invalid
+        - ledger.profitability_segment_not_parkable
         - ledger.rate_not_recordable
         - ledger.secondary_account
         - ledger.segment_mismatch
@@ -6722,6 +6724,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
@@ -6872,6 +6875,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.proposal_decided_by_person
         - ledger.secondary_account
         - ledger.segment_mismatch
@@ -7179,6 +7183,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
@@ -7304,6 +7309,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
@@ -7450,6 +7456,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
@@ -36956,6 +36963,7 @@ paths:
         - ledger.partner_required
         - ledger.profit_center_invalid
         - ledger.profit_center_mismatch
+        - ledger.profitability_segment_not_parkable
         - ledger.secondary_account
         - ledger.segment_mismatch
         - ledger.special_gl_account
@@ -54730,6 +54738,58 @@ components:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5dbe"
           code: "1000"
           name: Acme Corp US
+    ProfitabilitySegment:
+      type: object
+      description: "A journal line's profitability segment (ADR-0075 As built V158): the customer and the item key margin analysis reports the line by, at least one of the two. The configuration names the accounts whose lines carry one (`controlling.profitability_segments`); on such a line the segment is derived at posting, each characteristic as the line enters it, else as its source document gives it (a billing document's item, by its sales order item's key), else, for the customer, the business partner of the entry's customer lines when they all name one. A line keeps the segment it was posted with: a later configuration change applies to the postings after it. The customer's number and name are as they are now, to a caller who may read business partners, as a revaluation's partners are; to any other caller the id alone."
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "The segment: one per combination of the tenant's characteristics, kept for good."
+          readOnly: true
+        customer_id:
+          type: string
+          format: uuid
+          description: The customer (business partner); absent when the segment has none.
+          readOnly: true
+        customer_number:
+          type: string
+          description: "The customer's number, set with `customer_id`."
+          readOnly: true
+        customer_name:
+          type: string
+          description: "The customer's name as it is now, set with `customer_id`: renaming the customer changes no entry's ETag."
+          readOnly: true
+        item_key:
+          type: string
+          description: "The item key, the key of the sales order item the line's document billed or delivered (ADR-0075 §6); absent when the segment has none."
+          readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e02"
+          customer_number: "C-1001"
+          customer_name: Northwind Traders
+          item_key: BRACKET-M8
+    ProfitabilitySegmentInput:
+      type: object
+      description: "The profitability segment a manual line enters (ADR-0075 As built V158): a customer, an item key, or both; a characteristic left out is derived as on any line (ProfitabilitySegment)."
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+          description: "A business partner with the customer role that may be posted to in the entry's legal entity, as a customer line's partner must be (422 `ledger.profitability_segment_invalid`, code `customer`)."
+        item_key:
+          type: string
+          description: The item key, as a sales order item's.
+          minLength: 1
+          maxLength: 40
+          pattern: '^\S(.*\S)?$'
+      additionalProperties: false
+      examples:
+        - customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e02"
+          item_key: BRACKET-M8
     JournalLine:
       type: object
       description: One posted line.
@@ -54844,6 +54904,10 @@ components:
         trading_partner:
           $ref: "#/components/schemas/TradingPartner"
           description: "The line's trading partner (ADR-0059 §4): the tenant's company on the other side of an intercompany transaction, as entered (JournalLineInput `trading_partner_id`) or copied from the line a reversal or clearing offsets; absent when it has none."
+          readOnly: true
+        profitability_segment:
+          $ref: "#/components/schemas/ProfitabilitySegment"
+          description: "The line's profitability segment (ADR-0075 As built V158): on an account whose lines carry one, derived at posting or entered (JournalLineInput `profitability_segment`), or copied from the line a reversal reverses; absent when it has none, as on every line posted before its account carried one."
           readOnly: true
         line_text:
           type: string
@@ -55132,6 +55196,9 @@ components:
           type: string
           format: uuid
           description: "Trading partner of the line (ADR-0059 §4): the tenant's company on the other side of an intercompany transaction, a legal entity of the tenant other than the entry's own (422 `ledger.trading_partner_invalid` on the line's field). Consolidation matches and eliminates intercompany balances by it."
+        profitability_segment:
+          $ref: "#/components/schemas/ProfitabilitySegmentInput"
+          description: "Profitability segment of the line (ADR-0075 As built V158): only on an account whose lines carry one (`controlling.profitability_segments`), naming a customer, an item key or both (422 `ledger.profitability_segment_invalid` on the line's field, with the reason as the field error's code: `not_on_account`, `empty`, `customer`, `invalid`). A characteristic left out is derived as on any line. Only on an entry that is posted at once: a parked entry, an entry template, or an integration's entry parked above its service posting limit entering one is refused in this version (422 `ledger.profitability_segment_not_parkable`)."
         line_text:
           type: string
           description: Line text.

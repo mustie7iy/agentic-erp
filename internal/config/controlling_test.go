@@ -370,3 +370,87 @@ func TestMarginReportTier(t *testing.T) {
 		t.Errorf("tier: got %v, want %v", got, TierOperational)
 	}
 }
+
+// segmented is controlled with the revenue account 400000 and the expenses
+// 510000 to 530000 carrying a profitability segment on company 1000's
+// chart (ADR-0075 As built V158).
+func segmented(t *testing.T) *Config {
+	t.Helper()
+	c := controlled(t)
+	c.Controlling.ProfitabilitySegments = []SegmentChart{{Chart: "1000", SegmentAccounts: []AccountRange{{From: "400000"}, {From: "510000", To: "530000"}}}}
+	return c
+}
+
+func TestProfitabilitySegmentsValid(t *testing.T) {
+	c := segmented(t)
+	if fs := Validate(c, currency.Seeded()); HasErrors(fs) {
+		t.Fatalf("got %v, want no errors", fs)
+	}
+	if got, want := strings.Join(c.SegmentAccounts("1000"), " "), "400000 510000 520000 530000"; got != want {
+		t.Errorf("company 1000's segment accounts: got %q, want %q", got, want)
+	}
+	for _, company := range []string{"2000", "9999"} {
+		t.Run("none named for "+company, func(t *testing.T) {
+			numbers := c.SegmentAccounts(company)
+			if numbers == nil {
+				t.Error("accounts: got nil, want an empty list")
+			}
+			if len(numbers) != 0 {
+				t.Errorf("accounts: got %v, want none", numbers)
+			}
+		})
+	}
+}
+
+// Each mutation of the profitability segments' section must produce an
+// error finding at the expected path.
+func TestProfitabilitySegmentsRules(t *testing.T) {
+	const p = "controlling.profitability_segments[1000]"
+	set := func(r ...AccountRange) func(*Config) {
+		return func(c *Config) { c.Controlling.ProfitabilitySegments[0].SegmentAccounts = r }
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(c *Config)
+		path   string
+	}{
+		{"a chart that is no company", func(c *Config) { c.Controlling.ProfitabilitySegments[0].Chart = "9999" }, "controlling.profitability_segments[9999].chart"},
+		{"a chart twice", func(c *Config) {
+			c.Controlling.ProfitabilitySegments = append(c.Controlling.ProfitabilitySegments, c.Controlling.ProfitabilitySegments[0])
+		}, p + ".chart"},
+		{"no accounts", set(), p + ".segment_accounts"},
+		{"from is no account number", set(AccountRange{From: "4-1"}), p + ".segment_accounts[0]"},
+		{"a range ending before it starts", set(AccountRange{From: "530000", To: "510000"}), p + ".segment_accounts[0].to"},
+		{"an account the chart lacks", set(AccountRange{From: "400000"}, AccountRange{From: "777777"}), p + ".segment_accounts[1]"},
+		{"a balance sheet account", set(AccountRange{From: "300000"}), p + ".segment_accounts[0]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := segmented(t)
+			tc.mutate(c)
+			fs := Validate(c, currency.Seeded())
+			if !slices.ContainsFunc(fs, func(f Finding) bool { return f.Severity == SevError && f.Path == tc.path }) {
+				t.Errorf("got %v, want an error at %s", fs, tc.path)
+			}
+		})
+	}
+}
+
+// Which accounts carry a segment decides what every posted line holds:
+// posting-related, with the section's charts compared by chart.
+func TestProfitabilitySegmentsTier(t *testing.T) {
+	before, after := segmented(t), segmented(t)
+	after.Controlling.ProfitabilitySegments[0].SegmentAccounts[1].To = "540000"
+	changes, err := Diff(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 {
+		t.Fatalf("changes: got %v, want one", changes)
+	}
+	if got, want := changes[0].Path, "controlling.profitability_segments[1000].segment_accounts[1].to"; got != want {
+		t.Errorf("path: got %s, want %s", got, want)
+	}
+	if got := changes[0].Tier; got != TierPostingRelated {
+		t.Errorf("tier: got %v, want %v", got, TierPostingRelated)
+	}
+}

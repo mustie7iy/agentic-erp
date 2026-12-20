@@ -52,42 +52,68 @@ func (c *Config) CostOfSalesAccounts(company string) (numbers []string, named bo
 	if co == nil || i < 0 {
 		return []string{}, false
 	}
-	numbers = []string{}
+	return coveredAccounts(co, c.Controlling.MarginReport[i].CostOfSalesAccounts), true
+}
+
+// coveredAccounts are the numbers of the company's accounts the ranges
+// cover, in number order.
+func coveredAccounts(co *Company, ranges []AccountRange) []string {
+	numbers := []string{}
 	for _, a := range co.ChartOfAccounts {
-		if slices.ContainsFunc(c.Controlling.MarginReport[i].CostOfSalesAccounts, func(r AccountRange) bool { return r.Covers(a.Number) }) {
+		if slices.ContainsFunc(ranges, func(r AccountRange) bool { return r.Covers(a.Number) }) {
 			numbers = append(numbers, a.Number)
 		}
 	}
 	slices.SortFunc(numbers, func(a, b string) int { return strings.Compare(alpha(a), alpha(b)) })
-	return numbers, true
+	return numbers
 }
 
-// marginReport checks the margin report's charts: each a company's, once,
-// naming at least one account; each range account numbers in order that
-// cover an account of the chart; and every account covered an expense,
-// since a revenue account would count on both sides of the margin and a
-// balance sheet account is no cost.
+// marginReport checks the margin report's charts (chartRanges): every
+// account covered an expense, since a revenue account would count on both
+// sides of the margin and a balance sheet account is no cost.
 func (v *validator) marginReport(c *Config) {
+	charts := make([]chartRanges, len(c.Controlling.MarginReport))
+	for i, m := range c.Controlling.MarginReport {
+		charts[i] = chartRanges{m.Chart, m.CostOfSalesAccounts}
+	}
+	v.chartRanges(c, "controlling.margin_report", "cost_of_sales_accounts", charts, func(a Account) bool { return a.Type == Expense },
+		"cost of sales is on expense accounts")
+}
+
+// chartRanges are the accounts a controlling section names on one chart.
+type chartRanges struct {
+	chart  string
+	ranges []AccountRange
+}
+
+// chartRanges checks a controlling section's charts: each a company's,
+// once, naming at least one account in its list; each range account
+// numbers in order that cover an account of the chart, every one of which
+// allowed accepts (why says what the section accepts).
+func (v *validator) chartRanges(c *Config, section, list string, charts []chartRanges, allowed func(Account) bool, why string) {
 	seen := map[string]bool{}
-	for _, m := range c.Controlling.MarginReport {
-		p := "controlling.margin_report[" + m.Chart + "]"
-		co := c.Company(m.Chart)
-		if co == nil || seen[m.Chart] {
+	for _, ch := range charts {
+		p := section + "[" + ch.chart + "]"
+		co := c.Company(ch.chart)
+		if co == nil || seen[ch.chart] {
 			v.err(p+".chart", "a chart is a company's code, each once")
 			continue
 		}
-		seen[m.Chart] = true
-		if len(m.CostOfSalesAccounts) == 0 {
-			v.err(p+".cost_of_sales_accounts", "name at least one account, or leave the chart out")
+		seen[ch.chart] = true
+		if len(ch.ranges) == 0 {
+			v.err(p+"."+list, "name at least one account, or leave the chart out")
 		}
-		for i, r := range m.CostOfSalesAccounts {
-			v.costOfSalesRange(p+".cost_of_sales_accounts["+strconv.Itoa(i)+"]", co, r)
+		for i, r := range ch.ranges {
+			v.accountRange(p+"."+list+"["+strconv.Itoa(i)+"]", co, r, allowed, why)
 		}
 	}
 }
 
-// costOfSalesRange checks one account or range of a chart's cost of sales.
-func (v *validator) costOfSalesRange(p string, co *Company, r AccountRange) {
+// accountRange checks one account or range of a company's chart that a
+// controlling section names: account numbers in order covering at least
+// one account of the chart, each of which allowed accepts (why says what
+// the section accepts).
+func (v *validator) accountRange(p string, co *Company, r AccountRange, allowed func(Account) bool, why string) {
 	if !accountRe.MatchString(r.From) || (r.To != "" && !accountRe.MatchString(r.To)) {
 		v.err(p, "from, and to if given, must be account numbers")
 		return
@@ -102,8 +128,8 @@ func (v *validator) costOfSalesRange(p string, co *Company, r AccountRange) {
 			continue
 		}
 		covered = true
-		if a.Type != Expense {
-			v.err(p, "account %s is of type %s; cost of sales is on expense accounts", a.Number, a.Type)
+		if !allowed(a) {
+			v.err(p, "account %s is of type %s; %s", a.Number, a.Type, why)
 		}
 	}
 	if !covered {

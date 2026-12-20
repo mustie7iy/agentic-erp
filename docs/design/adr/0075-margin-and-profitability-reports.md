@@ -362,7 +362,7 @@ configuration, not shipped).
   less its posted credit memos; a reader without the permissions is
   refused.
 - **Not built** (the plan's "Later"): cost of sales and contribution
-  margins per segment, segments on journal lines, further
+  margins per segment, segments on journal lines (V158, below), further
   characteristics, overhead allocation, plan against actual per segment,
   segments from SAP CO-PA; documents in a foreign currency converted.
 
@@ -374,3 +374,85 @@ counted in `foreign_currency_documents`), and its `margin`, net revenue
 less it, in the rows and the totals; `includes_cost` is true. "Cost of
 sales per segment" leaves the list of what is not built; contribution
 margins beyond it stay there.
+
+### V158 Profitability segments derived on journal lines (migrations 000590-000594)
+
+Lane profseg, 2026-12-20 (product owner 2026-12-02 and 2026-12-20,
+approved variant V158). Decided by default, for the product owner's
+digest:
+
+- **A segment is a row of its own.** `ledger.profitability_segment`
+  holds one row per combination of characteristics in the tenant, today
+  the customer and the item key (§6's segment), insert-only
+  (`profitability_segment_kept`), the combination unique
+  (`profitability_segment_values`, NULL counted as a value). A journal
+  line names one by `profitability_segment_id` (SAP's CO-PA
+  `PAOBJNR` on the line). More characteristics (V159) are columns of this
+  table, part of the combination; a line keeps naming one row.
+- **Which accounts' lines carry one is configuration.** The section
+  `controlling.profitability_segments` names, per chart of accounts, the
+  ranges `segment_accounts` (revenue or expense accounts only, as the
+  margin report's cost of sales accounts, §2); setup flags them on
+  `gl_account.profitability_segment`. It decides what every posted line
+  holds, so it is tier 3 (posting-related): replayed and approved as
+  every posting rule is. No section: no line carries one.
+- **Derived at posting, in the posting transaction.** For each line on a
+  flagged account, each characteristic is the first of: what the line
+  enters (a manual journal entry's `profitability_segment`), what the
+  posting document gives, the entry's
+  customer (the one customer its customer reconciliation lines all name).
+  A line deriving neither carries none, which is not refused: the
+  ledger never stops a posting for a reporting characteristic. What a
+  document gives for a line on an account that carries none is dropped;
+  what a person enters there is refused (422
+  `ledger.profitability_segment_invalid`, `not_on_account`), as is an
+  empty segment and a customer that is not one the company may post to.
+  The row is found or written in the same transaction (`INSERT … ON
+  CONFLICT DO NOTHING` in key order, then read), so concurrent postings
+  of a new combination take one row. The key order holds within one
+  posting; a transaction posting several entries (a revenue recognition
+  run) writes each entry's new segments in turn, so two such runs first
+  writing the same combinations in opposite orders can deadlock: one is
+  ended and answered 503 (retryable), nothing written twice or wrong.
+- **What the documents give.** A customer invoice item: its invoice's
+  customer and, for one billed from a sales order, the order item's
+  `item_key`, now kept on `receivables.customer_invoice_item.item_key`
+  (billing documents, their cancellations and credit memo requests). A
+  delivery's goods issue (601, partial ones too): the delivery's customer
+  and the order item's key, kept on `shipping.outbound_delivery_item.item_key`
+  from the delivery's creation, on its cost of goods sold line. A
+  customer's return into stock (653): the returns order's customer and
+  item's key. A revenue recognition run: the contract's customer and the
+  obligation's order item's key, on its revenue lines. A material
+  document's line keeps the customer and key its counter line was posted
+  with (`inventory.movement.customer_id`, `item_key`), so its reversal
+  (602) posts the same segment. Contract asset and liability, tax and
+  receivable lines are on accounts the configuration would not name.
+- **Reversals copy each line's segment**, as they copy its centers; the
+  derivation does not run again.
+- **History is not rewritten.** Lines posted before an account was
+  flagged, or before this release, keep no segment; flagging or
+  unflagging an account applies to postings from the activation on.
+  Restating earlier periods is a later variant (a settlement-style
+  repost), not a silent update of posted lines (ADR-0005, journal lines
+  are immutable).
+- **Not parkable.** A parked entry, an entry template and an
+  integration's entry parked above its limit refuse a segment (422
+  `ledger.profitability_segment_not_parkable`): their tables do not hold
+  one, and a person posting from them enters it then.
+- **Read and published.** `JournalLine.profitability_segment` gives the
+  id, the customer (with its number and name to a caller who may read
+  business partners, as trading partners are named) and the item key;
+  `JournalEntryPosted` carries the id, the customer id and the item key,
+  never the name (product owner 2026-11-05).
+- **Not built here:** the read model per segment (V157); further
+  characteristics (V159); a delivery created before this release, whose
+  item has no key, gives its goods issue the customer alone.
+
+What V157, V159 and V164 can rely on: every line on a flagged account
+posted from the activation on names a segment whenever the document or
+the entry names a customer or an item key; `journal_line.profitability_segment_id`
+is validated on every partition; a segment's characteristics never
+change, so a report may group by the id and read the characteristics
+once.
+
