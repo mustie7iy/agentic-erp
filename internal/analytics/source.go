@@ -37,6 +37,10 @@ type Source struct {
 	// journal query naming no center's name or node is answered without
 	// it.
 	Centers bool
+	// Groups reads the materials for the spend lines' material_group
+	// (V219), which a query naming it needs (NamesMaterialGroups): only
+	// then is materials.material.read required for the spend lines.
+	Groups bool
 }
 
 // Permissions are those the reads of Facts need for the fact tables it
@@ -65,6 +69,10 @@ func (s Source) Permissions() []string {
 		if s.builds(d.Dataset) && !slices.Contains(out, d.Permission) {
 			out = append(out, d.Permission)
 		}
+	}
+	// The spend lines' material groups, when the query names them (V219).
+	if s.Groups && s.builds(spendLines) && !slices.Contains(out, "materials.material.read") {
+		out = append(out, "materials.material.read")
 	}
 	return out
 }
@@ -326,6 +334,9 @@ type factBuilder struct {
 	centers *centers
 	// categories are the plan categories' codes by id, for the plans.
 	categories map[string]string
+	// materials are the materials by id, for the spend lines' groups
+	// (V219) and the stock; nil until read (materialsOf).
+	materials map[string]material
 }
 
 // calendar adds the date as the dimension named dateDim (a journal line's

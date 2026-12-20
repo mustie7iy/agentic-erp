@@ -53,18 +53,26 @@ func (e env) underContract(t *testing.T) (contract, paper map[string]any) {
 	return contract, paper
 }
 
-// catalogOrderOf is the purchase order requisition r names as ordered, read.
+// catalogOrderOf is the purchase order requisition r became, found by
+// the list's requisition filter and named by RequisitionOrdered.
 func (e env) catalogOrderOf(t *testing.T, r map[string]any) map[string]any {
 	t.Helper()
-	ordered := events(t, e, "requisition_ordered")
-	for _, ev := range ordered {
-		if ev["requisition_id"] == r["id"] {
-			o, _ := e.Must(200, "GET", "/v1/purchase-orders/"+fmt.Sprint(ev["purchase_order_id"]), "", "")
-			return o
+	page, _ := e.Must(200, "GET", "/v1/purchase-orders?requisition_id="+id(r), "", "")
+	found := apitest.List(t, page, "items")
+	if len(found) != 1 {
+		t.Fatalf("requisition %v: got %d orders, want 1", r["document_number"], len(found))
+	}
+	o := found[0].(map[string]any)
+	named := 0
+	for _, ev := range events(t, e, "requisition_ordered") {
+		if ev["requisition_id"] == r["id"] && ev["purchase_order_id"] == o["id"] {
+			named++
 		}
 	}
-	t.Fatalf("requisition %v: no RequisitionOrdered among %d", r["document_number"], len(ordered))
-	return nil
+	if named != 1 {
+		t.Errorf("RequisitionOrdered naming the order: got %d, want 1", named)
+	}
+	return o
 }
 
 func TestCatalogRequisitionOrderedOnSubmission(t *testing.T) {
@@ -91,6 +99,16 @@ func TestCatalogRequisitionOrderedOnSubmission(t *testing.T) {
 	}
 	if n := audits(t, e, "procurement.purchase_order.create", id(o)); n != 1 {
 		t.Errorf("procurement.purchase_order.create audit records: got %d, want 1", n)
+	}
+	// Its item names the catalog item it was ordered from (V219), which the
+	// buyer's change of the draft's items keeps.
+	if got := fmt.Sprintf("%v %v", it["catalog_item_id"], it["catalog_item_key"]); got != id(paper)+" PAPER" {
+		t.Errorf("the order item's catalog item: got %s, want %s PAPER", got, id(paper))
+	}
+	changed, _ := e.Must(200, "PATCH", "/v1/purchase-orders/"+id(o), fmt.Sprintf(`{"items": %s}`,
+		items(item(e.office, "3", "EA", "5.00", "EUR", `, "contract_item_no": 1`))), `"1"`)
+	if got := fmt.Sprintf("%v %v", orderItem(t, changed, 0)["quantity"], orderItem(t, changed, 0)["catalog_item_key"]); got != "map[unit:EA value:3] PAPER" {
+		t.Errorf("the changed item's quantity and catalog item: got %s, want 3 EA of PAPER", got)
 	}
 	// From there the order is any order: the buyer releases it against the contract.
 	released := e.act(t, "/v1/purchase-orders/"+id(o), "release", "")
@@ -127,9 +145,9 @@ func TestCatalogRequisitionNotOrdered(t *testing.T) {
 		"the tenant does not order catalog requisitions": {off, items(off.fromCatalog(id(offPaper), "1", "")), ""},
 		"an item described, not from the catalog": {e, items(e.fromCatalog(id(paper), "1", ""), item(e.office, "1", "EA", "1.00", "EUR", "")),
 			fmt.Sprintf(`, "supplier_id": %q`, e.Supplier)},
-		"a catalog item priced by no contract": {e, items(e.fromCatalog(id(paper), "1", ""), e.fromCatalog(id(pens), "1", "")), ""},
-		"no contract":                          {e, items(e.fromCatalog(id(pens), "1", "")), ""},
-		"the contract the requester's":         {e, items(e.fromCatalog(id(pens), "1", "")), fmt.Sprintf(`, "contract_id": %q`, contract["id"])},
+		"a catalog item priced by no contract":          {e, items(e.fromCatalog(id(paper), "1", ""), e.fromCatalog(id(pens), "1", "")), ""},
+		"no contract":                                   {e, items(e.fromCatalog(id(pens), "1", "")), ""},
+		"the contract named, its item not priced by it": {e, items(e.fromCatalog(id(pens), "1", "")), fmt.Sprintf(`, "contract_id": %q`, contract["id"])},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := c.e.in(t)

@@ -192,7 +192,8 @@ func readPermissions(m *analytics.Model, w Watcher) []string {
 			datasets = append(datasets, f.Dataset)
 		}
 	}
-	perms := analytics.Source{Datasets: datasets, Centers: analytics.NamesCenters(m, analytics.Query{Measures: []string{w.Metric}, Where: w.Filters})}.Permissions()
+	q := analytics.Query{Measures: []string{w.Metric}, Where: w.Filters}
+	perms := analytics.Source{Datasets: datasets, Centers: analytics.NamesCenters(m, q), Groups: analytics.NamesMaterialGroups(m, q)}.Permissions()
 	slices.Sort(perms)
 	return perms
 }

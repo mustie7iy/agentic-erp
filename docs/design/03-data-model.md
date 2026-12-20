@@ -1876,7 +1876,8 @@ erDiagram
     numeric under_delivery_pct "S1e3"
     text account_assignment "none | cost_center (T56e)"
     uuid cost_center_id "T56e"
-    date delivery_date "T53g" }
+    date delivery_date "T53g"
+    uuid catalog_item_id "V219" }
   goods_movement { uuid id PK
     text movement_type "101 | 102 | 122 | 123"
     date posting_date
@@ -4834,6 +4835,16 @@ order names (`purchase_order.contract_id`). No migration; querying it is
 `analytics.query.run`, `payables.invoice.read`, `procurement.order.read`,
 `procurement.contract.read`, `ledger.cost_center.read`,
 `ledger.account.read` and `partner.supplier.read`.
+
+V219 (migrations 000591, 000592; ADR-0071 As built V219) adds
+`procurement.purchase_order_item.catalog_item_id`, the
+`procurement.catalog_item` an order item was ordered from (an order a
+catalog requisition became at its approval, V216), nullable, its foreign
+key added NOT VALID and validated in 000592; an order change keeps it.
+`spend_lines` gains, as nullable columns within v1, the order item's
+material's `material_group` (`materials.material`) and the key of its
+catalog item (`catalog_item`); a spend query naming `material_group`
+also takes `materials.material.read`.
 
 T56i3 copies the plans into the analytical store (ADR-0044 As built
 T56i3), storing nothing in PostgreSQL: dataset `plan_lines`, one row per

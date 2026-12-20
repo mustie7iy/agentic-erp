@@ -118340,6 +118340,12 @@ type PurchaseOrderItem struct {
 	// The storage location (an org unit of kind `storage_location` under `plant_id`) a stock item is
 	// received into; see `plant_id`.
 	StorageLocationID OptUUID `json:"storage_location_id"`
+	// The catalog item the item was ordered from: set when a requisition of catalog items under its
+	// contract is ordered at its approval (V216, ADR-0071 §7); absent on an item the buyer entered. An
+	// order change keeps it (V219).
+	CatalogItemID OptUUID `json:"catalog_item_id"`
+	// Derived: `catalog_item_id`'s item key; with it.
+	CatalogItemKey OptString `json:"catalog_item_key"`
 	// Derived: `plant_id`'s code (`GET /v1/org-units/{id}`); with it.
 	PlantCode OptString `json:"plant_code"`
 	// Derived: `plant_id`'s name; with it.
@@ -118454,6 +118460,16 @@ func (s *PurchaseOrderItem) GetPlantID() OptUUID {
 // GetStorageLocationID returns the value of StorageLocationID.
 func (s *PurchaseOrderItem) GetStorageLocationID() OptUUID {
 	return s.StorageLocationID
+}
+
+// GetCatalogItemID returns the value of CatalogItemID.
+func (s *PurchaseOrderItem) GetCatalogItemID() OptUUID {
+	return s.CatalogItemID
+}
+
+// GetCatalogItemKey returns the value of CatalogItemKey.
+func (s *PurchaseOrderItem) GetCatalogItemKey() OptString {
+	return s.CatalogItemKey
 }
 
 // GetPlantCode returns the value of PlantCode.
@@ -118584,6 +118600,16 @@ func (s *PurchaseOrderItem) SetPlantID(val OptUUID) {
 // SetStorageLocationID sets the value of StorageLocationID.
 func (s *PurchaseOrderItem) SetStorageLocationID(val OptUUID) {
 	s.StorageLocationID = val
+}
+
+// SetCatalogItemID sets the value of CatalogItemID.
+func (s *PurchaseOrderItem) SetCatalogItemID(val OptUUID) {
+	s.CatalogItemID = val
+}
+
+// SetCatalogItemKey sets the value of CatalogItemKey.
+func (s *PurchaseOrderItem) SetCatalogItemKey(val OptString) {
+	s.CatalogItemKey = val
 }
 
 // SetPlantCode sets the value of PlantCode.

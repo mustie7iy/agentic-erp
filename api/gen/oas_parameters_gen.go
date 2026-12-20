@@ -122190,6 +122190,9 @@ type ListPurchaseOrdersParams struct {
 	LegalEntityID OptUUID `json:",omitempty,omitzero"`
 	// Only resources of this supplier (business partner id).
 	SupplierID OptUUID `json:",omitempty,omitzero"`
+	// Only the purchase orders created from this requisition (`requisition_id`; at most one live one): how
+	// a caller finds the order a requisition became, by a buyer or at its approval (V216, ADR-0071 §7).
+	RequisitionID OptUUID `json:",omitempty,omitzero"`
 	// Only purchase orders with an item of this material (`GET /v1/materials/{id}`): the material's
 	// purchasing history, which the replenishment agent reads (S2l). Each order is answered whole, all its
 	// items with it.
@@ -122241,6 +122244,15 @@ func unpackListPurchaseOrdersParams(packed middleware.Parameters) (params ListPu
 		}
 		if v, ok := packed[key]; ok {
 			params.SupplierID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "requisition_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.RequisitionID = v.(OptUUID)
 		}
 	}
 	{
@@ -122434,6 +122446,47 @@ func decodeListPurchaseOrdersParams(args [0]string, argsEscaped bool, r *http.Re
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "supplier_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: requisition_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "requisition_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotRequisitionIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUID(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotRequisitionIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.RequisitionID.SetTo(paramsDotRequisitionIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "requisition_id",
 			In:   "query",
 			Err:  err,
 		}

@@ -338,8 +338,10 @@ type Invoker interface {
 	// object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 	// request is `approved` when the last step is complete, and the object moves on (a requisition becomes
 	// `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
-	// catalog requisitions and the approver may create orders (V216), a partner change is applied, a
-	// change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+	// catalog requisitions and the approver may create orders (V216; the order is found by
+	// `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's
+	// answer: the purchase order codes listed here are not returned for it), a partner change is applied,
+	// a change request becomes `approved`, a manual journal entry is posted, a bank statement line is
 	// posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
 	// plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
 	// change whose new material must first be confirmed no duplicate of a similar one is not approved
@@ -11532,12 +11534,15 @@ type Invoker interface {
 	// debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
 	// is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
 	// `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
-	// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
-	// order item's account and cost center, and is under contract when the order was made on a contract,
-	// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
-	// is the part off contract over spend, null where there is none. They are read as
-	// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
-	// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+	// contract the item's purchase order was made on), `material_group` (its order item's material's
+	// group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and
+	// `currency`; an item on a purchase order has the order item's account and cost center, and is under
+	// contract when the order was made on a contract, while an item on no order, or on an order made on no
+	// contract, is off contract; a query breaking down or filtering spend by `material_group` also needs
+	// `materials.material.read`, one naming no material group does not; `off_contract_share` is the part
+	// off contract over spend, null where there is none. They are read as `listSupplierInvoices`,
+	// `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need
+	// `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
 	// `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
 	// stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
 	// valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
@@ -12037,7 +12042,8 @@ type Invoker interface {
 	// `procurement.order.create`: a draft purchase order against the contract, dated the company's date
 	// today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
 	// path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
-	// the automatic order's refusal, and is not the submission's refusal.
+	// the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed
+	// here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`.
 	//
 	// POST /v1/requisitions/{id}:submit
 	SubmitRequisition(ctx context.Context, params SubmitRequisitionParams) (SubmitRequisitionRes, error)
@@ -15978,8 +15984,10 @@ func (c *Client) sendApplyPlanBatch(ctx context.Context, request *PlanBatchCreat
 // object type, listed in `x-object-permissions` (403 `identity.permission_missing` otherwise). The
 // request is `approved` when the last step is complete, and the object moves on (a requisition becomes
 // `approved`, and is then ordered at once as `submitRequisition` describes when the tenant orders
-// catalog requisitions and the approver may create orders (V216), a partner change is applied, a
-// change request becomes `approved`, a manual journal entry is posted, a bank statement line is
+// catalog requisitions and the approver may create orders (V216; the order is found by
+// `GET /v1/purchase-orders?requisition_id=`, and what refuses it is audited, never this operation's
+// answer: the purchase order codes listed here are not returned for it), a partner change is applied,
+// a change request becomes `approved`, a manual journal entry is posted, a bank statement line is
 // posted, a tax return becomes `approved` by a holder of `tax_manager` who did not prepare it, an S&OP
 // plan version (`sop_plan`) becomes `fixed`, fixed by the approver of the last step). A material
 // change whose new material must first be confirmed no duplicate of a similar one is not approved
@@ -110650,6 +110658,23 @@ func (c *Client) sendListPurchaseOrders(ctx context.Context, params ListPurchase
 		}
 	}
 	{
+		// Encode "requisition_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "requisition_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.RequisitionID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
 		// Encode "material_id" parameter.
 		cfg := uri.QueryParameterEncodingConfig{
 			Name:    "material_id",
@@ -141806,12 +141831,15 @@ func (c *Client) sendRunAnalyticsForecast(ctx context.Context, request *Analytic
 // debit adds, a subsequent credit reduces; a document parked, on hold, rejected, cancelled or reversed
 // is not counted), each in its document's currency and never converted, by `vendor` and `vendor_name`,
 // `account` and `account_name`, `cost_center` (its code), `contract` (the document number of the
-// contract the item's purchase order was made on) and `currency`; an item on a purchase order has the
-// order item's account and cost center, and is under contract when the order was made on a contract,
-// while an item on no order, or on an order made on no contract, is off contract; `off_contract_share`
-// is the part off contract over spend, null where there is none. They are read as
-// `listSupplierInvoices`, `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so
-// they need `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
+// contract the item's purchase order was made on), `material_group` (its order item's material's
+// group), `catalog_item` (the key of the catalog item its order item was ordered from, V219) and
+// `currency`; an item on a purchase order has the order item's account and cost center, and is under
+// contract when the order was made on a contract, while an item on no order, or on an order made on no
+// contract, is off contract; a query breaking down or filtering spend by `material_group` also needs
+// `materials.material.read`, one naming no material group does not; `off_contract_share` is the part
+// off contract over spend, null where there is none. They are read as `listSupplierInvoices`,
+// `listPurchaseOrders`, `listContracts` and `listCostCenters` list them, so they need
+// `payables.invoice.read`, `procurement.order.read`, `procurement.contract.read` and
 // `ledger.cost_center.read`, with `partner.supplier.read` and `ledger.account.read` for the names. The
 // stock metrics (`stock_value`, `stock_quantity`, ADR-0044 As built, inventory metrics) are the
 // valuated stock of materials as it is now, each material's valuation in a plant (stock in transit to
@@ -144925,7 +144953,8 @@ func (c *Client) sendSubmitPurchaseOrderChange(ctx context.Context, params Submi
 // `procurement.order.create`: a draft purchase order against the contract, dated the company's date
 // today, and the requisition answered `ordered` (RequisitionOrdered names the order). What the order's
 // path refuses (that permission among it) leaves the requisition `approved` for a buyer, audited as
-// the automatic order's refusal, and is not the submission's refusal.
+// the automatic order's refusal, and is not the submission's refusal: the purchase order codes listed
+// here are not returned for it. The order is found by `GET /v1/purchase-orders?requisition_id=`.
 //
 // POST /v1/requisitions/{id}:submit
 func (c *Client) SubmitRequisition(ctx context.Context, params SubmitRequisitionParams) (SubmitRequisitionRes, error) {

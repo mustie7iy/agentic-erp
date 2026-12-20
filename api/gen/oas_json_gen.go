@@ -285803,6 +285803,18 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.CatalogItemID.Set {
+			e.FieldStart("catalog_item_id")
+			s.CatalogItemID.Encode(e)
+		}
+	}
+	{
+		if s.CatalogItemKey.Set {
+			e.FieldStart("catalog_item_key")
+			s.CatalogItemKey.Encode(e)
+		}
+	}
+	{
 		if s.PlantCode.Set {
 			e.FieldStart("plant_code")
 			s.PlantCode.Encode(e)
@@ -285874,7 +285886,7 @@ func (s *PurchaseOrderItem) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPurchaseOrderItem = [26]string{
+var jsonFieldsNameOfPurchaseOrderItem = [28]string{
 	0:  "item_no",
 	1:  "material_id",
 	2:  "description",
@@ -285890,17 +285902,19 @@ var jsonFieldsNameOfPurchaseOrderItem = [26]string{
 	12: "contract_item_no",
 	13: "plant_id",
 	14: "storage_location_id",
-	15: "plant_code",
-	16: "plant_name",
-	17: "storage_location_code",
-	18: "storage_location_name",
-	19: "delivery_date",
-	20: "received_quantity",
-	21: "delivery_completed",
-	22: "open_quantity",
-	23: "valuation_price",
-	24: "valuation_price_unit",
-	25: "serial_numbers_in_transit",
+	15: "catalog_item_id",
+	16: "catalog_item_key",
+	17: "plant_code",
+	18: "plant_name",
+	19: "storage_location_code",
+	20: "storage_location_name",
+	21: "delivery_date",
+	22: "received_quantity",
+	23: "delivery_completed",
+	24: "open_quantity",
+	25: "valuation_price",
+	26: "valuation_price_unit",
+	27: "serial_numbers_in_transit",
 }
 
 // Decode decodes PurchaseOrderItem from json.
@@ -286066,6 +286080,26 @@ func (s *PurchaseOrderItem) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"storage_location_id\"")
+			}
+		case "catalog_item_id":
+			if err := func() error {
+				s.CatalogItemID.Reset()
+				if err := s.CatalogItemID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"catalog_item_id\"")
+			}
+		case "catalog_item_key":
+			if err := func() error {
+				s.CatalogItemKey.Reset()
+				if err := s.CatalogItemKey.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"catalog_item_key\"")
 			}
 		case "plant_code":
 			if err := func() error {

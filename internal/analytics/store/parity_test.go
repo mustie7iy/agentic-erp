@@ -205,7 +205,7 @@ func setupParity(t *testing.T) parity {
 	srv := httptest.NewServer(p.API.Handler)
 	t.Cleanup(srv.Close)
 	p.db = analytics.Source{API: &apitools.Client{BaseURL: srv.URL, Token: p.API.Issuer.Token(t, ten.ID, ten.Human.Subject, nil), HTTP: srv.Client()},
-		Cash: cashPort(t), Centers: true}
+		Cash: cashPort(t), Centers: true, Groups: true}
 	return p
 }
 

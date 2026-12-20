@@ -225,3 +225,29 @@ func (e Env) accountOf(tb testing.TB, legalEntity uuid.UUID, number string) uuid
 		WHERE le.tenant_id = $1 AND le.id = $2`, []any{e.Tenant.ID, legalEntity, number}, &id)
 	return id
 }
+
+// CatalogOrder is a released order of the legal entity with the supplier
+// whose item 10 was ordered from a catalog item of key: a material of
+// group, its catalog item and the order item naming both (V219), on the
+// account. It returns the order's id.
+func (e Env) CatalogOrder(tb testing.TB, legalEntity, supplier uuid.UUID, currency, date string, account uuid.UUID, group, key string) uuid.UUID {
+	tb.Helper()
+	id, material, item := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	pgtest.Exec(tb, `INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group,
+			status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, 'Bought from the catalog', 'EA', 'non_stock', $5, 'active', $6, $6)`,
+		e.Tenant.ID, material, "M"+material.String()[24:], legalEntity, group, e.Tenant.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO procurement.catalog_item (tenant_id, id, legal_entity_id, supplier_id, item_key, description, uom_code, currency,
+			unit_price, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, 'Bought from the catalog', 'EA', $6, 100, $7, $7)`,
+		e.Tenant.ID, item, legalEntity, supplier, key, currency, e.Tenant.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO procurement.purchase_order (tenant_id, id, document_number, legal_entity_id, supplier_id, currency, order_date,
+			payment_term_code, status, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'NT30', 'draft', $8, $8)`,
+		e.Tenant.ID, id, "PO"+id.String()[24:], legalEntity, supplier, currency, date, e.Tenant.Human.ID)
+	pgtest.Exec(tb, `INSERT INTO procurement.purchase_order_item (tenant_id, purchase_order_id, item_no, material_id, description, quantity, uom_code,
+			unit_price, account_id, account_assignment, catalog_item_id)
+		VALUES ($1, $2, 10, $3, 'Bought from the catalog', 1, 'EA', 100, $4, 'none', $5)`, e.Tenant.ID, id, material, account, item)
+	pgtest.Exec(tb, `UPDATE procurement.purchase_order SET status = 'released', version = version + 1 WHERE tenant_id = $1 AND id = $2`, e.Tenant.ID, id)
+	return id
+}

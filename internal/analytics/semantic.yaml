@@ -51,6 +51,7 @@ dimensions:
   - {name: profit_center_node, label: Profit center node, description: "The code of the node of today's standard profit center hierarchy the line's profit center is placed at, so a node's figure is that of the centers placed at it, not of those below it (GET /v1/profit-center-balances with hierarchy_node_id gives a node's whole subtree); empty for a line assigned to none"}
   - {name: segment_name, label: Segment name, description: "The name of a journal line's segment; empty for a line without one"}
   - {name: contract, label: Contract, description: "The document number of the contract the item's purchase order was made on; empty for spend off contract"}
+  - {name: catalog_item, label: Catalog item, description: "The key of the catalog item an item's purchase order item was ordered from (a catalog requisition ordered at its approval); empty for spend not bought from the catalog"}
   - {name: customer, label: Customer, description: "The customer's business partner number"}
   - {name: customer_name, label: Customer name}
   - {name: item_key, label: Item key, description: "The free-text key naming what is sold; empty for an item without one"}
@@ -232,7 +233,7 @@ metrics:
     source: spend_lines
     aggregate: sum
     sign: 1
-    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract]
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract, material_group, catalog_item]
 
   - name: spend_under_contract
     label: Spend under contract
@@ -243,7 +244,7 @@ metrics:
     aggregate: sum
     sign: 1
     filter: {on_contract: ["true"]}
-    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract]
+    dimensions: [company, currency, fiscal_year, fiscal_quarter, fiscal_month, posting_date, vendor, vendor_name, account, account_name, cost_center, contract, material_group, catalog_item]
 
   - name: spend_off_contract
     label: Spend off contract

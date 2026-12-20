@@ -5538,8 +5538,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V219: spend by material group and catalog: the spend metrics break down and filter by the order item's material group and the key of the catalog item it was ordered from (purchase_order_item.catalog_item_id, set by the catalog requisition's order); materials.material.read needed only for a query naming the material group",
+        "r": "V219 · migrations 000591, 000592 · internal/analytics/spend.go, source.go, extract/spend.go · internal/procurement/purchase_orders.go · semantic.yaml material_group, catalog_item · analytics/datasets/v1/spend_lines.yaml · ADR-0071 As built V219 · scripts/walkthrough.sh step_spend_by_catalog",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0071 · adr:ADR-0044",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: spend cube variants: spend categories and their taxonomy, spend by material group and catalog, price variance against contract and catalog prices, payment terms and discount capture, maverick buying rules, spend in the group's currency across companies, supplier consolidation views (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: spend cube variants: spend categories and their taxonomy, price variance against contract and catalog prices, payment terms and discount capture, maverick buying rules, spend in the group's currency across companies, supplier consolidation views (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T91b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

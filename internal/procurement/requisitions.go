@@ -53,9 +53,15 @@ type Item struct {
 	// for none; requisitions' and contracts' items have none.
 	DeliveryDate *time.Time `json:"delivery_date"`
 	// CatalogItemID is the catalog item a requisition item was taken from
-	// (T84b, ADR-0071 §6), whose key is then its MaterialKey; nil for an
-	// item the requester described, and for contracts' and orders' items.
+	// (T84b, ADR-0071 §6), whose key is then its MaterialKey, or an order
+	// item was ordered from (V219: an order a catalog requisition became,
+	// V216); nil for an item the requester or buyer described, and for
+	// contracts' items.
 	CatalogItemID *uuid.UUID `json:"catalog_item_id,omitempty"`
+	// CatalogItemKey is the key of an order item's catalog item (V219),
+	// "" for none and on the other documents' items, whose MaterialKey
+	// names theirs.
+	CatalogItemKey string `json:"catalog_item_key,omitempty"`
 	// PlantID and StorageLocationID make an order's item a stock item of
 	// its material (S1e): received into that storage location's stock.
 	// nil on every other item.

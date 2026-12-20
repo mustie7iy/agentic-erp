@@ -111,7 +111,7 @@ func (e *Endpoints) catalogOrder(ctx context.Context, tx pgx.Tx, r Requisition) 
 		assignment := it.assignment()
 		items[i] = ItemInput{MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity, Unit: it.Unit,
 			Price: it.UnitPrice.Plain(r.Exponent), Currency: r.Currency, PriceUnit: it.PriceUnit, AccountID: it.AccountID, TaxCode: it.TaxCode,
-			ContractItemNo: c.ContractItemNo, AccountAssignment: &assignment, CostCenterID: it.CostCenterID}
+			ContractItemNo: c.ContractItemNo, AccountAssignment: &assignment, CostCenterID: it.CostCenterID, CatalogItemID: it.CatalogItemID}
 	}
 	today, _, err := e.todayOf(ctx, r.LegalEntityID)
 	if err != nil {

@@ -31,21 +31,25 @@ var CenterDimensions = []string{"cost_center_name", "cost_center_node", "profit_
 // ledger.cost_center.read beside the journal's permissions, as the store
 // path joins the snapshots for it. A query of the journal by the centers'
 // codes alone needs neither.
-func NamesCenters(m *Model, q Query) bool {
+func NamesCenters(m *Model, q Query) bool { return namesAny(m, q, CenterDimensions) }
+
+// namesAny reports whether q breaks down or filters by one of dims, or one
+// of its measures' base metrics under m filters by one.
+func namesAny(m *Model, q Query, dims []string) bool {
 	for _, d := range q.By {
-		if slices.Contains(CenterDimensions, d) {
+		if slices.Contains(dims, d) {
 			return true
 		}
 	}
 	for _, f := range q.Where {
-		if slices.Contains(CenterDimensions, f.Dim) {
+		if slices.Contains(dims, f.Dim) {
 			return true
 		}
 	}
 	for _, name := range q.Measures {
 		for _, b := range m.BaseMetrics(name) {
 			for d := range m.Metric(b).Filter {
-				if slices.Contains(CenterDimensions, d) {
+				if slices.Contains(dims, d) {
 					return true
 				}
 			}
@@ -59,12 +63,13 @@ func NamesCenters(m *Model, q Query) bool {
 var errNoCenters = errors.New("the facts were read without the centers' names and nodes this query names")
 
 // withCenters is nil when f answers the center dimensions q names under
-// m, or q names none.
+// m, or q names none, and the spend lines' material groups likewise
+// (withGroups).
 func (f *Facts) withCenters(m *Model, q Query) error {
 	if NamesCenters(m, q) && !f.Centers {
 		return errNoCenters
 	}
-	return nil
+	return f.withGroups(m, q)
 }
 
 // centers is what names a line's centers: each active cost or profit

@@ -76,21 +76,35 @@ type material struct {
 	MaterialGroup           string `json:"material_group"`
 }
 
+// materialsOf is the materials by id, read once for whatever needs them:
+// the spend lines' groups, then the stock.
+func (s Source) materialsOf(ctx context.Context, b *factBuilder) (map[string]material, error) {
+	if b.materials != nil {
+		return b.materials, nil
+	}
+	list, err := apitools.List[material](ctx, s.API, "/v1/materials", nil)
+	if err != nil {
+		return nil, err
+	}
+	b.materials = make(map[string]material, len(list))
+	for _, m := range list {
+		b.materials[m.ID] = m
+	}
+	return b.materials, nil
+}
+
 // addInventory adds the stock as it is now and its movements to the
-// tables it builds, after the materials are read once for both: the
+// tables it builds, after the materials are read once for both (or for
+// the spend already): the
 // valuations, then the material documents and the revaluations, as
 // FactDatasets orders their permissions.
 func (s Source) addInventory(ctx context.Context, b *factBuilder) error {
 	if !slices.ContainsFunc([]string{stockValues, stockQuantities, movementValues, movementQuantities}, s.builds) {
 		return nil
 	}
-	list, err := apitools.List[material](ctx, s.API, "/v1/materials", nil)
+	materials, err := s.materialsOf(ctx, b)
 	if err != nil {
 		return err
-	}
-	materials := make(map[string]material, len(list))
-	for _, m := range list {
-		materials[m.ID] = m
 	}
 	if err := s.addStock(ctx, b, materials); err != nil {
 		return err

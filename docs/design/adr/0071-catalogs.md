@@ -542,3 +542,38 @@ digest.
   contract chair of step 66's award, Ada turns the setting on, Ben's
   requisition for two chairs is ordered when Priya approves it, a draft
   of 850.00 CAD against the contract, which Ben releases.
+
+### V219 Spend by material group and catalog (migrations 000591, 000592)
+
+- **What.** The spend metrics (`spend`, `spend_under_contract`, ADR-0044
+  As built T91b) break down and filter by `material_group`, the group of
+  the material of the order item a supplier invoice item is on, and
+  `catalog_item`, the key of the catalog item that order item was ordered
+  from; both are empty for an item on no order, or whose order item names
+  no material or catalog item.
+- **Where the catalog item comes from.** `purchase_order_item.catalog_item_id`
+  (000591, its foreign key added NOT VALID and validated in 000592, the
+  down refusing while an order item names one: 06 §6.4) is set by the
+  order a catalog requisition becomes at its approval (§7, V216), item by
+  item; an order change keeps it (`writeOrderItems`), and an item added
+  back under a removed item's number names its own. The order item shows
+  it as `catalog_item_id` and `catalog_item_key` (read only).
+- **Permissions.** The database path reads `/v1/materials` for the groups
+  only when a query names `material_group` (`NamesMaterialGroups`, as
+  `NamesCenters` does for the centers' names): only then does spend need
+  `materials.material.read`, so the savings and analytics agents' roles,
+  which query spend without it, are answered as before. Facts read
+  without the groups refuse a query naming them (`errNoGroups`). The
+  store's extract (`spend_lines` v1, two nullable columns added) joins
+  `materials.material` and `procurement.catalog_item` and answers both.
+- **Defaults.** A material's group is the one it has now, as the stock
+  metrics' is; an order the buyer entered from a catalog requisition
+  names no catalog item (the order's own input takes none), so spend
+  through the catalog counts the orders V216 makes.
+- **Not built.** Spend categories and their taxonomy, price variance
+  against catalog prices, and the other spend cube variants of the later
+  leaf.
+- **Walkthrough.** `step_spend_by_catalog` (step 177): step 176's order is
+  received and invoiced; Ben reads spend by catalog item and material
+  group, the chairs' 850.00 CAD under CHAIR-ERGO and the rest under none,
+  together the spend.
