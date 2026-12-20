@@ -1154,7 +1154,7 @@ An operation without a screen is in one of four categories:
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
-| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 83 more |
+| `getLegalEntityToday` | A legal entity's date today | `GET /accounts/{id}`, `GET /allocation-cycles/{id}/run`, `POST /allocation-cycles/{id}/run`, and 85 more |
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |

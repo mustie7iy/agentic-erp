@@ -112,12 +112,22 @@ func outboundPage(d gen.OutboundDelivery, m me) ui.OutboundPage {
 		op.Cancelled = &ui.OutboundClosed{Date: day, Reason: d.CancellationReason.Or("")}
 	}
 	for _, pi := range d.PartialGoodsIssues {
-		op.Partials = append(op.Partials, ui.OutboundPartialIssue{No: pi.GoodsIssueNo, Cost: moneyOf(pi.CostOfGoodsSold),
+		op.Partials = append(op.Partials, ui.OutboundPartialIssue{No: pi.GoodsIssueNo, Cost: moneyOf(pi.CostOfGoodsSold), Items: outboundIssued(pi.Items),
 			Issue:    *outboundMove(m, gen.NewOptDate(pi.GoodsIssueDate), gen.NewOptUUID(pi.MaterialDocumentID), gen.NewOptString(pi.MaterialDocumentNumber)),
 			Reversal: outboundMove(m, pi.ReversalDate, pi.ReversalMaterialDocumentID, pi.ReversalMaterialDocumentNumber)})
 	}
 	op.Compliance, op.Proof = outboundCompliance(d.TradeCompliance), outboundProof(d.ProofOfDelivery)
 	return op
+}
+
+// outboundIssued is what a partial goods issue issued of each item, in
+// the order the API gives them.
+func outboundIssued(items []gen.OutboundDeliveryPartialIssueItem) []ui.OutboundIssued {
+	out := make([]ui.OutboundIssued, 0, len(items))
+	for _, it := range items {
+		out = append(out, ui.OutboundIssued{No: it.ItemNo, Quantity: it.Quantity.Value, Unit: it.Quantity.Unit})
+	}
+	return out
 }
 
 // outboundLinks are the pages a delivery leads to: its order, its

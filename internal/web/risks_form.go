@@ -26,8 +26,8 @@ import (
 // grc.invalid_control), said by its code with what was typed kept.
 
 // riskMaxChoices is how many people and controls a form offers: one
-// page of each.
-const riskMaxChoices = 100
+// page of each, the API's largest.
+const riskMaxChoices = 500
 
 // riskTextFields are a risk's texts and its owner as the forms post
 // them.

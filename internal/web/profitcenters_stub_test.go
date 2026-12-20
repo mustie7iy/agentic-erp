@@ -426,6 +426,8 @@ func TestProfitCtrNewStubbed(t *testing.T) {
 		t.Errorf("refused: the code typed kept as %q, want PC50", got)
 	}
 	status(t, "no key", b.do(http.MethodPost, "/profit-centers/new", url.Values{"csrf_token": {token}}), http.StatusBadRequest)
+	ps.answerWith("createProfitCenter", answer(409, problemJSON(409, "ledger.profit_center_exists")))
+	holds(t, "refused without a field", profitCtrPost(b, token, "/profit-centers/new", good()).page(t).raw, `id="profitctr-code-error"`)
 	ps.answerWith("createProfitCenter", answer(503, problemJSON(503, "platform.unavailable")))
 	status(t, "the API down", profitCtrPost(b, token, "/profit-centers/new", good()), http.StatusServiceUnavailable)
 	ps.st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+companyJSON(ps.co1, "2000", "Acme GmbH", "DE", "EUR")+`]}`)
@@ -618,8 +620,9 @@ func TestProfitCtrSegmentsStubbed(t *testing.T) {
 		t.Errorf("forms not valid: got %d writes, want none", got-writes)
 	}
 	ps.answerWith("createSegment", answer(409, problemJSON(409, "ledger.segment_exists")))
-	holds(t, "exists", profitCtrPost(b, token, "/segments/new", url.Values{"code": {"SEG1"}, "name": {"x"}}).page(t).mainText(),
-		"The segment was not created", "Another segment already has this code.")
+	exists := profitCtrPost(b, token, "/segments/new", url.Values{"code": {"SEG1"}, "name": {"x"}}).page(t)
+	holds(t, "exists", exists.mainText(), "The segment was not created", "Another segment already has this code.")
+	holds(t, "exists at its field", exists.raw, `id="segment-code-error"`, `aria-invalid="true"`)
 	ps.answerWith("updateSegment", answer(412, problemJSON(412, "request.version_mismatch")))
 	holds(t, "outdated", update(url.Values{"name": {"x"}}).page(t).mainText(), "The segment was not changed", "changed by someone else")
 	ps.answerWith("createSegment", answer(503, problemJSON(503, "platform.unavailable")))

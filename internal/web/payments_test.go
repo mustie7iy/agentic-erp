@@ -663,11 +663,7 @@ func TestRunsAsOthers(t *testing.T) {
 	r := outsider.get("/payments")
 	status(t, "the outsider's list", r, http.StatusForbidden)
 	holds(t, "the outsider's list", r.page(t).mainText(), "The payment runs could not be shown", "You do not have the permission this needs.")
-	for _, a := range r.page(t).navLinks() {
-		if attrOf(a, "href") == "/payments" {
-			t.Error("the outsider's navigation offers the payment runs")
-		}
-	}
+	offersNone(t, "the outsider's list", r.page(t), "/payments")
 	for _, path := range []string{runPath(run), progressPath(run)} {
 		got := outsider.get(path)
 		status(t, path, got, http.StatusForbidden)

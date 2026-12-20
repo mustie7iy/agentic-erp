@@ -11,17 +11,18 @@ import (
 
 // changeReqData is the stack of a configured tenant whose approver
 // proposes configuration changes and captures regression suites (batch
-// 123), with a draft made through the API on the active version and an
-// empty suite.
+// 123), with a draft made through the API on the active version proposing
+// nothing yet and an empty suite; the approver also holds the extra
+// permissions (the round trips' activation).
 type changeReqData struct {
 	stack
 	draft, suite string
 }
 
-func newChangeReqs(t *testing.T) changeReqData {
+func newChangeReqs(t *testing.T, extra ...string) changeReqData {
 	t.Helper()
-	f := fixture.NewWith(t, nil, nil, "tenancy.org.read", "config.change.read", "config.change.propose", "config.version.read",
-		"config.regression.manage", "platform.operation.read")
+	f := fixture.NewWith(t, nil, nil, append([]string{"tenancy.org.read", "config.change.read", "config.change.propose", "config.version.read",
+		"config.regression.manage", "platform.operation.read"}, extra...)...)
 	approver := f.Client
 	approver.As = f.Approver
 	versions, _ := approver.Must(200, "GET", "/v1/config-versions?is_active=true&page_size=1", "", "")

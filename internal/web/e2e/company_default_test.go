@@ -1,9 +1,14 @@
 package e2e
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
 // TestDefaultCompanyInTheBrowser: a report whose address names no company
@@ -19,22 +24,28 @@ func TestDefaultCompanyInTheBrowser(t *testing.T) {
 	browserCtx := browse(t)
 	signIn(t, browserCtx, s.stack)
 	ctx, errs := tab(t, browserCtx, "", 1280)
-	company := func() string {
+	// chosen waits until the tab is at path with company want chosen. The
+	// choice is the condition waited for: every company's name is in the
+	// choice's options whichever is chosen, so a wait for a name would end
+	// as soon as the page was drawn.
+	chosen := func(path, want, why string) {
 		t.Helper()
-		v, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector('#co-company').value`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
+		var last string
+		pgtest.Eventually(t, 20*time.Second, func() bool {
+			c, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			got, err := chromedp.Run(c, chromedp.Evaluate[string](
+				`location.pathname + location.search + " " + (document.querySelector('#co-company')?.value ?? "none")`))
+			last = got
+			at, company, _ := strings.Cut(got, " ")
+			return err == nil && strings.Contains(at, path) && company == want
+		}, "%s: the tab did not reach %s with company %s chosen: %s", why, path, want, lastSeen{&last})
 	}
 	unnamed := "/center-balances?fiscal_year=2026"
 	if err := chromedp.Do(ctx, chromedp.Navigate(s.url+unnamed)); err != nil {
 		t.Fatal(err)
 	}
-	waitForText(t, ctx, unnamed, "Acme Corp US")
-	if got, want := company(), s.f.US.String(); got != want {
-		t.Errorf("the company with no page before: got %s, want %s (the first by name)", got, want)
-	}
+	chosen(unnamed, s.f.US.String(), "the company with no page before (the first by name)")
 	if err := chromedp.Do(ctx, chromedp.Navigate(s.url+"/center-balances"+s.query())); err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +55,8 @@ func TestDefaultCompanyInTheBrowser(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`location.assign("`+unnamed+`")`)); err != nil {
 		t.Fatal(err)
 	}
+	chosen(unnamed, s.f.DE.String(), "the company after Acme GmbH's page")
 	waitForText(t, ctx, unnamed, "300.00")
-	if got, want := company(), s.f.DE.String(); got != want {
-		t.Errorf("the company after Acme GmbH's page: got %s, want %s", got, want)
-	}
 	for _, e := range errs.errors() {
 		t.Errorf("browser: %s", e)
 	}

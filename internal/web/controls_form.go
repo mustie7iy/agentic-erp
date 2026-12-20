@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"regexp"
@@ -34,10 +35,13 @@ var grcControlCodeForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)
 // The contract's limits on a control's framework references: how many,
 // and how long each.
 const (
-	grcControlMaxRefs   = 50
-	grcControlMaxRef    = 200
-	grcControlMaxPeople = 100
+	grcControlMaxRefs = 50
+	grcControlMaxRef  = 200
 )
+
+// grcControlMaxPeople is how many people a control's form offers: one
+// page, the API's largest.
+const grcControlMaxPeople = 500
 
 // grcControlTexts are a control's fields an edit sends, with the API's
 // name of each; grcControlNewFields a new control's, its code first.
@@ -97,7 +101,7 @@ func (s *Server) grcControlNew(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldGrcControlOwner: m.ID.String()}}
-	s.showGrcControlForm(w, r, p, m, http.StatusOK, ui.GrcControlForm{Key: uuid.NewString()}, d, ui.Name{})
+	s.showGrcControlForm(w, r, p, m, http.StatusOK, ui.GrcControlForm{Key: uuid.NewString()}, d, ui.Option{})
 }
 
 // grcControlMay reads the signed-in person; ok is false when the answer
@@ -125,7 +129,7 @@ func (s *Server) grcControlMayWrite(w http.ResponseWriter, r *http.Request, p *p
 // was typed and what is wrong with it, with the people it may be given
 // to; owner is the control's owner as read, kept among them.
 func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.GrcControlForm, d supplierDraft,
-	owner ui.Name) {
+	owner ui.Option) {
 	f.CSRF, f.Values, f.Errors, f.Refusal = p.CSRF, d.values, d.errs, d.refusal
 	f.Owners = s.grcControlOwners(r.Context(), p, m, d.values[ui.FieldGrcControlOwner], owner)
 	title := i18n.GrcControlNewTitle
@@ -136,28 +140,41 @@ func (s *Server) showGrcControlForm(w http.ResponseWriter, r *http.Request, p *p
 }
 
 // grcControlOwners are the people a control may be given to: the
-// tenant's active people by name, the chosen one (by its id) selected.
-// When they could not be read (logged; listPrincipals needs
-// identity.access.read) they are the person and the control's owner as
-// read, so the form can still be sent; the API checks whoever is chosen.
-func (s *Server) grcControlOwners(ctx context.Context, p *person, m me, chosen string, owner ui.Name) []ui.Option {
+// tenant's active people by name (one page, the API's largest), the
+// person themselves and the control's owner as read (owner, zero for a
+// new control) always among them however many people the tenant has, the
+// chosen one (by its id) selected. When the people could not be read
+// (logged; listPrincipals needs identity.access.read) they are the person
+// and the owner alone, so the form can still be sent; the API checks
+// whoever is chosen.
+func (s *Server) grcControlOwners(ctx context.Context, p *person, m me, chosen string, owner ui.Option) []ui.Option {
 	res, err := s.API.ListPrincipals(ctx, gen.ListPrincipalsParams{Kind: gen.NewOptString("human"), Status: gen.NewOptString("active"),
 		PageSize: gen.NewOptInt32(grcControlMaxPeople)})
-	out := []ui.Option{}
+	people := map[string]string{}
 	if page, ok := res.(*gen.PrincipalPage); ok {
 		for _, pr := range page.Items {
-			out = append(out, ui.Option{Value: pr.ID.String(), Text: pr.DisplayName, Selected: pr.ID.String() == chosen})
+			people[pr.ID.String()] = pr.DisplayName
 		}
 	} else {
 		s.Log.WarnContext(ctx, "web: the people could not be read", unanswered("listPrincipals", res, err)...)
-		out = append(out, ui.Option{Value: m.ID.String(), Text: s.names(ctx, p, []uuid.UUID{m.ID})[m.ID].Text,
-			Selected: m.ID.String() == chosen})
 	}
-	if owner.Text != "" && !slices.ContainsFunc(out, func(o ui.Option) bool { return o.Value == chosen }) {
-		out = append(out, ui.Option{Value: chosen, Text: owner.Text, Selected: true})
+	if _, listed := people[m.ID.String()]; !listed {
+		people[m.ID.String()] = cmp.Or(s.names(ctx, p, []uuid.UUID{m.ID})[m.ID].Text, m.ID.String())
+	}
+	if _, listed := people[owner.Value]; !listed && owner.Value != "" {
+		people[owner.Value] = owner.Text
+	}
+	out := make([]ui.Option, 0, len(people))
+	for id, name := range people {
+		out = append(out, ui.Option{Value: id, Text: name, Selected: id == chosen})
 	}
 	sortOptions(out)
 	return out
+}
+
+// grcControlOwnerOf is the control's owner as read, by id and name.
+func grcControlOwnerOf(c gen.Control) ui.Option {
+	return ui.Option{Value: c.OwnerID.String(), Text: c.OwnerName}
 }
 
 // grcControlCreate records the control (createControl): done, the person
@@ -174,7 +191,7 @@ func (s *Server) grcControlCreate(w http.ResponseWriter, r *http.Request, p *per
 	}
 	d := grcControlChecked(readPartnerDraft(r.PostForm, grcControlNewFields))
 	if !d.valid() {
-		s.showGrcControlForm(w, r, p, m, http.StatusUnprocessableEntity, ui.GrcControlForm{Key: key}, d, ui.Name{})
+		s.showGrcControlForm(w, r, p, m, http.StatusUnprocessableEntity, ui.GrcControlForm{Key: key}, d, ui.Option{})
 		return
 	}
 	v := d.values
@@ -189,7 +206,7 @@ func (s *Server) grcControlCreate(w http.ResponseWriter, r *http.Request, p *per
 	if prob, show := s.refusal(w, r, p, "createControl", res, err); show {
 		grcControlRefused(&d, prob)
 		d.refusal = explainIn(i18n.GrcControlProblems, i18n.GrcControlNewRefused, prob, m)
-		s.showGrcControlForm(w, r, p, m, int(prob.Status), ui.GrcControlForm{Key: keptOrNew("")}, d, ui.Name{})
+		s.showGrcControlForm(w, r, p, m, int(prob.Status), ui.GrcControlForm{Key: keptOrNew("")}, d, ui.Option{})
 	}
 }
 
@@ -216,7 +233,7 @@ func (s *Server) grcControlEdit(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	f := ui.GrcControlForm{Edit: true, ID: id.String(), Code: c.Code, ETag: tag, Key: uuid.NewString()}
-	s.showGrcControlForm(w, r, p, m, http.StatusOK, f, supplierDraft{values: grcControlValues(c)}, ui.Name{Text: c.OwnerName})
+	s.showGrcControlForm(w, r, p, m, http.StatusOK, f, supplierDraft{values: grcControlValues(c)}, grcControlOwnerOf(c))
 }
 
 // grcControlPatch is the merge patch of the fields typed that differ
@@ -265,7 +282,7 @@ func (s *Server) grcControlUpdate(w http.ResponseWriter, r *http.Request, p *per
 	if !ok {
 		return
 	}
-	f, owner := ui.GrcControlForm{Edit: true, ID: id.String(), Code: c.Code, ETag: tag, Key: key}, ui.Name{Text: c.OwnerName}
+	f, owner := ui.GrcControlForm{Edit: true, ID: id.String(), Code: c.Code, ETag: tag, Key: key}, grcControlOwnerOf(c)
 	d := grcControlChecked(readPartnerDraft(r.PostForm, grcControlTexts))
 	if !d.valid() {
 		s.showGrcControlForm(w, r, p, m, http.StatusUnprocessableEntity, f, d, owner)

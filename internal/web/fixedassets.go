@@ -57,7 +57,7 @@ var fixedAssetScreens = func() map[string][]Operation {
 	write := func(id string) Operation { return Operation{ID: id, HiddenBy: permFixedAssetChange, HumanOnly: true} }
 	get := Operation{ID: "getAsset", HiddenBy: permReadAssets}
 	classes := Operation{ID: "listAssetClasses", HiddenBy: permReadAssets}
-	page := []Operation{opMe, get, {ID: "getAssetSchedule", HiddenBy: permReadAssets}, {ID: "listAssetMovements", HiddenBy: permReadAssets}}
+	page := []Operation{opMe, get, {ID: "getAssetSchedule", HiddenBy: permReadAssets}, {ID: "listAssetMovements", HiddenBy: permReadAssets}, opToday}
 	asset := ui.FixedAssetsPath + "/{id}"
 	return map[string][]Operation{
 		"GET " + ui.FixedAssetsPath: {opMe, {ID: "listAssets", HiddenBy: permReadAssets}, opCompanies, classes,

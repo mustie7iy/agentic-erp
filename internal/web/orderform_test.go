@@ -116,7 +116,8 @@ func TestOrderFormCreatesAndChanges(t *testing.T) {
 		orderLineTyped{ui.FieldPOMaterial: d.bolt, ui.FieldPOQuantity: "5", ui.FieldPOPrice: "250.00", ui.FieldPOPriceUnit: "100", ui.FieldPOPlant: "P100",
 			ui.FieldPOLocation: "P100S", ui.FieldPODelivery: "2026-04-15"})
 	r := b.do(http.MethodPost, ui.NewPurchaseOrderPath, form)
-	id := wentTo(t, r, ui.PurchaseOrdersPath+"/", "")
+	id := wentTo(t, r, ui.PurchaseOrdersPath+"/", "?done=saved")
+	holds(t, "the order saved", b.get(r.location()).page(t).mainText(), "The draft is saved.")
 	var number, status, supplier string
 	pgtest.Scan(t, `SELECT document_number, status, supplier_id::text FROM procurement.purchase_order WHERE id = $1`, []any{id}, &number, &status, &supplier)
 	if status != "draft" || supplier != d.f.Supplier.String() {
@@ -180,7 +181,7 @@ func TestOrderFormFromARequisition(t *testing.T) {
 			t.Errorf("the form from a requisition, %s: got %q, want %q", name, got, want)
 		}
 	}
-	id := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, v), ui.PurchaseOrdersPath+"/", "")
+	id := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, v), ui.PurchaseOrdersPath+"/", "?done=saved")
 	var of, status string
 	pgtest.Scan(t, `SELECT o.requisition_id::text, r.status FROM procurement.purchase_order o JOIN procurement.requisition r ON r.id = o.requisition_id WHERE o.id = $1`,
 		[]any{id}, &of, &status)
@@ -212,7 +213,7 @@ func TestOrderFormRefusals(t *testing.T) {
 	b := s.as(d.buyer)
 	line := orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000"}
 	header := url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"}}
-	draft := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, orderForm(t, b, newOrderPath(d.f.DE), header, line)), ui.PurchaseOrdersPath+"/", "")
+	draft := wentTo(t, b.do(http.MethodPost, ui.NewPurchaseOrderPath, orderForm(t, b, newOrderPath(d.f.DE), header, line)), ui.PurchaseOrdersPath+"/", "?done=saved")
 	edit := ui.PurchaseOrderEditPath(draft.String())
 	rec := recordCalls(t, s)
 	with := func(k, v string) orderLineTyped {

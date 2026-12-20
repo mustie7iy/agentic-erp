@@ -336,12 +336,12 @@ func (t *orderTyped) refuse(prob gen.Problem, m me) {
 
 // after is where the person goes once the order is saved: to the order,
 // or, asked to keep editing, to its form again, which shows the total the
-// API computed.
+// API computed; either says it is saved.
 func (t orderTyped) after(id uuid.UUID) string {
 	if t.op == ui.OpStay {
-		return ui.PurchaseOrderEditPath(id.String()) + "?done=saved"
+		return ui.PurchaseOrderEditPath(id.String()) + "?done=" + poSaved
 	}
-	return ui.PurchaseOrderPath(id.String())
+	return ui.PurchaseOrderPath(id.String()) + "?done=" + poSaved
 }
 
 // view is the form as the page shows it.

@@ -186,7 +186,7 @@ func newSavedRepTrips(t *testing.T) savedRepTrips {
 	s.role, s.roleName = fmt.Sprint(roles[0]["id"]), fmt.Sprint(roles[0]["name"])
 	for _, c := range apiItems(t, s.stack, f.Approver, "/v1/legal-entities") {
 		if c["code"] == "2000" {
-			s.company = "2000"
+			s.company = fmt.Sprint(c["code"])
 		}
 	}
 	if s.company == "" {
@@ -249,6 +249,10 @@ func TestRoundTripsOfSavedReports(t *testing.T) {
 
 	id := s.reports["Revenue by company"]
 	report := "/saved-reports/" + id
+	// A run on current data keeps nothing (runs=0 before and after): the
+	// API holds no trace of the form's run, so the evidence of it is the
+	// result page it answers with, the figures shown there, and the same
+	// figures from a run through the API (ran), which keeps nothing either.
 	roundTrip(t, v, trip{route: "POST /saved-reports/{id}/run", page: report, form: "savedrep-run", answered: true,
 		read: func(t *testing.T) string { t.Helper(); return s.ran(t, who, id) },
 		want: "version=1 runs=0 rows=[[map[value:2000] map[currency:EUR value:500.00]]]",

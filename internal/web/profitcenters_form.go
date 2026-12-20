@@ -151,6 +151,15 @@ func (d *profitCtrDraft) chosen() []uuid.UUID {
 func (d *profitCtrDraft) refuse(prob gen.Problem, m me, title i18n.Key) {
 	d.refusal = explainIn(i18n.ProfitCtrProblems, title, prob, m)
 	why := ui.FormSaid{Key: i18n.ProfitCtrProblems[prob.Code], Code: prob.Code}
+	if profitCtrCodeTaken[prob.Code] {
+		// The API names no field of a code another holds (409, only a new
+		// profit center's or segment's form sends a code): it is the
+		// code's.
+		if d.errs == nil {
+			d.errs = map[string]ui.FormSaid{}
+		}
+		d.errs[ui.FieldProfitCtrCode] = why
+	}
 	for _, fe := range prob.Errors {
 		field, _, _ := strings.Cut(fe.Field, "[")
 		if _, ours := d.values[field]; ours || field == ui.FieldProfitCtrCompanies {
@@ -161,6 +170,10 @@ func (d *profitCtrDraft) refuse(prob gen.Problem, m me, title i18n.Key) {
 		}
 	}
 }
+
+// profitCtrCodeTaken are the refusals of a code another profit center or
+// segment holds.
+var profitCtrCodeTaken = map[string]bool{"ledger.profit_center_exists": true, "ledger.segment_exists": true}
 
 // profitCtrChoices are the companies to choose from by name, those in
 // chosen ticked, leaving out those in skip; sorted by name.

@@ -288,7 +288,7 @@ func TestRevRecNewStubbed(t *testing.T) {
 	st.routes["GET /v1/me"] = answer(200, meJSON(permRevRecRead))
 	pending := b.get(ui.NewRevenueContractFor(x.bare.String()))
 	status(t, "a reader, no contract yet", pending, http.StatusOK)
-	holds(t, "a reader, no contract yet", pending.page(t).mainText(), "No revenue contract yet", "creates a confirmed order's revenue contract by itself")
+	holds(t, "a reader, no contract yet", pending.page(t).mainText(), "No revenue contract yet", "This order has no revenue contract.", "once it is, open the order again")
 	if !links(pending.page(t))[ui.SalesOrderPath(x.bare.String())] {
 		t.Errorf("a reader, no contract yet: got the links %v, want the order's page", links(pending.page(t)))
 	}

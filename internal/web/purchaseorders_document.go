@@ -37,8 +37,11 @@ var (
 	poDownStatuses = map[string]i18n.Key{"open": i18n.PODownOpen, "paid": i18n.PODownPaid, "cleared": i18n.PODownCleared,
 		"cancelled": i18n.PODownCancelled}
 	poDone = map[string]i18n.Key{ui.PORelease: i18n.PODoneReleased, poWaits: i18n.PODonePending, ui.POClose: i18n.PODoneClosed,
-		ui.POCancel: i18n.PODoneCancelled}
+		ui.POCancel: i18n.PODoneCancelled, poSaved: i18n.POFormSaved}
 )
+
+// poSaved is what the page says after a draft is saved from its form.
+const poSaved = "saved"
 
 // poWaits is what the page says after a release that waits for its
 // approval: the API answers the order pending_approval.

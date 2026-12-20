@@ -10127,6 +10127,13 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "The demonstration script for January (po:2026-12-09: demonstrations in January, module by module; the demo script naming two people for steps with separation of duties): docs/demo-script.md, linked from docs/try-it.md, for a finance and operations audience in the local try-out: before you start (start the day before, the time it takes, choosing Maple Industries Canada where a screen opens on Acme Corp US, amounts that keep to one approval step, what the try-out cannot show, the UAE date after about 15:00 Toronto time, live actions change the data and a reset); one section per module in the navigation's order (Finance, Purchasing, Sales, Stock and supply, Controlling, Analytics, Administration with Compliance and AI) with what the story leaves, one live action end to end and what to notice; every separation-of-duties pair with its two people in order and the workspace's refusal text, and the second factor's stand-in; the screen defaults the product owner may overrule, by module, from ADR-0052 and ADR-0085. Click paths, people and messages from the code and the story; lines not checkable without the try-out marked to verify in the room",
+      "r": "docs/demo-script.md · docs/try-it.md",
+      "src": "po:2026-12-09",
+      "c": []
+     },
+     {
       "s": "T",
       "t": "Full-gate follow-up of batch 118's screens (guarded files; the problem maps are done, guarded1): lead from an approval request's object to the new pages (a requisition's, a purchase order's and its change's) in approval_object.go; put the measured times of internal/web, internal/web/e2e and internal/web/ui into scripts/ci-shard-weights.txt",
       "r": "internal/web/operations_test.go · internal/web/approval_object.go · scripts/ci-shard-weights.txt · ADR-0085 As built (batch 118)",

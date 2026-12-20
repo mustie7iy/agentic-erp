@@ -84,12 +84,15 @@ func outboundReversePartialForm(a OutboundAction) ds.ActionForm {
 }
 
 // outboundCloseShortForm closes the delivery at what its partial goods
-// issues issued, with a reason code of the tenant's shortfall reasons
-// (required once it configures any: the API says so) and a note.
+// issues issued, with a reason code of the tenant's shortfall reasons and
+// a note. The code is required once the tenant configures any, which the
+// screen cannot tell (the configuration is another permission's), so it
+// is marked neither optional nor required: its help says when it is
+// needed, and the API refuses it missing at its field.
 func outboundCloseShortForm(a OutboundAction) ds.ActionForm {
 	return outboundDangerForm("outbound-close-short", a, i18n.OutboundCloseShortHint, i18n.OutboundCloseShortButton,
 		msgError(ds.Field{ID: "outbound-close-short-code", Name: FieldOutboundReasonCode, Label: ds.M(i18n.OutboundShortfallReason),
-			Help: ds.M(i18n.OutboundShortfallCodeHint), Value: a.Code, Code: true, Optional: true}, a.CodeError),
+			Help: ds.M(i18n.OutboundShortfallCodeHint), Value: a.Code, Code: true}, a.CodeError),
 		msgError(ds.Field{Kind: ds.TextAreaField, ID: "outbound-close-short-note", Name: FieldComment, Label: ds.M(i18n.OutboundShortfallNote),
 			Help: ds.M(i18n.OutboundShortfallNoteHint), Value: a.Text, Optional: true}, a.TextError))
 }

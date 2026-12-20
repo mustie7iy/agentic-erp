@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"strconv"
 
 	"github.com/a-h/templ"
@@ -114,10 +115,12 @@ func riskLevelFields(prefix, likelihood, impact string, likelihoodErr, impactErr
 }
 
 // riskRateForm rates the risk again, before or after its controls: a
-// fold, as it asks for its kind and both levels.
+// fold, as it asks for its kind and both levels. The kind always sends a
+// value, inherent until another is chosen, which is the API's own
+// default: the form shows what is sent rather than leave it to the API.
 func riskRateForm(f RiskRateForm) ds.ActionForm {
 	kind := ds.Field{Kind: ds.SelectField, ID: "risk-rate-kind", Name: FieldRiskKind, Label: ds.M(i18n.RiskKind), Help: ds.M(i18n.RiskKindHint),
-		Options: choices("", RiskKinds, f.Kind)}
+		Required: true, Options: choices("", RiskKinds, cmp.Or(f.Kind, RiskKinds[0].Value))}
 	return ds.ActionForm{ID: "risk-rate", Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Help: ds.M(i18n.RiskRateHint), Fields: append([]ds.Field{kind}, riskLevelFields("risk-rate", f.Likelihood, f.Impact, f.LikelihoodError, f.ImpactError)...),
 		Submit: ds.Button{Label: ds.M(i18n.RiskRateButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "risk-rate-button"}}}
