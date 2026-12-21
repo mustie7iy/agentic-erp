@@ -8,7 +8,10 @@
 -- and no scale. Expand only (06 §6.4): a column the previous version
 -- neither reads nor writes, null on its rows, and a rule that keeps its
 -- two kinds of record as they were; it finds no fixed amount, which has
--- no unit and no percent, when it prices an item.
+-- no unit and no percent, when it prices an item. Its rows are another
+-- matter during a rolling upgrade: the previous version's list and read
+-- of prices show a fixed amount as a price without a unit, a price or
+-- its amount, until it is replaced.
 ALTER TABLE sales.price
   ADD COLUMN amount bigint CONSTRAINT price_amount_positive CHECK (amount > 0),
   DROP CONSTRAINT price_or_percent;

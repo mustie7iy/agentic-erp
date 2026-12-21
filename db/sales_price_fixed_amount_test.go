@@ -81,3 +81,16 @@ func TestSalesPriceFixedAmountRules(t *testing.T) {
 		})
 	}
 }
+
+// TestSalesPriceFixedAmountDown (V265, migration 000590's down; review
+// round 2): the revert is refused, before it changes anything, while a
+// fixed amount is recorded: records are never deleted, and the previous
+// version would read it as a price without a price.
+func TestSalesPriceFixedAmountDown(t *testing.T) {
+	need(t)
+	tenant := id()
+	downRefused(t, migrationNamed(t, "000590_sales_price_fixed_amount").Down, tenant, []stmt{
+		step(`INSERT INTO sales.price (tenant_id, id, legal_entity_id, item_key, condition_type, currency, amount, valid_from, created_by)
+			VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'BRACKET-M8', 'KF00', 'EUR', 2500, '2026-03-10', $1)`, tenant),
+	}, "price_fixed_amounts_kept")
+}

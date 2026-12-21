@@ -1,11 +1,16 @@
-SET LOCAL row_security = off; -- the down migration deletes every tenant's fixed amounts (06 §6.4)
+-- Reverses 000590. A down migration loses no data (06 §6.4): price
+-- records are never changed or deleted, and the previous version would
+-- read a fixed amount as a price without a price, so the revert is
+-- refused while any tenant holds one (price_fixed_amounts_kept).
+SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role held to row-level security fails here, not on zero rows (06 §6.4)
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM sales.price WHERE amount IS NOT NULL) THEN
+    RAISE EXCEPTION 'fixed amounts are recorded: reverting 000590 would lose them (price_fixed_amounts_kept)'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'price_fixed_amounts_kept';
+  END IF;
+END $$;
 DROP INDEX sales.price_by_amount;
--- Fixed amounts are neither prices nor discounts: the previous version
--- would read them as prices without a price, so they go with the column
--- that made them. Items priced with one keep it in their conditions.
-ALTER TABLE sales.price DISABLE TRIGGER price_immutable;
-DELETE FROM sales.price WHERE amount IS NOT NULL;
-ALTER TABLE sales.price ENABLE TRIGGER price_immutable;
 ALTER TABLE sales.price
   DROP CONSTRAINT price_amount_unscaled,
   DROP CONSTRAINT price_or_percent,

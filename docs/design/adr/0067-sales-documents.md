@@ -2690,9 +2690,11 @@ memory, for the specialist list).
 - Migration 000590: `amount` on `sales.price` (`price_amount_positive`);
   `price_or_percent` rewritten for the three shapes (a price, a
   discount, a fixed amount: a type, a currency and an amount);
-  `price_amount_unscaled`; `price_by_amount`. Down deletes the fixed
-  amounts, which the previous version would read as prices without a
-  price. Schema tests in `db/sales_price_fixed_amount_test.go`.
+  `price_amount_unscaled`; `price_by_amount`. Down is refused while a
+  fixed amount is recorded (`price_fixed_amounts_kept`): records are
+  never deleted, and the previous version would read one as a price
+  without a price (review round 2). Schema tests in
+  `db/sales_price_fixed_amount_test.go`.
 - Contract: `SalesPriceCreate.amount`, `SalesPrice.amount`,
   `SalesCondition.fixed_amount`, the kinds `discount_amount` and
   `surcharge_amount` in the open enumerations; `SalesPriceChanged`
