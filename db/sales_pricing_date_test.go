@@ -75,3 +75,27 @@ func TestSalesPricingDateRules(t *testing.T) {
 		})
 	}
 }
+
+// TestSalesPricingDateDown (V275, migration 000592's down; review:batch-
+// pricing): the revert is refused, before it changes anything, while a
+// quotation or a sales order keeps a pricing date, which would go with
+// the columns.
+func TestSalesPricingDateDown(t *testing.T) {
+	need(t)
+	cases := []struct{ name, insert string }{
+		{"a quotation's", `INSERT INTO sales.quotation (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_date, valid_until,
+			currency, net_amount, status, created_by, updated_by, pricing_date)
+			VALUES ($1, gen_random_uuid(), 'QT1', gen_random_uuid(), gen_random_uuid(), '2026-03-10', '2026-04-10', 'EUR', 300, 'open', $1, $1,
+			'2026-03-20')`},
+		{"a sales order's", `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, order_date, currency,
+			payment_term_code, net_amount, status, created_by, updated_by, pricing_date)
+			VALUES ($1, gen_random_uuid(), 'SO1', gen_random_uuid(), gen_random_uuid(), '2026-03-10', 'EUR', 'NT30', 100, 'draft', $1, $1,
+			'2026-03-20')`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tenant := id()
+			downRefused(t, migrationNamed(t, "000592_sales_pricing_date").Down, tenant, []stmt{step(c.insert, tenant)}, "pricing_dates_kept")
+		})
+	}
+}
