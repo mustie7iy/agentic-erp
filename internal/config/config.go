@@ -635,6 +635,12 @@ type AccountDetermination struct {
 	LeaseInterest                     string `yaml:"lease_interest,omitempty" json:"lease_interest,omitempty"`
 	RightOfUseDepreciation            string `yaml:"right_of_use_depreciation,omitempty" json:"right_of_use_depreciation,omitempty"`
 	RightOfUseAccumulatedDepreciation string `yaml:"right_of_use_accumulated_depreciation,omitempty" json:"right_of_use_accumulated_depreciation,omitempty"`
+	// LeaseModificationGain and LeaseModificationLoss take what a lease
+	// modification or reassessment recognizes in profit or loss (ADR-0073
+	// §12; IFRS 16.39 and 46(a)): a revenue and an expense, each needed only
+	// when a remeasurement posts to it.
+	LeaseModificationGain string `yaml:"lease_modification_gain,omitempty" json:"lease_modification_gain,omitempty"`
+	LeaseModificationLoss string `yaml:"lease_modification_loss,omitempty" json:"lease_modification_loss,omitempty"`
 	// PaymentDifferenceExpense and PaymentDifferenceRevenue take what an
 	// incoming payment applied to a customer's items differs from them
 	// within the company's payment tolerance (ADR-0063 §6, T75f): an

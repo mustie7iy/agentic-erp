@@ -920,7 +920,7 @@ job_roles() {
     sales.quotation.read materials.material.read analytics.query.run
   job revenue_accountant "Revenue accountant" revenue.contract.read revenue.contract.write revenue.contract.activate \
     revenue.recognition.run ledger.entry.read sales.order.read sales.billing.read
-  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.run.post \
+  job lease_accountant "Lease accountant" leases.contract.read leases.contract.write leases.contract.activate leases.contract.modify leases.run.post \
     assets.asset.read ledger.entry.read ledger.cost_center.read audit.event.read
   job financial_analyst "Financial analyst" analytics.query.run analytics.report.read analytics.report.write analytics.alert.read \
     analytics.watcher.read ledger.entry.read ledger.cost_center.read sales.order.read sales.billing.read controlling.plan.read \
@@ -13754,7 +13754,7 @@ month_first() {
 # correction of its payment is refused (V092, lease_draft_corrected and
 # lease_active_corrected).
 step_lease() {
-  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account"
+  heading "Step 96 — Lease contracts: a three-year lease of office space entered as lessee, paid monthly in advance, its payment entered wrong and corrected while a draft, read back with its 36 payments; a payment in a foreign currency and a frequency that does not divide the term refused; its schedule read; activated, posting the right-of-use asset against the lease liability; the lease run of the commencement period posting the first line's interest and depreciation; the active contract's cost center corrected and its payment refused; the lease liability at the period's end split into current and non-current, reconciled to the liability account; a market rent review from the next interval reassessed, the liability remeasured, the asset adjusted and the schedule's version 2 read"
   local supplier=$SUPPLIER start center contract number body open entry year period
   [ -n "$supplier" ] || fail "step 4's supplier is not there"
   as ada
@@ -13845,6 +13845,7 @@ step_lease() {
   lease_run "$contract" "$number" "$year" "$period"
   lease_active_corrected "$contract"
   lease_split "$contract" "$number"
+  lease_modified "$contract" "$number"
   LEASE_CONTRACT=$contract
   passed
 }
@@ -13929,6 +13930,68 @@ lease_split() {
   expect "the reconciliation: balance less the split as posted is the payment due" \
     "$(field "[(.reconciliation.account_balance | $cents) - (.reconciliation.posted_liability | $cents) == (.reconciliation.difference | $cents), .reconciliation.difference.amount] | map(tostring) | join(\" \")")" \
     "true 5000.00"
+}
+
+# lease_modified CONTRACT NUMBER is V093's and V105's part of step_lease
+# (ADR-0073 §12; IFRS 16.42(b), 43, 39): the lease has a market rent
+# review; today Tyrell's review raises the rent to 5,250.00 CAD from the
+# next payment interval, the second. Lena enters it as a reassessment of
+# the payments at the unchanged 6 percent. The liability at the start of
+# line 2 is remeasured from the revised payments, the right-of-use asset
+# takes the difference, and one entry dated today (the agreement's day)
+# posts it; the schedule's version 2 keeps line 1, which the run posted, as
+# it was. A change from mid-interval and another rate on a reassessment of
+# the payments are refused naming their fields. The split at the period's
+# end then reads the remeasured liability.
+lease_modified() {
+  local contract=$1 number=$2 from key old_opening liability delta entry body cents='(.amount | sub("\\."; "") | tonumber)'
+  QUIET=1 api 200 '' getLeaseSchedule -p "id=$contract"
+  from=$(field .lines[1].period_start)
+  key=$(field .lines[0].period_end)
+  old_opening=$(field .lines[1].opening_liability.amount)
+  say "Tyrell's market rent review raises the rent to 5,250.00 CAD a month from $from, the second payment. Lena enters it"
+  say "today as a reassessment of the payments (IFRS 16.42(b)): the discount rate stays 6 percent (IFRS 16.43). A change"
+  say "applies from the first day of an interval no run posted, and a reassessment of the payments keeps the rate:"
+  body="{\"kind\": \"reassessment\", \"effective_date\": \"$TODAY\", \"changes_from\": \"$from\",
+    \"payment_amount\": {\"amount\": \"5250.00\", \"currency\": \"CAD\"}, \"reason\": \"Market rent review under clause 4 of the lease.\"}"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.changes_not_from_interval_start createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c --arg d "$(date_add "$from" 1)" '.changes_from = $d' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" changes_from
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  refused 422 leases.rate_unchanged_on_reassessment createLeaseModification -p "id=$contract" -if-match "$ETAG" \
+    -body "$(jq -c '.annual_discount_rate_percent = "7"' <<<"$body")"
+  expect "the field refused" "$(field '.errors[0].field')" annual_discount_rate_percent
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  say "Entered as it is, the liability at $from is remeasured from the revised payments and the right-of-use asset"
+  say "takes the difference (IFRS 16.39); one entry dated today posts it, and the schedule gets its version 2:"
+  api 201 '"lease contract \(.document_number) \(.kind) agreed \(.effective_date), from line \(.first_line_no) (\(.changes_from)): payment \(.payment_before.amount) to \(.payment_after.amount), liability \(.liability_before.amount) to \(.liability_after.amount), right-of-use \(.right_of_use_before.amount) to \(.right_of_use_after.amount), profit or loss \(.profit_or_loss.amount) \(.currency); schedule version \(.schedule_version), journal entry \(.journal_entry_number)"' \
+    createLeaseModification -p "id=$contract" -if-match "$ETAG" -body "$body"
+  expect "the modification" "$(field '"\(.kind) \(.first_line_no) \(.schedule_version) \(.contract_version) \(.liability_before.amount) \(.profit_or_loss.amount)"')" \
+    "reassessment 2 2 5 $old_opening 0.00"
+  liability=$(field .liability_after.amount)
+  delta=$(field "(.liability_after | $cents) - (.liability_before | $cents)")
+  expect "the asset moved by the liability's change" "$(field "[(.right_of_use_after | $cents) - (.right_of_use_before | $cents) == $delta, $delta > 0] | map(tostring) | join(\" \")")" "true true"
+  entry=$(field .journal_entry_id)
+  QUIET=1 api 200 '' getJournalEntry -p "id=$entry"
+  expect "the entry: dated today, 1660 debited and 2650 credited by the change" \
+    "$(field "[.posting_date, .source_context, ([.lines[] | select(.account_id == \"$(account 1660)\") | .amount | $cents] | add), ([.lines[] | select(.account_id == \"$(account 2650)\") | .amount | $cents] | add)] | map(tostring) | join(\" \")")" \
+    "$TODAY leases $delta -$delta"
+  say "The schedule's version 2 keeps the posted first line and starts the second from the remeasured liability:"
+  api 200 '"schedule of \(.document_number), version \(.schedule_version)", (.lines[0, 1, 35] | "  line \(.line_no) from \(.period_start): opening \(.opening_liability.amount), payment \(.payment.amount), interest \(.interest.amount), closing \(.closing_liability.amount)")' \
+    getLeaseSchedule -p "id=$contract"
+  expect "the new version: line 2's opening and payment, the last line closing at zero" \
+    "$(field '"\(.schedule_version) \(.lines[1].opening_liability.amount) \(.lines[1].payment.amount) \(.lines[35].closing_liability.amount) \(.lines[35].right_of_use_closing.amount)"')" \
+    "2 $liability 5250.00 0.00 0.00"
+  QUIET=1 api 200 '' listLeaseModifications -p "id=$contract"
+  expect "the contract's modifications" "$(field '[.items[] | "\(.schedule_version) \(.kind) \(.changes_from)"] | join(", ")')" "2 reassessment $from"
+  QUIET=1 api 200 '' getLeaseContract -p "id=$contract"
+  expect "the contract: version, schedule version, payment from line 2" "$(field '"\(.version) \(.schedule_version) \(.payment_amount.amount) \(.payments[1].amount.amount)"')" \
+    "5 2 5250.00 5250.00"
+  say "At the period's end the split reads the remeasured liability, still reconciled to 2650:"
+  QUIET=1 api 200 '' getLeaseLiabilitySplit -p "legal_entity_id=$LE" -p "key_date=$key"
+  expect "the split's liability: the remeasured one, and the reconciliation's difference the payment due" \
+    "$(field '"\([.items[] | select(.document_number == "'"$number"'") | .liability.amount] | join(" ")) \(.reconciliation.difference.amount)"')" "$liability 5000.00"
 }
 
 # lease_run CONTRACT NUMBER YEAR PERIOD is T88c's part of step_lease

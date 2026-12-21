@@ -22,7 +22,7 @@ func TestLeasePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "leases.contract.activate leases.contract.read leases.contract.write leases.run.post"; got != want {
+	if got, want := strings.Join(codes, " "), "leases.contract.activate leases.contract.modify leases.contract.read leases.contract.write leases.run.post"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }
@@ -247,14 +247,16 @@ func TestLeaseContractFixedForTheOwner(t *testing.T) {
 	failsWith(t, exec(tx, `UPDATE leases.contract SET term_months = 24, version = version + 1 WHERE id = $1`, contract), "lease_contract_fixed_once_active")
 }
 
-// TestLeaseAccountsAndJournal (T88b and T88c, migrations 000327, 000328,
-// 000332 and 000333; ADR-0073 §7, §9): the account determination takes the
-// right-of-use asset and lease liability keys and the lease run's three, and the journal takes entries of the leases
+// TestLeaseAccountsAndJournal (T88b, T88c, V105, migrations 000327, 000328,
+// 000332, 000333, 000590 and 000591; ADR-0073 §7, §9, §12): the account
+// determination takes the right-of-use asset and lease liability keys, the
+// lease run's three and a modification's gain and loss, and the journal takes entries of the leases
 // context; both checks are validated, the journal's on every partition.
 func TestLeaseAccountsAndJournal(t *testing.T) {
 	need(t)
 	f := newOrders(t)
-	for _, key := range []string{"right_of_use_asset", "lease_liability", "lease_interest", "right_of_use_depreciation", "right_of_use_accumulated_depreciation"} {
+	for _, key := range []string{"right_of_use_asset", "lease_liability", "lease_interest", "right_of_use_depreciation", "right_of_use_accumulated_depreciation",
+		"lease_modification_gain", "lease_modification_loss"} {
 		t.Run(key, func(t *testing.T) {
 			mustApp(t, f.tenant, func(tx pgx.Tx) error {
 				return exec(tx, "INSERT INTO ledger.account_determination (tenant_id, legal_entity_id, key, account_id, updated_by) VALUES ($1,$2,$3,$4,$5)",

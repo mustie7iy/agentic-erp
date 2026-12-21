@@ -5320,8 +5320,12 @@ components:
         T88b): when a person creates it (`draft`, status_before null) and
         when it is activated (`active`, status_before `draft`), which posts
         the right-of-use asset against the lease liability and names the
-        amounts and the journal entry. It carries the contract's terms and
-        each payment's amount, not the payments or the schedule, and names
+        amounts and the journal entry; when it is corrected (V092); and
+        when a modification or reassessment remeasures it (`active` to
+        `active`, ADR-0073 §12), with the new term and payment, the
+        schedule version and the modification's kind and effective date.
+        It carries the contract's terms and each payment's amount, not the
+        payments or the schedule, and names
         the lessor by id and number, never by name.
         `GET /v1/lease-contracts/{id}` returns the contract at `version` or
         later. Subject is the contract id.
@@ -7173,6 +7177,20 @@ components:
           type: array
           items: {type: string}
           description: "The request fields a correction changed (`updateLeaseContract`, V092), by name, such as `cost_center_id`; empty for a creation or an activation. The reason is never published. Not required (ADR-0041)."
+        schedule_version: {type: integer, description: "The version of its stored schedule the contract reads after the change: 1 until a modification or reassessment remeasures it (`createLeaseModification`, ADR-0073 §12). Not required (ADR-0041)."}
+        modification_kind:
+          type: [string, 'null']
+          description: "The kind of the modification that made this change (`modification` or `reassessment`; open enum); null for any other change. Not required (ADR-0041)."
+        modification_effective_date:
+          description: "The day the modification that made this change was agreed (or the reassessment made) and its remeasurement is posted; null for any other change. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        modification_changes_from:
+          description: "The first day of the payment interval the modification's changed terms apply from; null for any other change. Not required (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
     MaterialChangedV1:
       type: object
       required: [material_id, number, legal_entity_id, legal_entity_code, description, base_unit, material_type, material_group, status, status_before, plants, alternative_units, change, version]

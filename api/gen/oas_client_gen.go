@@ -2766,6 +2766,59 @@ type Invoker interface {
 	//
 	// POST /v1/lease-contracts
 	CreateLeaseContract(ctx context.Context, request *LeaseContractCreate, params CreateLeaseContractParams) (CreateLeaseContractRes, error)
+	// CreateLeaseModification invokes createLeaseModification operation.
+	//
+	// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+	// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+	// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+	// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+	// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+	// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+	// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+	// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+	// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+	// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+	// apply from `changes_from` (the effective date when left out), on or after it (422
+	// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+	// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+	// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+	// the first interval that can still change). It sends the new `term_months`, counted from the
+	// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+	// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+	// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+	// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+	// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+	// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+	// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+	// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+	// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+	// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+	// it) is remeasured as the present value of the revised payments from that line on at the revised
+	// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+	// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+	// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+	// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+	// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+	// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+	// the lines before that interval as they were, the rest computed from the remeasured liability, the
+	// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+	// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+	// version's lines; the liability split reads it. One journal entry dated the effective date (document
+	// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+	// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+	// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+	// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+	// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+	// that moves nothing posts no entry. Only an active contract is modified (409
+	// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+	// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+	// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+	// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+	// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/lease-contracts/{id}/modifications
+	CreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (CreateLeaseModificationRes, error)
 	// CreateLeaseRun invokes createLeaseRun operation.
 	//
 	// Runs lease accounting for a company and one of its regular fiscal periods and posts it (ADR-0073
@@ -5769,9 +5822,11 @@ type Invoker interface {
 	// line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 	// right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 	// sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-	// read from its payments; an `active` contract's is the one stored when it was activated, which later
-	// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-	// is not found (404), as one that does not exist.
+	// read from its payments; an `active` contract's is the version stored when it was activated, or when
+	// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+	// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+	// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+	// may not act in is not found (404), as one that does not exist.
 	//
 	// GET /v1/lease-contracts/{id}/schedule
 	GetLeaseSchedule(ctx context.Context, params GetLeaseScheduleParams) (GetLeaseScheduleRes, error)
@@ -8153,6 +8208,17 @@ type Invoker interface {
 	//
 	// GET /v1/lease-contracts
 	ListLeaseContracts(ctx context.Context, params ListLeaseContractsParams) (ListLeaseContractsRes, error)
+	// ListLeaseModifications invokes listLeaseModifications operation.
+	//
+	// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+	// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+	// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+	// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+	// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+	// Sortable by: `schedule_version`.
+	//
+	// GET /v1/lease-contracts/{id}/modifications
+	ListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (ListLeaseModificationsRes, error)
 	// ListLeaseRuns invokes listLeaseRuns operation.
 	//
 	// The lease runs of the companies the caller may act in (ADR-0073 §9, T88c), latest posting date
@@ -33458,6 +33524,213 @@ func (c *Client) sendCreateLeaseContract(ctx context.Context, request *LeaseCont
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateLeaseContractResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateLeaseModification invokes createLeaseModification operation.
+//
+// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+// apply from `changes_from` (the effective date when left out), on or after it (422
+// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+// the first interval that can still change). It sends the new `term_months`, counted from the
+// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+// it) is remeasured as the present value of the revised payments from that line on at the revised
+// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+// the lines before that interval as they were, the rest computed from the remeasured liability, the
+// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+// version's lines; the liability split reads it. One journal entry dated the effective date (document
+// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+// that moves nothing posts no entry. Only an active contract is modified (409
+// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/lease-contracts/{id}/modifications
+func (c *Client) CreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (CreateLeaseModificationRes, error) {
+	res, err := c.sendCreateLeaseModification(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateLeaseModification(ctx context.Context, request *LeaseModificationCreate, params CreateLeaseModificationParams) (res CreateLeaseModificationRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createLeaseModification"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateLeaseModificationOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/modifications"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateLeaseModificationRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateLeaseModificationOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateLeaseModificationResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -60747,9 +61020,11 @@ func (c *Client) sendGetLeaseRun(ctx context.Context, params GetLeaseRunParams) 
 // line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 // right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 // sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-// read from its payments; an `active` contract's is the one stored when it was activated, which later
-// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-// is not found (404), as one that does not exist.
+// read from its payments; an `active` contract's is the version stored when it was activated, or when
+// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+// may not act in is not found (404), as one that does not exist.
 //
 // GET /v1/lease-contracts/{id}/schedule
 func (c *Client) GetLeaseSchedule(ctx context.Context, params GetLeaseScheduleParams) (GetLeaseScheduleRes, error) {
@@ -99451,6 +99726,215 @@ func (c *Client) sendListLeaseContracts(ctx context.Context, params ListLeaseCon
 
 	stage = "DecodeResponse"
 	result, err := decodeListLeaseContractsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListLeaseModifications invokes listLeaseModifications operation.
+//
+// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+// Sortable by: `schedule_version`.
+//
+// GET /v1/lease-contracts/{id}/modifications
+func (c *Client) ListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (ListLeaseModificationsRes, error) {
+	res, err := c.sendListLeaseModifications(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (res ListLeaseModificationsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listLeaseModifications"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/lease-contracts/{id}/modifications"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListLeaseModificationsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/lease-contracts/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = "/modifications"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "schedule_version" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "schedule_version",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ScheduleVersion.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListLeaseModificationsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListLeaseModificationsResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

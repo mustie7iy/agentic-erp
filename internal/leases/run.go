@@ -37,7 +37,10 @@ import (
 //
 // A company's runs follow one another under one lock, one per period,
 // each for a later period than the last, so a line is posted once
-// (lease_line_posted_once); a run is not reversed.
+// (lease_line_posted_once); a run is not reversed. A run posts the lines of
+// the schedule version each contract reads; a modification holds the
+// company's runs while it moves a contract to a new version (ADR-0073
+// §12), so a run never posts from a version superseded under it.
 
 // MaxRunContracts is the most active contracts of a company one run reads:
 // a run is one request and one transaction, as a recognition run is
@@ -73,13 +76,16 @@ type RunPosting struct {
 	DocumentNumber string
 	LessorID       uuid.UUID
 	CostCenterID   uuid.UUID
-	FirstLine      int32
-	LastLine       int32
-	Interest       money.Minor
-	Depreciation   money.Minor
-	EntryID        uuid.UUID
-	EntryYear      int16
-	EntryNumber    string
+	// ScheduleVersion is the version of the contract's schedule whose
+	// lines it posted (ADR-0073 §12).
+	ScheduleVersion int32
+	FirstLine       int32
+	LastLine        int32
+	Interest        money.Minor
+	Depreciation    money.Minor
+	EntryID         uuid.UUID
+	EntryYear       int16
+	EntryNumber     string
 }
 
 // Run is a row of leases.run: Contracts is the active contracts it read,
@@ -196,29 +202,30 @@ func (e *Endpoints) due(ctx context.Context, tx pgx.Tx, le tenancy.Entity, day t
 	// state: an activation committing between two statements would post a
 	// contract the count did not read.
 	rows, _ := tx.Query(ctx, `WITH active AS (
-			SELECT k.tenant_id, k.id, k.document_number, k.lessor_id, k.cost_center_id FROM leases.contract k
+			SELECT k.tenant_id, k.id, k.document_number, k.lessor_id, k.cost_center_id, k.schedule_version FROM leases.contract k
 			WHERE k.legal_entity_id = $1 AND k.status = $2 ORDER BY k.document_number, k.id LIMIT $4)
-		SELECT (SELECT count(*) FROM active)::int, a.id, a.document_number, a.lessor_id, a.cost_center_id, min(l.line_no), max(l.line_no),
-			sum(l.interest)::bigint, sum(l.depreciation)::bigint
-		FROM active a JOIN leases.schedule_line l ON l.tenant_id = a.tenant_id AND l.contract_id = a.id
+		SELECT (SELECT count(*) FROM active)::int, a.id, a.document_number, a.lessor_id, a.cost_center_id, a.schedule_version, min(l.line_no),
+			max(l.line_no), sum(l.interest)::bigint, sum(l.depreciation)::bigint
+		FROM active a JOIN leases.schedule_line l ON l.tenant_id = a.tenant_id AND l.contract_id = a.id AND l.schedule_version = a.schedule_version
 		WHERE l.period_end <= $3
 			AND l.line_no > coalesce((SELECT max(p.last_line_no) FROM leases.run_posting p WHERE p.tenant_id = a.tenant_id AND p.contract_id = a.id), 0)
-		GROUP BY a.id, a.document_number, a.lessor_id, a.cost_center_id
+		GROUP BY a.id, a.document_number, a.lessor_id, a.cost_center_id, a.schedule_version
 		HAVING sum(l.interest) <> 0 OR sum(l.depreciation) <> 0
-		UNION ALL SELECT (SELECT count(*) FROM active)::int, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+		UNION ALL SELECT (SELECT count(*) FROM active)::int, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 		ORDER BY 3 NULLS FIRST, 2`, le.ID, Active, day, limit+1)
 	var active int32
 	var postings []RunPosting
 	var r struct {
 		id, lessor, center     *uuid.UUID
 		number                 *string
-		first, last            *int32
+		version, first, last   *int32
 		interest, depreciation *money.Minor
 	}
-	_, err := pgx.ForEachRow(rows, []any{&active, &r.id, &r.number, &r.lessor, &r.center, &r.first, &r.last, &r.interest, &r.depreciation}, func() error {
+	_, err := pgx.ForEachRow(rows, []any{&active, &r.id, &r.number, &r.lessor, &r.center, &r.version, &r.first, &r.last, &r.interest,
+		&r.depreciation}, func() error {
 		if r.id != nil {
 			postings = append(postings, RunPosting{ContractID: *r.id, DocumentNumber: *r.number, LessorID: *r.lessor, CostCenterID: *r.center,
-				FirstLine: *r.first, LastLine: *r.last, Interest: *r.interest, Depreciation: *r.depreciation})
+				ScheduleVersion: *r.version, FirstLine: *r.first, LastLine: *r.last, Interest: *r.interest, Depreciation: *r.depreciation})
 		}
 		return nil
 	})
@@ -327,8 +334,10 @@ func (e *Endpoints) postContract(ctx context.Context, tx pgx.Tx, pr reqctx.Princ
 	}
 	p.EntryID, p.EntryYear, p.EntryNumber = entry.ID, entry.FiscalYear, entry.DocumentNumber
 	if _, err := tx.Exec(ctx, `INSERT INTO leases.run_posting (tenant_id, run_id, contract_id, id, first_line_no, last_line_no, interest_amount,
-			depreciation_amount, journal_entry_id, journal_entry_year, journal_entry_number) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		pr.TenantID, run.ID, p.ContractID, p.ID, p.FirstLine, p.LastLine, p.Interest, p.Depreciation, p.EntryID, p.EntryYear, p.EntryNumber); err != nil {
+			depreciation_amount, journal_entry_id, journal_entry_year, journal_entry_number, schedule_version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		pr.TenantID, run.ID, p.ContractID, p.ID, p.FirstLine, p.LastLine, p.Interest, p.Depreciation, p.EntryID, p.EntryYear, p.EntryNumber,
+		p.ScheduleVersion); err != nil {
 		return fmt.Errorf("leases: keep the lease run posting of contract %s: %w", p.DocumentNumber, err)
 	}
 	return nil

@@ -7139,6 +7139,7 @@ erDiagram
   run ||--o{ run_posting : "posts"
   contract ||--o{ run_posting : "posted by"
   schedule_line ||--o{ run_posting : "first and last line"
+  contract ||--o{ modification : "remeasured by"
   contract { uuid id PK
     text document_number "lease_contract range, once per company"
     uuid legal_entity_id "tenancy"
@@ -7156,6 +7157,7 @@ erDiagram
     bigint right_of_use_amount "once active, not below the liability"
     uuid journal_entry_id "ledger: the activation's entry"
     int payments_revision "the payments it reads, from 1"
+    int schedule_version "the schedule it reads, from 1"
     int version }
   payment { int payment_no PK
     uuid contract_id FK
@@ -7164,6 +7166,7 @@ erDiagram
     bigint amount "above 0" }
   schedule_line { int line_no PK
     uuid contract_id FK
+    int schedule_version PK "the contract's when written"
     date period_start
     date period_end
     bigint opening_liability
@@ -7185,11 +7188,25 @@ erDiagram
   run_posting { uuid run_id PK
     uuid contract_id PK
     uuid id "the entry's source document"
+    int schedule_version FK "the contract's when posted"
     int first_line_no FK
     int last_line_no FK
     bigint interest_amount
     bigint depreciation_amount "not negative"
     uuid journal_entry_id "ledger" }
+  modification { int schedule_version PK "2 or more, the contract's when written"
+    uuid contract_id FK
+    uuid id "once; the entry's source document"
+    text kind "modification, reassessment"
+    date effective_date "agreed; the entry's date"
+    date changes_from "not before effective_date"
+    int first_line_no "2 to 600"
+    bigint liability_before
+    bigint liability_after
+    bigint right_of_use_before
+    bigint right_of_use_after "not negative"
+    bigint profit_or_loss "balances the entry"
+    uuid journal_entry_id "ledger, when something moved" }
 ```
 
 - `leases.contract`: a lease contract of a company as lessee. Its number
@@ -7214,7 +7231,11 @@ erDiagram
   alone (`lease_contract_fixed_once_active`, a trigger, V092). It reads
   the payments of `payments_revision`, 1 or more
   (`contract_payments_revision_check`), which a correction of a draft's
-  terms moves on (V092). The list reads the
+  terms moves on (V092), and the stored schedule of `schedule_version`,
+  1 or more (`contract_schedule_version_check`; a draft's stays 1): an
+  active contract's term, payment, rate and payments' revision change
+  only as its schedule version and payments' revision move on together,
+  one each, as a modification remeasures it (V093, V105). The list reads the
   tenant's contracts by number (`contract_by_number`) and a lessor's
   (`contract_by_lessor`), and a run a company's active contracts
   (`contract_by_company`, T88c). The application creates contracts, may set
@@ -7222,16 +7243,20 @@ erDiagram
   terms a correction writes (V092), and deletes none; a contract's
   number and company are never changed.
 - `leases.payment`: the contract's payments (`payment_contract_fkey`),
-  by revision: written for a draft and its current revision alone
-  (`lease_payment_of_current_draft`, a trigger, V092), so a superseded
+  by revision: written for a draft and its current revision alone, or an
+  active contract's current revision after a modification moved it to a
+  schedule version whose lines are not written yet
+  (`lease_payment_of_current_draft`, a trigger, V092, V093), so a superseded
   revision is kept and an active contract's payments are those it was
   measured from; within a revision numbered 1 to 600
   (`payment_no_check`, `payment_pkey`) in date order, one a day
   (`payment_date_once`), each above zero (`payment_amount_positive`);
   insert-only (no version, so no update grant, and no delete).
 - `leases.schedule_line` (T88b): an active contract's schedule as its
-  activation stored it (`schedule_line_contract_fkey`), one line per
-  payment, numbered 1 to 600 (`schedule_line_no_check`), its period
+  activation stored it (`schedule_line_contract_fkey`), by version (1 or
+  more, `schedule_line_version_check`, written for the version the
+  contract reads, `lease_schedule_of_current_version`, a trigger, V105),
+  one line per payment, numbered 1 to 600 (`schedule_line_no_check`), its period
   running forward (`schedule_line_period_check`); the opening and closing
   liability, the payment, the depreciation and the carrying amount are
   not negative (`schedule_line_opening_check`, `_closing_check`,
@@ -7254,6 +7279,8 @@ erDiagram
 - `leases.run_posting` (T88c): what a run (`run_posting_run_fkey`) posted
   for one contract (`run_posting_contract_fkey`), once per run and
   contract: its stored schedule lines `first_line_no` to `last_line_no`
+  of the version the contract reads (`lease_schedule_of_current_version`,
+  V105)
   (`run_posting_first_line_fkey`, `run_posting_last_line_fkey`, in order,
   `run_posting_lines_check`), each posted once: a posting starts after the
   last line the contract's earlier postings posted
@@ -7271,11 +7298,27 @@ erDiagram
   keys `lease_interest`, `right_of_use_depreciation` and
   `right_of_use_accumulated_depreciation` (T88c, validated by 000333);
   and the payment difference keys `payment_difference_expense` and
-  `payment_difference_revenue` (T75f, validated by 000351).
+  `payment_difference_revenue` (T75f, validated by 000351); and a
+  modification's `lease_modification_gain` and `lease_modification_loss`
+  (V105, validated by 000591).
+- `leases.modification` (V093, V105): a modification or reassessment of
+  a contract (`modification_contract_fkey`), one per schedule version it
+  made (2 or more, `modification_version_check`, the contract's,
+  `lease_schedule_of_current_version`), `id` once
+  (`modification_id_once`): its kind (`modification_kind_check`), the
+  day agreed and the first day of the interval its changes apply from,
+  not earlier (`modification_dates_check`), that interval's line (2 to
+  600, `modification_first_line_check`), the term, the payment and the
+  rate before and after (`modification_changes_check`: the term or the
+  payment changes), the liability and the right-of-use asset's carrying
+  amount at the start of that line before and after (not negative), the
+  gain (a loss negative) balancing them (`modification_balance_check`),
+  the reason (`modification_reason_check`) and the entry exactly when
+  something moved (`modification_entry_check`). Insert-only.
 - `leases.outbox`, `leases.inbox`: the context's events
   (`LeaseContractChanged`, `LeaseRunPosted`).
-- Permissions `leases.contract.read`, `.write` and `.activate`, and
-  `leases.run.post`.
+- Permissions `leases.contract.read`, `.write`, `.activate` and
+  `.modify` (V093), and `leases.run.post`.
 
 ## 3.34 Material master (`materials`)
 

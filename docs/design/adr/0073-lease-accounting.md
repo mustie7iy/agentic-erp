@@ -163,7 +163,8 @@ rule for week 3's events).
 ### 6. Permissions and agents
 
 `leases.contract.read` and `leases.contract.write` (T88a),
-`leases.contract.activate` (T88b) and `leases.run.post` (T88c). Reads
+`leases.contract.activate` (T88b), `leases.run.post` (T88c) and
+`leases.contract.modify` (V093, §12). Reads
 follow the caller's company access; a contract of another company is not
 found. Every write is human-only (`x-agent: false`): it records a
 person's judgement (§2) or posts it.
@@ -357,6 +358,84 @@ liabilities" (Commission Regulations (EU) 2023/1803 and 2017/1986, read
 - At most `MaxRunContracts` (2,000) active contracts commenced by the key
   date are read, as a run reads (422 `leases.split_too_large` beyond);
   sums beyond an amount are 422 `leases.amount_too_large`.
+
+### 12. Modifications and reassessments, and the schedule remeasured (V093, V105)
+
+The product owner approved lease modifications and reassessments (rent
+change, term change; V093) and the remeasured schedules that post them
+(V105) on 2026-12-02 ("good"), asking for the primary sources (IFRS 16.39-46
+and its illustrative examples) to be researched, best practice followed and
+the paragraph each decision rests on logged here. IFRS 16 was read on
+2026-12-21 at ifrs.org (the issued standard's HTML, 2026 edition); the
+illustrative examples are a separate document that was not reachable, so
+nothing below rests on them. What the text says, in close paraphrase:
+
+| IFRS 16 | What it says | Used for |
+|---|---|---|
+| Appendix A | A lease modification is "a change in the scope of a lease, or the consideration for a lease, that was not part of the original terms and conditions", for example extending or shortening the contractual lease term; its effective date is "the date when both parties agree to a lease modification". | `kind` `modification` |
+| 39 | After commencement the lessee remeasures the liability for changes in the lease payments (40-43) and adjusts the right-of-use asset by the same amount; once the asset is reduced to zero, a further reduction of the liability goes to profit or loss. | the adjustment; the floor at zero |
+| 40(a), 41 | A change in the lease term (20-21) remeasures the liability with the revised payments at a revised discount rate: the rate implicit for the remainder of the term, else the incremental borrowing rate at the date of reassessment. | `reassessment` of the term: rate required |
+| 42(b), 43 | A change in future payments from a change in an index or rate (market rent reviews included) remeasures, when the cash flows change, at an unchanged rate (unless floating interest rates change). | `reassessment` of the payments: the contract's rate |
+| 44 | A modification is a separate lease when it adds the right to use one or more underlying assets at a price commensurate with their stand-alone price. | not built: a contract here has no assets to add; a further asset is entered as a contract of its own |
+| 45(b), 45(c) | Otherwise, at the effective date, the lessee determines the modified term and remeasures the liability with the revised payments at a revised discount rate (implicit rate for the remaining term, else the incremental borrowing rate at the effective date). | `modification`: rate required |
+| 46(a), 46(b) | A modification that decreases the scope reduces the asset's carrying amount for the partial or full termination, the gain or loss in profit or loss; any other modification adjusts the asset by the remeasurement. | the term cut; rent changes and extensions |
+
+- `POST /v1/lease-contracts/{id}/modifications` (`createLeaseModification`,
+  `If-Match`, idempotent, human-only, the new permission
+  `leases.contract.modify`) with `kind`, `effective_date`, `term_months`
+  and/or `payment_amount`, the revised `annual_discount_rate_percent` and a
+  required `reason`; `GET /v1/lease-contracts/{id}/modifications` lists
+  them (cursor paging by schedule version, filter by it). The person judges
+  the kind, the dates and the rate (§2); the system does the arithmetic.
+- **The dates.** `effective_date` is the day both parties agreed the
+  modification, or the reassessment was made (Appendix A, 45): on or after
+  the commencement date, and the day the remeasurement is posted, in an
+  open period. `changes_from` (the effective date when left out) is the
+  first day of the payment interval the changed terms apply from, on or
+  after the effective date, one after the first and one no lease run posted:
+  posted lines are never changed (409 `leases.modification_before_posted`).
+  The remeasurement is measured at the start of that interval, from the
+  stored schedule's line, and posted on the effective date, without
+  discounting the change back over the days between (decided by default:
+  the schedule's lines are measured on interval boundaries; for the
+  specialist). Separating the two dates lets an agreement in December
+  change the rent from January before next year is set up.
+- **The remeasurement** (§8's arithmetic, from the line of `changes_from`
+  on): the liability before is the stored schedule's opening liability of
+  that line, the asset before its carrying amount at the end of the line
+  before; the liability after is the present value of the revised payments
+  from that line on at the rate after, rounded once per balance as §8
+  does. The asset after is the asset before plus the liability's change
+  (39, 46(b)), not below zero (39). A `modification` that shortens the term
+  is a decrease in scope (46(a)): first the asset and the liability are
+  each reduced by the share of payment intervals taken away in those that
+  remained, rounded half away from zero, the difference a gain or a loss;
+  the remeasurement of what is left then adjusts the asset. The asset after
+  is depreciated on a straight line over the remaining intervals
+  (`money.Allocate`, as §8).
+- **The schedule's versions.** The contract reads one version of its
+  stored schedule (`schedule_version`, 1 from its activation): a
+  modification writes the next, which repeats the earlier lines as they
+  were and holds the remeasured ones, and the contract's payments as their
+  next revision (V092's mechanism). Superseded versions and revisions are
+  kept, no longer read. Lease runs post the lines of the version the
+  contract reads; the liability split adds the remeasurements effective by
+  its dates (by effective date, as posted) to what the activation credited.
+- **Postings.** One entry dated the effective date (`SA`, `leases`, the
+  modification as its source document): the asset's change on
+  `right_of_use_asset`, the liability's on `lease_liability`, a gain on the
+  new key `lease_modification_gain` (a revenue, on no cost center: a cost
+  center takes no revenue) or a loss on `lease_modification_loss` (an
+  expense, on the contract's cost center). A
+  remeasurement that moves nothing posts no entry. The asset's reduction is
+  posted to the right-of-use asset account net, not split between its cost
+  and its accumulated depreciation (for the specialist).
+- **Not built** (remainder): a separate lease (44), purchase options (40(b)),
+  residual value guarantees (42(a)), floating rates (43's exception), a
+  change of the payment frequency or timing, early termination (a term
+  ending before the interval of `changes_from` is refused, 422
+  `leases.term_ends_before_changes`), a change from a posted interval or
+  mid-interval.
 
 ## Consequences
 
@@ -586,3 +665,48 @@ liabilities" (Commission Regulations (EU) 2023/1803 and 2017/1986, read
   balance is the activation's and the run's credits to the cent, and the
   difference is the 5,000.00 due on the commencement date, Tyrell's
   invoice for it not being posted against 2650 in the story.
+
+### V093 and V105 (2026-12-21)
+
+- Built as one slice: the modification (V093) is not usable without the
+  remeasured schedule and its entry (V105). `POST` and `GET
+  /v1/lease-contracts/{id}/modifications` as §12 says; migrations 000590
+  (versions of the schedule, `leases.modification`, the permission, the
+  two keys NOT VALID) and 000591 (validates them). `ledger.PeriodRuns`
+  gained `Hold`, the company's run lock alone, which a modification takes
+  after the contract's row lock; a run takes no contract row lock, so the
+  two never wait in opposite order (TestModifyHoldsRuns), and the run
+  posting's trigger refuses lines of a superseded version.
+- Problem codes: 422 `leases.unknown_modification_kind`,
+  `leases.modification_changes_nothing`, `leases.effective_date_before_commencement`,
+  `leases.changes_before_effective_date`, `leases.changes_not_from_interval_start`,
+  `leases.term_ends_before_changes`, `leases.revised_rate_required`,
+  `leases.rate_unchanged_on_reassessment`; 409
+  `leases.modification_before_posted`.
+- Decided by default (each for the product owner to overrule; the
+  accounting ones also for the specialist, not confirmed): the kinds and
+  the rate rule rest on IFRS 16.40-43 and 45(c); a term cut under
+  `modification` is a decrease in scope (46(a)) measured by the share of
+  intervals removed in those remaining (46(a) gives no measure: an
+  inference); the floor at zero of 39 is applied to 46(b) adjustments too;
+  a term extension, and a cut entered as a `reassessment` (an option not
+  exercised, 40(a)), adjust the asset alone; the remeasurement is measured
+  at the start of the interval of `changes_from` and posted on the
+  effective date undiscounted between them; the asset's reduction is
+  credited to the right-of-use asset account net, not split between cost
+  and accumulated depreciation; the contract keeps its activation's
+  `lease_liability` and `right_of_use_amount`, the schedule its current
+  version's figures. A contract's payment from the changed interval on is
+  its `payment_amount`; the earlier payments stay as they were in its
+  payments.
+- Not built (§12): a separate lease (44), purchase options, residual value
+  guarantees, floating rates, a change of frequency or timing, early
+  termination; a screen (listed for January).
+- Walkthrough step 96 extended (`lease_modified`): today Tyrell's market
+  rent review raises the rent to 5,250.00 CAD from the second interval; a
+  mid-interval start and another rate are refused naming their fields;
+  the reassessment remeasures the liability at the start of line 2, the
+  asset takes the difference, one entry dated today debits 1660 and
+  credits 2650 by it, the schedule's version 2 keeps line 1 and closes at
+  zero, and the split at the period's end reads the remeasured liability
+  with the same 5,000.00 difference.

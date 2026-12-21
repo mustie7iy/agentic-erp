@@ -27804,7 +27804,7 @@ paths:
       tags:
         - leases
       summary: Get a lease contract's schedule
-      description: "The schedule of one lease contract (ADR-0073 §8, T88b): the lease liability at commencement, the present value of the payments not paid on the commencement date, each discounted from its date at the period's rate, the annual discount rate divided by the payments a year (`payments_per_year`); a payment due on the commencement date (`commencement_payment`, in advance) is not in it and is added to the right-of-use asset, which is the liability and that payment. Then one line per payment interval, numbered as its payment: the liability at the interval's start (`opening_liability`; the first holds the commencement payment, which the activation credits to the liability too until the lessor's invoice for it is posted), the payment due in it, the interest, the liability at its end (`closing_liability`) and the right-of-use asset's depreciation on a straight line with its carrying amount at the interval's end. Each closing liability is the exact present value of the payments still to come, rounded half away from zero to the minor unit once, and the interest is the closing liability less the opening plus the payment: the period's rate × the balance outstanding during it (the opening balance for payments in arrears, the opening balance less the period's payment in advance, so the first payment in advance bears none), without a rounding difference carried from line to line; the last line's closing liability is zero. The depreciation's shares add up to the right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals` sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on read from its payments; an `active` contract's is the one stored when it was activated, which later runs post from. Amounts are in the contract's currency. One of a company the caller may not act in is not found (404), as one that does not exist."
+      description: "The schedule of one lease contract (ADR-0073 §8, T88b): the lease liability at commencement, the present value of the payments not paid on the commencement date, each discounted from its date at the period's rate, the annual discount rate divided by the payments a year (`payments_per_year`); a payment due on the commencement date (`commencement_payment`, in advance) is not in it and is added to the right-of-use asset, which is the liability and that payment. Then one line per payment interval, numbered as its payment: the liability at the interval's start (`opening_liability`; the first holds the commencement payment, which the activation credits to the liability too until the lessor's invoice for it is posted), the payment due in it, the interest, the liability at its end (`closing_liability`) and the right-of-use asset's depreciation on a straight line with its carrying amount at the interval's end. Each closing liability is the exact present value of the payments still to come, rounded half away from zero to the minor unit once, and the interest is the closing liability less the opening plus the payment: the period's rate × the balance outstanding during it (the opening balance for payments in arrears, the opening balance less the period's payment in advance, so the first payment in advance bears none), without a rounding difference carried from line to line; the last line's closing liability is zero. The depreciation's shares add up to the right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals` sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on read from its payments; an `active` contract's is the version stored when it was activated, or when a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`), which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay what the activation measured. Amounts are in the contract's currency. One of a company the caller may not act in is not found (404), as one that does not exist."
       x-permission: leases.contract.read
       x-problem-codes: []
       parameters:
@@ -27824,6 +27824,174 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/lease-contracts/{id}/modifications":
+    get:
+      operationId: listLeaseModifications
+      tags:
+        - leases
+      summary: List a lease contract's modifications and reassessments
+      description: "The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line, its term, payment and rate before and after, the liability and the right-of-use asset at the start of the interval of `changes_from` before and after, its gain or loss and its entry, with the contract's number and company. A contract of a company the caller cannot act in is not found (404). Sortable by: `schedule_version`."
+      x-permission: leases.contract.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - name: schedule_version
+          in: query
+          required: false
+          description: Only the modification that made this version of the contract's schedule.
+          schema:
+            type: integer
+            format: int32
+            minimum: 2
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of the contract's modifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseModificationPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createLeaseModification
+      tags:
+        - leases
+      summary: Modify or reassess a lease contract and remeasure it
+      description: "Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12, V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44); or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a)) or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)). `effective_date` is the date both parties agreed the modification, or the reassessment was made (IFRS 16 Appendix A, 45), on or after the commencement date (422 `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms apply from `changes_from` (the effective date when left out), on or after it (422 `leases.changes_before_effective_date`), which is the first day of one of the contract's payment intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming the first interval that can still change). It sends the new `term_months`, counted from the commencement date, and or the new `payment_amount` of every payment from that interval on; a request that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here), and the frequency must divide it (422 `leases.frequency_not_dividing_term`). `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422 `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of that interval (the schedule's opening liability of that line, a payment in advance due that day in it) is remeasured as the present value of the revised payments from that line on at the revised rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the right-of-use asset and the liability are first reduced in the proportion of the payment intervals taken away to those that remained, the difference recognized as a gain or a loss, and the rest of the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`): the lines before that interval as they were, the rest computed from the remeasured liability, the asset's carrying amount depreciated on a straight line over the remaining intervals; its payments are written again (the earlier revision kept, no longer read). Later lease runs post the new version's lines; the liability split reads it. One journal entry dated the effective date (document type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`), and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement that moves nothing posts no entry. Only an active contract is modified (409 `leases.invalid_status`). The answer is the modification with its figures before and after, its gain or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`); `Location` is the contract's modifications filtered to it. Audited with the reason, and published as LeaseContractChanged with the schedule version, the kind and the effective date (never the reason). A retry with the same `Idempotency-Key` answers the modification as the first answered it. Human-only (`x-agent: false`)."
+      x-permission: leases.contract.modify
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - leases.amount_too_large
+        - leases.changes_before_effective_date
+        - leases.changes_not_from_interval_start
+        - leases.effective_date_before_commencement
+        - leases.foreign_currency
+        - leases.frequency_not_dividing_term
+        - leases.invalid_discount_rate
+        - leases.invalid_status
+        - leases.modification_before_posted
+        - leases.modification_changes_nothing
+        - leases.no_lease_accounts
+        - leases.payment_not_positive
+        - leases.rate_unchanged_on_reassessment
+        - leases.revised_rate_required
+        - leases.term_ends_before_changes
+        - leases.unknown_frequency
+        - leases.unknown_modification_kind
+        - leases.unknown_timing
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_tax_code
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
+        - ledger.legal_entity_not_active
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
+        - ledger.no_tax_rate
+        - ledger.output_tax_mismatch
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The modification or reassessment.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeaseModificationCreate"
+      responses:
+        "201":
+          description: "Created; the modification as posted."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaseModification"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
   "/v1/lease-contracts/{id}:activate":
@@ -76205,6 +76373,74 @@ components:
         account_balance: {$ref: "#/components/schemas/Money", description: "The account's balance in the ledger from every line posted by the key date, as a credit (a credit balance positive)."}
         posted_liability: {$ref: "#/components/schemas/Money", description: "The liability less the interest not posted: what the lease postings and the payments due leave on the account."}
         difference: {$ref: "#/components/schemas/Money", description: "The account's balance less `posted_liability`: payments due whose lessor's invoice was not posted against the account (positive) or was posted early (negative), and anything else posted there."}
+    LeaseModificationCreate:
+      type: object
+      description: "A modification or reassessment of an active lease contract (`createLeaseModification`); `term_months` or `payment_amount`, or both."
+      required: [kind, effective_date, reason]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          maxLength: 20
+          x-extensible-enum: [modification, reassessment]
+          description: "`modification`: a change of the rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix A, 45-46). `reassessment`: the term reassessed on an option (IFRS 16.20-21, 40(a)), or the payments changed by an index, a rate or a market rent review (IFRS 16.42(b)). Open enumeration: values may be added within /v1."
+        effective_date: {type: string, format: date, description: "The date both parties agreed the modification, or the reassessment was made, on or after the commencement date: the remeasurement is posted on it, in an open period."}
+        changes_from: {type: string, format: date, description: "The first day of the payment interval the changed terms apply from, on or after `effective_date`: an interval after the first that no lease run posted. Left out, `effective_date`."}
+        term_months: {type: integer, format: int32, minimum: 1, maximum: 600, description: "The new lease term in whole months from the commencement date; left out, the term stays."}
+        payment_amount: {$ref: "#/components/schemas/Money", description: "The new payment due in each interval from that of `changes_from` on, more than zero, in the contract's currency; left out, the payment stays."}
+        annual_discount_rate_percent: {type: string, maxLength: 20, description: "The revised annual discount rate in percent at the effective date, a decimal string above zero and at most 100 with up to six decimals: required for a `modification` and for a `reassessment` of the term, not sent (or the contract's) for a `reassessment` of the payments alone.", example: "6.5"}
+        reason: {type: string, minLength: 1, maxLength: 500, description: "What was agreed or reassessed, for the audit record; never published in an event."}
+    LeaseModification:
+      type: object
+      description: "A modification or reassessment of a lease contract and the remeasurement it posted (ADR-0073 §12). Amounts are in the contract's currency."
+      required: [id, lease_contract_id, document_number, legal_entity_id, company_code, company_name, schedule_version, contract_version, kind, effective_date,
+        changes_from, first_line_no, term_months_before, term_months_after, payment_before, payment_after, annual_discount_rate_percent_before,
+        annual_discount_rate_percent_after, liability_before, liability_after, right_of_use_before, right_of_use_after, profit_or_loss, reason, currency,
+        created_at, created_by]
+      properties:
+        id: {type: string, format: uuid, description: "The modification: the source document of its journal entry.", readOnly: true}
+        lease_contract_id: {type: string, format: uuid, description: "The contract (`getLeaseContract`).", readOnly: true}
+        document_number: {type: string, description: "The contract's number.", readOnly: true}
+        legal_entity_id: {type: string, format: uuid, description: "The company that leases.", readOnly: true}
+        company_code: {type: string, description: "The company's code.", readOnly: true}
+        company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+        schedule_version: {type: integer, format: int32, description: "The version of the contract's schedule it made, from 2 (`getLeaseSchedule` reads the contract's current one).", readOnly: true}
+        contract_version: {type: integer, format: int32, description: "The contract's version after it, the next `If-Match`; as answered when it was made.", readOnly: true}
+        kind:
+          type: string
+          x-extensible-enum: [modification, reassessment]
+          description: "`modification` or `reassessment` (`LeaseModificationCreate.kind`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+          readOnly: true
+        effective_date: {type: string, format: date, description: "The date it was agreed or made; the day its entry is posted.", readOnly: true}
+        changes_from: {type: string, format: date, description: "The first day of the interval the changed terms apply from.", readOnly: true}
+        first_line_no: {type: integer, format: int32, description: "The first schedule line it remeasured, the interval of `changes_from`; the lines before are as they were.", readOnly: true}
+        term_months_before: {type: integer, format: int32, description: "The term before, in months.", readOnly: true}
+        term_months_after: {type: integer, format: int32, description: "The term after, in months.", readOnly: true}
+        payment_before: {$ref: "#/components/schemas/Money", description: "The payment due in the interval of `changes_from` before.", readOnly: true}
+        payment_after: {$ref: "#/components/schemas/Money", description: "The payment due in each interval from that one on.", readOnly: true}
+        annual_discount_rate_percent_before: {type: string, description: "The annual discount rate in percent before.", readOnly: true}
+        annual_discount_rate_percent_after: {type: string, description: "The annual discount rate in percent after: the revised rate, or the same for a reassessment of the payments.", readOnly: true}
+        liability_before: {$ref: "#/components/schemas/Money", description: "The lease liability at the start of the interval of `changes_from` before: the schedule's opening liability of that line.", readOnly: true}
+        liability_after: {$ref: "#/components/schemas/Money", description: "The lease liability then, remeasured: the present value of the revised payments from that line on at the rate after.", readOnly: true}
+        right_of_use_before: {$ref: "#/components/schemas/Money", description: "The right-of-use asset's carrying amount at the start of the interval of `changes_from` before.", readOnly: true}
+        right_of_use_after: {$ref: "#/components/schemas/Money", description: "Its carrying amount after the remeasurement, depreciated over the remaining intervals.", readOnly: true}
+        profit_or_loss: {$ref: "#/components/schemas/Money", description: "What was recognized in profit or loss: a gain positive, a loss negative, zero when none. `right_of_use_after` − `right_of_use_before` = `liability_after` − `liability_before` + `profit_or_loss`.", readOnly: true}
+        reason: {type: string, description: "Why, as the person gave it.", readOnly: true}
+        currency: {type: string, pattern: "^[A-Z]{3}$", description: "The contract's currency (ISO 4217), every amount's.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The entry that posted the remeasurement (`GET /v1/journal-entries/{id}`); absent when nothing moved.", readOnly: true}
+        journal_entry_year: {type: integer, format: int32, description: "The entry's fiscal year; absent when nothing moved.", readOnly: true}
+        journal_entry_number: {type: string, description: "The entry's document number; absent when nothing moved.", readOnly: true}
+        created_at: {type: string, format: date-time, description: "When it was made.", readOnly: true}
+        created_by: {type: string, format: uuid, description: "Who made it.", readOnly: true}
+    LeaseModificationPage:
+      type: object
+      description: "One page of a lease contract's modifications."
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/LeaseModification"}
+        next_page_token: {type: string, description: "The token of the next page; absent on the last."}
     LeasePayment:
       type: object
       description: "A payment of a lease contract's schedule (ADR-0073 §4)."
@@ -76220,7 +76456,7 @@ components:
         - type: object
           required: [document_number, legal_entity_id, company_code, company_name, lessor_id, lessor_number, lessor_name, commencement_date, end_date, term_months,
             payment_amount, payment_frequency, payment_timing, annual_discount_rate_percent, cost_center_id, cost_center_code, currency, payment_count,
-            total_payments, status]
+            total_payments, status, schedule_version]
           properties:
             document_number: {type: string, description: "The contract's number, from the company's `lease_contract` number range.", readOnly: true}
             legal_entity_id: {type: string, format: uuid, description: "The company that leases.", readOnly: true}
@@ -76259,6 +76495,7 @@ components:
             journal_entry_id: {type: string, format: uuid, description: "The journal entry its activation posted (`GET /v1/journal-entries/{id}`); absent while the contract is a `draft`.", readOnly: true}
             journal_entry_year: {type: integer, format: int32, description: "The entry's fiscal year; absent while the contract is a `draft`.", readOnly: true}
             journal_entry_number: {type: string, description: "The entry's document number; absent while the contract is a `draft`.", readOnly: true}
+            schedule_version: {type: integer, format: int32, description: "The version of its stored schedule the contract reads: 1 from its activation, one more with each modification or reassessment (`createLeaseModification`).", readOnly: true}
             payments:
               type: array
               items: {$ref: "#/components/schemas/LeasePayment"}
@@ -76319,13 +76556,13 @@ components:
       required: [payments, interest, depreciation]
       properties:
         payments: {$ref: "#/components/schemas/Money", description: "The sum of the lines' payments."}
-        interest: {$ref: "#/components/schemas/Money", description: "The sum of the lines' interest: the payments less the right-of-use asset."}
-        depreciation: {$ref: "#/components/schemas/Money", description: "The sum of the lines' depreciation: the right-of-use asset."}
+        interest: {$ref: "#/components/schemas/Money", description: "The sum of the lines' interest: the payments less the right-of-use asset, until a modification remeasures the schedule."}
+        depreciation: {$ref: "#/components/schemas/Money", description: "The sum of the lines' depreciation: the right-of-use asset, until a modification adjusts it."}
     LeaseSchedule:
       type: object
       description: "A lease contract's schedule (leases, ADR-0073 §8): computed on read for a draft, the stored one of an active contract."
       required: [lease_contract_id, document_number, legal_entity_id, company_code, company_name, status, currency, commencement_date, payment_timing,
-        payments_per_year, annual_discount_rate_percent, lease_liability, commencement_payment, right_of_use_asset, lines, totals]
+        payments_per_year, annual_discount_rate_percent, lease_liability, commencement_payment, right_of_use_asset, lines, totals, schedule_version]
       properties:
         lease_contract_id: {type: string, format: uuid, description: "The contract (`getLeaseContract`).", readOnly: true}
         document_number: {type: string, description: "The contract's number.", readOnly: true}
@@ -76356,6 +76593,7 @@ components:
           description: "The lines, one per payment interval, in order."
           readOnly: true
         totals: {$ref: "#/components/schemas/LeaseScheduleTotals"}
+        schedule_version: {type: integer, format: int32, description: "The version of the stored schedule: 1 for a draft's and from the activation, one more with each modification or reassessment, whose lines from the interval its changes apply from are remeasured (ADR-0073 §12).", readOnly: true}
     LeaseRunCreate:
       type: object
       description: "Run lease accounting for a company and one of its regular fiscal periods."

@@ -31,7 +31,7 @@ An operation without a screen is in one of four categories:
 | identity | 31 | 31 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
 | inventory | 40 | 24 | 0 | 0 | 0 | 16 |
-| leases | 10 | 10 | 0 | 0 | 0 | 0 |
+| leases | 12 | 10 | 0 | 0 | 0 | 2 |
 | ledger | 80 | 77 | 1 | 0 | 0 | 2 |
 | materials | 12 | 8 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 789 | 598 | 22 | 5 | 18 | 146 |
+| **All** | 791 | 598 | 22 | 5 | 18 | 148 |
 
 ## agents
 
@@ -621,6 +621,13 @@ An operation without a screen is in one of four categories:
 | `listLeaseRuns` | List lease runs | `GET /lease-runs` |
 | `createLeaseRun` | Run lease accounting for a company and a fiscal period | `POST /lease-runs/new` |
 | `getLeaseRun` | Get a lease run | `GET /lease-runs/{id}` |
+
+### Without a screen (2)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listLeaseModifications` | List a lease contract's modifications and reassessments | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
+| `createLeaseModification` | Modify or reassess a lease contract and remeasure it | undecided | No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January. |
 
 ## ledger
 

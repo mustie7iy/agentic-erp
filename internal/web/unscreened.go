@@ -87,6 +87,7 @@ const (
 	uOrderCapture  = "No screen yet, and no tracker leaf plans one: capturing a sales order from a customer's purchase order document."
 	uRejection     = "No screen yet, and no tracker leaf plans one: withdrawing a sales order item's rejection."
 	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
+	uLeaseChange   = "No screen yet, and no tracker leaf plans one: modifying or reassessing an active lease contract and its remeasurements (V093, V105), listed for January."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -200,6 +201,9 @@ var unscreened = map[string]noScreen{
 	"updateCycleCountMaterial":       {catUndecided, uCountPlan, ""},
 	"getCycleCountMaterial":          {catUndecided, uCountPlan, ""},
 	"removeCycleCountMaterial":       {catUndecided, uCountPlan, ""},
+	// leases
+	"createLeaseModification": {catUndecided, uLeaseChange, ""},
+	"listLeaseModifications":  {catUndecided, uLeaseChange, ""},
 	// ledger
 	"createEntryTemplate": {catUndecided, uTemplates, ""},
 	"updateEntryTemplate": {catUndecided, uTemplates, ""},

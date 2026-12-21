@@ -75,7 +75,7 @@ func contractAPI(c Contract, refs references) gen.LeaseContract {
 		PaymentFrequency: c.Frequency, PaymentTiming: c.Timing, AnnualDiscountRatePercent: c.AnnualRate, CostCenterID: c.CostCenterID,
 		CostCenterCode: refs.costCenters[c.CostCenterID].Code, Currency: c.Currency, PaymentCount: c.PaymentCount,
 		TotalPayments: apitypes.Money(c.Total, c.Currency, c.Exponent), Status: c.Status,
-		JournalEntryID: apitypes.OptUUID(c.EntryID), JournalEntryNumber: apitypes.OptString(c.EntryNumber)}
+		JournalEntryID: apitypes.OptUUID(c.EntryID), JournalEntryNumber: apitypes.OptString(c.EntryNumber), ScheduleVersion: c.ScheduleVersion}
 	if c.Liability != nil {
 		out.LeaseLiability = gen.NewOptMoney(apitypes.Money(*c.Liability, c.Currency, c.Exponent))
 		out.RightOfUseAsset = gen.NewOptMoney(apitypes.Money(*c.RightOfUse, c.Currency, c.Exponent))
@@ -192,7 +192,8 @@ func scheduleAPI(c Contract, le tenancy.Entity, s Schedule) *gen.LeaseSchedule {
 	out := &gen.LeaseSchedule{LeaseContractID: c.ID, DocumentNumber: c.DocumentNumber, LegalEntityID: c.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, Status: c.Status, Currency: c.Currency, CommencementDate: c.CommencementDate, PaymentTiming: c.Timing,
 		PaymentsPerYear: int32(t.perYear()), AnnualDiscountRatePercent: c.AnnualRate, LeaseLiability: m(s.Liability),
-		CommencementPayment: m(s.CommencementPayment), RightOfUseAsset: m(s.RightOfUse), Lines: make([]gen.LeaseScheduleLine, len(s.Lines))}
+		CommencementPayment: m(s.CommencementPayment), RightOfUseAsset: m(s.RightOfUse), Lines: make([]gen.LeaseScheduleLine, len(s.Lines)),
+		ScheduleVersion: c.ScheduleVersion}
 	var interest, depreciation money.Minor
 	for i, l := range s.Lines {
 		out.Lines[i] = gen.LeaseScheduleLine{LineNo: l.No, PeriodStart: l.Start, PeriodEnd: l.End, PaymentDate: l.PaymentDate, OpeningLiability: m(l.Opening),

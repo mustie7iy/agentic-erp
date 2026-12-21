@@ -138,6 +138,7 @@ func determination(ad *config.AccountDetermination) map[string]*string {
 		// ships: a document's lease, payment difference and dunning accounts.
 		"right_of_use_asset": &ad.RightOfUseAsset, "lease_liability": &ad.LeaseLiability, "lease_interest": &ad.LeaseInterest,
 		"right_of_use_depreciation": &ad.RightOfUseDepreciation, "right_of_use_accumulated_depreciation": &ad.RightOfUseAccumulatedDepreciation,
+		"lease_modification_gain": &ad.LeaseModificationGain, "lease_modification_loss": &ad.LeaseModificationLoss,
 		"payment_difference_expense": &ad.PaymentDifferenceExpense, "payment_difference_revenue": &ad.PaymentDifferenceRevenue,
 		"dunning_charges": &ad.DunningCharges, "dunning_interest": &ad.DunningInterest,
 	}

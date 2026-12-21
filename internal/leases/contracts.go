@@ -29,7 +29,11 @@ import (
 // the number and sum of its payments; Payments are the payments by
 // number, nil where a list read them without, of PaymentsRevision, the
 // revision of its payments it reads. Liability, RightOfUse and the entry are
-// what its activation measured and posted, nil while it is a draft.
+// what its activation measured and posted, nil while it is a draft;
+// ScheduleVersion is the version of its stored schedule it reads, 1 until
+// a modification remeasures it (ADR-0073 §12). After a modification
+// PaymentAmount is the payment from its first line on, TermMonths and
+// AnnualRate the modified ones.
 type Contract struct {
 	ID               uuid.UUID
 	DocumentNumber   string
@@ -54,6 +58,7 @@ type Contract struct {
 	EntryYear        *int16
 	EntryNumber      *string
 	PaymentsRevision int32
+	ScheduleVersion  int32
 	Version          int32
 	CreatedAt        time.Time
 	CreatedBy        uuid.UUID
@@ -82,7 +87,7 @@ const contractColumns = `k.id, k.document_number, k.legal_entity_id, k.lessor_id
 		(SELECT count(*) FROM leases.payment p WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::int,
 		(SELECT coalesce(sum(p.amount), 0) FROM leases.payment p
 			WHERE p.tenant_id = k.tenant_id AND p.contract_id = k.id AND p.revision = k.payments_revision)::bigint,
-		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.payments_revision, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
+		k.lease_liability, k.right_of_use_amount, k.journal_entry_id, k.journal_entry_year, k.journal_entry_number, k.payments_revision, k.schedule_version, k.version, k.created_at, k.created_by, k.updated_at, k.updated_by`
 
 // contractSelect reads contracts with their payments by number. The
 // payments come from a subquery, not a join, and a due date is written as
@@ -102,7 +107,7 @@ func scanContract(row pgx.Row) (Contract, error) {
 	var c Contract
 	err := row.Scan(&c.ID, &c.DocumentNumber, &c.LegalEntityID, &c.LessorID, &c.CommencementDate, &c.TermMonths, &c.PaymentAmount, &c.Currency,
 		&c.Exponent, &c.Frequency, &c.Timing, &c.AnnualRate, &c.CostCenterID, &c.Status, &c.PaymentCount, &c.Total, &c.Liability, &c.RightOfUse, &c.EntryID,
-		&c.EntryYear, &c.EntryNumber, &c.PaymentsRevision, &c.Version, &c.CreatedAt,
+		&c.EntryYear, &c.EntryNumber, &c.PaymentsRevision, &c.ScheduleVersion, &c.Version, &c.CreatedAt,
 		&c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy, &c.Payments)
 	return c, errs.Wrapf(err, "scan lease contract")
 }

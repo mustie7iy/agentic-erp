@@ -3125,6 +3125,62 @@ func (UnimplementedHandler) CreateLeaseContract(ctx context.Context, req *LeaseC
 	return r, ht.ErrNotImplemented
 }
 
+// CreateLeaseModification implements createLeaseModification operation.
+//
+// Modifies or reassesses an `active` lease contract and remeasures its lease liability (ADR-0073 §12,
+// V093 and V105; IFRS 16.39-46), at the version the caller read (`If-Match`), under the contract's row
+// lock and holding the company's lease runs. `kind` says what changed: `modification`, a change of the
+// rent or the term agreed with the lessor that was not part of the original terms (IFRS 16 Appendix
+// A), never a separate lease since the contract has no further underlying asset to add (IFRS 16.44);
+// or `reassessment`, a change of the lease term on a reassessment of an option (IFRS 16.20-21, 40(a))
+// or of the payments as an index, a rate or a market rent review changes them (IFRS 16.42(b)).
+// `effective_date` is the date both parties agreed the modification, or the reassessment was made
+// (IFRS 16 Appendix A, 45), on or after the commencement date (422
+// `leases.effective_date_before_commencement`); the remeasurement is posted on it. The changed terms
+// apply from `changes_from` (the effective date when left out), on or after it (422
+// `leases.changes_before_effective_date`), which is the first day of one of the contract's payment
+// intervals after the first (422 `leases.changes_not_from_interval_start`) and of an interval no lease
+// run posted: lines a run posted are never changed (409 `leases.modification_before_posted`, naming
+// the first interval that can still change). It sends the new `term_months`, counted from the
+// commencement date, and or the new `payment_amount` of every payment from that interval on; a request
+// that changes neither is 422 `leases.modification_changes_nothing`; a term that ends before that
+// interval is 422 `leases.term_ends_before_changes` (ending a lease early is not a modification here),
+// and the frequency must divide it (422 `leases.frequency_not_dividing_term`).
+// `annual_discount_rate_percent` is the revised discount rate at the effective date: required for a
+// `modification` (IFRS 16.45(c)) and for a `reassessment` that changes the term (IFRS 16.40-41), 422
+// `leases.revised_rate_required`; a `reassessment` of the payments alone keeps the contract's rate
+// (IFRS 16.42(b), 43; another is 422 `leases.rate_unchanged_on_reassessment`). The person decides the
+// kind, the dates and the rate; the system does the arithmetic. The lease liability at the start of
+// that interval (the schedule's opening liability of that line, a payment in advance due that day in
+// it) is remeasured as the present value of the revised payments from that line on at the revised
+// rate, as `getLeaseSchedule` computes a schedule. The difference adjusts the right-of-use asset (IFRS
+// 16.39, 46(b)); a `modification` that shortens the term is a decrease in scope (IFRS 16.46(a)): the
+// right-of-use asset and the liability are first reduced in the proportion of the payment intervals
+// taken away to those that remained, the difference recognized as a gain or a loss, and the rest of
+// the remeasurement adjusts the asset. When the asset would fall below zero it is reduced to zero and
+// the rest is a gain (IFRS 16.39). The contract's schedule gets a new version (`schedule_version`):
+// the lines before that interval as they were, the rest computed from the remeasured liability, the
+// asset's carrying amount depreciated on a straight line over the remaining intervals; its payments
+// are written again (the earlier revision kept, no longer read). Later lease runs post the new
+// version's lines; the liability split reads it. One journal entry dated the effective date (document
+// type `SA`, `source_context` `leases`) posts the change of the right-of-use asset to the company's
+// `right_of_use_asset` account, the change of the liability to its `lease_liability` account and a
+// gain to `lease_modification_gain` or a loss to `lease_modification_loss`, a loss on the contract's
+// cost center; the company must have the accounts the entry needs (422 `leases.no_lease_accounts`),
+// and the effective date must be in an open period (409 `ledger.period_not_open`). A remeasurement
+// that moves nothing posts no entry. Only an active contract is modified (409
+// `leases.invalid_status`). The answer is the modification with its figures before and after, its gain
+// or loss and its entry, and `contract_version`, the contract's new version (also the `ETag`);
+// `Location` is the contract's modifications filtered to it. Audited with the reason, and published as
+// LeaseContractChanged with the schedule version, the kind and the effective date (never the reason).
+// A retry with the same `Idempotency-Key` answers the modification as the first answered it.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/lease-contracts/{id}/modifications
+func (UnimplementedHandler) CreateLeaseModification(ctx context.Context, req *LeaseModificationCreate, params CreateLeaseModificationParams) (r CreateLeaseModificationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CreateLeaseRun implements createLeaseRun operation.
 //
 // Runs lease accounting for a company and one of its regular fiscal periods and posts it (ADR-0073
@@ -6668,9 +6724,11 @@ func (UnimplementedHandler) GetLeaseRun(ctx context.Context, params GetLeaseRunP
 // line to line; the last line's closing liability is zero. The depreciation's shares add up to the
 // right-of-use asset exactly, a minor unit left by the rounding going to the earliest lines. `totals`
 // sums the payments, the interest and the depreciation. A `draft` contract's schedule is computed on
-// read from its payments; an `active` contract's is the one stored when it was activated, which later
-// runs post from. Amounts are in the contract's currency. One of a company the caller may not act in
-// is not found (404), as one that does not exist.
+// read from its payments; an `active` contract's is the version stored when it was activated, or when
+// a modification or reassessment last remeasured it (`schedule_version`; `createLeaseModification`),
+// which later runs post from: `lease_liability`, `commencement_payment` and `right_of_use_asset` stay
+// what the activation measured. Amounts are in the contract's currency. One of a company the caller
+// may not act in is not found (404), as one that does not exist.
 //
 // GET /v1/lease-contracts/{id}/schedule
 func (UnimplementedHandler) GetLeaseSchedule(ctx context.Context, params GetLeaseScheduleParams) (r GetLeaseScheduleRes, _ error) {
@@ -9634,6 +9692,20 @@ func (UnimplementedHandler) ListJournalEntries(ctx context.Context, params ListJ
 //
 // GET /v1/lease-contracts
 func (UnimplementedHandler) ListLeaseContracts(ctx context.Context, params ListLeaseContractsParams) (r ListLeaseContractsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ListLeaseModifications implements listLeaseModifications operation.
+//
+// The modifications and reassessments of one lease contract (ADR-0073 §12), by schedule version, each
+// as `createLeaseModification` answered it: its kind, effective date, `changes_from` and first line,
+// its term, payment and rate before and after, the liability and the right-of-use asset at the start
+// of the interval of `changes_from` before and after, its gain or loss and its entry, with the
+// contract's number and company. A contract of a company the caller cannot act in is not found (404).
+// Sortable by: `schedule_version`.
+//
+// GET /v1/lease-contracts/{id}/modifications
+func (UnimplementedHandler) ListLeaseModifications(ctx context.Context, params ListLeaseModificationsParams) (r ListLeaseModificationsRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
