@@ -2354,7 +2354,7 @@ blocked customer is left out of the dunning proposal. docs/migration.md
   (`migrated_customer_order`: the order blocked against the migrated
   limit).
 
-### As built V001: a wrong customer invoice reversed from the invoice (po:2026-12-02 · po:2026-12-20; migrations 000590, 000591)
+### As built V001: a wrong customer invoice reversed from the invoice (po:2026-12-02 · po:2026-12-20; migrations 000615, 000616)
 
 Acceptance criteria, stated before the code: an AR accountant reverses a
 posted customer invoice she entered by mistake (the wrong customer, entered
@@ -2424,8 +2424,8 @@ credit memo") no longer hold for an invoice nothing stands on.
   that comes second waits for the rendering and then finds the e-invoice
   issued. No cycle: the reversal locks no e-invoice row and the rendering
   locks the document last.
-- **Migration 000590** widens `customer_invoice_reversed` to an invoice
-  without a source document (added `NOT VALID`, validated by 000591); its
+- **Migration 000615** widens `customer_invoice_reversed` to an invoice
+  without a source document (added `NOT VALID`, validated by 000616); its
   down is refused while an invoice was reversed. The columns, the grant
   and the trigger are 000381's. Schema tests: `TestCustomerMemoReversal`
   (an invoice reversed; an invoice another context entered refused),
@@ -2454,7 +2454,7 @@ credit memo") no longer hold for an invoice nothing stands on.
   and hold an invoice), `TestOutgoingDatabaseFailures` (issued).
   Walkthrough `step_invoice_reversal`.
 
-### As built V002: a draft customer invoice changed or cancelled (po:2026-12-02 · po:2026-12-20; migrations 000592, 000593)
+### As built V002: a draft customer invoice changed or cancelled (po:2026-12-02 · po:2026-12-20; migrations 000617, 000618)
 
 An AR accountant changes a draft customer invoice, credit memo or debit
 memo, or cancels it, as payables changes and cancels a parked supplier
@@ -2513,9 +2513,9 @@ default, for the product owner to overrule in the batch digest:
   still raises the version and publishes the event, as payables' does.
 - **Permission:** `receivables.invoice.write`, as entering; human-only
   (`x-agent: false`), as every write of a customer document.
-- **Migration 000592** (expand): `cancellation_reason`, the status
+- **Migration 000617** (expand): `cancellation_reason`, the status
   `cancelled` and `customer_invoice_cancelled` (a reason exactly when
-  cancelled), added `NOT VALID` and validated by 000593;
+  cancelled), added `NOT VALID` and validated by 000618;
   `check_customer_invoice_change` lets a draft change to a draft keeping
   its number, company, customer, kind and source (one a person entered
   only), post, or be cancelled; the column grant a change and a

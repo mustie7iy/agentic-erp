@@ -24801,7 +24801,7 @@ ask_agent_served() {
 # turned, its item cleared against the reversal's, Northwind owes nothing
 # of it; a draft credit memo entered against it no longer posts.
 step_invoice_reversal() {
-  heading "Step 175 — A wrong customer invoice reversed from the invoice: refused while a credit memo names it, reversed once the memo is, its entry turned and its item cleared; a credit memo naming the reversed invoice refused"
+  heading "Step 186 — A wrong customer invoice reversed from the invoice: refused while a credit memo names it, reversed once the memo is, its entry turned and its item cleared; a credit memo naming the reversed invoice refused"
   local customer=$CUSTOMER sales item invoice entry memo draft reversal
   [ -n "$customer" ] || fail "step 47's customer is not there"
   as ruth
@@ -24853,7 +24853,7 @@ step_invoice_reversal() {
 # keeps its number and posts nothing, and it is neither changed nor posted
 # after. The changed draft posts with what it was changed to.
 step_invoice_draft_change() {
-  heading "Step 176 — A draft customer invoice changed and another cancelled: the date and items changed with the tax calculated again and the number kept, a date in another fiscal year refused, the cancelled draft keeping its number and posting nothing"
+  heading "Step 187 — A draft customer invoice changed and another cancelled: the date and items changed with the tax calculated again and the number kept, a date in another fiscal year refused, the cancelled draft keeping its number and posting nothing"
   local customer=$CUSTOMER sales item draft number twice entered next
   [ -n "$customer" ] || fail "step 47's customer is not there"
   # Next fiscal year set up (as step 107 or a December story did already),
@@ -24901,7 +24901,7 @@ step_invoice_draft_change() {
 # The period is run again: the run reads what the runs in force posted,
 # none, so it posts each contract's position afresh.
 step_recognition_reversal() {
-  heading "Step 177 — A revenue recognition run reversed: its entries reversed on its posting date, the run kept and marked reversed, reversed once, and its period run again"
+  heading "Step 188 — A revenue recognition run reversed: its entries reversed on its posting date, the run kept and marked reversed, reversed once, and its period run again"
   local run year period entry reversal count tag
   as nora
   QUIET=1 api 200 '' listRevenueRecognitionRuns -p "legal_entity_id=$LE" -p page_size=1

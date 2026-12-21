@@ -10,7 +10,7 @@
 --
 -- Expand only (06 §6.4): one check widened, added NOT VALID so it reads no
 -- row under the lock (every row satisfies it: it admits more than the
--- check it replaces), which 000591 validates. The previous version never
+-- check it replaces), which 000616 validates. The previous version never
 -- reverses an invoice.
 ALTER TABLE receivables.customer_invoice
   DROP CONSTRAINT customer_invoice_reversed,

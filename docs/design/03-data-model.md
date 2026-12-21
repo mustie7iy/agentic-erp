@@ -5188,14 +5188,14 @@ erDiagram
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
   a document without a source document (an invoice too since V001,
-  migration 000590), or a debit memo with one (a dunning notice's,
+  migration 000615), or a debit memo with one (a dunning notice's,
   reversed for collections, T76i, migration 000401), is reversed, on or
   after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
   the document posted with, and no change after it. A draft (V002,
-  migration 000592) changes what it was entered with, keeping its
+  migration 000617) changes what it was entered with, keeping its
   number, company, customer, kind and source (one without a source
   only), posts, or is cancelled, with a reason of 1 to 200 characters
   exactly when cancelled (`customer_invoice_cancelled`); nothing changes

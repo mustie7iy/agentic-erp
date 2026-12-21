@@ -933,7 +933,7 @@ costs its order's read and its schedule. As built (`activeContracts`):
   three contracts ended with nothing posted are never read; with a bound
   of one, the next run reads the one live contract and runs.
 
-### V047 A recognition run reversed (migrations 000594, 000595)
+### V047 A recognition run reversed (migrations 000619, 000620)
 
 `POST /v1/revenue-recognition-runs/{id}:reverse` (reverseRevenueRecognitionRun,
 permission `revenue.recognition.run`, human-only) reverses a run as a
@@ -999,10 +999,10 @@ product owner's digest:
   RevenueRecognized is not.
 - **Database rules** (`recognition_run_reversed_once`): a run's reversal
   sets the three columns once, all or none
-  (`recognition_run_reversed`, validated by 000595), changes nothing
+  (`recognition_run_reversed`, validated by 000620), changes nothing
   else of it, and is refused while a later run of the company is in
   force; `erp_app` may update those three columns alone. A posting's
-  reversal is of a posting, once, and written once. The revert (000594's
+  reversal is of a posting, once, and written once. The revert (000619's
   down) is refused while a run is reversed.
 
 Tests: TestRecognitionRunReversal (acceptance: the latest run reversed,
@@ -1010,4 +1010,4 @@ its period run again with the reversed run's figures, refusals, audit
 and event), TestRecognitionRunReversalAtOnce (two reversals at once:
 one reverses, one is refused, the entries reversed once),
 TestDatabaseFailures ("reverse run"), TestRevenueRecognitionReversalRules
-(db). Walkthrough step_recognition_reversal (Step 177).
+(db). Walkthrough step_recognition_reversal (Step 188).

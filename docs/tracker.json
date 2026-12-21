@@ -1193,14 +1193,14 @@
        {
         "s": "D",
         "t": "V001: an AR accountant reverses a wrong customer invoice from the invoice, as a credit or debit memo is reversed: the reversal turns its DR entry on its own posting date or the one asked and clears its item; refused while a posted credit memo names it, a down payment clearing in force takes from it, its item is cleared, its e-invoice was issued or another context entered it, each naming what to undo first; a draft credit memo naming the reversed invoice no longer posts",
-        "r": "V001 · ADR-0063 As built V001 · migrations 000590, 000591 (customer_invoice_reversed) · POST /v1/customer-invoices/{id}:reverse (reverseCustomerInvoice; receivables.invoice_has_corrections, receivables.down_payments_cleared) · receivables.Endpoints.invoiceReversible, receivables.HoldInvoice, receivables.EInvoices, einvoicing.Documents, einvoicing.Sales.Hold · TestReverseInvoice, TestReverseInvoiceStoodOn, TestReverseInvoiceWithAdvanceCleared, TestReverseInvoiceEInvoiced, TestIssuedInvoiceNotReversed, TestHoldInvoice, TestRenderOfADocumentReversedMeanwhile, TestCustomerMemoReversal, TestCustomerInvoiceReversalRevert · walkthrough step_invoice_reversal",
+        "r": "V001 · ADR-0063 As built V001 · migrations 000615, 000616 (customer_invoice_reversed) · POST /v1/customer-invoices/{id}:reverse (reverseCustomerInvoice; receivables.invoice_has_corrections, receivables.down_payments_cleared) · receivables.Endpoints.invoiceReversible, receivables.HoldInvoice, receivables.EInvoices, einvoicing.Documents, einvoicing.Sales.Hold · TestReverseInvoice, TestReverseInvoiceStoodOn, TestReverseInvoiceWithAdvanceCleared, TestReverseInvoiceEInvoiced, TestIssuedInvoiceNotReversed, TestHoldInvoice, TestRenderOfADocumentReversedMeanwhile, TestCustomerMemoReversal, TestCustomerInvoiceReversalRevert · walkthrough step_invoice_reversal",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
         "c": []
        },
        {
         "s": "D",
         "t": "V002: an AR accountant changes a draft customer invoice, credit memo or debit memo a person entered (its dates, currency, payment term, the invoice a memo names and its items, its tax calculated again, its number, company, customer and kind kept, its date in the fiscal year its number was drawn in) or cancels it once with a reason, keeping its number and posting nothing; a posted, reversed or cancelled document, or a draft another context entered, is refused",
-        "r": "V002 · ADR-0063 As built V002 · migrations 000592, 000593 (customer_invoice status cancelled, cancellation_reason, customer_invoice_cancelled, customer_invoice_posted_once widened, customer_invoice_item_of_draft) · PATCH /v1/customer-invoices/{id} (updateCustomerInvoice; receivables.invoice_date_other_year), POST /v1/customer-invoices/{id}:cancel (cancelCustomerInvoice) · receivables.Endpoints.UpdateInvoice, receivables.Endpoints.CancelInvoice · TestChangeDraft, TestChangeDraftRefused, TestCancelDraft, TestCustomerInvoiceDraftChange · walkthrough step_invoice_draft_change",
+        "r": "V002 · ADR-0063 As built V002 · migrations 000617, 000618 (customer_invoice status cancelled, cancellation_reason, customer_invoice_cancelled, customer_invoice_posted_once widened, customer_invoice_item_of_draft) · PATCH /v1/customer-invoices/{id} (updateCustomerInvoice; receivables.invoice_date_other_year), POST /v1/customer-invoices/{id}:cancel (cancelCustomerInvoice) · receivables.Endpoints.UpdateInvoice, receivables.Endpoints.CancelInvoice · TestChangeDraft, TestChangeDraftRefused, TestCancelDraft, TestCustomerInvoiceDraftChange · walkthrough step_invoice_draft_change",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
         "c": []
        },
@@ -3327,7 +3327,7 @@
        {
         "s": "D",
         "t": "V047: the revenue accountant reverses the company's latest revenue recognition run in force: each of its entries reversed on the run's posting date, the run kept and marked reversed with who and why, so the period is run again; an earlier run while a later one is in force, a second reversal and a run's entry through the ledger are refused",
-        "r": "V047 · ADR-0068 As built V047 · migrations 000594, 000595 (recognition_run_reversed, recognition_run_reversed_once, recognition_posting_reversal) · POST /v1/revenue-recognition-runs/{id}:reverse (reverseRevenueRecognitionRun; revenue.recognition_run_not_latest, revenue.recognition_run_reversed) · RevenueRecognitionReversed · ledger.PeriodRuns.Reversed · internal/revenue/reversal.go · TestRecognitionRunReversal, TestRecognitionRunReversalAtOnce, TestRevenueRecognitionReversalRules · walkthrough step_recognition_reversal",
+        "r": "V047 · ADR-0068 As built V047 · migrations 000619, 000620 (recognition_run_reversed, recognition_run_reversed_once, recognition_posting_reversal) · POST /v1/revenue-recognition-runs/{id}:reverse (reverseRevenueRecognitionRun; revenue.recognition_run_not_latest, revenue.recognition_run_reversed) · RevenueRecognitionReversed · ledger.PeriodRuns.Reversed · internal/revenue/reversal.go · TestRecognitionRunReversal, TestRecognitionRunReversalAtOnce, TestRevenueRecognitionReversalRules · walkthrough step_recognition_reversal",
         "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0068",
         "c": []
        },
@@ -3348,7 +3348,7 @@
        {
         "s": "T",
         "t": "Contract step after V047 (expand → migrate → contract): a release that stops writing revenue.recognition_run.reads_in_force once no version before V047 runs, then a migration that drops the column and the check in check_recognition_run that refuses a run without it",
-        "r": "V047 review round 3 · migration 000594 · internal/revenue/run.go · ADR-0068 As built V047",
+        "r": "V047 review round 3 · migration 000619 · internal/revenue/run.go · ADR-0068 As built V047",
         "src": "adr:ADR-0068 · design:06 §6.4",
         "c": []
        },

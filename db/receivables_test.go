@@ -442,7 +442,7 @@ func TestCustomerInvoiceSource(t *testing.T) {
 	}
 }
 
-// TestCustomerInvoiceItemOfDraft (V002, migration 000592): the trigger
+// TestCustomerInvoiceItemOfDraft (V002, migration 000617): the trigger
 // itself, as the owner, whom the grants do not bind, would meet it,
 // refuses an item changed, and an item written or deleted unless its
 // document is a draft.
@@ -926,7 +926,7 @@ func TestDebitMemoRevert(t *testing.T) {
 }
 
 // TestCustomerMemoReversal (T75k, migration 000381; V001, migration
-// 000590; ADR-0063 As built): a posted credit memo, debit memo or invoice
+// 000615; ADR-0063 As built): a posted credit memo, debit memo or invoice
 // a person entered moves to reversed once, naming its reversal entry, the
 // date on or after it posted and a reason, all together, and keeping what
 // it posted with; an invoice or memo another context entered and a draft
@@ -963,7 +963,7 @@ func TestCustomerMemoReversal(t *testing.T) {
 			day := "2026-03-12"
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &day, &year, &s.entry, &reason))
 		}, ""},
-		{"an invoice reversed (V001, migration 000590)", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, ""},
+		{"an invoice reversed (V001, migration 000615)", func(tx pgx.Tx, s scene) error { return all(tx, posted(s, "invoice"), reversed(s)) }, ""},
 		{"an invoice entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
 			source, number := id(), "BD1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "invoice", "posted", &source, &number), reversed(s))
@@ -1076,11 +1076,11 @@ func TestCustomerMemoReversalRevert(t *testing.T) {
 	failsWith(t, exec(tx, down), "000381 cannot be reverted")
 }
 
-// TestCustomerInvoiceReversalRevert (V001): 000590's down is refused
+// TestCustomerInvoiceReversalRevert (V001): 000615's down is refused
 // while an invoice was reversed, which the check it puts back refuses.
 func TestCustomerInvoiceReversalRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000590_customer_invoice_reversal").Down
+	down := migrationNamed(t, "000615_customer_invoice_reversal").Down
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
 	if err != nil {
@@ -1095,10 +1095,10 @@ func TestCustomerInvoiceReversalRevert(t *testing.T) {
 			2026, gen_random_uuid(), '2026-03-12', 2026, gen_random_uuid(), 'Wrong customer')`, tenant)); err != nil {
 		t.Fatal(err)
 	}
-	failsWith(t, exec(tx, down), "000590 cannot be reverted")
+	failsWith(t, exec(tx, down), "000615 cannot be reverted")
 }
 
-// TestCustomerInvoiceDraftChange (V002, migrations 000592, 000593): a
+// TestCustomerInvoiceDraftChange (V002, migrations 000617, 000618): a
 // draft a person entered changes what it was entered with, keeping its
 // number, company, customer and kind, or is cancelled with a reason of 1
 // to 200 characters that is not white space alone, exactly when
@@ -1180,11 +1180,11 @@ func TestCustomerInvoiceDraftChange(t *testing.T) {
 	}
 }
 
-// TestCustomerInvoiceDraftChangeRevert (V002): 000592's down is refused
+// TestCustomerInvoiceDraftChangeRevert (V002): 000617's down is refused
 // while a document was cancelled.
 func TestCustomerInvoiceDraftChangeRevert(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000592_customer_invoice_draft_change").Down
+	down := migrationNamed(t, "000617_customer_invoice_draft_change").Down
 	ctx := context.Background()
 	tx, err := testDB.Begin(ctx)
 	if err != nil {
@@ -1197,7 +1197,7 @@ func TestCustomerInvoiceDraftChangeRevert(t *testing.T) {
 			VALUES ($1, $1, 'CI1', $1, $1, 'invoice', '2026-03-10', 'EUR', 100, 0, 100, 'cancelled', $1, $1, 'Entered twice.')`, tenant)); err != nil {
 		t.Fatal(err)
 	}
-	failsWith(t, exec(tx, down), "000592 cannot be reverted")
+	failsWith(t, exec(tx, down), "000617 cannot be reverted")
 }
 
 // TestIncomingPaymentTranslationRules (T75n, migration 000398; ADR-0063 §6

@@ -493,8 +493,8 @@ func TestRevenueRecognitionRules(t *testing.T) {
 	})
 }
 
-// TestRevenueRecognitionReversalRules (V047, migrations 000594 and
-// 000595; ADR-0068 As built V047): only the company's latest run in
+// TestRevenueRecognitionReversalRules (V047, migrations 000619 and
+// 000620; ADR-0068 As built V047): only the company's latest run in
 // force is reversed, once, with who and why and nothing else of it
 // changed; a reversed run is not in force, so its period is run again
 // and an earlier period after it; a posting's reversal is of a posting,
@@ -596,7 +596,7 @@ func TestRevenueRecognitionReversalRules(t *testing.T) {
 		}
 	})
 	t.Run("the revert", func(t *testing.T) {
-		down := migrationNamed(t, "000594_recognition_run_reversal").Down
+		down := migrationNamed(t, "000619_recognition_run_reversal").Down
 		ctx := context.Background()
 		tx, err := testDB.Begin(ctx)
 		if err != nil {

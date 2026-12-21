@@ -19,7 +19,7 @@
 -- failure, which the previous version answers 503 to be retried with the
 -- same Idempotency-Key and the retry may land on this version (a later
 -- release drops the column once no previous version runs). The new
--- check is added NOT VALID and 000595 validates it.
+-- check is added NOT VALID and 000620 validates it.
 ALTER TABLE revenue.recognition_run
   ADD COLUMN reversed_at timestamptz,
   ADD COLUMN reversed_by uuid,

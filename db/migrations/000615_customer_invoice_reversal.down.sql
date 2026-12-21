@@ -5,7 +5,7 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM receivables.customer_invoice WHERE status = 'reversed' AND kind = 'invoice') THEN
-    RAISE EXCEPTION 'reversed customer invoices exist: 000590 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'reversed customer invoices exist: 000615 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 ALTER TABLE receivables.customer_invoice

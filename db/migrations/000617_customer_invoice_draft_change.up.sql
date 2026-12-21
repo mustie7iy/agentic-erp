@@ -14,7 +14,7 @@
 -- from the next (two releases, coordinator 2026-12-20): no item is
 -- flagged while a version that does not filter on it may still run. The changed and new checks are added NOT VALID,
 -- reading no row under the lock (every row satisfies them: none is
--- cancelled), and 000593 validates them.
+-- cancelled), and 000618 validates them.
 ALTER TABLE receivables.customer_invoice
   ADD COLUMN cancellation_reason text,
   DROP CONSTRAINT customer_invoice_status_check,

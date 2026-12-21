@@ -6,10 +6,10 @@ SET LOCAL row_security = off; -- the guard reads every tenant's rows: a role hel
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM receivables.customer_invoice WHERE status = 'cancelled') THEN
-    RAISE EXCEPTION 'cancelled customer invoices exist: 000592 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'cancelled customer invoices exist: 000617 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
   IF EXISTS (SELECT FROM receivables.customer_invoice_item WHERE is_removed) THEN
-    RAISE EXCEPTION 'removed customer invoice items exist: 000592 cannot be reverted' USING ERRCODE = 'check_violation';
+    RAISE EXCEPTION 'removed customer invoice items exist: 000617 cannot be reverted' USING ERRCODE = 'check_violation';
   END IF;
 END $$;
 REVOKE UPDATE (description, account_id, net_amount, tax_code, tax_amount, cost_center_id, profit_center_id, tax_jurisdiction, goods_type, gtin)
