@@ -4463,15 +4463,23 @@ type Invoker interface {
 	// out among a document's lines), with the document's own currency's when it is not in AED; a credit's
 	// values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
 	// subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
-	// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
-	// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
-	// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
-	// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
-	// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
-	// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
-	// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
-	// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
-	// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+	// UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp.
+	// 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of
+	// scope, a supply or purchase outside the scope of VAT, such as goods within or between designated
+	// zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line
+	// without a tax code (bank charges, rent: posted without VAT) is reported as the company's country
+	// pack reads the specification, which names nothing for it
+	// (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the
+	// code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT
+	// charged, a purchase line posted without a tax code: a code of the product's own, described here;
+	// Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax
+	// adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without
+	// a reading it refuses the file, as before. The writer fails the file, and its Operation, with the
+	// problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no
+	// reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no
+	// code is guessed); a company not keeping its books in AED, or a document in another currency whose
+	// entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its
+	// field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 	// (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 	// (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
 	// (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422
@@ -45967,15 +45975,23 @@ func (c *Client) sendFixSopPlan(ctx context.Context, params FixSopPlanParams) (r
 // out among a document's lines), with the document's own currency's when it is not in AED; a credit's
 // values are negative. Each line's tax code is its Appendix 3 code (SR standard-rated at 5%, RC
 // subject to the reverse charge at 5%, ZR zero-rated, EX exempt) or, for a line out of the scope of
-// UAE VAT, OS, the product's own code, which Appendix 3 lets a vendor use when it names the code with
-// its description (ADR-0061 As built A003): OS, out of scope, a supply or purchase outside the scope
-// of VAT, such as goods within or between designated zones, its VAT 0.00. Every line is in its table's
-// totals row, OS lines included. The writer fails the file, and its Operation, with the problem that
-// stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one
-// (`tax.audit_file_tax_code_unmapped`, naming the document and line: no code is guessed); a company
-// not keeping its books in AED, or a document in another currency whose entry lacks its code's tax
-// items (`tax.audit_file_aed_unknown`); a number or code longer than its field
-// (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
+// UAE VAT, OS, the product's own code, described here: Appendix 3 gives its codes as examples (pp.
+// 20-25), read as leaving room for a code of the product's own (ADR-0061 As built A003): OS, out of
+// scope, a supply or purchase outside the scope of VAT, such as goods within or between designated
+// zones, its VAT 0.00. Every line is in its table's totals row, OS lines included. A purchase line
+// without a tax code (bank charges, rent: posted without VAT) is reported as the company's country
+// pack reads the specification, which names nothing for it
+// (`companies[].tax_settings.audit_file.untaxed_purchases`; ADR-0061 As built A013): listed under the
+// code the pack names, its VAT 0.00, and counted in the totals (UAE pack 2026.15, unsigned: NT, no VAT
+// charged, a purchase line posted without a tax code: a code of the product's own, described here;
+// Appendix 3 gives its codes as examples, pp. 20-25, read as leaving room for one, pending the tax
+// adviser, packs/ae/TAX-PENDING-A013.md), or left out of the listing and its totals (`omit`); without
+// a reading it refuses the file, as before. The writer fails the file, and its Operation, with the
+// problem that stops it: a line whose tax code neither Appendix 3 nor OS covers, or without one and no
+// reading of the pack for it (`tax.audit_file_tax_code_unmapped`, naming the document and line: no
+// code is guessed); a company not keeping its books in AED, or a document in another currency whose
+// entry lacks its code's tax items (`tax.audit_file_aed_unknown`); a number or code longer than its
+// field (`tax.audit_file_value_too_long`); an amount Decimal[14,2] cannot hold
 // (`tax.audit_file_amount_not_representable`); a requester blocked or deprovisioned since
 // (`identity.principal_blocked`, PO 2026-11-03); its Operation cancelled before the file was written
 // (`tax.audit_file_cancelled`). The registration is one the caller sees (`listTaxRegistrations`; 422

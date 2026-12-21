@@ -65,7 +65,8 @@ type LegalEntities interface {
 type Endpoints struct {
 	Pages         *pagination.Codec
 	LegalEntities LegalEntities
-	// Settings reads the active configuration, for a company's time zone.
+	// Settings reads the active configuration, for a company's time zone
+	// and its country pack's audit file readings (A013).
 	Settings config.Documents
 	Now      func() time.Time
 	// Items reads the tax items returns report (ledger.TaxItems), and

@@ -2984,3 +2984,50 @@ Tests: `TestFinalInvoiceBalance`, `TestFinalInvoicePaidAmount`,
 `TestAdvanceTaxInvoice`, `TestPaidAmountRules`, `TestTaxSettingsRules`,
 and the receivables and app tests named in the tracker leaf; walkthrough
 step 175.
+
+### A013: purchase lines without a tax code in the FTA VAT Audit File (po:2026-12-06 · po:2026-12-20)
+
+The product owner's must-have, approved on 6 Dec 2026 and released for
+building on 20 Dec 2026, unsigned: a supplier invoice line posted
+without a tax code (bank charges, rent) no longer refuses the whole UAE
+audit file. The treatment is a reading of the specification, so it is
+content of UAE pack **2026.15** (2026.14 plus
+`tax_settings.audit_file.untaxed_purchases`), which carries no
+`sign_off`: production refuses to apply it until the tax adviser confirms
+`packs/ae/TAX-PENDING-A013.md`, and on 2026.10 to 2026.14 nothing
+changes: such a line still refuses the file
+(`tax.audit_file_tax_code_unmapped`).
+
+**Source** (read 2026-12-20): the FTA's *Requirements Document for Tax
+Accounting Software* (October 2017, FAFv1.0.0; tax.gov.ae, SHA-256
+`6794d032…9905`; pages of this copy). Appendix 3 (pp. 20-25) gives purchases the types
+SR, RC and IA alone, each code as an "Example of tax code"; Appendix 5's
+Purchase Listing Table gives each row its invoice line number (LineNo,
+read as one row per line), TaxCode String[2] (p. 29),
+its totals the sums over the table (p. 30). **The specification names no
+treatment** for a purchase that bears no VAT, nor says whether it is
+listed or left out, so none is cited as its rule.
+
+**Built.**
+- `config.UntaxedPurchases`: `treatment` `list` (under `code`, two
+  capital letters, never one of Appendix 3's own SR, RC, ZR, EX, IG, OA,
+  IA, so no tax category is claimed) or `omit` (no code), and its
+  `source` (`config.validate`).
+- **2026.15 reads `list` as `NT`**, "no VAT charged: a purchase line
+  posted without a tax code", the product's own code described in the
+  contract as A003 did for OS: the listing keeps a row for every line (p. 29, as read)
+  and still adds up to the books, which a mid-size company's adviser
+  would most likely want of a file the auditor reconciles. `omit` and
+  `list` as `OS` are the setting's other values.
+- The audit file (`fafLister.readings`) reads each company's reading from
+  the active configuration: under `list` the line is in the purchase
+  listing under the code, VAT 0.00, its value as posted, counted in the
+  totals; under `omit` it is dropped before the values are shared out, a
+  document of such lines alone not counted. A supply line without a code
+  still refuses the file: the reading is of purchases.
+- A document in another currency than AED with such a line, listed,
+  still refuses with `tax.audit_file_aed_unknown`: its AED value is in no
+  tax item of its entry (decided by default; omitted, it is not read).
+- Tests: `TestTaxSettingsRules`, `TestUAEPack2026_15`,
+  `TestAuditFileUntaxedPurchases` (NT, OS, omit; the listing against the
+  file's own ledger), `TestAuditFileUntaxedRefused`; walkthrough step 176.

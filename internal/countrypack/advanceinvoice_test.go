@@ -17,8 +17,7 @@ import (
 // 5). It carries no sign-off, the rule being a reading the adviser has not
 // confirmed (packs/ae/TAX-PENDING-A005.md); every file but pack.yaml and
 // tax.yaml is 2026.13's byte for byte, and so is the rest of tax.yaml's
-// content. It is the latest UAE pack by number. Applied to a company, the
-// document validates with the rule.
+// content. Applied to a company, the document validates with the rule.
 func TestUAEPack2026_14(t *testing.T) {
 	lib, err := LoadAll(packs.FS)
 	if err != nil {
@@ -47,8 +46,8 @@ func TestUAEPack2026_14(t *testing.T) {
 		t.Errorf("tax codes: got %+v, want 2026.13's", next.Tax.TaxCodes)
 	}
 	sameFiles(t, prev.Dir(), next.Dir(), "pack.yaml", "tax.yaml")
-	if got := lib.Latest("AE"); got != next {
-		t.Errorf("Latest(AE): got %s, want %s", got.Dir(), next.Dir())
+	if next.Tax.Settings.AuditFile != nil {
+		t.Errorf("2026.14's audit file readings: got %+v, want none (A013 came with 2026.15)", next.Tax.Settings.AuditFile)
 	}
 	o := Options{Company: "1000", On: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), FiscalYear: 2026}
 	doc, _, err := Apply(companyIn(t, "AE", "AED"), next, lib, o)

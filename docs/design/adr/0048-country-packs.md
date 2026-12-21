@@ -613,6 +613,14 @@ settings cannot simply overwrite their document.
   version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_14`).
   The setting changes nothing in 2026.10 to 2026.13 (ADR-0061 As built
   A005).
+- **As built (A013, purchase lines without a tax code): UAE 2026.15** is
+  2026.14 plus `tax_settings.audit_file.untaxed_purchases` (`list` under
+  `NT`, its source the FTA's requirements document), unsigned
+  (`packs/ae/TAX-PENDING-A013.md`): production refuses it until the tax
+  adviser confirms the reading, and 2026.10 stays the latest signed
+  version; only `pack.yaml` and `tax.yaml` differ (`TestUAEPack2026_15`).
+  The setting changes nothing in 2026.10 to 2026.14 (ADR-0061 As built
+  A013).
 
 ## Consequences
 - A pack upgrade never silently overwrites a tenant's decision; reviewers

@@ -55,8 +55,8 @@ func aed(t *testing.T, cell string) money.Minor {
 // March of a standard-rated, an exempt, a zero-rated and an out-of-scope
 // line on one invoice, an out-of-scope export in USD and an out-of-scope
 // credit memo gets its file. Each line is in the supply listing with its
-// code (SR, EX, ZR, and OS, the product's own code for out of scope that
-// Appendix 3 allows, p. 20), its value in AED and VAT 0.00 but the
+// code (SR, EX, ZR, and OS, the product's own code for out of scope,
+// Appendix 3 giving its codes as examples, pp. 20-25, read so), its value in AED and VAT 0.00 but the
 // standard-rated line's; the totals row adds up every row, the
 // out-of-scope ones included ("Sum of value of supplies in this table",
 // p. 31), and counts the three documents; and the file reconciles with
