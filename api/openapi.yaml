@@ -25264,6 +25264,84 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/customer-invoices/{id}:refund":
+    post:
+      operationId: refundCustomerCreditMemo
+      tags:
+        - receivables
+      summary: Pay a posted customer credit memo out to the customer
+      description: "Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`, its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo itself is not changed): the memo's open credit items in the customer's account become the refund's items, held for it, and the next payment run pays them to the customer's bank account. The refund names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its own, takes the memo's number as its reference. The document is a credit memo (422 `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose own credit items is open any longer, cleared against the invoice, netted with a payment or already refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part is a residual item of the payment's entry, not the memo's, refunded by naming it in `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the company, the payment method, the number range. Audited and published as CustomerRefundChanged. Human-only (`x-agent: false`)."
+      x-permission: receivables.refund.request
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.entry_reversed
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.no_fiscal_period
+        - ledger.not_an_open_item
+        - ledger.special_gl_item
+        - receivables.amount_too_large
+        - receivables.customer_not_usable
+        - receivables.invalid_reference
+        - receivables.invalid_status
+        - receivables.not_a_credit_memo
+        - receivables.nothing_to_refund
+        - receivables.refund_currency_mismatch
+        - receivables.refund_item_not_credit
+        - receivables.refund_item_not_open
+        - receivables.refund_item_special
+        - receivables.refund_item_twice
+        - receivables.refund_items_required
+        - receivables.unknown_payment_method
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: How the credit is paid out.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerCreditMemoRefund"
+      responses:
+        "201":
+          description: "Created; the refund requested."
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/unapplied-receipts:
     get:
       operationId: listUnappliedReceipts
@@ -74324,6 +74402,15 @@ components:
           items: {$ref: "#/components/schemas/CustomerDownPayment"}
           description: The down payments on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    CustomerCreditMemoRefund:
+      type: object
+      description: "How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`)."
+      properties:
+        payment_method: {type: string, pattern: "^[A-Z0-9]$", description: "The company's payment method the refund is paid by; left out, the run chooses by its order."}
+        reference: {type: string, minLength: 1, maxLength: 40, description: "A reference, such as the customer's request; left out, the credit memo's number."}
+      additionalProperties: false
+      examples:
+        - payment_method: "T"
     CustomerRefundCreate:
       type: object
       description: "A refund of a customer's credit balance requested (`createCustomerRefund`)."
@@ -74385,6 +74472,8 @@ components:
             cancel_reason: {type: string, description: "Why it was cancelled; with status `cancelled`.", readOnly: true}
             payment_run_id: {type: string, format: uuid, description: "The payment run that paid it (`GET /v1/payment-runs/{id}`); with status `paid`.", readOnly: true}
             payment_run_number: {type: string, description: "`payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.", readOnly: true}
+            customer_invoice_id: {type: string, format: uuid, description: "The credit memo the refund pays out (`refundCustomerCreditMemo`, V015); absent for a refund of items named one by one.", readOnly: true}
+            customer_invoice_number: {type: string, description: "`customer_invoice_id`'s document number.", readOnly: true}
             payment_id: {type: string, format: uuid, description: "The run's payment that paid it.", readOnly: true}
             journal_entry_id: {type: string, format: uuid, description: "That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).", readOnly: true}
             journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}

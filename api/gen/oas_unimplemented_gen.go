@@ -12345,6 +12345,29 @@ func (UnimplementedHandler) RedeliverWebhookDelivery(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// RefundCustomerCreditMemo implements refundCustomerCreditMemo operation.
+//
+// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+// itself is not changed): the memo's open credit items in the customer's account become the refund's
+// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+// own, takes the memo's number as its reference. The document is a credit memo (422
+// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/customer-invoices/{id}:refund
+func (UnimplementedHandler) RefundCustomerCreditMemo(ctx context.Context, req *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (r RefundCustomerCreditMemoRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // RejectAccrualProposal implements rejectAccrualProposal operation.
 //
 // A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked

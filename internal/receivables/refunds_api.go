@@ -57,7 +57,8 @@ func refundToAPI(r Refund, refs downPaymentReferences) gen.CustomerRefund {
 		Amount: apitypes.Money(r.Amount, r.Currency, r.Exponent), PaymentMethod: apitypes.OptString(r.PaymentMethod), Reference: apitypes.OptString(r.Reference),
 		RequestedOn: r.RequestedOn, CancelReason: apitypes.OptString(r.CancelReason), PaymentRunID: apitypes.OptUUID(r.PaymentRunID), PaymentRunNumber: apitypes.OptString(r.PaymentRunNumber),
 		PaymentID: apitypes.OptUUID(r.PaymentID), JournalEntryID: apitypes.OptUUID(r.EntryID), JournalEntryNumber: refs.entryNumber(r.EntryID),
-		PaidOn: apitypes.OptDate(r.PaidOn), Items: make([]gen.CustomerRefundItem, len(r.Items))}
+		PaidOn: apitypes.OptDate(r.PaidOn), Items: make([]gen.CustomerRefundItem, len(r.Items)), CustomerInvoiceID: apitypes.OptUUID(r.InvoiceID),
+		CustomerInvoiceNumber: apitypes.OptString(r.InvoiceNumber)}
 	if r.EntryYear != nil {
 		out.JournalEntryYear.SetTo(int32(*r.EntryYear))
 	}
@@ -86,6 +87,21 @@ func (e *Endpoints) CreateCustomerRefund(ctx context.Context, req *gen.CustomerR
 		in.Items[i] = ledger.ItemRef{FiscalYear: int16(it.FiscalYear), EntryID: it.JournalEntryID, LineNo: it.LineNo} //nolint:gosec // the contract bounds the year to 1900–2999
 	}
 	r, err := e.RequestRefund(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out, tag, err := e.refundResponse(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CustomerRefundHeaders{ETag: tag, Location: gen.NewOptString("/v1/customer-refunds/" + r.ID.String()), Response: out}, nil
+}
+
+// RefundCustomerCreditMemo implements POST
+// /v1/customer-invoices/{id}:refund (V015).
+func (e *Endpoints) RefundCustomerCreditMemo(ctx context.Context, req *gen.CustomerCreditMemoRefund,
+	params gen.RefundCustomerCreditMemoParams) (gen.RefundCustomerCreditMemoRes, error) {
+	r, err := e.RefundCreditMemo(ctx, params.ID, etag.IfMatch(params.IfMatch), apitypes.Ptr[string](req.PaymentMethod), apitypes.Ptr[string](req.Reference))
 	if err != nil {
 		return nil, err
 	}

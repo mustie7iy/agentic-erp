@@ -31961,6 +31961,7 @@ func (*ConflictHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*ConflictHeaders) redateCostCenterRes()                            {}
 func (*ConflictHeaders) redateProfitCenterRes()                          {}
 func (*ConflictHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*ConflictHeaders) refundCustomerCreditMemoRes()                    {}
 func (*ConflictHeaders) rejectAccrualProposalRes()                       {}
 func (*ConflictHeaders) rejectApprovalRequestRes()                       {}
 func (*ConflictHeaders) rejectBankStatementLineProposalRes()             {}
@@ -45444,6 +45445,35 @@ func (s *CustomerCreditLimitUpdate) SetNextReviewOn(val OptNilDate) {
 	s.NextReviewOn = val
 }
 
+// How a posted credit memo's open credit is paid out to the customer (`refundCustomerCreditMemo`).
+// Ref: #/components/schemas/CustomerCreditMemoRefund
+type CustomerCreditMemoRefund struct {
+	// The company's payment method the refund is paid by; left out, the run chooses by its order.
+	PaymentMethod OptString `json:"payment_method"`
+	// A reference, such as the customer's request; left out, the credit memo's number.
+	Reference OptString `json:"reference"`
+}
+
+// GetPaymentMethod returns the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) GetPaymentMethod() OptString {
+	return s.PaymentMethod
+}
+
+// GetReference returns the value of Reference.
+func (s *CustomerCreditMemoRefund) GetReference() OptString {
+	return s.Reference
+}
+
+// SetPaymentMethod sets the value of PaymentMethod.
+func (s *CustomerCreditMemoRefund) SetPaymentMethod(val OptString) {
+	s.PaymentMethod = val
+}
+
+// SetReference sets the value of Reference.
+func (s *CustomerCreditMemoRefund) SetReference(val OptString) {
+	s.Reference = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CustomerDownPayment
 type CustomerDownPayment struct {
@@ -47337,6 +47367,11 @@ type CustomerRefund struct {
 	PaymentRunID OptUUID `json:"payment_run_id"`
 	// `payment_run_id`'s document number, as the run list and its bank file show it; with status `paid`.
 	PaymentRunNumber OptString `json:"payment_run_number"`
+	// The credit memo the refund pays out (`refundCustomerCreditMemo`, V015); absent for a refund of items
+	// named one by one.
+	CustomerInvoiceID OptUUID `json:"customer_invoice_id"`
+	// `customer_invoice_id`'s document number.
+	CustomerInvoiceNumber OptString `json:"customer_invoice_number"`
 	// The run's payment that paid it.
 	PaymentID OptUUID `json:"payment_id"`
 	// That payment's posting, which cleared the items (`GET /v1/journal-entries/{id}`).
@@ -47454,6 +47489,16 @@ func (s *CustomerRefund) GetPaymentRunID() OptUUID {
 // GetPaymentRunNumber returns the value of PaymentRunNumber.
 func (s *CustomerRefund) GetPaymentRunNumber() OptString {
 	return s.PaymentRunNumber
+}
+
+// GetCustomerInvoiceID returns the value of CustomerInvoiceID.
+func (s *CustomerRefund) GetCustomerInvoiceID() OptUUID {
+	return s.CustomerInvoiceID
+}
+
+// GetCustomerInvoiceNumber returns the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) GetCustomerInvoiceNumber() OptString {
+	return s.CustomerInvoiceNumber
 }
 
 // GetPaymentID returns the value of PaymentID.
@@ -47589,6 +47634,16 @@ func (s *CustomerRefund) SetPaymentRunID(val OptUUID) {
 // SetPaymentRunNumber sets the value of PaymentRunNumber.
 func (s *CustomerRefund) SetPaymentRunNumber(val OptString) {
 	s.PaymentRunNumber = val
+}
+
+// SetCustomerInvoiceID sets the value of CustomerInvoiceID.
+func (s *CustomerRefund) SetCustomerInvoiceID(val OptUUID) {
+	s.CustomerInvoiceID = val
+}
+
+// SetCustomerInvoiceNumber sets the value of CustomerInvoiceNumber.
+func (s *CustomerRefund) SetCustomerInvoiceNumber(val OptString) {
+	s.CustomerInvoiceNumber = val
 }
 
 // SetPaymentID sets the value of PaymentID.
@@ -47734,7 +47789,8 @@ func (s *CustomerRefundHeaders) SetResponse(val CustomerRefund) {
 	s.Response = val
 }
 
-func (*CustomerRefundHeaders) createCustomerRefundRes() {}
+func (*CustomerRefundHeaders) createCustomerRefundRes()     {}
+func (*CustomerRefundHeaders) refundCustomerCreditMemoRes() {}
 
 // A credit item a refund pays out.
 // Ref: #/components/schemas/CustomerRefundItem
@@ -121550,6 +121606,30 @@ type RedeliverWebhookDeliveryUnprocessableEntity Problem
 
 func (*RedeliverWebhookDeliveryUnprocessableEntity) redeliverWebhookDeliveryRes() {}
 
+type RefundCustomerCreditMemoBadRequest Problem
+
+func (*RefundCustomerCreditMemoBadRequest) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoForbidden Problem
+
+func (*RefundCustomerCreditMemoForbidden) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoNotFound Problem
+
+func (*RefundCustomerCreditMemoNotFound) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionFailed Problem
+
+func (*RefundCustomerCreditMemoPreconditionFailed) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoPreconditionRequired Problem
+
+func (*RefundCustomerCreditMemoPreconditionRequired) refundCustomerCreditMemoRes() {}
+
+type RefundCustomerCreditMemoUnprocessableEntity Problem
+
+func (*RefundCustomerCreditMemoUnprocessableEntity) refundCustomerCreditMemoRes() {}
+
 // One case of a regression suite: a supplier invoice and the decision it got when the suite was
 // captured.
 // Ref: #/components/schemas/RegressionCase
@@ -139004,6 +139084,7 @@ func (*ServiceUnavailableHeaders) recordAgentToolCallRes()                   {}
 func (*ServiceUnavailableHeaders) redateCostCenterRes()                      {}
 func (*ServiceUnavailableHeaders) redateProfitCenterRes()                    {}
 func (*ServiceUnavailableHeaders) redeliverWebhookDeliveryRes()              {}
+func (*ServiceUnavailableHeaders) refundCustomerCreditMemoRes()              {}
 func (*ServiceUnavailableHeaders) rejectAccrualProposalRes()                 {}
 func (*ServiceUnavailableHeaders) rejectApprovalRequestRes()                 {}
 func (*ServiceUnavailableHeaders) rejectBankStatementLineProposalRes()       {}
@@ -148055,6 +148136,7 @@ func (*TooManyRequestsHeaders) recountPhysicalInventoryItemsRes()               
 func (*TooManyRequestsHeaders) redateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) redateProfitCenterRes()                          {}
 func (*TooManyRequestsHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*TooManyRequestsHeaders) refundCustomerCreditMemoRes()                    {}
 func (*TooManyRequestsHeaders) rejectAccrualProposalRes()                       {}
 func (*TooManyRequestsHeaders) rejectApprovalRequestRes()                       {}
 func (*TooManyRequestsHeaders) rejectBankStatementLineProposalRes()             {}
@@ -149152,6 +149234,7 @@ func (*UnauthorizedHeaders) recountPhysicalInventoryItemsRes()               {}
 func (*UnauthorizedHeaders) redateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) redateProfitCenterRes()                          {}
 func (*UnauthorizedHeaders) redeliverWebhookDeliveryRes()                    {}
+func (*UnauthorizedHeaders) refundCustomerCreditMemoRes()                    {}
 func (*UnauthorizedHeaders) rejectAccrualProposalRes()                       {}
 func (*UnauthorizedHeaders) rejectApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) rejectBankStatementLineProposalRes()             {}

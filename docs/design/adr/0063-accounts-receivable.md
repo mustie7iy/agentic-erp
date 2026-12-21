@@ -2409,3 +2409,32 @@ from memory), a receivables document of its own (migration 000590,
   a refund. **For the specialist**: whether refunding a taxed advance or a
   credit that carried output tax needs a tax document (a credit note or
   refund voucher) in the UAE or Canada.
+
+### As built V015: a posted credit memo paid out (po:2026-12-02 · po:2026-12-20)
+
+- `POST /v1/customer-invoices/{id}:refund` (`refundCustomerCreditMemo`,
+  permission `receivables.refund.request`, human-only) requests the V011
+  refund of the open credit items of a posted credit memo: its credit
+  items in the customer's account, read through the ledger's
+  `OpenItems.Receivable` and matched by the memo's entry. Everything after
+  is V011's: the items held, the next run paying them, the cancellation.
+  SAP pays a credit memo out the same way, as the customer's open credit a
+  payment run picks up (F110, from memory); there is no separate document.
+- The refund names the memo (`customer_refund.customer_invoice_id`,
+  migration 000593, fixed once requested) and shows its number; without a
+  reference of its own it takes the memo's number, which the payment's
+  remittance then carries.
+- Refusals: not a credit memo (422 `receivables.not_a_credit_memo`), not
+  posted (409 `receivables.invalid_status`), nothing of it open (cleared,
+  netted with a payment, refunded; 422 `receivables.nothing_to_refund`),
+  its credit held by a refund or a run (409 `ledger.item_reserved`).
+- Decided by default: the memo's own items are what is paid out. The
+  ledger clears an item whole, so a memo a payment applied in part has
+  nothing of its own entry open: what is left is a residual item of the
+  payment's entry, which `:refund` refuses (422
+  `receivables.nothing_to_refund`) and `createCustomerRefund` refunds by
+  its line; a down-payment (special G/L) line of a memo is not paid out by this
+  route; refunding a memo needs only the refund permission, as V011.
+- Tests: receivables' `TestRefundCreditMemo`; db's
+  `TestCustomerRefunds` and `TestCustomerRefundsRevert`. Walkthrough step 176
+  (`step_credit_memo_refund`).

@@ -10405,6 +10405,26 @@ type Invoker interface {
 	//
 	// POST /v1/webhook-subscriptions/{id}/deliveries/{delivery_id}:redeliver
 	RedeliverWebhookDelivery(ctx context.Context, params RedeliverWebhookDeliveryParams) (RedeliverWebhookDeliveryRes, error)
+	// RefundCustomerCreditMemo invokes refundCustomerCreditMemo operation.
+	//
+	// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+	// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+	// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+	// itself is not changed): the memo's open credit items in the customer's account become the refund's
+	// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+	// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+	// own, takes the memo's number as its reference. The document is a credit memo (422
+	// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+	// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+	// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+	// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+	// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+	// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+	// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/customer-invoices/{id}:refund
+	RefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (RefundCustomerCreditMemoRes, error)
 	// RejectAccrualProposal invokes rejectAccrualProposal operation.
 	//
 	// A person rejects the close agent's accrual proposal, with a reason (ADR-0058 §8, T64f): its parked
@@ -131398,6 +131418,180 @@ func (c *Client) sendRedeliverWebhookDelivery(ctx context.Context, params Redeli
 
 	stage = "DecodeResponse"
 	result, err := decodeRedeliverWebhookDeliveryResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RefundCustomerCreditMemo invokes refundCustomerCreditMemo operation.
+//
+// Requests a refund of the open credit items of a posted customer credit memo (V015; ADR-0063 As built
+// V015), the same refund `createCustomerRefund` requests (V011), at the memo's version (`If-Match`,
+// its ETag as `getCustomerInvoice` answers it; 412 `request.version_mismatch` otherwise; the memo
+// itself is not changed): the memo's open credit items in the customer's account become the refund's
+// items, held for it, and the next payment run pays them to the customer's bank account. The refund
+// names the memo (`customer_invoice_id`, `customer_invoice_number`) and, without a reference of its
+// own, takes the memo's number as its reference. The document is a credit memo (422
+// `receivables.not_a_credit_memo`) and posted (409 `receivables.invalid_status`); a memo none of whose
+// own credit items is open any longer, cleared against the invoice, netted with a payment or already
+// refunded, is refused (422 `receivables.nothing_to_refund`); what a payment left open of it in part
+// is a residual item of the payment's entry, not the memo's, refunded by naming it in
+// `createCustomerRefund`. A memo whose open credit another refund or a payment run holds is refused
+// (409 `ledger.item_reserved`). The rest is `createCustomerRefund`'s: the customer usable in the
+// company, the payment method, the number range. Audited and published as CustomerRefundChanged.
+// Human-only (`x-agent: false`).
+//
+// POST /v1/customer-invoices/{id}:refund
+func (c *Client) RefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (RefundCustomerCreditMemoRes, error) {
+	res, err := c.sendRefundCustomerCreditMemo(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRefundCustomerCreditMemo(ctx context.Context, request *CustomerCreditMemoRefund, params RefundCustomerCreditMemoParams) (res RefundCustomerCreditMemoRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("refundCustomerCreditMemo"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/customer-invoices/{id}:refund"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RefundCustomerCreditMemoOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/customer-invoices/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":refund"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRefundCustomerCreditMemoRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RefundCustomerCreditMemoOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRefundCustomerCreditMemoResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

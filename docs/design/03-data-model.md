@@ -5357,6 +5357,9 @@ erDiagram
   1): the open credit item (fiscal year, entry, line; once per refund,
   `customer_refund_item_once`), the credit paid out (more than zero) and
   its posting date; insert-only. Permission `receivables.refund.request`.
+  A refund of a credit memo (V015, migration 000593) names it
+  (`customer_invoice_id`, a customer invoice of the tenant,
+  `customer_refund_invoice_fkey`), fixed once requested.
   The refund reserves its items in `ledger.item_reservation`, whose
   `owner_context` takes `receivables` beside `payments` (000590, validated
   by 000591).

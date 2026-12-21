@@ -264,8 +264,14 @@ func TestRefundDatabaseFailures(t *testing.T) {
 	item := gen.ClearingItemRef{JournalEntryID: uuid.MustParse(entry)}
 	pgtest.Scan(t, `SELECT fiscal_year, line_no FROM ledger.journal_line WHERE tenant_id = $1 AND journal_entry_id = $2 AND partner_id = $3`,
 		[]any{e.Tenant.ID, entry, e.customer}, &item.FiscalYear, &item.LineNo)
+	memo := e.post(t, e.entered(t, e.memo(e.customer, "", "2026-03-10", e.item("12.00", ""))), "2026-03-12")
+	memoID, memoTag := uuid.MustParse(memo["id"].(string)), version(memo)
 	f := refundPorts()
 	calls := map[string]func(ctx context.Context) error{
+		"memo": func(ctx context.Context) error {
+			_, err := h.RefundCustomerCreditMemo(ctx, &gen.CustomerCreditMemoRefund{}, gen.RefundCustomerCreditMemoParams{ID: memoID, IfMatch: memoTag})
+			return err
+		},
 		"request": func(ctx context.Context) error {
 			_, err := h.CreateCustomerRefund(ctx, &gen.CustomerRefundCreate{LegalEntityID: e.DE, CustomerID: e.customer, Items: []gen.ClearingItemRef{item}},
 				gen.CreateCustomerRefundParams{})

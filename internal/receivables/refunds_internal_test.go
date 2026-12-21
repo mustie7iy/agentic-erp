@@ -82,7 +82,8 @@ func (r runs) RefundRunOf(context.Context, uuid.UUID, uuid.UUID) (string, bool, 
 	return r.run, r.held, r.err
 }
 
-// TestRefundPorts: a failing payment method check is an error; a refund
+// TestRefundPorts: a failing payment method check is an error, an active
+// method passes; a refund
 // a live run pays is refused naming the run; a failing run check is an
 // error.
 func TestRefundPorts(t *testing.T) {
@@ -90,6 +91,9 @@ func TestRefundPorts(t *testing.T) {
 	code := "T"
 	if err := (&Endpoints{Methods: methods{err: down}}).refundMethod(context.Background(), uuid.New(), &code); !errors.Is(err, down) {
 		t.Errorf("method check failing: got %v, want %v", err, down)
+	}
+	if err := (&Endpoints{Methods: methods{ok: true}}).refundMethod(context.Background(), uuid.New(), &code); err != nil {
+		t.Errorf("an active method: got %v, want nil", err)
 	}
 	r := Refund{ID: uuid.New(), DocumentNumber: "RF1"}
 	err := (&Endpoints{Runs: runs{run: "PR7", held: true}}).notInRun(context.Background(), r)

@@ -2609,6 +2609,10 @@ type RedeliverWebhookDeliveryRes interface {
 	redeliverWebhookDeliveryRes()
 }
 
+type RefundCustomerCreditMemoRes interface {
+	refundCustomerCreditMemoRes()
+}
+
 type RejectAccrualProposalRes interface {
 	rejectAccrualProposalRes()
 }

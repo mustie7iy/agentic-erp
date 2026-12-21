@@ -67,6 +67,11 @@ func TestCustomerRefunds(t *testing.T) {
 		{"an item of nothing", item(requested, 3, 0, id()), "customer_refund_item_amount_check"},
 		{"an item numbered 0", item(requested, 0, 100, id()), "customer_refund_item_item_no_check"},
 		{"an item of no refund", item(id(), 1, 100, id()), "customer_refund_item_tenant_id_customer_refund_id_fkey"},
+		{"a credit memo of nothing", func(tx pgx.Tx) error {
+			return exec(tx, `INSERT INTO receivables.customer_refund (tenant_id, id, document_number, legal_entity_id, customer_id, currency, amount,
+				requested_on, status, customer_invoice_id, created_by, updated_by) VALUES ($1, $2, 'X2', $3, $4, 'USD', 100, '2026-04-02', 'requested', $5, $6, $6)`,
+				f.tenant, id(), f.entity, f.supplier, id(), f.actor)
+		}, "customer_refund_invoice_fkey"},
 	} {
 		t.Run(c.name, func(t *testing.T) { failsOn(t, asApp(t, f.tenant, c.insert), c.fails) })
 	}
@@ -92,6 +97,7 @@ func TestCustomerRefunds(t *testing.T) {
 		{"requested again once paid", paid, "status = 'requested', payment_run_id = NULL, payment_id = NULL, entry_year = NULL, entry_id = NULL, paid_on = NULL",
 			"customer_refund_lifecycle"},
 		{"its payment changed", paid, "payment_id = gen_random_uuid()", "customer_refund_fixed"},
+		{"its credit memo changed", requested, "customer_invoice_id = gen_random_uuid()", "customer_refund_fixed"},
 	} {
 		t.Run(c.name, func(t *testing.T) { failsOn(t, asApp(t, f.tenant, update(c.row, c.set)), c.fail) })
 	}
@@ -157,7 +163,8 @@ func TestRefundPayments(t *testing.T) {
 }
 
 // TestCustomerRefundsRevert: 000592's and 000591's downs undo the index and
-// the validation; a reservation is the ledger's payments' or receivables'
+// the validation (000593's down first, refused while a refund names a
+// credit memo); a reservation is the ledger's payments' or receivables'
 // alone; 000590's down is refused while a refund, a refund's payment or
 // exclusion or a refund's reservation exists, and with none drops the
 // tables and the column and restores the kinds and owners, validated.
@@ -174,9 +181,26 @@ func TestCustomerRefundsRevert(t *testing.T) {
 	}
 	f := fixtureIDs()
 	if err := exec(tx, `INSERT INTO receivables.customer_refund (tenant_id, id, document_number, legal_entity_id, customer_id, currency, amount,
-		requested_on, status, created_by, updated_by) VALUES ($1, $2, 'RF1', $3, $4, 'USD', 100, '2026-04-02', 'requested', $5, $5)`,
-		f.tenant, id(), f.entity, f.supplier, f.actor); err != nil {
+		requested_on, status, created_by, updated_by, customer_invoice_id) VALUES ($1, $2, 'RF1', $3, $4, 'USD', 100, '2026-04-02', 'requested', $5, $5, $6)`,
+		f.tenant, id(), f.entity, f.supplier, f.actor, id()); err != nil {
 		t.Fatal(err)
+	}
+	// 000593's down is refused while a refund names a credit memo (V015).
+	memo := migrationNamed(t, "000593_customer_refund_invoice").Down
+	failsWith(t, savepoint(tx, memo), "customer refunds name credit memos")
+	if err := exec(tx, `UPDATE receivables.customer_refund SET customer_invoice_id = NULL`); err != nil { // the trigger is off in replica mode
+		t.Fatal(err)
+	}
+	if err := exec(tx, memo); err != nil {
+		t.Fatalf("000593's down without a credit memo named: %v", err)
+	}
+	var column bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'receivables' AND table_name = 'customer_refund'
+		AND column_name = 'customer_invoice_id')`).Scan(&column); err != nil {
+		t.Fatal(err)
+	}
+	if column {
+		t.Error("after reverting 000593: got customer_invoice_id, want it dropped")
 	}
 	for _, name := range []string{"000592_payment_refund_once", "000591_customer_refunds_validate"} {
 		if err := exec(tx, migrationNamed(t, name).Down); err != nil {

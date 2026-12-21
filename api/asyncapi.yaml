@@ -6760,6 +6760,8 @@ components:
         item_count: {type: integer, minimum: 1, description: 'How many credit items the refund pays out.'}
         payment_run_id: {$ref: '#/components/schemas/NullableUuid', description: '`payments.payment_run.id` of the run that paid it; null until paid.'}
         payment_run_number: {type: [string, 'null'], description: 'The document number of `payment_run_id`, as its bank file and the run list show it; null until paid.'}
+        customer_invoice_id: {$ref: '#/components/schemas/NullableUuid', description: 'The credit memo the refund pays out (V015), or null. Added within v1; consumers ignore it if absent.'}
+        customer_invoice_number: {type: [string, 'null'], description: 'The document number of `customer_invoice_id`, or null.'}
         payment_id: {$ref: '#/components/schemas/NullableUuid', description: "`payments.payment.id` of the run's payment that paid it."}
         journal_entry_id: {$ref: '#/components/schemas/NullableUuid', description: "`ledger.journal_entry.id` of that payment's posting."}
         journal_entry_year: {type: [integer, 'null'], description: "That entry's fiscal year."}

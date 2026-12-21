@@ -658,6 +658,7 @@ const (
 	RedateCostCenterOperation                            OperationName = "RedateCostCenter"
 	RedateProfitCenterOperation                          OperationName = "RedateProfitCenter"
 	RedeliverWebhookDeliveryOperation                    OperationName = "RedeliverWebhookDelivery"
+	RefundCustomerCreditMemoOperation                    OperationName = "RefundCustomerCreditMemo"
 	RejectAccrualProposalOperation                       OperationName = "RejectAccrualProposal"
 	RejectApprovalRequestOperation                       OperationName = "RejectApprovalRequest"
 	RejectBankStatementLineProposalOperation             OperationName = "RejectBankStatementLineProposal"

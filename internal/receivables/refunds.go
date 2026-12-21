@@ -55,6 +55,10 @@ type Refund struct {
 	Currency       string
 	Exponent       int
 	Amount         money.Minor
+	// InvoiceID and InvoiceNumber are the credit memo the refund pays out
+	// (refundCustomerCreditMemo, V015), or nil.
+	InvoiceID     *uuid.UUID
+	InvoiceNumber *string
 	// PaymentMethod is the method the refund is paid by, or nil: the run
 	// chooses as for a supplier's items that fix none.
 	PaymentMethod *string
@@ -102,6 +106,8 @@ type RefundInput struct {
 	Items         []ledger.ItemRef
 	PaymentMethod *string
 	Reference     *string
+	// InvoiceID is the credit memo the refund pays out (V015), or nil.
+	InvoiceID *uuid.UUID
 }
 
 // PaymentMethods says whether a code is an active payment method of the
@@ -123,14 +129,15 @@ const refundSelect = `SELECT d.id, d.document_number, d.legal_entity_id, d.custo
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'fiscal_year', i.fiscal_year, 'journal_entry_id', i.journal_entry_id, 'line_no', i.line_no,
 			'amount', i.amount, 'posting_date', i.posting_date::timestamp AT TIME ZONE 'UTC') ORDER BY i.item_no)
 		 FROM receivables.customer_refund_item i WHERE i.tenant_id = d.tenant_id AND i.customer_refund_id = d.id),
-		d.version, d.created_at, d.created_by, d.updated_at, d.updated_by
+		d.version, d.created_at, d.created_by, d.updated_at, d.updated_by, d.customer_invoice_id,
+		(SELECT v.document_number FROM receivables.customer_invoice v WHERE v.tenant_id = d.tenant_id AND v.id = d.customer_invoice_id)
 	FROM receivables.customer_refund d JOIN ref.currency c ON c.code = d.currency`
 
 func scanRefund(row pgx.Row) (Refund, error) {
 	var r Refund
 	columns := []any{&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.CustomerID, &r.Currency, &r.Exponent, &r.Amount, &r.PaymentMethod, &r.Reference,
 		&r.RequestedOn, &r.Status, &r.CancelReason, &r.PaymentRunID, &r.PaymentRunNumber, &r.PaymentID, &r.EntryYear, &r.EntryID, &r.PaidOn, &r.Items}
-	columns = append(columns, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy)
+	columns = append(columns, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy, &r.InvoiceID, &r.InvoiceNumber)
 	return r, errs.Wrapf(row.Scan(columns...), "scan customer refund")
 }
 
@@ -210,6 +217,7 @@ func (e *Endpoints) RequestRefund(ctx context.Context, in RefundInput) (Refund, 
 		return Refund{}, err
 	}
 	r.ID, r.LegalEntityID, r.CustomerID, r.PaymentMethod, r.Reference, r.Status = uuid.Must(uuid.NewV7()), le.ID, in.CustomerID, in.PaymentMethod, in.Reference, RefundRequested
+	r.InvoiceID = in.InvoiceID
 	if err := insertRefund(ctx, tx, p, r); err != nil {
 		return Refund{}, err
 	}
@@ -221,6 +229,49 @@ func (e *Endpoints) RequestRefund(ctx context.Context, in RefundInput) (Refund, 
 		return Refund{}, err
 	}
 	return e.recordRefund(ctx, tx, r.ID, "request", nil)
+}
+
+// RefundCreditMemo requests a refund of what is still open of posted
+// credit memo id at its version (V015, ADR-0063 As built V015): its open credit items in
+// the customer's account, through RequestRefund, naming the memo and, by
+// default, taking its number as the reference. A memo whose credit is no
+// longer open is refused (422 receivables.nothing_to_refund); one a refund
+// or run holds is refused by the ledger's reservation (409
+// ledger.item_reserved).
+func (e *Endpoints) RefundCreditMemo(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, method, reference *string) (Refund, error) {
+	v, err := GetInvoice(ctx, id)
+	if err != nil {
+		return Refund{}, err
+	}
+	if err := ifMatch(v.Version); err != nil {
+		return Refund{}, err
+	}
+	switch {
+	case v.Kind != KindCreditMemo:
+		return Refund{}, problem.Invalid("receivables.not_a_credit_memo", "id", v.DocumentNumber+" is a "+v.Kind+"; only a credit memo is paid out.")
+	case v.Status != Posted || v.EntryID == nil:
+		return Refund{}, problem.Conflict("receivables.invalid_status", "Credit memo "+v.DocumentNumber+" is "+v.Status+"; only a posted one is paid out.")
+	}
+	open, err := e.OpenItems.Receivable(ctx, v.LegalEntityID, []uuid.UUID{v.CustomerID})
+	if err != nil {
+		return Refund{}, fmt.Errorf("receivables: open items of credit memo %s: %w", v.DocumentNumber, err)
+	}
+	var items []ledger.ItemRef
+	for _, it := range open {
+		if it.EntryID == *v.EntryID && it.SpecialGL == nil && it.Amount < 0 {
+			items = append(items, it.ItemRef)
+		}
+	}
+	if len(items) == 0 {
+		return Refund{}, problem.Invalid("receivables.nothing_to_refund", "id", "Nothing of credit memo "+v.DocumentNumber+
+			" is open: it was cleared, netted with a payment or refunded. What a payment left open of it in part is a residual item of the payment's entry,"+
+			" refunded with createCustomerRefund.")
+	}
+	if reference == nil {
+		reference = &v.DocumentNumber
+	}
+	return e.RequestRefund(ctx, RefundInput{LegalEntityID: v.LegalEntityID, CustomerID: v.CustomerID, Items: items, PaymentMethod: method,
+		Reference: reference, InvoiceID: &v.ID})
 }
 
 // refundOwner is the refund as the holder of the items it reserves in the
@@ -306,9 +357,9 @@ func (e *Endpoints) refundNumber(ctx context.Context, legalEntity uuid.UUID, day
 // insertRefund stores a requested refund and its items.
 func insertRefund(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Refund) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_refund (tenant_id, id, document_number, legal_entity_id, customer_id, currency, amount,
-			payment_method, reference, requested_on, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`, p.TenantID, r.ID, r.DocumentNumber, r.LegalEntityID, r.CustomerID, r.Currency,
-		r.Amount, r.PaymentMethod, r.Reference, r.RequestedOn, r.Status, p.ID); err != nil {
+			payment_method, reference, requested_on, status, created_by, updated_by, customer_invoice_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13)`, p.TenantID, r.ID, r.DocumentNumber, r.LegalEntityID, r.CustomerID, r.Currency,
+		r.Amount, r.PaymentMethod, r.Reference, r.RequestedOn, r.Status, p.ID, r.InvoiceID); err != nil {
 		return fmt.Errorf("receivables: insert customer refund %s: %w", r.ID, err)
 	}
 	nos, years, nums := make([]int32, len(r.Items)), make([]int16, len(r.Items)), make([]int32, len(r.Items))
@@ -349,9 +400,10 @@ func recordRefundChange(ctx context.Context, entities LegalEntities, partners Pa
 	payload := map[string]any{"customer_refund_id": r.ID, "document_number": r.DocumentNumber, "legal_entity_id": r.LegalEntityID,
 		"legal_entity_code": le.Code, "customer_id": r.CustomerID, "customer_number": names[r.CustomerID].Number, "change": change,
 		"previous_status": previous, "status": r.Status, "amount": money.EventAmount(r.Amount, r.Currency, r.Exponent), "payment_method": r.PaymentMethod,
-		"item_count": len(r.Items), "payment_run_id": r.PaymentRunID, "payment_run_number": r.PaymentRunNumber, "payment_id": r.PaymentID, "journal_entry_id": r.EntryID, "journal_entry_year": r.EntryYear}
+		"item_count": len(r.Items), "payment_run_id": r.PaymentRunID, "payment_run_number": r.PaymentRunNumber, "payment_id": r.PaymentID, "journal_entry_id": r.EntryID, "journal_entry_year": r.EntryYear,
+		"customer_invoice_id": r.InvoiceID, "customer_invoice_number": r.InvoiceNumber}
 	detail := map[string]any{"document_number": r.DocumentNumber, "status": r.Status, "amount": r.Amount.Plain(r.Exponent), "currency": r.Currency,
-		"items": len(r.Items), "payment_method": r.PaymentMethod, "cancel_reason": r.CancelReason, "payment_run_id": r.PaymentRunID,
+		"items": len(r.Items), "customer_invoice_id": r.InvoiceID, "payment_method": r.PaymentMethod, "cancel_reason": r.CancelReason, "payment_run_id": r.PaymentRunID,
 		"payment_run_number": r.PaymentRunNumber, "payment_id": r.PaymentID,
 		"journal_entry_id": r.EntryID}
 	if err := audit.Record(ctx, "receivables.customer_refund."+change, "receivables.customer_refund", r.ID, detail,

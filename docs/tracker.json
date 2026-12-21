@@ -1261,6 +1261,13 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "An AR accountant pays a posted customer credit memo out: :refund requests the refund of its open credit items, naming the memo, which the next payment run pays to the customer's bank account as any refund; a memo not posted, not a credit memo or with nothing open is refused",
+        "r": "V015 · db/migrations/000593 · POST /v1/customer-invoices/{id}:refund · customer_invoice_id and customer_invoice_number on CustomerRefund and CustomerRefundChanged · TestRefundCreditMemo, db TestCustomerRefunds, TestCustomerRefundsRevert · walkthrough step 176 (step_credit_memo_refund) · ADR-0063 As built V015",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063",
+        "c": []
+       },
+       {
         "s": "T",
         "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, output tax corrected on a payment difference, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items and reason codes from configuration are T75f, T75g, T75h, T75i, T75n and T75o; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
@@ -1297,7 +1304,7 @@
        },
        {
         "s": "T",
-        "t": "later: customer credit memo variants: credit memos from returns and credit memo requests, paying a credit out, a debit memo naming the invoice it adds to, reversal reason codes (debit memos and reversing a credit memo or debit memo are T75j and T75k; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: customer credit memo variants: credit memos from returns and credit memo requests, a debit memo naming the invoice it adds to, reversal reason codes (debit memos and reversing a credit memo or debit memo are T75j and T75k, paying a credit out V011 and V015; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75d, Later · docs/design/plan-depth-3.md §cm, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []

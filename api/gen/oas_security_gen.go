@@ -704,6 +704,7 @@ var operationRolesOidc = map[string][]string{
 	RedateCostCenterOperation:                            []string{},
 	RedateProfitCenterOperation:                          []string{},
 	RedeliverWebhookDeliveryOperation:                    []string{},
+	RefundCustomerCreditMemoOperation:                    []string{},
 	RejectAccrualProposalOperation:                       []string{},
 	RejectApprovalRequestOperation:                       []string{},
 	RejectBankStatementLineProposalOperation:             []string{},
