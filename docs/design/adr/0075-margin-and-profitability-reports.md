@@ -619,5 +619,75 @@ owner's digest:
   than wrap. No page: a chart has at most 30 groups.
 - **Permissions as the margin report's**: `controlling.margin.read` and
   `ledger.entry.read`. Company level only: levels by profitability
-  segment and by hierarchy node are V164's, against plan and the previous
-  year V165's.
+  segment and by hierarchy node are V164's (below), against plan and the
+  previous year V165's.
+
+### V164 Margin levels by profitability segment and by hierarchy node (no migration)
+
+Lane margin2, 2026-12-21 (product owner 2026-12-02 and 2026-12-20,
+approved variant V164). Two reads give V163's account groups and margin
+levels in two layouts: `GET /v1/segment-margin-level-report`
+(`getSegmentMarginLevelReport`) per profitability segment and
+`GET /v1/hierarchy-margin-level-report`
+(`getHierarchyMarginLevelReport`) per node of a profit center hierarchy.
+Decided by default, for the product owner's digest:
+
+- **V163's groups and signs, per row.** Each row has every group's amount
+  and every level's margin by code, in the order of the report's `lines`,
+  with what no group holds and the result of its lines, as V163 adds them
+  up for the company. The report's `lines`, `not_grouped` and
+  `period_result` are the selection's figures: the company's, as V163
+  gives them, or, by segment with `customer_id` or `item_key`, the
+  selected segments' sum. A chart without groups answers
+  `levels_named: false`, empty lines and each row's result.
+- **By segment, as V157 reads segments**: the lines' segments from
+  `profitability_segment_balance` and the queued lines, on every income
+  statement account (V163's accounts, not V157's revenue and cost of
+  sales only); a segment whose income statement accounts all net to zero
+  has no row; rows by the segment's id, the unassigned row last (present
+  when one of its figures is not zero), paged and named as V157's
+  (`segmentSelect`, `segmentNaming`, shared). The permissions are V157's,
+  `controlling.profitability.read` and `ledger.entry.read`, since a row
+  names its customer.
+- **By node, as the profit center report reads a node.** A node's figures
+  are the lines of the profit centers placed at it and below it under
+  today's tree (hierarchies are not time-dependent, ADR-0050 decision P7),
+  the profit center each line carries (`assignment_balance` and the queued
+  lines, `profitCenterBalances`). The rows are the node asked for
+  (`hierarchy_node_id`, the root by default) and every node below it in
+  tree order, each with its parent and level; every node has a row, with
+  zeros when nothing is posted below it, since the tree is the layout. A
+  node holds its children, so the rows do not add up: `outside_node` is
+  what the node asked for does not hold (the lines without a profit
+  center and the profit centers outside it), and the node's row plus it
+  is the company. `hierarchy_id` is required: a tenant may have
+  alternative hierarchies beside the standard one, and the layout is the
+  caller's choice; one that is no profit center hierarchy of the tenant,
+  or a node outside it, is 422 `request.reference_not_found` on its
+  field. Permissions as V163's, `controlling.margin.read` and
+  `ledger.entry.read`.
+- **Pages of a tree by path.** Nodes come in the order of their paths
+  from the root, each step a node's position and code (codes are unique
+  in a hierarchy), siblings at one position by code in byte order, not
+  the database's collation, which ignores `-` and `_` and would let a
+  page's cursor skip or repeat a sibling (review round 1); a page token holds the last
+  node's path, so a page starts after it even when the tree changed
+  between two pages (`TestHierarchyMarginLevelReportPages`), and no
+  token is refused because a node moved.
+- **One statement each** (`ledger.AssignmentBalances.SegmentGroupBalances`,
+  `NodeGroupBalances`): the rows, what they leave and the whole are of one
+  database state; V163's statement end (`groupFigures`) adds up every
+  set, every sum and margin a bigint, so a figure beyond it fails the
+  read. The segments' characteristics are read by a second statement:
+  a segment never changes (V158).
+- **Budget:** `TestSegmentMarginLevelReportBudget` (a page of 100 of
+  21,000 segments over V157's 1,008,000 segment balances, 360,000 period
+  balances and 100 queued entries) and `TestHierarchyMarginLevelReportBudget`
+  (a page of 100 of 111 nodes over 100 profit centers and 720,000
+  balances): p95 2.34 s and 1.86 s on a development machine under load
+  (2026-12-21), within the 3 s of the other margin reports.
+- **Not built:** the profit centers themselves as rows below their nodes
+  (the margin report by profit center gives them), cost center
+  hierarchies (revenue is not on cost centers), comparison by segment or
+  by node (V165 compares the company's levels), the group's currency,
+  drill-down to journal entries, export.

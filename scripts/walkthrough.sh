@@ -24806,7 +24806,7 @@ ask_agent_served() {
 # organization and product group (V159, profitability_sales_org), and
 # Maple's margin by levels (V163, profitability_margin_levels).
 step_profitability_segments() {
-  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163)"
+  heading "Step 175 — Profitability segments on journal lines: the accounts that carry one named through a governed change; a billing document's revenue line derives Northwind and its item key at posting; the goods issue's cost of goods sold line and its reversal carry Northwind and the material's key; manual lines enter their segments and the reversal copies them; a segment on the bank account refused; the contribution margin by segment, its totals the margin report's (V157), with each segment's region, sales organization and product group (V159); the margin by levels (V163), by segment and by hierarchy node (V164)"
   local base cr request sales bank order doc entry tag je number
   local segments='.lines[] | "  \(.account_id | acct): \(.amount.amount) \(.amount.currency)\(if .profitability_segment then ", segment \(.profitability_segment.customer_number // "-") \(.profitability_segment.customer_name // "") \(.profitability_segment.item_key // "-"), region \(.profitability_segment.region // "-"), sales organization \(.profitability_segment.sales_organization_code // "-"), product group \(.profitability_segment.product_group // "-")" else "" end)"'
   local further='[.lines[] | select(.profitability_segment) | "\(.profitability_segment.region // "-") \(.profitability_segment.sales_organization_code // "-") \(.profitability_segment.product_group // "-")"] | join(", ")'
@@ -24911,6 +24911,7 @@ step_profitability_segments() {
   expect "an earlier billing document's lines carrying a segment" "$(field "$carried")" ""
   profitability_segment_margin
   profitability_margin_levels
+  profitability_margin_layouts
   passed
 }
 
@@ -24998,6 +24999,41 @@ profitability_margin_levels() {
     "$(field "$cents"' .lines[4].amount.amount | cents')"
   expect "every income statement account in a group" "$(field .not_grouped.amount)" "0.00"
   expect "the operating result, the period's result" "$(field '.lines[4].amount.amount')" "$(field .period_result.amount)"
+}
+
+# profitability_margin_layouts is V164 (ADR-0075 As built V164): Carla
+# reads Maple's margin levels by profitability segment, Northwind's
+# BRACKET-M8 with the revenue the segment margin report gives it, the rows
+# adding up to the company's levels; and by node of the standard profit
+# center hierarchy, the root and every node below it in tree order, the
+# root and what it does not hold adding up to the company's levels.
+profitability_margin_layouts() {
+  local revenue hierarchy
+  local cents='def cents: sub("\\."; "") | tonumber;'
+  local row='"  \(if .unassigned then "no segment" else "\(.customer_number // "-") \(.customer_name // "") \(.item_key // "-")" end): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  local node='"  \([range(1; .level)] | map("  ") | join(""))\(.code) \(.name): \([.lines[] | "\(.code) \(.amount.amount)"] | join(", ")); result \(.period_result.amount) \(.period_result.currency)"'
+  as carla
+  QUIET=1 api 200 '' getSegmentMarginReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "customer_id=$CUSTOMER" -p item_key=BRACKET-M8
+  revenue=$(field '.items[0].revenue.amount')
+  say "Carla reads the same levels by profitability segment (ADR-0075 As built V164): each segment's amount of every"
+  say "group and level, the lines without a segment the last row:"
+  api 200 "\"margin levels by segment of $YEAR in \(.currency): \([.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $row)" \
+    getSegmentMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p page_size=500
+  expect "Northwind's BRACKET-M8's revenue group, the segment margin report's revenue" \
+    "$(field '[.items[] | select(.customer_id == "'"$CUSTOMER"'" and .item_key == "BRACKET-M8") | .lines[] | select(.code == "REVENUE") | .amount.amount] | join(", ")')" "$revenue"
+  expect "the rows add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ([.items[].lines[] | select(.code == $l.code) | .amount.amount | cents] | add // 0) == ($l.amount.amount | cents)] | all')" true
+  expect "the last row" "$(field '.items[-1].unassigned')" true
+  QUIET=1 api 200 '' listHierarchies -p kind=profit_center -p is_standard=true
+  hierarchy=$(field '.items[0].id')
+  say "And by node of the standard profit center hierarchy: each node the profit centers at it and below it, so a"
+  say "node holds its children; the root and what it does not hold (the lines without a profit center) make the company:"
+  api 200 "\"margin levels by node of \(.hierarchy_code) in \(.currency); outside the root: \([.outside_node.lines[] | \"\(.code) \(.amount.amount)\"] | join(\", \"))\", (.items[] | $node)" \
+    getHierarchyMarginLevelReport -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR" -p "hierarchy_id=$hierarchy" -p page_size=500
+  expect "the first row, the root" "$(field '.items[0].level')" 1
+  expect "the root and what it does not hold add up to the company's groups and levels" \
+    "$(field "$cents"' [.lines[] as $l | ((.items[0].lines[] | select(.code == $l.code) | .amount.amount | cents) + (.outside_node.lines[] | select(.code == $l.code) | .amount.amount | cents)) == ($l.amount.amount | cents)] | all')" true
+  expect "PC-MTL's node EAST among the rows" "$(field '[.items[] | select(.code == "EAST")] | length')" 1
 }
 
 # profitability_sales_org is V159 (ADR-0075 As built V159): Ada creates

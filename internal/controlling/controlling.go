@@ -166,6 +166,8 @@ type Ledger interface {
 	Margin(ctx context.Context, q ledger.MarginQuery) (ledger.Margin, error)
 	SegmentMargin(ctx context.Context, q ledger.SegmentMarginQuery) (ledger.SegmentMargin, error)
 	GroupBalances(ctx context.Context, q ledger.GroupsQuery) (ledger.Groups, error)
+	SegmentGroupBalances(ctx context.Context, q ledger.SegmentGroupsQuery) (ledger.SegmentGroups, error)
+	NodeGroupBalances(ctx context.Context, q ledger.NodeGroupsQuery) (ledger.NodeGroups, error)
 	CenterNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.CenterName, error)
 	AccountNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]ledger.AccountRef, error)
 	PlanCodes(ctx context.Context, le uuid.UUID, accounts, costCenters, profitCenters []string) (ledger.PlanCodes, error)

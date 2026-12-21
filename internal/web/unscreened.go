@@ -89,6 +89,7 @@ const (
 	uTaxAudit      = "No screen yet, and no tracker leaf plans one: the FTA VAT Audit File."
 	uSegmentMargin = "No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157)."
 	uMarginLevels  = "No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163)."
+	uMarginLayouts = "No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164)."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -162,8 +163,10 @@ var unscreened = map[string]noScreen{
 	// configuration
 	"applyCountryPack": {catLater, rPackApply, "T73k"},
 	// controlling
-	"getSegmentMarginReport": {catUndecided, uSegmentMargin, ""},
-	"getMarginLevelReport":   {catUndecided, uMarginLevels, ""},
+	"getSegmentMarginReport":        {catUndecided, uSegmentMargin, ""},
+	"getMarginLevelReport":          {catUndecided, uMarginLevels, ""},
+	"getSegmentMarginLevelReport":   {catUndecided, uMarginLayouts, ""},
+	"getHierarchyMarginLevelReport": {catUndecided, uMarginLayouts, ""},
 	// consolidation
 	"getConsolidationGroup":            {catMachine, rOneByID, ""},
 	"getConsolidatedAssetHistorySheet": {catUndecided, uConsolidation, ""},

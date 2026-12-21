@@ -24,7 +24,7 @@ An operation without a screen is in one of four categories:
 | collections | 27 | 11 | 0 | 0 | 1 | 15 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 11 | 1 | 0 | 0 | 2 |
-| controlling | 52 | 50 | 0 | 0 | 0 | 2 |
+| controlling | 54 | 50 | 0 | 0 | 0 | 4 |
 | credit | 7 | 6 | 1 | 0 | 0 | 0 |
 | einvoicing | 15 | 4 | 1 | 0 | 0 | 10 |
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 9 | 0 | 0 | 0 | 4 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 791 | 598 | 22 | 5 | 18 | 148 |
+| **All** | 793 | 598 | 22 | 5 | 18 | 150 |
 
 ## agents
 
@@ -403,11 +403,13 @@ An operation without a screen is in one of four categories:
 | `createStatisticalKeyFigurePosting` | Post a statistical key figure's values | `POST /key-figures/{id}/post` |
 | `listStatisticalKeyFigureValues` | List a statistical key figure's values of a period | `GET /key-figures/{id}` |
 
-### Without a screen (2)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
+| `getHierarchyMarginLevelReport` | Read a company's margin levels by profit center hierarchy node | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
 | `getMarginLevelReport` | Read a company's margin levels | undecided | No screen yet, and no tracker leaf plans one: the margin by levels and account groups (ADR-0075 As built V163). |
+| `getSegmentMarginLevelReport` | Read a company's margin levels by profitability segment | undecided | No screen yet, and no tracker leaf plans one: the margin by levels per profitability segment and per hierarchy node (ADR-0075 As built V164). |
 | `getSegmentMarginReport` | Read a company's contribution margin by profitability segment | undecided | No screen yet, and no tracker leaf plans one: contribution margin by profitability segment (ADR-0075 As built V157). |
 
 ## credit

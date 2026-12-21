@@ -62418,6 +62418,240 @@ func (s *Server) handleGetHierarchyRequest(args [1]string, argsEscaped bool, w h
 	}
 }
 
+// handleGetHierarchyMarginLevelReportRequest handles getHierarchyMarginLevelReport operation.
+//
+// A legal entity's margin by levels per node of a profit center hierarchy over a range of periods of a
+// fiscal year (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal
+// entity's local currency, exact at the moment of the read: the account groups and margin levels of
+// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per node from the
+// lines of the profit centers placed at the node and below it under today's tree, the profit center
+// each line carries as `listProfitCenterBalances` shows it. The rows are the node asked for
+// (`hierarchy_node_id`, by default the root) and every node below it, in tree order (each after its
+// parent, siblings by position and then code in byte order), each with its parent and its level (the
+// root's 1), the amount of each group and level by its code, in the order of `lines`, what no group
+// holds and the result; every node has a row, with zeros when nothing is posted below it. A node's
+// figures hold its children's, so the rows do not add up: `lines`, `not_grouped` and `period_result`
+// are the legal entity's, as `getMarginLevelReport` gives them, and `outside_node` is what the node
+// asked for does not hold of them (the lines without a profit center and the profit centers outside
+// the node), so the node's row plus `outside_node` is the legal entity's. When the configuration names
+// no group for the chart, `levels_named` is false and every `lines` is empty. A hierarchy that is not
+// one of the tenant's profit center hierarchies, or a node that is not in it, is 422
+// `request.reference_not_found` on `hierarchy_id` or `hierarchy_node_id`; a legal entity that does not
+// exist or that the caller cannot act in is answered as missing (422 `request.reference_not_found` on
+// `legal_entity_id`). The figures are ledger amounts, so besides `controlling.margin.read` the caller
+// needs `ledger.entry.read`, as for `getMarginLevelReport` (`x-also-permissions`).
+//
+// GET /v1/hierarchy-margin-level-report
+func (s *Server) handleGetHierarchyMarginLevelReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getHierarchyMarginLevelReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/hierarchy-margin-level-report"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetHierarchyMarginLevelReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetHierarchyMarginLevelReportOperation,
+			ID:   "getHierarchyMarginLevelReport",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetHierarchyMarginLevelReportOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetHierarchyMarginLevelReportParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetHierarchyMarginLevelReportRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetHierarchyMarginLevelReportOperation,
+			OperationSummary: "Read a company's margin levels by profit center hierarchy node",
+			OperationID:      "getHierarchyMarginLevelReport",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "fiscal_year",
+					In:   "query",
+				}: params.FiscalYear,
+				{
+					Name: "fiscal_period_from",
+					In:   "query",
+				}: params.FiscalPeriodFrom,
+				{
+					Name: "fiscal_period_to",
+					In:   "query",
+				}: params.FiscalPeriodTo,
+				{
+					Name: "hierarchy_id",
+					In:   "query",
+				}: params.HierarchyID,
+				{
+					Name: "hierarchy_node_id",
+					In:   "query",
+				}: params.HierarchyNodeID,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetHierarchyMarginLevelReportParams
+			Response = GetHierarchyMarginLevelReportRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetHierarchyMarginLevelReportParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetHierarchyMarginLevelReport(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetHierarchyMarginLevelReport(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetHierarchyMarginLevelReportResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetHierarchyNodeRequest handles getHierarchyNode operation.
 //
 // Returns the hierarchy with the subtree below the node, the node first, in tree order, each node with
@@ -78036,6 +78270,239 @@ func (s *Server) handleGetSegmentRequest(args [1]string, argsEscaped bool, w htt
 	}
 
 	if err := encodeGetSegmentResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleGetSegmentMarginLevelReportRequest handles getSegmentMarginLevelReport operation.
+//
+// A legal entity's margin by levels per profitability segment over a range of periods of a fiscal year
+// (ADR-0075 As built V164), from the general ledger's leading ledger, in the legal entity's local
+// currency, exact at the moment of the read: the account groups and margin levels of
+// `getMarginLevelReport` (`controlling.margin_report[].account_groups`), added up per segment from the
+// lines carrying it (V158) as that report adds them up for the company. `lines`, `not_grouped` and
+// `period_result` are the selection's: the legal entity's figures, as `getMarginLevelReport` gives
+// them, or with `customer_id` or `item_key` the selected segments' sum. Each row has the amount of
+// each group and level by its code, in the order of `lines`, with what no group holds and the result
+// of its lines. Rows come by the segment's id, as `getSegmentMarginReport`'s; a segment whose revenue
+// and expense accounts all net to zero in the periods has no row. The lines that carry no segment (on
+// an account whose lines carry none, posted before the configuration named the account, or deriving no
+// characteristic) are one last row, `unassigned`, present when one of its figures is not zero, so the
+// rows of every page add up to the selection's figures over the pages; with `customer_id` or
+// `item_key` there is no `unassigned` row. When the configuration names no group for the chart,
+// `levels_named` is false and every `lines` is empty. Customers are named as the profitability report
+// names them. A legal entity that does not exist or that the caller cannot act in is answered as
+// missing (422 `request.reference_not_found` on `legal_entity_id`). The figures are ledger amounts by
+// customer, so besides `controlling.profitability.read` the caller needs `ledger.entry.read`, as for
+// `getSegmentMarginReport` (`x-also-permissions`).
+//
+// GET /v1/segment-margin-level-report
+func (s *Server) handleGetSegmentMarginLevelReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getSegmentMarginLevelReport"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/segment-margin-level-report"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetSegmentMarginLevelReportOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetSegmentMarginLevelReportOperation,
+			ID:   "getSegmentMarginLevelReport",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetSegmentMarginLevelReportOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetSegmentMarginLevelReportParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetSegmentMarginLevelReportRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetSegmentMarginLevelReportOperation,
+			OperationSummary: "Read a company's margin levels by profitability segment",
+			OperationID:      "getSegmentMarginLevelReport",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "legal_entity_id",
+					In:   "query",
+				}: params.LegalEntityID,
+				{
+					Name: "fiscal_year",
+					In:   "query",
+				}: params.FiscalYear,
+				{
+					Name: "fiscal_period_from",
+					In:   "query",
+				}: params.FiscalPeriodFrom,
+				{
+					Name: "fiscal_period_to",
+					In:   "query",
+				}: params.FiscalPeriodTo,
+				{
+					Name: "customer_id",
+					In:   "query",
+				}: params.CustomerID,
+				{
+					Name: "item_key",
+					In:   "query",
+				}: params.ItemKey,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetSegmentMarginLevelReportParams
+			Response = GetSegmentMarginLevelReportRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetSegmentMarginLevelReportParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetSegmentMarginLevelReport(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetSegmentMarginLevelReport(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetSegmentMarginLevelReportResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

@@ -4433,8 +4433,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A controller reads a company's margin levels per profitability segment, the lines without a segment one last row, and per node of a profit center hierarchy in tree order, each node the profit centers at it and below it, with what the node does not hold (GET /v1/segment-margin-level-report, GET /v1/hierarchy-margin-level-report)",
+        "r": "V164 · ADR-0075 As built V164 · ledger.AssignmentBalances.SegmentGroupBalances, NodeGroupBalances (groupFigures) · controlling.Endpoints.GetSegmentMarginLevelReport, GetHierarchyMarginLevelReport · TestSegmentMarginLevelReport, TestSegmentMarginLevelReportSelections, TestSegmentMarginLevelReportPages, TestSegmentMarginLevelReportWithoutGroups, TestSegmentMarginLevelReportCharacteristics, TestSegmentMarginLevelReportRefusals, TestSegmentMarginLevelDatabaseFailures, TestSegmentMarginLevelReportIsExactOrFails, TestHierarchyMarginLevelReport, TestHierarchyMarginLevelReportPages, TestHierarchyMarginLevelReportRefusals, TestHierarchyMarginLevelDatabaseFailures, TestSegmentMarginLevelReportBudget, TestHierarchyMarginLevelReportBudget · walkthrough step_profitability_segments (profitability_margin_layouts)",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0075",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: margin report variants: the report by segment and by hierarchy node, comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: margin report variants: comparison with the plan and the previous year, the report in the group's currency, drill-down to journal entries, export (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T92b, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
